@@ -8,4 +8,7 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class MinecraftServerProbeMixin {
     @Unique
     private static final String rsfabric$phase2MixinMarker = "rs-fabric-phase2-post-mixin-v1";
+
+    @Unique
+    private long rsfabric$phase4RustTick;
 }

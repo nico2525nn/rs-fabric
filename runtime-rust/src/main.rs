@@ -1,6 +1,12 @@
 use std::{env, net::SocketAddr, str::FromStr};
 
+#[cfg(feature = "jvm-callback")]
+use std::path::PathBuf;
+
+#[cfg(feature = "jvm-callback")]
+use rs_fabric_runtime::event_dispatch::DispatchMode;
 use rs_fabric_runtime::{
+    event_dispatch::GuardedEventDispatcher,
     pumpkin_adapter::{initialize_clients, stream_visible_chunks, PumpkinChunkWorker},
     tick::{advance_runtime_tick, FixedTickClock, RuntimeTick},
 };
@@ -9,14 +15,17 @@ use valence::{
     prelude::{App, DefaultPlugins, IntoSystemConfigs, Update},
 };
 
+#[cfg(feature = "jvm-callback")]
+const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
+
 fn main() {
     #[cfg(feature = "jvm-callback")]
-    let java_callback = run_optional_phase3_callback().unwrap_or_else(|error| {
+    let (java_callback, phase4_harness) = start_optional_java_runtime().unwrap_or_else(|error| {
         eprintln!("JVM callback startup failed: {error}");
         std::process::exit(1);
     });
     #[cfg(not(feature = "jvm-callback"))]
-    run_optional_phase3_callback().unwrap_or_else(|error| {
+    reject_jvm_options_without_feature().unwrap_or_else(|error| {
         eprintln!("JVM callback startup failed: {error}");
         std::process::exit(1);
     });
@@ -26,6 +35,7 @@ fn main() {
     app.insert_resource(network)
         .insert_resource(PumpkinChunkWorker::default())
         .insert_resource(FixedTickClock::default())
+        .insert_resource(GuardedEventDispatcher::default())
         .add_plugins(DefaultPlugins)
         .add_event::<RuntimeTick>()
         .add_systems(
@@ -38,8 +48,22 @@ fn main() {
         );
 
     #[cfg(feature = "jvm-callback")]
+    app.add_systems(
+        Update,
+        update_guarded_event_dispatch.after(advance_runtime_tick),
+    );
+
+    #[cfg(feature = "jvm-callback")]
     if let Some(java_callback) = java_callback {
         app.insert_resource(java_callback);
+    }
+    #[cfg(feature = "jvm-callback")]
+    if let Some(phase4_harness) = phase4_harness {
+        app.insert_resource(phase4_harness);
+        app.add_systems(
+            Update,
+            drive_phase4_harness.after(update_guarded_event_dispatch),
+        );
     }
 
     app.run();
@@ -49,9 +73,43 @@ fn main() {
 type OptionalJavaCallback = Option<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>;
 
 #[cfg(feature = "jvm-callback")]
-fn run_optional_phase3_callback() -> Result<OptionalJavaCallback, String> {
-    let Some(callback_jar) = env::var_os("RS_FABRIC_JVM_CALLBACK_JAR") else {
-        return Ok(None);
+fn start_optional_java_runtime(
+) -> Result<(OptionalJavaCallback, Option<Phase4SmokeHarness>), String> {
+    let embedded_config = env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG");
+    let callback_jar = env::var_os("RS_FABRIC_JVM_CALLBACK_JAR");
+    if embedded_config.is_some() && callback_jar.is_some() {
+        return Err(
+            "RS_FABRIC_EMBEDDED_RUNTIME_CONFIG and RS_FABRIC_JVM_CALLBACK_JAR are mutually exclusive"
+                .into(),
+        );
+    }
+
+    if let Some(config_path) = embedded_config {
+        let mode = match env::var("RS_FABRIC_PHASE4_MODE").as_deref() {
+            Ok("noop") => Phase4SmokeMode::Noop,
+            Ok("tick") => Phase4SmokeMode::Tick,
+            Ok(mode) => {
+                return Err(format!(
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop` or `tick`"
+                ));
+            }
+            Err(_) => {
+                return Err("RS_FABRIC_PHASE4_MODE is required for an embedded Fabric run".into())
+            }
+        };
+        let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
+        let java_callback =
+            rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
+                &std::path::PathBuf::from(config_path),
+                game_directory.as_deref(),
+                mode == Phase4SmokeMode::Tick,
+            )?;
+        println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
+        return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
+    }
+
+    let Some(callback_jar) = callback_jar else {
+        return Ok((None, None));
     };
 
     let callback_jar = std::path::PathBuf::from(callback_jar);
@@ -65,16 +123,289 @@ fn run_optional_phase3_callback() -> Result<OptionalJavaCallback, String> {
         ));
     }
     println!("RS_FABRIC_PHASE3_JVM_CALLBACK_OK response={response}");
-    Ok(Some(runtime))
+    Ok((Some(runtime), None))
 }
 
 #[cfg(not(feature = "jvm-callback"))]
-fn run_optional_phase3_callback() -> Result<(), String> {
-    if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some() {
-        Err("RS_FABRIC_JVM_CALLBACK_JAR requires the `jvm-callback` Cargo feature".into())
+fn reject_jvm_options_without_feature() -> Result<(), String> {
+    if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
+        || env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
+    {
+        Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
         Ok(())
     }
+}
+
+#[cfg(feature = "jvm-callback")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase4SmokeMode {
+    Noop,
+    Tick,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl Phase4SmokeMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Noop => "noop",
+            Self::Tick => "tick",
+        }
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+#[derive(bevy_ecs::prelude::Resource)]
+struct Phase4SmokeHarness {
+    mode: Phase4SmokeMode,
+    started_at_tick: Option<u64>,
+    stop_requested_at_tick: Option<u64>,
+    protocol_gate: Option<PathBuf>,
+    protocol_ready_at_tick: Option<u64>,
+    last_protocol_gate_check_tick: Option<u64>,
+    stop_requested: bool,
+    complete: bool,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl Phase4SmokeHarness {
+    fn new(mode: Phase4SmokeMode) -> Self {
+        Self {
+            mode,
+            started_at_tick: None,
+            stop_requested_at_tick: None,
+            protocol_gate: env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from),
+            protocol_ready_at_tick: None,
+            last_protocol_gate_check_tick: None,
+            stop_requested: false,
+            complete: false,
+        }
+    }
+
+    fn wait_for_protocol_gate(&mut self, tick: u64) -> bool {
+        let Some(gate) = self.protocol_gate.as_ref() else {
+            return false;
+        };
+        let ready_at = *self.protocol_ready_at_tick.get_or_insert(tick);
+        if tick.saturating_sub(ready_at) > 7200 {
+            phase4_smoke_failure(
+                "protocol smoke did not release the Phase 4 gate within 360 seconds".into(),
+            );
+        }
+        if self
+            .last_protocol_gate_check_tick
+            .is_some_and(|last| tick.saturating_sub(last) < 20)
+        {
+            return true;
+        }
+        self.last_protocol_gate_check_tick = Some(tick);
+        !gate.is_file()
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn update_guarded_event_dispatch(
+    runtime: Option<bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>>,
+    clock: bevy_ecs::prelude::Res<FixedTickClock>,
+    mut dispatcher: bevy_ecs::prelude::ResMut<GuardedEventDispatcher>,
+) {
+    let current_tick = clock.tick();
+    let last_tick = dispatcher.last_runtime_tick();
+    if current_tick <= last_tick {
+        return;
+    }
+
+    let listener_interest = runtime
+        .as_ref()
+        .map(|runtime| runtime.phase4_listener_interest())
+        .unwrap_or(0);
+    let dispatch_enabled = runtime
+        .as_ref()
+        .is_some_and(|runtime| runtime.is_fabric_server() && runtime.phase4_dispatch_enabled());
+
+    for runtime_tick in (last_tick + 1)..=current_tick {
+        if dispatch_enabled {
+            let runtime = runtime
+                .as_ref()
+                .expect("enabled dispatch has an embedded runtime");
+            let sequence = runtime.phase4_event_dispatches() + 1;
+            runtime
+                .dispatch_phase4_fabric_tick(sequence)
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            dispatcher.advance_to(runtime_tick);
+            dispatcher.observe_interest(listener_interest);
+        } else {
+            dispatcher.advance_to(runtime_tick);
+        }
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn drive_phase4_harness(
+    runtime: bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>,
+    clock: bevy_ecs::prelude::Res<FixedTickClock>,
+    dispatcher: bevy_ecs::prelude::Res<GuardedEventDispatcher>,
+    mut harness: bevy_ecs::prelude::ResMut<Phase4SmokeHarness>,
+) {
+    if harness.complete {
+        return;
+    }
+    if let Some(failure) = runtime.phase4_failure() {
+        phase4_smoke_failure(format!("Rust Fabric event callback failed: {failure}"));
+    }
+    let started = runtime.phase4_server_started();
+    let stopped = runtime.phase4_server_stopped();
+
+    if started {
+        let started_at_tick = *harness.started_at_tick.get_or_insert(clock.tick());
+        if harness.mode == Phase4SmokeMode::Noop && !harness.stop_requested {
+            if runtime.phase4_listener_interest() != 0 || runtime.phase4_event_dispatches() != 0 {
+                phase4_smoke_failure("no-op Mod activated a Rust Fabric tick callback".into());
+            }
+            if clock.tick().saturating_sub(started_at_tick) >= 60 {
+                if dispatcher.mode() != DispatchMode::Native
+                    || dispatcher.generation() != 0
+                    || dispatcher.native_ticks() == 0
+                {
+                    phase4_smoke_failure(format!(
+                        "no-op Mod left the Rust fast path: mode={:?}, generation={}, native_ticks={}",
+                        dispatcher.mode(),
+                        dispatcher.generation(),
+                        dispatcher.native_ticks()
+                    ));
+                }
+                if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
+                    harness.protocol_ready_at_tick = Some(clock.tick());
+                    println!(
+                        "RS_FABRIC_PHASE4_NOOP_PROTOCOL_READY runtime_tick={} native_ticks={}",
+                        clock.tick(),
+                        dispatcher.native_ticks()
+                    );
+                }
+                if harness.wait_for_protocol_gate(clock.tick()) {
+                    return;
+                }
+                runtime
+                    .request_fabric_server_stop()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                harness.stop_requested = true;
+                harness.stop_requested_at_tick = Some(clock.tick());
+                println!("RS_FABRIC_PHASE4_NOOP_STOP_REQUESTED event_jni_entries=0");
+            }
+        } else if harness.mode == Phase4SmokeMode::Tick && !harness.stop_requested {
+            let dispatches = runtime.phase4_event_dispatches();
+            if dispatches >= PHASE4_TICK_DISPATCH_READY_COUNT {
+                if dispatcher.mode() != DispatchMode::Hybrid
+                    || dispatcher.generation() != 1
+                    || runtime.phase4_server_class().as_deref()
+                        != Some("net.minecraft.server.dedicated.MinecraftDedicatedServer")
+                    || runtime.phase4_server_identity().is_none()
+                {
+                    phase4_smoke_failure(format!(
+                        "Rust-originated Fabric dispatch did not activate the guarded path: dispatches={dispatches}, mode={:?}, generation={}, class={:?}, identity={:?}",
+                        dispatcher.mode(),
+                        dispatcher.generation(),
+                        runtime.phase4_server_class(),
+                        runtime.phase4_server_identity()
+                    ));
+                }
+                if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
+                    harness.protocol_ready_at_tick = Some(clock.tick());
+                    println!(
+                        "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
+                        clock.tick(),
+                        dispatches,
+                        dispatcher.hybrid_ticks()
+                    );
+                }
+                if harness.wait_for_protocol_gate(clock.tick()) {
+                    return;
+                }
+                runtime
+                    .request_fabric_server_stop()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                harness.stop_requested = true;
+                harness.stop_requested_at_tick = Some(clock.tick());
+                println!("RS_FABRIC_PHASE4_TICK_STOP_REQUESTED rust_event_dispatches={dispatches}");
+            }
+        }
+    } else if harness.started_at_tick.is_none() && clock.tick() > 2400 {
+        phase4_smoke_failure(
+            "embedded Fabric server did not reach SERVER_STARTED within 2400 Rust ticks".into(),
+        );
+    }
+
+    if !stopped {
+        if let Some(stop_tick) = harness.stop_requested_at_tick {
+            if clock.tick().saturating_sub(stop_tick) > 600 {
+                phase4_smoke_failure(
+                    "embedded Fabric server did not reach SERVER_STOPPED within 600 Rust ticks"
+                        .into(),
+                );
+            }
+        }
+        return;
+    }
+    match harness.mode {
+        Phase4SmokeMode::Noop => {
+            if !harness.stop_requested
+                || runtime.phase4_listener_interest() != 0
+                || runtime.phase4_event_dispatches() != 0
+            {
+                phase4_smoke_failure(format!(
+                    "no-op Fabric server stopped unexpectedly: stop_requested={}, interest={}, event_jni_entries={}",
+                    harness.stop_requested,
+                    runtime.phase4_listener_interest(),
+                    runtime.phase4_event_dispatches()
+                ));
+            }
+            if dispatcher.mode() != DispatchMode::Native || dispatcher.generation() != 0 {
+                phase4_smoke_failure("no-op Mod changed the Rust dispatcher mode".into());
+            }
+            println!(
+                "PHASE4_NOOP_GUARD_OK mode=native generation={} rust_event_dispatches=0 rust_to_java_event_calls=0 native_ticks={}",
+                dispatcher.generation(),
+                dispatcher.native_ticks()
+            );
+        }
+        Phase4SmokeMode::Tick => {
+            let dispatches = runtime.phase4_event_dispatches();
+            if !harness.stop_requested
+                || dispatches < PHASE4_TICK_DISPATCH_READY_COUNT
+                || dispatcher.mode() != DispatchMode::Hybrid
+                || dispatcher.generation() != 1
+                || dispatcher.hybrid_ticks() < dispatches.saturating_sub(1)
+                || runtime.phase4_server_class().as_deref()
+                    != Some("net.minecraft.server.dedicated.MinecraftDedicatedServer")
+                || runtime.phase4_server_identity().is_none()
+            {
+                phase4_smoke_failure(format!(
+                    "Rust-originated Fabric dispatch did not activate the guarded path: dispatches={dispatches}, mode={:?}, generation={}, hybrid_ticks={}, class={:?}, identity={:?}",
+                    dispatcher.mode(),
+                    dispatcher.generation(),
+                    dispatcher.hybrid_ticks(),
+                    runtime.phase4_server_class(),
+                    runtime.phase4_server_identity()
+                ));
+            }
+            println!(
+                "PHASE4_TICK_CALLBACK_OK mode=hybrid generation={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                dispatcher.generation(),
+                dispatches,
+                dispatches,
+                runtime.phase4_server_identity().unwrap_or_default(),
+                dispatcher.hybrid_ticks(),
+                dispatcher.native_ticks()
+            );
+        }
+    }
+    harness.complete = true;
+}
+
+#[cfg(feature = "jvm-callback")]
+fn phase4_smoke_failure(message: String) -> ! {
+    eprintln!("PHASE4_SMOKE_FAILED {message}");
+    std::process::exit(1)
 }
 
 fn network_settings() -> NetworkSettings {

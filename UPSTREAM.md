@@ -31,6 +31,7 @@ smoke-test switch only.
 | --- | --- | --- |
 | Minecraft | `1.20.1` | Exact Fabric server target. |
 | Fabric Loader | `0.19.5` | Runs the actual server-side Mod entrypoint and Mixin pipeline. |
+| Fabric API | `0.92.12+1.20.1` | Provides the server lifecycle and `ServerTickEvents` callbacks used by Phase 4. |
 | Yarn | `1.20.1+build.10` | Named Minecraft classes used to compile the probe Mixin. |
 | Fabric Loom remap plugin | `1.18.3` | Gradle integration for the pinned Minecraft generation. |
 | Gradle | `9.8.1` | Wrapper-pinned build tool; wrapper distribution SHA-256 is checked. |
@@ -57,3 +58,24 @@ Cargo feature is enabled and `RS_FABRIC_JVM_CALLBACK_JAR` names that artifact;
 otherwise the Rust-only startup does not load a JVM. The persistent runtime
 holds the `JavaVM` resource after the probe call so later phases can add guarded
 dispatch without replacing the process or bridge lifecycle.
+
+# Phase 4 Fabric event bridge
+
+The event probe uses Fabric API `0.92.12+1.20.1` on the same Minecraft 1.20.1,
+Loader 0.19.5, Yarn, Loom, Java 17 and Gradle pins above. Gradle's `runServer`
+configuration is the source for the embedded launch main class, classpath, JVM
+arguments, and program arguments; Rust does not reconstruct Loom's development
+classpath. The independent bridge jar is appended to that classpath and stays
+on the JVM system class loader, while Fabric and Minecraft remain under Knot.
+JNI registration and Fabric Mod reflection both resolve one bridge
+class and one callback state.
+
+`scripts/phase4-smoke.py` runs an empty Mod with no tick listener and then the
+Fabric `END_SERVER_TICK` probe. It checks zero Rust-to-Java tick entries on the
+Native path; with interest registered, Rust invokes Fabric's event on the
+Minecraft server thread and checks the real `MinecraftServer` object, the
+Mixin-owned state round trip, and the one-time Native-to-Hybrid transition.
+It also checks the Phase 2 observation report and protocol 763 Rust server.
+Cargo, Gradle, Java temporary files, and scenario worlds are directed to
+persistent storage through `RS_FABRIC_CACHE_ROOT` (or the repository's sibling
+`rs-fabric-cache` directory by default).
