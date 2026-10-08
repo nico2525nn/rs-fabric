@@ -1,6 +1,7 @@
 pub mod event_dispatch;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
+pub mod object_handles;
 pub mod pumpkin_adapter;
 pub mod tick;
 pub mod type_ownership;

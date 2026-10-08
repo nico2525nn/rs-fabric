@@ -91,3 +91,15 @@ class loader. `scripts/phase4-smoke.py --include-phase5` validates exact Rust
 type ownership, Java reference identity, base-class Mixin state, and the
 concurrent protocol 763 server using persistent Cargo, Gradle, and temporary
 storage.
+
+# Phase 6 Java object handles
+
+Phase 6 adds no external dependency or version pin. It uses the same registered
+Phase 5 `BlockEntityType`, Fabric fixture, Java 17 server, and system-loaded JNI
+bridge. The bridge delegates actual object creation to the Knot-loaded fixture;
+Rust owns JNI global references behind slot-and-generation handles and releases
+them on object release or Fabric server shutdown. Failed post-creation checks
+roll back the Fabric object on the server thread, and shutdown clears bridge
+references that retain the Knot loader. `scripts/phase4-smoke.py --include-phase6`
+reruns prior live scenarios and verifies thread confinement, stale-handle
+rejection, and a concurrent protocol 763 client.
