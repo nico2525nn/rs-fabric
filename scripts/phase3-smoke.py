@@ -108,6 +108,18 @@ def run_smoke():
     environment["RS_FABRIC_JNI_CHECK"] = "1"
     environment["RS_FABRIC_JVM_CALLBACK_JAR"] = str(callback_jar.resolve())
     java_environment(environment, java_home)
+    if environment.get("RS_FABRIC_JDK17_HOME"):
+        # Prove the runtime selects the configured JVM explicitly, even when
+        # JAVA_HOME is absent and the Java on PATH is the Gradle host version.
+        environment.pop("JAVA_HOME", None)
+        if sys.platform.startswith("linux"):
+            environment.pop("LD_LIBRARY_PATH", None)
+        if gradle_jdk_home:
+            environment["PATH"] = (
+                str(Path(gradle_jdk_home) / "bin")
+                + os.pathsep
+                + environment.get("PATH", "")
+            )
     command = [
         "cargo",
         "run",

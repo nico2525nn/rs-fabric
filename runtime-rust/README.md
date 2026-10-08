@@ -35,10 +35,11 @@ constrained temporary filesystems.
 
 The `jvm-callback` Cargo feature is optional. Normal Rust server startup does
 not create a JVM. When `RS_FABRIC_JVM_CALLBACK_JAR` is set, the feature-enabled
-server embeds the configured Java 17 VM, calls the standalone bridge exactly
-once, validates its response in Rust, and keeps the VM handle as a runtime
-resource. The standalone callback jar has no Fabric or Minecraft dependencies;
-the next phase adds Mod/event dispatch.
+server embeds the Java 17 VM selected by `RS_FABRIC_JDK17_HOME` (or by
+`JAVA_HOME`/Java discovery when that variable is absent), calls the standalone
+bridge exactly once, validates its response in Rust, and keeps the VM handle as
+a runtime resource. The standalone callback jar has no Fabric or Minecraft
+dependencies; the next phase adds Mod/event dispatch.
 
 Run the full build, unit test, callback and protocol smoke from the repository
 root with the Java and Gradle paths on persistent storage:
@@ -61,3 +62,16 @@ separate Java 17 runtime selected by `RS_FABRIC_JDK17_HOME`. The smoke runner
 sets the Java 17 shared-library search path only for the Rust child process.
 It also enables `-Xcheck:jni` for the live callback check; normal runtime calls
 do not pay that diagnostic overhead.
+
+To run the optional callback directly after `bridgeJar` has produced the jar,
+set `RS_FABRIC_JVM_CALLBACK_JAR` to its path and start the feature-enabled
+runtime:
+
+```sh
+export RS_FABRIC_JVM_CALLBACK_JAR="$PWD/fabric-frontend/build/libs/rs-fabric-bridge.jar"
+cargo run --locked --features jvm-callback -p rs-fabric-runtime
+```
+
+When `RS_FABRIC_JDK17_HOME` is set, the runtime loads the JVM library directly
+from that JDK. Otherwise jni-rs discovers the JVM from `JAVA_HOME` or Java on
+`PATH`.

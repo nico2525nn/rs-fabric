@@ -48,7 +48,15 @@ impl JavaCallbackRuntime {
                     .build()
                     .map_err(|error| format!("invalid JVM startup arguments: {error}"))?;
 
-                JavaVM::new(arguments).map_err(|error| format!("cannot create JVM: {error}"))
+                let java_vm = if let Some(java_home) =
+                    std::env::var_os("RS_FABRIC_JDK17_HOME").map(std::path::PathBuf::from)
+                {
+                    let library_path = jvm_library_path(&java_home)?;
+                    JavaVM::with_libjvm(arguments, || Ok(library_path))
+                } else {
+                    JavaVM::new(arguments)
+                };
+                java_vm.map_err(|error| format!("cannot create JVM: {error}"))
             })
             .map_err(|error| format!("cannot create JVM bootstrap thread: {error}"))?
             .join()
@@ -75,4 +83,24 @@ impl JavaCallbackRuntime {
             })
             .map_err(|error| format!("JVM callback failed: {error}"))
     }
+}
+
+fn jvm_library_path(java_home: &Path) -> Result<std::path::PathBuf, String> {
+    #[cfg(target_os = "windows")]
+    let relative_path = Path::new("bin/server/jvm.dll");
+    #[cfg(target_os = "macos")]
+    let relative_path = Path::new("lib/server/libjvm.dylib");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let relative_path = Path::new("lib/server/libjvm.so");
+
+    let library_path = java_home.join(relative_path);
+    if !library_path.is_file() {
+        return Err(format!(
+            "RS_FABRIC_JDK17_HOME does not contain a JVM library at {}",
+            library_path.display()
+        ));
+    }
+    library_path
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve JVM library path: {error}"))
 }
