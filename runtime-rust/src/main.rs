@@ -88,9 +88,10 @@ fn start_optional_java_runtime(
         let mode = match env::var("RS_FABRIC_PHASE4_MODE").as_deref() {
             Ok("noop") => Phase4SmokeMode::Noop,
             Ok("tick") => Phase4SmokeMode::Tick,
+            Ok("phase5") => Phase4SmokeMode::Phase5,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop` or `tick`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, or `phase5`"
                 ));
             }
             Err(_) => {
@@ -102,7 +103,8 @@ fn start_optional_java_runtime(
             rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
                 &std::path::PathBuf::from(config_path),
                 game_directory.as_deref(),
-                mode == Phase4SmokeMode::Tick,
+                mode != Phase4SmokeMode::Noop,
+                mode == Phase4SmokeMode::Phase5,
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -142,6 +144,7 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
 enum Phase4SmokeMode {
     Noop,
     Tick,
+    Phase5,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -150,7 +153,12 @@ impl Phase4SmokeMode {
         match self {
             Self::Noop => "noop",
             Self::Tick => "tick",
+            Self::Phase5 => "phase5",
         }
+    }
+
+    fn uses_tick_dispatch(self) -> bool {
+        matches!(self, Self::Tick | Self::Phase5)
     }
 }
 
@@ -292,7 +300,7 @@ fn drive_phase4_harness(
                 harness.stop_requested_at_tick = Some(clock.tick());
                 println!("RS_FABRIC_PHASE4_NOOP_STOP_REQUESTED event_jni_entries=0");
             }
-        } else if harness.mode == Phase4SmokeMode::Tick && !harness.stop_requested {
+        } else if harness.mode.uses_tick_dispatch() && !harness.stop_requested {
             let dispatches = runtime.phase4_event_dispatches();
             if dispatches >= PHASE4_TICK_DISPATCH_READY_COUNT {
                 if dispatcher.mode() != DispatchMode::Hybrid
@@ -309,14 +317,32 @@ fn drive_phase4_harness(
                         runtime.phase4_server_identity()
                     ));
                 }
+                let phase5_status = if harness.mode == Phase4SmokeMode::Phase5 {
+                    let status = runtime
+                        .phase5_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    if status != (1, 1) {
+                        phase4_smoke_failure(format!(
+                            "Phase 5 requires exactly one declared type and one live Java instance observation, got {status:?}"
+                        ));
+                    }
+                    Some(status)
+                } else {
+                    None
+                };
                 if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
                     harness.protocol_ready_at_tick = Some(clock.tick());
-                    println!(
-                        "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
-                        clock.tick(),
-                        dispatches,
-                        dispatcher.hybrid_ticks()
-                    );
+                    if let Some((registrations, observations)) = phase5_status {
+                        println!(
+                            "RS_FABRIC_PHASE5_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} registered_types={} observed_live_instances={}",
+                            clock.tick(), dispatches, registrations, observations
+                        );
+                    } else {
+                        println!(
+                            "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
+                            clock.tick(), dispatches, dispatcher.hybrid_ticks()
+                        );
+                    }
                 }
                 if harness.wait_for_protocol_gate(clock.tick()) {
                     return;
@@ -368,7 +394,7 @@ fn drive_phase4_harness(
                 dispatcher.native_ticks()
             );
         }
-        Phase4SmokeMode::Tick => {
+        Phase4SmokeMode::Tick | Phase4SmokeMode::Phase5 => {
             let dispatches = runtime.phase4_event_dispatches();
             if !harness.stop_requested
                 || dispatches < PHASE4_TICK_DISPATCH_READY_COUNT
@@ -388,15 +414,37 @@ fn drive_phase4_harness(
                     runtime.phase4_server_identity()
                 ));
             }
-            println!(
-                "PHASE4_TICK_CALLBACK_OK mode=hybrid generation={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
-                dispatcher.generation(),
-                dispatches,
-                dispatches,
-                runtime.phase4_server_identity().unwrap_or_default(),
-                dispatcher.hybrid_ticks(),
-                dispatcher.native_ticks()
-            );
+            if harness.mode == Phase4SmokeMode::Phase5 {
+                let (registrations, observations) = runtime
+                    .phase5_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                if registrations != 1 || observations != 1 {
+                    phase4_smoke_failure(format!(
+                        "Phase 5 ownership proof ended with registered_types={registrations}, observed_live_instances={observations}"
+                    ));
+                }
+                println!(
+                    "PHASE5_JAVA_OWNERSHIP_OK mode=hybrid generation={} registered_types={} observed_live_instances={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                    dispatcher.generation(),
+                    registrations,
+                    observations,
+                    dispatches,
+                    dispatches,
+                    runtime.phase4_server_identity().unwrap_or_default(),
+                    dispatcher.hybrid_ticks(),
+                    dispatcher.native_ticks()
+                );
+            } else {
+                println!(
+                    "PHASE4_TICK_CALLBACK_OK mode=hybrid generation={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                    dispatcher.generation(),
+                    dispatches,
+                    dispatches,
+                    runtime.phase4_server_identity().unwrap_or_default(),
+                    dispatcher.hybrid_ticks(),
+                    dispatcher.native_ticks()
+                );
+            }
         }
     }
     harness.complete = true;

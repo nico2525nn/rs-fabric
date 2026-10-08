@@ -1,4 +1,4 @@
-# Fabric frontend (Phases 2 and 4)
+# Fabric frontend (Phases 2, 4, and 5)
 
 This isolated Java 17 module launches the pinned Minecraft 1.20.1 Fabric
 Loader frontend and observes class bytes at the JVM `ClassFileTransformer`
@@ -71,3 +71,24 @@ dispatch outcomes, the Fabric Mixin observer after JVM shutdown, and the Rust
 protocol 763 server while that JVM is embedded in the same process. Its Java
 development server is a harness for the callback boundary; this phase does not
 claim Java/Rust world or entity state sharing.
+
+Phase 5 builds a separate fixture Mod containing one custom Block and
+`BlockEntityType`. Its registered factory creates a real `BlockEntity` in the
+disposable dedicated-server world. A Mixin adds mutable state and an access
+interface to Minecraft's base `BlockEntity`; the fixture checks that the live
+object has the concrete Fabric-loaded class, exact registered type, stable Java
+reference, working Mixin state, and Java-owned mutable field. Rust classifies
+only the exact declared registry key and type ID as Java-owned, checks the
+object's runtime class through a temporary JNI reference, and reports unknown
+vanilla types as unclassified. The probe does not create Rust mirrors or retain
+Java object handles.
+
+Run the Phase 2 and Phase 4 regressions together with the Phase 5 live probe and
+the concurrent protocol 763 smoke:
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 ../scripts/phase4-smoke.py --include-phase5
+```

@@ -1729,7 +1729,29 @@ Phaseではserver tick一種類に限定し、custom object ownershipや同一wo
 
 ### Phase 5
 
-Custom block/entity typeのJava ownership。
+Custom `BlockEntityType`のJava ownershipを、supporting custom Blockと合わせて
+実際のMinecraft 1.20.1 Fabric serverで検証する。Probe Modは固有namespaceで
+custom BlockとBlockEntityTypeを登録する。Rustは起動時に渡された正確な
+registry keyとnamespaced type IDだけをJava-ownedとして記録し、同じregistryの
+未登録vanilla control type（`minecraft:furnace`）はJava-ownedにしない。未登録
+typeはRust-ownedと推測せずunclassifiedのままにする。
+
+隔離したprobe worldにcustom Blockを置き、Minecraftのregistered type factoryが
+生成した実際のcustom BlockEntityを取得する。そのinstanceについて、Fabric
+ClassLoader上の具体class、登録typeに対するRust ownership判定、Mixinが
+`BlockEntity` base classへ追加したfield、Java内で同じinstance referenceが
+維持されることを確認する。instanceのmutable stateとlifecycleはJavaが所有し、
+Rustへfieldを複製せず、proxyを作らず、Java object referenceを保持しない。
+
+Rustのtype ownership registryは重複・衝突・不正なregistry keyをfail-closedで
+扱う。protocol 763のstatus/login/chunk/compression/Keep Alive live smokeを
+embedded Fabric serverと同時に通す。Modがあるだけで無関係なvanilla typeや
+server全体をJava-ownedにしない。
+
+このPhaseではcustom EntityType全般、Rustからのobject materialization、stable
+handle/generation、chunkやspatial contamination、runtime deoptimization、共有
+world authorityを実装しない。object handleはPhase 6、type/object/spatial
+contaminationはPhase 7の責務とする。
 
 ### Phase 6
 
