@@ -1,3 +1,5 @@
+#[cfg(feature = "jvm-callback")]
+pub mod java_bridge;
 pub mod pumpkin_adapter;
 pub mod tick;
 

@@ -4,9 +4,14 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+default = []
+jvm-callback = ["dep:jni"]
+
 [dependencies]
 bevy_ecs = { version = "0.14.2", default-features = false, features = ["multi_threaded"] }
 crossbeam-channel = "0.5"
+jni = { version = "0.22.4", features = ["invocation"], optional = true }
 pumpkin-core = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-core" }
 pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-world" }
 log = "0.4"
