@@ -24,3 +24,22 @@ then verifies status protocol 763, Login Success, Game Join, spawn position,
 compression, a Keep Alive exchange, and Chunk Data. The server's default
 authentication mode is online; `RS_FABRIC_OFFLINE_AUTH=1` is a local
 smoke-test switch only.
+
+# Phase 2 frontend pins
+
+| Component | Pin | Phase 2 use |
+| --- | --- | --- |
+| Minecraft | `1.20.1` | Exact Fabric server target. |
+| Fabric Loader | `0.19.5` | Runs the actual server-side Mod entrypoint and Mixin pipeline. |
+| Yarn | `1.20.1+build.10` | Named Minecraft classes used to compile the probe Mixin. |
+| Fabric Loom remap plugin | `1.18.3` | Gradle integration for the pinned Minecraft generation. |
+| Gradle | `9.8.1` | Wrapper-pinned build tool; wrapper distribution SHA-256 is checked. |
+| Java | `17` | Required compiler and live server toolchain. |
+
+The post-Mixin probe is a launch-only Fabric Mod. A separate Java agent captures
+class-definition input through `ClassFileTransformer`, records bounded
+metadata, and returns `null` so it does not change the bytes. A Mixin-added
+marker is checked both through the loaded `MinecraftServer` class and in the
+captured bytes. The build and smoke command use `GRADLE_USER_HOME`, `TMPDIR`,
+and the optional `RS_FABRIC_JDK17_HOME` to keep large Gradle/JDK caches off
+ephemeral storage.
