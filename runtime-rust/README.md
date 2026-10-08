@@ -115,3 +115,28 @@ The script removes a scenario directory only when it finds the marker it
 created on the previous run. Set `RS_FABRIC_CACHE_ROOT` to a persistent volume;
 it directs `TMPDIR`, `GRADLE_USER_HOME`, `CARGO_TARGET_DIR`, and test worlds
 there.
+
+## Phase 5 custom BlockEntity Java ownership
+
+Use `RS_FABRIC_PHASE4_MODE=phase5` only through the integrated smoke runner. The
+Phase 5 fixture registers one custom `BlockEntityType` and its supporting block
+in the pinned Fabric runtime. Rust records the exact registry key, type ID, and
+expected concrete class, leaves unregistered types unclassified, and validates
+the actual live Java object's class without retaining its JNI reference. The
+fixture places that block in its disposable server world, then checks the same
+Java reference, its Java-owned mutable field, and a Mixin-added field on
+Minecraft's `BlockEntity` base class across live ticks. The smoke also confirms
+that `minecraft:furnace` remains unclassified and runs the protocol 763 Rust
+server concurrently.
+
+The Rust ownership registry has no `RustOwned` inference: an unknown or
+malformed key remains `Unclassified`. Duplicate and conflicting declarations,
+invalid identifiers, and live objects whose concrete class differs from the
+registered declaration fail closed.
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 scripts/phase4-smoke.py --include-phase5
+```

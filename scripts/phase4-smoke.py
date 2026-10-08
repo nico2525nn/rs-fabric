@@ -2,6 +2,7 @@
 """Proves Phase 4 zero-listener and real Fabric tick callback behavior."""
 
 import json
+import argparse
 import os
 from pathlib import Path
 import queue
@@ -109,7 +110,7 @@ def server_properties(java_server_port):
     )
 
 
-def prepare_generated_directory(directory, mod_jar, java_server_port, cache_root):
+def prepare_generated_directory(directory, mod_jar, java_server_port, cache_root, phase5_mod_jar=None):
     reject_symlink_path(cache_root, directory)
     if directory.exists():
         raise RuntimeError(f"refusing to reuse a scenario directory: {directory}")
@@ -121,6 +122,8 @@ def prepare_generated_directory(directory, mod_jar, java_server_port, cache_root
     mods = directory / "mods"
     mods.mkdir()
     shutil.copy2(mod_jar, mods / "rs-fabric-noop-mod.jar")
+    if phase5_mod_jar is not None:
+        shutil.copy2(phase5_mod_jar, mods / "rs-fabric-phase5-probe-mod.jar")
 
 
 def use_gradle_generated_directory(launch_config, frontend, mod_jar):
@@ -202,7 +205,18 @@ def remove_successful_scenario_directory(directory, cache_root):
     shutil.rmtree(directory)
 
 
-def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config, mod_jar, report_path, jdk17, gradle_jdk):
+def launch_scenario(
+    mode,
+    repository,
+    cache_root,
+    runtime_binary,
+    launch_config,
+    mod_jar,
+    report_path,
+    jdk17,
+    gradle_jdk,
+    phase5_mod_jar=None,
+):
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -212,7 +226,13 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
         scenarios.mkdir(parents=True, exist_ok=True)
         run_directory = scenarios / f"{mode}-{uuid.uuid4().hex}"
         java_port = free_loopback_port()
-        prepare_generated_directory(run_directory, mod_jar, java_port, cache_root)
+        prepare_generated_directory(
+            run_directory,
+            mod_jar,
+            java_port,
+            cache_root,
+            phase5_mod_jar if mode == "phase5" else None,
+        )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
     reject_symlink_path(report_root, report_path)
@@ -266,9 +286,11 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
     seen = []
     reader = threading.Thread(target=stream_output, args=(process, lines), daemon=True)
     reader.start()
-    completed_marker = (
-        "PHASE4_NOOP_GUARD_OK" if mode == "noop" else "PHASE4_TICK_CALLBACK_OK"
-    )
+    completed_marker = {
+        "noop": "PHASE4_NOOP_GUARD_OK",
+        "tick": "PHASE4_TICK_CALLBACK_OK",
+        "phase5": "PHASE5_JAVA_OWNERSHIP_OK",
+    }[mode]
     try:
         read_until(
             process,
@@ -300,11 +322,11 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
                 "Fabric tick listener registration",
             )
 
-        ready_marker = (
-            "RS_FABRIC_PHASE4_NOOP_PROTOCOL_READY"
-            if mode == "noop"
-            else "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY"
-        )
+        ready_marker = {
+            "noop": "RS_FABRIC_PHASE4_NOOP_PROTOCOL_READY",
+            "tick": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
+            "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
+        }[mode]
         ready = read_until(
             process,
             reader,
@@ -316,7 +338,7 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
         )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
-        if mode == "tick":
+        if mode in ("tick", "phase5"):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
         elif not start_native_ticks_match:
@@ -411,6 +433,29 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
                 )
             if "value=40" not in state_line:
                 raise AssertionError(f"Mixin-owned Rust tick field did not round-trip 40: {state_line}")
+            if mode == "phase5":
+                live_line = next(
+                    (line for line in seen if "RS_FABRIC_PHASE5_LIVE_OWNERSHIP_OK" in line), None
+                )
+                if live_line is None:
+                    raise AssertionError("the live custom BlockEntity ownership proof was absent")
+                for marker in (
+                    "registry=minecraft:block_entity_type",
+                    "type=rsfabric:ownership_probe",
+                    "owner=java",
+                    "class=dev.rsfabric.phase5.Phase5ProbeBlockEntity",
+                    "reference_same=true",
+                    "observations=40",
+                    "factory_invocations=1",
+                ):
+                    if marker not in live_line:
+                        raise AssertionError(
+                            f"Phase 5 live ownership proof omitted {marker!r}: {live_line}"
+                        )
+                if "rs_fabric_phase5_probe" not in combined:
+                    raise AssertionError("Fabric did not load the custom-type Phase 5 probe Mod")
+                if "PHASE5_JAVA_OWNERSHIP_OK" not in completion:
+                    raise AssertionError(f"Rust did not complete the Java ownership proof: {completion}")
 
         print(
             f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
@@ -442,7 +487,7 @@ def launch_scenario(mode, repository, cache_root, runtime_binary, launch_config,
 
     verify_observation_report(report_path)
     print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
-    if mode == "tick":
+    if mode != "noop":
         remove_successful_scenario_directory(run_directory, cache_root)
     else:
         remove_successful_embedded_run_directory(repository, run_directory)
@@ -459,7 +504,7 @@ def require_java_home(environment, name):
     return java_home
 
 
-def run_smoke():
+def run_smoke(include_phase5=False):
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -510,6 +555,8 @@ def run_smoke():
     gradle_command.extend(
         ["bridgeJar", "noopModJar", "test", "remapJar", "writeEmbeddedRuntimeConfig"]
     )
+    if include_phase5:
+        gradle_command.append("phase5ProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
     config_path = frontend / "build" / "phase4" / "embedded-runtime.json"
@@ -560,8 +607,12 @@ def run_smoke():
     if not runtime_binary.is_file():
         raise FileNotFoundError(f"Rust runtime binary was not produced: {runtime_binary}")
     mod_jar = frontend / "build" / "libs" / "rs-fabric-noop-mod.jar"
+    phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
+    if include_phase5 and not phase5_mod_jar.is_file():
+        raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
-    for mode in ("noop", "tick"):
+    modes = ("noop", "tick", "phase5") if include_phase5 else ("noop", "tick")
+    for mode in modes:
         launch_scenario(
             mode,
             repository,
@@ -572,9 +623,19 @@ def run_smoke():
             report_path,
             jdk17,
             gradle_jdk,
+            phase5_mod_jar if include_phase5 else None,
         )
-    print("PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK")
+    if include_phase5:
+        print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
+    else:
+        print("PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK")
 
 
 if __name__ == "__main__":
-    run_smoke()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--include-phase5",
+        action="store_true",
+        help="also register a real custom BlockEntity and verify its Java ownership",
+    )
+    run_smoke(include_phase5=parser.parse_args().include_phase5)

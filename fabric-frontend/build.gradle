@@ -154,6 +154,14 @@ sourceSets {
         compileClasspath += sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    phase5Mod {
+        java.srcDir 'src/phase5mod/java'
+        resources.srcDir 'src/phase5mod/resources'
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     test {
         compileClasspath += sourceSets.bridge.output
         runtimeClasspath += sourceSets.bridge.output
@@ -174,6 +182,13 @@ tasks.register('noopModJar', Jar) {
     archiveFileName = 'rs-fabric-noop-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.noopMod.output
+}
+
+tasks.register('phase5ProbeModJar', Jar) {
+    dependsOn tasks.named('phase5ModClasses')
+    archiveFileName = 'rs-fabric-phase5-probe-mod.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.phase5Mod.output
 }
 
 tasks.register('validatePhase2RunDirectory') {
