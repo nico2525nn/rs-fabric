@@ -12,7 +12,8 @@ cargo run -p rs-fabric-runtime
 ```
 
 For a local protocol smoke test, bind only to loopback and enable offline
-authentication explicitly:
+authentication explicitly. The smoke client verifies compression, the spawn
+position, chunk delivery and a Keep Alive exchange:
 
 ```sh
 RS_FABRIC_BIND=127.0.0.1:25565 RS_FABRIC_OFFLINE_AUTH=1 cargo run -p rs-fabric-runtime
@@ -21,9 +22,9 @@ python3 scripts/phase1-smoke.py
 
 The runtime emits one `RuntimeTick` event every 50 ms and streams generated
 chunks to each client's current view. Pumpkin generation and block-state
-adaptation run on one worker with batches capped at 25 chunks. The request
-queue holds one batch, and the completion handoff is rendezvous-based, so at
-most one adapted batch and one queued coordinate batch are in flight. The
+adaptation run in Tokio's blocking pool with batches capped at 25 chunks. The
+request queue holds one batch, and the completion handoff is rendezvous-based,
+so at most one adapted batch and one queued coordinate batch are in flight. The
 worker creates a fresh Pumpkin `Level` for each batch so its internal
 loaded-chunk cache is released after adaptation. Build artifacts and Cargo
 caches should be placed on persistent storage when running this workspace on
