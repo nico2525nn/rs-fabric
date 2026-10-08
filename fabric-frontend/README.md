@@ -1,4 +1,4 @@
-# Fabric frontend (Phases 2, 4, and 5)
+# Fabric frontend (Phases 2, 4, 5, and 6)
 
 This isolated Java 17 module launches the pinned Minecraft 1.20.1 Fabric
 Loader frontend and observes class bytes at the JVM `ClassFileTransformer`
@@ -91,4 +91,27 @@ export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
 export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
 export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
 python3 ../scripts/phase4-smoke.py --include-phase5
+```
+
+Phase 6 reuses the registered `BlockEntityType` fixture to exercise lazy Java
+object materialization. A parent-loaded bridge delegates to the Fabric fixture
+without loading Minecraft classes itself. The fixture creates the real object
+on the dedicated server thread; bridge wrappers reject off-thread handle
+operations before JNI. The Rust handle table owns a global reference behind a
+positive opaque slot-and-generation value, invalidates it on release, and
+releases any remaining references on server stop. The parent-loaded bridge
+clears its Fabric callback, server object, and dispatch method at shutdown so it
+does not retain the Knot loader. Failed post-creation JNI checks roll the world
+object back through the same server-thread fixture callback. The live probe
+checks world reference identity, Java and Mixin state, generation-safe slot reuse, stale
+handle rejection, request/resolve/release thread confinement, invalid object
+operations, and rollback after a deliberately mismatched runtime class.
+
+Run every prior scenario with Phase 6 and its concurrent protocol 763 client:
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 ../scripts/phase4-smoke.py --include-phase6
 ```

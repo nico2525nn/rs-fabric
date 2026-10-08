@@ -140,3 +140,36 @@ export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
 export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
 python3 scripts/phase4-smoke.py --include-phase5
 ```
+
+## Phase 6 lazy Java materialization and stable handles
+
+Phase 6 begins with two Rust-owned object records whose Java handles are absent.
+The first Fabric server-thread access requests materialization through the
+system-loaded bridge. A registered Fabric fixture places the Phase 5 custom
+block and returns the actual factory-created `BlockEntity`; Rust retains a JNI
+global reference behind an opaque slot-and-generation handle. Repeated access
+returns the same handle and object. The Java bridge rejects request, resolve,
+and release calls from any thread other than the live Minecraft server thread.
+
+The live probe verifies the same reference against world lookup for 40 ticks,
+checks Java-owned and Mixin-owned mutable state, removes and releases the first
+object, reuses its slot at a higher generation, and confirms that the stale
+handle cannot resolve the second object. A released Rust object ID is terminal,
+and failed post-creation JNI registration delegates world rollback to the
+server-thread fixture. A second object remains live until server shutdown, when
+Rust releases the final global reference. The smoke runs the protocol 763
+status/login/chunk/compression/Keep Alive client concurrently. The system-loaded
+bridge clears its Fabric materializer, server, and dispatcher references at
+shutdown so it does not retain the Knot classloader. The live probe rejects an
+unknown object, wrong-owner and duplicate releases, and retired-object
+rematerialization; it also injects a wrong runtime class and verifies that the
+world object is rolled back before a successful retry.
+This phase does not add general entity types, arbitrary-thread world access,
+shared world authority, or large-scale handle performance behavior.
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 scripts/phase4-smoke.py --include-phase6
+```
