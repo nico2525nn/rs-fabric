@@ -178,9 +178,9 @@ Create Fabric  6.0.8.1
           └──────── Adaptive Bridge ────────┘
 ```
 
-Rustが常にmain runtime。
-
-JVMは必要に応じてexecution islandを形成する。
+RUST_ONLYとHYBRIDではRustがmain runtimeとなり、JVMは必要なexecution islandを形成する。
+FULL_JAVAではJVMがMinecraft stateとserver lifecycleのauthorityとなり、Rustは証明済みのbulk acceleratorとしてだけ任意で動く。
+「Rust 100%」はModなしのdefault modeを指し、全execution modeのauthorityをRustに固定する意味ではない。
 
 ---
 
@@ -877,7 +877,8 @@ class retransformed
 
 などを検出する。
 
-必要なら該当AssumptionをinvalidateしてJava領域を拡大する。
+class定義やthread実行の前に該当Assumptionをinvalidateし、実instanceのidentityを保てるdomainだけJava領域へ昇格する。
+その場で安全に昇格できない場合は、unknown bytecodeをRust-owned stateへ実行させず、execution supervisorへFULL_JAVA restartを要求する。
 
 ---
 
@@ -1024,6 +1025,12 @@ HYBRID serverもworldを開く前にmodeを確定する。
 ModpackをHYBRIDで安全に実行できるexact profileを証明できない場合は、FULL_JAVAで起動する。
 起動後にunknown classが現れた際、state migrationを装って継続してはならない。
 identityを保ったdomain promotionが証明できない実装では、そのModpackをHYBRID profileに登録しない。
+
+想定外のruntime requirementでdomain promotionを安全に行えない場合は、live authority switchをしない。
+execution supervisorはsafepointで処理をquiesceし、通常のserver stop hookを呼び、world・player・Modの永続stateを互換形式へflushしてHYBRID processを閉じる。
+その後、同一Minecraft版・Modpack・worldでFULL_JAVA serverを起動し、保存済みstateから再開する。
+この再起動経路を検証できないModpackはHYBRID profileに登録せず、最初からFULL_JAVAを選ぶ。
+save/flushに失敗した場合は再起動を強行せず、データを保持したままfail-closedで停止する。
 
 ---
 
@@ -1622,6 +1629,11 @@ adaptive-minecraft/
 │   ├── assumptions/
 │   └── deoptimizer/
 │
+├── execution-supervisor/
+│   ├── mode-selector/
+│   ├── safe-stop/
+│   └── full-java-restart/
+│
 ├── java-bridge/
 │   ├── handles/
 │   ├── materialization/
@@ -1713,7 +1725,7 @@ Optional semantic Nativeizer/AOT研究。
 
 最初にやるべきPoCはCreateではない。
 
-次の三つ。
+次の六つ。
 
 ```text
 A. Fabric Modなし
@@ -1738,9 +1750,14 @@ E. HYBRID未検証Modpack
 → worldを開く前にFULL_JAVAを選択
 → 通常のMinecraft 1.20.1 Fabric serverとして起動・接続できる
 → live authority switchを使わない
+
+F. HYBRID実行中に安全なdomain promotionができないruntime requirementを検出
+→ safepointでworld / player / Modの永続stateをflush
+→ supervisorが同一worldをFULL_JAVAで再起動
+→ 保存内容とプレイヤー状態を確認して再接続
 ```
 
-この三つが成立すれば、
+この六つが成立すれば、
 
 > **Java干渉度可変architectureそのもの**
 
