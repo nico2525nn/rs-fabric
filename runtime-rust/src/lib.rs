@@ -1,3 +1,4 @@
+pub mod event_dispatch;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
 pub mod pumpkin_adapter;

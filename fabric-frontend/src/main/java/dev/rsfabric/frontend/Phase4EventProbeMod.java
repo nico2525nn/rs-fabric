@@ -1,0 +1,132 @@
+package dev.rsfabric.frontend;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicLong;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.server.MinecraftServer;
+
+/** Internal listener used to verify Rust-originated guarded Fabric event dispatch. */
+public final class Phase4EventProbeMod implements ModInitializer {
+    private static final String BRIDGE_CLASS = "dev.rsfabric.bridge.Phase4NativeEventBridge";
+    private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
+    private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
+    private static final ThreadLocal<Long> RUST_DISPATCH_TICK = new ThreadLocal<>();
+    private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
+
+    @Override
+    public void onInitialize() {
+        if (!Boolean.getBoolean(EMBEDDED_HOST_PROPERTY)) {
+            System.out.println("RS_FABRIC_PHASE4_PROBE_DISABLED reason=no-embedded-host");
+            return;
+        }
+
+        ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
+        ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
+
+        if (!Boolean.getBoolean(EVENT_PROPERTY)) {
+            System.out.printf("RS_FABRIC_PHASE4_EVENT_INTEREST_ZERO mod=%s%n", EVENT_PROPERTY);
+            return;
+        }
+
+        ServerTickEvents.END_SERVER_TICK.register(Phase4EventProbeMod::observeRustDispatch);
+        try {
+            Method dispatcher = Phase4EventProbeMod.class.getMethod(
+                    "dispatchRustTick", Object.class, long.class);
+            invokeBridge(
+                    "registerRustServerTickDispatcher",
+                    new Class<?>[] {Method.class},
+                    dispatcher);
+        } catch (NoSuchMethodException error) {
+            throw new IllegalStateException("Rust Fabric event dispatcher method is unavailable", error);
+        }
+        System.out.println("RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED");
+    }
+
+    private static void captureServer(MinecraftServer server) {
+        invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
+    }
+
+    private static void releaseServer(MinecraftServer server) {
+        invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
+    }
+
+    private static void observeRustDispatch(MinecraftServer server) {
+        Long rustTick = RUST_DISPATCH_TICK.get();
+        if (rustTick == null) {
+            return;
+        }
+        long delivered = DELIVERED_RUST_EVENTS.incrementAndGet();
+        if (delivered != rustTick) {
+            throw new IllegalStateException(
+                    "Fabric END_SERVER_TICK delivered Rust event " + delivered
+                            + ", expected " + rustTick);
+        }
+        if (rustTick == 1 || rustTick == 40) {
+            System.out.printf(
+                    "RS_FABRIC_PHASE4_EVENT_DELIVERED rust_tick=%d runtime_class=%s base_class=%s identity=%d%n",
+                    rustTick,
+                    server.getClass().getName(),
+                    MinecraftServer.class.getName(),
+                    System.identityHashCode(server));
+        }
+    }
+
+    /** Invoked reflectively by the parent-loaded bridge on the Minecraft server thread. */
+    public static long dispatchRustTick(Object value, long rustTick) {
+        if (!(value instanceof MinecraftServer server)) {
+            throw new IllegalArgumentException("Rust event dispatch object is not a MinecraftServer");
+        }
+        if (RUST_DISPATCH_TICK.get() != null) {
+            throw new IllegalStateException("nested Rust Fabric tick dispatch is unsupported");
+        }
+
+        RUST_DISPATCH_TICK.set(rustTick);
+        try {
+            ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(server);
+            long delivered = DELIVERED_RUST_EVENTS.get();
+            if (delivered != rustTick) {
+                throw new IllegalStateException(
+                        "Rust-originated Fabric event was not observed: delivered=" + delivered
+                                + ", expected=" + rustTick);
+            }
+            long observed = (long) invokeBridge(
+                    "writeAndReadRustTickState",
+                    new Class<?>[] {Object.class, long.class},
+                    server,
+                    rustTick);
+            if (observed != rustTick) {
+                throw new IllegalStateException(
+                        "Rust-to-Java Mixin state round trip mismatch: returned " + rustTick
+                                + ", observed " + observed);
+            }
+            if (rustTick == 40) {
+                System.out.printf(
+                        "RS_FABRIC_PHASE4_STATE_ROUNDTRIP value=%d runtime_class=%s base_class=%s identity=%d%n",
+                        observed,
+                        server.getClass().getName(),
+                        MinecraftServer.class.getName(),
+                        System.identityHashCode(server));
+            }
+            return observed;
+        } finally {
+            RUST_DISPATCH_TICK.remove();
+        }
+    }
+
+    private static Object invokeBridge(String methodName, Class<?>[] parameterTypes, Object... args) {
+        try {
+            ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+            Class<?> bridge = systemLoader.loadClass(BRIDGE_CLASS);
+            Method method = bridge.getMethod(methodName, parameterTypes);
+            return method.invoke(null, args);
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("Phase 4 Rust bridge invocation failed", error.getCause());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Phase 4 Rust bridge is unavailable", error);
+        }
+    }
+}
