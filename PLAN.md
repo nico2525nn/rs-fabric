@@ -1671,6 +1671,12 @@ Pumpkinのupstream HEADがMinecraft 1.20.1を支えるとは仮定しない。
 Minecraft 1.20.1 / protocol 763の接続・login・chunk・基本tick実動作を通過しないupstream pinはPhase 1のruntimeとして扱わない。
 [Pumpkin compatibility tracker](https://github.com/Pumpkin-MC/Pumpkin/issues/1401) · [upstream version policy](https://github.com/Pumpkin-MC/Pumpkin/discussions/219)
 
+Phase 1 pins Pumpkin commit `f15db29d2966727da35a813eb7e0aaa4ba62a6d0` for its Rust world-generation and chunk model. Its 1.21.1 packet flow and registry IDs are not used on the 1.20.1 wire. The protocol-763 networking boundary is pinned to Valence commit `c4177cab47ae109c848a431756d5d7c0207c05ed`, whose protocol version is 763 and login flow targets 1.20.1. This boundary is necessary because Pumpkin's 1.21.1 configuration-state login flow does not exist in protocol 763; the Pumpkin adapter maps generated block meanings into the 1.20.1 registry and rejects unmapped states. Both pins and their runtime roles are recorded in `UPSTREAM.md`.
+
+Pumpkin chunk generation and adaptation run outside Valence's update loop on one Tokio blocking task at a time, matching `Level::fetch_chunks`'s upstream call contract. Requests are bounded to 25 chunks; one batch can wait in the request queue, and a rendezvous completion handoff prevents completed chunks from accumulating. Each batch uses a fresh Pumpkin `Level` so the upstream in-memory loaded-chunk cache is released after adaptation.
+
+Phase 1's live acceptance check is `scripts/phase1-smoke.py`: coalesced status and login packets, Login Success, Game Join, the surface spawn Y, Set Compression and compressed frames, a Keep Alive exchange, all 49 chunks in the configured client view, and the server's 50 ms runtime tick. The local smoke mode uses offline authentication only when explicitly selected; it defaults to loopback and rejects non-loopback binds. Normal runtime configuration keeps online authentication enabled.
+
 ### Phase 2
 
 Fabric/Mixin frontend。
