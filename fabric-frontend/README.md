@@ -1,4 +1,4 @@
-# Fabric frontend (Phase 2)
+# Fabric frontend (Phases 2 and 4)
 
 This isolated Java 17 module launches the pinned Minecraft 1.20.1 Fabric
 Loader frontend and observes class bytes at the JVM `ClassFileTransformer`
@@ -13,11 +13,26 @@ that the same marker is present in the bytes submitted for class definition.
 This proves the post-Mixin observation point without depending on private
 Fabric Loader implementation methods.
 
-Pinned frontend inputs are Fabric Loader `0.19.5`, Yarn
-`1.20.1+build.10`, Fabric Loom remap plugin `1.18.3`, and Gradle `9.8.1`.
+Pinned frontend inputs are Fabric Loader `0.19.5`, Fabric API `0.92.12+1.20.1`,
+Yarn `1.20.1+build.10`, Fabric Loom remap plugin `1.18.3`, and Gradle `9.8.1`.
 Compilation, tests, and the server run use a Java 17 toolchain. The Phase 2
-probe is deliberately separate from the Rust runtime; Phase 3 adds the first
+probe is deliberately separate from the Rust runtime; Phase 3 adds a standalone
 Rust-to-JVM callback boundary.
+
+Phase 4 adds a separate no-op Mod jar whose initializer is empty and a probe
+Mod that registers `ServerTickEvents.END_SERVER_TICK` only for the tick scenario.
+In that scenario Rust fixed ticks call Fabric's event invoker on the server
+thread; the listener registration sets Rust's interest bit once. Lifecycle
+start/stop notifications are one-time control signals, so Rust does not poll
+Java for server state on every update.
+The Loom `runServer` task writes the embedded runtime config from its own launch
+class, classpath, JVM arguments, and program arguments. Rust embeds Java 17,
+loads that generated classpath, and starts the same dev launcher in-process.
+The bridge jar is placed on the JVM system class loader; Fabric's Knot loader
+uses it reflectively so its native callback registration cannot bind to a
+duplicate class. One run proves zero Rust-to-Java tick entries with no
+listener; the other proves delivery of the actual post-Mixin `MinecraftServer`
+instance through Fabric's event and a Rust-tick Mixin-field round trip.
 
 Minecraft compilation and the live server use a Java 17 toolchain. The pinned
 Loom plugin itself requires Gradle to run on Java 25 or newer. Set
@@ -38,3 +53,21 @@ The smoke task accepts the local test EULA in the ignored build directory,
 binds the test server to loopback, stops it after the probe passes, and checks
 the generated observation report. No runtime world or user EULA file is
 changed.
+
+For the Phase 4 integration run, set both Java homes and direct the cargo,
+Gradle, and scenario outputs to persistent storage. `RS_FABRIC_CACHE_ROOT`
+defaults to a sibling `rs-fabric-cache` directory:
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 ../scripts/phase4-smoke.py
+```
+
+The runner loads the empty no-op Mod in both cases, first leaves tick interest
+disabled and then enables the Fabric tick listener. It checks both guarded
+dispatch outcomes, the Fabric Mixin observer after JVM shutdown, and the Rust
+protocol 763 server while that JVM is embedded in the same process. Its Java
+development server is a harness for the callback boundary; this phase does not
+claim Java/Rust world or entity state sharing.

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "rs_fabric_noop_mod",
+  "version": "0.1.0",
+  "name": "RS Fabric No-op Test Mod",
+  "description": "A test Mod with an empty initializer and no event registrations.",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.noop.NoopFabricMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

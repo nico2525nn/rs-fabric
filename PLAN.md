@@ -1706,7 +1706,26 @@ protocol 763 serverの継続動作をlive smokeで確認する。使用pinと再
 
 Guarded event dispatch。
 
-「何もしないFabric Mod」でほぼPure Rustを証明。
+Fabric API `ServerTickEvents.END_SERVER_TICK`を使い、tick listenerがない
+「何もしないFabric Mod」と、listenerを登録するprobe Modを別々に実行する。
+listenerがないケースでは、Mod initializerが空のno-op Modを実際のFabric
+Loaderで読み込み、tickごとのRust→Java event dispatchが0回のまま、Rust
+dispatcherがNative mode（generation 0）を保ってtickを進めることを確認する。
+listenerがあるケースでは、登録時にRust側のinterest bitを一度だけ立てる。
+Rust fixed tickからJavaへ入り、Minecraft server thread上で実際の
+`ServerTickEvents.END_SERVER_TICK` invokerを呼び、そのlistenerからRustへ戻る
+経路を検証する。eventに渡す実際の`MinecraftServer` objectについて、Rust側で
+継承階層・具体class名・同一objectの継続を確認する（dedicated serverの具体class
+は`MinecraftDedicatedServer`）。event dispatch中にそのobjectの基底classへMixinが
+追加したfieldにtick stateを書き、同じobjectからJavaが読み戻した値を照合する。
+最初の実event dispatch後にdispatcherがtick境界でHybrid modeへ一度だけ切り替わる
+ことを確認する。lifecycleの開始・終了通知は一回限りの制御通知とし、Rustは
+毎tick Java stateをpollしない。
+
+どちらのケースもRust側protocol 763 serverを同時に動かし、既存のstatus/login/
+compression/Keep Alive/chunk実動作を確認する。Fabric event bridgeの対象はこの
+Phaseではserver tick一種類に限定し、custom object ownershipや同一world stateの
+共有までは主張しない。それらは後続Phaseの責務とする。
 
 ### Phase 5
 
@@ -1758,9 +1777,9 @@ B. 起動時だけ動くFabric Mod
 → runtime Rust ≈100%
 
 C. Tick eventを1つ登録するFabric Mod
-→ tick callbackへ本物のMinecraftServer objectを渡す
-→ callbackからのstate変更をRust側でも確認
-→ callback外のtick処理はRust
+→ listener interestがあるtickだけRustからFabric eventへ入る
+→ 本物のMinecraftServer objectとMixin stateをRust/Java間で往復確認
+→ listenerのないtick処理はRust fast path
 
 D. Fabric eventとMixin
 → callbackに本物のpost-Mixin Minecraft Java objectを渡す
