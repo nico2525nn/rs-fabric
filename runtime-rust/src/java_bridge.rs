@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -7,6 +8,7 @@ use std::{
     thread,
 };
 
+use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
 use crate::type_ownership::{OwnershipDecision, TypeOwnershipRegistry};
 use jni::{
     errors::ThrowRuntimeExAndDefault,
@@ -21,8 +23,228 @@ const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
 const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
+const PHASE6_FIRST_RUST_OBJECT_ID: u64 = 1;
+const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Phase6ProbeStatus {
+    pub materializations: u64,
+    pub duplicate_requests: u64,
+    pub releases: u64,
+    pub stale_resolutions: u64,
+    pub slot_reuses: u64,
+    pub active_handles: usize,
+    pub objects_without_handles: usize,
+    pub handles_released_on_server_stop: usize,
+    pub closed: bool,
+}
+
+#[derive(Default)]
+struct Phase6NativeObject {
+    java_handle: Option<ObjectHandle>,
+    materializing: bool,
+    retired: bool,
+}
+
+enum Phase6MaterializationRequest {
+    Existing(ObjectHandle),
+    Create,
+}
+
+struct Phase6JavaObjectHandles {
+    objects: HashMap<u64, Phase6NativeObject>,
+    handles: StableHandleTable<Global<JObject<'static>>>,
+    status: Phase6ProbeStatus,
+    last_released: Option<ObjectHandle>,
+    closed: bool,
+}
+
+impl Default for Phase6JavaObjectHandles {
+    fn default() -> Self {
+        Self {
+            objects: HashMap::from([
+                (PHASE6_FIRST_RUST_OBJECT_ID, Phase6NativeObject::default()),
+                (PHASE6_SECOND_RUST_OBJECT_ID, Phase6NativeObject::default()),
+            ]),
+            handles: StableHandleTable::default(),
+            status: Phase6ProbeStatus::default(),
+            last_released: None,
+            closed: false,
+        }
+    }
+}
+
+impl Phase6JavaObjectHandles {
+    fn reserve(&mut self, rust_object_id: u64) -> Result<Phase6MaterializationRequest, String> {
+        if self.closed {
+            return Err("cannot materialize an object after the Fabric server has stopped".into());
+        }
+        let object = self.objects.get_mut(&rust_object_id).ok_or_else(|| {
+            format!("Rust object {rust_object_id} is not registered for Phase 6 materialization")
+        })?;
+        if object.retired {
+            return Err(format!(
+                "Rust object {rust_object_id} was retired after its Java object was released"
+            ));
+        }
+        if let Some(handle) = object.java_handle {
+            self.status.duplicate_requests += 1;
+            return Ok(Phase6MaterializationRequest::Existing(handle));
+        }
+        if object.materializing {
+            return Err(format!(
+                "Rust object {rust_object_id} is already being materialized"
+            ));
+        }
+        object.materializing = true;
+        Ok(Phase6MaterializationRequest::Create)
+    }
+
+    fn cancel_reservation(&mut self, rust_object_id: u64) {
+        if let Some(object) = self.objects.get_mut(&rust_object_id) {
+            object.materializing = false;
+        }
+    }
+
+    fn complete_materialization(
+        &mut self,
+        rust_object_id: u64,
+        object: Global<JObject<'static>>,
+    ) -> Result<ObjectHandle, String> {
+        if self.closed {
+            return Err("Fabric server stopped while a Java object was being materialized".into());
+        }
+        if !self
+            .objects
+            .get(&rust_object_id)
+            .is_some_and(|object| object.materializing && object.java_handle.is_none())
+        {
+            return Err(format!(
+                "Rust object {rust_object_id} has no matching materialization request"
+            ));
+        }
+        let handle = self
+            .handles
+            .insert(object)
+            .map_err(|error| format!("cannot allocate Java object handle: {error}"))?;
+        let native_object = self
+            .objects
+            .get_mut(&rust_object_id)
+            .expect("validated Rust object remains registered");
+        native_object.materializing = false;
+        native_object.java_handle = Some(handle);
+        self.status.materializations += 1;
+        if self
+            .last_released
+            .is_some_and(|released| handle.reuses_slot_after(released))
+        {
+            self.status.slot_reuses += 1;
+        }
+        Ok(handle)
+    }
+
+    fn resolve<'local>(
+        &mut self,
+        environment: &mut jni::Env<'local>,
+        raw_handle: u64,
+    ) -> Result<Option<JObject<'local>>, String> {
+        if self.closed {
+            return Err("cannot resolve a Java object after the Fabric server has stopped".into());
+        }
+        let handle = match ObjectHandle::from_raw(raw_handle) {
+            Ok(handle) => handle,
+            Err(HandleError::Invalid) => {
+                self.status.stale_resolutions += 1;
+                return Ok(None);
+            }
+            Err(error) => return Err(format!("cannot decode Java object handle: {error}")),
+        };
+        let reference = match self.handles.get(handle) {
+            Ok(reference) => reference,
+            Err(HandleError::Stale) => {
+                self.status.stale_resolutions += 1;
+                return Ok(None);
+            }
+            Err(error) => return Err(format!("cannot resolve Java object handle: {error}")),
+        };
+        environment
+            .new_local_ref(reference)
+            .map(Some)
+            .map_err(|error| {
+                format!("cannot create a local reference for Java object handle: {error}")
+            })
+    }
+
+    fn release(&mut self, rust_object_id: u64, raw_handle: u64) -> Result<(), String> {
+        if self.closed {
+            return Err("cannot release a Java object after the Fabric server has stopped".into());
+        }
+        let handle = ObjectHandle::from_raw(raw_handle)
+            .map_err(|error| format!("cannot release invalid Java object handle: {error}"))?;
+        let object = self.objects.get(&rust_object_id).ok_or_else(|| {
+            format!("Rust object {rust_object_id} is not registered for Phase 6 materialization")
+        })?;
+        if object.java_handle != Some(handle) || object.materializing {
+            return Err(format!(
+                "Rust object {rust_object_id} does not own the supplied Java object handle"
+            ));
+        }
+        drop(
+            self.handles
+                .remove(handle)
+                .map_err(|error| format!("cannot release Java object handle: {error}"))?,
+        );
+        let object = self
+            .objects
+            .get_mut(&rust_object_id)
+            .expect("validated Rust object remains registered");
+        object.java_handle = None;
+        object.retired = true;
+        self.status.releases += 1;
+        self.last_released = Some(handle);
+        Ok(())
+    }
+
+    fn close(&mut self) -> Result<(), String> {
+        if self.closed {
+            return Err("Phase 6 Java object handles were closed more than once".into());
+        }
+        let materialization_in_progress = self.objects.values().any(|object| object.materializing);
+        self.status.handles_released_on_server_stop = self.handles.len();
+        drop(self.handles.drain());
+        for object in self.objects.values_mut() {
+            object.java_handle = None;
+            object.retired = true;
+        }
+        self.closed = true;
+        self.status.active_handles = self.handles.len();
+        self.status.objects_without_handles = self
+            .objects
+            .values()
+            .filter(|object| object.java_handle.is_none())
+            .count();
+        self.status.closed = true;
+        if materialization_in_progress {
+            Err("Fabric server stopped during a Java object materialization".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn snapshot(&self) -> Phase6ProbeStatus {
+        let mut status = self.status;
+        status.active_handles = self.handles.len();
+        status.objects_without_handles = self
+            .objects
+            .values()
+            .filter(|object| object.java_handle.is_none())
+            .count();
+        status.closed = self.closed;
+        status
+    }
+}
 
 #[derive(Default)]
 struct Phase4CallbackState {
@@ -34,6 +256,7 @@ struct Phase4CallbackState {
     server_identity: Mutex<Option<i32>>,
     server_class: Mutex<Option<String>>,
     type_ownership: Mutex<TypeOwnershipRegistry>,
+    phase6_handles: Mutex<Phase6JavaObjectHandles>,
     failure: Mutex<Option<String>>,
 }
 
@@ -125,6 +348,14 @@ impl Phase4CallbackState {
                 .observed_instance_count(PHASE5_BLOCK_ENTITY_REGISTRY, PHASE5_BLOCK_ENTITY_TYPE),
         ))
     }
+
+    fn phase6_probe_status(&self) -> Result<Phase6ProbeStatus, String> {
+        Ok(self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?
+            .snapshot())
+    }
 }
 
 /// Persistent handle for the optional JVM island used by the runtime.
@@ -169,6 +400,7 @@ impl JavaCallbackRuntime {
         game_directory: Option<&Path>,
         tick_probe: bool,
         phase5_probe: bool,
+        phase6_probe: bool,
     ) -> Result<Self, String> {
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
@@ -244,6 +476,9 @@ impl JavaCallbackRuntime {
         }
         if phase5_probe {
             jvm_options.push("-Drsfabric.phase5.probe=true".into());
+        }
+        if phase6_probe {
+            jvm_options.push("-Drsfabric.phase6.probe=true".into());
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -349,6 +584,13 @@ impl JavaCallbackRuntime {
             .as_ref()
             .ok_or_else(|| "Phase 5 ownership probe needs embedded Fabric".to_string())?
             .phase5_probe_status()
+    }
+
+    pub fn phase6_probe_status(&self) -> Result<Phase6ProbeStatus, String> {
+        self.phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "Phase 6 handle probe needs embedded Fabric".to_string())?
+            .phase6_probe_status()
     }
 
     pub fn is_fabric_server(&self) -> bool {
@@ -607,6 +849,21 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)I"),
                             phase5_java_owned_type_instance as *mut std::ffi::c_void,
                         ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRequestJavaMaterialization"),
+                            jni_str!("(Ljava/lang/Object;J)J"),
+                            phase6_request_java_materialization as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeResolveJavaObject"),
+                            jni_str!("(J)Ljava/lang/Object;"),
+                            phase6_resolve_java_object as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeReleaseJavaObject"),
+                            jni_str!("(JJ)V"),
+                            phase6_release_java_object as *mut std::ffi::c_void,
+                        ),
                     ]
                 };
                 unsafe { environment.register_native_methods(&bridge, &methods) }
@@ -703,7 +960,13 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback had no matching start".into())
                     } else {
                         callbacks.server_stopped.store(true, Ordering::Release);
-                        Ok(())
+                        callbacks
+                            .phase6_handles
+                            .lock()
+                            .map_err(|_| {
+                                "Phase 6 Java object handle registry lock is poisoned".to_string()
+                            })?
+                            .close()
                     }
                 });
             if let Err(message) = outcome {
@@ -884,6 +1147,190 @@ extern "system" fn phase5_java_owned_type_instance<'local>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+extern "system" fn phase6_request_java_materialization<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+    rust_object_id: jlong,
+) -> jlong {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jlong> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 6 Rust object registry is unavailable"),
+                )?;
+                return Ok(0);
+            };
+            let result = (|| -> Result<jlong, String> {
+                if server.is_null() || rust_object_id <= 0 {
+                    return Err(
+                        "Phase 6 materialization needs a live server and positive Rust object id"
+                            .into(),
+                    );
+                }
+                let (server_class, server_identity) =
+                    lifecycle_server_details(environment, &bridge, &server)?;
+                callbacks.record_server(server_class, server_identity)?;
+                if !callbacks.server_started.load(Ordering::Acquire)
+                    || callbacks.server_stopped.load(Ordering::Acquire)
+                {
+                    return Err(
+                        "Phase 6 materialization was requested outside the live server lifecycle"
+                            .into(),
+                    );
+                }
+                let object_id = rust_object_id as u64;
+                let reservation = callbacks
+                    .phase6_handles
+                    .lock()
+                    .map_err(|_| {
+                        "Phase 6 Java object handle registry lock is poisoned".to_string()
+                    })?
+                    .reserve(object_id)?;
+                if let Phase6MaterializationRequest::Existing(handle) = reservation {
+                    return jlong::try_from(handle.raw()).map_err(|_| {
+                        "Java object handle does not fit the JNI long range".to_string()
+                    });
+                }
+
+                let mut materialized_instance = JObject::null();
+                let materialization = (|| -> Result<ObjectHandle, String> {
+                    materialized_instance = environment
+                        .call_static_method(
+                            &bridge,
+                            jni_str!("materializeJavaObject"),
+                            jni_sig!("(JLjava/lang/Object;)Ljava/lang/Object;"),
+                            &[JValue::Long(rust_object_id), JValue::Object(&server)],
+                        )
+                        .and_then(|value| value.l())
+                        .map_err(|error| format!("Java object materializer failed: {error}"))?;
+                    if materialized_instance.is_null() {
+                        return Err("Java object materializer returned null".into());
+                    }
+                    let runtime_class = java_object_runtime_class(environment, &materialized_instance)?;
+                    if callbacks.observe_java_owned_instance(
+                        PHASE5_BLOCK_ENTITY_REGISTRY,
+                        PHASE5_BLOCK_ENTITY_TYPE,
+                        &runtime_class,
+                    )? != OwnershipDecision::JavaOwned
+                    {
+                        return Err("materialized BlockEntity type is not Java-owned".into());
+                    }
+                    let global = environment.new_global_ref(&materialized_instance).map_err(|error| {
+                        format!("cannot retain materialized Java object: {error}")
+                    })?;
+                    callbacks
+                        .phase6_handles
+                        .lock()
+                        .map_err(|_| {
+                            "Phase 6 Java object handle registry lock is poisoned".to_string()
+                        })?
+                        .complete_materialization(object_id, global)
+                })();
+                match materialization {
+                    Ok(handle) => jlong::try_from(handle.raw()).map_err(|_| {
+                        "Java object handle does not fit the JNI long range".to_string()
+                    }),
+                    Err(error) => {
+                        let mut error = error;
+                        if !materialized_instance.is_null() {
+                            clear_pending_exception(environment);
+                            if let Err(rollback_error) = rollback_phase6_java_object(
+                                environment,
+                                &bridge,
+                                &server,
+                                rust_object_id,
+                                &materialized_instance,
+                            ) {
+                                error = format!(
+                                    "{error}; Java world rollback after materialization failure also failed: {rollback_error}"
+                                );
+                            }
+                        }
+                        if let Ok(mut handles) = callbacks.phase6_handles.lock() {
+                            handles.cancel_reservation(object_id);
+                        }
+                        Err(error)
+                    }
+                }
+            })();
+            match result {
+                Ok(handle) => Ok(handle),
+                Err(message) => {
+                    throw_phase6_operation_error(environment, message)?;
+                    Ok(0)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase6_resolve_java_object<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    raw_handle: jlong,
+) -> JObject<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JObject<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 6 Rust object registry is unavailable"),
+                )?;
+                return Ok(JObject::null());
+            };
+            let result = callbacks
+                .phase6_handles
+                .lock()
+                .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())
+                .and_then(|mut handles| handles.resolve(environment, raw_handle as u64));
+            match result {
+                Ok(Some(object)) => Ok(object),
+                Ok(None) => Ok(JObject::null()),
+                Err(message) => {
+                    throw_phase6_operation_error(environment, message)?;
+                    Ok(JObject::null())
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase6_release_java_object<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    rust_object_id: jlong,
+    raw_handle: jlong,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 6 Rust object registry is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let result = if rust_object_id <= 0 {
+                Err("Phase 6 release needs a positive Rust object id".to_string())
+            } else {
+                callbacks
+                    .phase6_handles
+                    .lock()
+                    .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())
+                    .and_then(|mut handles| {
+                        handles.release(rust_object_id as u64, raw_handle as u64)
+                    })
+            };
+            if let Err(message) = result {
+                throw_phase6_operation_error(environment, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 fn jstring_to_rust(
     environment: &mut jni::Env<'_>,
     value: &JString<'_>,
@@ -892,6 +1339,58 @@ fn jstring_to_rust(
     value
         .try_to_string(environment)
         .map_err(|error| format!("cannot read Phase 5 {description}: {error}"))
+}
+
+fn java_object_runtime_class(
+    environment: &mut jni::Env<'_>,
+    object: &JObject<'_>,
+) -> Result<String, String> {
+    let class_name = environment
+        .get_object_class(object)
+        .and_then(|class| {
+            environment.call_method(
+                &class,
+                jni_str!("getName"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )
+        })
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read materialized Java object runtime class: {error}")
+        })?;
+    JString::cast_local(environment, class_name)
+        .and_then(|value| value.try_to_string(environment))
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot convert materialized Java object runtime class: {error}")
+        })
+}
+
+fn rollback_phase6_java_object(
+    environment: &mut jni::Env<'_>,
+    bridge: &JClass<'_>,
+    server: &JObject<'_>,
+    rust_object_id: jlong,
+    instance: &JObject<'_>,
+) -> Result<(), String> {
+    environment
+        .call_static_method(
+            bridge,
+            jni_str!("rollbackJavaMaterializedObject"),
+            jni_sig!("(JLjava/lang/Object;Ljava/lang/Object;)V"),
+            &[
+                JValue::Long(rust_object_id),
+                JValue::Object(server),
+                JValue::Object(instance),
+            ],
+        )
+        .map(|_| ())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot roll back failed Java materialization: {error}")
+        })
 }
 
 fn lifecycle_server_details<'local>(
@@ -943,6 +1442,17 @@ fn throw_phase4_callback_error<'local>(
     message: String,
 ) -> jni::errors::Result<()> {
     callbacks.fail(message.clone());
+    clear_pending_exception(environment);
+    environment.throw_new(
+        jni_str!("java/lang/IllegalStateException"),
+        JNIString::new(message),
+    )
+}
+
+fn throw_phase6_operation_error(
+    environment: &mut jni::Env<'_>,
+    message: String,
+) -> jni::errors::Result<()> {
     clear_pending_exception(environment);
     environment.throw_new(
         jni_str!("java/lang/IllegalStateException"),

@@ -13,6 +13,8 @@ public final class Phase4NativeEventBridge {
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
+    private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
+            new AtomicReference<>();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
     private static volatile boolean serverStopped;
@@ -37,6 +39,85 @@ public final class Phase4NativeEventBridge {
     /** Observes a live Java object for one exact registered type without retaining it. */
     public static native int onJavaOwnedTypeInstance(
             String registryKey, String typeId, Object instance);
+
+    public static long requestJavaMaterialization(Object server, long rustObjectId) {
+        if (rustObjectId <= 0 || requireLiveServerThread() != server) {
+            throw new IllegalStateException(
+                    "Java object materialization must use a positive Rust object id on the captured server thread");
+        }
+        return nativeRequestJavaMaterialization(server, rustObjectId);
+    }
+
+    /** Returns null only when the supplied handle is stale or invalid. */
+    public static Object resolveJavaObject(long handle) {
+        requireLiveServerThread();
+        return nativeResolveJavaObject(handle);
+    }
+
+    public static void releaseJavaObject(long rustObjectId, long handle) {
+        if (rustObjectId <= 0) {
+            throw new IllegalStateException("Java object release needs a positive Rust object id");
+        }
+        requireLiveServerThread();
+        nativeReleaseJavaObject(rustObjectId, handle);
+    }
+
+    private static native long nativeRequestJavaMaterialization(Object server, long rustObjectId);
+
+    private static native Object nativeResolveJavaObject(long handle);
+
+    private static native void nativeReleaseJavaObject(long rustObjectId, long handle);
+
+    public interface JavaObjectMaterializer {
+        Object materialize(long rustObjectId, Object server);
+
+        void rollback(long rustObjectId, Object server, Object instance);
+    }
+
+    /** Installs the Fabric-owned factory used only for explicit Rust materialization requests. */
+    public static void installJavaObjectMaterializer(JavaObjectMaterializer materializer) {
+        if (materializer == null || !JAVA_OBJECT_MATERIALIZER.compareAndSet(null, materializer)) {
+            throw new IllegalStateException("Java object materializer was missing or installed more than once");
+        }
+    }
+
+    /** Called synchronously by Rust while servicing a Java access on the Minecraft server thread. */
+    public static Object materializeJavaObject(long rustObjectId, Object server) {
+        JavaObjectMaterializer materializer = JAVA_OBJECT_MATERIALIZER.get();
+        if (rustObjectId <= 0 || materializer == null || requireLiveServerThread() != server) {
+            throw new IllegalStateException("Java object materialization request is invalid or unregistered");
+        }
+        return materializer.materialize(rustObjectId, server);
+    }
+
+    /** Removes a Fabric object when Rust cannot commit its JNI handle after creation. */
+    public static void rollbackJavaMaterializedObject(long rustObjectId, Object server, Object instance) {
+        JavaObjectMaterializer materializer = JAVA_OBJECT_MATERIALIZER.get();
+        if (rustObjectId <= 0 || instance == null || materializer == null
+                || requireLiveServerThread() != server) {
+            throw new IllegalStateException("Java object rollback request is invalid or unregistered");
+        }
+        materializer.rollback(rustObjectId, server, instance);
+    }
+
+    private static Object requireLiveServerThread() {
+        Object server = SERVER.get();
+        if (server == null || !serverStarted || serverStopped) {
+            throw new IllegalStateException("Java object access requires a live Fabric server");
+        }
+        try {
+            Method isOnThread = server.getClass().getMethod("isOnThread");
+            if (!Boolean.TRUE.equals(isOnThread.invoke(server))) {
+                throw new IllegalStateException(
+                        "Java object access must run synchronously on the Minecraft server thread");
+            }
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("could not verify the Minecraft server thread", error.getCause());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Minecraft server thread check is unavailable", error);
+        }
+        return server;
+    }
 
     public static String minecraftServerRuntimeClass(Object server) {
         if (server == null) {
@@ -180,7 +261,19 @@ public final class Phase4NativeEventBridge {
         }
         serverStarted = false;
         serverStopped = true;
-        onServerStopped(server);
+        try {
+            onServerStopped(server);
+        } finally {
+            boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
+            boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
+            boolean serverReleased = SERVER.compareAndSet(server, null);
+            if (materializerReleased) {
+                System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
+            }
+            System.out.printf(
+                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s rust_dispatcher=%s java_materializer=%s%n",
+                    serverReleased, dispatcherReleased, materializerReleased);
+        }
     }
 
     public static synchronized void startFabricServer(String mainClass, String[] arguments) {
