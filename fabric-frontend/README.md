@@ -19,9 +19,12 @@ Compilation, tests, and the server run use a Java 17 toolchain. The Phase 2
 probe is deliberately separate from the Rust runtime; Phase 3 adds the first
 Rust-to-JVM callback boundary.
 
-The project uses a Java 17 toolchain. Set `RS_FABRIC_JDK17_HOME` when Gradle
-cannot auto-detect its location. Keep Gradle and temporary files on persistent
-storage by setting `GRADLE_USER_HOME` and `TMPDIR` before running:
+Minecraft compilation and the live server use a Java 17 toolchain. The pinned
+Loom plugin itself requires Gradle to run on Java 25 or newer. Set
+`RS_FABRIC_JDK17_HOME` when Gradle cannot auto-detect its Java 17 toolchain, and
+ensure a Java 25 runtime is available to the Gradle wrapper. Keep Gradle and
+temporary files on persistent storage by setting `GRADLE_USER_HOME` and `TMPDIR`
+before running:
 
 ```sh
 export GRADLE_USER_HOME=/path/on/persistent-storage/gradle-home

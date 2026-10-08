@@ -1694,7 +1694,13 @@ their roles, and persistent-cache invocation are recorded under
 
 ### Phase 3
 
-Rust serverからJVM callbackを一つ呼べる状態。
+Rust runtimeからJDK 17のJVMへ一度だけ粗いcallbackを呼び、戻り値をRust側
+で検証する。JNI Invocation APIを使うcallback機能はoptional Cargo feature
+とし、classpath jarが明示された場合だけJVMを起動する。通常のRust起動では
+JVMを起動しない。VM handleはruntime resourceとして保持する。Fabric依存の
+ない独立bridge jarを使い、日本語を含むrequest/response round tripと
+protocol 763 serverの継続動作をlive smokeで確認する。使用pinと再現手順は
+`UPSTREAM.md`と`runtime-rust/README.md`に記録する。
 
 ### Phase 4
 
