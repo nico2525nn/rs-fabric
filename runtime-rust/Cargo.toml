@@ -1,0 +1,14 @@
+[package]
+name = "rs-fabric-runtime"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bevy_ecs = { version = "0.14.2", default-features = false, features = ["multi_threaded"] }
+crossbeam-channel = "0.5"
+pumpkin-core = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-core" }
+pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-world" }
+log = "0.4"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync"] }
+valence = { git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47ae109c848a431756d5d7c0207c05ed", default-features = false, features = ["network", "log"] }
