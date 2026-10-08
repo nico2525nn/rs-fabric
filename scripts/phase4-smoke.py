@@ -231,7 +231,7 @@ def launch_scenario(
             mod_jar,
             java_port,
             cache_root,
-            phase5_mod_jar if mode == "phase5" else None,
+            phase5_mod_jar if mode in ("phase5", "phase6") else None,
         )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
@@ -290,6 +290,7 @@ def launch_scenario(
         "noop": "PHASE4_NOOP_GUARD_OK",
         "tick": "PHASE4_TICK_CALLBACK_OK",
         "phase5": "PHASE5_JAVA_OWNERSHIP_OK",
+        "phase6": "PHASE6_STABLE_HANDLE_OK",
     }[mode]
     try:
         read_until(
@@ -326,6 +327,7 @@ def launch_scenario(
             "noop": "RS_FABRIC_PHASE4_NOOP_PROTOCOL_READY",
             "tick": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
+            "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
         }[mode]
         ready = read_until(
             process,
@@ -338,7 +340,7 @@ def launch_scenario(
         )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
-        if mode in ("tick", "phase5"):
+        if mode in ("tick", "phase5", "phase6"):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
         elif not start_native_ticks_match:
@@ -456,6 +458,54 @@ def launch_scenario(
                     raise AssertionError("Fabric did not load the custom-type Phase 5 probe Mod")
                 if "PHASE5_JAVA_OWNERSHIP_OK" not in completion:
                     raise AssertionError(f"Rust did not complete the Java ownership proof: {completion}")
+            if mode == "phase6":
+                live_line = next(
+                    (line for line in seen if "RS_FABRIC_PHASE6_LAZY_HANDLE_OK" in line), None
+                )
+                if live_line is None:
+                    raise AssertionError("the lazy Java materialization and handle proof was absent")
+                for marker in (
+                    "rust_objects=2",
+                    "materializations=2",
+                    "duplicate_request_same_handle=true",
+                    "wrong_thread_operations_rejected=true",
+                    "unknown_object_rejected=true",
+                    "wrong_owner_release_rejected=true",
+                    "duplicate_release_rejected=true",
+                    "retired_object_rematerialization_rejected=true",
+                    "factory_throw_rollback=true",
+                    "wrong_runtime_class_rollback=true",
+                    "observations=40",
+                    "reference_same=true",
+                    "first_removed=true",
+                    "stale_old_handle=true",
+                    "new_generation=true",
+                    "active_until_server_stop=true",
+                    "factory_invocations=4",
+                ):
+                    if marker not in live_line:
+                        raise AssertionError(
+                            f"Phase 6 handle proof omitted {marker!r}: {live_line}"
+                        )
+                if "RS_FABRIC_PHASE6_MATERIALIZER_REGISTERED" not in combined:
+                    raise AssertionError("the fixture did not register a Java materialization delegate")
+                if "RS_FABRIC_PHASE6_MATERIALIZER_RELEASED" not in combined:
+                    raise AssertionError("the bridge retained the Fabric materializer after server shutdown")
+                if "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true rust_dispatcher=true java_materializer=true" not in combined:
+                    raise AssertionError("the system-loaded bridge retained Fabric server, dispatcher, or materializer state")
+                for marker in (
+                    "materializations=2",
+                    "duplicate_requests=1",
+                    "releases=1",
+                    "stale_resolutions=1",
+                    "slot_reuses=1",
+                    "active_handles=0",
+                    "server_stop_released=1",
+                ):
+                    if marker not in completion:
+                        raise AssertionError(
+                            f"Rust handle cleanup proof omitted {marker!r}: {completion}"
+                        )
 
         print(
             f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
@@ -504,7 +554,7 @@ def require_java_home(environment, name):
     return java_home
 
 
-def run_smoke(include_phase5=False):
+def run_smoke(include_phase5=False, include_phase6=False):
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -555,7 +605,7 @@ def run_smoke(include_phase5=False):
     gradle_command.extend(
         ["bridgeJar", "noopModJar", "test", "remapJar", "writeEmbeddedRuntimeConfig"]
     )
-    if include_phase5:
+    if include_phase5 or include_phase6:
         gradle_command.append("phase5ProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
@@ -608,10 +658,14 @@ def run_smoke(include_phase5=False):
         raise FileNotFoundError(f"Rust runtime binary was not produced: {runtime_binary}")
     mod_jar = frontend / "build" / "libs" / "rs-fabric-noop-mod.jar"
     phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
-    if include_phase5 and not phase5_mod_jar.is_file():
+    if (include_phase5 or include_phase6) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
-    modes = ("noop", "tick", "phase5") if include_phase5 else ("noop", "tick")
+    modes = (
+        ("noop", "tick", "phase5", "phase6")
+        if include_phase6
+        else (("noop", "tick", "phase5") if include_phase5 else ("noop", "tick"))
+    )
     for mode in modes:
         launch_scenario(
             mode,
@@ -623,9 +677,11 @@ def run_smoke(include_phase5=False):
             report_path,
             jdk17,
             gradle_jdk,
-            phase5_mod_jar if include_phase5 else None,
+            phase5_mod_jar if include_phase5 or include_phase6 else None,
         )
-    if include_phase5:
+    if include_phase6:
+        print("PHASE6_LAZY_MATERIALIZATION_STABLE_HANDLES_AND_PROTOCOL_OK")
+    elif include_phase5:
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     else:
         print("PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK")
@@ -638,4 +694,11 @@ if __name__ == "__main__":
         action="store_true",
         help="also register a real custom BlockEntity and verify its Java ownership",
     )
-    run_smoke(include_phase5=parser.parse_args().include_phase5)
+    parser.add_argument(
+        "--include-phase6",
+        action="store_true",
+        help="also verify lazy Rust-to-Java BlockEntity materialization and generational handles",
+    )
+    arguments = parser.parse_args()
+    run_smoke(include_phase5=arguments.include_phase5 or arguments.include_phase6,
+              include_phase6=arguments.include_phase6)

@@ -89,9 +89,10 @@ fn start_optional_java_runtime(
             Ok("noop") => Phase4SmokeMode::Noop,
             Ok("tick") => Phase4SmokeMode::Tick,
             Ok("phase5") => Phase4SmokeMode::Phase5,
+            Ok("phase6") => Phase4SmokeMode::Phase6,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, or `phase5`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, or `phase6`"
                 ));
             }
             Err(_) => {
@@ -104,7 +105,8 @@ fn start_optional_java_runtime(
                 &std::path::PathBuf::from(config_path),
                 game_directory.as_deref(),
                 mode != Phase4SmokeMode::Noop,
-                mode == Phase4SmokeMode::Phase5,
+                matches!(mode, Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6),
+                mode == Phase4SmokeMode::Phase6,
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -145,6 +147,7 @@ enum Phase4SmokeMode {
     Noop,
     Tick,
     Phase5,
+    Phase6,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -154,11 +157,12 @@ impl Phase4SmokeMode {
             Self::Noop => "noop",
             Self::Tick => "tick",
             Self::Phase5 => "phase5",
+            Self::Phase6 => "phase6",
         }
     }
 
     fn uses_tick_dispatch(self) -> bool {
-        matches!(self, Self::Tick | Self::Phase5)
+        matches!(self, Self::Tick | Self::Phase5 | Self::Phase6)
     }
 }
 
@@ -330,12 +334,49 @@ fn drive_phase4_harness(
                 } else {
                     None
                 };
+                let phase6_status = if harness.mode == Phase4SmokeMode::Phase6 {
+                    let ownership = runtime
+                        .phase5_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    let status = runtime
+                        .phase6_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    if ownership != (1, 2)
+                        || status.materializations != 2
+                        || status.duplicate_requests != 1
+                        || status.releases != 1
+                        || status.stale_resolutions != 1
+                        || status.slot_reuses != 1
+                        || status.active_handles != 1
+                        || status.objects_without_handles != 1
+                        || status.closed
+                    {
+                        phase4_smoke_failure(format!(
+                            "Phase 6 Java handle proof did not reach the expected live state: ownership={ownership:?}, handles={status:?}"
+                        ));
+                    }
+                    Some(status)
+                } else {
+                    None
+                };
                 if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
                     harness.protocol_ready_at_tick = Some(clock.tick());
                     if let Some((registrations, observations)) = phase5_status {
                         println!(
                             "RS_FABRIC_PHASE5_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} registered_types={} observed_live_instances={}",
                             clock.tick(), dispatches, registrations, observations
+                        );
+                    } else if let Some(status) = phase6_status {
+                        println!(
+                            "RS_FABRIC_PHASE6_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} materializations={} duplicate_requests={} releases={} stale_resolutions={} slot_reuses={} active_handles={}",
+                            clock.tick(),
+                            dispatches,
+                            status.materializations,
+                            status.duplicate_requests,
+                            status.releases,
+                            status.stale_resolutions,
+                            status.slot_reuses,
+                            status.active_handles
                         );
                     } else {
                         println!(
@@ -394,7 +435,7 @@ fn drive_phase4_harness(
                 dispatcher.native_ticks()
             );
         }
-        Phase4SmokeMode::Tick | Phase4SmokeMode::Phase5 => {
+        Phase4SmokeMode::Tick | Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6 => {
             let dispatches = runtime.phase4_event_dispatches();
             if !harness.stop_requested
                 || dispatches < PHASE4_TICK_DISPATCH_READY_COUNT
@@ -428,6 +469,44 @@ fn drive_phase4_harness(
                     dispatcher.generation(),
                     registrations,
                     observations,
+                    dispatches,
+                    dispatches,
+                    runtime.phase4_server_identity().unwrap_or_default(),
+                    dispatcher.hybrid_ticks(),
+                    dispatcher.native_ticks()
+                );
+            } else if harness.mode == Phase4SmokeMode::Phase6 {
+                let ownership = runtime
+                    .phase5_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                let status = runtime
+                    .phase6_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                if ownership != (1, 2)
+                    || status.materializations != 2
+                    || status.duplicate_requests != 1
+                    || status.releases != 1
+                    || status.stale_resolutions != 1
+                    || status.slot_reuses != 1
+                    || status.active_handles != 0
+                    || status.objects_without_handles != 2
+                    || status.handles_released_on_server_stop != 1
+                    || !status.closed
+                {
+                    phase4_smoke_failure(format!(
+                        "Phase 6 server shutdown did not release every Java object reference: ownership={ownership:?}, handles={status:?}"
+                    ));
+                }
+                println!(
+                    "PHASE6_STABLE_HANDLE_OK mode=hybrid generation={} materializations={} duplicate_requests={} releases={} stale_resolutions={} slot_reuses={} active_handles={} server_stop_released={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                    dispatcher.generation(),
+                    status.materializations,
+                    status.duplicate_requests,
+                    status.releases,
+                    status.stale_resolutions,
+                    status.slot_reuses,
+                    status.active_handles,
+                    status.handles_released_on_server_stop,
                     dispatches,
                     dispatches,
                     runtime.phase4_server_identity().unwrap_or_default(),

@@ -1755,7 +1755,39 @@ contaminationはPhase 7の責務とする。
 
 ### Phase 6
 
-Object materialization + stable handle。
+Lazy Java materializationとstable handleを、Phase 5で登録したcustom
+`BlockEntityType`一種類で実証する。Harness内のRust objectは最初
+`JavaHandle = none`とし、Java側がそのobjectへ初めてアクセスしたときだけ
+materializeする。Rustのrequestを受けたJava fixtureは、Minecraft server thread上で
+実worldにBlockを置き、登録済み`BlockEntityType`のfactoryが作ったFabric/Mixin後の
+実`BlockEntity`を返す。Rustはその実instanceへのJNI global referenceをstable handle
+tableで保持し、Rust objectのoptional handleへ結びつける。proxyやMinecraft objectの
+Rust mirrorは作らず、mutable fieldとMixin stateはJava側に残す。
+
+Handleはslotとgenerationを含むopaque valueとし、Rust pointerやslot indexだけを
+公開しない。同じRust objectへのmaterialization要求は同じhandleと同じJava objectを
+返し、factoryを再実行しない。Rustがhandleをresolveすると同じ実Java objectを返し、
+Javaはworld lookupとのreference `==`、Fabric classloader、Java state、Mixin stateを
+照合する。object removalではglobal referenceを解放してhandleをinvalidateする。
+解放済みRust object IDはterminalとし、同じIDの再materializeを拒否する。
+Java factory生成後にJNI class確認・global reference作成・handle登録が失敗した場合は、
+server thread上でfixtureへrollbackを依頼して実worldの生成objectを除去する。
+slot再利用時にはgenerationを進め、以前のhandleが別objectを指さないことを、再利用後
+のstale handle resolveも含めて確認する。unknown Rust object、重複release、stale handle、
+登録type/class不一致、server停止後のmaterialize/resolveはfail-closedにする。
+server stop時は残存global referenceを全て解放する。
+system-loaded bridgeが保持するFabric materializer delegate、停止したserver object、
+Fabric callback Methodもserver stop後にclearし、Knot classloaderをcallback経由で保持しない。
+
+このPhaseのJNI object操作はFabric server threadからの同期request/responseに限定し、
+Java bridge境界でserver thread以外からのrequest/resolve/releaseを拒否する。
+実動作fixtureでは別threadから三操作を呼び、JNI到達前に拒否されることも確認する。
+unknown ID、wrong owner、duplicate release、retired ID再materializeを実動作で拒否し、
+class不一致の失敗後にworld rollbackして同じobject IDのretryが成功することも確認する。
+protocol 763のstatus/login/chunk/compression/Keep Alive live smokeもembedded serverと
+同時に通す。一般的なEntityType、任意threadからのMinecraft操作、large-scale handle
+performance、type/object/spatial contamination、runtime deoptimization、共有world
+authorityは実装せず、それぞれ後続Phaseの責務とする。
 
 ### Phase 7
 
