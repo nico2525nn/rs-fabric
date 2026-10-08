@@ -9,7 +9,10 @@ use std::{
 };
 
 use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
-use crate::type_ownership::{OwnershipDecision, TypeOwnershipRegistry};
+use crate::{
+    contamination::{JavaContaminationMap, JavaContaminationSnapshot},
+    type_ownership::OwnershipDecision,
+};
 use jni::{
     errors::ThrowRuntimeExAndDefault,
     jni_sig, jni_str,
@@ -23,8 +26,8 @@ const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
 const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
-const PHASE6_FIRST_RUST_OBJECT_ID: u64 = 1;
 const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
+const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 
@@ -39,6 +42,13 @@ pub struct Phase6ProbeStatus {
     pub objects_without_handles: usize,
     pub handles_released_on_server_stop: usize,
     pub closed: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Phase7ProbeStatus {
+    pub checkpoints: u64,
+    pub active_objects: usize,
+    pub active_chunks: usize,
 }
 
 #[derive(Default)]
@@ -63,20 +73,23 @@ struct Phase6JavaObjectHandles {
 
 impl Default for Phase6JavaObjectHandles {
     fn default() -> Self {
+        Self::new(PHASE6_SECOND_RUST_OBJECT_ID)
+    }
+}
+
+impl Phase6JavaObjectHandles {
+    fn new(object_count: u64) -> Self {
         Self {
-            objects: HashMap::from([
-                (PHASE6_FIRST_RUST_OBJECT_ID, Phase6NativeObject::default()),
-                (PHASE6_SECOND_RUST_OBJECT_ID, Phase6NativeObject::default()),
-            ]),
+            objects: (1..=object_count)
+                .map(|object_id| (object_id, Phase6NativeObject::default()))
+                .collect(),
             handles: StableHandleTable::default(),
             status: Phase6ProbeStatus::default(),
             last_released: None,
             closed: false,
         }
     }
-}
 
-impl Phase6JavaObjectHandles {
     fn reserve(&mut self, rust_object_id: u64) -> Result<Phase6MaterializationRequest, String> {
         if self.closed {
             return Err("cannot materialize an object after the Fabric server has stopped".into());
@@ -207,6 +220,51 @@ impl Phase6JavaObjectHandles {
         Ok(())
     }
 
+    fn validate_release(&self, rust_object_id: u64, handle: ObjectHandle) -> Result<(), String> {
+        if self.closed {
+            return Err("cannot release a Java object after the Fabric server has stopped".into());
+        }
+        let object = self.objects.get(&rust_object_id).ok_or_else(|| {
+            format!("Rust object {rust_object_id} is not registered for Phase 6 materialization")
+        })?;
+        if object.java_handle != Some(handle) || object.materializing {
+            return Err(format!(
+                "Rust object {rust_object_id} does not own the supplied Java object handle"
+            ));
+        }
+        self.handles
+            .get(handle)
+            .map(|_| ())
+            .map_err(|error| format!("cannot release Java object handle: {error}"))
+    }
+
+    fn discard_failed_commit(
+        &mut self,
+        rust_object_id: u64,
+        handle: ObjectHandle,
+    ) -> Result<(), String> {
+        self.validate_release(rust_object_id, handle)?;
+        drop(
+            self.handles
+                .remove(handle)
+                .map_err(|error| format!("cannot undo Java object handle commit: {error}"))?,
+        );
+        let object = self
+            .objects
+            .get_mut(&rust_object_id)
+            .expect("validated Rust object remains registered");
+        object.java_handle = None;
+        object.materializing = false;
+        self.status.materializations = self.status.materializations.saturating_sub(1);
+        if self
+            .last_released
+            .is_some_and(|released| handle.reuses_slot_after(released))
+        {
+            self.status.slot_reuses = self.status.slot_reuses.saturating_sub(1);
+        }
+        Ok(())
+    }
+
     fn close(&mut self) -> Result<(), String> {
         if self.closed {
             return Err("Phase 6 Java object handles were closed more than once".into());
@@ -246,7 +304,6 @@ impl Phase6JavaObjectHandles {
     }
 }
 
-#[derive(Default)]
 struct Phase4CallbackState {
     server_started: AtomicBool,
     server_stopped: AtomicBool,
@@ -255,12 +312,35 @@ struct Phase4CallbackState {
     event_dispatches: AtomicU64,
     server_identity: Mutex<Option<i32>>,
     server_class: Mutex<Option<String>>,
-    type_ownership: Mutex<TypeOwnershipRegistry>,
+    contamination: Mutex<JavaContaminationMap>,
     phase6_handles: Mutex<Phase6JavaObjectHandles>,
+    phase7_probe: bool,
+    phase7_checkpoints: AtomicU64,
     failure: Mutex<Option<String>>,
 }
 
 impl Phase4CallbackState {
+    fn new(phase7_probe: bool) -> Self {
+        Self {
+            server_started: AtomicBool::new(false),
+            server_stopped: AtomicBool::new(false),
+            server_stop_requested: AtomicBool::new(false),
+            listener_interest: AtomicU64::new(0),
+            event_dispatches: AtomicU64::new(0),
+            server_identity: Mutex::new(None),
+            server_class: Mutex::new(None),
+            contamination: Mutex::new(JavaContaminationMap::default()),
+            phase6_handles: Mutex::new(Phase6JavaObjectHandles::new(if phase7_probe {
+                PHASE7_THIRD_RUST_OBJECT_ID
+            } else {
+                PHASE6_SECOND_RUST_OBJECT_ID
+            })),
+            phase7_probe,
+            phase7_checkpoints: AtomicU64::new(0),
+            failure: Mutex::new(None),
+        }
+    }
+
     fn record_server(&self, class_name: String, identity: i32) -> Result<(), String> {
         if class_name != EXPECTED_FABRIC_SERVER_CLASS {
             return Err(format!(
@@ -311,18 +391,18 @@ impl Phase4CallbackState {
         id: &str,
         runtime_class: &str,
     ) -> Result<(), String> {
-        self.type_ownership
+        self.contamination
             .lock()
             .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?
-            .register_java_owned(registry, id, runtime_class)
+            .register_java_owned_type(registry, id, runtime_class)
     }
 
     fn classify_type(&self, registry: &str, id: &str) -> Result<OwnershipDecision, String> {
-        let type_ownership = self
-            .type_ownership
+        let contamination = self
+            .contamination
             .lock()
             .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?;
-        Ok(type_ownership.classify(registry, id))
+        Ok(contamination.classify_type(registry, id))
     }
 
     fn observe_java_owned_instance(
@@ -331,22 +411,118 @@ impl Phase4CallbackState {
         id: &str,
         runtime_class: &str,
     ) -> Result<OwnershipDecision, String> {
-        self.type_ownership
+        self.contamination
             .lock()
             .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?
             .observe_java_instance(registry, id, runtime_class)
     }
 
     fn phase5_probe_status(&self) -> Result<(usize, u64), String> {
-        let type_ownership = self
-            .type_ownership
+        let contamination = self
+            .contamination
             .lock()
             .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?;
         Ok((
-            type_ownership.registration_count(),
-            type_ownership
+            contamination.type_registration_count(),
+            contamination
                 .observed_instance_count(PHASE5_BLOCK_ENTITY_REGISTRY, PHASE5_BLOCK_ENTITY_TYPE),
         ))
+    }
+
+    fn contamination_snapshot(&self) -> Result<JavaContaminationSnapshot, String> {
+        self.contamination
+            .lock()
+            .map_err(|_| "Java contamination map lock is poisoned".to_string())?
+            .snapshot()
+    }
+
+    fn validate_phase7_checkpoint(&self, stage: jint) -> Result<(), String> {
+        if !self.phase7_probe {
+            return Err("Phase 7 contamination checkpoint was requested outside Phase 7".into());
+        }
+        let snapshot = self.contamination_snapshot()?;
+        let expected: &[(i32, i32)] = match stage {
+            0 => &[],
+            1 => &[(0, 0), (1, 0)],
+            2 => &[(1, 0)],
+            3 => &[(1, 0), (16, 0)],
+            4 => &[(16, 0)],
+            5 => &[],
+            _ => return Err(format!("unknown Phase 7 contamination checkpoint {stage}")),
+        };
+        let actual = snapshot
+            .objects
+            .iter()
+            .map(|object| (object.block_x, object.block_z))
+            .collect::<Vec<_>>();
+        if actual != expected {
+            return Err(format!(
+                "Phase 7 checkpoint {stage} expected object positions {expected:?}, received {actual:?}"
+            ));
+        }
+        let expected_chunk_xs: &[i32] = match stage {
+            0 | 5 => &[],
+            1 | 2 => &[0],
+            3 => &[0, 1],
+            4 => &[1],
+            _ => unreachable!(),
+        };
+        let actual_chunk_xs = snapshot
+            .chunks
+            .iter()
+            .map(|chunk| {
+                if chunk.key.dimension() != "minecraft:overworld"
+                    || chunk.key.z() != 0
+                    || chunk.contributors.is_empty()
+                {
+                    return Err(format!(
+                        "Phase 7 checkpoint has an invalid chunk entry: {chunk:?}"
+                    ));
+                }
+                Ok(chunk.key.x())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if actual_chunk_xs != expected_chunk_xs {
+            return Err(format!(
+                "Phase 7 checkpoint {stage} expected chunk X coordinates {expected_chunk_xs:?}, received {actual_chunk_xs:?}"
+            ));
+        }
+        if self.classify_type(PHASE5_BLOCK_ENTITY_REGISTRY, PHASE5_BLOCK_ENTITY_TYPE)?
+            != OwnershipDecision::JavaOwned
+            || self.classify_type(PHASE5_BLOCK_ENTITY_REGISTRY, "minecraft:furnace")?
+                != OwnershipDecision::Unclassified
+        {
+            return Err("Phase 7 exact type policy changed during live object indexing".into());
+        }
+        if stage == 1
+            && snapshot
+                .chunks
+                .first()
+                .map(|chunk| chunk.contributors.len())
+                != Some(2)
+        {
+            return Err(
+                "two objects in one chunk did not create two independent contributors".into(),
+            );
+        }
+        if stage == 2
+            && snapshot
+                .chunks
+                .first()
+                .map(|chunk| chunk.contributors.len())
+                != Some(1)
+        {
+            return Err(
+                "removing one object incorrectly cleared a shared chunk contributor".into(),
+            );
+        }
+        if stage == 5 && self.phase5_probe_status()?.1 != 3 {
+            return Err(
+                "Phase 7 did not observe exactly three materialized custom instances".into(),
+            );
+        }
+        self.phase7_checkpoints.fetch_add(1, Ordering::AcqRel);
+        Ok(())
     }
 
     fn phase6_probe_status(&self) -> Result<Phase6ProbeStatus, String> {
@@ -355,6 +531,74 @@ impl Phase4CallbackState {
             .lock()
             .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?
             .snapshot())
+    }
+
+    fn phase7_probe_status(&self) -> Result<Phase7ProbeStatus, String> {
+        let contamination = self
+            .contamination
+            .lock()
+            .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+        Ok(Phase7ProbeStatus {
+            checkpoints: self.phase7_checkpoints.load(Ordering::Acquire),
+            active_objects: contamination.active_object_count(),
+            active_chunks: contamination.active_chunk_count(),
+        })
+    }
+
+    fn complete_materialization(
+        &self,
+        rust_object_id: u64,
+        object: Global<JObject<'static>>,
+        registry: &str,
+        type_id: &str,
+        dimension: &str,
+        block_x: i32,
+        block_z: i32,
+    ) -> Result<ObjectHandle, String> {
+        let mut handles = self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?;
+        if self.phase7_probe {
+            let mut contamination = self
+                .contamination
+                .lock()
+                .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+            let handle = handles.complete_materialization(rust_object_id, object)?;
+            let record = contamination
+                .record_java_object(handle, registry, type_id, dimension, block_x, block_z);
+            if let Err(error) = record {
+                handles.discard_failed_commit(rust_object_id, handle)?;
+                return Err(error);
+            }
+            Ok(handle)
+        } else {
+            handles.complete_materialization(rust_object_id, object)
+        }
+    }
+
+    fn release_materialized_object(
+        &self,
+        rust_object_id: u64,
+        raw_handle: u64,
+    ) -> Result<(), String> {
+        let mut handles = self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?;
+        let handle = ObjectHandle::from_raw(raw_handle)
+            .map_err(|error| format!("cannot release invalid Java object handle: {error}"))?;
+        handles.validate_release(rust_object_id, handle)?;
+        if self.phase7_probe {
+            let mut contamination = self
+                .contamination
+                .lock()
+                .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+            contamination.remove_java_object(handle)?;
+            // Keep the map lock until the handle table has invalidated the same object.
+            return handles.release(rust_object_id, raw_handle);
+        }
+        handles.release(rust_object_id, raw_handle)
     }
 }
 
@@ -401,7 +645,11 @@ impl JavaCallbackRuntime {
         tick_probe: bool,
         phase5_probe: bool,
         phase6_probe: bool,
+        phase7_probe: bool,
     ) -> Result<Self, String> {
+        if phase6_probe && phase7_probe {
+            return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
+        }
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
         let config: serde_json::Value = serde_json::from_slice(&config_bytes)
@@ -480,11 +728,14 @@ impl JavaCallbackRuntime {
         if phase6_probe {
             jvm_options.push("-Drsfabric.phase6.probe=true".into());
         }
+        if phase7_probe {
+            jvm_options.push("-Drsfabric.phase7.probe=true".into());
+        }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
-        let callbacks = Arc::new(Phase4CallbackState::default());
+        let callbacks = Arc::new(Phase4CallbackState::new(phase7_probe));
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
@@ -591,6 +842,13 @@ impl JavaCallbackRuntime {
             .as_ref()
             .ok_or_else(|| "Phase 6 handle probe needs embedded Fabric".to_string())?
             .phase6_probe_status()
+    }
+
+    pub fn phase7_probe_status(&self) -> Result<Phase7ProbeStatus, String> {
+        self.phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "Phase 7 contamination probe needs embedded Fabric".to_string())?
+            .phase7_probe_status()
     }
 
     pub fn is_fabric_server(&self) -> bool {
@@ -864,6 +1122,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("(JJ)V"),
                             phase6_release_java_object as *mut std::ffi::c_void,
                         ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeValidatePhase7ContaminationCheckpoint"),
+                            jni_str!("(I)V"),
+                            phase7_validate_contamination_checkpoint as *mut std::ffi::c_void,
+                        ),
                     ]
                 };
                 unsafe { environment.register_native_methods(&bridge, &methods) }
@@ -960,13 +1223,25 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback had no matching start".into())
                     } else {
                         callbacks.server_stopped.store(true, Ordering::Release);
-                        callbacks
+                        let mut handles = callbacks
                             .phase6_handles
                             .lock()
                             .map_err(|_| {
                                 "Phase 6 Java object handle registry lock is poisoned".to_string()
-                            })?
-                            .close()
+                            })?;
+                        let mut contamination = callbacks
+                            .contamination
+                            .lock()
+                            .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+                        let close = handles.close();
+                        let cleared = contamination.clear_active_objects();
+                        close?;
+                        if callbacks.phase7_probe && cleared != 0 {
+                            return Err(format!(
+                                "Phase 7 server shutdown had to clear {cleared} unreleased contamination object(s)"
+                            ));
+                        }
+                        Ok(())
                     }
                 });
             if let Err(message) = outcome {
@@ -1196,22 +1471,44 @@ extern "system" fn phase6_request_java_materialization<'local>(
 
                 let mut materialized_instance = JObject::null();
                 let materialization = (|| -> Result<ObjectHandle, String> {
-                    materialized_instance = environment
+                    let record = environment
                         .call_static_method(
                             &bridge,
                             jni_str!("materializeJavaObject"),
-                            jni_sig!("(JLjava/lang/Object;)Ljava/lang/Object;"),
+                            jni_sig!("(JLjava/lang/Object;)Ldev/rsfabric/bridge/Phase4NativeEventBridge$JavaObjectMaterialization;"),
                             &[JValue::Long(rust_object_id), JValue::Object(&server)],
                         )
                         .and_then(|value| value.l())
                         .map_err(|error| format!("Java object materializer failed: {error}"))?;
+                    if record.is_null() {
+                        return Err("Java object materializer returned null metadata".into());
+                    }
+                    materialized_instance = environment
+                        .call_method(
+                            &record,
+                            jni_str!("instance"),
+                            jni_sig!("()Ljava/lang/Object;"),
+                            &[],
+                        )
+                        .and_then(|value| value.l())
+                        .map_err(|error| format!("cannot read materialized Java instance: {error}"))?;
                     if materialized_instance.is_null() {
                         return Err("Java object materializer returned null".into());
                     }
+                    let registry = java_object_string_method(environment, &record, "registryKey")?;
+                    let type_id = java_object_string_method(environment, &record, "typeId")?;
+                    let dimension = java_object_string_method(environment, &record, "dimensionKey")?;
+                    let block_x = java_object_int_method(environment, &record, "blockX")?;
+                    let block_z = java_object_int_method(environment, &record, "blockZ")?;
+                    if registry != PHASE5_BLOCK_ENTITY_REGISTRY {
+                        return Err(format!(
+                            "materialized Java object used registry {registry:?}, expected {PHASE5_BLOCK_ENTITY_REGISTRY:?}"
+                        ));
+                    }
                     let runtime_class = java_object_runtime_class(environment, &materialized_instance)?;
                     if callbacks.observe_java_owned_instance(
-                        PHASE5_BLOCK_ENTITY_REGISTRY,
-                        PHASE5_BLOCK_ENTITY_TYPE,
+                        &registry,
+                        &type_id,
                         &runtime_class,
                     )? != OwnershipDecision::JavaOwned
                     {
@@ -1220,13 +1517,15 @@ extern "system" fn phase6_request_java_materialization<'local>(
                     let global = environment.new_global_ref(&materialized_instance).map_err(|error| {
                         format!("cannot retain materialized Java object: {error}")
                     })?;
-                    callbacks
-                        .phase6_handles
-                        .lock()
-                        .map_err(|_| {
-                            "Phase 6 Java object handle registry lock is poisoned".to_string()
-                        })?
-                        .complete_materialization(object_id, global)
+                    callbacks.complete_materialization(
+                        object_id,
+                        global,
+                        &registry,
+                        &type_id,
+                        &dimension,
+                        block_x,
+                        block_z,
+                    )
                 })();
                 match materialization {
                     Ok(handle) => jlong::try_from(handle.raw()).map_err(|_| {
@@ -1315,16 +1614,32 @@ extern "system" fn phase6_release_java_object<'local>(
             let result = if rust_object_id <= 0 {
                 Err("Phase 6 release needs a positive Rust object id".to_string())
             } else {
-                callbacks
-                    .phase6_handles
-                    .lock()
-                    .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())
-                    .and_then(|mut handles| {
-                        handles.release(rust_object_id as u64, raw_handle as u64)
-                    })
+                callbacks.release_materialized_object(rust_object_id as u64, raw_handle as u64)
             };
             if let Err(message) = result {
                 throw_phase6_operation_error(environment, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase7_validate_contamination_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    stage: jint,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 7 contamination map is unavailable"),
+                )?;
+                return Ok(());
+            };
+            if let Err(message) = callbacks.validate_phase7_checkpoint(stage) {
+                throw_phase4_callback_error(environment, callbacks, message)?;
             }
             Ok(())
         })
@@ -1365,6 +1680,45 @@ fn java_object_runtime_class(
         .map_err(|error| {
             clear_pending_exception(environment);
             format!("cannot convert materialized Java object runtime class: {error}")
+        })
+}
+
+fn java_object_string_method(
+    environment: &mut jni::Env<'_>,
+    object: &JObject<'_>,
+    method_name: &str,
+) -> Result<String, String> {
+    let value = environment
+        .call_method(
+            object,
+            JNIString::new(method_name),
+            jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read materialized Java object {method_name}: {error}")
+        })?;
+    JString::cast_local(environment, value)
+        .and_then(|value| value.try_to_string(environment))
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot convert materialized Java object {method_name}: {error}")
+        })
+}
+
+fn java_object_int_method(
+    environment: &mut jni::Env<'_>,
+    object: &JObject<'_>,
+    method_name: &str,
+) -> Result<i32, String> {
+    environment
+        .call_method(object, JNIString::new(method_name), jni_sig!("()I"), &[])
+        .and_then(|value| value.i())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read materialized Java object {method_name}: {error}")
         })
 }
 

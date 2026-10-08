@@ -4,7 +4,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.util.math.BlockPos;
 
-public final class Phase5ProbeBlockEntity extends BlockEntity {
+public class Phase5ProbeBlockEntity extends BlockEntity {
     private long javaOwnedMutableState;
 
     public Phase5ProbeBlockEntity(BlockPos pos, BlockState state) {
