@@ -165,7 +165,7 @@ Create Fabric  6.0.8.1
           │                                 │
           ▼                                 ▼
    Rust Native Runtime                  JVM Runtime
-   Pumpkin-derived                       Fabric Mods
+   RUST_ONLY / HYBRID                     Minecraft Java + Fabric
           │                                 │
           ├ world                           ├ Java callbacks
           ├ chunks                          ├ Mixin code
@@ -1884,18 +1884,28 @@ reflection完全native化
                    Startup Interference Map
                               │
                               ▼
-                    Adaptive Rust Runtime
+                    Adaptive Runtime Planner
                               │
-             ┌────────────────┼────────────────┐
-             │                │                │
-         Pure Rust       Guarded Rust      JVM Islands
-             │                │                │
-             │          Java only when         │
-             │            actually used        │
-             │                │                │
-             └────────────────┼────────────────┘
+                    Execution Mode Selector
+           ┌──────────────────┼───────────────────┐
+           │                  │                   │
+       RUST_ONLY           HYBRID              FULL_JAVA
+           │                  │                   │
+      Rust runtime      Rust + Fabric JVM    Minecraft Java server
+      no JVM             Java islands         + Fabric / Mixin
+           │                  │                   │
+           └──────────────────┼───────────────────┘
                               │
-                       Minecraft World
+                 Stable object / state contract
+                              │
+                        Minecraft World
+
+Unexpected runtime requirement
+            │
+            ▼
+Execution Supervisor: quiesce → save/flush → stop
+            │
+            └──────── restart as FULL_JAVA
 
 Runtime examples:
 
