@@ -1,0 +1,1985 @@
+# Minecraft 1.20.1 Adaptive Rust Fabric Runtime
+
+## Rust 100%を基準に、Fabric Modが必要とするJava実行領域だけを動的に拡張するMinecraft Runtime
+
+**Target:** Minecraft Java Edition 1.20.1<br>
+**Native runtime:** Rust / Pumpkin-derived<br>
+**Compatibility target:** Fabric Loader / Fabric API / Mixin / arbitrary Fabric Mods<br>
+**Flagship compatibility target:** Create Fabric 6.0.8.x + Create Addons<br>
+**Java runtime:** Java 17 / HotSpot<br>
+**Core concept:** Adaptive Java Intrusion<br>
+**Default state:** Rust 100%<br>
+**Worst-case fallback:** Java-dominant execution
+
+---
+
+# 1. Executive Decision
+
+本プロジェクトでは、Minecraft serverの基本状態を
+
+> **100% Rust**
+
+とする。
+
+Fabric Modを導入すると、そのModが実際に要求するJava semanticsに応じて、
+
+```text
+Rust
+ ↓
+Guarded Rust
+ ↓
+Hybrid Rust / Java
+ ↓
+Java-owned subsystem
+ ↓
+Full Java fallback
+```
+
+とJava干渉範囲を自動的に拡大する。
+
+重要なのは、
+
+> **Fabricが入っているからJava serverになる**
+
+のではない。
+
+Modが存在していても、
+
+```text
+registryだけ追加
+recipeだけ追加
+commandだけ追加
+起動時処理だけ
+特定イベントだけ
+```
+
+なら、通常のMinecraft tickはほぼ完全にRustのまま動く。
+
+逆にCreateのようにMinecraft内部へ深く入り込むModでは、Createが実際に活動している領域・処理だけJava比率が上がる。
+
+したがって本プロジェクトの実行モデルは、
+
+> **Modpackごと、subsystemごと、objectごと、tickごとにRust/Java比率が変化する**
+
+ものとする。
+
+---
+
+# 2. なぜこのArchitectureなのか
+
+純Rust serverでFabric互換を実現するとき、極端な選択肢は二つある。
+
+```text
+A. Rust server + Javaは完全に排除
+```
+
+ではFabric Mod ecosystemを失う。
+
+一方、
+
+```text
+B. Minecraft Javaを正本として残して
+   Rustをacceleratorにする
+```
+
+では、
+
+```text
+Rust entity architecture
+Rust chunk layout
+Rust scheduler
+parallel simulation
+GC elimination
+cache-friendly data layout
+```
+
+といったPumpkin型Rust serverの最大の利点を失う。
+
+そこで中間ではなく、逆方向から考える。
+
+```text
+Pure Rust Minecraft
+        │
+        │ Mod requirements
+        ▼
+必要な部分だけJava化
+```
+
+する。
+
+これを **Adaptive Java Intrusion Architecture** とする。
+
+---
+
+# 3. Target Environment
+
+Minecraft 1.20.1を固定targetとする。
+
+FabricではMinecraft 1.17～1.20.4にJava 17が推奨されており、1.20.1はJava 17世代として扱える。
+
+Create Fabricについても1.20.1向けに6.0.8.1が存在し、Fabric/Quiltのclient/server双方を対象としている。
+
+Create Fabricのsource repositoryにも明確な`mc1.20.1/fabric/dev` branchが存在している。
+
+このためreference targetを、
+
+```text
+Minecraft      1.20.1
+Java           17
+Fabric Loader  pinned
+Fabric API     pinned
+Create Fabric  6.0.8.1
+```
+
+とする。
+
+---
+
+# 4. Top-Level Architecture
+
+```text
+                        MODPACK
+                           │
+                ┌──────────▼──────────┐
+                │   Fabric Frontend   │
+                │                     │
+                │ Fabric Loader       │
+                │ Mixin               │
+                │ Access Wideners     │
+                │ Mod Entrypoints     │
+                └──────────┬──────────┘
+                           │
+                     interference
+                        analysis
+                           │
+                ┌──────────▼──────────┐
+                │ Adaptive Planner    │
+                │                     │
+                │ static envelope     │
+                │ runtime guards      │
+                │ ownership policy    │
+                │ deoptimization      │
+                └──────────┬──────────┘
+                           │
+          ┌────────────────┴────────────────┐
+          │                                 │
+          ▼                                 ▼
+   Rust Native Runtime                  JVM Runtime
+   RUST_ONLY / HYBRID                     Minecraft Java + Fabric
+          │                                 │
+          ├ world                           ├ Java callbacks
+          ├ chunks                          ├ Mixin code
+          ├ entities                        ├ Mod objects
+          ├ physics                         ├ reflection
+          ├ scheduler                       ├ custom threads
+          ├ worldgen                        └ unsupported code
+          └ networking
+          │                                 │
+          └──────── Adaptive Bridge ────────┘
+```
+
+RUST_ONLYとHYBRIDではRustがmain runtimeとなり、JVMは必要なexecution islandを形成する。
+FULL_JAVAではJVMがMinecraft stateとserver lifecycleのauthorityとなり、Rustは証明済みのbulk acceleratorとしてだけ任意で動く。
+「Rust 100%」はModなしのdefault modeを指し、全execution modeのauthorityをRustに固定する意味ではない。
+
+---
+
+# 5. Fabric / Mixinは再実装しない
+
+Fabric LoaderとMixinをRustへ書き直す必要はない。
+
+実際のFabric Loaderには、Mixin適用後のclass bytecodeを取得する`getPostMixinClassByteArray()`の経路があり、pre-Mixin classへMixin transformerを適用してからclassを定義している。
+
+Mixin自身もclass bytecodeを読み込み、Mixinとpostprocessorを適用して変換済みbytecodeを返す構造になっている。
+
+したがって、
+
+```text
+Minecraft classes
++
+Fabric Mods
++
+Mixins
+       │
+       ▼
+Real Fabric / Mixin frontend
+       │
+       ▼
+Post-Mixin classes
+```
+
+までは既存実装に任せる。
+
+Rust側は、
+
+> **「Mixinが何をしたかったか」ではなく、「最終的なJava programが何を要求しているか」**
+
+を見る。
+
+ただしPost-Mixin bytecodeの観測だけでは、Fabric Modとの互換性は証明できない。
+Javaへ渡すMinecraft objectは、Fabric/Mixinが定義した実クラスのinstanceであり、Modから見えるreference identityとMixin追加stateを維持しなければならない。
+Rust proxyやwrapperをMinecraft classの代わりにJava callbackへ渡してはならない。
+この条件を保証できないobject graphは、最初にJavaへ所有させる。
+
+---
+
+# 6. Two-Stage Adaptation
+
+可変実行は二段階に分ける。
+
+## Stage A — Startup Planning
+
+server起動前に、
+
+```text
+Mods
+Mixins
+Access Wideners
+Entrypoints
+class transformations
+registrations
+reflection usage
+JNI usage
+```
+
+などを解析する。
+
+ここで、
+
+> **このModpackが将来Javaを必要とする可能性のある最大領域**
+
+を決める。
+
+これを **Java Envelope** と呼ぶ。
+
+例えば軽量Modなら、
+
+```text
+COMMAND
+RECIPE
+SERVER_STARTED_EVENT
+```
+
+だけ。
+
+Createなら、
+
+```text
+BLOCK_ENTITY
+ENTITY
+FLUID
+CONTRAPTION
+KINETIC
+CUSTOM NETWORKING
+```
+
+などまで広がる。
+
+---
+
+## Stage B — Runtime Activation
+
+Envelopeに入っているからといって、常にJavaを実行するわけではない。
+
+実際にその処理が発生したときだけJava pathをactivateする。
+
+つまり、
+
+```text
+Java Envelope
+≠
+Java CPU usage
+```
+
+である。
+
+ここが今回の構想で最も重要。
+
+---
+
+# 7. Runtime Execution States
+
+各semantic operationは4状態を持つ。
+
+| State | 意味 |
+|---|---|
+| **NATIVE** | 完全Rust |
+| **GUARDED** | Rust fast path。必要時だけJava |
+| **HYBRID** | Rust処理中にJava callbackあり |
+| **JAVA** | Javaが処理を所有 |
+
+状態は例えば、
+
+```text
+ENTITY_TICK
+BLOCK_TICK
+BLOCK_ENTITY_TICK
+ENTITY_QUERY
+PATHFIND
+COLLISION
+WORLDGEN
+NETWORK
+COMMAND
+RECIPE
+```
+
+ごとに保持する。
+
+---
+
+# 8. Guarded Fast Path
+
+典型的なhot pathは、
+
+```text
+if JavaHookInactive:
+    rust_fast_path()
+else:
+    hybrid_path()
+```
+
+とする。
+
+ただし毎回重いlookupをする必要はない。
+
+例えば、
+
+```text
+OperationSlot {
+    mode
+    generation
+    dispatch_function
+}
+```
+
+を持つ。
+
+通常状態なら、
+
+```text
+dispatch = rust_entity_tick
+```
+
+Modによってhookが必要になれば、
+
+```text
+dispatch = hybrid_entity_tick
+```
+
+へtick boundaryで差し替える。
+
+これならNative状態ではほぼ通常のRust function dispatchに近い。
+
+---
+
+# 9. Assumption + Deoptimization Model
+
+この考え方はJIT compilerのspeculative optimizationに近い。
+
+Graal/Truffleでは、
+
+> 「ある条件が真である」
+
+というAssumptionを置いて高速codeを生成し、そのAssumptionが破れたときcompiled codeをinvalidateして、よりgenericなexecutionへ戻す仕組みがある。
+
+本プロジェクトでも同じ思想を使う。
+
+例えば、
+
+```text
+Assumption:
+ENTITY_TICK has no Java observer
+```
+
+ならRustのみ。
+
+ModがJava observerを登録したら、
+
+```text
+invalidate ENTITY_TICK assumption
+```
+
+して、
+
+```text
+Native
+→ Guarded
+```
+
+へ移行する。
+
+これはJava bytecode JITではなくRust runtimeのdispatch設計として実装する。
+
+---
+
+# 10. Runtime State ChangeはSafepointで行う
+
+Rust/Java切り替えを任意のinstruction途中で行わない。
+
+基本的には、
+
+```text
+tick boundary
+chunk load/unload
+entity spawn/despawn
+block entity creation/destruction
+dimension load
+datapack reload
+```
+
+などをsafepointとする。
+
+例えば、
+
+```text
+tick N
+
+Rust Entity Tick
+      │
+Java requirement detected
+      │
+      ▼
+pending deoptimization
+
+──── Tick Boundary ────
+
+mode updated
+
+tick N+1
+
+Hybrid Entity Tick
+```
+
+とする。
+
+これによりstate synchronizationを管理しやすくする。
+
+---
+
+# 11. 重要：所有権を毎tick往復させない
+
+実行中可変だからといって、
+
+```text
+Rust-owned
+→ Java-owned
+→ Rust-owned
+→ Java-owned
+```
+
+を同じobjectについて繰り返してはいけない。
+
+これは複雑すぎる。
+
+代わりに、
+
+> **Object ownershipの昇格は原則一方向**
+
+にする。
+
+```text
+Native
+  ↓
+Hybrid
+  ↓
+Java-owned
+```
+
+一度Java-visible identityやfield semanticsが必要になったobjectは、そのobjectのlife cycle中はその状態を維持する。
+
+objectがdespawn/destructしたら終了。
+
+新しいobjectはまたNativeから開始できる。
+
+---
+
+# 12. これでもRuntime Java率は下げられる
+
+所有権昇格を戻さなくても、Java CPU比率は実行中に大きく変化する。
+
+例えばCreate contraptionが、
+
+```text
+spawn
+↓
+Java-heavy execution
+↓
+contraption destroyed
+```
+
+なら、そのJava-owned objectsも消える。
+
+結果として、
+
+```text
+Java CPU 35%
+↓
+5%
+```
+
+のように戻れる。
+
+つまり変化させるべきなのは、
+
+> **同じobjectのownership**
+
+ではなく、
+
+> **現在存在するJava-dependent execution domains**
+
+である。
+
+---
+
+# 13. Lazy Java Materialization
+
+Pure Rust objectに、最初からJava mirrorを全て作る必要はない。
+
+例えばRust Entityに、
+
+```text
+EntityId
+Position
+Velocity
+Components
+Optional<JavaHandle>
+```
+
+を持たせる。
+
+Java Modから一度も触られなければ、
+
+```text
+JavaHandle = none
+```
+
+のまま。
+
+Java accessが発生したとき、
+
+```text
+Rust Entity
+      │
+      ▼
+materialize
+      │
+      ▼
+Java representation
+```
+
+を作る。
+
+以後stable handleで同じJava objectへ到達する。
+
+---
+
+# 14. Java Materializationが危険なclass
+
+すべてをlazy proxyにできるわけではない。
+
+Modが、
+
+```text
+direct field access
+reflection
+identity comparison
+inheritance assumptions
+Mixin-added fields
+synchronized state
+```
+
+などを要求する場合、単純proxyでは意味が変わる。
+
+その場合Plannerは、
+
+```text
+Object
+→ Type
+→ Subsystem
+```
+
+の順にJava ownershipを広げる。
+
+例えば、
+
+```text
+custom BlockEntity type
+```
+
+だけJava-ownedにすることもできる。
+
+それでも安全でなければ、
+
+```text
+all BlockEntities
+```
+
+へ広げる。
+
+最悪の場合、
+
+```text
+whole world/server
+```
+
+までJavaへfallback可能にする。
+
+ここでいうJava ownershipは、Rust objectを表すproxyを作ることではない。
+Fabric/Mixinで変換されたMinecraft classの実instanceと、Mixinが加えたfield/stateをJVM側に置き、そのobjectのidentityをlife cycle中維持する。
+Fabric API callbackなど、Minecraft classを引数に取るJava codeにはその実instanceを渡す。
+Java codeがそのinstanceから辿れるreference graphもownership domainに含める。
+transitiveなfield accessの範囲を証明できない場合は、対象subsystem、world、またはserver全体へJava ownershipを広げる。
+そのJava-visible objectを実classとしてmaterializeできない場合、そのdomainでHYBRIDを使わない。
+value-onlyのimmutable snapshotを渡すRust向けcallbackは作れるが、それをFabric API互換とは数えない。
+
+---
+
+# 15. Contamination Domains
+
+Java干渉度は複数の軸で管理する。
+
+```text
+Code domain
+Object domain
+Type domain
+Spatial domain
+Temporal domain
+Subsystem domain
+```
+
+である。
+
+例えば、
+
+```text
+Chunk A:
+pure vanilla
+→ Rust
+
+Chunk B:
+Create factory
+→ Hybrid
+
+Chunk C:
+vanilla
+→ Rust
+```
+
+が可能。
+
+この思想を **Java Contamination Map** と呼ぶ。
+
+---
+
+# 16. Spatial Adaptation
+
+Createとの相性が特に良い部分。
+
+世界全体にCreateが導入されていても、
+
+```text
+Create machineが存在しないchunk
+```
+
+までJavaでtickする必要はない。
+
+各chunk/sectionに、
+
+```text
+ContaminationMask
+```
+
+を持つ。
+
+例:
+
+```text
+Chunk (10, 20)
+
+CREATE_BLOCK_ENTITY = true
+CONTRAPTION          = false
+MODDED_ENTITY        = false
+CUSTOM_FLUID         = true
+```
+
+Rust world tickはこのmaskからexecution planを選択する。
+
+---
+
+# 17. Type-Level Adaptation
+
+Vanilla entityとMod entityを同じexecution modeにする必要もない。
+
+```text
+Zombie        → Rust
+Skeleton      → Rust
+Player        → Guarded
+CreateEntity  → Java/Hybrid
+AddonEntity   → Java
+```
+
+とする。
+
+block entityでも、
+
+```text
+Furnace                   → Rust
+Chest                     → Rust
+MechanicalPressBlockEntity → Java/Hybrid
+```
+
+のように分離する。
+
+これによりCreateを導入しただけでVanilla entity tick全体がJavaへ落ちることを防ぐ。
+
+---
+
+# 18. Event-Level Adaptation
+
+Fabric APIのeventはruntime可変化と非常に相性が良い。
+
+Fabricのevent systemではarray-backed eventが一般的で、登録されたlistener配列をイベント発生時に順番に呼ぶ構造になっている。
+
+そこで各Fabric eventに、
+
+```text
+interest bit
+```
+
+を持たせる。
+
+例えば誰も、
+
+```text
+SERVER_TICK
+```
+
+をlistenしていなければ、
+
+```text
+Rust tick
+```
+
+からJavaへ入らない。
+
+listenerが存在するときだけ、
+
+```text
+Rust
+↓
+Java Fabric Event
+↓
+Rust
+```
+
+となる。
+
+これだけでも「Fabric Modを入れただけ」のpenaltyを非常に小さくできる。
+
+---
+
+# 19. Registry/Data-Only Mods
+
+最もRust率を高くできるケース。
+
+例えばModが、
+
+```text
+blocks
+items
+recipes
+loot tables
+tags
+registries
+```
+
+だけ追加する場合。
+
+initialization時にJava/Fabricを走らせ、
+
+```text
+registered state
+↓
+native representationへimport
+```
+
+した後は、
+
+```text
+runtime Java CPU ≈ 0
+```
+
+まで持っていける可能性がある。
+
+つまりFabric Modが存在していても実質Pure Rust server。
+
+---
+
+# 20. Commands / Networking
+
+command Modなら、
+
+```text
+通常tick
+→ Rust
+
+command実行
+→ Java
+```
+
+だけ。
+
+custom networkingなら、
+
+```text
+通常packet
+→ Rust
+
+registered Mod channel
+→ Java
+```
+
+のみ。
+
+このようにJava干渉は「Modが存在するか」ではなく、
+
+> **そのModのJava semanticsが今必要か**
+
+で決める。
+
+---
+
+# 21. Runtime Class Loadingへの対応
+
+起動時解析だけでは100%安全ではない。
+
+Javaはruntime class loadingやclass retransformationを行える。
+
+Java 17のInstrumentation APIでは、class load/redefine/retransform時に`ClassFileTransformer`を呼ぶことができる。
+
+さらにJVMTIでは、
+
+```text
+ClassFileLoadHook
+ThreadStart
+ClassLoad
+```
+
+などを監視できる。
+
+したがってCompatibility JVMにはobserverを置き、
+
+```text
+new class loaded
+new Java thread started
+class retransformed
+```
+
+などを検出する。
+
+class定義やthread実行の前に該当Assumptionをinvalidateし、実instanceのidentityを保てるdomainだけJava領域へ昇格する。
+その場で安全に昇格できない場合は、unknown bytecodeをRust-owned stateへ実行させず、execution supervisorへFULL_JAVA restartを要求する。
+
+---
+
+# 22. Unknown Java Thread
+
+Modが独自threadを作った場合は保守的に扱う。
+
+例えば、
+
+```text
+Mod initialization
+↓
+new Thread(...)
+```
+
+を作り、そのthreadがMinecraft objectを非同期に触る可能性があるなら、細かいRust ownership推論は危険になる。
+
+この場合は対象domainを、
+
+```text
+Hybrid
+```
+
+または、
+
+```text
+Java-owned
+```
+
+へ昇格する。
+
+JVMTIにはThreadStart eventが存在するため、少なくともthread生成そのものは観測可能。
+
+---
+
+# 23. Dynamic Deoptimizationの限界
+
+何でも実行中に安全に変更できるわけではない。
+
+特に、
+
+```text
+arbitrary reflection
+Unsafe
+native JNI libraries
+runtime class generation
+complex MethodHandle
+unknown invokedynamic
+```
+
+を使うModは難しい。
+
+そのようなModを検出した場合はstartup時点でJava Envelopeを大きくする。
+
+Plannerは、worldを開く前に次のexecution modeを選ぶ。
+
+| Mode | 実行とstateのauthority |
+|---|---|
+| **RUST_ONLY** | Modなし。JVMを起動せず、Rustが全Minecraft stateを所有する |
+| **HYBRID** | 検証済みのModpack fingerprintだけを許可する。Java-visible objectは実Mixin済みJava instanceとし、未検証domainはJavaへ所有させる |
+| **FULL_JAVA** | 対象版の通常のMinecraft Java server + Fabric Loader/Mixinを実行し、JVMが全Minecraft stateを所有する。Rustは証明済みのbulk acceleratorだけを任意で呼ぶ |
+
+Modのexact fingerprintが検証済みHYBRID profileに一致しない場合はFULL_JAVAを選ぶ。
+静的解析で証明できない任意bytecodeをRust-owned stateへ接続しない。
+HYBRID profileは、対応するMinecraft、Fabric Loader、Mod、Mixin変換結果のhashを固定する。
+
+つまり、
+
+> **runtime adaptabilityはstartup analysisを置き換えるものではない。**
+
+startupでは「どこまでJava化する可能性があるか」を判断し、
+
+runtimeでは「その中のどこを今実際にJavaで動かすか」を判断する。
+
+---
+
+# 24. Worst-Case Fallback
+
+Compatibilityの最後の逃げ道として、
+
+```text
+Full Java
+```
+
+を残す。
+
+つまりArchitecture上は、
+
+```text
+Pure Rust
+ ↓
+mostly Rust
+ ↓
+hybrid
+ ↓
+mostly Java
+ ↓
+standard Java execution
+```
+
+という連続したspectrumを持つ。
+
+未知ModによってNativeizerが理解できない処理が発生しても、
+
+> Rust側で無理に再現しない。
+
+Javaへ渡す。
+
+FULL_JAVAは、Rust serverの上に不完全なJava shadow objectを載せるmodeではない。
+Minecraft 1.20.1の通常のJava serverと実Fabric/Mixinをauthorityとして起動し、Mod codeは実際のMinecraft Java objectへアクセスする。
+Rustへ渡すaccelerator inputは、Javaから一括snapshotされた値または明示的なstable handleに限定する。
+
+---
+
+# 25. Full Javaへの切り替えはStartupで判断する
+
+ただし、
+
+```text
+tick中に突然server全体をJavaへ移行
+```
+
+は非常に難しい。
+
+したがってFull Java terminal fallbackが必要になりそうなModは、startup planningで検出する。
+
+Runtimeで許可するdeoptimizationは、
+
+```text
+object
+type
+chunk
+dimension
+subsystem
+```
+
+程度を中心にする。
+
+server全体のauthority切替はstartup時のみを基本とする。
+
+これが実装複雑度を大幅に下げる。
+
+HYBRID serverもworldを開く前にmodeを確定する。
+ModpackをHYBRIDで安全に実行できるexact profileを証明できない場合は、FULL_JAVAで起動する。
+起動後にunknown classが現れた際、state migrationを装って継続してはならない。
+identityを保ったdomain promotionが証明できない実装では、そのModpackをHYBRID profileに登録しない。
+
+想定外のruntime requirementでdomain promotionを安全に行えない場合は、live authority switchをしない。
+execution supervisorはsafepointで処理をquiesceし、通常のserver stop hookを呼び、world・player・Modの永続stateを互換形式へflushしてHYBRID processを閉じる。
+その後、同一Minecraft版・Modpack・worldでFULL_JAVA serverを起動し、保存済みstateから再開する。
+この再起動経路を検証できないModpackはHYBRID profileに登録せず、最初からFULL_JAVAを選ぶ。
+save/flushに失敗した場合は再起動を強行せず、データを保持したままfail-closedで停止する。
+
+---
+
+# 26. Createの実行モデル
+
+Create Fabric 6.0.8.1を主要stress targetとする。
+
+Createは単純なevent Modではない。
+
+1.20.1 Fabric sourceには、
+
+```text
+EntityMixin
+PlayerMixin
+ServerLevelAccessor
+LivingEntityAccessor
+Fluid-related mixins/accessors
+minecart-related mixins
+```
+
+などMinecraft内部との多数の接点が存在する。
+
+さらにCreate独自の、
+
+```text
+KineticBlockEntity
+Contraption
+Belts
+Processing
+Trains
+Kinetic networks
+```
+
+等がある。
+
+したがってCreate導入時にはJava Envelopeは広くなる。
+
+しかし**Java CPU使用率まで常に広くする必要はない**。
+
+---
+
+# 27. Create — Empty World
+
+Createが導入されていても、
+
+```text
+Create machine = 0
+Contraption = 0
+Train = 0
+```
+
+なら、
+
+```text
+Vanilla entity tick
+Vanilla chunk tick
+Vanilla block tick
+worldgen
+networking
+```
+
+は基本Rust。
+
+Create global event callback等だけJavaを呼ぶ。
+
+つまり、
+
+```text
+Create installed
+≠
+Create-heavy execution
+```
+
+とする。
+
+---
+
+# 28. Create — Small Factory
+
+Create machineがあるchunkだけ、
+
+```text
+Chunk mode:
+HYBRID
+```
+
+になる。
+
+例えば、
+
+```text
+Rust world tick
+   │
+   ├─ vanilla chunks → Rust
+   │
+   └─ Create chunks
+           │
+           ▼
+       Java island
+           │
+       Create ticks
+           │
+           ▼
+       changes commit
+```
+
+とする。
+
+Java interferenceはfactory規模に応じて自然に増える。
+
+---
+
+# 29. Create — Contraption
+
+contraption entityが生成されたら、
+
+```text
+Contraption Execution Domain
+```
+
+を作る。
+
+そのentity自身はHybrid/Java-owned。
+
+周辺entity queryやcollision candidate generationはRustで可能。
+
+つまり、
+
+```text
+Rust broadphase
+       ↓
+candidate list
+       ↓
+Java Create collision semantics
+```
+
+のように分離する。
+
+Contraptionが消えればdomainも消える。
+
+---
+
+# 30. Create Addons
+
+AddonによってCreate classへさらにMixinが適用された場合、
+
+```text
+Post-Mixin hash
+```
+
+が変わる。
+
+そのmethodに対して存在していたnative specializationはinvalidate。
+
+```text
+Rust specialized
+      ↓
+Guarded/Java
+```
+
+へdeoptする。
+
+Addonが無関係なCreate subsystemはRustのままでよい。
+
+これにより、
+
+> **Addon一つ追加 → Create全部Java**
+
+を避ける。
+
+---
+
+# 31. Post-Mixin Fingerprinting
+
+各native specializationは、
+
+```text
+Minecraft version
+Fabric Loader
+Mod hashes
+Mixin result
+Target method bytecode hash
+Native runtime version
+```
+
+に紐付ける。
+
+例えば、
+
+```text
+Create KineticNetwork.tick
+```
+
+について、
+
+```text
+known hash
+→ optimized Rust implementation
+
+unknown hash
+→ Java
+```
+
+とする。
+
+性能より互換性を優先する。
+
+---
+
+# 32. Java Bridge
+
+bridgeは細粒度JNIを避ける。
+
+悪い例:
+
+```text
+Rust
+ ↓
+JNI getPosition
+ ↓
+Java
+ ↓
+Rust
+ ↓
+JNI getVelocity
+ ↓
+Java
+```
+
+良い例:
+
+```text
+Rust
+ ↓
+one Java island invocation
+ ↓
+Java performs related operations
+ ↓
+batched mutation/result
+ ↓
+Rust
+```
+
+CoreSwapは1.20.1でJava/Fabric環境の下にRust native worldgenを配置し、JNIを使ってbulk処理をnative化する実例になっている。CoreSwap自身もMod互換のためcarvers/featuresをJavaへ残している。
+
+本プロジェクトは方向こそ逆だが、
+
+> **大きい境界でRust/Javaを分ける**
+
+という点は参考になる。
+
+---
+
+# 33. JVM Residency
+
+「Rust 100%」を三種類に分ける必要がある。
+
+### Native CPU Coverage
+
+実際のCPU処理が何% Rustか。
+
+### Native State Coverage
+
+Minecraft stateの何%をRustがauthorityとして持つか。
+
+### JVM Residency
+
+JVM process/runtimeが存在しているか。
+
+例えば、
+
+```text
+Native CPU      99.8%
+Native State    99%
+JVM resident    YES
+```
+
+もあり得る。
+
+JVMがidleならCPU性能にはほぼ影響しないが、memoryは消費する。
+
+---
+
+# 34. JVMを完全に起動しないケース
+
+Modなしなら当然、
+
+```text
+Pure Rust
+JVM = OFF
+```
+
+でよい。
+
+さらに将来的には、Modを別のbootstrap JVM processで事前解析して、
+
+```text
+runtime Java requirement = none
+```
+
+と証明できるModpackなら、
+
+```text
+bootstrap JVM exits
+↓
+server runtime = Pure Rust
+```
+
+という構成も可能。
+
+ただしこれは後期optimization。
+
+初期実装ではJava compatibilityの可能性がある場合、JVMをidle状態で保持する方が安全。
+
+---
+
+# 35. Nativeizerの役割
+
+Nativeizerは「Java compiler」にはしない。
+
+まず、
+
+```text
+Post-Mixin code
+       ↓
+semantic dependency analysis
+       ↓
+Rust operation mapping
+```
+
+を行う。
+
+例えば、
+
+```text
+world.getBlockState()
+```
+
+を、
+
+```text
+WORLD_BLOCK_LOOKUP
+```
+
+として認識。
+
+対応するRust implementationを利用する。
+
+native化できない処理だけJava islandへ残す。
+
+---
+
+# 36. Nativeization Spectrum
+
+```text
+N0 Pure Rust
+    ↓
+N1 Rust + guard
+    ↓
+N2 Rust + Java callback
+    ↓
+N3 Java-owned object
+    ↓
+N4 Java subsystem
+    ↓
+N5 Full Java
+```
+
+これを固定levelではなくruntime stateとして利用する。
+
+---
+
+# 37. 例：ほとんど何もしないFabric Mod
+
+Mod A:
+
+```text
+server startedでlogを出す
+recipeを3個追加
+commandを1つ追加
+```
+
+Startup:
+
+```text
+JVM
+ ↓
+Mod initialization
+ ↓
+recipes imported
+command registered
+```
+
+Runtime:
+
+```text
+Normal tick     → Rust
+Entity tick     → Rust
+Chunk tick      → Rust
+Worldgen        → Rust
+Physics         → Rust
+
+/customcommand  → Java
+```
+
+Native CPU Coverageはほぼ100%。
+
+これが今回のArchitectureを採用する最大の理由の一つ。
+
+---
+
+# 38. 例：普通のGameplay Mod
+
+Mod B:
+
+```text
+custom block
+custom BlockEntity
+player interaction callback
+```
+
+Runtime:
+
+```text
+Vanilla blocks         → Rust
+Vanilla block entities → Rust
+Custom BlockEntity     → Hybrid/Java
+Player callback        → Java when fired
+Other player logic     → Rust
+```
+
+Modの存在だけでserver全体をJava化しない。
+
+---
+
+# 39. 例：Create
+
+```text
+No factory nearby
+→ almost Rust
+
+factory loaded
+→ affected chunks Hybrid
+
+contraption active
+→ contraption domain Java/Hybrid
+
+contraption removed
+→ domain disappears
+
+player moves elsewhere
+→ Create Java CPU falls
+```
+
+これこそ「Java interferenceが実行中に可変」の具体像。
+
+---
+
+# 40. Performance Model
+
+Pure Rustを100とする。
+
+目標は固定値ではなく、ワークロードによってJava率が変わる。
+
+| 実行状態 | Pure Rust比の目標感 |
+|---|---:|
+| Vanilla | 98～100 |
+| Data-only Mod | 97～100 |
+| 軽量Fabric Mod | 90～99 |
+| 普通のModpack | 75～95 |
+| Create導入・活動少 | 85～98 |
+| Create中規模Factory | 65～85 |
+| Create-heavy | 45～75 |
+| Java依存が極端 | Java baselineへ接近 |
+
+これは設計目標であり実測保証ではない。
+
+重要なのは、
+
+> Createがインストールされているか
+
+ではなく、
+
+> **今のtickでJava-dependent workloadがどれだけ存在するか**
+
+で性能が変化すること。
+
+---
+
+# 41. Avoid Deoptimization Thrashing
+
+Guardを頻繁にON/OFFすると逆効果。
+
+Graal/Truffleでもassumption invalidationを頻繁に繰り返すとdeoptimization cycleが問題になるため、invalidation回数を抑える設計が推奨されている。
+
+本プロジェクトでも、
+
+```text
+same object:
+Rust ↔ Java ↔ Rust ↔ Java
+```
+
+は禁止。
+
+代わりに、
+
+```text
+object ownership = monotonic
+
+active execution domains = dynamic
+```
+
+とする。
+
+---
+
+# 42. Runtime Metrics
+
+最低限、
+
+```text
+Native CPU %
+Java CPU %
+Bridge CPU %
+
+Native state %
+Hybrid objects
+Java-owned objects
+
+Active JVM islands
+Active contaminated chunks
+
+Native calls
+Java callbacks
+Deoptimizations
+Promotions
+
+Event Java calls
+Create Java calls
+Mixin fallback calls
+```
+
+を計測する。
+
+表示例:
+
+```text
+Runtime Execution
+
+Rust CPU           91.4%
+Java CPU            6.8%
+Bridge               1.8%
+
+Rust-owned state    96.2%
+Hybrid               2.7%
+Java-owned           1.1%
+
+Java domains:
+  Create Kinetics       ACTIVE
+  Contraptions          INACTIVE
+  Custom Commands       IDLE
+
+Contaminated chunks: 14 / 928
+
+Deoptimizations: 2
+```
+
+この可視化はArchitectureそのものの検証に必須。
+
+---
+
+# 43. Development Architecture
+
+```text
+adaptive-minecraft/
+│
+├── runtime-rust/
+│   ├── world/
+│   ├── chunk/
+│   ├── entity/
+│   ├── block/
+│   ├── physics/
+│   └── scheduler/
+│
+├── pumpkin-adapter/
+│
+├── fabric-frontend/
+│   ├── loader/
+│   ├── mixin-observer/
+│   ├── instrumentation/
+│   └── registration-tracker/
+│
+├── adaptive-planner/
+│   ├── interference-graph/
+│   ├── envelope/
+│   ├── assumptions/
+│   └── deoptimizer/
+│
+├── execution-supervisor/
+│   ├── mode-selector/
+│   ├── safe-stop/
+│   └── full-java-restart/
+│
+├── java-bridge/
+│   ├── handles/
+│   ├── materialization/
+│   ├── state-sync/
+│   └── island-runtime/
+│
+├── compat/
+│   ├── fabric-api/
+│   ├── create/
+│   └── known-mods/
+│
+├── nativeizer/
+│   ├── classfile/
+│   ├── bytecode/
+│   └── semantic-ir/
+│
+└── benchmarks/
+```
+
+---
+
+# 44. Development Order
+
+最初からCreateをnative化しない。
+
+### Phase 1
+
+Pure Rust Minecraft 1.20.1 runtime。
+
+Pumpkinを最大限参考・再利用する。
+
+Pumpkinのupstream HEADがMinecraft 1.20.1を支えるとは仮定しない。
+2026-10-08時点のupstream compatibility trackerでは1.20/1.20.1は非対応である。
+そのためPhase 1の実装前に再利用するupstream commit SHAと1.20.1向けport差分を固定し、版ごとのupstream保守policyを改めて確認する。
+Minecraft 1.20.1 / protocol 763の接続・login・chunk・基本tick実動作を通過しないupstream pinはPhase 1のruntimeとして扱わない。
+[Pumpkin compatibility tracker](https://github.com/Pumpkin-MC/Pumpkin/issues/1401) · [upstream version policy](https://github.com/Pumpkin-MC/Pumpkin/discussions/219)
+
+### Phase 2
+
+Fabric/Mixin frontend。
+
+Post-Mixin class observation。
+
+### Phase 3
+
+Rust serverからJVM callbackを一つ呼べる状態。
+
+### Phase 4
+
+Guarded event dispatch。
+
+「何もしないFabric Mod」でほぼPure Rustを証明。
+
+### Phase 5
+
+Custom block/entity typeのJava ownership。
+
+### Phase 6
+
+Object materialization + stable handle。
+
+### Phase 7
+
+Chunk/type/object単位のcontamination。
+
+### Phase 8
+
+Runtime deoptimization。
+
+### Phase 9
+
+Createを巨大Java islandとして動かす。
+
+### Phase 10
+
+Createをspatial/type単位へ細分化。
+
+### Phase 11
+
+Create hotspot nativeization。
+
+### Phase 12
+
+Optional semantic Nativeizer/AOT研究。
+
+---
+
+# 45. 最初の重要PoC
+
+最初にやるべきPoCはCreateではない。
+
+次の六つ。
+
+```text
+A. Fabric Modなし
+→ JVM 0
+→ Rust 100%
+
+B. 起動時だけ動くFabric Mod
+→ JVM initialize
+→ runtime Rust ≈100%
+
+C. Tick eventを1つ登録するFabric Mod
+→ tick callbackへ本物のMinecraftServer objectを渡す
+→ callbackからのstate変更をRust側でも確認
+→ callback外のtick処理はRust
+
+D. Fabric eventとMixin
+→ callbackに本物のpost-Mixin Minecraft Java objectを渡す
+→ object identity / Mixin state / Java側のfield変更を維持
+→ RustとJavaの両側から同一world stateを確認
+
+E. HYBRID未検証Modpack
+→ worldを開く前にFULL_JAVAを選択
+→ 通常のMinecraft 1.20.1 Fabric serverとして起動・接続できる
+→ live authority switchを使わない
+
+F. HYBRID実行中に安全なdomain promotionができないruntime requirementを検出
+→ safepointでworld / player / Modの永続stateをflush
+→ supervisorが同一worldをFULL_JAVAで再起動
+→ 保存内容とプレイヤー状態を確認して再接続
+```
+
+この六つが成立すれば、
+
+> **Java干渉度可変architectureそのもの**
+
+が証明できる。
+
+その後Createへ進む。
+
+---
+
+# 46. 「完全互換」の意味
+
+Architectureとして目標にするのは、
+
+> **native化できないJava behaviorを捨てず、Java executionへfallback可能であること**
+
+である。
+
+ただし、
+
+> 任意のFabric Modが初日から100%完全互換
+
+を保証できるという意味ではない。
+
+特に、
+
+```text
+Unsafe
+native JNI
+custom ClassLoader
+runtime instrumentation
+weird reflection
+cross-thread Minecraft mutation
+```
+
+などはPlannerを保守的にする。
+
+そのようなModではJava Envelopeが巨大になり、最悪Full Javaへ落ちる。
+
+それでも、
+
+```text
+unsupported
+→ crash
+```
+
+ではなく、
+
+```text
+unsupported
+→ Java
+```
+
+を設計原則とする。
+
+---
+
+# 47. Architectureの最大の利点
+
+この構成では、
+
+```text
+Nativeization成功率
+```
+
+がプロジェクトの生死を決めない。
+
+仮にCreateを10%しかRust化できなくても動く。
+
+50%ならさらに速くなる。
+
+90%まで行けばPure Rustに近づく。
+
+つまり、
+
+```text
+compatibility
+```
+
+と、
+
+```text
+native coverage
+```
+
+を分離できる。
+
+これは非常に重要。
+
+---
+
+# 48. Scope Boundary
+
+以下は完成条件にしない。
+
+```text
+Java VM再実装
+Mixin Rust再実装
+Fabric Loader Rust再実装
+arbitrary Java bytecode compiler
+GC semantics再実装
+invokedynamic完全native化
+reflection完全native化
+```
+
+それらが必要になった時点で、
+
+> Java-to-Rust Compiler / JVM Project
+
+へ変質する。
+
+このプロジェクトではJVM fallbackを残すことでそこへ進まない。
+
+---
+
+# 49. Final Architecture
+
+最終イメージ:
+
+```text
+                        Fabric Modpack
+                              │
+                        Real Fabric/Mixin
+                              │
+                   Startup Interference Map
+                              │
+                              ▼
+                    Adaptive Runtime Planner
+                              │
+                    Execution Mode Selector
+           ┌──────────────────┼───────────────────┐
+           │                  │                   │
+       RUST_ONLY           HYBRID              FULL_JAVA
+           │                  │                   │
+      Rust runtime      Rust + Fabric JVM    Minecraft Java server
+      no JVM             Java islands         + Fabric / Mixin
+           │                  │                   │
+           └──────────────────┼───────────────────┘
+                              │
+                 Stable object / state contract
+                              │
+                        Minecraft World
+
+Unexpected runtime requirement
+            │
+            ▼
+Execution Supervisor: quiesce → save/flush → stop
+            │
+            └──────── restart as FULL_JAVA
+
+Runtime examples:
+
+No Mods
+Rust ████████████████████ 100%
+Java
+
+Light Fabric Mod
+Rust ███████████████████░  97%
+Java █                     3%
+
+Create idle
+Rust ██████████████████░░  90%
+Java ██                   10%
+
+Create factory
+Rust █████████████░░░░░░░  65%
+Java ███████              35%
+
+Extreme Java Modpack
+Rust ██████░░░░░░░░░░░░░░  30%
+Java ██████████████       70%
+```
+
+その割合はMod listだけでなく、
+
+> **現在ロードされているworld、chunk、entity、block entity、event、contraption、player activity**
+
+によって変化する。
+
+---
+
+# 50. Final Recommendation
+
+このArchitectureを採用する。
+
+ただし実行中可変は、
+
+> **任意stateをRust↔Java間で自由に往復させる**
+
+ものにはしない。
+
+代わりに、
+
+> **Rustをdefaultとし、必要になったexecution domainをJavaへ昇格させる。**
+
+そして、
+
+> **Java-dependent domainが消えれば、その分だけ実際のJava workloadも自然に消える。**
+
+というモデルにする。
+
+この方式なら、
+
+```text
+Fabricを導入しただけ
+```
+
+でRustの性能優位を失わない。
+
+Createを入れていても、何もCreate machineryが存在しない場所ではほぼRust。
+
+巨大factoryへ近付けばJava比率が上昇。
+
+contraptionが消えたりchunkがunloadされればJava比率が低下する。
+
+したがってプロジェクトの本質は、
+
+> **Rust serverへJava compatibility layerを載せること**
+
+ではない。
+
+> **Rust 100%のMinecraft runtimeに、必要なJava semanticsが局所的・動的に侵入してくるruntimeを作ること**
+
+である。
+
+これを最終アーキテクチャの中心思想とする。
