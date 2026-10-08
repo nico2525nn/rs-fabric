@@ -1,0 +1,118 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+    id 'java'
+}
+
+group = 'dev.rsfabric'
+version = '0.1.0'
+base.archivesName = 'rs-fabric-frontend'
+def frontendVersion = version.toString()
+def phase2RunDirectory = layout.buildDirectory.dir('phase2-run')
+def observationReport = layout.buildDirectory.file('phase2-observations.json')
+
+processResources {
+    inputs.property 'version', frontendVersion
+    filesMatching('fabric.mod.json') {
+        expand 'version': frontendVersion
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    withSourcesJar()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+    testImplementation "org.junit.jupiter:junit-jupiter:${project.junit_version}"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:${project.junit_version}"
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+sourceSets {
+    agent {}
+    test {
+        compileClasspath += sourceSets.agent.output
+        runtimeClasspath += sourceSets.agent.output
+    }
+}
+
+tasks.named('compileTestJava') {
+    dependsOn tasks.named('agentClasses')
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    dependsOn tasks.named('agentClasses')
+}
+
+tasks.register('observerAgentJar', Jar) {
+    dependsOn tasks.named('agentClasses')
+    archiveFileName = 'rs-fabric-frontend-agent.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.agent.output
+    manifest {
+        attributes(
+            'Premain-Class': 'dev.rsfabric.frontend.observer.PostMixinObserverAgent',
+            'Can-Redefine-Classes': 'false',
+            'Can-Retransform-Classes': 'false'
+        )
+    }
+}
+
+loom {
+    mixin {
+        useLegacyMixinAp = true
+        defaultRefmapName = 'rs-fabric-frontend.refmap.json'
+    }
+
+    runs {
+        server {
+            server()
+            runDirectory = phase2RunDirectory.get().asFile
+            programArguments.add('--nogui')
+            systemProperties.put('rsfabric.observer.output', observationReport.get().asFile.absolutePath)
+            systemProperties.put('rsfabric.observer.includePrefixes', 'net/minecraft/')
+            systemProperties.put('rsfabric.observer.probeClass', 'net/minecraft/server/MinecraftServer')
+            systemProperties.put('rsfabric.observer.marker', 'rs-fabric-phase2-post-mixin-v1')
+            jvmArguments.add("-javaagent:${layout.buildDirectory.file('libs/rs-fabric-frontend-agent.jar').get().asFile.absolutePath}")
+        }
+    }
+}
+
+tasks.matching { it.name == 'runServer' }.configureEach {
+    dependsOn tasks.named('observerAgentJar')
+    doFirst {
+        def runDirectory = phase2RunDirectory.get().asFile
+        runDirectory.mkdirs()
+        new File(runDirectory, 'eula.txt').text = 'eula=true\n'
+        new File(runDirectory, 'server.properties').text = '''
+server-ip=127.0.0.1
+server-port=25566
+online-mode=false
+motd=RS Fabric Phase 2 smoke
+enable-rcon=false
+enable-query=false
+''' .trim() + '\n'
+        observationReport.get().asFile.delete()
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

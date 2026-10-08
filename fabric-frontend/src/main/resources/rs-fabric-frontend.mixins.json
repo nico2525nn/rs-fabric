@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.rsfabric.frontend.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "MinecraftServerProbeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
