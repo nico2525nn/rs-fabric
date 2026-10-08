@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "rs_fabric_phase5_probe",
+  "version": "0.1.0",
+  "name": "RS Fabric Phase 5 Ownership Probe",
+  "description": "Registers one live custom BlockEntity type for the Java ownership proof.",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.phase5.Phase5OwnershipProbeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "fabric-api": ">=0.92.12",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

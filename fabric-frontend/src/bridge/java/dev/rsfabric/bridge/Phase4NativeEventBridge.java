@@ -28,6 +28,16 @@ public final class Phase4NativeEventBridge {
 
     public static native void onLaunchFailure(String message);
 
+    public static native void onJavaOwnedTypeRegistered(
+            String registryKey, String typeId, String runtimeClass);
+
+    /** Returns 1 for Java-owned and 0 for unclassified. */
+    public static native int classifyType(String registryKey, String typeId);
+
+    /** Observes a live Java object for one exact registered type without retaining it. */
+    public static native int onJavaOwnedTypeInstance(
+            String registryKey, String typeId, Object instance);
+
     public static String minecraftServerRuntimeClass(Object server) {
         if (server == null) {
             throw new IllegalArgumentException("Fabric server lifecycle received a null server");

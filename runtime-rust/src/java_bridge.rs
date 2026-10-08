@@ -7,17 +7,20 @@ use std::{
     thread,
 };
 
+use crate::type_ownership::{OwnershipDecision, TypeOwnershipRegistry};
 use jni::{
     errors::ThrowRuntimeExAndDefault,
     jni_sig, jni_str,
     objects::{Global, JClass, JObject, JString, JValue},
     strings::JNIString,
-    sys::jlong,
+    sys::{jint, jlong},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
 };
 
 const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
+const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
+const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 
@@ -30,6 +33,7 @@ struct Phase4CallbackState {
     event_dispatches: AtomicU64,
     server_identity: Mutex<Option<i32>>,
     server_class: Mutex<Option<String>>,
+    type_ownership: Mutex<TypeOwnershipRegistry>,
     failure: Mutex<Option<String>>,
 }
 
@@ -77,6 +81,50 @@ impl Phase4CallbackState {
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
     }
+
+    fn register_java_owned_type(
+        &self,
+        registry: &str,
+        id: &str,
+        runtime_class: &str,
+    ) -> Result<(), String> {
+        self.type_ownership
+            .lock()
+            .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?
+            .register_java_owned(registry, id, runtime_class)
+    }
+
+    fn classify_type(&self, registry: &str, id: &str) -> Result<OwnershipDecision, String> {
+        let type_ownership = self
+            .type_ownership
+            .lock()
+            .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?;
+        Ok(type_ownership.classify(registry, id))
+    }
+
+    fn observe_java_owned_instance(
+        &self,
+        registry: &str,
+        id: &str,
+        runtime_class: &str,
+    ) -> Result<OwnershipDecision, String> {
+        self.type_ownership
+            .lock()
+            .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?
+            .observe_java_instance(registry, id, runtime_class)
+    }
+
+    fn phase5_probe_status(&self) -> Result<(usize, u64), String> {
+        let type_ownership = self
+            .type_ownership
+            .lock()
+            .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?;
+        Ok((
+            type_ownership.registration_count(),
+            type_ownership
+                .observed_instance_count(PHASE5_BLOCK_ENTITY_REGISTRY, PHASE5_BLOCK_ENTITY_TYPE),
+        ))
+    }
 }
 
 /// Persistent handle for the optional JVM island used by the runtime.
@@ -120,6 +168,7 @@ impl JavaCallbackRuntime {
         config_path: &Path,
         game_directory: Option<&Path>,
         tick_probe: bool,
+        phase5_probe: bool,
     ) -> Result<Self, String> {
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
@@ -192,6 +241,9 @@ impl JavaCallbackRuntime {
         }
         if tick_probe {
             jvm_options.push("-Drsfabric.phase4.tickProbe=true".into());
+        }
+        if phase5_probe {
+            jvm_options.push("-Drsfabric.phase5.probe=true".into());
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -290,6 +342,13 @@ impl JavaCallbackRuntime {
                 .ok()
                 .and_then(|identity| *identity)
         })
+    }
+
+    pub fn phase5_probe_status(&self) -> Result<(usize, u64), String> {
+        self.phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "Phase 5 ownership probe needs embedded Fabric".to_string())?
+            .phase5_probe_status()
     }
 
     pub fn is_fabric_server(&self) -> bool {
@@ -533,6 +592,21 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
                         ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onJavaOwnedTypeRegistered"),
+                            jni_str!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
+                            phase5_java_owned_type_registered as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("classifyType"),
+                            jni_str!("(Ljava/lang/String;Ljava/lang/String;)I"),
+                            phase5_classify_type as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onJavaOwnedTypeInstance"),
+                            jni_str!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)I"),
+                            phase5_java_owned_type_instance as *mut std::ffi::c_void,
+                        ),
                     ]
                 };
                 unsafe { environment.register_native_methods(&bridge, &methods) }
@@ -684,6 +758,140 @@ extern "system" fn phase4_launch_failed<'local>(
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase5_java_owned_type_registered<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    registry: JString<'local>,
+    id: JString<'local>,
+    runtime_class: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 5 Rust ownership registry is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let declaration = (|| {
+                let registry = jstring_to_rust(environment, &registry, "registry key")?;
+                let id = jstring_to_rust(environment, &id, "type identifier")?;
+                let runtime_class = jstring_to_rust(environment, &runtime_class, "runtime class")?;
+                callbacks.register_java_owned_type(&registry, &id, &runtime_class)?;
+                Ok::<(), String>(())
+            })();
+            if let Err(message) = declaration {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase5_classify_type<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    registry: JString<'local>,
+    id: JString<'local>,
+) -> jint {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jint> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 5 Rust ownership registry is unavailable"),
+                )?;
+                return Ok(0);
+            };
+            let decision = (|| {
+                let registry = jstring_to_rust(environment, &registry, "registry key")?;
+                let id = jstring_to_rust(environment, &id, "type identifier")?;
+                callbacks.classify_type(&registry, &id)
+            })();
+            match decision {
+                Ok(OwnershipDecision::Unclassified) => Ok(0),
+                Ok(OwnershipDecision::JavaOwned) => Ok(1),
+                Err(message) => {
+                    throw_phase4_callback_error(environment, callbacks, message)?;
+                    Ok(0)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase5_java_owned_type_instance<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    registry: JString<'local>,
+    id: JString<'local>,
+    instance: JObject<'local>,
+) -> jint {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jint> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 5 Rust ownership registry is unavailable"),
+                )?;
+                return Ok(0);
+            };
+            let observation = (|| {
+                if instance.is_null() {
+                    return Err("Phase 5 received a null BlockEntity instance".to_string());
+                }
+                let registry = jstring_to_rust(environment, &registry, "registry key")?;
+                let id = jstring_to_rust(environment, &id, "type identifier")?;
+                let runtime_class = environment
+                    .get_object_class(&instance)
+                    .and_then(|class| {
+                        environment.call_method(
+                            &class,
+                            jni_str!("getName"),
+                            jni_sig!("()Ljava/lang/String;"),
+                            &[],
+                        )
+                    })
+                    .and_then(|value| value.l())
+                    .map_err(|error| {
+                        clear_pending_exception(environment);
+                        format!("cannot read live BlockEntity runtime class: {error}")
+                    })?;
+                let runtime_class = JString::cast_local(environment, runtime_class)
+                    .and_then(|value| value.try_to_string(environment))
+                    .map_err(|error| {
+                        format!("cannot convert BlockEntity runtime class: {error}")
+                    })?;
+                callbacks.observe_java_owned_instance(&registry, &id, &runtime_class)
+            })();
+            match observation {
+                Ok(OwnershipDecision::JavaOwned) => Ok(1),
+                Ok(OwnershipDecision::Unclassified) => {
+                    let message =
+                        "live BlockEntity type unexpectedly remained unclassified".to_string();
+                    throw_phase4_callback_error(environment, callbacks, message)?;
+                    Ok(0)
+                }
+                Err(message) => {
+                    throw_phase4_callback_error(environment, callbacks, message)?;
+                    Ok(0)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+fn jstring_to_rust(
+    environment: &mut jni::Env<'_>,
+    value: &JString<'_>,
+    description: &str,
+) -> Result<String, String> {
+    value
+        .try_to_string(environment)
+        .map_err(|error| format!("cannot read Phase 5 {description}: {error}"))
 }
 
 fn lifecycle_server_details<'local>(

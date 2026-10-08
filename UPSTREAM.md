@@ -79,3 +79,15 @@ It also checks the Phase 2 observation report and protocol 763 Rust server.
 Cargo, Gradle, Java temporary files, and scenario worlds are directed to
 persistent storage through `RS_FABRIC_CACHE_ROOT` (or the repository's sibling
 `rs-fabric-cache` directory by default).
+
+# Phase 5 custom type ownership probe
+
+Phase 5 adds no external dependency or version pin. It uses the same exact
+Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API 0.92.12+1.20.1, Yarn
+1.20.1+build.10, Loom 1.18.3, Java 17, and Java 25 Gradle-host versions listed
+above. The fixture's custom `BlockEntityType` is registered through the pinned
+Minecraft registry and created by its own registered factory in the active Knot
+class loader. `scripts/phase4-smoke.py --include-phase5` validates exact Rust
+type ownership, Java reference identity, base-class Mixin state, and the
+concurrent protocol 763 server using persistent Cargo, Gradle, and temporary
+storage.
