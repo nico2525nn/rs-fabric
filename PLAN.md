@@ -1679,9 +1679,18 @@ Phase 1's live acceptance check is `scripts/phase1-smoke.py`: coalesced status a
 
 ### Phase 2
 
-Fabric/Mixin frontend。
-
-Post-Mixin class observation。
+Fabric Loader `0.19.5` and its real Mixin runtime launch the pinned Minecraft
+`1.20.1` frontend on Java 17. A probe Mod adds a unique field to the actual
+`MinecraftServer` class through Mixin. A non-mutating JVM
+`ClassFileTransformer` records bounded class metadata and SHA-256 hashes at
+class-definition input; the live probe must confirm the field through the
+Fabric-loaded class and the observer must find the same marker in those bytes.
+This validates the post-Mixin observation point without calling Fabric
+Loader's private implementation methods. The Phase 2 smoke check also requires
+a successful loopback server startup and orderly stop, plus unit tests for
+class metadata and report serialization. Pinned tool and frontend versions,
+their roles, and persistent-cache invocation are recorded under
+`UPSTREAM.md` and `fabric-frontend/README.md`.
 
 ### Phase 3
 

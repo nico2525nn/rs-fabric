@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+
+    plugins {
+        id 'net.fabricmc.fabric-loom-remap' version '1.18.3'
+    }
+}
+
+rootProject.name = 'fabric-frontend'
