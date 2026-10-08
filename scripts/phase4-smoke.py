@@ -231,7 +231,7 @@ def launch_scenario(
             mod_jar,
             java_port,
             cache_root,
-            phase5_mod_jar if mode in ("phase5", "phase6") else None,
+            phase5_mod_jar if mode in ("phase5", "phase6", "phase7") else None,
         )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
@@ -291,6 +291,7 @@ def launch_scenario(
         "tick": "PHASE4_TICK_CALLBACK_OK",
         "phase5": "PHASE5_JAVA_OWNERSHIP_OK",
         "phase6": "PHASE6_STABLE_HANDLE_OK",
+        "phase7": "PHASE7_CONTAMINATION_OK",
     }[mode]
     try:
         read_until(
@@ -328,6 +329,7 @@ def launch_scenario(
             "tick": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
             "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
+            "phase7": "RS_FABRIC_PHASE7_PROTOCOL_READY",
         }[mode]
         ready = read_until(
             process,
@@ -340,7 +342,7 @@ def launch_scenario(
         )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
-        if mode in ("tick", "phase5", "phase6"):
+        if mode in ("tick", "phase5", "phase6", "phase7"):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
         elif not start_native_ticks_match:
@@ -474,6 +476,7 @@ def launch_scenario(
                     "duplicate_release_rejected=true",
                     "retired_object_rematerialization_rejected=true",
                     "factory_throw_rollback=true",
+                    "wrong_instance_identity_rollback=true",
                     "wrong_runtime_class_rollback=true",
                     "observations=40",
                     "reference_same=true",
@@ -481,7 +484,7 @@ def launch_scenario(
                     "stale_old_handle=true",
                     "new_generation=true",
                     "active_until_server_stop=true",
-                    "factory_invocations=4",
+                    "factory_invocations=5",
                 ):
                     if marker not in live_line:
                         raise AssertionError(
@@ -506,6 +509,44 @@ def launch_scenario(
                         raise AssertionError(
                             f"Rust handle cleanup proof omitted {marker!r}: {completion}"
                         )
+            if mode == "phase7":
+                live_line = next(
+                    (line for line in seen if "RS_FABRIC_PHASE7_CONTAMINATION_OK" in line), None
+                )
+                if live_line is None:
+                    raise AssertionError("the live type/object/chunk contamination proof was absent")
+                for marker in (
+                    "objects=3",
+                    "checkpoints=6",
+                    "same_chunk_contributors=2",
+                    "last_contributor_cleanup=true",
+                    "adjacent_chunk_independent=true",
+                    "furnace_unclassified=true",
+                    "stale_generation_rejected=true",
+                    "type_policy_retained=true",
+                    "factory_invocations=3",
+                ):
+                    if marker not in live_line:
+                        raise AssertionError(f"Phase 7 live proof omitted {marker!r}: {live_line}")
+                for marker in (
+                    "checkpoints=6",
+                    "materializations=3",
+                    "releases=3",
+                    "stale_resolutions=2",
+                    "slot_reuses=1",
+                    "active_objects=0",
+                    "active_chunks=0",
+                    "registered_types=1",
+                    "observed_live_instances=3",
+                ):
+                    if marker not in completion:
+                        raise AssertionError(f"Phase 7 Rust proof omitted {marker!r}: {completion}")
+                if "RS_FABRIC_PHASE7_CONTAMINATION_PROBE_REGISTERED" not in combined:
+                    raise AssertionError("the Phase 7 live probe did not register its server-thread observer")
+                if "RS_FABRIC_PHASE6_MATERIALIZER_RELEASED" not in combined:
+                    raise AssertionError("the bridge retained the Phase 7 Fabric materializer after shutdown")
+                if "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true rust_dispatcher=true java_materializer=true" not in combined:
+                    raise AssertionError("the system-loaded bridge retained Fabric references after Phase 7")
 
         print(
             f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
@@ -554,7 +595,7 @@ def require_java_home(environment, name):
     return java_home
 
 
-def run_smoke(include_phase5=False, include_phase6=False):
+def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -605,7 +646,7 @@ def run_smoke(include_phase5=False, include_phase6=False):
     gradle_command.extend(
         ["bridgeJar", "noopModJar", "test", "remapJar", "writeEmbeddedRuntimeConfig"]
     )
-    if include_phase5 or include_phase6:
+    if include_phase5 or include_phase6 or include_phase7:
         gradle_command.append("phase5ProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
@@ -658,14 +699,17 @@ def run_smoke(include_phase5=False, include_phase6=False):
         raise FileNotFoundError(f"Rust runtime binary was not produced: {runtime_binary}")
     mod_jar = frontend / "build" / "libs" / "rs-fabric-noop-mod.jar"
     phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
-    if (include_phase5 or include_phase6) and not phase5_mod_jar.is_file():
+    if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
-    modes = (
-        ("noop", "tick", "phase5", "phase6")
-        if include_phase6
-        else (("noop", "tick", "phase5") if include_phase5 else ("noop", "tick"))
-    )
+    if include_phase7:
+        modes = ("noop", "tick", "phase5", "phase6", "phase7")
+    elif include_phase6:
+        modes = ("noop", "tick", "phase5", "phase6")
+    elif include_phase5:
+        modes = ("noop", "tick", "phase5")
+    else:
+        modes = ("noop", "tick")
     for mode in modes:
         launch_scenario(
             mode,
@@ -677,9 +721,11 @@ def run_smoke(include_phase5=False, include_phase6=False):
             report_path,
             jdk17,
             gradle_jdk,
-            phase5_mod_jar if include_phase5 or include_phase6 else None,
+            phase5_mod_jar if include_phase5 or include_phase6 or include_phase7 else None,
         )
-    if include_phase6:
+    if include_phase7:
+        print("PHASE7_TYPE_OBJECT_CHUNK_CONTAMINATION_AND_PROTOCOL_OK")
+    elif include_phase6:
         print("PHASE6_LAZY_MATERIALIZATION_STABLE_HANDLES_AND_PROTOCOL_OK")
     elif include_phase5:
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
@@ -699,6 +745,14 @@ if __name__ == "__main__":
         action="store_true",
         help="also verify lazy Rust-to-Java BlockEntity materialization and generational handles",
     )
+    parser.add_argument(
+        "--include-phase7",
+        action="store_true",
+        help="also verify live type/object/chunk contamination and generation-aware cleanup",
+    )
     arguments = parser.parse_args()
-    run_smoke(include_phase5=arguments.include_phase5 or arguments.include_phase6,
-              include_phase6=arguments.include_phase6)
+    run_smoke(
+        include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
+        include_phase6=arguments.include_phase6,
+        include_phase7=arguments.include_phase7,
+    )

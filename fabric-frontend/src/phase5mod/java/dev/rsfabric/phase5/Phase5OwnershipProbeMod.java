@@ -33,13 +33,17 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String PROBE_PROPERTY = "rsfabric.phase5.probe";
     private static final String PHASE6_PROBE_PROPERTY = "rsfabric.phase6.probe";
+    private static final String PHASE7_PROBE_PROPERTY = "rsfabric.phase7.probe";
     private static final BlockPos PROBE_POS = new BlockPos(0, 100, 0);
     private static final int REQUIRED_LIVE_TICKS = 40;
     private static final long FIRST_RUST_OBJECT_ID = 1;
     private static final long SECOND_RUST_OBJECT_ID = 2;
     private static final BlockPos SECOND_PROBE_POS = new BlockPos(1, 100, 0);
+    private static final BlockPos THIRD_PROBE_POS = new BlockPos(16, 100, 0);
+    private static final BlockPos FURNACE_CONTROL_POS = new BlockPos(32, 100, 0);
     private static final Map<Long, net.minecraft.block.BlockState> PHASE6_PREVIOUS_BLOCK_STATES =
             new HashMap<>();
+    private static final Map<Long, BlockEntity> PHASE6_CREATED_INSTANCES = new HashMap<>();
 
     static Block PROBE_BLOCK;
     static BlockEntityType<Phase5ProbeBlockEntity> PROBE_BLOCK_ENTITY_TYPE;
@@ -54,10 +58,21 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
     private static boolean phase6Complete;
     private static boolean phase6OffThreadVerified;
     private static boolean phase6FailurePathsVerified;
-    private static boolean phase6RollbackFailureInjected;
+    private static boolean phase6IdentityMismatchInjected;
     private static boolean phase6FactoryFailureInjected;
-    private static BlockEntity phase6PendingRollbackTarget;
+    private static boolean phase6RuntimeClassMismatchInjected;
     private static net.minecraft.block.BlockState phase6InitialSecondBlockState;
+    private static int phase7Stage;
+    private static long phase7FirstHandle;
+    private static long phase7SecondHandle;
+    private static long phase7ThirdHandle;
+    private static net.minecraft.block.BlockState phase7PreviousFurnaceState;
+
+    private static final class Phase6WrongRuntimeClassProbeBlockEntity extends Phase5ProbeBlockEntity {
+        private Phase6WrongRuntimeClassProbeBlockEntity(BlockPos pos, net.minecraft.block.BlockState state) {
+            super(pos, state);
+        }
+    }
 
     @Override
     public void onInitialize() {
@@ -81,6 +96,13 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
                             && !phase6FactoryFailureInjected) {
                         phase6FactoryFailureInjected = true;
                         throw new IllegalStateException("Phase 6 registered factory rollback probe");
+                    }
+                    if (Boolean.getBoolean(PHASE6_PROBE_PROPERTY)
+                            && pos.equals(SECOND_PROBE_POS)
+                            && phase6IdentityMismatchInjected
+                            && !phase6RuntimeClassMismatchInjected) {
+                        phase6RuntimeClassMismatchInjected = true;
+                        return new Phase6WrongRuntimeClassProbeBlockEntity(pos, state);
                     }
                     return new Phase5ProbeBlockEntity(pos, state);
                 }, PROBE_BLOCK).build(null));
@@ -106,9 +128,15 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
                 "RS_FABRIC_PHASE5_TYPE_REGISTERED registry=%s type=%s class=%s%n",
                 registryKey, typeId, Phase5ProbeBlockEntity.class.getName());
 
-        if (Boolean.getBoolean(PHASE6_PROBE_PROPERTY)) {
+        if (Boolean.getBoolean(PHASE7_PROBE_PROPERTY)) {
+            installJavaObjectMaterializer();
+            ServerTickEvents.END_SERVER_TICK.register(Phase5OwnershipProbeMod::observePhase7Contamination);
+            ServerLifecycleEvents.SERVER_STOPPED.register(Phase5OwnershipProbeMod::clearMaterializationTracking);
+            System.out.println("RS_FABRIC_PHASE7_CONTAMINATION_PROBE_REGISTERED");
+        } else if (Boolean.getBoolean(PHASE6_PROBE_PROPERTY)) {
             installJavaObjectMaterializer();
             ServerTickEvents.END_SERVER_TICK.register(Phase5OwnershipProbeMod::observePhase6Handle);
+            ServerLifecycleEvents.SERVER_STOPPED.register(Phase5OwnershipProbeMod::clearMaterializationTracking);
             System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_REGISTERED");
         } else {
             ServerLifecycleEvents.SERVER_STARTED.register(Phase5OwnershipProbeMod::placeProbeBlock);
@@ -142,12 +170,42 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
         }
         BlockEntity created = placeRegisteredBlock(world, pos);
         PHASE6_PREVIOUS_BLOCK_STATES.put(rustObjectId, previousState);
-        if (rustObjectId == SECOND_RUST_OBJECT_ID && !phase6RollbackFailureInjected) {
-            phase6RollbackFailureInjected = true;
-            phase6PendingRollbackTarget = created;
-            return new Object();
+        PHASE6_CREATED_INSTANCES.put(rustObjectId, created);
+        if (Boolean.getBoolean(PHASE6_PROBE_PROPERTY)
+                && rustObjectId == SECOND_RUST_OBJECT_ID
+                && !phase6IdentityMismatchInjected) {
+            phase6IdentityMismatchInjected = true;
+            return new Phase5ProbeBlockEntity(created.getPos(), world.getBlockState(pos));
         }
         return created;
+    }
+
+    private static Object materializationRecord(long rustObjectId, Object serverValue, Object instance) {
+        if (!(serverValue instanceof MinecraftServer server) || !server.isOnThread()) {
+            throw new IllegalStateException("BlockEntity metadata must be captured on the Minecraft server thread");
+        }
+        World world = server.getOverworld();
+        BlockPos pos = phase6Position(rustObjectId);
+        BlockEntity actual = world.getBlockEntity(pos);
+        if (actual == null || actual != instance || actual.getType() != PROBE_BLOCK_ENTITY_TYPE) {
+            throw new IllegalStateException(
+                    "materialized BlockEntity metadata does not reference the exact registered world object");
+        }
+        try {
+            ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+            Class<?> recordType = systemLoader.loadClass(BRIDGE_CLASS + "$JavaObjectMaterialization");
+            return recordType.getConstructor(
+                            Object.class, String.class, String.class, String.class, int.class, int.class)
+                    .newInstance(
+                            instance,
+                            Registries.BLOCK_ENTITY_TYPE.getKey().getValue().toString(),
+                            Registries.BLOCK_ENTITY_TYPE.getId(actual.getType()).toString(),
+                            world.getRegistryKey().getValue().toString(),
+                            actual.getPos().getX(),
+                            actual.getPos().getZ());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not create the system-loader Java materialization record", error);
+        }
     }
 
     private static BlockEntity placeRegisteredBlock(World world, BlockPos pos) {
@@ -178,20 +236,18 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
         }
     }
 
-    private static void rollbackForRust(long rustObjectId, Object serverValue, Object instanceValue) {
+    private static void rollbackForRust(long rustObjectId, Object serverValue, Object ignoredMaterializerValue) {
         if (!(serverValue instanceof MinecraftServer server) || !server.isOnThread()) {
             throw new IllegalStateException("Phase 6 rollback must run on the server thread for a BlockEntity");
         }
         BlockPos pos = phase6Position(rustObjectId);
         World world = server.getOverworld();
         net.minecraft.block.BlockState previousState = PHASE6_PREVIOUS_BLOCK_STATES.get(rustObjectId);
-        BlockEntity instance = rustObjectId == SECOND_RUST_OBJECT_ID
-                        && phase6PendingRollbackTarget != null
-                ? phase6PendingRollbackTarget
-                : instanceValue instanceof BlockEntity blockEntity ? blockEntity : null;
-        if (instance == null
-                || world.getBlockEntity(pos) != instance
-                || instance.getType() != PROBE_BLOCK_ENTITY_TYPE
+        // Use the exact object installed in the world; the materializer's returned value may be invalid.
+        BlockEntity created = PHASE6_CREATED_INSTANCES.get(rustObjectId);
+        if (created == null
+                || world.getBlockEntity(pos) != created
+                || created.getType() != PROBE_BLOCK_ENTITY_TYPE
                 || world.getBlockState(pos).getBlock() != PROBE_BLOCK) {
             throw new IllegalStateException("Phase 6 rollback target no longer matches the created object");
         }
@@ -201,9 +257,17 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
             throw new IllegalStateException("could not remove a Java object after Rust materialization failed");
         }
         PHASE6_PREVIOUS_BLOCK_STATES.remove(rustObjectId);
-        if (instance == phase6PendingRollbackTarget) {
-            phase6PendingRollbackTarget = null;
-        }
+        PHASE6_CREATED_INSTANCES.remove(rustObjectId);
+    }
+
+    private static void clearMaterializationTracking(MinecraftServer server) {
+        PHASE6_PREVIOUS_BLOCK_STATES.clear();
+        PHASE6_CREATED_INSTANCES.clear();
+        phase6FirstReference = null;
+        phase6Handle = 0;
+        phase7FirstHandle = 0;
+        phase7SecondHandle = 0;
+        phase7ThirdHandle = 0;
     }
 
     private static BlockPos phase6Position(long rustObjectId) {
@@ -213,7 +277,140 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
         if (rustObjectId == SECOND_RUST_OBJECT_ID) {
             return SECOND_PROBE_POS;
         }
+        if (Boolean.getBoolean(PHASE7_PROBE_PROPERTY)
+                && rustObjectId == 3) {
+            return THIRD_PROBE_POS;
+        }
         throw new IllegalArgumentException("Rust object id is outside the Phase 6 fixture range");
+    }
+
+    private static void observePhase7Contamination(MinecraftServer server) {
+        if (phase7Stage >= 4) {
+            return;
+        }
+        if (!server.isOnThread()) {
+            throw new IllegalStateException("Phase 7 contamination probe left the Minecraft server thread");
+        }
+        World world = server.getOverworld();
+        if (phase7Stage == 0) {
+            installFurnaceControl(world);
+            validatePhase7Checkpoint(0);
+            phase7FirstHandle = requestJavaMaterialization(server, FIRST_RUST_OBJECT_ID);
+            phase7SecondHandle = requestJavaMaterialization(server, SECOND_RUST_OBJECT_ID);
+            verifyPhase7Object(world, FIRST_RUST_OBJECT_ID, phase7FirstHandle, PROBE_POS);
+            verifyPhase7Object(world, SECOND_RUST_OBJECT_ID, phase7SecondHandle, SECOND_PROBE_POS);
+            if (REGISTERED_FACTORY_INVOCATIONS.get() != 2) {
+                throw new IllegalStateException("Phase 7 did not use the registered BlockEntity factory twice");
+            }
+            validatePhase7Checkpoint(1);
+            phase7Stage = 1;
+            return;
+        }
+        if (phase7Stage == 1) {
+            removeAndReleasePhase7Object(world, FIRST_RUST_OBJECT_ID, phase7FirstHandle, PROBE_POS);
+            validatePhase7Checkpoint(2);
+            if (resolveJavaObject(phase7FirstHandle) != null) {
+                throw new IllegalStateException("released Phase 7 handle resolved after removal");
+            }
+            phase7ThirdHandle = requestJavaMaterialization(server, 3);
+            if (phase7ThirdHandle == phase7FirstHandle || REGISTERED_FACTORY_INVOCATIONS.get() != 3) {
+                throw new IllegalStateException("Phase 7 slot reuse did not create a new generated handle");
+            }
+            requireServerThreadRejected(
+                    () -> releaseJavaObject(3, phase7FirstHandle), "stale handle release after slot reuse");
+            if (resolveJavaObject(phase7FirstHandle) != null) {
+                throw new IllegalStateException("stale Phase 7 handle resolved to a reused slot");
+            }
+            verifyPhase7Object(world, 3, phase7ThirdHandle, THIRD_PROBE_POS);
+            validatePhase7Checkpoint(3);
+            phase7Stage = 2;
+            return;
+        }
+        if (phase7Stage == 2) {
+            removeAndReleasePhase7Object(world, SECOND_RUST_OBJECT_ID, phase7SecondHandle, SECOND_PROBE_POS);
+            validatePhase7Checkpoint(4);
+            phase7Stage = 3;
+            return;
+        }
+
+        removeAndReleasePhase7Object(world, 3, phase7ThirdHandle, THIRD_PROBE_POS);
+        validatePhase7Checkpoint(5);
+        restoreFurnaceControl(world);
+        System.out.printf(
+                "RS_FABRIC_PHASE7_CONTAMINATION_OK objects=3 checkpoints=6 same_chunk_contributors=2 last_contributor_cleanup=true adjacent_chunk_independent=true furnace_unclassified=true stale_generation_rejected=true type_policy_retained=true factory_invocations=%d%n",
+                REGISTERED_FACTORY_INVOCATIONS.get());
+        phase7Stage = 4;
+    }
+
+    private static void installFurnaceControl(World world) {
+        if (!world.isInBuildLimit(FURNACE_CONTROL_POS)) {
+            throw new IllegalStateException("Phase 7 furnace control is outside a live server world");
+        }
+        world.getChunk(FURNACE_CONTROL_POS);
+        phase7PreviousFurnaceState = world.getBlockState(FURNACE_CONTROL_POS);
+        if (world.getBlockEntity(FURNACE_CONTROL_POS) != null
+                || !world.setBlockState(FURNACE_CONTROL_POS, Blocks.FURNACE.getDefaultState(), Block.NOTIFY_ALL)) {
+            throw new IllegalStateException("could not create the Phase 7 vanilla furnace control");
+        }
+        BlockEntity furnace = world.getBlockEntity(FURNACE_CONTROL_POS);
+        if (furnace == null || !"minecraft:furnace".equals(Registries.BLOCK_ENTITY_TYPE.getId(furnace.getType()).toString())) {
+            throw new IllegalStateException("Phase 7 furnace control did not create the vanilla furnace type");
+        }
+        requireOwnership(
+                Registries.BLOCK_ENTITY_TYPE.getKey().getValue().toString(),
+                "minecraft:furnace",
+                0,
+                "vanilla furnace control");
+    }
+
+    private static void restoreFurnaceControl(World world) {
+        if (phase7PreviousFurnaceState == null
+                || !world.setBlockState(FURNACE_CONTROL_POS, phase7PreviousFurnaceState, Block.NOTIFY_ALL)
+                || world.getBlockEntity(FURNACE_CONTROL_POS) != null) {
+            throw new IllegalStateException("could not restore the Phase 7 vanilla furnace control position");
+        }
+        phase7PreviousFurnaceState = null;
+    }
+
+    private static void verifyPhase7Object(World world, long rustObjectId, long handle, BlockPos pos) {
+        Object resolved = resolveJavaObject(handle);
+        BlockEntity worldObject = world.getBlockEntity(pos);
+        if (!(resolved instanceof Phase5ProbeBlockEntity)
+                || resolved != worldObject
+                || worldObject.getPos().getX() != pos.getX()
+                || worldObject.getPos().getZ() != pos.getZ()) {
+            throw new IllegalStateException("Phase 7 stable handle did not resolve the exact registered world object");
+        }
+        verifyRegisteredFactoryInstance(worldObject, world, pos);
+        if (rustObjectId <= 0) {
+            throw new IllegalArgumentException("Phase 7 Rust object ID must be positive");
+        }
+    }
+
+    private static void removeAndReleasePhase7Object(
+            World world, long rustObjectId, long handle, BlockPos pos) {
+        Object resolved = resolveJavaObject(handle);
+        if (!(resolved instanceof BlockEntity instance)
+                || world.getBlockEntity(pos) != instance
+                || instance.getType() != PROBE_BLOCK_ENTITY_TYPE) {
+            throw new IllegalStateException("Phase 7 removal target does not match its Java handle and world position");
+        }
+        net.minecraft.block.BlockState previous = PHASE6_PREVIOUS_BLOCK_STATES.get(rustObjectId);
+        if (previous == null
+                || !world.setBlockState(pos, previous, Block.NOTIFY_ALL)
+                || world.getBlockEntity(pos) != null) {
+            throw new IllegalStateException("Phase 7 world removal failed before contamination release");
+        }
+        PHASE6_PREVIOUS_BLOCK_STATES.remove(rustObjectId);
+        PHASE6_CREATED_INSTANCES.remove(rustObjectId);
+        releaseJavaObject(rustObjectId, handle);
+    }
+
+    private static void validatePhase7Checkpoint(int stage) {
+        invokeBridge(
+                "validatePhase7ContaminationCheckpoint",
+                new Class<?>[] {int.class},
+                stage);
     }
 
     private static void observePhase6Handle(MinecraftServer server) {
@@ -276,6 +473,7 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
                     || world.getBlockEntity(PROBE_POS) != null) {
                 throw new IllegalStateException("removing the Phase 6 Java object did not clear its BlockEntity");
             }
+            PHASE6_CREATED_INSTANCES.remove(FIRST_RUST_OBJECT_ID);
             phase6FirstReference = null;
             requireServerThreadRejected(
                     () -> releaseJavaObject(SECOND_RUST_OBJECT_ID, phase6Handle), "wrong-owner release");
@@ -296,15 +494,24 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
             }
             requireServerThreadRejected(
                     () -> requestJavaMaterialization(server, SECOND_RUST_OBJECT_ID),
-                    "wrong runtime class materialization");
-            if (phase6PendingRollbackTarget != null
+                    "wrong instance identity materialization");
+            if (PHASE6_CREATED_INSTANCES.containsKey(SECOND_RUST_OBJECT_ID)
                     || world.getBlockEntity(SECOND_PROBE_POS) != null
                     || !world.getBlockState(SECOND_PROBE_POS).equals(phase6InitialSecondBlockState)) {
-                throw new IllegalStateException("failed Java class validation left its world object behind");
+                throw new IllegalStateException("failed instance identity validation left its world object behind");
+            }
+            requireServerThreadRejected(
+                    () -> requestJavaMaterialization(server, SECOND_RUST_OBJECT_ID),
+                    "wrong runtime class materialization");
+            if (!phase6RuntimeClassMismatchInjected
+                    || PHASE6_CREATED_INSTANCES.containsKey(SECOND_RUST_OBJECT_ID)
+                    || world.getBlockEntity(SECOND_PROBE_POS) != null
+                    || !world.getBlockState(SECOND_PROBE_POS).equals(phase6InitialSecondBlockState)) {
+                throw new IllegalStateException("failed runtime class validation left its world object behind");
             }
             long secondHandle = requestJavaMaterialization(server, SECOND_RUST_OBJECT_ID);
             if (secondHandle <= 0 || secondHandle == releasedHandle
-                    || REGISTERED_FACTORY_INVOCATIONS.get() != 4) {
+                    || REGISTERED_FACTORY_INVOCATIONS.get() != 5) {
                 throw new IllegalStateException(
                         "reused handle slot did not advance its generation for the next Rust object");
             }
@@ -318,8 +525,8 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
             }
             verifyRegisteredFactoryInstance(secondWorldReference, world, SECOND_PROBE_POS);
             System.out.printf(
-                    "RS_FABRIC_PHASE6_LAZY_HANDLE_OK rust_objects=2 materializations=2 duplicate_request_same_handle=true wrong_thread_operations_rejected=true unknown_object_rejected=true wrong_owner_release_rejected=true duplicate_release_rejected=true retired_object_rematerialization_rejected=true factory_throw_rollback=true wrong_runtime_class_rollback=true observations=%d reference_same=true java_mutable_state=%d mixin_state=%d first_removed=true stale_old_handle=true new_generation=true active_until_server_stop=true factory_invocations=%d%n",
-                    phase6Observations,
+                    "RS_FABRIC_PHASE6_LAZY_HANDLE_OK rust_objects=2 materializations=2 duplicate_request_same_handle=true wrong_thread_operations_rejected=true unknown_object_rejected=true wrong_owner_release_rejected=true duplicate_release_rejected=true retired_object_rematerialization_rejected=true factory_throw_rollback=true wrong_instance_identity_rollback=true wrong_runtime_class_rollback=true observations=%d reference_same=true java_mutable_state=%d mixin_state=%d first_removed=true stale_old_handle=true new_generation=true active_until_server_stop=true factory_invocations=%d%n",
+            phase6Observations,
                     javaState,
                     mixinAccess.rsfabric$getPhase5OwnershipState(),
                     REGISTERED_FACTORY_INVOCATIONS.get());
@@ -413,7 +620,20 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
                             throw new IllegalStateException("unexpected Java object materializer invocation");
                         }
                         if ("materialize".equals(method.getName()) && arguments.length == 2) {
-                            return materializeForRust(rustObjectId, arguments[1]);
+                            Object instance = null;
+                            try {
+                                instance = materializeForRust(rustObjectId, arguments[1]);
+                                return materializationRecord(rustObjectId, arguments[1], instance);
+                            } catch (RuntimeException | Error failure) {
+                                if (PHASE6_CREATED_INSTANCES.containsKey(rustObjectId)) {
+                                    try {
+                                        rollbackForRust(rustObjectId, arguments[1], instance);
+                                    } catch (RuntimeException | Error rollbackFailure) {
+                                        failure.addSuppressed(rollbackFailure);
+                                    }
+                                }
+                                throw failure;
+                            }
                         }
                         if ("rollback".equals(method.getName()) && arguments.length == 3) {
                             rollbackForRust(rustObjectId, arguments[1], arguments[2]);
