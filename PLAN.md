@@ -216,6 +216,11 @@ Rust側は、
 
 を見る。
 
+ただしPost-Mixin bytecodeの観測だけでは、Fabric Modとの互換性は証明できない。
+Javaへ渡すMinecraft objectは、Fabric/Mixinが定義した実クラスのinstanceであり、Modから見えるreference identityとMixin追加stateを維持しなければならない。
+Rust proxyやwrapperをMinecraft classの代わりにJava callbackへ渡してはならない。
+この条件を保証できないobject graphは、最初にJavaへ所有させる。
+
 ---
 
 # 6. Two-Stage Adaptation
@@ -619,6 +624,14 @@ whole world/server
 
 までJavaへfallback可能にする。
 
+ここでいうJava ownershipは、Rust objectを表すproxyを作ることではない。
+Fabric/Mixinで変換されたMinecraft classの実instanceと、Mixinが加えたfield/stateをJVM側に置き、そのobjectのidentityをlife cycle中維持する。
+Fabric API callbackなど、Minecraft classを引数に取るJava codeにはその実instanceを渡す。
+Java codeがそのinstanceから辿れるreference graphもownership domainに含める。
+transitiveなfield accessの範囲を証明できない場合は、対象subsystem、world、またはserver全体へJava ownershipを広げる。
+そのJava-visible objectを実classとしてmaterializeできない場合、そのdomainでHYBRIDを使わない。
+value-onlyのimmutable snapshotを渡すRust向けcallbackは作れるが、それをFabric API互換とは数えない。
+
 ---
 
 # 15. Contamination Domains
@@ -919,6 +932,18 @@ unknown invokedynamic
 
 そのようなModを検出した場合はstartup時点でJava Envelopeを大きくする。
 
+Plannerは、worldを開く前に次のexecution modeを選ぶ。
+
+| Mode | 実行とstateのauthority |
+|---|---|
+| **RUST_ONLY** | Modなし。JVMを起動せず、Rustが全Minecraft stateを所有する |
+| **HYBRID** | 検証済みのModpack fingerprintだけを許可する。Java-visible objectは実Mixin済みJava instanceとし、未検証domainはJavaへ所有させる |
+| **FULL_JAVA** | 対象版の通常のMinecraft Java server + Fabric Loader/Mixinを実行し、JVMが全Minecraft stateを所有する。Rustは証明済みのbulk acceleratorだけを任意で呼ぶ |
+
+Modのexact fingerprintが検証済みHYBRID profileに一致しない場合はFULL_JAVAを選ぶ。
+静的解析で証明できない任意bytecodeをRust-owned stateへ接続しない。
+HYBRID profileは、対応するMinecraft、Fabric Loader、Mod、Mixin変換結果のhashを固定する。
+
 つまり、
 
 > **runtime adaptabilityはstartup analysisを置き換えるものではない。**
@@ -961,6 +986,10 @@ standard Java execution
 
 Javaへ渡す。
 
+FULL_JAVAは、Rust serverの上に不完全なJava shadow objectを載せるmodeではない。
+Minecraft 1.20.1の通常のJava serverと実Fabric/Mixinをauthorityとして起動し、Mod codeは実際のMinecraft Java objectへアクセスする。
+Rustへ渡すaccelerator inputは、Javaから一括snapshotされた値または明示的なstable handleに限定する。
+
 ---
 
 # 25. Full Javaへの切り替えはStartupで判断する
@@ -990,6 +1019,11 @@ subsystem
 server全体のauthority切替はstartup時のみを基本とする。
 
 これが実装複雑度を大幅に下げる。
+
+HYBRID serverもworldを開く前にmodeを確定する。
+ModpackをHYBRIDで安全に実行できるexact profileを証明できない場合は、FULL_JAVAで起動する。
+起動後にunknown classが現れた際、state migrationを装って継続してはならない。
+identityを保ったdomain promotionが証明できない実装では、そのModpackをHYBRID profileに登録しない。
 
 ---
 
@@ -1619,6 +1653,12 @@ Pure Rust Minecraft 1.20.1 runtime。
 
 Pumpkinを最大限参考・再利用する。
 
+Pumpkinのupstream HEADがMinecraft 1.20.1を支えるとは仮定しない。
+2026-10-08時点のupstream compatibility trackerでは1.20/1.20.1は非対応である。
+そのためPhase 1の実装前に再利用するupstream commit SHAと1.20.1向けport差分を固定し、版ごとのupstream保守policyを改めて確認する。
+Minecraft 1.20.1 / protocol 763の接続・login・chunk・基本tick実動作を通過しないupstream pinはPhase 1のruntimeとして扱わない。
+[Pumpkin compatibility tracker](https://github.com/Pumpkin-MC/Pumpkin/issues/1401) · [upstream version policy](https://github.com/Pumpkin-MC/Pumpkin/discussions/219)
+
 ### Phase 2
 
 Fabric/Mixin frontend。
@@ -1685,8 +1725,19 @@ B. 起動時だけ動くFabric Mod
 → runtime Rust ≈100%
 
 C. Tick eventを1つ登録するFabric Mod
-→ tick event時だけJava
-→ その他Rust
+→ tick callbackへ本物のMinecraftServer objectを渡す
+→ callbackからのstate変更をRust側でも確認
+→ callback外のtick処理はRust
+
+D. Fabric eventとMixin
+→ callbackに本物のpost-Mixin Minecraft Java objectを渡す
+→ object identity / Mixin state / Java側のfield変更を維持
+→ RustとJavaの両側から同一world stateを確認
+
+E. HYBRID未検証Modpack
+→ worldを開く前にFULL_JAVAを選択
+→ 通常のMinecraft 1.20.1 Fabric serverとして起動・接続できる
+→ live authority switchを使わない
 ```
 
 この三つが成立すれば、
