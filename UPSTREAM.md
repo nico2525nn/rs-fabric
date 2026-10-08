@@ -13,13 +13,14 @@ terrain uses Pumpkin state IDs `0`, `1`, `9`, `10`, and `79`, which map to air,
 stone, grass block, dirt, and bedrock. Unknown IDs fail immediately rather
 than being forwarded as incorrect 1.20.1 states.
 
-Generation and adaptation run in one worker thread, outside Valence's update
-loop. Each request contains at most 25 chunks. The request queue holds one
-batch, while a rendezvous completion handoff prevents a second adapted batch
-from accumulating. A fresh Pumpkin `Level` is discarded after each request to
-release its loaded-chunk cache.
+Generation and adaptation run in one Tokio blocking task at a time, outside
+Valence's update loop. Each request contains at most 25 chunks. The request
+queue holds one batch, while a rendezvous completion handoff prevents a second
+adapted batch from accumulating. A fresh Pumpkin `Level` is discarded after
+each request to release its loaded-chunk cache.
 
 The validation client coalesces the handshake and next packet in one TCP write,
-then verifies status protocol 763, Login Success, Game Join, and Chunk Data.
-The server's default authentication mode is online; `RS_FABRIC_OFFLINE_AUTH=1`
-is a local smoke-test switch only.
+then verifies status protocol 763, Login Success, Game Join, spawn position,
+compression, a Keep Alive exchange, and Chunk Data. The server's default
+authentication mode is online; `RS_FABRIC_OFFLINE_AUTH=1` is a local
+smoke-test switch only.

@@ -5,6 +5,7 @@ import argparse
 import collections
 import json
 import socket
+import struct
 import time
 import zlib
 
@@ -94,10 +95,12 @@ def read_play_packet(sock, compression_enabled):
     first_id, offset = decode_varint(wire)
     if not compression_enabled and first_id == 3:
         threshold, _ = decode_varint(wire, offset)
-        return first_id, None, threshold
+        return first_id, None, threshold, False
 
+    compressed_frame = False
     if compression_enabled:
         data_length, offset = decode_varint(wire)
+        compressed_frame = data_length != 0
         body = wire[offset:] if data_length == 0 else zlib.decompress(wire[offset:])
         if data_length and len(body) != data_length:
             raise ValueError("invalid decompressed packet length")
@@ -105,7 +108,7 @@ def read_play_packet(sock, compression_enabled):
         body = wire
 
     packet_id, _ = decode_varint(body)
-    return packet_id, body, None
+    return packet_id, body, None, compressed_frame
 
 
 def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
@@ -128,20 +131,46 @@ def verify_login_and_chunks(host, port, timeout):
 
         compression_enabled = False
         compression_threshold = None
+        spawn_position = None
+        compression_packets = 0
+        compressed_packets = 0
+        keep_alive_responses = 0
+        chunk_coordinates = []
         packets = []
         idle_deadline = time.monotonic() + timeout
         while time.monotonic() < idle_deadline:
             try:
-                packet_id, body, threshold = read_play_packet(sock, compression_enabled)
+                packet_id, body, threshold, compressed_frame = read_play_packet(
+                    sock, compression_enabled
+                )
             except socket.timeout:
                 break
             if packet_id == 3:
                 compression_enabled = True
                 compression_threshold = threshold
+                compression_packets += 1
                 packets.append((packet_id, None, threshold))
             else:
+                compressed_packets += compressed_frame
                 packets.append((packet_id, len(body), None))
-                if packet_id == 35:
+                if packet_id == 36:
+                    _, offset = decode_varint(body)
+                    chunk_coordinates.append(struct.unpack_from(">ii", body, offset))
+                elif packet_id == 60:
+                    _, offset = decode_varint(body)
+                    spawn_position = struct.unpack_from(">ddd", body, offset)
+                    offset += 32  # Three doubles and two floats precede flags.
+                    flags = body[offset]
+                    assert not flags & 0b0000_0010, "spawn Y must be absolute"
+                    teleport_id, _ = decode_varint(body, offset + 1)
+                    send_play_packet(
+                        sock,
+                        0,
+                        encode_varint(teleport_id),
+                        compression_enabled,
+                        compression_threshold,
+                    )
+                elif packet_id == 35:
                     _, offset = decode_varint(body)
                     keep_alive_id = body[offset : offset + 8]
                     assert len(keep_alive_id) == 8, "short keep-alive id"
@@ -152,14 +181,36 @@ def verify_login_and_chunks(host, port, timeout):
                         compression_enabled,
                         compression_threshold,
                     )
+                    keep_alive_responses += 1
 
         counts = collections.Counter(packet_id for packet_id, _, _ in packets)
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
+        assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
+        assert compression_packets, "Set Compression missing"
+        assert compressed_packets, "no compressed packet frame received"
+        assert keep_alive_responses, "no Keep Alive response sent"
+        assert spawn_position == (0.5, 64.0, 0.5), (
+            f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+        )
+        expected_chunks = {
+            (x, z)
+            for x in range(-4, 5)
+            for z in range(-4, 5)
+            if x * x + z * z <= 16
+        }
+        assert len(chunk_coordinates) == 49 and set(chunk_coordinates) == expected_chunks, (
+            f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
+            f"unique={len(set(chunk_coordinates))}, "
+            f"missing={sorted(expected_chunks - set(chunk_coordinates))}, "
+            f"unexpected={sorted(set(chunk_coordinates) - expected_chunks)}"
+        )
         print(
             "LOGIN_AND_CHUNKS_OK "
-            f"login_success={counts[2]} game_join={counts[40]} chunk_data={counts[36]}"
+            f"login_success={counts[2]} game_join={counts[40]} chunk_data={counts[36]} "
+            f"spawn_y={spawn_position[1]:g} compression={compression_packets}/"
+            f"compressed_packets={compressed_packets} keepalive={keep_alive_responses}"
         )
 
 
@@ -167,7 +218,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
-    parser.add_argument("--timeout", type=float, default=8.0)
+    parser.add_argument("--timeout", type=float, default=12.0)
     args = parser.parse_args()
 
     verify_status(args.host, args.port, args.timeout)

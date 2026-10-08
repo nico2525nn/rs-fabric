@@ -5,14 +5,14 @@ use std::{
     thread,
 };
 
-use crossbeam_channel::{bounded, Receiver, Sender, TryRecvError, TrySendError};
+use crossbeam_channel::{bounded, Receiver, TryRecvError};
 use pumpkin_core::math::vector2::Vector2;
 use pumpkin_world::{
     chunk::ChunkData,
     coordinates::{ChunkRelativeBlockCoordinates, Height},
     level::Level,
 };
-use tokio::sync::mpsc;
+use tokio::sync::mpsc::{self, error::TrySendError, Sender};
 use valence::prelude::{
     ident, Added, BiomeRegistry, BlockState, Chunk, ChunkLayer, ChunkView, Client, Commands,
     DimensionTypeRegistry, Entity, GameMode, Position, Query, Res, ResMut, Resource, Server,
@@ -23,6 +23,7 @@ use valence::spawn::IsFlat;
 type ChunkCoordinates = (i32, i32);
 
 const MAX_CHUNKS_PER_GENERATION: usize = 25;
+const DEFAULT_SPAWN_POSITION: [f64; 3] = [0.5, 64.0, 0.5];
 
 static NEXT_WORLDGEN_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -43,20 +44,33 @@ struct GeneratedBatch {
 
 impl Default for PumpkinChunkWorker {
     fn default() -> Self {
-        let (request_sender, request_receiver) = bounded::<Vec<ChunkCoordinates>>(1);
+        let (request_sender, mut request_receiver) = mpsc::channel::<Vec<ChunkCoordinates>>(1);
         let (completed_sender, completed_receiver) = bounded::<GeneratedBatch>(0);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .max_blocking_threads(1)
+            .thread_name("pumpkin-runtime")
+            .build()
+            .expect("failed to start Pumpkin worker runtime");
         thread::Builder::new()
             .name("pumpkin-chunk-worker".to_owned())
             .spawn(move || {
-                while let Ok(requested) = request_receiver.recv() {
-                    let result = generate_and_adapt(&requested);
-                    if completed_sender
-                        .send(GeneratedBatch { requested, result })
-                        .is_err()
-                    {
-                        break;
+                runtime.block_on(async move {
+                    while let Some(requested) = request_receiver.recv().await {
+                        let job = requested.clone();
+                        let result = tokio::task::spawn_blocking(move || generate_and_adapt(&job))
+                            .await
+                            .unwrap_or_else(|error| {
+                                Err(format!("Pumpkin blocking task failed: {error}"))
+                            });
+                        if completed_sender
+                            .send(GeneratedBatch { requested, result })
+                            .is_err()
+                        {
+                            break;
+                        }
                     }
-                }
+                });
             })
             .expect("failed to start Pumpkin chunk worker");
 
@@ -185,7 +199,7 @@ pub fn stream_visible_chunks(
             // The single queued slot is occupied; retry after the worker
             // finishes its current batch instead of blocking the update loop.
         }
-        Err(TrySendError::Disconnected(_)) => panic!("Pumpkin chunk worker stopped"),
+        Err(TrySendError::Closed(_)) => panic!("Pumpkin chunk worker stopped"),
     }
 }
 
@@ -257,7 +271,7 @@ pub fn initialize_clients(
         visible_layer.0 = entity;
         is_flat.0 = false;
         *game_mode = GameMode::Survival;
-        position.set([0.5, 65.0, 0.5]);
+        position.set(DEFAULT_SPAWN_POSITION);
         view_distance.set(2);
 
         let layer = ChunkLayer::new(ident!("overworld"), &dimensions, &biomes, &server);
@@ -273,11 +287,34 @@ mod tests {
     use pumpkin_world::coordinates::{ChunkRelativeBlockCoordinates, Height};
     use valence::prelude::{BlockState, Chunk};
 
-    use super::{generate_and_adapt, new_worldgen_level, PumpkinChunkWorker};
+    use super::{
+        generate_and_adapt, new_worldgen_level, ChunkCoordinates, PumpkinChunkWorker,
+        DEFAULT_SPAWN_POSITION,
+    };
+
+    fn generate_on_tokio_blocking_thread<T: Send + 'static>(
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime
+            .block_on(async { tokio::task::spawn_blocking(job).await })
+            .unwrap()
+    }
+
+    fn generate_and_adapt_for_test(
+        coordinates: &[ChunkCoordinates],
+    ) -> Vec<(ChunkCoordinates, super::UnloadedChunk)> {
+        let coordinates = coordinates.to_vec();
+        generate_on_tokio_blocking_thread(move || generate_and_adapt(&coordinates).unwrap())
+    }
 
     #[test]
     fn pinned_pumpkin_terrain_maps_into_the_763_chunk_registry() {
-        let mut chunks = generate_and_adapt(&[(0, 0)]).unwrap();
+        let mut chunks = generate_and_adapt_for_test(&[(0, 0)]);
         let (_, chunk) = chunks.remove(0);
 
         assert_eq!(chunk.height(), 384);
@@ -285,14 +322,27 @@ mod tests {
         assert_eq!(chunk.block_state(0, 126, 0), BlockState::DIRT);
         assert_eq!(chunk.block_state(0, 127, 0), BlockState::GRASS_BLOCK);
         assert_eq!(chunk.block_state(0, 128, 0), BlockState::AIR);
+
+        let valence_min_y = -64;
+        let spawn_floor_index = (DEFAULT_SPAWN_POSITION[1] as i32 - valence_min_y - 1) as u32;
+        assert_eq!(
+            chunk.block_state(0, spawn_floor_index, 0),
+            BlockState::GRASS_BLOCK
+        );
+        assert_eq!(
+            chunk.block_state(0, spawn_floor_index + 1, 0),
+            BlockState::AIR
+        );
     }
 
     #[test]
     fn generator_source_exposes_only_the_states_mapped_by_this_adapter() {
-        let level = new_worldgen_level();
-        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
-        level.fetch_chunks(&[Vector2::new(0, 0)], sender, false);
-        let source = receiver.blocking_recv().unwrap().unwrap();
+        let source = generate_on_tokio_blocking_thread(|| {
+            let level = new_worldgen_level();
+            let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+            level.fetch_chunks(&[Vector2::new(0, 0)], sender, false);
+            receiver.blocking_recv().unwrap().unwrap()
+        });
         for y in 0..384u16 {
             for z in 0..16u8 {
                 for x in 0..16u8 {
@@ -316,7 +366,7 @@ mod tests {
     #[test]
     fn worker_generates_and_adapts_chunks_off_the_update_thread() {
         let worker = PumpkinChunkWorker::default();
-        worker.requests.send(vec![(0, 0)]).unwrap();
+        worker.requests.try_send(vec![(0, 0)]).unwrap();
         let batch = worker
             .completed
             .recv_timeout(Duration::from_secs(30))
