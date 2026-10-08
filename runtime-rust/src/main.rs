@@ -90,9 +90,10 @@ fn start_optional_java_runtime(
             Ok("tick") => Phase4SmokeMode::Tick,
             Ok("phase5") => Phase4SmokeMode::Phase5,
             Ok("phase6") => Phase4SmokeMode::Phase6,
+            Ok("phase7") => Phase4SmokeMode::Phase7,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, or `phase6`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, or `phase7`"
                 ));
             }
             Err(_) => {
@@ -105,8 +106,12 @@ fn start_optional_java_runtime(
                 &std::path::PathBuf::from(config_path),
                 game_directory.as_deref(),
                 mode != Phase4SmokeMode::Noop,
-                matches!(mode, Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6),
+                matches!(
+                    mode,
+                    Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6 | Phase4SmokeMode::Phase7
+                ),
                 mode == Phase4SmokeMode::Phase6,
+                mode == Phase4SmokeMode::Phase7,
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -148,6 +153,7 @@ enum Phase4SmokeMode {
     Tick,
     Phase5,
     Phase6,
+    Phase7,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -158,11 +164,15 @@ impl Phase4SmokeMode {
             Self::Tick => "tick",
             Self::Phase5 => "phase5",
             Self::Phase6 => "phase6",
+            Self::Phase7 => "phase7",
         }
     }
 
     fn uses_tick_dispatch(self) -> bool {
-        matches!(self, Self::Tick | Self::Phase5 | Self::Phase6)
+        matches!(
+            self,
+            Self::Tick | Self::Phase5 | Self::Phase6 | Self::Phase7
+        )
     }
 }
 
@@ -359,6 +369,37 @@ fn drive_phase4_harness(
                 } else {
                     None
                 };
+                let phase7_status = if harness.mode == Phase4SmokeMode::Phase7 {
+                    let ownership = runtime
+                        .phase5_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    let handles = runtime
+                        .phase6_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    let contamination = runtime
+                        .phase7_probe_status()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error));
+                    if ownership != (1, 3)
+                        || handles.materializations != 3
+                        || handles.duplicate_requests != 0
+                        || handles.releases != 3
+                        || handles.stale_resolutions != 2
+                        || handles.slot_reuses != 1
+                        || handles.active_handles != 0
+                        || handles.objects_without_handles != 3
+                        || handles.closed
+                        || contamination.checkpoints != 6
+                        || contamination.active_objects != 0
+                        || contamination.active_chunks != 0
+                    {
+                        phase4_smoke_failure(format!(
+                            "Phase 7 contamination proof did not reach its clean terminal state: ownership={ownership:?}, handles={handles:?}, contamination={contamination:?}"
+                        ));
+                    }
+                    Some((handles, contamination))
+                } else {
+                    None
+                };
                 if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
                     harness.protocol_ready_at_tick = Some(clock.tick());
                     if let Some((registrations, observations)) = phase5_status {
@@ -377,6 +418,19 @@ fn drive_phase4_harness(
                             status.stale_resolutions,
                             status.slot_reuses,
                             status.active_handles
+                        );
+                    } else if let Some((handles, contamination)) = phase7_status {
+                        println!(
+                            "RS_FABRIC_PHASE7_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} checkpoints={} active_objects={} active_chunks={} materializations={} releases={} stale_resolutions={} slot_reuses={}",
+                            clock.tick(),
+                            dispatches,
+                            contamination.checkpoints,
+                            contamination.active_objects,
+                            contamination.active_chunks,
+                            handles.materializations,
+                            handles.releases,
+                            handles.stale_resolutions,
+                            handles.slot_reuses
                         );
                     } else {
                         println!(
@@ -435,7 +489,10 @@ fn drive_phase4_harness(
                 dispatcher.native_ticks()
             );
         }
-        Phase4SmokeMode::Tick | Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6 => {
+        Phase4SmokeMode::Tick
+        | Phase4SmokeMode::Phase5
+        | Phase4SmokeMode::Phase6
+        | Phase4SmokeMode::Phase7 => {
             let dispatches = runtime.phase4_event_dispatches();
             if !harness.stop_requested
                 || dispatches < PHASE4_TICK_DISPATCH_READY_COUNT
@@ -507,6 +564,52 @@ fn drive_phase4_harness(
                     status.slot_reuses,
                     status.active_handles,
                     status.handles_released_on_server_stop,
+                    dispatches,
+                    dispatches,
+                    runtime.phase4_server_identity().unwrap_or_default(),
+                    dispatcher.hybrid_ticks(),
+                    dispatcher.native_ticks()
+                );
+            } else if harness.mode == Phase4SmokeMode::Phase7 {
+                let ownership = runtime
+                    .phase5_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                let handles = runtime
+                    .phase6_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                let contamination = runtime
+                    .phase7_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                if ownership != (1, 3)
+                    || handles.materializations != 3
+                    || handles.duplicate_requests != 0
+                    || handles.releases != 3
+                    || handles.stale_resolutions != 2
+                    || handles.slot_reuses != 1
+                    || handles.active_handles != 0
+                    || handles.objects_without_handles != 3
+                    || handles.handles_released_on_server_stop != 0
+                    || !handles.closed
+                    || contamination.checkpoints != 6
+                    || contamination.active_objects != 0
+                    || contamination.active_chunks != 0
+                {
+                    phase4_smoke_failure(format!(
+                        "Phase 7 cleanup did not preserve the validated empty contamination state: ownership={ownership:?}, handles={handles:?}, contamination={contamination:?}"
+                    ));
+                }
+                println!(
+                    "PHASE7_CONTAMINATION_OK mode=hybrid generation={} checkpoints={} materializations={} releases={} stale_resolutions={} slot_reuses={} active_objects={} active_chunks={} registered_types={} observed_live_instances={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                    dispatcher.generation(),
+                    contamination.checkpoints,
+                    handles.materializations,
+                    handles.releases,
+                    handles.stale_resolutions,
+                    handles.slot_reuses,
+                    contamination.active_objects,
+                    contamination.active_chunks,
+                    ownership.0,
+                    ownership.1,
                     dispatches,
                     dispatches,
                     runtime.phase4_server_identity().unwrap_or_default(),

@@ -1,9 +1,28 @@
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-struct TypeKey {
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TypeKey {
     registry: String,
     id: String,
+}
+
+impl TypeKey {
+    pub fn parse(registry: &str, id: &str) -> Result<Self, String> {
+        Ok(Self {
+            registry: parse_identifier(registry)
+                .ok_or_else(|| format!("invalid Minecraft registry key {registry:?}"))?,
+            id: parse_identifier(id)
+                .ok_or_else(|| format!("invalid Minecraft type identifier {id:?}"))?,
+        })
+    }
+
+    pub fn registry(&self) -> &str {
+        &self.registry
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,12 +55,7 @@ impl TypeOwnershipRegistry {
         id: &str,
         runtime_class: &str,
     ) -> Result<(), String> {
-        let key = TypeKey {
-            registry: parse_identifier(registry)
-                .ok_or_else(|| format!("invalid Minecraft registry key {registry:?}"))?,
-            id: parse_identifier(id)
-                .ok_or_else(|| format!("invalid Minecraft type identifier {id:?}"))?,
-        };
+        let key = TypeKey::parse(registry, id)?;
         if !valid_java_class_name(runtime_class) {
             return Err(format!("invalid Java runtime class name {runtime_class:?}"));
         }
@@ -70,10 +84,14 @@ impl TypeOwnershipRegistry {
     }
 
     pub fn classify(&self, registry: &str, id: &str) -> OwnershipDecision {
-        let (Some(registry), Some(id)) = (parse_identifier(registry), parse_identifier(id)) else {
+        let Ok(key) = TypeKey::parse(registry, id) else {
             return OwnershipDecision::Unclassified;
         };
-        if self.java_owned.contains_key(&TypeKey { registry, id }) {
+        self.classify_key(&key)
+    }
+
+    pub fn classify_key(&self, key: &TypeKey) -> OwnershipDecision {
+        if self.java_owned.contains_key(key) {
             OwnershipDecision::JavaOwned
         } else {
             OwnershipDecision::Unclassified
@@ -122,7 +140,7 @@ impl TypeOwnershipRegistry {
     }
 }
 
-fn parse_identifier(value: &str) -> Option<String> {
+pub(crate) fn parse_identifier(value: &str) -> Option<String> {
     let (namespace, path) = value.split_once(':')?;
     if namespace.is_empty()
         || path.is_empty()

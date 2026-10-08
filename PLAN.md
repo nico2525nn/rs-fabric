@@ -1783,7 +1783,10 @@ Fabric callback Methodもserver stop後にclearし、Knot classloaderをcallback
 Java bridge境界でserver thread以外からのrequest/resolve/releaseを拒否する。
 実動作fixtureでは別threadから三操作を呼び、JNI到達前に拒否されることも確認する。
 unknown ID、wrong owner、duplicate release、retired ID再materializeを実動作で拒否し、
-class不一致の失敗後にworld rollbackして同じobject IDのretryが成功することも確認する。
+materializerが別instanceを返した場合はruntime classが同じでもworld上の生成objectとreference identityが
+一致しないためhandleをcommitせず、生成時に記録した実instanceをrollbackして同じobject IDのretryが成功すること、
+さらにregistered classと異なるruntime classを持つworld instanceもownership policyが拒否してrollbackとretryが
+成功することを確認する。
 protocol 763のstatus/login/chunk/compression/Keep Alive live smokeもembedded serverと
 同時に通す。一般的なEntityType、任意threadからのMinecraft操作、large-scale handle
 performance、type/object/spatial contamination、runtime deoptimization、共有world
@@ -1792,6 +1795,38 @@ authorityは実装せず、それぞれ後続Phaseの責務とする。
 ### Phase 7
 
 Chunk/type/object単位のcontamination。
+
+Phase 5のexact registry/type policyとPhase 6のgeneration付き`ObjectHandle`を
+共通のJava contamination stateへ束ねる。登録済みtype policyはobjectの生存期間を
+越えて保持し、live objectとspatial indexはworld上の実objectと同じ期間だけ保持する。
+対象範囲はmaterializeされたcustom `BlockEntityType`であり、未登録vanilla furnaceは
+`Unclassified`のままとする。contamination bitはchunkごとのlive contributor handle集合
+から導出し、handle slot再利用後もgenerationを含むhandle全体で識別する。chunk keyは
+dimensionと座標の組、block座標からchunk座標への変換は負座標を正しく扱うfloor
+divisionとする。
+
+Java metadataのtype/positionとglobal referenceは同じlive world `BlockEntity`から採取する。
+materializerが異なるJava instanceを返した場合、class名が一致していてもmetadata作成時に拒否する。
+その場合のrollback targetはmaterializerの返却値ではなく、placement時に記録した実world instanceとし、
+handle・contamination indexのどちらもcommitしない。
+
+`scripts/phase4-smoke.py --include-phase7`は独立したFabric server runで次を実証する。
+同じoverworld chunkの二objectを一件ずつ除去して最後のcontributorまでchunkが残ること、
+解放slotを次のchunkのobjectが再利用してもstale generationでresolve/releaseできないこと、
+隣chunkのobjectを残して元chunkだけcleanになること、最後のobject removalでactive chunkが
+ゼロになること、type policyは残ること、vanilla furnaceがobjectやcontributorに混入しない
+ことを6段階のRust snapshot checkpointで確認する。実world removalの成功後にだけRust側の
+handleとcontamination contributorを同じrelease transactionで除去する。素材化からRustの
+handle/index commitに失敗した場合はserver threadでworld objectをrollbackする。server stop
+ではglobal referenceを全て閉じ、active contaminationを空にする。
+
+Rust unit testsはexact type、複数contributor、last contributor cleanup、dimension isolation、
+negative block coordinates、duplicate add/remove、stale generationを確認する。従来のPhase 2–6
+live smokeとprotocol 763 testもPhase 7 smokeに含める。
+
+このPhaseはloaded fixture world内のcustom BlockEntity配置・除去に対するindexを証明する。
+tick dispatch/deoptimization、world全体scan、任意Modpack、chunk unload/reload persistence、
+Createのmulti-chunk propagationや性能は対象に含めない。
 
 ### Phase 8
 
