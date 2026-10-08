@@ -1675,7 +1675,7 @@ Phase 1 pins Pumpkin commit `f15db29d2966727da35a813eb7e0aaa4ba62a6d0` for its R
 
 Pumpkin chunk generation and adaptation run outside Valence's update loop on one Tokio blocking task at a time, matching `Level::fetch_chunks`'s upstream call contract. Requests are bounded to 25 chunks; one batch can wait in the request queue, and a rendezvous completion handoff prevents completed chunks from accumulating. Each batch uses a fresh Pumpkin `Level` so the upstream in-memory loaded-chunk cache is released after adaptation.
 
-Phase 1's live acceptance check is `scripts/phase1-smoke.py`: coalesced status and login packets, Login Success, Game Join, the surface spawn Y, Set Compression and compressed frames, a Keep Alive exchange, all 49 chunks in the configured client view, and the server's 50 ms runtime tick. The local smoke mode uses offline authentication only when explicitly selected; normal runtime configuration keeps online authentication enabled.
+Phase 1's live acceptance check is `scripts/phase1-smoke.py`: coalesced status and login packets, Login Success, Game Join, the surface spawn Y, Set Compression and compressed frames, a Keep Alive exchange, all 49 chunks in the configured client view, and the server's 50 ms runtime tick. The local smoke mode uses offline authentication only when explicitly selected; it defaults to loopback and rejects non-loopback binds. Normal runtime configuration keeps online authentication enabled.
 
 ### Phase 2
 

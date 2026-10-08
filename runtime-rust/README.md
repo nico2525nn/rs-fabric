@@ -12,8 +12,9 @@ cargo run -p rs-fabric-runtime
 ```
 
 For a local protocol smoke test, bind only to loopback and enable offline
-authentication explicitly. The smoke client verifies compression, the spawn
-position, chunk delivery and a Keep Alive exchange:
+authentication explicitly. Offline authentication defaults to loopback and
+rejects non-loopback bind addresses. The smoke client verifies compression,
+the spawn position, chunk delivery and a Keep Alive exchange:
 
 ```sh
 RS_FABRIC_BIND=127.0.0.1:25565 RS_FABRIC_OFFLINE_AUTH=1 cargo run -p rs-fabric-runtime
