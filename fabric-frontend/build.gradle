@@ -38,14 +38,25 @@ dependencyLocking {
 }
 
 sourceSets {
+    bridge {}
     agent {}
     test {
+        compileClasspath += sourceSets.bridge.output
+        runtimeClasspath += sourceSets.bridge.output
         compileClasspath += sourceSets.agent.output
         runtimeClasspath += sourceSets.agent.output
     }
 }
 
+tasks.register('bridgeJar', Jar) {
+    dependsOn tasks.named('bridgeClasses')
+    archiveFileName = 'rs-fabric-bridge.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.bridge.output
+}
+
 tasks.named('compileTestJava') {
+    dependsOn tasks.named('bridgeClasses')
     dependsOn tasks.named('agentClasses')
 }
 

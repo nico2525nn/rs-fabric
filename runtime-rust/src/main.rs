@@ -10,9 +10,20 @@ use valence::{
 };
 
 fn main() {
+    #[cfg(feature = "jvm-callback")]
+    let java_callback = run_optional_phase3_callback().unwrap_or_else(|error| {
+        eprintln!("JVM callback startup failed: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(not(feature = "jvm-callback"))]
+    run_optional_phase3_callback().unwrap_or_else(|error| {
+        eprintln!("JVM callback startup failed: {error}");
+        std::process::exit(1);
+    });
+
     let network = network_settings();
-    App::new()
-        .insert_resource(network)
+    let mut app = App::new();
+    app.insert_resource(network)
         .insert_resource(PumpkinChunkWorker::default())
         .insert_resource(FixedTickClock::default())
         .add_plugins(DefaultPlugins)
@@ -24,8 +35,46 @@ fn main() {
                 stream_visible_chunks.after(initialize_clients),
                 advance_runtime_tick,
             ),
-        )
-        .run();
+        );
+
+    #[cfg(feature = "jvm-callback")]
+    if let Some(java_callback) = java_callback {
+        app.insert_resource(java_callback);
+    }
+
+    app.run();
+}
+
+#[cfg(feature = "jvm-callback")]
+type OptionalJavaCallback = Option<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>;
+
+#[cfg(feature = "jvm-callback")]
+fn run_optional_phase3_callback() -> Result<OptionalJavaCallback, String> {
+    let Some(callback_jar) = env::var_os("RS_FABRIC_JVM_CALLBACK_JAR") else {
+        return Ok(None);
+    };
+
+    let callback_jar = std::path::PathBuf::from(callback_jar);
+    let payload = "from-rust-server-雪🚀";
+    let runtime = rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start(&callback_jar)?;
+    let response = runtime.invoke_once(payload)?;
+    let expected = format!("17|jvm-callback:{payload}");
+    if response != expected {
+        return Err(format!(
+            "expected Java 17 callback response {expected:?}, received {response:?}"
+        ));
+    }
+    println!("RS_FABRIC_PHASE3_JVM_CALLBACK_OK response={response}");
+    Ok(Some(runtime))
+}
+
+#[cfg(not(feature = "jvm-callback"))]
+fn run_optional_phase3_callback() -> Result<(), String> {
+    if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some() {
+        Err("RS_FABRIC_JVM_CALLBACK_JAR requires the `jvm-callback` Cargo feature".into())
+    } else {
+        Ok(())
+    }
 }
 
 fn network_settings() -> NetworkSettings {

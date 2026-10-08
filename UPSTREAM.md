@@ -35,6 +35,7 @@ smoke-test switch only.
 | Fabric Loom remap plugin | `1.18.3` | Gradle integration for the pinned Minecraft generation. |
 | Gradle | `9.8.1` | Wrapper-pinned build tool; wrapper distribution SHA-256 is checked. |
 | Java | `17` | Required compiler and live server toolchain. |
+| Gradle host JVM | `25+` | Required to run the pinned Loom `1.18.3` plugin; this does not change the Java 17 Minecraft/runtime toolchain. |
 
 The post-Mixin probe is a launch-only Fabric Mod. A separate Java agent captures
 class-definition input through `ClassFileTransformer`, records bounded
@@ -43,3 +44,16 @@ marker is checked both through the loaded `MinecraftServer` class and in the
 captured bytes. The build and smoke command use `GRADLE_USER_HOME`, `TMPDIR`,
 and the optional `RS_FABRIC_JDK17_HOME` to keep large Gradle/JDK caches off
 ephemeral storage.
+
+# Phase 3 Rust/JVM bridge pin
+
+| Component | Pin | Phase 3 use |
+| --- | --- | --- |
+| [`jni-rs`](https://docs.rs/jni/0.22.4/jni/vm/struct.JavaVM.html) | `0.22.4` (Cargo.lock) | Optional `invocation` feature embeds one JVM and calls a single static Java callback. |
+
+The callback classes are compiled as an independent Java 17 jar with no Fabric
+or Minecraft dependencies. Rust creates the JVM only when the `jvm-callback`
+Cargo feature is enabled and `RS_FABRIC_JVM_CALLBACK_JAR` names that artifact;
+otherwise the Rust-only startup does not load a JVM. The persistent runtime
+holds the `JavaVM` resource after the probe call so later phases can add guarded
+dispatch without replacing the process or bridge lifecycle.
