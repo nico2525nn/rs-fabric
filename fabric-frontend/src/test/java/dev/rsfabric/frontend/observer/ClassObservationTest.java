@@ -1,0 +1,67 @@
+package dev.rsfabric.frontend.observer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+import org.junit.jupiter.api.Test;
+
+final class ClassObservationTest {
+    private static final String PROBE_CLASS = "net/minecraft/server/MinecraftServer";
+    private static final String MARKER = "rs-fabric-phase2-post-mixin-v1";
+
+    @Test
+    void detectsTheProbeMarkerOnlyOnTheConfiguredTarget() throws IOException {
+        byte[] classBytes = classBytesWithString(MARKER);
+
+        ClassObservation probe = ClassObservation.capture(
+                PROBE_CLASS,
+                getClass().getClassLoader(),
+                classBytes,
+                PROBE_CLASS,
+                ClassObservation.utf8(MARKER));
+        ClassObservation other = ClassObservation.capture(
+                "net/minecraft/server/OtherClass",
+                getClass().getClassLoader(),
+                classBytes,
+                PROBE_CLASS,
+                ClassObservation.utf8(MARKER));
+
+        assertTrue(probe.probeMarkerPresent());
+        assertFalse(other.probeMarkerPresent());
+        assertEquals(61, probe.classFileMajorVersion());
+        assertEquals(classBytes.length, probe.byteLength());
+    }
+
+    @Test
+    void hashesTheExactObservedBytes() {
+        ClassObservation observation = ClassObservation.capture(
+                PROBE_CLASS,
+                null,
+                "abc".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                PROBE_CLASS,
+                ClassObservation.utf8(MARKER));
+
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                observation.sha256());
+        assertEquals("bootstrap", observation.loaderClass());
+    }
+
+    @Test
+    void jsonEscapesControlCharactersAndQuotes() {
+        assertEquals("\"a\\\"b\\\\c\\nd\"", ClassObservation.jsonString("a\"b\\c\nd"));
+    }
+
+    private static byte[] classBytesWithString(String value) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(new byte[] {
+                (byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe,
+                0, 0, 0, 61,
+        });
+        bytes.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return bytes.toByteArray();
+    }
+}
