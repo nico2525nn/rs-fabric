@@ -68,8 +68,15 @@ public final class Phase4NativeEventBridge {
 
     private static native void nativeReleaseJavaObject(long rustObjectId, long handle);
 
+    public static void validatePhase7ContaminationCheckpoint(int stage) {
+        requireLiveServerThread();
+        nativeValidatePhase7ContaminationCheckpoint(stage);
+    }
+
+    private static native void nativeValidatePhase7ContaminationCheckpoint(int stage);
+
     public interface JavaObjectMaterializer {
-        Object materialize(long rustObjectId, Object server);
+        JavaObjectMaterialization materialize(long rustObjectId, Object server);
 
         void rollback(long rustObjectId, Object server, Object instance);
     }
@@ -82,12 +89,27 @@ public final class Phase4NativeEventBridge {
     }
 
     /** Called synchronously by Rust while servicing a Java access on the Minecraft server thread. */
-    public static Object materializeJavaObject(long rustObjectId, Object server) {
+    public static JavaObjectMaterialization materializeJavaObject(long rustObjectId, Object server) {
         JavaObjectMaterializer materializer = JAVA_OBJECT_MATERIALIZER.get();
         if (rustObjectId <= 0 || materializer == null || requireLiveServerThread() != server) {
             throw new IllegalStateException("Java object materialization request is invalid or unregistered");
         }
         return materializer.materialize(rustObjectId, server);
+    }
+
+    /** Coarse metadata captured atomically with the Java-owned object reference. */
+    public record JavaObjectMaterialization(
+            Object instance,
+            String registryKey,
+            String typeId,
+            String dimensionKey,
+            int blockX,
+            int blockZ) {
+        public JavaObjectMaterialization {
+            if (instance == null || registryKey == null || typeId == null || dimensionKey == null) {
+                throw new IllegalArgumentException("Java object materialization metadata is incomplete");
+            }
+        }
     }
 
     /** Removes a Fabric object when Rust cannot commit its JNI handle after creation. */
