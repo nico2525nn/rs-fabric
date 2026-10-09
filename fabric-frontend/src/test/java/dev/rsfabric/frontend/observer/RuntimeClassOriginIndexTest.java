@@ -116,6 +116,10 @@ final class RuntimeClassOriginIndexTest {
                 "org.apache.logging.log4j.core.impl.ThreadContextDataInjector", false, loader);
         Class<?> watchManager = Class.forName("org.apache.logging.log4j.core.util.WatchManager", false, loader);
         Class<?> logQueues = Class.forName("com.mojang.logging.LogQueues", false, loader);
+        Class<?> shutdownCancellable = Class.forName(
+                "org.apache.logging.log4j.core.util.DefaultShutdownCallbackRegistry$RegisteredCancellable",
+                false,
+                loader);
         RuntimeClassOriginIndex seedOriginIndex = RuntimeClassOriginIndex.forTesting(1);
         RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed seed =
                 new RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed(
@@ -125,6 +129,8 @@ final class RuntimeClassOriginIndexTest {
                         31,
                         parameterFormatter,
                         31,
+                        shutdownCancellable,
+                        44,
                         List.of(
                                 new RuntimeClassOriginIndex.RuntimeLambdaLookupHost(environment, 31),
                                 new RuntimeClassOriginIndex.RuntimeLambdaLookupHost(provider, 31),
@@ -159,6 +165,9 @@ final class RuntimeClassOriginIndexTest {
         assertFalse(seed.permitsFormatterWarmupLambdaMetafactory(environment, provider));
         assertFalse(seed.permitsFormatterWarmupLambdaMetafactory(parameterFormatter, environment));
         assertFalse(seed.permitsFormatterWarmupLambdaMetafactory(formatter, formatter));
+        assertTrue(seed.permitsShutdownCallbackCancellableWarmup(shutdownCancellable, shutdownCancellable));
+        assertFalse(seed.permitsShutdownCallbackCancellableWarmup(shutdownCancellable, caller));
+        assertFalse(seed.permitsShutdownCallbackCancellableWarmup(caller, caller));
         RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed mismatchedParameterFormatterArtifact =
                 new RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed(
                         caller,
@@ -167,6 +176,8 @@ final class RuntimeClassOriginIndexTest {
                         31,
                         parameterFormatter,
                         32,
+                        shutdownCancellable,
+                        44,
                         List.of(new RuntimeClassOriginIndex.RuntimeLambdaLookupHost(environment, 31)),
                         caller.getModule(),
                         RuntimeClassOriginIndex.forTesting(1));
@@ -180,10 +191,14 @@ final class RuntimeClassOriginIndexTest {
                         31,
                         parameterFormatter,
                         31,
+                        shutdownCancellable,
+                        0,
                         List.of(new RuntimeClassOriginIndex.RuntimeLambdaLookupHost(strings, 0)),
                         caller.getModule(),
                         RuntimeClassOriginIndex.forTesting(1));
         assertFalse(unpinnedSeededLookup.permitsSeededLookupSelfPair(strings, strings));
+        assertFalse(unpinnedSeededLookup.permitsShutdownCallbackCancellableWarmup(
+                shutdownCancellable, shutdownCancellable));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> seed.lookupHosts().add(new RuntimeClassOriginIndex.RuntimeLambdaLookupHost(String.class, 32)));

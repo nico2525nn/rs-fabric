@@ -848,6 +848,10 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             if (capturedIndex == null) {
                 throw new IllegalStateException("startup origin inventory returned no index");
             }
+            RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed log4jSeed = earlyLog4jLambdaSeed;
+            if (log4jSeed != null) {
+                capturedIndex.includeEarlyLog4jShutdownCancellableLambdaHost(log4jSeed);
+            }
             capturedLoadedClassIdentities = capturedIndex.startupLoadedClassIdentitiesSnapshot();
             if (capturedLoadedClassIdentities.size() > maximumClasses) {
                 throw new IllegalStateException("startup loaded-class identity inventory exceeded its bounded capacity");
@@ -1154,7 +1158,19 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             boolean directJdkJfrEventHandler,
             boolean directMixinExtrasLocalRef,
             Class<?> directLambdaMetafactoryCaller) {
-        if (PostMixinObserverAgent.nativeCurrentStackContainsUntrustedMixin()) {
+        boolean verifiedGeneratorCandidate = directJdkLambdaForm
+                || directJdkLambdaMetafactory
+                || directJdkBindCaller
+                || directJdkJfrEventHandler
+                || directMixinExtrasLocalRef;
+        // An untrusted Mixin can cause a legitimate JDK MethodHandle lookup while
+        // invoking a guarded API. Rejecting every ClassDefiner operation merely
+        // because that caller is on the stack also rejects the JDK's own bootstrap
+        // LambdaForm and turns an authorization denial into a server-start failure.
+        // These candidates still pass the independent native generator, host,
+        // class-shape, and byte checks below; the flag alone never grants admission.
+        if (PostMixinObserverAgent.nativeCurrentStackContainsUntrustedMixin()
+                && !verifiedGeneratorCandidate) {
             signalRequirement(
                     "unplanned-class-definition",
                     className == null ? "<unknown> from an untrusted Mixin handler"
@@ -1447,7 +1463,8 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                 && seed.callerArtifactId() > 0
                 && (seed.permitsLambdaMetafactory(callerClass, lookupClass)
                         || seed.permitsSeededLookupSelfPair(callerClass, lookupClass)
-                        || seed.permitsFormatterWarmupLambdaMetafactory(callerClass, lookupClass));
+                        || seed.permitsFormatterWarmupLambdaMetafactory(callerClass, lookupClass)
+                        || seed.permitsShutdownCallbackCancellableWarmup(callerClass, lookupClass));
     }
 
     int beginEarlyLog4jLambdaSeedClose() {

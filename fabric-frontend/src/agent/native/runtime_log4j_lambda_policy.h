@@ -45,6 +45,24 @@ static inline int rs_fabric_log4j_seeded_lookup_self_pair_decision(
     return RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED;
 }
 
+static inline int rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+        int same_class_identity,
+        const char *class_signature,
+        int seed_open,
+        int captured_class_identity,
+        uint64_t captured_artifact_id) {
+    static const char shutdown_cancellable_signature[] =
+            "Lorg/apache/logging/log4j/core/util/DefaultShutdownCallbackRegistry$RegisteredCancellable;";
+    if (!same_class_identity || class_signature == NULL
+            || strcmp(class_signature, shutdown_cancellable_signature) != 0) {
+        return RS_FABRIC_LOG4J_WARMUP_PAIR_NOT_TARGET;
+    }
+    if (seed_open && captured_class_identity && captured_artifact_id > 0) {
+        return RS_FABRIC_LOG4J_WARMUP_PAIR_ALLOWED;
+    }
+    return RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED;
+}
+
 static inline int rs_fabric_log4j_seeded_artifact_self_pair_decision(
         int same_class_identity,
         int seed_open,
