@@ -53,6 +53,9 @@ def verify_no_unexpected_jvm_failure(output, mode):
             raise AssertionError(f"{mode} did not warm shutdown logging before terminal admission")
         for marker in (
             "ClassFormatError: Truncated class file",
+            "StackOverflowError logging exception class java.lang.InternalError",
+            "RS_FABRIC_JVMTI_RUNTIME_ORIGIN_HOST_REJECTED class-definer=1 "
+            "host=Lorg/apache/logging/log4j/core/util/DefaultShutdownCallbackRegistry$RegisteredCancellable;",
             "Caught exception class java.lang.SecurityException logging exception class java.lang.InternalError",
         ):
             if marker in output:
@@ -425,6 +428,8 @@ def launch_scenario(
             combined = "".join(seen)
             for marker in (
                 "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_FROZEN lookup_hosts=9 caller_artifact_id=",
+                "RS_FABRIC_JVMTI_EARLY_LOG4J_SHUTDOWN_CANCELLABLE_WARMUP_ALLOWED",
+                "RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED",
                 "RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED",
                 "RS_FABRIC_PHASE8_TERMINAL_LOGGING_FORMATTER_PREWARMED",
                 "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED",
@@ -440,6 +445,12 @@ def launch_scenario(
             capture_index = combined.index(
                 "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_FROZEN lookup_hosts=9 caller_artifact_id="
             )
+            shutdown_cancellable_native_index = combined.index(
+                "RS_FABRIC_JVMTI_EARLY_LOG4J_SHUTDOWN_CANCELLABLE_WARMUP_ALLOWED"
+            )
+            shutdown_cancellable_index = combined.index(
+                "RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED"
+            )
             parameter_formatter_lambda_index = combined.index(
                 "RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED"
             )
@@ -452,7 +463,7 @@ def launch_scenario(
             inventory_index = combined.index("RS_FABRIC_RUNTIME_PRELAUNCH_MOD_ORIGIN_INVENTORY_READY")
             invalidation_index = combined.index("RS_FABRIC_RUNTIME_REQUIREMENT_INVALIDATED kind=unplanned-class-definition")
             probe_index = combined.index(prelaunch_rejection)
-            if not capture_index < parameter_formatter_lambda_index < formatter_index < native_drain_index < native_close_index < close_index < inventory_index < invalidation_index < probe_index:
+            if not capture_index < parameter_formatter_lambda_index < formatter_index < shutdown_cancellable_native_index < shutdown_cancellable_index < native_drain_index < native_close_index < close_index < inventory_index < invalidation_index < probe_index:
                 raise AssertionError(
                     "the formatter was not warmed under the authenticated Log4j seed before its closure and gate rejection"
                 )
@@ -1050,6 +1061,7 @@ def launch_scenario(
                     "RS_FABRIC_NATIVE_CLASS_DEFINITION_GATE_ENFORCING",
                     "RS_FABRIC_THREAD_START_GUARD_INSTALLED",
                     "RS_FABRIC_RUNTIME_GUARD_PREPARATION_PREWARMED",
+                    "RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED",
                     "RS_FABRIC_JVMTI_JDK_PROXY_BUILDER_DEFINITION_ALLOWED",
                     "RS_FABRIC_PHASE8_PROBE_MOD_ORIGIN_OK path=",
                     "RS_FABRIC_RUNTIME_BOOTSTRAP_GATES_INSTALLED thread_start=true hidden_class=true",
@@ -1119,15 +1131,16 @@ def launch_scenario(
                         raise AssertionError("runtime observer lifecycle handles were not prelinked before the guard")
                     if "RS_FABRIC_RUNTIME_OBSERVER_REPORT_PREWARMED" not in combined:
                         raise AssertionError("runtime observer report serialization was not prewarmed before the guard")
-                    for marker in (
-                        "RS_FABRIC_PHASE8_UNPLANNED_CLASS_REJECTED",
-                        "RS_FABRIC_PHASE8_PACKAGE_PREFIX_BYPASS_REJECTED",
-                        "RS_FABRIC_PHASE8_JDK_LAMBDA_FORM_REQUESTED",
-                        "RS_FABRIC_RUNTIME_JDK_LAMBDA_FORM_ALLOWED",
-                        "RS_FABRIC_PHASE8_HIDDEN_CLASS_REJECTED",
-                    ):
-                        if marker not in combined:
-                            raise AssertionError(f"runtime class definition probe omitted {marker!r}")
+                    if mode in ("phase8-class", "phase8-world-drift"):
+                        for marker in (
+                            "RS_FABRIC_PHASE8_UNPLANNED_CLASS_REJECTED",
+                            "RS_FABRIC_PHASE8_PACKAGE_PREFIX_BYPASS_REJECTED",
+                            "RS_FABRIC_PHASE8_JDK_LAMBDA_FORM_REQUESTED",
+                            "RS_FABRIC_RUNTIME_JDK_LAMBDA_FORM_ALLOWED",
+                            "RS_FABRIC_PHASE8_HIDDEN_CLASS_REJECTED",
+                        ):
+                            if marker not in combined:
+                                raise AssertionError(f"runtime class definition probe omitted {marker!r}")
                 if phase8_mode and "RS_FABRIC_NESTED_MOD_ORIGIN_CAPTURED id=rs_fabric_phase8_nested_origin_probe" not in combined:
                     raise AssertionError("nested Fabric Mod origin was not captured from its parent declaration")
                 if phase8_mode and not re.search(
@@ -1136,6 +1149,11 @@ def launch_scenario(
                     combined,
                 ):
                     raise AssertionError("Fabric logger startup did not freeze its exact Log4j lambda host set")
+                if phase8_mode and (
+                    "RS_FABRIC_JVMTI_EARLY_LOG4J_SHUTDOWN_CANCELLABLE_WARMUP_ALLOWED" not in combined
+                    or "RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED" not in combined
+                ):
+                    raise AssertionError("Log4j shutdown cancellation callsite was not linked in the exact startup seed")
                 if phase8_mode and (
                     "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER" not in combined
                     or "RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER" not in combined
@@ -1148,11 +1166,19 @@ def launch_scenario(
                         "RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED"
                     )
                     formatter_index = combined.find("RS_FABRIC_PHASE8_TERMINAL_LOGGING_FORMATTER_PREWARMED")
+                    shutdown_cancellable_native_index = combined.find(
+                        "RS_FABRIC_JVMTI_EARLY_LOG4J_SHUTDOWN_CANCELLABLE_WARMUP_ALLOWED"
+                    )
+                    shutdown_cancellable_index = combined.find(
+                        "RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED"
+                    )
                     native_drain_index = combined.index("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED")
                     native_close_index = combined.index("RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER")
                     java_close_index = combined.index("RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER")
-                    if parameter_formatter_lambda_index < 0 or formatter_index < 0 or not (
+                    if parameter_formatter_lambda_index < 0 or formatter_index < 0 \
+                            or shutdown_cancellable_native_index < 0 or shutdown_cancellable_index < 0 or not (
                         seed_index < parameter_formatter_lambda_index < formatter_index
+                        < shutdown_cancellable_native_index < shutdown_cancellable_index
                         < native_drain_index < native_close_index < java_close_index
                     ):
                         raise AssertionError(
@@ -1210,6 +1236,18 @@ def launch_scenario(
                         if marker not in combined:
                             raise AssertionError(f"native-only mutable class bytes probe omitted {marker!r}")
                 if mode == "phase8-hidden":
+                    platform_fixture_index = combined.find("RS_FABRIC_PHASE8_PLATFORM_LOADER_FIXTURE_PRELOADED")
+                    guard_armed_index = combined.find("RS_FABRIC_RUNTIME_GUARD_ARMED")
+                    if platform_fixture_index < 0 or guard_armed_index < 0 or platform_fixture_index >= guard_armed_index:
+                        raise AssertionError("platform-loader attack fixture was not preloaded before guard arm")
+                    for marker in (
+                        "RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_ALLOWED",
+                        "RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_MISMATCH_REJECTED",
+                        "RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED",
+                        "RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED",
+                    ):
+                        if marker not in combined:
+                            raise AssertionError(f"platform-loader exact-JRT proof omitted {marker!r}")
                     for marker in (
                         "RS_FABRIC_PHASE8_FABRIC_LIFECYCLE_FANOUT_PREWARMED",
                         "RS_FABRIC_PHASE8_UNTRUSTED_LIFECYCLE_MIXIN_REJECTED "

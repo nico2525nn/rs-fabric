@@ -1874,7 +1874,7 @@ Class identity、同じtarget loader/module、resolved archive内の一意なent
 照合してseedを作る。seedに保持する一時origin indexは、追加hostの定義直前にも、同じKnot loader/module、
 固定されたlogging artifact identity、archive内のclass entry bytes一致、resolved classpath上の一意性を検証する。
 通常の`invokedynamic`ではJVMが選んだhost classをこの条件で認証する。setup中はcallsite ownerとLookupが
-同一のself-pairとなる通常bootstrap経路も、9個のseed済みhost identityとそのartifact IDに完全一致する場合だけ許可する。
+同一のself-pairとなる通常bootstrap経路も、9個のseed済みServiceLoader host identityとそのartifact IDに完全一致する場合だけ許可する。
 このbootstrap経路の許可は`setupLogHandler`の正常returnで閉じるseedに従い、一般のsame-artifact self-pairへ拡張しない。
 別artifact間の明示的callerは
 `ServiceLoaderUtil`と9個の既知Lookup identityの完全なseed組合せに限り、setup中だけ許可する。
@@ -1902,6 +1902,15 @@ ModがそのLookupを渡す実行probeは、Java gateの拒否と未実行provid
 この拒否ではnative ClassDefiner authorizerへ到達しない。native unit testはLog4j warmup self-pairのidentity/artifact/lifetime条件と
 ServiceLoaderUtilの未seeded Lookup pair拒否を確認し、startup live testはParameterFormatter self-pairがnative seed matcherを通過することを確認する。
 
+Log4j 2.19.0のJVM shutdown hookが呼ぶ
+`DefaultShutdownCallbackRegistry$RegisteredCancellable.cancel()`にも、同method内の`invokedynamic` predicateを
+起動中に一度リンクする専用warmupを設ける。これは9個のServiceLoader Lookup集合へ追加せず、別のseed identityとして
+exact Class、Log4j Coreのpinned artifact digest、固有class entry、loader/module、artifact IDをJavaとnativeが照合する。
+seed open中の同一`RegisteredCancellable` Class self-pairだけを許し、隔離したCollectionにそのinstanceのSoftReferenceを一つ置いて
+実際の`cancel()`を呼び、predicateがhookを除去したことまで確かめる。ServiceLoaderUtil経由、別のLog4j class、seed closure後の
+同じself-pairは許可しない。`setupLogHandler`正常returnによるseed closeは変更せず、Log4j registry全体を先に実行せず、
+本来のJVM shutdown hookを通常どおり最後まで走らせる。
+
 entry hookは有効な引数であるlauncherだけを渡し、provider identityは認証済みのstack frameから取得する。
 seedは`setupLogHandler`の各正常return直前に閉じる。Java gateがlifecycle write lockでseed利用を停止し、既存Java readerを排出するが、
 この時点では一時origin indexを保持する。native gateはJava policy callbackより前に取得したseed admission leaseを閉じ、
@@ -1910,9 +1919,9 @@ Java policy成功後からnative ClassDefiner ticketのsink/cancel完了まで�
 Java StackWalkerとnative JVMTIの両方で正確なFabric frame列を再認証する。
 logger handlerがなく`setupLogHandler`が初期化前に戻る場合も、その正常returnでseedを閉じる。native gateはFabricの正確な
 `initialize`→`setupLogHandler`呼出し列、caller identity、9個のanchor Lookup identityと個別artifact IDに加えて専用
-ParameterFormatter identity/artifact IDを再検証する。
+ParameterFormatter identity/artifact IDとshutdown-cancellation identity/artifact IDを再検証する。
 artifact IDは初期化前と完全snapshotで同じ安定したorigin keyを使い、`SERVER_STARTED`時の完全なnative origin snapshotでも
-9 anchor classと専用ParameterFormatter identityが対応する一意なartifact IDを持つことを確認してからruntime policyをarmする。
+9 anchor class、専用ParameterFormatter identity、およびshutdown-cancellation identityが対応する一意なartifact IDを持つことを確認してからruntime policyをarmする。
 seedのnative weak-reference部分はsetupの正常returnでseedを閉じた後、`SERVER_STARTED`時に完全snapshotと
 各Class identity/artifact IDを照合し終えた直後、policy armより前に解放する。arm時のidentity照合に限って保持し、
 weak referenceのためClassLoaderやClassを生存させない。照合に失敗した場合はterminal/disarm時にも解放する。
@@ -1934,6 +1943,10 @@ hidden class定義には適用しない。任意のModによるhidden class生�
 外してbootstrap Lookupからnamed classとして定義する同じ経路も拒否する。両経路のcrafted `<clinit>`
 markerが未実行であることと、高arity exact invokerによる実JDK LambdaForm生成を許可することを実JDK 17で
 確認する。
+この正確なJDK LambdaForm経路は未信頼Mixin frameを含むAPI呼出しから発生した場合も、Modが供給したclass bytesではないため
+候補としてnative verifierへ渡す。bootstrap host、JDK生成frame、class shapeとbytesの独立検証が揃わないcandidateは拒否する。
+Mixin frameだけを理由にこの検証済みJDK出力を拒否すると、lifecycle invokerなどの本来の認証拒否より先にJVMが停止するため、
+untrusted callerの一般hidden class生成を許可する例外にはしない。
 
 呼出しstackと実JDK 17.0.20.1+1の起動観測から、Log4jのcaller-sensitive MethodHandle生成は
 `MethodHandleImpl$BindCaller`のJDK固定`INJECTED_INVOKER_TEMPLATE`を使ったhidden helperを必要とすることを確認する。
@@ -2074,6 +2087,9 @@ artifact/ClassLoader参照を解放する。それ以後のMod shutdown listener
 thread startはRust callbackを呼ばず、Thread.run実行前にterminal gateで拒否する。terminal判定には
 artifact pathとfrozen class-entry digestだけを保持し、ClassLoader参照は保持しない。
 Thread/ClassDefinerに挿入済みのgateはSERVER_STOPPED後も再transformで除去できず、試行をRust callbackなしで拒否する。
+Log4j shutdown hookはMinecraftのworld save/closeおよび`SERVER_STOPPED` fanout後も通常どおりJVM終了時に実行する。
+そのhookが呼ぶ`RegisteredCancellable.cancel()`の唯一のhidden predicate callsiteは早期seed中に既にリンクされているため、
+terminal class admission後にLog4j registryを実行したり、snapshot/ClassLoader参照を保持したりする例外は設けない。
 SERVER_STOPPED後のnamed ClassDefiner呼出しはlookup hostが既知のMinecraft/Fabric/JDK classでも一律に拒否する。
 
 Bridgeのsupervisor-only JNI entryはJava stackにBridge外のcallerがないことを検証し、Modの直接・反射呼出しが
@@ -2084,9 +2100,15 @@ world open前にFULL_JAVAを選択する。native codeを含むModの安全性�
 Phase 8 live smokeは、別々のFabric runでruntime class definition、class
 hidden class definition（JDK 17 `Unsafe`/`IMPL_LOOKUP`からのcrafted generator/`loadMethod`攻撃と
 direct `ClassDefiner` constructor攻撃、platform-loaderへのnamed class定義攻撃を含む）、
+post-Mixin `MinecraftServer`と同じbinary nameを持つ改変classをprivate `Lookup#defineClass`と
+direct JNI `DefineClass`から定義しようとする攻撃を含める。両経路ともクラス初期化前に各gateで
+拒否し、live serverのclass identityとMixin markerが保たれることを確認する。
 class retransformation、Mod initialization中のunknown thread、およびそのrejectionで
 Mod startup自体が失敗する経路を発生させる。Mod thread fixtureは`net.minecraft.*`の
 package名を装い、同名classを別ClassLoaderでも定義する。さらに、実lifecycle setup permit発行後かつ
+platform-loader named-definition fixture hostはguard arming前にJRTからロードしてprobe setupを分離する。
+guard arming後には別の未ロードplatform JRT classを通常ロードしてnative ClassLoader sinkのbyte-exact admissionを通し、
+同じresourceの改変bytesをnative exact-JRT predicateが拒否するpositive/negativeを確認する。
 Fabricの本物の`SERVER_STARTED` handlerより前に、Fabric handler suffixを偽装したMod Mixinから
 公開event invokerを呼ぶ経路と、`MinecraftServer.tick`へmergeされたMod Mixinからworker threadを
 起動する経路を別々に実行し、前者はadapter認証時に拒否、後者は`Thread.run`前に`unknown-thread`へdeoptする。
