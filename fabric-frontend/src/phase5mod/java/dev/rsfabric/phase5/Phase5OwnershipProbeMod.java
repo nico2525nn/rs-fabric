@@ -116,10 +116,10 @@ public final class Phase5OwnershipProbeMod implements ModInitializer {
         }
         invokeBridge(
                 "onJavaOwnedTypeRegistered",
-                new Class<?>[] {String.class, String.class, String.class},
-                registryKey,
-                typeId,
-                Phase5ProbeBlockEntity.class.getName());
+                new Class<?>[] {Object.class, Object.class, Class.class},
+                Registries.BLOCK_ENTITY_TYPE,
+                PROBE_BLOCK_ENTITY_TYPE,
+                Phase5ProbeBlockEntity.class);
 
         requireOwnership(registryKey, typeId, 1, "registered custom BlockEntityType");
         requireOwnership(registryKey, "minecraft:furnace", 0, "vanilla furnace control");

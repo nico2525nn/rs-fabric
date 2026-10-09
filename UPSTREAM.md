@@ -30,7 +30,10 @@ smoke-test switch only.
 | Component | Pin | Phase 2 use |
 | --- | --- | --- |
 | Minecraft | `1.20.1` | Exact Fabric server target. |
-| Fabric Loader | `0.19.5` | Runs the actual server-side Mod entrypoint and Mixin pipeline. |
+| Fabric Loader | `0.19.5`, SHA-256 `93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695` | Runs the actual server-side Mod entrypoint and Mixin pipeline. The runtime origin index admits its Dev Launcher system-loader archive only when both this artifact digest and the `fabricloader` metadata ID match. |
+| Log4j API | `2.19.0`, SHA-256 `5ccb24ad9f92e768d0bc456d3061a737951262df803e004d2cad096b75a88d60` | Exact API artifact allowed to create bootstrap lambda classes during Fabric's logger-handler setup. |
+| Log4j Core | `2.19.0`, SHA-256 `b4a1796fab7bfc36df015c1b4052459147997e8d215a7199d71d05f9e747e4f4` | Exact Core artifact allowed to create bootstrap lambda classes during Fabric's logger-handler setup. |
+| Mojang logging | `com.mojang:logging:1.1.1`, SHA-256 `c1756eaf0685da94142bacc84309bb7ccddf65e004638c3299ab645710b5938c` | Exact Minecraft logging adapter artifact and `LogQueues` identity used during the same bootstrap window. |
 | Fabric API | `0.92.12+1.20.1` | Provides the server lifecycle and `ServerTickEvents` callbacks used by Phase 4. |
 | Yarn | `1.20.1+build.10` | Named Minecraft classes used to compile the probe Mixin. |
 | Fabric Loom remap plugin | `1.18.3` | Gradle integration for the pinned Minecraft generation. |
@@ -103,3 +106,48 @@ roll back the Fabric object on the server thread, and shutdown clears bridge
 references that retain the Knot loader. `scripts/phase4-smoke.py --include-phase6`
 reruns prior live scenarios and verifies thread confinement, stale-handle
 rejection, and a concurrent protocol 763 client.
+
+# Phase 7 type/object/chunk contamination
+
+Phase 7 adds no external dependency or version pin. Its `JavaContaminationMap`
+joins the Phase 5 exact type policy to Phase 6 generation-bearing Java object
+handles, and maintains only live dimension/chunk contributors. The full Phase
+2–7 server and protocol run is `scripts/phase4-smoke.py --include-phase7`.
+
+# Phase 8 runtime observation and restart
+
+| Component | Pin | Phase 8 use |
+| --- | --- | --- |
+| JDK runtime | Eclipse Adoptium `17.0.20.1+1`, Linux `amd64` | Native JVMTI class-definition interception validates the exact runtime version, vendor, OS, and architecture before installing. |
+| ASM | `9.10.1` (`fabric-frontend/gradle.lockfile`) | Retransformation-capable Java agent inserts a bootstrap-visible admission gate at `Thread.start()` without changing method signatures. |
+
+The narrowly admitted JDK-generated class paths are tied to the pinned runtime's
+method identities and descriptors. Their source implementations are
+[MethodHandles.java](https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/java/lang/invoke/MethodHandles.java),
+[MethodHandleImpl.java](https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/java/lang/invoke/MethodHandleImpl.java),
+[EventHandlerCreator.java](https://github.com/openjdk/jdk17u/blob/master/src/jdk.jfr/share/classes/jdk/jfr/internal/EventHandlerCreator.java),
+[SecuritySupport.java](https://github.com/openjdk/jdk17u/blob/master/src/jdk.jfr/share/classes/jdk/jfr/internal/SecuritySupport.java),
+and [JFR EventHandler.java](https://github.com/openjdk/jdk17u/blob/master/src/jdk.jfr/share/classes/jdk/jfr/internal/handlers/EventHandler.java).
+`BindCaller` bytes are additionally compared against the immutable
+`INJECTED_INVOKER_TEMPLATE`; JFR handler bytes are admitted only from the exact
+JDK `EventHandlerCreator.makeEventHandlerClass` definition stack and its
+one-shot native definition ticket.
+
+The existing Java 17 `Instrumentation` API observes post-start class
+definitions and retransformation attempts. At guard arming, the agent freezes a
+bounded class-loader-aware identity snapshot from the actual `Class<?>` values
+returned by `Instrumentation.getAllLoadedClasses()`. A transform callback alone
+does not establish that a definition succeeded and is never grandfathered. Each
+later class definition is checked against the startup artifact, loader, and
+frozen byte profile before it can be defined. The agent invalidates the Rust
+Hybrid assumption from inside the class transformer before a new class can be defined. The
+retransformable transformer rejects class changes after the server starts.
+Unknown Mod thread starts are signalled and rejected from the injected
+`Thread.start()` prologue before `Thread.run()`.
+
+Rust records only the first runtime requirement, quiesces guarded dispatch,
+requests the regular Fabric stop/save path, joins the launcher thread, and
+executes the same Loom launch configuration in a new Java process against the
+same working directory. The Phase 8 smoke tests runtime definitions,
+retransformation, and unknown-thread starts separately, then checks the
+restarted server's persisted game rule and protocol 763 login/chunk traffic.

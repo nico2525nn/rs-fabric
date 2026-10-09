@@ -115,3 +115,29 @@ export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
 export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
 python3 ../scripts/phase4-smoke.py --include-phase6
 ```
+
+Phase 8 adds a retransformation-capable Java observer. It rejects unplanned
+runtime class definitions and retransformation before the changed code can
+execute, and gates unknown Mod threads before `Thread.run()`. If a runtime
+requirement cannot be promoted into a Java-owned domain safely, the Rust
+supervisor quiesces Hybrid dispatch, waits for the Fabric server's normal
+world save and exit, and starts a normal Fabric Java server with the same Loom
+launch settings and world directory.
+
+The native byte-mutation race and its four fixed class fixtures are integration
+probe support in the local observer-agent harness. The test arms them only for
+the `phase8-class` launch and exact fixture names, after the runtime class gate
+is active; they are not part of the Fabric Mod jar or a release artifact. This
+probe mutates caller-owned input after policy approval and checks that the
+definition sink still receives the private pre-policy snapshot.
+
+Run the complete Phase 2–8 integration suite. It checks three independent
+deoptimization triggers and verifies protocol 763 status, login, chunks,
+compression, and Keep Alive after each FULL_JAVA restart:
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/on/persistent-storage/jdk-17
+export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
+export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
+python3 ../scripts/phase4-smoke.py --include-phase8
+```
