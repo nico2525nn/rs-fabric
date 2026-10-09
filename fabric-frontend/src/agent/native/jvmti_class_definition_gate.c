@@ -233,6 +233,7 @@ static jfieldID g_definer_bytes_field;
 static jfieldID g_definer_flags_field;
 static jfieldID g_thread_target_field;
 static jmethodID g_class_loader_method;
+static jmethodID g_class_loader_get_platform_method;
 static jmethodID g_class_get_module_method;
 static jmethodID g_lookup_class_method;
 static jmethodID g_class_get_name_method;
@@ -262,10 +263,12 @@ static atomic_int g_jdk_proxy_chain_debug_count;
 static atomic_int g_definer_argument_debug_count;
 static atomic_int g_class_definition_rejection_log_count;
 static atomic_int g_runtime_lambda_metafactory_host_reported;
+static atomic_int g_runtime_platform_jrt_definition_reported;
 static atomic_int g_log4j_unseeded_lookup_rejection_logged;
 static atomic_int g_log4j_parameter_formatter_borrowed_lookup_rejection_logged;
 static atomic_int g_early_log4j_formatter_warmup_lambda_reported;
 static atomic_int g_early_log4j_parameter_formatter_warmup_lambda_reported;
+static atomic_int g_early_log4j_shutdown_cancellable_warmup_reported;
 static atomic_int g_early_log4j_warmup_self_pair_rejection_logged;
 static atomic_int g_early_log4j_seed_admission_drained_reported;
 static RsFabricDefinitionAdmission g_definition_admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
@@ -285,12 +288,14 @@ typedef struct EarlyLog4jLambdaSeed {
     jweak caller_class;
     jweak terminal_formatter_class;
     jweak parameter_formatter_warmup_class;
+    jweak shutdown_callback_cancellable_class;
     jweak lookup_classes[EARLY_LOG4J_LOOKUP_HOST_LIMIT];
     uint64_t lookup_artifact_ids[EARLY_LOG4J_LOOKUP_HOST_LIMIT];
     size_t lookup_count;
     uint64_t caller_artifact_id;
     uint64_t terminal_formatter_artifact_id;
     uint64_t parameter_formatter_warmup_artifact_id;
+    uint64_t shutdown_callback_cancellable_artifact_id;
     int environment_lookup_index;
 } EarlyLog4jLambdaSeed;
 static EarlyLog4jLambdaSeed g_early_log4j_lambda_seed;
@@ -356,6 +361,8 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
         jlong terminal_formatter_artifact_id,
         jclass parameter_formatter_warmup_class,
         jlong parameter_formatter_warmup_artifact_id,
+        jclass shutdown_callback_cancellable_class,
+        jlong shutdown_callback_cancellable_artifact_id,
         jclass minecraft_game_provider_class);
 static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_env);
 static void throw_security_exception(JNIEnv *jni_env, const char *message);
@@ -489,6 +496,9 @@ static void destroy_early_log4j_lambda_seed(JNIEnv *jni_env) {
         if (seed.parameter_formatter_warmup_class != NULL) {
             (*jni_env)->DeleteWeakGlobalRef(jni_env, seed.parameter_formatter_warmup_class);
         }
+        if (seed.shutdown_callback_cancellable_class != NULL) {
+            (*jni_env)->DeleteWeakGlobalRef(jni_env, seed.shutdown_callback_cancellable_class);
+        }
         for (size_t index = 0; index < seed.lookup_count; ++index) {
             if (seed.lookup_classes[index] != NULL) {
                 (*jni_env)->DeleteWeakGlobalRef(jni_env, seed.lookup_classes[index]);
@@ -578,6 +588,19 @@ static int early_log4j_lambda_seed_matches(
             seed->caller_artifact_id);
     int parameter_formatter_warmup_matches =
             parameter_formatter_pair_decision == RS_FABRIC_LOG4J_WARMUP_PAIR_ALLOWED;
+    int shutdown_cancellable_identity_matches = seed->shutdown_callback_cancellable_class != NULL
+            && (*jni_env)->IsSameObject(
+                    jni_env, seed->shutdown_callback_cancellable_class, caller_class);
+    int shutdown_cancellable_warmup_decision = rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+            same_class_pair,
+            warmup_signature,
+            seed_open,
+            shutdown_cancellable_identity_matches,
+            shutdown_cancellable_identity_matches
+                    ? seed->shutdown_callback_cancellable_artifact_id
+                    : 0);
+    int shutdown_cancellable_warmup_matches =
+            shutdown_cancellable_warmup_decision == RS_FABRIC_LOG4J_WARMUP_PAIR_ALLOWED;
     int seeded_lookup_self_pair_matches = 0;
     for (size_t index = 0; same_class_pair && seed_open && index < seed->lookup_count; ++index) {
         int captured_identity_matches = seed->lookup_classes[index] != NULL
@@ -615,6 +638,7 @@ static int early_log4j_lambda_seed_matches(
     int matches = (caller_matches && lookup_matches)
             || environment_warmup_matches
             || parameter_formatter_warmup_matches
+            || shutdown_cancellable_warmup_matches
             || seeded_lookup_self_pair_matches
             || seeded_bootstrap_logger_self_pair;
     pthread_mutex_unlock(&g_runtime_origin_snapshot_lock);
@@ -629,6 +653,10 @@ static int early_log4j_lambda_seed_matches(
     if (parameter_formatter_warmup_matches
             && atomic_exchange(&g_early_log4j_parameter_formatter_warmup_lambda_reported, 1) == 0) {
         log_line("RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED");
+    }
+    if (shutdown_cancellable_warmup_matches
+            && atomic_exchange(&g_early_log4j_shutdown_cancellable_warmup_reported, 1) == 0) {
+        log_line("RS_FABRIC_JVMTI_EARLY_LOG4J_SHUTDOWN_CANCELLABLE_WARMUP_ALLOWED");
     }
     return matches;
 }
@@ -686,9 +714,15 @@ static int is_early_log4j_warmup_self_pair(
     if (caller_class == NULL || lookup_class == NULL
             || !(*jni_env)->IsSameObject(jni_env, caller_class, lookup_class)) return 0;
     char *signature = NULL;
-    int matches = (*g_jvmti)->GetClassSignature(g_jvmti, caller_class, &signature, NULL) == JVMTI_ERROR_NONE
-            && rs_fabric_log4j_warmup_self_pair_decision(
-                    1, signature, 0, 0, 0, 0) == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED;
+    int matches = 0;
+    if ((*g_jvmti)->GetClassSignature(g_jvmti, caller_class, &signature, NULL) == JVMTI_ERROR_NONE) {
+        matches = rs_fabric_log4j_warmup_self_pair_decision(
+                          1, signature, 0, 0, 0, 0)
+                                == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED
+                || rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                           1, signature, 0, 0, 0)
+                        == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED;
+    }
     if (signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) signature);
     if ((*jni_env)->ExceptionCheck(jni_env)) {
         clear_exception(jni_env);
@@ -1817,28 +1851,34 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
     jclass caller_class = NULL;
     jclass terminal_formatter_class = NULL;
     jclass parameter_formatter_warmup_class = NULL;
+    jclass shutdown_callback_cancellable_class = NULL;
     jclass lookup_classes[EARLY_LOG4J_LOOKUP_HOST_LIMIT] = {0};
     uint64_t lookup_artifact_ids[EARLY_LOG4J_LOOKUP_HOST_LIMIT] = {0};
     size_t lookup_count = 0;
     uint64_t seeded_artifact_id = 0;
     uint64_t seeded_formatter_artifact_id = 0;
     uint64_t seeded_parameter_formatter_artifact_id = 0;
+    uint64_t seeded_shutdown_cancellable_artifact_id = 0;
     int absent = 0;
     pthread_mutex_lock(&g_runtime_origin_snapshot_lock);
     EarlyLog4jLambdaSeed *seed = &g_early_log4j_lambda_seed;
     absent = seed->caller_class == NULL
             && seed->terminal_formatter_class == NULL
             && seed->parameter_formatter_warmup_class == NULL
+            && seed->shutdown_callback_cancellable_class == NULL
             && seed->lookup_count == 0
             && seed->caller_artifact_id == 0
             && seed->terminal_formatter_artifact_id == 0
-            && seed->parameter_formatter_warmup_artifact_id == 0;
+            && seed->parameter_formatter_warmup_artifact_id == 0
+            && seed->shutdown_callback_cancellable_artifact_id == 0;
     if (!absent && seed->caller_class != NULL && seed->lookup_count == EARLY_LOG4J_LOOKUP_HOST_LIMIT
             && seed->caller_artifact_id > 0
             && seed->terminal_formatter_class != NULL
             && seed->terminal_formatter_artifact_id == seed->caller_artifact_id
             && seed->parameter_formatter_warmup_class != NULL
             && seed->parameter_formatter_warmup_artifact_id == seed->caller_artifact_id
+            && seed->shutdown_callback_cancellable_class != NULL
+            && seed->shutdown_callback_cancellable_artifact_id > 0
             && seed->environment_lookup_index >= 0
             && (size_t) seed->environment_lookup_index < seed->lookup_count
             && seed->lookup_artifact_ids[seed->environment_lookup_index] == seed->caller_artifact_id) {
@@ -1846,9 +1886,12 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
         terminal_formatter_class = (jclass) (*jni_env)->NewLocalRef(jni_env, seed->terminal_formatter_class);
         parameter_formatter_warmup_class =
                 (jclass) (*jni_env)->NewLocalRef(jni_env, seed->parameter_formatter_warmup_class);
+        shutdown_callback_cancellable_class =
+                (jclass) (*jni_env)->NewLocalRef(jni_env, seed->shutdown_callback_cancellable_class);
         seeded_artifact_id = seed->caller_artifact_id;
         seeded_formatter_artifact_id = seed->terminal_formatter_artifact_id;
         seeded_parameter_formatter_artifact_id = seed->parameter_formatter_warmup_artifact_id;
+        seeded_shutdown_cancellable_artifact_id = seed->shutdown_callback_cancellable_artifact_id;
         for (size_t index = 0; index < seed->lookup_count; ++index) {
             lookup_classes[index] = seed->lookup_classes[index] == NULL
                     ? NULL
@@ -1861,6 +1904,7 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
     pthread_mutex_unlock(&g_runtime_origin_snapshot_lock);
     if (absent) return 1;
     if (caller_class == NULL || terminal_formatter_class == NULL || parameter_formatter_warmup_class == NULL
+            || shutdown_callback_cancellable_class == NULL
             || lookup_count != EARLY_LOG4J_LOOKUP_HOST_LIMIT
             || (*jni_env)->ExceptionCheck(jni_env)) {
         if ((*jni_env)->ExceptionCheck(jni_env)) clear_exception(jni_env);
@@ -1868,6 +1912,9 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
         if (terminal_formatter_class != NULL) (*jni_env)->DeleteLocalRef(jni_env, terminal_formatter_class);
         if (parameter_formatter_warmup_class != NULL) {
             (*jni_env)->DeleteLocalRef(jni_env, parameter_formatter_warmup_class);
+        }
+        if (shutdown_callback_cancellable_class != NULL) {
+            (*jni_env)->DeleteLocalRef(jni_env, shutdown_callback_cancellable_class);
         }
         for (size_t index = 0; index < lookup_count; ++index) {
             (*jni_env)->DeleteLocalRef(jni_env, lookup_classes[index]);
@@ -1891,6 +1938,12 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
                     jni_env, parameter_formatter_warmup_class, &parameter_formatter_artifact_id)
             && parameter_formatter_artifact_id != UINT64_MAX
             && parameter_formatter_artifact_id == seeded_parameter_formatter_artifact_id;
+    uint64_t shutdown_cancellable_artifact_id = 0;
+    matches = matches
+            && native_runtime_origin_host_artifact_id(
+                    jni_env, shutdown_callback_cancellable_class, &shutdown_cancellable_artifact_id)
+            && shutdown_cancellable_artifact_id != UINT64_MAX
+            && shutdown_cancellable_artifact_id == seeded_shutdown_cancellable_artifact_id;
     for (size_t index = 0; matches && index < lookup_count; ++index) {
         uint64_t lookup_artifact_id = 0;
         matches = native_runtime_origin_host_artifact_id(jni_env, lookup_classes[index], &lookup_artifact_id)
@@ -1900,6 +1953,7 @@ static int frozen_early_log4j_lambda_seed_matches_runtime_snapshot(JNIEnv *jni_e
     (*jni_env)->DeleteLocalRef(jni_env, caller_class);
     (*jni_env)->DeleteLocalRef(jni_env, terminal_formatter_class);
     (*jni_env)->DeleteLocalRef(jni_env, parameter_formatter_warmup_class);
+    (*jni_env)->DeleteLocalRef(jni_env, shutdown_callback_cancellable_class);
     for (size_t index = 0; index < lookup_count; ++index) {
         (*jni_env)->DeleteLocalRef(jni_env, lookup_classes[index]);
     }
@@ -1922,6 +1976,8 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
         jlong terminal_formatter_artifact_id,
         jclass parameter_formatter_warmup_class,
         jlong parameter_formatter_warmup_artifact_id,
+            jclass shutdown_callback_cancellable_class,
+            jlong shutdown_callback_cancellable_artifact_id,
         jclass minecraft_game_provider_class) {
     jthread current_thread_handle = NULL;
     jobject caller_module = NULL;
@@ -1930,9 +1986,12 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
     jobject formatter_loader = NULL;
     jobject parameter_formatter_module = NULL;
     jobject parameter_formatter_loader = NULL;
+    jobject shutdown_cancellable_module = NULL;
+    jobject shutdown_cancellable_loader = NULL;
     jweak caller_weak = NULL;
     jweak formatter_weak = NULL;
     jweak parameter_formatter_weak = NULL;
+    jweak shutdown_cancellable_weak = NULL;
     jweak lookup_weaks[EARLY_LOG4J_LOOKUP_HOST_LIMIT] = {0};
     jclass lookup_local[EARLY_LOG4J_LOOKUP_HOST_LIMIT] = {0};
     jobject lookup_modules[EARLY_LOG4J_LOOKUP_HOST_LIMIT] = {0};
@@ -1943,6 +2002,7 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
     char *caller_signature = NULL;
     char *formatter_signature = NULL;
     char *parameter_formatter_signature = NULL;
+    char *shutdown_cancellable_signature = NULL;
     jmethodID native_method = NULL;
     jmethodID java_hook = NULL;
     jmethodID setup_log_handler = NULL;
@@ -1954,6 +2014,7 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
 
     if (observer_class == NULL || g_observer_class == NULL || caller_class == NULL
             || terminal_formatter_class == NULL || parameter_formatter_warmup_class == NULL
+            || shutdown_callback_cancellable_class == NULL
             || lookup_classes == NULL || lookup_artifact_ids == NULL
             || minecraft_game_provider_class == NULL
             || !(*jni_env)->IsSameObject(jni_env, observer_class, g_observer_class)
@@ -1962,6 +2023,7 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
             || terminal_formatter_artifact_id != caller_artifact_id
             || parameter_formatter_warmup_artifact_id <= 0
             || parameter_formatter_warmup_artifact_id != caller_artifact_id
+            || shutdown_callback_cancellable_artifact_id <= 0
             || atomic_load(&g_runtime_policy_arming) != 0
             || atomic_load(&g_runtime_policy_armed) != 0
             || !ensure_class_loader_method(jni_env)) {
@@ -1972,7 +2034,7 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
             jni_env,
             g_observer_class,
             "nativeFreezeEarlyLog4jLambdaSeed0",
-            "(Ljava/lang/Class;[Ljava/lang/Class;[JJLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;)Z");
+            "(Ljava/lang/Class;[Ljava/lang/Class;[JJLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;)Z");
     java_hook = (*jni_env)->GetStaticMethodID(
             jni_env,
             g_observer_class,
@@ -2137,14 +2199,45 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
     parameter_formatter_weak = (*jni_env)->NewWeakGlobalRef(jni_env, parameter_formatter_warmup_class);
     if (parameter_formatter_weak == NULL || (*jni_env)->ExceptionCheck(jni_env)) goto rejected;
 
+    jboolean shutdown_cancellable_hidden = (*jni_env)->CallBooleanMethod(
+            jni_env, shutdown_callback_cancellable_class, g_class_is_hidden_method);
+    if ((*jni_env)->ExceptionCheck(jni_env) || shutdown_cancellable_hidden != JNI_FALSE) goto rejected;
+    shutdown_cancellable_loader = (*jni_env)->CallObjectMethod(
+            jni_env, shutdown_callback_cancellable_class, g_class_loader_method);
+    if ((*jni_env)->ExceptionCheck(jni_env)) goto rejected;
+    shutdown_cancellable_module = (*jni_env)->CallObjectMethod(
+            jni_env, shutdown_callback_cancellable_class, g_class_get_module_method);
+    if ((*jni_env)->ExceptionCheck(jni_env)
+            || shutdown_cancellable_loader == NULL
+            || shutdown_cancellable_module == NULL
+            || !(*jni_env)->IsSameObject(jni_env, caller_loader, shutdown_cancellable_loader)
+            || !(*jni_env)->IsSameObject(jni_env, caller_module, shutdown_cancellable_module)) {
+        goto rejected;
+    }
+    if ((*g_jvmti)->GetClassSignature(
+                g_jvmti, shutdown_callback_cancellable_class, &shutdown_cancellable_signature, NULL)
+                    != JVMTI_ERROR_NONE
+            || shutdown_cancellable_signature == NULL
+            || strcmp(shutdown_cancellable_signature,
+                    "Lorg/apache/logging/log4j/core/util/DefaultShutdownCallbackRegistry$RegisteredCancellable;")
+                    != 0) {
+        goto rejected;
+    }
+    (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) shutdown_cancellable_signature);
+    shutdown_cancellable_signature = NULL;
+    shutdown_cancellable_weak = (*jni_env)->NewWeakGlobalRef(jni_env, shutdown_callback_cancellable_class);
+    if (shutdown_cancellable_weak == NULL || (*jni_env)->ExceptionCheck(jni_env)) goto rejected;
+
     pthread_mutex_lock(&g_runtime_origin_snapshot_lock);
     int seed_empty = g_early_log4j_lambda_seed.caller_class == NULL
             && g_early_log4j_lambda_seed.terminal_formatter_class == NULL
             && g_early_log4j_lambda_seed.parameter_formatter_warmup_class == NULL
+            && g_early_log4j_lambda_seed.shutdown_callback_cancellable_class == NULL
             && g_early_log4j_lambda_seed.lookup_count == 0
             && g_early_log4j_lambda_seed.caller_artifact_id == 0
             && g_early_log4j_lambda_seed.terminal_formatter_artifact_id == 0
-            && g_early_log4j_lambda_seed.parameter_formatter_warmup_artifact_id == 0;
+            && g_early_log4j_lambda_seed.parameter_formatter_warmup_artifact_id == 0
+            && g_early_log4j_lambda_seed.shutdown_callback_cancellable_artifact_id == 0;
     int snapshot_empty = g_runtime_origin_snapshot.count == 0
             && g_runtime_origin_snapshot.host_count == 0;
     if (seed_empty && snapshot_empty
@@ -2165,10 +2258,14 @@ static jboolean JNICALL native_freeze_early_log4j_lambda_seed(
                 (uint64_t) terminal_formatter_artifact_id;
         g_early_log4j_lambda_seed.parameter_formatter_warmup_artifact_id =
                 (uint64_t) parameter_formatter_warmup_artifact_id;
+        g_early_log4j_lambda_seed.shutdown_callback_cancellable_class = shutdown_cancellable_weak;
+        g_early_log4j_lambda_seed.shutdown_callback_cancellable_artifact_id =
+                (uint64_t) shutdown_callback_cancellable_artifact_id;
         g_early_log4j_lambda_seed.environment_lookup_index = environment_lookup_index;
         caller_weak = NULL;
         formatter_weak = NULL;
         parameter_formatter_weak = NULL;
+        shutdown_cancellable_weak = NULL;
         frozen = 1;
     }
     pthread_mutex_unlock(&g_runtime_origin_snapshot_lock);
@@ -2181,6 +2278,12 @@ rejected:
     if (formatter_loader != NULL) (*jni_env)->DeleteLocalRef(jni_env, formatter_loader);
     if (parameter_formatter_module != NULL) (*jni_env)->DeleteLocalRef(jni_env, parameter_formatter_module);
     if (parameter_formatter_loader != NULL) (*jni_env)->DeleteLocalRef(jni_env, parameter_formatter_loader);
+    if (shutdown_cancellable_module != NULL) {
+        (*jni_env)->DeleteLocalRef(jni_env, shutdown_cancellable_module);
+    }
+    if (shutdown_cancellable_loader != NULL) {
+        (*jni_env)->DeleteLocalRef(jni_env, shutdown_cancellable_loader);
+    }
     for (size_t index = 0; index < lookup_count; ++index) {
         if (lookup_local[index] != NULL) (*jni_env)->DeleteLocalRef(jni_env, lookup_local[index]);
         if (lookup_modules[index] != NULL) (*jni_env)->DeleteLocalRef(jni_env, lookup_modules[index]);
@@ -2190,6 +2293,9 @@ rejected:
     if (parameter_formatter_weak != NULL) {
         (*jni_env)->DeleteWeakGlobalRef(jni_env, parameter_formatter_weak);
     }
+    if (shutdown_cancellable_weak != NULL) {
+        (*jni_env)->DeleteWeakGlobalRef(jni_env, shutdown_cancellable_weak);
+    }
     for (size_t index = 0; index < EARLY_LOG4J_LOOKUP_HOST_LIMIT; ++index) {
         if (lookup_weaks[index] != NULL) (*jni_env)->DeleteWeakGlobalRef(jni_env, lookup_weaks[index]);
     }
@@ -2198,6 +2304,9 @@ rejected:
     if (formatter_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) formatter_signature);
     if (parameter_formatter_signature != NULL) {
         (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) parameter_formatter_signature);
+    }
+    if (shutdown_cancellable_signature != NULL) {
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) shutdown_cancellable_signature);
     }
     if ((*jni_env)->ExceptionCheck(jni_env)) clear_exception(jni_env);
     if (!frozen) {
@@ -2399,10 +2508,12 @@ static void end_early_log4j_seed_admission(void) {
 }
 
 /*
- * Close seed-dependent ClassDefiner callbacks and drain each operation from
- * before its Java policy callback through its native ticket sink/cancellation.
- * A drained lease has already finished any Java origin-index read before the
- * setup boundary returns, so the temporary index can then be released.
+ * Close admission for every ClassDefiner request that began while the early
+ * Log4j seed was open, then drain each operation from before its Java policy
+ * callback through its native ticket sink/cancellation. The lease is broader
+ * than the seed-dependent permits themselves: it also keeps unrelated Java
+ * policy callbacks from outliving the temporary origin index. A drained lease
+ * has finished its Java origin-index read before the setup boundary returns.
  */
 static int close_and_drain_early_log4j_seed_admissions(void) {
     int was_open = atomic_exchange(&g_early_log4j_lambda_seed_closed, 1) == 0;
@@ -4136,6 +4247,95 @@ static jobject snapshot_direct_class_definition_buffer(
     return stable_buffer;
 }
 
+static int native_exact_platform_jrt_definition_matches(
+        JNIEnv *jni_env, jobject loader, jstring requested_name, jbyteArray bytes) {
+    if (loader == NULL || bytes == NULL || g_class_loader_class == NULL
+            || g_class_loader_get_platform_method == NULL
+            || g_runtime_transformer == NULL
+            || g_runtime_transformer_check_jrt_method == NULL
+            || g_runtime_transformer_class_name_method == NULL) {
+        return 0;
+    }
+    jobject platform_loader = (*jni_env)->CallStaticObjectMethod(
+            jni_env, g_class_loader_class, g_class_loader_get_platform_method);
+    if (platform_loader == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        clear_exception(jni_env);
+        if (platform_loader != NULL) (*jni_env)->DeleteLocalRef(jni_env, platform_loader);
+        return 0;
+    }
+    int platform_loader_matches = (*jni_env)->IsSameObject(jni_env, loader, platform_loader);
+    (*jni_env)->DeleteLocalRef(jni_env, platform_loader);
+    if (!platform_loader_matches || (*jni_env)->ExceptionCheck(jni_env)) {
+        clear_exception(jni_env);
+        return 0;
+    }
+
+    jstring internal_name = (jstring) (*jni_env)->CallObjectMethod(
+            jni_env, g_runtime_transformer, g_runtime_transformer_class_name_method, bytes);
+    if (internal_name == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        clear_exception(jni_env);
+        if (internal_name != NULL) (*jni_env)->DeleteLocalRef(jni_env, internal_name);
+        return 0;
+    }
+    int requested_name_matches = 1;
+    if (requested_name != NULL) {
+        const char *requested_utf = (*jni_env)->GetStringUTFChars(jni_env, requested_name, NULL);
+        const char *internal_utf = (*jni_env)->GetStringUTFChars(jni_env, internal_name, NULL);
+        jsize requested_length = (*jni_env)->GetStringUTFLength(jni_env, requested_name);
+        if (requested_utf == NULL || internal_utf == NULL || requested_length <= 0
+                || (*jni_env)->ExceptionCheck(jni_env)) {
+            clear_exception(jni_env);
+            requested_name_matches = 0;
+        } else {
+            char *normalized_name = (char *) malloc((size_t) requested_length + 1U);
+            if (normalized_name == NULL) {
+                requested_name_matches = 0;
+            } else {
+                for (jsize index = 0; index < requested_length; ++index) {
+                    normalized_name[index] = requested_utf[index] == '.' ? '/' : requested_utf[index];
+                }
+                normalized_name[requested_length] = '\0';
+                requested_name_matches = strcmp(normalized_name, internal_utf) == 0;
+                free(normalized_name);
+            }
+        }
+        if (requested_utf != NULL) {
+            (*jni_env)->ReleaseStringUTFChars(jni_env, requested_name, requested_utf);
+        }
+        if (internal_utf != NULL) {
+            (*jni_env)->ReleaseStringUTFChars(jni_env, internal_name, internal_utf);
+        }
+    }
+    jboolean exact_jrt = JNI_FALSE;
+    if (requested_name_matches && !(*jni_env)->ExceptionCheck(jni_env)) {
+        exact_jrt = (*jni_env)->CallBooleanMethod(
+                jni_env,
+                g_runtime_transformer,
+                g_runtime_transformer_check_jrt_method,
+                internal_name,
+                bytes);
+    }
+    (*jni_env)->DeleteLocalRef(jni_env, internal_name);
+    if ((*jni_env)->ExceptionCheck(jni_env)) {
+        clear_exception(jni_env);
+        return 0;
+    }
+    return exact_jrt == JNI_TRUE;
+}
+
+static jboolean JNICALL native_exact_platform_jrt_definition_for_probe(
+        JNIEnv *jni_env, jclass observer_class, jobject loader, jstring class_name, jbyteArray bytes) {
+    if (observer_class == NULL || g_observer_class == NULL
+            || !(*jni_env)->IsSameObject(jni_env, observer_class, g_observer_class)
+            || atomic_load(&g_runtime_policy_armed) == 0) {
+        throw_security_exception(jni_env, "exact platform JRT probe requires the armed pinned observer");
+        return JNI_FALSE;
+    }
+    return native_exact_platform_jrt_definition_matches(jni_env, loader, class_name, bytes)
+            ? JNI_TRUE
+            : JNI_FALSE;
+}
+
 static int native_runtime_class_definition_rejected(
         JNIEnv *jni_env,
         jobject loader,
@@ -4198,11 +4398,18 @@ static int native_runtime_class_definition_rejected(
         return 1;
     }
     if (rejected == JNI_FALSE && atomic_load(&g_runtime_policy_armed) != 0
-            && !natively_verified_exception
-            && !native_runtime_origin_rule_matches(jni_env, loader, name, stable_bytes)) {
-        fprintf(stderr, "RS_FABRIC_JVMTI_RUNTIME_ORIGIN_SNAPSHOT_REJECTED\n");
-        fflush(stderr);
-        rejected = JNI_TRUE;
+            && !natively_verified_exception) {
+        int runtime_origin_matches = native_runtime_origin_rule_matches(jni_env, loader, name, stable_bytes);
+        int exact_platform_jrt_matches = !runtime_origin_matches
+                && native_exact_platform_jrt_definition_matches(jni_env, loader, name, stable_bytes);
+        if (!runtime_origin_matches && !exact_platform_jrt_matches) {
+            fprintf(stderr, "RS_FABRIC_JVMTI_RUNTIME_ORIGIN_SNAPSHOT_REJECTED\n");
+            fflush(stderr);
+            rejected = JNI_TRUE;
+        } else if (exact_platform_jrt_matches
+                && atomic_exchange(&g_runtime_platform_jrt_definition_reported, 1) == 0) {
+            log_line("RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED");
+        }
     }
     if (local_copy) {
         (*jni_env)->DeleteLocalRef(jni_env, stable_bytes);
@@ -6898,13 +7105,19 @@ static int cache_class_loader_class(JNIEnv *jni_env, jclass prepared_class) {
             jni_env, g_class_loader_class, "defineClass", CLASS_LOADER_DEFINE_BYTES_METHOD_SIGNATURE);
     g_class_loader_define_buffer_method = (*jni_env)->GetMethodID(
             jni_env, g_class_loader_class, "defineClass", CLASS_LOADER_DEFINE_BUFFER_METHOD_SIGNATURE);
+    g_class_loader_get_platform_method = (*jni_env)->GetStaticMethodID(
+            jni_env,
+            g_class_loader_class,
+            "getPlatformClassLoader",
+            "()Ljava/lang/ClassLoader;");
     if ((*jni_env)->ExceptionCheck(jni_env)) {
         clear_exception(jni_env);
         return 0;
     }
     return g_native_define_class0_method != NULL && g_native_define_class1_method != NULL
             && g_native_define_class2_method != NULL && g_class_loader_define_bytes_method != NULL
-            && g_class_loader_define_buffer_method != NULL;
+            && g_class_loader_define_buffer_method != NULL
+            && g_class_loader_get_platform_method != NULL;
 }
 
 static int cache_secure_class_loader_class(JNIEnv *jni_env, jclass prepared_class) {
@@ -7649,7 +7862,19 @@ static void JNICALL native_authorize_class_definition(
         if (rejected == JNI_FALSE && atomic_load(&g_runtime_policy_armed) != 0
                 && (verified_exception_flags & 16) != 0) {
             if (!native_runtime_origin_host_matches(jni_env, lookup_class)) {
-                fprintf(stderr, "RS_FABRIC_JVMTI_RUNTIME_ORIGIN_HOST_REJECTED class-definer=1\n");
+                char *host_signature = NULL;
+                jvmtiError host_signature_error = lookup_class == NULL || g_jvmti == NULL
+                        ? JVMTI_ERROR_INVALID_CLASS
+                        : (*g_jvmti)->GetClassSignature(g_jvmti, lookup_class, &host_signature, NULL);
+                fprintf(stderr,
+                        "RS_FABRIC_JVMTI_RUNTIME_ORIGIN_HOST_REJECTED class-definer=1 host=%s signature_error=%d\n",
+                        host_signature_error == JVMTI_ERROR_NONE && host_signature != NULL
+                                ? host_signature
+                                : "<unavailable>",
+                        (int) host_signature_error);
+                if (host_signature != NULL && g_jvmti != NULL) {
+                    (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) host_signature);
+                }
                 fflush(stderr);
                 rejected = JNI_TRUE;
             } else if (atomic_exchange(&g_runtime_lambda_metafactory_host_reported, 1) == 0) {
@@ -7912,8 +8137,11 @@ static void on_class_prepare(
                     "(Ldev/rsfabric/frontend/observer/PostMixinClassFileTransformer;[Ljava/lang/Object;)Z",
                     (void *) native_arm_runtime_policy},
             {"nativeFreezeEarlyLog4jLambdaSeed0",
-                    "(Ljava/lang/Class;[Ljava/lang/Class;[JJLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;)Z",
+                    "(Ljava/lang/Class;[Ljava/lang/Class;[JJLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;JLjava/lang/Class;)Z",
                     (void *) native_freeze_early_log4j_lambda_seed},
+            {"nativeExactPlatformJrtDefinitionForProbe",
+                    "(Ljava/lang/ClassLoader;Ljava/lang/String;[B)Z",
+                    (void *) native_exact_platform_jrt_definition_for_probe},
             {"nativeCloseEarlyLog4jLambdaSeed0", "()Z",
                     (void *) native_close_early_log4j_lambda_seed},
             {"nativeFreezeModThreadOrigins0", "([Ljava/lang/Object;)Z",

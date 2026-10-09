@@ -47,6 +47,8 @@ final class RuntimeClassOriginIndex {
             long terminalFormatterArtifactId,
             Class<?> parameterFormatterWarmupClass,
             long parameterFormatterWarmupArtifactId,
+            Class<?> shutdownCallbackCancellableClass,
+            long shutdownCallbackCancellableArtifactId,
             List<RuntimeLambdaLookupHost> lookupHosts,
             Module lookupModule,
             RuntimeClassOriginIndex originIndex) {
@@ -90,6 +92,7 @@ final class RuntimeClassOriginIndex {
             addPositiveArtifactId(artifactIds, callerArtifactId);
             addPositiveArtifactId(artifactIds, terminalFormatterArtifactId);
             addPositiveArtifactId(artifactIds, parameterFormatterWarmupArtifactId);
+            addPositiveArtifactId(artifactIds, shutdownCallbackCancellableArtifactId);
             for (RuntimeLambdaLookupHost host : lookupHosts) {
                 addPositiveArtifactId(artifactIds, host.artifactId());
             }
@@ -120,6 +123,12 @@ final class RuntimeClassOriginIndex {
             }
             return exactParameterFormatterIdentity;
         }
+
+        boolean permitsShutdownCallbackCancellableWarmup(Class<?> directCaller, Class<?> lookupClass) {
+            return directCaller == shutdownCallbackCancellableClass
+                    && lookupClass == shutdownCallbackCancellableClass
+                    && shutdownCallbackCancellableArtifactId > 0;
+        }
     }
 
     private static final String FABRIC_LOADER_API = "net.fabricmc.loader.api.FabricLoader";
@@ -142,6 +151,8 @@ final class RuntimeClassOriginIndex {
             "org.apache.logging.log4j.util.PropertiesUtil$Environment";
     private static final String EARLY_LOG4J_PARAMETER_FORMATTER_LAMBDA_HOST =
             "org.apache.logging.log4j.message.ParameterFormatter";
+    private static final String EARLY_LOG4J_SHUTDOWN_CANCELLABLE_LAMBDA_HOST =
+            "org.apache.logging.log4j.core.util.DefaultShutdownCallbackRegistry$RegisteredCancellable";
     private static final List<String> EARLY_LOG4J_LOOKUP_CLASSES = List.of(
             EARLY_LOG4J_ENVIRONMENT_LAMBDA_HOST,
             "org.apache.logging.log4j.util.ProviderUtil",
@@ -230,6 +241,7 @@ final class RuntimeClassOriginIndex {
     private final Map<String, Path> refreshedCodeSourcePaths = new HashMap<>();
     private final Set<Path> startupSystemClasspathOrigins = new HashSet<>();
     private final Set<Path> pinnedFabricLoaderOrigins = new HashSet<>();
+    private final List<RuntimeLambdaLookupHost> exactRuntimeLambdaHosts = new ArrayList<>();
     private final Set<Path> pinnedBootstrapLoggerArtifactOrigins = new HashSet<>();
     private ClassLoader fabricTargetLoader;
     private boolean fabricLauncherClassPathCaptured;
@@ -367,6 +379,31 @@ final class RuntimeClassOriginIndex {
                 SNAPSHOT_CODE_SOURCE_PATHS.set(previousCache);
             }
         }
+    }
+
+    synchronized void includeEarlyLog4jShutdownCancellableLambdaHost(RuntimeLambdaArtifactSeed seed) {
+        if (seed == null || seed.shutdownCallbackCancellableClass() == null
+                || seed.shutdownCallbackCancellableArtifactId() <= 0) {
+            throw new IllegalStateException("exact Log4j shutdown callback warmup identity is missing");
+        }
+        Class<?> hostClass = seed.shutdownCallbackCancellableClass();
+        Path origin = codeSourcePath(hostClass.getProtectionDomain());
+        String entryName = hostClass.getName().replace('.', '/') + ".class";
+        if (!startupLoadedClassIdentities.contains(hostClass)
+                || origin == null
+                || !resolvedFabricClassPathOrigins.contains(origin)
+                || !pinBootstrapLoggerArtifact(origin)
+                || stableRuntimeArtifactId(origin) != seed.shutdownCallbackCancellableArtifactId()
+                || !isTrustedPinnedBootstrapLoggerClass(
+                        hostClass, Set.of(seed.shutdownCallbackCancellableArtifactId()), seed.lookupModule())
+                || !matchesStartupClassEntry(origin, entryName)
+                || !hasUniqueResolvedClassOrigin(origin, entryName)) {
+            throw new IllegalStateException(
+                    "shutdown callback LambdaMetafactory host is absent from the exact frozen Log4j runtime identity");
+        }
+        exactRuntimeLambdaHosts.clear();
+        exactRuntimeLambdaHosts.add(new RuntimeLambdaLookupHost(
+                hostClass, seed.shutdownCallbackCancellableArtifactId()));
     }
 
     private Object[] buildNativeRuntimeDefinitionRulesSnapshot() {
@@ -511,6 +548,34 @@ final class RuntimeClassOriginIndex {
                 lambdaHostNames.add(internalName);
             }
         }
+        for (RuntimeLambdaLookupHost host : exactRuntimeLambdaHosts) {
+            Class<?> loadedClass = host.lookupClass();
+            ClassLoader loader = loadedClass.getClassLoader();
+            Path origin = codeSourcePath(loadedClass.getProtectionDomain());
+            String internalName = loadedClass.getName().replace('.', '/');
+            String hostKey;
+            Integer loaderIndex = loaderIndexes.get(loader);
+            if (loader == null || origin == null || !startupOrigins.contains(origin)
+                    || !startupLoaderOrigins.contains(new LoaderOriginIdentity(origin, new LoaderIdentity(loader)))
+                    || stableRuntimeArtifactId(origin) != host.artifactId()
+                    || !matchesStartupClassEntry(origin, internalName + ".class")) {
+                throw new IllegalStateException("seeded Log4j shutdown host lost its frozen native origin identity");
+            }
+            if (loaderIndex == null) {
+                loaderIndex = loaders.size();
+                loaderIndexes.put(loader, loaderIndex);
+                loaders.add(loader);
+            }
+            hostKey = loaderIndex + "\u0000" + internalName;
+            if (lambdaHostKeys.add(hostKey)) {
+                if (lambdaHostNames.size() >= maximumEntries) {
+                    throw new IllegalStateException("native LambdaMetafactory host snapshot exceeded its bounded capacity");
+                }
+                lambdaHostLoaderIndexes.add(loaderIndex);
+                lambdaHostArtifactIds.add(host.artifactId());
+                lambdaHostNames.add(internalName);
+            }
+        }
         int[] nativeLambdaHostLoaderIndexes = new int[lambdaHostLoaderIndexes.size()];
         long[] nativeLambdaHostArtifactIds = new long[lambdaHostArtifactIds.size()];
         String[] nativeLambdaHostNames = new String[lambdaHostNames.size()];
@@ -552,6 +617,7 @@ final class RuntimeClassOriginIndex {
         Class<?> callerClass;
         Class<?> formatterClass;
         Class<?> parameterFormatterClass;
+        Class<?> shutdownCallbackCancellableClass;
         List<Class<?>> lookupClasses = new ArrayList<>(EARLY_LOG4J_LOOKUP_CLASSES.size());
         try {
             callerClass = Class.forName(EARLY_LOG4J_CALLER_CLASS, false, fabricTargetLoader);
@@ -566,6 +632,13 @@ final class RuntimeClassOriginIndex {
             }
             parameterFormatterClass =
                     Class.forName(EARLY_LOG4J_PARAMETER_FORMATTER_LAMBDA_HOST, false, fabricTargetLoader);
+            String shutdownCancellableEntry =
+                    EARLY_LOG4J_SHUTDOWN_CANCELLABLE_LAMBDA_HOST.replace('.', '/') + ".class";
+            if (fabricTargetLoader.getResource(shutdownCancellableEntry) == null) {
+                throw new IllegalStateException("pinned Log4j shutdown callback class is missing");
+            }
+            shutdownCallbackCancellableClass =
+                    Class.forName(EARLY_LOG4J_SHUTDOWN_CANCELLABLE_LAMBDA_HOST, false, fabricTargetLoader);
             for (String lookupName : EARLY_LOG4J_LOOKUP_CLASSES) {
                 String lookupEntry = lookupName.replace('.', '/') + ".class";
                 if (fabricTargetLoader.getResource(lookupEntry) == null) {
@@ -666,6 +739,29 @@ final class RuntimeClassOriginIndex {
         if (parameterFormatterArtifactId != artifactId) {
             throw new IllegalStateException("Log4j parameter formatter artifact identity differs from its caller");
         }
+        String shutdownCancellableEntry =
+                EARLY_LOG4J_SHUTDOWN_CANCELLABLE_LAMBDA_HOST.replace('.', '/') + ".class";
+        Path shutdownCancellableOrigin = codeSourcePath(shutdownCallbackCancellableClass.getProtectionDomain());
+        if (shutdownCallbackCancellableClass.isHidden()
+                || shutdownCallbackCancellableClass.getClassLoader() != fabricTargetLoader
+                || shutdownCallbackCancellableClass.getModule() != callerClass.getModule()
+                || shutdownCancellableOrigin == null
+                || !resolvedFabricClassPathOrigins.contains(shutdownCancellableOrigin)
+                || modOrigins.contains(shutdownCancellableOrigin)
+                || minecraftOrigins.contains(shutdownCancellableOrigin)
+                || fabricModIdAtClasspathOriginUnchecked(shutdownCancellableOrigin) != null
+                || !pinBootstrapLoggerArtifact(shutdownCancellableOrigin)
+                || !isUniqueResolvedLauncherClass(shutdownCancellableOrigin, shutdownCancellableEntry)) {
+            throw new IllegalStateException(
+                    "Log4j shutdown callback warmup is not the exact pinned RegisteredCancellable class");
+        }
+        int shutdownCallbackCancellableArtifactId = stableRuntimeArtifactId(shutdownCancellableOrigin);
+        for (Path origin : resolvedFabricClassPathOrigins) {
+            if (!origin.equals(shutdownCancellableOrigin)
+                    && stableRuntimeArtifactId(origin) == shutdownCallbackCancellableArtifactId) {
+                throw new IllegalStateException("Log4j shutdown callback artifact identity hash is ambiguous");
+            }
+        }
         return new RuntimeLambdaArtifactSeed(
                 callerClass,
                 artifactId,
@@ -673,6 +769,8 @@ final class RuntimeClassOriginIndex {
                 formatterArtifactId,
                 parameterFormatterClass,
                 parameterFormatterArtifactId,
+                shutdownCallbackCancellableClass,
+                shutdownCallbackCancellableArtifactId,
                 lookupHosts,
                 callerClass.getModule(),
                 this);
@@ -991,7 +1089,8 @@ final class RuntimeClassOriginIndex {
         return callerClass != null
                 && callerClass == lookupClass
                 && (EARLY_LOG4J_ENVIRONMENT_LAMBDA_HOST.equals(callerClass.getName())
-                        || EARLY_LOG4J_PARAMETER_FORMATTER_LAMBDA_HOST.equals(callerClass.getName()));
+                        || EARLY_LOG4J_PARAMETER_FORMATTER_LAMBDA_HOST.equals(callerClass.getName())
+                        || EARLY_LOG4J_SHUTDOWN_CANCELLABLE_LAMBDA_HOST.equals(callerClass.getName()));
     }
 
     private boolean hasUniqueStartupClassOrigin(ClassLoader loader, Path expectedOrigin, String entryName) {

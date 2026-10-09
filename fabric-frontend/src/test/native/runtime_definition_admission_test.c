@@ -142,6 +142,8 @@ static void native_log4j_warmup_pair_policy_is_identity_and_lifetime_bound(void)
             "Lorg/apache/logging/log4j/util/PropertiesUtil$Environment;";
     static const char *const parameter_formatter_signature =
             "Lorg/apache/logging/log4j/message/ParameterFormatter;";
+    static const char *const shutdown_cancellable_signature =
+            "Lorg/apache/logging/log4j/core/util/DefaultShutdownCallbackRegistry$RegisteredCancellable;";
     static const char *const unrelated_signature = "Lorg/apache/logging/log4j/util/ServiceLoaderUtil;";
 
     assert(rs_fabric_log4j_warmup_self_pair_decision(
@@ -174,6 +176,24 @@ static void native_log4j_warmup_pair_policy_is_identity_and_lifetime_bound(void)
     assert(rs_fabric_log4j_seeded_lookup_self_pair_decision(1, 1, 1, 0)
             == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED);
     assert(rs_fabric_log4j_seeded_lookup_self_pair_decision(0, 1, 1, 91)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_NOT_TARGET);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    1, shutdown_cancellable_signature, 1, 1, 92)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_ALLOWED);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    1, shutdown_cancellable_signature, 0, 1, 92)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    1, shutdown_cancellable_signature, 1, 0, 92)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    1, shutdown_cancellable_signature, 1, 1, 0)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_REJECTED);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    0, shutdown_cancellable_signature, 1, 1, 92)
+            == RS_FABRIC_LOG4J_WARMUP_PAIR_NOT_TARGET);
+    assert(rs_fabric_log4j_shutdown_cancellable_self_pair_decision(
+                    1, unrelated_signature, 1, 1, 92)
             == RS_FABRIC_LOG4J_WARMUP_PAIR_NOT_TARGET);
     assert(rs_fabric_log4j_seeded_artifact_self_pair_decision(1, 1, 1, 1, 1)
             == RS_FABRIC_LOG4J_WARMUP_PAIR_ALLOWED);

@@ -14,7 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.jar.JarFile;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.lang.ref.Reference;
+import java.lang.ref.SoftReference;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,6 +42,10 @@ public final class PostMixinObserverAgent {
     private static final String PHASE8_PROBE_PROPERTY = "rsfabric.phase8.probe";
     private static final String EXPECTED_WORLD_DIRECTORY_PROPERTY =
             "rsfabric.phase8.expectedWorldDirectory";
+    private static final String PHASE8_PLATFORM_LOADER_FIXTURE =
+            "com.sun.security.auth.module.UnixSystem";
+    private static final String LOG4J_SHUTDOWN_CANCELLABLE_CLASS =
+            "org.apache.logging.log4j.core.util.DefaultShutdownCallbackRegistry$RegisteredCancellable";
     private static final int JDK17_HIDDEN_CLASS_FLAG = 2;
     private static final StackWalker CALLER_WALKER = StackWalker.getInstance(Set.of(
             StackWalker.Option.RETAIN_CLASS_REFERENCE,
@@ -54,6 +62,11 @@ public final class PostMixinObserverAgent {
     private static final AtomicBoolean REPORT_WRITTEN = new AtomicBoolean();
     private static final AtomicReference<Phase8ByteMutationRace> PHASE8_BYTE_MUTATION_RACE =
             new AtomicReference<>();
+    private static final Runnable LOG4J_SHUTDOWN_LAMBDA_WARMUP_CALLBACK = new Runnable() {
+        @Override
+        public void run() {}
+    };
+    private static volatile Class<?> phase8PlatformLoaderProbeHost;
     private static volatile MethodHandle runtimeDispatchInvalidator;
     private static volatile Instrumentation instrumentation;
     private static volatile String startupSystemClasspath;
@@ -99,7 +112,12 @@ public final class PostMixinObserverAgent {
             long terminalFormatterArtifactId,
             Class<?> parameterFormatterWarmupClass,
             long parameterFormatterWarmupArtifactId,
+            Class<?> shutdownCallbackCancellableClass,
+            long shutdownCallbackCancellableArtifactId,
             Class<?> minecraftGameProviderClass);
+
+    private static native boolean nativeExactPlatformJrtDefinitionForProbe(
+            ClassLoader loader, String className, byte[] classBytes);
 
     private static native boolean nativeCloseEarlyLog4jLambdaSeed0();
 
@@ -692,6 +710,7 @@ public final class PostMixinObserverAgent {
             throw new SecurityException(
                     "early Log4j lambda seed was not requested by Fabric logger setup: " + observedStack);
         }
+        prewarmPhase8PlatformLoaderFixture();
         RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed seed =
                 transformer.captureEarlyLog4jLambdaSeed(launcher, callerFrames);
         if (seed == null) {
@@ -714,6 +733,8 @@ public final class PostMixinObserverAgent {
                 seed.terminalFormatterArtifactId(),
                 seed.parameterFormatterWarmupClass(),
                 seed.parameterFormatterWarmupArtifactId(),
+                seed.shutdownCallbackCancellableClass(),
+                seed.shutdownCallbackCancellableArtifactId(),
                 providerClass)) {
             throw new IllegalStateException("native early Log4j lambda seed could not be frozen");
         }
@@ -722,6 +743,38 @@ public final class PostMixinObserverAgent {
                 + " formatter_artifact_id=" + seed.terminalFormatterArtifactId()
                 + " parameter_formatter_artifact_id=" + seed.parameterFormatterWarmupArtifactId());
         prewarmTerminalLog4jFormatting(seed);
+        prewarmLog4jShutdownCallbackLambda(seed);
+    }
+
+    private static void prewarmPhase8PlatformLoaderFixture() {
+        if (!"hidden".equals(requireLaunchPolicy().phase8Probe())) {
+            return;
+        }
+        try {
+            ClassLoader platformLoader = ClassLoader.getPlatformClassLoader();
+            Class<?> host = Class.forName(PHASE8_PLATFORM_LOADER_FIXTURE, false, platformLoader);
+            String resourceName = PHASE8_PLATFORM_LOADER_FIXTURE.replace('.', '/') + ".class";
+            java.net.URL resource = platformLoader.getResource(resourceName);
+            if (host.getClassLoader() != platformLoader
+                    || resource == null
+                    || !"jrt".equals(resource.getProtocol())
+                    || phase8PlatformLoaderProbeHost != null && phase8PlatformLoaderProbeHost != host) {
+                throw new SecurityException("platform-loader fixture identity is not the exact JRT class");
+            }
+            phase8PlatformLoaderProbeHost = host;
+            System.out.println("RS_FABRIC_PHASE8_PLATFORM_LOADER_FIXTURE_PRELOADED");
+        } catch (ClassNotFoundException failure) {
+            throw new IllegalStateException("platform-loader fixture could not be preloaded before guard arm", failure);
+        }
+    }
+
+    /** Native exact-byte predicate shared with the production ClassLoader class-definition sink. */
+    public static boolean phase8ExactPlatformJrtDefinitionForProbe(
+            ClassLoader loader, String className, byte[] classBytes) {
+        if (!runtimeGuardEnabled || !"hidden".equals(requireLaunchPolicy().phase8Probe())) {
+            throw new SecurityException("platform JRT verification is restricted to the hidden-class live probe");
+        }
+        return nativeExactPlatformJrtDefinitionForProbe(loader, className, classBytes);
     }
 
     /** Warms Log4j formatting only while its exact startup lambda seed remains open. */
@@ -754,6 +807,49 @@ public final class PostMixinObserverAgent {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
                     "could not prewarm Log4j formatting inside its authenticated startup lambda seed", failure);
+        }
+    }
+
+    /** Links only Log4j 2.19.0's exact cancellation predicate while the startup seed is open. */
+    private static void prewarmLog4jShutdownCallbackLambda(
+            RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed seed) {
+        try {
+            Class<?> cancellableClass = seed.shutdownCallbackCancellableClass();
+            if (cancellableClass == null
+                    || !LOG4J_SHUTDOWN_CANCELLABLE_CLASS.equals(cancellableClass.getName())
+                    || cancellableClass.getClassLoader() != seed.callerClass().getClassLoader()
+                    || cancellableClass.getModule() != seed.lookupModule()
+                    || seed.shutdownCallbackCancellableArtifactId() <= 0
+                    || !seed.permitsShutdownCallbackCancellableWarmup(cancellableClass, cancellableClass)
+                    || !seed.originIndex().isTrustedPinnedBootstrapLoggerClass(
+                            cancellableClass,
+                            seed.pinnedBootstrapArtifactIds(),
+                            seed.lookupModule())) {
+                throw new SecurityException("RegisteredCancellable identity differs from the frozen Log4j seed");
+            }
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(cancellableClass, MethodHandles.lookup());
+            MethodHandle constructor = lookup.findConstructor(
+                            cancellableClass,
+                            MethodType.methodType(void.class, Runnable.class, Collection.class))
+                    .asType(MethodType.methodType(Object.class, Runnable.class, Collection.class));
+            MethodHandle cancel = lookup.findVirtual(cancellableClass, "cancel", MethodType.methodType(void.class))
+                    .asType(MethodType.methodType(void.class, Object.class));
+            Collection<Reference<Object>> registrations = new ArrayList<>();
+            Object cancellable = (Object) constructor.invokeExact(
+                    LOG4J_SHUTDOWN_LAMBDA_WARMUP_CALLBACK, (Collection) registrations);
+            registrations.add(new SoftReference<>(cancellable));
+            if (registrations.size() != 1) {
+                throw new IllegalStateException("isolated shutdown-cancellation fixture was not singular");
+            }
+            cancel.invokeExact(cancellable);
+            if (!registrations.isEmpty()) {
+                throw new IllegalStateException("Log4j cancellation predicate did not remove its isolated hook");
+            }
+            System.out.println("RS_FABRIC_PHASE8_LOG4J_SHUTDOWN_CALLBACK_LAMBDA_PREWARMED");
+        } catch (Throwable failure) {
+            throw new IllegalStateException(
+                    "could not link the exact pinned Log4j shutdown-cancellation lambda inside its seed window",
+                    failure);
         }
     }
 
