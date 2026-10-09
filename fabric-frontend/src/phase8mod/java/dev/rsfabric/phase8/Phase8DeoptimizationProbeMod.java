@@ -535,6 +535,7 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
     }
 
     private void probeNativeCallbackBypasses(MinecraftServer server) {
+        exerciseJdkBoundMethodHandleSpecies();
         expectPublicBridgeWrapperRejection(
                 "registerRustServerTickDispatcher",
                 new Class<?>[] {Method.class},
@@ -693,6 +694,8 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
         }
         System.out.println("RS_FABRIC_PHASE8_LOOKUP_NAMED_CLASS_REJECTED_BEFORE_DEFINITION");
 
+        rejectFrozenMixinTargetThroughLookup(server, serverLookup);
+
         try {
             Class<?> observer = ClassLoader.getSystemClassLoader()
                     .loadClass("dev.rsfabric.frontend.observer.PostMixinObserverAgent");
@@ -768,6 +771,8 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
             }
             System.out.println("RS_FABRIC_PHASE8_JNI_DEFINECLASS_NAMED_CLASS_REJECTED_BEFORE_DEFINITION");
 
+            rejectFrozenMixinTargetThroughJni(server, defineClassBypass);
+
             String platformBinaryName = "dev.rsfabric.phase8.RsFabricPhase8PlatformNativeDefined";
             String platformMarker = "rsfabric.phase8.platformNativeMarkerRan";
             byte[] platformBytes = craftedMarkerClass(
@@ -789,6 +794,70 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
             System.out.println("RS_FABRIC_PHASE8_JNI_DEFINECLASS_PLATFORM_LOADER_REJECTED_BEFORE_DEFINITION");
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("could not exercise the Knot named-class definition bypasses", error);
+        }
+    }
+
+    private static void rejectFrozenMixinTargetThroughLookup(
+            MinecraftServer server, MethodHandles.Lookup serverLookup) {
+        String initializerProperty = "rsfabric.phase8.frozenMixinLookupInitializerRan";
+        byte[] replacementBytes = craftedMarkerClass(
+                "net/minecraft/server/MinecraftServer", initializerProperty);
+        System.clearProperty(initializerProperty);
+        verifyFrozenMinecraftServerMixinState(server);
+        try {
+            serverLookup.defineClass(replacementBytes);
+            throw new IllegalStateException("Lookup#defineClass replaced a frozen post-Mixin MinecraftServer");
+        } catch (IllegalStateException | SecurityException | LinkageError rejected) {
+            if (!isRuntimeClassDefinitionGateRejection(rejected)) {
+                throw new IllegalStateException(
+                        "Lookup#defineClass rejected the frozen Mixin target outside the runtime gate", rejected);
+            }
+        } catch (IllegalAccessException error) {
+            throw new IllegalStateException("the frozen Mixin target Lookup lost its package access", error);
+        }
+        if (System.getProperty(initializerProperty) != null) {
+            throw new IllegalStateException("replacement MinecraftServer initializer ran before Lookup rejection");
+        }
+        verifyFrozenMinecraftServerMixinState(server);
+        System.out.println("RS_FABRIC_PHASE8_LOOKUP_FROZEN_MIXIN_TARGET_REJECTED_BEFORE_DEFINITION");
+    }
+
+    private static void rejectFrozenMixinTargetThroughJni(MinecraftServer server, Method defineClassBypass)
+            throws ReflectiveOperationException {
+        String binaryName = "net.minecraft.server.MinecraftServer";
+        String initializerProperty = "rsfabric.phase8.frozenMixinJniInitializerRan";
+        byte[] replacementBytes = craftedMarkerClass(binaryName.replace('.', '/'), initializerProperty);
+        System.clearProperty(initializerProperty);
+        verifyFrozenMinecraftServerMixinState(server);
+        try {
+            defineClassBypass.invoke(null, server.getClass().getClassLoader(), binaryName, replacementBytes);
+            throw new IllegalStateException("JNI DefineClass replaced a frozen post-Mixin MinecraftServer");
+        } catch (InvocationTargetException rejected) {
+            if (!(rejected.getCause() instanceof ClassFormatError)) {
+                throw new IllegalStateException(
+                        "JNI DefineClass did not fail on the native pre-definition rejection bytes",
+                        rejected.getCause());
+            }
+        }
+        if (System.getProperty(initializerProperty) != null) {
+            throw new IllegalStateException("replacement MinecraftServer initializer ran before JNI rejection");
+        }
+        verifyFrozenMinecraftServerMixinState(server);
+        System.out.println("RS_FABRIC_PHASE8_JNI_DEFINECLASS_FROZEN_MIXIN_TARGET_REJECTED");
+    }
+
+    private static void verifyFrozenMinecraftServerMixinState(MinecraftServer server) {
+        try {
+            if (server.getClass().getSuperclass() != MinecraftServer.class) {
+                throw new IllegalStateException("the live dedicated server no longer extends MinecraftServer");
+            }
+            Field marker = MinecraftServer.class.getDeclaredField("rsfabric$phase2MixinMarker");
+            marker.setAccessible(true);
+            if (!"rs-fabric-phase2-post-mixin-v1".equals(marker.get(null))) {
+                throw new IllegalStateException("the frozen MinecraftServer Mixin marker changed");
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("the live MinecraftServer post-Mixin identity is unavailable", error);
         }
     }
 
@@ -1686,38 +1755,48 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
                     "loadMethod",
                     MethodType.methodType(memberNameClass, byte[].class));
 
+            Throwable rejection = null;
             try {
                 withNativeOnlyPolicy(
                         "hidden", false, true, NativeOnlyProbe.LAMBDA_FORM, loadMethod, generator, craftedClass);
-            } catch (IllegalStateException rejected) {
-                if (rejected.getMessage() == null
-                        || !rejected.getMessage().contains("runtime-generated class definition was rejected before execution")) {
-                    throw new IllegalStateException(
-                            "crafted LambdaForm bytes were rejected after leaving the bootstrap gate", rejected);
-                }
-                if (System.getProperty(UNSAFE_LAMBDA_FORM_INITIALIZER_PROPERTY) != null) {
-                    throw new IllegalStateException(
-                            "crafted LambdaForm class initializer ran before its definition was rejected");
-                }
-                System.out.println("RS_FABRIC_PHASE8_CRAFTED_LAMBDA_FORM_INPUT_REJECTED_BEFORE_PARSE");
-                verifyRuntimeLatchAfterMutablePropertyClear();
-                rejectForgedMetafactoryLookup();
-                rejectJfrEventHandlerGeneratorSpoof(trustedLookup);
-                rejectPlatformLoaderNamedClassDefinition(trustedLookup);
-                rejectDirectClassDefinerInput(trustedLookup, craftedClass, 2,
-                        "RS_FABRIC_PHASE8_DIRECT_CLASS_DEFINER_INPUT_REJECTED_BEFORE_DEFINITION");
-                rejectDirectClassDefinerInput(trustedLookup, craftedClass, 4,
-                        "RS_FABRIC_PHASE8_DIRECT_BOOTSTRAP_CLASS_INPUT_REJECTED_BEFORE_DEFINITION");
-                rejectDirectNativeClassDefinition(trustedLookup, craftedClass, 2);
-                rejectDirectNativeClassDefinition(trustedLookup, craftedClass, 4);
-                rejectDirectClassLoaderNativeDefinitions(trustedLookup);
-                rejectUnplannedClassDefinerFactoryInput(trustedLookup);
-                return;
+            } catch (IllegalStateException | SecurityException rejected) {
+                rejection = rejected;
             } catch (Throwable failure) {
                 throw new IllegalStateException(
                         "private InvokerBytecodeGenerator.loadMethod did not fail at the hidden-class gate", failure);
             }
-            throw new IllegalStateException("private InvokerBytecodeGenerator.loadMethod accepted crafted bytes");
+            if (rejection == null) {
+                throw new IllegalStateException("private InvokerBytecodeGenerator.loadMethod accepted crafted bytes");
+            }
+            String rejectionMessage = rejection.getMessage();
+            boolean bootstrapGateRejected = rejection instanceof IllegalStateException
+                    && rejectionMessage != null
+                    && rejectionMessage.contains("runtime-generated class definition was rejected before execution");
+            boolean nativeGateRejected = rejection instanceof SecurityException
+                    && "class definition was rejected by the native runtime policy".equals(rejectionMessage);
+            if (!bootstrapGateRejected && !nativeGateRejected) {
+                throw new IllegalStateException(
+                        "crafted LambdaForm bytes were rejected outside the verified bootstrap/native gate",
+                        rejection);
+            }
+            if (System.getProperty(UNSAFE_LAMBDA_FORM_INITIALIZER_PROPERTY) != null) {
+                throw new IllegalStateException(
+                        "crafted LambdaForm class initializer ran before its definition was rejected");
+            }
+            System.out.println("RS_FABRIC_PHASE8_CRAFTED_LAMBDA_FORM_INPUT_REJECTED_BEFORE_PARSE gate="
+                    + (bootstrapGateRejected ? "bootstrap" : "native"));
+            verifyRuntimeLatchAfterMutablePropertyClear();
+            rejectForgedMetafactoryLookup();
+            rejectJfrEventHandlerGeneratorSpoof(trustedLookup);
+            rejectPlatformLoaderNamedClassDefinition(trustedLookup);
+            rejectDirectClassDefinerInput(trustedLookup, craftedClass, 2,
+                    "RS_FABRIC_PHASE8_DIRECT_CLASS_DEFINER_INPUT_REJECTED_BEFORE_DEFINITION");
+            rejectDirectClassDefinerInput(trustedLookup, craftedClass, 4,
+                    "RS_FABRIC_PHASE8_DIRECT_BOOTSTRAP_CLASS_INPUT_REJECTED_BEFORE_DEFINITION");
+            rejectDirectNativeClassDefinition(trustedLookup, craftedClass, 2);
+            rejectDirectNativeClassDefinition(trustedLookup, craftedClass, 4);
+            rejectDirectClassLoaderNativeDefinitions(trustedLookup);
+            rejectUnplannedClassDefinerFactoryInput(trustedLookup);
         } catch (ReflectiveOperationException | LinkageError error) {
             throw new IllegalStateException("could not execute the private LambdaForm gate regression", error);
         } catch (Throwable error) {
@@ -1747,10 +1826,8 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
                     MethodType.methodType(void.class));
             Runnable forged = (Runnable) callSite.getTarget().invokeExact();
             forged.run();
-        } catch (RuntimeException | LinkageError deniedBeforeDefinition) {
-            String message = deniedBeforeDefinition.getMessage();
-            if (message == null || !(message.contains("class definition was rejected")
-                    || message.contains("runtime-generated class definition was rejected"))) {
+        } catch (RuntimeException | LinkageError | InternalError deniedBeforeDefinition) {
+            if (!hasRuntimeDefinitionGateRejection(deniedBeforeDefinition)) {
                 throw deniedBeforeDefinition;
             }
             rejected = true;
@@ -1760,6 +1837,18 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
                     "a Mod-created direct LambdaMetafactory call used a Minecraft Lookup before rejection");
         }
         System.out.println("RS_FABRIC_PHASE8_FORGED_METAFAC_LOOKUP_REJECTED_BEFORE_TARGET");
+    }
+
+    private static boolean hasRuntimeDefinitionGateRejection(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (cause instanceof IllegalStateException
+                    && message != null
+                    && message.contains("runtime-generated class definition was rejected before execution")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void forgedMetafactoryLookupTarget() {
@@ -1875,9 +1964,14 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
 
     private static void rejectPlatformLoaderNamedClassDefinition(MethodHandles.Lookup trustedLookup)
             throws Throwable {
+        verifyPlatformLoaderJrtNativePolicy();
         ClassLoader platformLoader = ClassLoader.getPlatformClassLoader();
-        Class<?> platformHost = Class.forName(
-                "com.sun.security.auth.module.UnixSystem", false, platformLoader);
+        Class<?> platformHost;
+        try {
+            platformHost = Class.forName("com.sun.security.auth.module.UnixSystem", false, platformLoader);
+        } catch (ClassNotFoundException unavailable) {
+            throw new IllegalStateException("the Phase 8 platform-loader fixture was not preloaded", unavailable);
+        }
         if (platformHost.getClassLoader() != platformLoader) {
             throw new IllegalStateException("the Phase 8 platform-loader fixture did not use the platform loader");
         }
@@ -1887,6 +1981,43 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
                 "com/sun/security/auth/module/RsFabricPhase8PlatformLookupTarget",
                 UNSAFE_PLATFORM_CLASS_INITIALIZER_PROPERTY,
                 "RS_FABRIC_PHASE8_PLATFORM_LOADER_NAMED_CLASS_REJECTED_BEFORE_DEFINITION");
+    }
+
+    private static void verifyPlatformLoaderJrtNativePolicy() throws Throwable {
+        ClassLoader platformLoader = ClassLoader.getPlatformClassLoader();
+        String className = "com.sun.security.auth.module.NTSystem";
+        String resourceName = className.replace('.', '/') + ".class";
+        URL resource = platformLoader.getResource(resourceName);
+        if (resource == null || !"jrt".equals(resource.getProtocol())) {
+            throw new IllegalStateException("platform-loader positive fixture is not a JRT resource");
+        }
+        byte[] exactBytes;
+        try (InputStream input = resource.openStream()) {
+            exactBytes = input.readAllBytes();
+        }
+        Class<?> observer = ClassLoader.getSystemClassLoader().loadClass(
+                "dev.rsfabric.frontend.observer.PostMixinObserverAgent");
+        MethodHandle verify = MethodHandles.publicLookup().findStatic(
+                observer,
+                "phase8ExactPlatformJrtDefinitionForProbe",
+                MethodType.methodType(boolean.class, ClassLoader.class, String.class, byte[].class));
+        if (!(boolean) verify.invokeExact(platformLoader, className, exactBytes)) {
+            throw new IllegalStateException("native exact-JRT predicate rejected byte-exact platform class bytes");
+        }
+        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_ALLOWED");
+
+        byte[] changedBytes = exactBytes.clone();
+        changedBytes[changedBytes.length - 1] ^= 1;
+        if ((boolean) verify.invokeExact(platformLoader, className, changedBytes)) {
+            throw new IllegalStateException("native exact-JRT predicate accepted changed platform class bytes");
+        }
+        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_MISMATCH_REJECTED");
+
+        Class<?> loaded = Class.forName(className, false, platformLoader);
+        if (loaded.getClassLoader() != platformLoader) {
+            throw new IllegalStateException("byte-exact platform JRT class loaded through another loader");
+        }
+        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED");
     }
 
     private static void rejectPostStopNamedClassDefinition() throws Throwable {
@@ -1913,10 +2044,8 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
         try {
             defineClass.invokeWithArguments(
                     trustedLookup.in(lookupHost), craftedMarkerClass(internalName, initializerProperty));
-        } catch (IllegalStateException rejected) {
-            if (rejected.getMessage() == null
-                    || !rejected.getMessage().contains(
-                            "runtime-generated class definition was rejected before execution")) {
+        } catch (RuntimeException | LinkageError rejected) {
+            if (!isRuntimeClassDefinitionGateRejection(rejected)) {
                 throw new IllegalStateException(
                         "named class definition was rejected outside the final ClassDefiner gate", rejected);
             }
@@ -2274,6 +2403,64 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
         System.out.println("RS_FABRIC_PHASE8_JDK_LAMBDA_FORM_REQUESTED");
     }
 
+    private static void exerciseJdkBoundMethodHandleSpecies() {
+        // On the pinned JDK 17 toolchain, insertArguments grows this handle through
+        // several BMH species and finishes with LJFDLIJFD (the JDK caps each
+        // specialized handle's captured fields rather than retaining all 20 here).
+        String expectedSpeciesName = "java.lang.invoke.BoundMethodHandle$Species_LJFDLIJFD";
+        try {
+            Class<?> observer = ClassLoader.getSystemClassLoader().loadClass(
+                    "dev.rsfabric.frontend.observer.PostMixinObserverAgent");
+            Method loadedClassProbe = observer.getMethod("classLoadedForProbe", String.class);
+            if ((boolean) loadedClassProbe.invoke(null, expectedSpeciesName)) {
+                throw new IllegalStateException(
+                        "the dedicated post-guard BoundMethodHandle species fixture was already loaded");
+            }
+            Class<?>[] parameterTypes = {
+                Object.class, int.class, long.class, float.class, double.class,
+                Object.class, int.class, long.class, float.class, double.class,
+                Object.class, int.class, long.class, float.class, double.class,
+                Object.class, int.class, long.class, float.class, double.class
+            };
+            MethodHandle target = MethodHandles.lookup().findStatic(
+                    Phase8DeoptimizationProbeMod.class,
+                    "boundMethodHandleSpeciesTarget",
+                    MethodType.methodType(double.class, parameterTypes));
+            for (int index = 0; index < 4; ++index) {
+                target = MethodHandles.insertArguments(target, 0, new Object());
+                target = MethodHandles.insertArguments(target, 0, Integer.valueOf(index));
+                target = MethodHandles.insertArguments(target, 0, Long.valueOf(index));
+                target = MethodHandles.insertArguments(target, 0, Float.valueOf(index));
+                target = MethodHandles.insertArguments(target, 0, Double.valueOf(index));
+            }
+            double result = (double) target.invokeExact();
+            boolean speciesLoaded = (boolean) loadedClassProbe.invoke(null, expectedSpeciesName);
+            System.out.println("RS_FABRIC_PHASE8_JDK_BOUND_METHOD_HANDLE_SPECIES_PROBE_RESULT"
+                    + " name=" + expectedSpeciesName + " loaded=" + speciesLoaded + " result=" + result);
+            if (result != 1.0d || !speciesLoaded) {
+                throw new IllegalStateException(
+                        "the JDK did not define the requested BoundMethodHandle species through ClassSpecializer");
+            }
+            System.out.println("RS_FABRIC_PHASE8_JDK_BOUND_METHOD_HANDLE_SPECIES_PROBE_OK name="
+                    + expectedSpeciesName);
+        } catch (Throwable failure) {
+            if (failure instanceof RuntimeException runtimeFailure) {
+                throw runtimeFailure;
+            }
+            throw new IllegalStateException(
+                    "Phase 8 could not exercise an uncached JDK BoundMethodHandle species after guard arm",
+                    failure);
+        }
+    }
+
+    private static double boundMethodHandleSpeciesTarget(
+            Object object0, int int0, long long0, float float0, double double0,
+            Object object1, int int1, long long1, float float1, double double1,
+            Object object2, int int2, long long2, float float2, double double2,
+            Object object3, int int3, long long3, float float3, double double3) {
+        return 1.0d;
+    }
+
     private static MethodType highArityExactInvokerType() {
         Class<?>[] parameters = new Class<?>[253];
         Arrays.fill(parameters, Object.class);
@@ -2306,9 +2493,40 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
         try {
             generatedClassLoader.define(className, bytes);
             throw new IllegalStateException("an unplanned runtime class definition was allowed: " + className);
-        } catch (LinkageError rejected) {
+        } catch (RuntimeException | LinkageError rejected) {
+            if (!isRuntimeClassDefinitionGateRejection(rejected)) {
+                throw new IllegalStateException(
+                        "an unplanned runtime class definition failed outside the authenticated gate: " + className,
+                        rejected);
+            }
+            if (isClassLoaded(className)) {
+                throw new IllegalStateException("the rejected runtime class was installed: " + className, rejected);
+            }
             System.out.println(marker);
         }
+    }
+
+    private static boolean isRuntimeClassDefinitionGateRejection(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (cause instanceof IllegalStateException
+                    && message != null
+                    && message.contains("runtime-generated class definition was rejected before execution")) {
+                return true;
+            }
+            if (cause instanceof SecurityException
+                    && "class definition was rejected by the native runtime policy".equals(message)) {
+                return true;
+            }
+            if (cause instanceof LinkageError
+                    && ("native ClassLoader sink rejected an unplanned class definition".equals(message)
+                            || "native Knot sink rejected an unplanned class definition".equals(message)
+                            || "native ClassLoader buffer sink rejected a class definition".equals(message)
+                            || "native Knot buffer sink rejected a class definition".equals(message))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static byte[] replaceClassName(byte[] classBytes, String original, String replacement) {
