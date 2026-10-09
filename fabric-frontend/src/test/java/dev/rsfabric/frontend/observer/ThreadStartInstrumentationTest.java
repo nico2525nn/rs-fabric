@@ -370,10 +370,17 @@ final class ThreadStartInstrumentationTest {
 
     private static StackFrame stackFrame(Class<?> owner, String methodName) {
         String descriptor = switch (owner.getName() + "." + methodName) {
+            case "net.fabricmc.loader.impl.util.log.Log.init" ->
+                    "(Lnet/fabricmc/loader/impl/util/log/LogHandler;)V";
             case "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.setupLogHandler" ->
                     "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;Z)V";
             case "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.initialize" ->
                     "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V";
+            case "net.fabricmc.loader.impl.launch.knot.Knot.init" ->
+                    "([Ljava/lang/String;)Ljava/lang/ClassLoader;";
+            case "net.fabricmc.loader.impl.launch.knot.Knot.launch" ->
+                    "([Ljava/lang/String;Lnet/fabricmc/api/EnvType;)V";
+            case "net.fabricmc.loader.impl.launch.knot.KnotServer.main" -> "([Ljava/lang/String;)V";
             case "java.lang.invoke.MethodHandles$Lookup$ClassDefiner.defineClass" ->
                     "(ZLjava/lang/Object;)Ljava/lang/Class;";
             case "java.lang.invoke.MethodHandles$Lookup$ClassDefiner.defineClassAsLookup" ->
@@ -1689,6 +1696,51 @@ final class ThreadStartInstrumentationTest {
                         providerClass.getName(),
                         "initialize",
                         "(Ljava/lang/Object;)V")));
+    }
+
+    @Test
+    void provisionalLog4jPermitRequiresTheContiguousFabricServerLaunchChain() throws Exception {
+        ClassLoader loader = getClass().getClassLoader();
+        Class<?> logClass = Class.forName("net.fabricmc.loader.impl.util.log.Log", false, loader);
+        Class<?> providerClass = Class.forName(
+                "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider", false, loader);
+        Class<?> knotClass = Class.forName("net.fabricmc.loader.impl.launch.knot.Knot", false, loader);
+        Class<?> knotServerClass = Class.forName("net.fabricmc.loader.impl.launch.knot.KnotServer", false, loader);
+        StackFrame[] authenticLaunch = {
+            stackFrame(logClass, "init"),
+            stackFrame(providerClass, "setupLogHandler"),
+            stackFrame(providerClass, "initialize"),
+            stackFrame(knotClass, "init"),
+            stackFrame(knotClass, "launch"),
+            stackFrame(knotServerClass, "main")
+        };
+
+        assertTrue(PostMixinClassFileTransformer.isExactFabricLoggerStartupFrameChain(
+                authenticLaunch, 0, 1));
+
+        StackFrame[] insertedModCaller = {
+            authenticLaunch[0],
+            authenticLaunch[1],
+            stackFrame(ModThreadTarget.class, "run"),
+            authenticLaunch[2],
+            authenticLaunch[3],
+            authenticLaunch[4],
+            authenticLaunch[5]
+        };
+        assertFalse(PostMixinClassFileTransformer.isExactFabricLoggerStartupFrameChain(
+                insertedModCaller, 0, 1),
+                "a Mod frame between logger setup and Fabric initialize cannot borrow the pinned stack");
+
+        StackFrame forgedProviderName = syntheticStackFrame(
+                ModThreadTarget.class,
+                providerClass.getName(),
+                "setupLogHandler",
+                "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;Z)V");
+        StackFrame[] forgedOwner = authenticLaunch.clone();
+        forgedOwner[1] = forgedProviderName;
+        assertFalse(PostMixinClassFileTransformer.isExactFabricLoggerStartupFrameChain(
+                forgedOwner, 0, 1),
+                "a displayed Fabric class name cannot substitute for the actual defining Class identity");
     }
 
     @Test

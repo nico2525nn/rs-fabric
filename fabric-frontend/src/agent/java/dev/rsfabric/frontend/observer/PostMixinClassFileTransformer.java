@@ -53,6 +53,8 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
     private static final String FABRIC_LIFECYCLE_EVENTS_CLASS_NAME =
             "net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents";
     private static final String FABRIC_KNOT_CLASS_NAME = "net/fabricmc/loader/impl/launch/knot/Knot";
+    private static final String FABRIC_KNOT_SERVER_CLASS_NAME =
+            "net/fabricmc/loader/impl/launch/knot/KnotServer";
     private static final String FABRIC_KNOT_INIT_DESCRIPTOR = "([Ljava/lang/String;)Ljava/lang/ClassLoader;";
     private static final String FABRIC_MINECRAFT_GAME_PROVIDER_CLASS_NAME =
             "net/fabricmc/loader/impl/game/minecraft/MinecraftGameProvider";
@@ -62,6 +64,11 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V";
     private static final String FABRIC_GAME_PROVIDER_LOG_HANDLER_DESCRIPTOR =
             "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;Z)V";
+    private static final String FABRIC_LOG_INIT_DESCRIPTOR =
+            "(Lnet/fabricmc/loader/impl/util/log/LogHandler;)V";
+    private static final String FABRIC_KNOT_LAUNCH_DESCRIPTOR =
+            "([Ljava/lang/String;Lnet/fabricmc/api/EnvType;)V";
+    private static final String FABRIC_KNOT_SERVER_MAIN_DESCRIPTOR = "([Ljava/lang/String;)V";
     private static final String FABRIC_EARLY_LAMBDA_INVENTORY_HOOK_CLASS =
             "dev/rsfabric/frontend/observer/PostMixinObserverAgent";
     private static final String FABRIC_EARLY_LAMBDA_INVENTORY_HOOK_METHOD =
@@ -101,6 +108,21 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             "dev.rsfabric.frontend.observer.RuntimeThreadStartGate";
     private static final String THREAD_POOL_EXECUTOR_WORKER_CLASS =
             "java.util.concurrent.ThreadPoolExecutor$Worker";
+    private static final String PINNED_LOG4J_THREAD_CLASS =
+            "org.apache.logging.log4j.core.util.Log4jThread";
+    private static final List<ProvisionalStackFrame> PROVISIONAL_LOG4J_ROLLFILE_FRAMES = List.of(
+            new ProvisionalStackFrame(
+                    "org.apache.logging.log4j.core.appender.rolling.RollingFileManager",
+                    "rollover",
+                    "(Lorg/apache/logging/log4j/core/appender/rolling/RolloverStrategy;)Z"),
+            new ProvisionalStackFrame(
+                    "org.apache.logging.log4j.core.appender.rolling.RollingFileManager",
+                    "rollover",
+                    "()V"),
+            new ProvisionalStackFrame(
+                    "org.apache.logging.log4j.core.appender.rolling.OnStartupTriggeringPolicy",
+                    "initialize",
+                    "(Lorg/apache/logging/log4j/core/appender/rolling/RollingFileManager;)V"));
     private static final List<ProvisionalStackFrame> FABRIC_MOD_RESOLUTION_TIMER_FRAMES = List.of(
             new ProvisionalStackFrame(
                     "net.fabricmc.loader.impl.lib.sat4j.minisat.core.Solver",
@@ -254,6 +276,7 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
     private final AtomicBoolean trustedJdkReflectionAccessorReported = new AtomicBoolean();
     private final AtomicBoolean trustedPostGuardJdkReflectionAccessorReported = new AtomicBoolean();
     private final AtomicBoolean provisionalModInventoryPrepared = new AtomicBoolean();
+    private final AtomicBoolean provisionalLog4jThreadStartReported = new AtomicBoolean();
     private boolean provisionalModInventoryCaptureInProgress;
     private final AtomicBoolean earlyLog4jLambdaSeedClosed = new AtomicBoolean();
     private volatile RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed earlyLog4jLambdaSeed;
@@ -1579,7 +1602,14 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                     && !verifiedRemapWorker
                     && isVerifiedProvisionalFabricLoaderTimerStart(
                             originIndex, thread, target, callerClasses, callerFrames);
-            if (verifiedLauncher || verifiedDiscovery || verifiedRemapWorker || verifiedTimerStart) {
+            boolean verifiedLog4jStart = !verifiedLauncher
+                    && !verifiedDiscovery
+                    && !verifiedRemapWorker
+                    && !verifiedTimerStart
+                    && isVerifiedProvisionalPinnedLog4jRollFileStart(
+                            originIndex, thread, target, callerFrames);
+            if (verifiedLauncher || verifiedDiscovery || verifiedRemapWorker || verifiedTimerStart || verifiedLog4jStart) {
+                reportProvisionalLog4jThreadStart(verifiedLog4jStart);
                 return false;
             }
             signalRequirement(
@@ -1612,7 +1642,15 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                                 && !verifiedRemapWorker
                                 && isVerifiedProvisionalFabricLoaderTimerStart(
                                         originIndex, thread, target, callerClasses, callerFrames);
-                        if (verifiedLauncher || verifiedDiscovery || verifiedRemapWorker || verifiedTimerStart) {
+                        boolean verifiedLog4jStart = !verifiedLauncher
+                                && !verifiedDiscovery
+                                && !verifiedRemapWorker
+                                && !verifiedTimerStart
+                                && isVerifiedProvisionalPinnedLog4jRollFileStart(
+                                        originIndex, thread, target, callerFrames);
+                        if (verifiedLauncher || verifiedDiscovery || verifiedRemapWorker || verifiedTimerStart
+                                || verifiedLog4jStart) {
+                            reportProvisionalLog4jThreadStart(verifiedLog4jStart);
                             threadOriginIndex = originIndex;
                             return false;
                         }
@@ -1860,6 +1898,246 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                 && matchesExactFrame(callerFrames[solverIndex - 3], Thread.class, "start", "()V")
                 && matchesTimerConstructors(callerFrames, solverIndex);
         return nativeThreadStartGate || bootstrapThreadStartGate;
+    }
+
+    boolean isVerifiedProvisionalPinnedLog4jRollFileStart(
+            RuntimeClassOriginIndex originIndex,
+            Thread thread,
+            Runnable target,
+            StackFrame[] callerFrames) {
+        RuntimeClassOriginIndex.RuntimeLambdaArtifactSeed seed = earlyLog4jLambdaSeed;
+        if (originIndex == null
+                || seed == null
+                || earlyLog4jLambdaSeedClosed.get()
+                || seed.callerArtifactId() <= 0
+                || thread == null
+                || !isExactThreadPoolExecutorWorker(target)
+                || callerFrames == null
+                || originIndex.untrustedMixinCaller(callerFrames, mixinMethodOrigins) != null) {
+            return false;
+        }
+
+        RuntimeClassOriginIndex loggerIndex = seed.originIndex();
+        Set<Long> loggerArtifactIds = seed.pinnedBootstrapArtifactIds();
+        if (!thread.getClass().getName().equals(PINNED_LOG4J_THREAD_CLASS)
+                || !loggerIndex.isTrustedPinnedBootstrapLoggerClass(
+                        thread.getClass(), loggerArtifactIds, seed.lookupModule())) {
+            return false;
+        }
+
+        int executorIndex = -1;
+        for (int index = 0; index < callerFrames.length; ++index) {
+            if (!matchesExactFrame(
+                    callerFrames[index],
+                    java.util.concurrent.ThreadPoolExecutor.class,
+                    "execute",
+                    "(Ljava/lang/Runnable;)V")) {
+                continue;
+            }
+            if (executorIndex != -1) {
+                return false;
+            }
+            executorIndex = index;
+        }
+        if (executorIndex < 4
+                || executorIndex + PROVISIONAL_LOG4J_ROLLFILE_FRAMES.size() >= callerFrames.length) {
+            return false;
+        }
+
+        boolean nativeThreadStartGate = executorIndex >= 4
+                && matchesExactFrame(
+                        callerFrames[executorIndex - 4],
+                        PostMixinClassFileTransformer.class,
+                        "nativeShouldRejectThreadStart",
+                        "(Ljava/lang/Thread;Ljava/lang/Runnable;)Z")
+                && matchesExactFrame(callerFrames[executorIndex - 3], Thread.class, "start0", "()V")
+                && matchesExactFrame(callerFrames[executorIndex - 2], Thread.class, "start", "()V");
+        boolean bootstrapThreadStartGate = executorIndex >= 6
+                && matchesExactFrame(
+                        callerFrames[executorIndex - 6],
+                        PostMixinObserverAgent.class,
+                        "beforeThreadStart",
+                        "(Ljava/lang/Thread;Ljava/lang/Runnable;)V")
+                && isBootstrapHiddenLambdaFormFrame(
+                        callerFrames[executorIndex - 5],
+                        "java.lang.invoke.LambdaForm$DMH",
+                        "invokeStatic",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V")
+                && isBootstrapHiddenLambdaFormFrame(
+                        callerFrames[executorIndex - 4],
+                        "java.lang.invoke.LambdaForm$MH",
+                        "invokeExact_MT",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V")
+                && isExactBootstrapFrame(
+                        callerFrames[executorIndex - 3],
+                        RUNTIME_THREAD_START_GATE_CLASS,
+                        "beforeThreadStart",
+                        "(Ljava/lang/Thread;Ljava/lang/Runnable;)V")
+                && matchesExactFrame(callerFrames[executorIndex - 2], Thread.class, "start", "()V");
+        if ((!nativeThreadStartGate && !bootstrapThreadStartGate)
+                || !matchesExactFrame(
+                        callerFrames[executorIndex - 1],
+                        java.util.concurrent.ThreadPoolExecutor.class,
+                        "addWorker",
+                        "(Ljava/lang/Runnable;Z)Z")) {
+            return false;
+        }
+
+        for (int offset = 0; offset < PROVISIONAL_LOG4J_ROLLFILE_FRAMES.size(); ++offset) {
+            if (!matchesPinnedProvisionalLog4jFrame(
+                    loggerIndex,
+                    loggerArtifactIds,
+                    seed.lookupModule(),
+                    callerFrames[executorIndex + 1 + offset],
+                    PROVISIONAL_LOG4J_ROLLFILE_FRAMES.get(offset))) {
+                return false;
+            }
+        }
+
+        int logInitIndex = -1;
+        int setupIndex = -1;
+        for (int index = executorIndex + 1 + PROVISIONAL_LOG4J_ROLLFILE_FRAMES.size();
+                index < callerFrames.length;
+                ++index) {
+            StackFrame frame = callerFrames[index];
+            Class<?> owner = frame.getDeclaringClass();
+            if (owner.getName().equals("net.fabricmc.loader.impl.util.log.Log")
+                    && frame.getMethodName().equals("init")
+                    && frame.getDescriptor().equals(FABRIC_LOG_INIT_DESCRIPTOR)) {
+                if (logInitIndex != -1 || !isVerifiedProvisionalFabricLoaderClass(originIndex, loggerIndex, owner)) {
+                    return false;
+                }
+                logInitIndex = index;
+            }
+            if (isExactFabricEarlyLambdaInventoryCallsite(frame)) {
+                if (setupIndex != -1 || !isVerifiedProvisionalFabricLoaderClass(originIndex, loggerIndex, owner)) {
+                    return false;
+                }
+                setupIndex = index;
+            }
+        }
+        if (logInitIndex < executorIndex + 1 + PROVISIONAL_LOG4J_ROLLFILE_FRAMES.size()
+                || setupIndex <= logInitIndex
+                || !isExactFabricLoggerStartupFrameChain(callerFrames, logInitIndex, setupIndex)) {
+            return false;
+        }
+
+        // Check every application frame, including callers beyond setupLogHandler.
+        // Only the pinned logger, authenticated Loader identities, and the bridge
+        // recorded by the startup index can participate in this provisional permit.
+        for (int index = executorIndex + 1; index < callerFrames.length; ++index) {
+            Class<?> owner = callerFrames[index].getDeclaringClass();
+            ClassLoader loader = owner.getClassLoader();
+            if (loader == null || loader == ClassLoader.getPlatformClassLoader()) {
+                continue;
+            }
+            if (owner.isHidden() && isVerifiedEmbeddedLaunchBridgeLambda(originIndex, owner)) {
+                continue;
+            }
+            if (!loggerIndex.isTrustedPinnedBootstrapLoggerClass(owner, loggerArtifactIds, seed.lookupModule())
+                    && !isVerifiedProvisionalFabricLoaderClass(originIndex, loggerIndex, owner)
+                    && !originIndex.isVerifiedStartupInfrastructureClass(owner)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isVerifiedProvisionalFabricLoaderClass(
+            RuntimeClassOriginIndex startupIndex,
+            RuntimeClassOriginIndex seedIndex,
+            Class<?> candidate) {
+        return candidate != null
+                && ((startupIndex != null && startupIndex.isVerifiedFabricLoaderImplementationClass(candidate))
+                        || (seedIndex != null
+                                && (seedIndex.isVerifiedFabricLoaderImplementationClass(candidate)
+                                        || seedIndex.isVerifiedResolvedPinnedFabricLoaderImplementationClass(
+                                                candidate))));
+    }
+
+    static boolean isExactFabricLoggerStartupFrameChain(
+            StackFrame[] frames, int logInitIndex, int setupIndex) {
+        if (frames == null
+                || logInitIndex < 0
+                || setupIndex != logInitIndex + 1
+                || setupIndex + 4 >= frames.length) {
+            return false;
+        }
+        StackFrame logInit = frames[logInitIndex];
+        StackFrame setup = frames[setupIndex];
+        StackFrame initialize = frames[setupIndex + 1];
+        StackFrame knotInit = frames[setupIndex + 2];
+        StackFrame knotLaunch = frames[setupIndex + 3];
+        StackFrame knotServerMain = frames[setupIndex + 4];
+        Class<?> providerClass = setup.getDeclaringClass();
+        Class<?> knotClass = knotInit.getDeclaringClass();
+        return logInit.getDeclaringClass().getName().equals("net.fabricmc.loader.impl.util.log.Log")
+                && logInit.getClassName().equals("net.fabricmc.loader.impl.util.log.Log")
+                && logInit.getMethodName().equals("init")
+                && logInit.getDescriptor().equals(FABRIC_LOG_INIT_DESCRIPTOR)
+                && isExactFabricEarlyLambdaInventoryCallsite(setup)
+                && initialize.getDeclaringClass() == providerClass
+                && initialize.getClassName().equals(FABRIC_MINECRAFT_GAME_PROVIDER_BINARY_NAME)
+                && isExactFabricGameProviderInitializeCallsite(initialize)
+                && knotInit.getDeclaringClass().getName().equals(FABRIC_KNOT_CLASS_NAME.replace('/', '.'))
+                && knotInit.getClassName().equals(FABRIC_KNOT_CLASS_NAME.replace('/', '.'))
+                && knotInit.getMethodName().equals("init")
+                && knotInit.getDescriptor().equals(FABRIC_KNOT_INIT_DESCRIPTOR)
+                && knotLaunch.getDeclaringClass() == knotClass
+                && knotLaunch.getClassName().equals(FABRIC_KNOT_CLASS_NAME.replace('/', '.'))
+                && knotLaunch.getMethodName().equals("launch")
+                && knotLaunch.getDescriptor().equals(FABRIC_KNOT_LAUNCH_DESCRIPTOR)
+                && knotServerMain.getDeclaringClass().getName().equals(FABRIC_KNOT_SERVER_CLASS_NAME.replace('/', '.'))
+                && knotServerMain.getClassName().equals(knotServerMain.getDeclaringClass().getName())
+                && knotServerMain.getMethodName().equals("main")
+                && knotServerMain.getDescriptor().equals(FABRIC_KNOT_SERVER_MAIN_DESCRIPTOR)
+                && providerClass.getClassLoader() == knotClass.getClassLoader()
+                && knotClass.getClassLoader() == knotServerMain.getDeclaringClass().getClassLoader()
+                && providerClass.getModule() == knotClass.getModule()
+                && knotClass.getModule() == knotServerMain.getDeclaringClass().getModule();
+    }
+
+    private static boolean isVerifiedEmbeddedLaunchBridgeLambda(
+            RuntimeClassOriginIndex originIndex, Class<?> candidate) {
+        if (candidate == null || !candidate.isHidden()) {
+            return false;
+        }
+        Class<?> bridge = candidate.getNestHost();
+        return bridge.getName().equals(PHASE4_NATIVE_EVENT_BRIDGE_CLASS)
+                && candidate.getClassLoader() == bridge.getClassLoader()
+                && candidate.getModule() == bridge.getModule()
+                && originIndex.isVerifiedStartupInfrastructureClass(bridge);
+    }
+
+    private static boolean isExactThreadPoolExecutorWorker(Runnable target) {
+        if (target == null || !THREAD_POOL_EXECUTOR_WORKER_CLASS.equals(target.getClass().getName())) {
+            return false;
+        }
+        try {
+            return target.getClass() == Class.forName(THREAD_POOL_EXECUTOR_WORKER_CLASS, false, null);
+        } catch (ClassNotFoundException unavailableJdkWorker) {
+            return false;
+        }
+    }
+
+    private static boolean matchesPinnedProvisionalLog4jFrame(
+            RuntimeClassOriginIndex originIndex,
+            Set<Long> artifactIds,
+            Module expectedModule,
+            StackFrame frame,
+            ProvisionalStackFrame expected) {
+        Class<?> owner = frame.getDeclaringClass();
+        return owner.getName().equals(expected.className())
+                && frame.getClassName().equals(expected.className())
+                && frame.getMethodName().equals(expected.methodName())
+                && frame.getDescriptor().equals(expected.descriptor())
+                && originIndex.isTrustedPinnedBootstrapLoggerClass(owner, artifactIds, expectedModule);
+    }
+
+    private void reportProvisionalLog4jThreadStart(boolean verified) {
+        if (verified && provisionalLog4jThreadStartReported.compareAndSet(false, true)) {
+            System.out.println("RS_FABRIC_PROVISIONAL_PINNED_LOG4J_ROLLFILE_THREAD_START_ALLOWED");
+        }
     }
 
     boolean isVerifiedProvisionalFabricLoaderRemapStart(
