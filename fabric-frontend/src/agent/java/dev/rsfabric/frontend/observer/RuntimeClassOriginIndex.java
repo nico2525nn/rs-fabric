@@ -225,6 +225,7 @@ final class RuntimeClassOriginIndex {
     private final Set<LoaderIdentity> startupLoaders = new HashSet<>();
     private final Set<LoaderOriginIdentity> startupLoaderOrigins = new HashSet<>();
     private final Set<InfrastructureSource> infrastructureSources = new HashSet<>();
+    private final Set<Path> verifiedPinnedFabricLoaderArtifactOrigins = new HashSet<>();
     private final Map<Path, Path> normalizedCodePathInputs = new HashMap<>();
     private final Map<String, Path> refreshedCodeSourcePaths = new HashMap<>();
     private final Set<Path> startupSystemClasspathOrigins = new HashSet<>();
@@ -1685,6 +1686,45 @@ final class RuntimeClassOriginIndex {
                 candidate.getClassLoader(), origin, "net/fabricmc/loader/api/FabricLoader.class");
     }
 
+    synchronized boolean isVerifiedResolvedPinnedFabricLoaderImplementationClass(Class<?> candidate) {
+        if (candidate == null
+                || candidate.isHidden()
+                || candidate.getClassLoader() == null
+                || candidate.getClassLoader() != fabricTargetLoader
+                || !candidate.getName().startsWith("net.fabricmc.loader.impl.")
+                || !fabricLauncherClassPathCaptured
+                || fabricLoaderApiClass == null) {
+            return false;
+        }
+        Path origin = codeSourcePath(candidate.getProtectionDomain());
+        Path apiOrigin = codeSourcePath(fabricLoaderApiClass.getProtectionDomain());
+        String entryName = candidate.getName().replace('.', '/') + ".class";
+        if (origin == null
+                || !origin.equals(apiOrigin)
+                || !resolvedFabricClassPathOrigins.contains(origin)
+                || modOrigins.contains(origin)
+                || minecraftOrigins.contains(origin)
+                || !"fabricloader".equals(fabricModIdAtClasspathOriginUnchecked(origin))
+                || !verifiedPinnedFabricLoaderArtifactOrigins.contains(origin)
+                        && !cacheVerifiedPinnedFabricLoaderArchive(origin)
+                || !matchesStartupClassEntry(origin, entryName)
+                || !fabricResourceMatchesOrigin(candidate.getClassLoader(), origin, entryName)
+                || !fabricResourceMatchesOrigin(
+                        candidate.getClassLoader(), origin, "net/fabricmc/loader/api/FabricLoader.class")
+                || !hasUniqueResolvedClassOrigin(origin, entryName)) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean cacheVerifiedPinnedFabricLoaderArchive(Path origin) {
+        if (!isPinnedFabricLoaderArchive(origin)) {
+            return false;
+        }
+        verifiedPinnedFabricLoaderArtifactOrigins.add(origin);
+        return true;
+    }
+
     synchronized boolean isVerifiedFabricLoaderImplementationClass(
             String internalName, ClassLoader loader, ProtectionDomain protectionDomain, byte[] classBytes) {
         if (internalName == null
@@ -2642,6 +2682,10 @@ final class RuntimeClassOriginIndex {
     }
 
     private void recordFabricLoaderInfrastructure(Class<?> fabricLoaderType) {
+        if (fabricLoaderApiClass != null && fabricLoaderApiClass != fabricLoaderType) {
+            throw new IllegalStateException("multiple FabricLoader API class identities were observed");
+        }
+        fabricLoaderApiClass = fabricLoaderType;
         Path origin = codeSourcePath(fabricLoaderType.getProtectionDomain());
         if (origin == null) {
             throw new IllegalStateException("Fabric Loader API has no verifiable code source");

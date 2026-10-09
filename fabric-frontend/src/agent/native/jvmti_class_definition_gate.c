@@ -1506,7 +1506,7 @@ static int authenticated_mod_thread_origin_freeze(JNIEnv *jni_env, jclass observ
     from_java_thread_start_gate = from_java_thread_start_gate
             && bootstrap_gate_index >= 0 && thread_start_index > bootstrap_gate_index;
     int from_runtime_guard_arm = observer_loader != NULL && !(*jni_env)->ExceptionCheck(jni_env)
-            && frame_count >= 4
+            && frame_count >= 5
             && method_frame_matches_class_and_loader(
                     jni_env,
                     frames[0],
@@ -1518,12 +1518,19 @@ static int authenticated_mod_thread_origin_freeze(JNIEnv *jni_env, jclass observ
                     jni_env,
                     frames[1],
                     OBSERVER_CLASS_SIGNATURE,
+                    "freezeNativeModThreadOrigins",
+                    "(Ldev/rsfabric/frontend/observer/RuntimeClassOriginIndex;)Z",
+                    observer_loader)
+            && method_frame_matches_class_and_loader(
+                    jni_env,
+                    frames[2],
+                    OBSERVER_CLASS_SIGNATURE,
                     "armRuntimeGuard",
                     "()V",
                     observer_loader);
     int lifecycle_wrapper = -1;
     int started_caller = -1;
-    for (jint index = 2; from_runtime_guard_arm && index < frame_count; ++index) {
+    for (jint index = 3; from_runtime_guard_arm && index < frame_count; ++index) {
         if (lifecycle_wrapper < 0
                 && method_frame_matches_class_and_loader(
                         jni_env,
