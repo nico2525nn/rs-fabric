@@ -39,6 +39,7 @@ typedef struct DefinitionTicket {
     jboolean initialize;
     jint flags;
     int admission_lease;
+    int early_log4j_seed_admission_lease;
     struct DefinitionTicket *next;
 } DefinitionTicket;
 
@@ -266,7 +267,10 @@ static atomic_int g_log4j_parameter_formatter_borrowed_lookup_rejection_logged;
 static atomic_int g_early_log4j_formatter_warmup_lambda_reported;
 static atomic_int g_early_log4j_parameter_formatter_warmup_lambda_reported;
 static atomic_int g_early_log4j_warmup_self_pair_rejection_logged;
+static atomic_int g_early_log4j_seed_admission_drained_reported;
 static RsFabricDefinitionAdmission g_definition_admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+static RsFabricDefinitionAdmission g_early_log4j_seed_admission =
+        RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
 static RsFabricRuntimeOriginSnapshot g_runtime_origin_snapshot;
 static jweak *g_runtime_origin_loaders;
 static size_t g_runtime_origin_loader_count;
@@ -307,6 +311,7 @@ static size_t g_untrusted_mixin_method_capacity;
 static pthread_mutex_t g_untrusted_mixin_methods_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int g_untrusted_mixin_lambda_rejection_logged;
 static _Thread_local size_t g_definition_admission_depth;
+static _Thread_local size_t g_early_log4j_seed_admission_depth;
 static _Thread_local unsigned int g_authenticated_thread_start_transaction_depth;
 static pthread_mutex_t g_thread_target_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_phase8_thread_start_failure_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -319,6 +324,7 @@ static _Thread_local Phase8MutationContext *g_phase8_mutation_context;
 static void log_line(const char *message);
 static void clear_exception(JNIEnv *jni_env);
 static int current_thread(JNIEnv *jni_env, jthread *thread);
+static int close_and_drain_early_log4j_seed_admissions(void);
 static int capture_stack_prefix(
         jthread thread,
         jvmtiFrameInfo *frames,
@@ -1561,12 +1567,13 @@ static jboolean JNICALL native_freeze_mod_thread_origins(
         throw_security_exception(jni_env, "Mod thread-origin authority freeze was not authenticated");
         return JNI_FALSE;
     }
+    if (!close_and_drain_early_log4j_seed_admissions()) {
+        throw_security_exception(jni_env, "native Log4j seed definitions did not drain before Mod startup");
+        return JNI_FALSE;
+    }
     if (!capture_runtime_mod_class_snapshot(jni_env, native_mod_thread_origins)) {
         throw_security_exception(jni_env, "native Mod thread-origin authority could not be frozen");
         return JNI_FALSE;
-    }
-    if (atomic_exchange(&g_early_log4j_lambda_seed_closed, 1) == 0) {
-        log_line("RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_MOD_ORIGIN_FREEZE");
     }
     return JNI_TRUE;
 }
@@ -2261,7 +2268,12 @@ static jboolean JNICALL native_close_early_log4j_lambda_seed(JNIEnv *jni_env, jc
         throw_security_exception(jni_env, "Log4j seed closure did not follow exact Fabric logger setup");
         return JNI_FALSE;
     }
-    if (atomic_exchange(&g_early_log4j_lambda_seed_closed, 1) == 0) {
+    int seed_was_open = atomic_load(&g_early_log4j_lambda_seed_closed) == 0;
+    if (!close_and_drain_early_log4j_seed_admissions()) {
+        throw_security_exception(jni_env, "native Log4j seed definitions did not drain after logger setup");
+        return JNI_FALSE;
+    }
+    if (seed_was_open) {
         log_line("RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER");
     }
     return JNI_TRUE;
@@ -2359,6 +2371,64 @@ static void end_definition_admission(void) {
             != 0) {
         log_line("RS_FABRIC_CLASS_DEFINITION_ADMISSION_LEASE_UNDERFLOW");
     }
+}
+
+static int begin_early_log4j_seed_admission(void) {
+    if (atomic_load(&g_java_gate_enforced) == 0
+            || atomic_load(&g_runtime_policy_enabled) == 0
+            || atomic_load(&g_early_log4j_lambda_seed_closed) != 0) {
+        return 0;
+    }
+    return rs_fabric_definition_admission_enter(
+            &g_early_log4j_seed_admission, &g_early_log4j_seed_admission_depth);
+}
+
+static void end_early_log4j_seed_admission(void) {
+    if (rs_fabric_definition_admission_leave(
+                &g_early_log4j_seed_admission, &g_early_log4j_seed_admission_depth)
+            != 0) {
+        log_line("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_LEASE_UNDERFLOW");
+    }
+}
+
+/*
+ * Close seed-dependent ClassDefiner callbacks and drain each operation from
+ * before its Java policy callback through its native ticket sink/cancellation.
+ * A drained lease has already finished any Java origin-index read before the
+ * setup boundary returns, so the temporary index can then be released.
+ */
+static int close_and_drain_early_log4j_seed_admissions(void) {
+    int was_open = atomic_exchange(&g_early_log4j_lambda_seed_closed, 1) == 0;
+    size_t active = rs_fabric_definition_admission_active(&g_early_log4j_seed_admission);
+    if (was_open || active != 0) {
+        fprintf(stderr,
+                "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_DRAINING active=%zu\n",
+                active);
+        fflush(stderr);
+    }
+    int result = rs_fabric_definition_admission_close_and_drain(
+            &g_early_log4j_seed_admission, &g_early_log4j_seed_admission_depth);
+    if (result == 0) {
+        if (atomic_exchange(&g_early_log4j_seed_admission_drained_reported, 1) == 0) {
+            log_line("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED");
+        }
+        return 1;
+    }
+    if (result == -1) {
+        log_line("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSE_REENTRANT");
+    } else if (result == -3) {
+        size_t remaining = rs_fabric_definition_admission_active(&g_early_log4j_seed_admission);
+        fprintf(stderr,
+                "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_DRAIN_TIMED_OUT active=%zu; admission remains closed\n",
+                remaining);
+        fflush(stderr);
+    } else {
+        fprintf(stderr,
+                "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_DRAIN_FAILED result=%d; admission remains closed\n",
+                result);
+        fflush(stderr);
+    }
+    return 0;
 }
 
 static int ensure_class_loader_method(JNIEnv *jni_env) {
@@ -5351,9 +5421,10 @@ static int exact_jdk_lambda_metafactory_definition(
         caller_is_lookup_host = 0;
     } else if (caller_is_lookup_host) {
         // BootstrapMethodInvoker hides the ordinary invokedynamic caller from the
-        // direct-caller slot above. The callsite owner is the Lookup identity; while
-        // setupLogHandler is open, the seed admits an exact anchor or another class
-        // from one of the pinned logger artifacts after loader/module verification.
+        // direct-caller slot above. This native check authenticates the JDK frame
+        // chain, Lookup identity, and Mixin provenance. The Java ClassDefiner policy
+        // then binds a seeded Log4j host to pinned artifact and class-entry evidence
+        // in the retained startup-origin index.
         if (!early_log4j_lambda_seed_matches(jni_env, call_site_owner, lookup_class)
                 && is_early_log4j_warmup_self_pair(jni_env, call_site_owner, lookup_class)) {
             if (atomic_load(&g_early_log4j_lambda_seed_closed) != 0
@@ -5599,6 +5670,9 @@ static void release_ticket(JNIEnv *jni_env, DefinitionTicket *ticket) {
     free(ticket->byte_snapshot);
     if (ticket->admission_lease) {
         end_definition_admission();
+    }
+    if (ticket->early_log4j_seed_admission_lease) {
+        end_early_log4j_seed_admission();
     }
     free(ticket);
 }
@@ -7507,6 +7581,7 @@ static void JNICALL native_authorize_class_definition(
         return;
     }
 
+    int early_seed_admission_lease = 0;
     if (atomic_load(&g_runtime_policy_enabled) != 0) {
         if (g_runtime_transformer == NULL || g_runtime_transformer_check_class_definer_method == NULL) {
             (*jni_env)->DeleteLocalRef(jni_env, policy_bytes);
@@ -7519,6 +7594,7 @@ static void JNICALL native_authorize_class_definition(
             throw_security_exception(jni_env, "class-definition policy is unavailable at the native sink");
             return;
         }
+        early_seed_admission_lease = begin_early_log4j_seed_admission() == 1;
         Phase8MutationContext mutation_context = {
                 class_bytes, PHASE8_MUTATION_BYTE_ARRAY, 0, byte_count};
         Phase8MutationContext *previous_mutation_context = g_phase8_mutation_context;
@@ -7547,6 +7623,10 @@ static void JNICALL native_authorize_class_definition(
         if ((*jni_env)->ExceptionCheck(jni_env)) {
             (*jni_env)->DeleteLocalRef(jni_env, policy_bytes);
             free(byte_snapshot);
+            if (early_seed_admission_lease) {
+                end_early_log4j_seed_admission();
+                early_seed_admission_lease = 0;
+            }
             signal_runtime_violation(jni_env, flags, "native ClassDefiner policy callback failed");
             clear_exception(jni_env);
             throw_security_exception(jni_env, "native ClassDefiner policy callback failed");
@@ -7572,6 +7652,10 @@ static void JNICALL native_authorize_class_definition(
         if (rejected == JNI_TRUE) {
             (*jni_env)->DeleteLocalRef(jni_env, policy_bytes);
             free(byte_snapshot);
+            if (early_seed_admission_lease) {
+                end_early_log4j_seed_admission();
+                early_seed_admission_lease = 0;
+            }
             signal_runtime_violation(jni_env, flags, "native ClassDefiner policy rejected an unplanned definition");
             throw_security_exception(jni_env, "class definition was rejected by the native runtime policy");
             return;
@@ -7597,6 +7681,9 @@ static void JNICALL native_authorize_class_definition(
     int admission = begin_definition_admission();
     if (admission != 1) {
         free(byte_snapshot);
+        if (early_seed_admission_lease) {
+            end_early_log4j_seed_admission();
+        }
         throw_security_exception(jni_env, "class-definition authorization arrived after the runtime gate closed");
         return;
     }
@@ -7604,10 +7691,15 @@ static void JNICALL native_authorize_class_definition(
     if (ticket == NULL) {
         free(byte_snapshot);
         end_definition_admission();
+        if (early_seed_admission_lease) {
+            end_early_log4j_seed_admission();
+        }
         throw_security_exception(jni_env, "native class-definition ticket allocation failed");
         return;
     }
     ticket->admission_lease = 1;
+    ticket->early_log4j_seed_admission_lease = early_seed_admission_lease;
+    early_seed_admission_lease = 0;
     ticket->definer = nullable_global_ref(jni_env, definer);
     ticket->lookup = nullable_global_ref(jni_env, lookup);
     ticket->loader = nullable_global_ref(jni_env, loader);
@@ -8488,7 +8580,8 @@ static void JNICALL on_class_file_load(
 JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserved) {
     (void) options;
     (void) reserved;
-    if (rs_fabric_definition_admission_initialize(&g_definition_admission) != 0) {
+    if (rs_fabric_definition_admission_initialize(&g_definition_admission) != 0
+            || rs_fabric_definition_admission_initialize(&g_early_log4j_seed_admission) != 0) {
         log_line("RS_FABRIC_JVMTI_AGENT_LOAD_FAILED: monotonic definition admission condition unavailable");
         return JNI_ERR;
     }

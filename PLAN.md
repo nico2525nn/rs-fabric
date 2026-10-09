@@ -1903,7 +1903,9 @@ ModがそのLookupを渡す実行probeは、Java gateの拒否と未実行provid
 ServiceLoaderUtilの未seeded Lookup pair拒否を確認し、startup live testはParameterFormatter self-pairがnative seed matcherを通過することを確認する。
 
 entry hookは有効な引数であるlauncherだけを渡し、provider identityは認証済みのstack frameから取得する。
-seedは`setupLogHandler`の各正常return直前に閉じ、Java readerを排出して一時origin indexを解放し、
+seedは`setupLogHandler`の各正常return直前に閉じる。Java gateがlifecycle write lockでseed利用を停止し、既存Java readerを排出するが、
+この時点では一時origin indexを保持する。native gateはJava policy callbackより前に取得したseed admission leaseを閉じ、
+Java policy成功後からnative ClassDefiner ticketのsink/cancel完了までを排出する。両方のreaderがなくなった後にだけ一時origin indexを解放し、
 どのMod `preLaunch` entrypointよりも前に例外のborrow期間を終える。閉鎖hookはlocal変数に依存せず、
 Java StackWalkerとnative JVMTIの両方で正確なFabric frame列を再認証する。
 logger handlerがなく`setupLogHandler`が初期化前に戻る場合も、その正常returnでseedを閉じる。native gateはFabricの正確な
