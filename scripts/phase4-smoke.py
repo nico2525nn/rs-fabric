@@ -282,8 +282,8 @@ def launch_scenario(
     )
     receiver_identity_probe = mode == "phase8-receiver-identity"
     receiver_identity_probe_verified = False
+    frontend = repository / "fabric-frontend"
     if mode == "noop":
-        frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
     else:
         scenarios = cache_root / "phase4-runs"
@@ -311,6 +311,20 @@ def launch_scenario(
     protocol_gate = run_directory / f".phase4-{mode}-protocol-smoke-complete"
     reject_symlink_path(report_root if mode == "noop" else cache_root, protocol_gate)
     protocol_gate.unlink(missing_ok=True)
+
+    rollover_modes = ("noop", "phase8-class")
+    if mode in rollover_modes:
+        # Fabric's startup logger rolls this file on startup. A fresh run directory
+        # would miss the worker-thread admission path exercised by an existing world.
+        logs_directory = run_directory / "logs"
+        latest_log = logs_directory / "latest.log"
+        generated_root = frontend if mode == "noop" else cache_root
+        reject_symlink_path(generated_root, logs_directory)
+        reject_symlink_path(generated_root, latest_log)
+        if latest_log.exists():
+            raise RuntimeError(f"refusing to overwrite a generated startup log: {latest_log}")
+        logs_directory.mkdir(parents=True, exist_ok=True)
+        latest_log.write_bytes(b"prior Fabric server log line\n" * 320)
 
     environment = os.environ.copy()
     environment["TMPDIR"] = str(cache_root / "tmp")
@@ -444,15 +458,25 @@ def launch_scenario(
                 )
             print("PHASE8_LOG4J_PRELAUNCH_REJECTION_OK")
             return
-        read_until(
+        post_mixin_or_logger_failure = read_until(
             process,
             reader,
             lines,
             seen,
-            lambda line: "RS_FABRIC_PHASE2_MIXIN_OK" in line,
+            lambda line: "RS_FABRIC_PHASE2_MIXIN_OK" in line
+            or (
+                mode in rollover_modes
+                and "RS_FABRIC_RUNTIME_REQUIREMENT_INVALIDATED kind=unknown-thread" in line
+            ),
             900,
             "post-Mixin startup",
         )
+        if "RS_FABRIC_RUNTIME_REQUIREMENT_INVALIDATED kind=unknown-thread" in post_mixin_or_logger_failure:
+            raise AssertionError("the stale latest.log startup rollover thread was rejected before SERVER_STARTED")
+        if mode in rollover_modes and not any(
+            "RS_FABRIC_PROVISIONAL_PINNED_LOG4J_ROLLFILE_THREAD_START_ALLOWED" in line for line in seen
+        ):
+            raise AssertionError("the stale latest.log startup rollover did not receive its pinned permit")
         if mode == "noop":
             read_until(
                 process,
@@ -1637,6 +1661,7 @@ def launch_scenario(
     elif mode == "noop":
         combined = "".join(seen)
         for marker in (
+            "RS_FABRIC_PROVISIONAL_PINNED_LOG4J_ROLLFILE_THREAD_START_ALLOWED",
             "RS_FABRIC_PHASE4_EVENT_INTEREST_ZERO",
             "RS_FABRIC_PHASE4_SERVER_CAPTURE",
             "RS_FABRIC_PHASE4_SERVER_STOPPED_CALLBACK_DELIVERED",

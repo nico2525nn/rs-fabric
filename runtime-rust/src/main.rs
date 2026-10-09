@@ -318,11 +318,10 @@ impl Phase4SmokeMode {
     }
 
     fn startup_timeout_ticks(self) -> u64 {
-        if self.is_phase8() {
-            6000
-        } else {
-            2400
-        }
+        // Every smoke mode boots the complete Fabric development classpath.
+        // The observer authenticates that Mixin-heavy startup synchronously, so
+        // a two-minute deadline can expire during normal class transformation.
+        6000
     }
 }
 
@@ -1180,8 +1179,9 @@ mod tests {
 
     #[cfg(feature = "jvm-callback")]
     #[test]
-    fn phase8_mod_startup_has_a_longer_deadline_than_the_fast_fixture() {
-        assert_eq!(Phase4SmokeMode::Tick.startup_timeout_ticks(), 2400);
+    fn embedded_server_smokes_allow_the_bounded_full_fabric_startup() {
+        assert_eq!(Phase4SmokeMode::Noop.startup_timeout_ticks(), 6000);
+        assert_eq!(Phase4SmokeMode::Tick.startup_timeout_ticks(), 6000);
         assert_eq!(Phase4SmokeMode::Phase8Class.startup_timeout_ticks(), 6000);
         assert_eq!(
             Phase4SmokeMode::Phase8ThreadStartupFailure.startup_timeout_ticks(),
