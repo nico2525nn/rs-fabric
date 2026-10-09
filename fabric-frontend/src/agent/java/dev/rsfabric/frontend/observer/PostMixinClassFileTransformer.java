@@ -1427,30 +1427,43 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                         || seed.permitsFormatterWarmupLambdaMetafactory(callerClass, lookupClass));
     }
 
-    void closeEarlyLog4jLambdaSeed() {
-        closeEarlyLog4jLambdaSeed("RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_MOD_INVENTORY");
-    }
-
-    void closeEarlyLog4jLambdaSeedAfterLogHandler() {
-        closeEarlyLog4jLambdaSeed("RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER");
-    }
-
-    private void closeEarlyLog4jLambdaSeed(String marker) {
+    int beginEarlyLog4jLambdaSeedClose() {
+        if (earlyLog4jLambdaSeedClosed.get()) {
+            return 0;
+        }
+        // A write-lock upgrade would deadlock a thread-origin fallback invoked
+        // under the lifecycle read lock. Fail closed and let its caller reject
+        // that transition; normal setup and preLaunch hooks run outside the read lock.
+        if (runtimeGuardLifecycle.getReadHoldCount() != 0) {
+            return -1;
+        }
         Lock lifecycleWrite = runtimeGuardLifecycle.writeLock();
         lifecycleWrite.lock();
-        boolean closed = false;
         try {
-            if (earlyLog4jLambdaSeedClosed.compareAndSet(false, true)) {
-                // Drain class-definition readers before releasing the temporary origin
-                // index retained by the cross-artifact seed. The native gate owns its
-                // compact weak-reference snapshot independently.
+            // Exclude new Java policy readers first. Keep the temporary origin index
+            // alive until the native ClassDefiner leases have drained through their sink.
+            return earlyLog4jLambdaSeedClosed.compareAndSet(false, true) ? 1 : 0;
+        } finally {
+            lifecycleWrite.unlock();
+        }
+    }
+
+    void releaseEarlyLog4jLambdaSeedAfterNativeDrain(boolean initiated, String marker) {
+        if (earlyLog4jLambdaSeed == null || runtimeGuardLifecycle.getReadHoldCount() != 0) {
+            return;
+        }
+        Lock lifecycleWrite = runtimeGuardLifecycle.writeLock();
+        lifecycleWrite.lock();
+        boolean released = false;
+        try {
+            if (earlyLog4jLambdaSeed != null) {
                 earlyLog4jLambdaSeed = null;
-                closed = true;
+                released = true;
             }
         } finally {
             lifecycleWrite.unlock();
         }
-        if (closed) {
+        if (initiated && released) {
             System.out.println(marker);
         }
     }

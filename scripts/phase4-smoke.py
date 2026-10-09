@@ -413,6 +413,7 @@ def launch_scenario(
                 "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_FROZEN lookup_hosts=9 caller_artifact_id=",
                 "RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED",
                 "RS_FABRIC_PHASE8_TERMINAL_LOGGING_FORMATTER_PREWARMED",
+                "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED",
                 "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER",
                 "RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER",
                 "RS_FABRIC_RUNTIME_PRELAUNCH_MOD_ORIGIN_INVENTORY_READY",
@@ -432,11 +433,12 @@ def launch_scenario(
             native_close_index = combined.index(
                 "RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER"
             )
+            native_drain_index = combined.index("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED")
             close_index = combined.index("RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER")
             inventory_index = combined.index("RS_FABRIC_RUNTIME_PRELAUNCH_MOD_ORIGIN_INVENTORY_READY")
             invalidation_index = combined.index("RS_FABRIC_RUNTIME_REQUIREMENT_INVALIDATED kind=unplanned-class-definition")
             probe_index = combined.index(prelaunch_rejection)
-            if not capture_index < parameter_formatter_lambda_index < formatter_index < native_close_index < close_index < inventory_index < invalidation_index < probe_index:
+            if not capture_index < parameter_formatter_lambda_index < formatter_index < native_drain_index < native_close_index < close_index < inventory_index < invalidation_index < probe_index:
                 raise AssertionError(
                     "the formatter was not warmed under the authenticated Log4j seed before its closure and gate rejection"
                 )
@@ -795,6 +797,9 @@ def launch_scenario(
                     "persisted world game rule after FULL_JAVA restart",
                 )
             java_protocol = None if mode == "phase8-world-drift" else subprocess.run(
+                # A FULL_JAVA child can generate persisted spawn chunks before its
+                # first keep-alive reaches the probe client. Keep the required packet
+                # check while allowing the world generation to finish under load.
                 [
                     sys.executable,
                     str(repository / "scripts" / "phase1-smoke.py"),
@@ -802,6 +807,8 @@ def launch_scenario(
                     "127.0.0.1",
                     "--port",
                     str(java_port),
+                    "--timeout",
+                    "120",
                     "--allow-world-spawn",
                     "--allow-variable-chunks",
                 ],
@@ -1108,6 +1115,7 @@ def launch_scenario(
                 if phase8_mode and (
                     "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER" not in combined
                     or "RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER" not in combined
+                    or "RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED" not in combined
                 ):
                     raise AssertionError("the cross-artifact Log4j seed remained open after logger setup")
                 if phase8_mode:
@@ -1116,11 +1124,12 @@ def launch_scenario(
                         "RS_FABRIC_JVMTI_EARLY_LOG4J_PARAMETER_FORMATTER_WARMUP_LAMBDA_ALLOWED"
                     )
                     formatter_index = combined.find("RS_FABRIC_PHASE8_TERMINAL_LOGGING_FORMATTER_PREWARMED")
+                    native_drain_index = combined.index("RS_FABRIC_EARLY_LOG4J_SEED_ADMISSION_CLOSED_AND_DRAINED")
                     native_close_index = combined.index("RS_FABRIC_JVMTI_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER")
                     java_close_index = combined.index("RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER")
                     if parameter_formatter_lambda_index < 0 or formatter_index < 0 or not (
                         seed_index < parameter_formatter_lambda_index < formatter_index
-                        < native_close_index < java_close_index
+                        < native_drain_index < native_close_index < java_close_index
                     ):
                         raise AssertionError(
                             "terminal Log4j formatting was not admitted and warmed between exact seed capture and closure"

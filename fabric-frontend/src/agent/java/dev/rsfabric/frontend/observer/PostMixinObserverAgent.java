@@ -231,13 +231,20 @@ public final class PostMixinObserverAgent {
         if (!nativeRuntimeGuardConfigured()) {
             return true;
         }
+        PostMixinClassFileTransformer transformer = ACTIVE_TRANSFORMER.get();
+        if (transformer == null) {
+            return false;
+        }
+        int closure = transformer.beginEarlyLog4jLambdaSeedClose();
+        if (closure < 0) {
+            return false;
+        }
         try {
             boolean frozen = nativeFreezeModThreadOrigins0(originIndex.nativeModThreadOriginsSnapshot());
             if (frozen) {
-                PostMixinClassFileTransformer transformer = ACTIVE_TRANSFORMER.get();
-                if (transformer != null) {
-                    transformer.closeEarlyLog4jLambdaSeed();
-                }
+                transformer.releaseEarlyLog4jLambdaSeedAfterNativeDrain(
+                        closure == 1,
+                        "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_MOD_INVENTORY");
             }
             return frozen;
         } catch (UnsatisfiedLinkError unavailableNativeAuthority) {
@@ -608,7 +615,7 @@ public final class PostMixinObserverAgent {
         if (preparation == null) {
             throw new IllegalStateException("runtime origin inventory could not be prepared");
         }
-        if (!nativeFreezeModThreadOrigins0(preparation.originIndex().nativeModThreadOriginsSnapshot())) {
+        if (!freezeNativeModThreadOrigins(preparation.originIndex())) {
             transformer.failRuntimeGuardPreparation("native Mod thread-origin authority could not be frozen");
             throw new IllegalStateException("native Mod thread-origin authority could not be frozen");
         }
@@ -767,11 +774,18 @@ public final class PostMixinObserverAgent {
         if (!authenticated) {
             throw new SecurityException("Log4j seed closure was not called by Fabric setupLogHandler completion");
         }
+        int closure = transformer.beginEarlyLog4jLambdaSeedClose();
+        if (closure < 0) {
+            transformer.signalObserverFailure("Log4j seed closure would upgrade the runtime lifecycle read lock");
+            throw new IllegalStateException("Log4j seed closure cannot run under the runtime lifecycle read lock");
+        }
         if (!nativeCloseEarlyLog4jLambdaSeed0()) {
             transformer.signalObserverFailure("native Log4j seed closure was not authenticated");
             throw new IllegalStateException("native Log4j seed could not be closed after logger setup");
         }
-        transformer.closeEarlyLog4jLambdaSeedAfterLogHandler();
+        transformer.releaseEarlyLog4jLambdaSeedAfterNativeDrain(
+                closure == 1,
+                "RS_FABRIC_RUNTIME_EARLY_LOG4J_LAMBDA_SEED_CLOSED_AFTER_LOG_HANDLER");
     }
 
     /** Drops ClassLoader references when the embedded server has finished saving and stopping. */

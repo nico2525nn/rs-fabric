@@ -31,6 +31,19 @@ typedef struct LeaseWork {
     size_t depth;
 } LeaseWork;
 
+typedef struct EarlySeedDefinitionRace {
+    RsFabricDefinitionAdmission *admission;
+    atomic_int java_callback_authorized;
+    atomic_int allow_ticket_sink;
+    atomic_int ticket_sink_completed;
+    atomic_int close_returned;
+    int lease_result;
+    int nested_lease_result;
+    int close_result;
+    size_t depth;
+    size_t close_depth;
+} EarlySeedDefinitionRace;
+
 typedef struct ModOriginTerminalRace {
     atomic_int snapshot_state;
     atomic_int lookup_may_start;
@@ -66,6 +79,38 @@ static void *held_lease_thread(void *opaque) {
         }
         assert(rs_fabric_definition_admission_leave(work->admission, &work->depth) == 0);
     }
+    return NULL;
+}
+
+static void *early_seed_definition_thread(void *opaque) {
+    EarlySeedDefinitionRace *race = (EarlySeedDefinitionRace *) opaque;
+    race->lease_result = rs_fabric_definition_admission_enter(race->admission, &race->depth);
+    if (race->lease_result != 1) {
+        return NULL;
+    }
+
+    /* The native lease begins before the Java seed policy callback. */
+    atomic_store(&race->java_callback_authorized, 1);
+    while (atomic_load(&race->allow_ticket_sink) == 0) {
+        sched_yield();
+    }
+
+    /* A same-thread nested definition remains part of the admitted operation. */
+    race->nested_lease_result =
+            rs_fabric_definition_admission_enter(race->admission, &race->depth);
+    if (race->nested_lease_result == 1) {
+        assert(rs_fabric_definition_admission_leave(race->admission, &race->depth) == 0);
+    }
+    atomic_store(&race->ticket_sink_completed, 1);
+    assert(rs_fabric_definition_admission_leave(race->admission, &race->depth) == 0);
+    return NULL;
+}
+
+static void *close_early_seed_definition_admission_thread(void *opaque) {
+    EarlySeedDefinitionRace *race = (EarlySeedDefinitionRace *) opaque;
+    race->close_result =
+            rs_fabric_definition_admission_close_and_drain(race->admission, &race->close_depth);
+    atomic_store(&race->close_returned, 1);
     return NULL;
 }
 
@@ -188,6 +233,47 @@ static void close_waits_for_leases_and_rejects_new_threads(void) {
     assert(rs_fabric_definition_admission_publish_terminal(&admission, &owner_depth) == 0);
     assert(rs_fabric_definition_admission_is_terminal(&admission));
     assert(rs_fabric_definition_admission_enter(&admission, &owner_depth) == -1);
+}
+
+static void early_seed_close_waits_from_java_callback_through_ticket_sink(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    EarlySeedDefinitionRace race = {.admission = &admission, .depth = 0, .close_depth = 0};
+    atomic_init(&race.java_callback_authorized, 0);
+    atomic_init(&race.allow_ticket_sink, 0);
+    atomic_init(&race.ticket_sink_completed, 0);
+    atomic_init(&race.close_returned, 0);
+
+    pthread_t definition;
+    assert(pthread_create(&definition, NULL, early_seed_definition_thread, &race) == 0);
+    while (atomic_load(&race.java_callback_authorized) == 0) {
+        sched_yield();
+    }
+
+    pthread_t closer;
+    assert(pthread_create(&closer, NULL, close_early_seed_definition_admission_thread, &race) == 0);
+    while (!rs_fabric_definition_admission_is_closed(&admission)) {
+        sched_yield();
+    }
+    assert(atomic_load(&race.close_returned) == 0);
+    assert(atomic_load(&race.ticket_sink_completed) == 0);
+
+    EnterWork late_definition = {.admission = &admission, .result = 99, .depth = 0};
+    pthread_t late_thread;
+    assert(pthread_create(&late_thread, NULL, newcomer_thread, &late_definition) == 0);
+    assert(pthread_join(late_thread, NULL) == 0);
+    assert(late_definition.result == -1);
+    assert(atomic_load(&race.close_returned) == 0);
+
+    atomic_store(&race.allow_ticket_sink, 1);
+    assert(pthread_join(definition, NULL) == 0);
+    assert(pthread_join(closer, NULL) == 0);
+    assert(race.lease_result == 1);
+    assert(race.nested_lease_result == 1);
+    assert(atomic_load(&race.ticket_sink_completed) == 1);
+    assert(race.close_result == 0);
+    assert(atomic_load(&race.close_returned) == 1);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
 }
 
 static void reentrant_close_fails_without_deadlock_and_stays_closed(void) {
@@ -370,6 +456,7 @@ static void terminal_mod_snapshot_race_defers_trusted_thread_to_java_inventory(v
 int main(void) {
     native_log4j_warmup_pair_policy_is_identity_and_lifetime_bound();
     close_waits_for_leases_and_rejects_new_threads();
+    early_seed_close_waits_from_java_callback_through_ticket_sink();
     reentrant_close_fails_without_deadlock_and_stays_closed();
     timed_out_close_fails_closed_until_the_lease_drains();
     clock_failure_leaves_admission_closed();
