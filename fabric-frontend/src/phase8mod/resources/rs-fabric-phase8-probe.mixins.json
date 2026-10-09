@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.rsfabric.phase8.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "Phase8LifecycleForgeryMixin",
+    "Phase8LifecycleReceiverIdentityMixin",
+    "Phase8MixinThreadStartMixin",
+    "Phase8PriorityLifecycleFanoutMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

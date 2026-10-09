@@ -1691,6 +1691,11 @@ a successful loopback server startup and orderly stop, plus unit tests for
 class metadata and report serialization. Pinned tool and frontend versions,
 their roles, and persistent-cache invocation are recorded under
 `UPSTREAM.md` and `fabric-frontend/README.md`.
+The runtime also pins Fabric Loader `0.19.5` by SHA-256
+`93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695`: the Dev
+Launcher may append that archive to the system loader after agent startup, and
+it becomes trusted infrastructure only after its digest, `fabricloader`
+metadata ID, system loader identity, and class-entry bytes all match.
 
 ### Phase 3
 
@@ -1831,6 +1836,274 @@ Createのmulti-chunk propagationや性能は対象に含めない。
 ### Phase 8
 
 Runtime deoptimization。
+
+Compatibility JVMのagentはFabric Mod初期化前に`Thread.start()`のbootstrap-visible
+gateを有効にし、Mod initializationから作られるthreadも実行前に捕捉する。
+thread callerはStackWalkerが返す実Class identity、ClassLoader、ProtectionDomainの
+code sourceでMod artifact由来かを分類し、package/class名prefixで信頼しない。
+server起動後は未観測class定義と既存classの再定義/再変換も監視する。class
+definition transformerはclassが実行可能になる前にRustへ一度だけrequirementを通知し、
+unknown classとretransformationを拒否する。
+
+`MethodHandles.Lookup.defineHiddenClass*`は通常のClassFileTransformer callbackを発生させないため、
+bootstrap-visible gateをJDK 17の`Lookup.ClassDefiner.defineClass(boolean, Object)`直前へ挿入し、
+factory経由と`ClassDefiner`直接構築の双方を同じ実行前境界で判定する。hidden flag、保存されたLookup、
+class bytesをgateへ渡し、named class定義にはhidden classの例外を適用しない。既知artifactと既知loaderから
+呼ばれたJDK `InnerClassLambdaMetafactory`のlambda class生成だけは、host classがstartup inventoryに
+含まれる場合に許可する。
+Modやlibraryが`LambdaMetafactory.metafactory/altMetafactory`を直接呼ぶ場合は、
+正確な`ClassDefiner`からLambdaMetafactoryまでのstackに加え、実caller classとLookup hostの双方が
+非hidden classで、同じ非null ClassLoader・Module・一意な凍結済みartifact entryを持つことを確認する。
+両entryのartifact identityが一致する場合だけ許可し、同じloader/nameが複数artifactにある曖昧な対応は拒否する。
+Java origin indexとnative definition snapshotの両方がこの関係を独立に検証する。
+Fabric Loader 0.19.5の実起動では、`MinecraftGameProvider.initialize`がMod discoveryより前に
+Log4jを初期化し、`ServiceLoaderUtil`から複数のLookup hostを使う直接metafactory呼出しが発生する。
+実サーバーの起動ログではLookup hostとしてLog4j APIの
+`PropertiesUtil$Environment`、`ProviderUtil`、`ServiceLoaderUtil`、`SortedArrayStringMap`、
+`StackLocator`、`Strings`と、Log4j Coreの`ThreadContextDataInjector`、`WatchManager`が確認された。
+Core側の呼出しはLog4j APIの`ServiceLoaderUtil`をcallerに使い、Lookup hostは別のCore archiveに属する。
+さらに実起動ではLog4j Coreの`PluginCache`、`PluginRegistry`、`ClassLoaderContextSelector`、
+`BasicAuthorizationProvider`、`LoggerContext`、`FastDateParser`に加えてMojang loggingの`LogQueues`も、
+同じlogger初期化中に
+lambda classを生成する。個別host列では起動経路を網羅できないため、P8ではこの一点に限って許可根拠を
+固定host列から固定artifactとclass entryの検証へ拡張する。
+
+agentは正確な`setupLogHandler(FabricLauncher, boolean)`入口で、初期化を行わずcallerと9個の既知Lookup hostの
+Class identity、同じtarget loader/module、resolved archive内の一意なentry、およびLog4j API/CoreとMojang loggingの
+完全なjar SHA-256を
+照合してseedを作る。seedに保持する一時origin indexは、追加hostの定義直前にも、同じKnot loader/module、
+固定されたlogging artifact identity、archive内のclass entry bytes一致、resolved classpath上の一意性を検証する。
+通常の`invokedynamic`ではJVMが選んだhost classをこの条件で認証する。setup中はcallsite ownerとLookupが
+同一のself-pairとなる通常bootstrap経路も、9個のseed済みhost identityとそのartifact IDに完全一致する場合だけ許可する。
+このbootstrap経路の許可は`setupLogHandler`の正常returnで閉じるseedに従い、一般のsame-artifact self-pairへ拡張しない。
+別artifact間の明示的callerは
+`ServiceLoaderUtil`と9個の既知Lookup identityの完全なseed組合せに限り、setup中だけ許可する。
+同じ固定logging artifact内の一般の明示的caller/hostは、両方のclass entryが一致し、同じ固定artifactに
+属する場合だけ許可する。ただしpublic `ServiceLoaderUtil.loadServices(Class, Lookup)`経路では、
+callerとLookup hostが同じLog4j API jarにあってもLookupの所有者をartifactだけで証明できないため、
+seedで認証した正確なbootstrap pair以外は拒否する。seed閉鎖後の同じartifact借用もJava gateとnative gateが拒否する。
+Java gateはnative ClassDefiner authorizerより先に実行されるため、Modのlive probeではJavaの拒否markerと未実行のprovider initializerを確認し、
+native側はseed pair policyのC unit testと起動中の許可/拒否markerで確認する。
+Mod artifact、Mod caller、別loader、別module、重複class entry、変更されたarchiveはこの例外に入らない。
+
+終了時のLog4j formatter pathもseed closure前に代表的なmessageを実際に生成して暖機する。
+この初期化では`ParameterizedNoReferenceMessageFactory`から`ParameterFormatter.<clinit>`のdirect
+LambdaMetafactory callsiteへ進むため、`ParameterFormatter` identityも初期化せず追加の専用warmup identityとして捕捉する。
+これはServiceLoaderUtilがcallerから受け取る9個のLookup集合には含めない。
+seed open中に限り、`PropertiesUtil$Environment`または`ParameterFormatter`の正確なcaptured Class identityが
+callerとLookupの双方で同一となるself-pairを許可する。どちらも同じKnot loader/module、callerと同じpin済み
+Log4j API artifact ID、固有entry digestを持つことをJavaとnativeが照合し、ParameterFormatterの許可には
+専用markerを出す。一般のLog4j host pairや`ServiceLoaderUtil`が受け取る借用Lookupはこの暖機例外に含めず、
+seed closure後は両self-pairも許可しない。ライブtestはParameterFormatterの実hidden-class生成がseed window内に
+Java/native双方で許可され、formatter warmup後にseedが閉じ、その後の借用LookupがJava gateで拒否される順序を確認する。
+seed matcherが失敗した後のgeneric same-artifact fallbackも、この二つのself-pairをJavaのClass identity/name検査と
+nativeのsame-Class/signature検査で明示拒否する。9個のServiceLoaderUtil借用Lookup集合からParameterFormatterを分離し、
+ModがそのLookupを渡す実行probeは、Java gateの拒否と未実行provider initializerを確認する。Java gateの順序上、
+この拒否ではnative ClassDefiner authorizerへ到達しない。native unit testはLog4j warmup self-pairのidentity/artifact/lifetime条件と
+ServiceLoaderUtilの未seeded Lookup pair拒否を確認し、startup live testはParameterFormatter self-pairがnative seed matcherを通過することを確認する。
+
+entry hookは有効な引数であるlauncherだけを渡し、provider identityは認証済みのstack frameから取得する。
+seedは`setupLogHandler`の各正常return直前に閉じ、Java readerを排出して一時origin indexを解放し、
+どのMod `preLaunch` entrypointよりも前に例外のborrow期間を終える。閉鎖hookはlocal変数に依存せず、
+Java StackWalkerとnative JVMTIの両方で正確なFabric frame列を再認証する。
+logger handlerがなく`setupLogHandler`が初期化前に戻る場合も、その正常returnでseedを閉じる。native gateはFabricの正確な
+`initialize`→`setupLogHandler`呼出し列、caller identity、9個のanchor Lookup identityと個別artifact IDに加えて専用
+ParameterFormatter identity/artifact IDを再検証する。
+artifact IDは初期化前と完全snapshotで同じ安定したorigin keyを使い、`SERVER_STARTED`時の完全なnative origin snapshotでも
+9 anchor classと専用ParameterFormatter identityが対応する一意なartifact IDを持つことを確認してからruntime policyをarmする。
+seedのnative weak-reference部分はsetupの正常returnでseedを閉じた後、`SERVER_STARTED`時に完全snapshotと
+各Class identity/artifact IDを照合し終えた直後、policy armより前に解放する。arm時のidentity照合に限って保持し、
+weak referenceのためClassLoaderやClassを生存させない。照合に失敗した場合はterminal/disarm時にも解放する。
+通常の`invokedynamic`経路はこの直接呼出し例外を使わず、既存のBootstrapMethodInvokerと最終callerの
+厳密なframe chainを維持する。
+JDK自身の高arity exact invoker生成に必要な
+`InvokerBytecodeGenerator`由来のLambdaFormは、callerがbootstrap-loadedの同クラスで、host classも
+bootstrap-loadedの場合に限り許可する。この例外はbootstrap hostに限定され、application/Mod hostの
+hidden class定義には適用しない。任意のModによるhidden class生成は拒否する。
+例外判定は`InvokerBytecodeGenerator.loadMethod(byte[])`だけでは成立しない。final `ClassDefiner` sinkから
+辿るstack frameで同メソッドと、JDK 17の
+`generateCustomizedCode(LambdaForm, MethodType)`、`generateLambdaFormInterpreterEntryPoint(MethodType)`、または
+`generateNamedFunctionInvoker(MethodTypeForm)`のClass identity・method name・descriptorに一致させ、さらにその
+直上のframeを各entrypointのJDK caller（`LambdaForm.compileToBytecode()`、`LambdaForm.prepare()`、または
+`LambdaForm$NamedFunction.computeInvoker(MethodTypeForm)`）と照合する。
+これらのentrypointが内部で生成したclass bytesを渡す直接呼出しだけを許可し、Modが`IMPL_LOOKUP`でprivate
+`loadMethod`を呼びcrafted class bytesを渡す経路、および`ClassFile.newInstanceNoCheck`とprivate
+`ClassDefiner`constructorを使ってgateを迂回する経路は、JVM class definition前に拒否する。hidden flagを
+外してbootstrap Lookupからnamed classとして定義する同じ経路も拒否する。両経路のcrafted `<clinit>`
+markerが未実行であることと、高arity exact invokerによる実JDK LambdaForm生成を許可することを実JDK 17で
+確認する。
+
+呼出しstackと実JDK 17.0.20.1+1の起動観測から、Log4jのcaller-sensitive MethodHandle生成は
+`MethodHandleImpl$BindCaller`のJDK固定`INJECTED_INVOKER_TEMPLATE`を使ったhidden helperを必要とすることを確認する。
+この経路だけは`ClassDefiner.defineClass(boolean, Object)`、その単一引数overload、
+`BindCaller.makeInjectedInvoker(Class)`、`BindCaller$1.computeValue(Class)`の正確なclass/method identityとdescriptor、
+生成名`lookupClass.getName() + "$$InjectedInvoker"`を照合して許可する。native gateはpremain中に凍結した
+JDK template bytesとの完全一致、hidden flag、`initialize=true`、`classData=null`も独立検証する。
+hostがMod由来であっても、Mod bytesを使う一般hidden definitionとは異なり、この固定JDK helperだけを許可する。
+
+Minecraft 1.20.1のJFR event登録も、通常起動時にJDK `EventHandlerCreator.makeEventHandlerClass()`から
+named handler classを生成する。これを実サーバー起動で確認したため、JDK 17.0.20.1+1に限る追加例外を設ける。
+bootstrap-loaded `jdk.jfr.internal.handlers.EventHandler` lookup、`STRONG_LOADER_LINK` flags、
+`initialize=false`、`classData=null`、`EventHandler` + event ID + timestamp + PIDのJFR生成名、
+および`ClassDefiner`→`Lookup.defineClass`→`SecuritySupport$6.run`→`AccessController`→
+`SecuritySupport.defineClass`→`EventHandlerCreator.makeEventHandlerClass`の隣接frame列を照合する。
+Java gateとnative gateがそれぞれstackを検査し、native側は一回限りticket内のbyte snapshotもclass definition sinkで照合する。
+JFR生成名を装ったMod classの直接定義はこのJDK frame列を持たないため拒否する。他のnamed class definitionは引き続き拒否する。
+
+Phase 8の実起動では、class-origin inventoryがrecord keyを構築する過程でJDK 17
+`ClassSpecializer`がbootstrap loaderへ`java.lang.invoke.BoundMethodHandle$Species_L...`をnamed definitionすることも確認した。
+これはJDKが通常のMethodHandle処理から型キー`L`と`L/I/J/F/D`で生成するspeciesであり、一般のnamed class許可にはしない。
+bootstrap `System$2.defineClass`から`ClassSpecializer$Factory.generateConcreteSpeciesCode/loadSpecies`、
+`ClassSpecializer.findSpecies`、`BoundMethodHandle$SpeciesData.extendWith`へ続く完全なstackとJDKの固定source文字列をnative gateが
+definition sinkで検証する。Java transformerは`L`始まりのspecies名、JDK生成のclass version/superclass/source/field/method layoutを検証し、
+同じJDK stackをnative gateへ照会する。native側はClassLoader.defineClass1のsinkでもstackを再検証する。
+同名class、非bootstrap loader、別generator、crafted bytesによるdefinitionは許可しない。
+
+実Minecraft起動では、JDK 17 `Proxy$ProxyBuilder`が`System$2.defineClass`から`ClassLoader.defineClass1`を呼び、
+Fabric/MixinExtras起動時にproxy stubを生成する。これは上記の通常Knot/Mixin loader経路を通らないが、
+bytesはModから渡されず、固定JDKのProxyBuilderが生成する。JDK 17の固定bytecodeでは、生成名はpublicかつexported
+interface用の`jdk.proxyN.$ProxyN`、publicだが非exportedなinterface用の`com.sun.proxy.jdk.proxyN.$ProxyN`、
+またはnon-public interfaceと同じpackageの`<interface-package>.$ProxyN`であることを確認した。
+そこで、このJDK 17経路だけは
+bootstrap-loaded `System$2.defineClass`、`Proxy$ProxyBuilder.defineProxyClass/build`、
+`Proxy.lambda$getProxyConstructor$0`、bootstrap `Proxy$$Lambda`、`AbstractClassLoaderValue`、
+`Proxy.getProxyConstructor/newProxyInstance`の正確なframe identityとdescriptor、および
+これら3形式に合致する`$Proxy`と10進数字のclass名をnative gateとClassFileLoadHookで照合して許可する。
+callerがModから呼んだかどうかは権限根拠にせず、JDK自身の固定generatorと生成namespaceに限定する。
+実際のpackageはJDKが受け取ったinterfaceから選ばれるが、Modがproxy bytesを直接供給する経路や他のnamed class定義は引き続き拒否する。
+
+MixinExtras 0.5.5の`LocalRefImpl`も通常起動で遅延生成されるため、その1クラスだけnamed-definition admissionを追加する。
+許可は固定したMixinExtras artifact class digest、exact `GeneratedImplDummy` hostとloader、生成名、ASMで検証した
+class shape、およびlate injectionから`ClassGenUtils`に至る正確なMixinExtras/reflection/hidden-lambda call chainがすべて一致する場合に限る。
+bootstrap Java gateとnative gateはstackを独立に検査し、native gateはone-shot permitに保存したloader・name・byte snapshotを
+class definition sinkでも再照合する。Modが直接呼ぶ`ClassGenUtils`、`LocalRefClassGenerator`、Lookups、または同名classは
+許可しない。他のMixinExtras生成classおよびnamed `Lookup.defineClass`は引き続き拒否する。
+
+`ServerLifecycleEvents`の公開invokerはsubscriberを呼び始める前のfanout境界で認証する。
+Mixin priorityだけでは同順位・高順位のhandlerに順序を奪われるため、Instrumentationのpost-Mixin class transformerが
+Fabric APIの正確なlifecycle fanout class/method descriptorを確認し、実装bytecodeの先頭と正常returnに
+authorization/completion callを挿入する。target methodのsignatureが変わる場合はclass definitionをfail-closedで拒否する。
+正確なfanout methodとhidden invoker、`MinecraftServer`内のFabric Mixin handlerから対象`runServer`/`shutdown`への
+隣接frame列が一体で存在しない場合、最初のsubscriberより前に拒否する。Fabric lifecycle adapterはlistener method
+referenceも同じframe列内に確認し、その後にだけ`SERVER_STARTED`/`SERVER_STOPPED`通知を認める。
+Modによるevent invoker直接呼出しやbridge method反射呼出しは、実Minecraft serverのlifecycle frame列を持たないため拒否する。
+同順位・最大priorityのPhase 8 Mixin fixtureでも、post-Mixin gateがhandlerより前に実行されることをlive testする。
+Mixin適用後のmethod単位で`@MixinMerged` ownerと、そのMixin class entryを読み込んだ正確なMod originを凍結する。
+Mixin handler由来のlifecycle callbackとthread startは、対象Minecraft methodのframeに加え、正確なMixin owner、
+source artifact、Mod IDも照合する。handler名suffix、target package、Mixin後のMinecraft ClassLoaderだけでは認証しない。
+Loom development runではFabric Modの`build/resources/<sourceSet>` rootに対応する
+`build/classes/java/<sourceSet>`を同じModのclass originとして固定し、jar実行時と同じentry digest検査を行う。
+
+Platform ClassLoaderはclass-origin transformer admissionの対象外なので、platform-loaded Lookupからのnamed
+`defineClass`もClassDefiner入口で直接判定し、実行前にrequirementを通知して拒否する。
+既存classの再definition/retransformationはbootstrap/platform classを含めoriginにかかわらず拒否する。
+Bridgeの反復server-thread check、task submission、Rust tick dispatchはcapture時に作ったMethodHandleを使い、
+JDK reflection inflationによる名前付き`GeneratedMethodAccessor`のruntime生成を避ける。
+
+起動時class profileはartifact path、定義ClassLoader、各`.class` entry名と元archiveのSHA-256を固定する。
+新規named classのadmissionはCodeSourceとloaderだけで決めず、まず現在のarchive entryを凍結済みdigestと照合する。
+Fabric Knot loaderではresource URLもCodeSource originと一致させ、`FabricLauncher.getClassByteArray(name, true)`が返す
+pre-Mixin bytesのSHA-256をClassFileTransformerへ届いた実bytesと照合する。ClassTweakerのtarget setと全targetの
+pre-Mixin digestはprofile capture時に固定するため、既存targetのAccessWidenerVisitor変更もadmissionを通らない。
+全targetのsnapshot出力を二度取得して一致を確認し、profile中の変異もfail-closedにする。server環境でFabricが
+除外するclient-only targetにはdigestを与えず、runtime admissionでも拒否する。非targetは固定したClassTweaker
+target setが変化していないことを照合した上でpre-Mixin出力を取得する。
+Fabric以外のloaderでは実bytesを元archiveの凍結digestと照合する。既知artifactへのclass追加・既存entry内容の変更は、
+loaderが一致しても許可しない。
+guard arming時には許可済みの`(ClassLoader identity, internal class name, SHA-256)`規則をnative所有の不変tableへ複製し、
+定義sinkでもJava origin indexとは独立に同じloader・name・bytesを照合する。ModがreflectionでJava側のloader-origin
+collectionへ未知loaderを追加してもadmissionは変化せず、実JVM fixtureで`<clinit>`前の拒否を確認する。
+Fabric Loader APIは
+Instrumentationの実loaded-class一覧から定義元ClassLoaderを特定し、そのloaderでMod originを取得する。
+Mod origin inventoryが不完全な間はadmissionを許可せず、完全になるまで再取得する。
+
+Mixin pluginやMinecraft本体は最初のclass変換中にJDK `LambdaMetafactory`を使ったhidden classを
+生成することがある。Minecraft host classは、Fabric resolved classpath上の一意なarchive entry、正確なtarget
+ClassLoader、照合済みResource URL、変更されていないClassTweaker profileが揃う場合に限りこのJDK生成経路を使える。
+`SERVER_STARTED`時点のruntime guard armingまでMod origin一覧のcaptureを遅らせてはならない。
+verified Fabric Loader 0.19.5の`Knot.init(String[])`をinstrumentし、
+`FabricLoaderImpl.invokeEntrypoints("preLaunch", ...)`の直前でMod artifact一覧をrefreshする。
+この境界はFabric LoaderのMod resolution/freeze、ClassTweakerとMixin transformerの初期化、launcher classpathのunlock後で、
+最初のMod `preLaunch` entrypointとそれが要求するclass transformationより前にある。
+preLaunch entrypoint class自身やMixin plugin classが最初のMixin変換対象になる場合も、class loadingを始める前にinventoryを確定する。
+class identity、loader、archive entry digest、Fabric Loaderの正確なmethod descriptorを照合し、
+Mod pluginが動く前にinventoryを確定する。captureが完了しない場合はMod entrypointを呼ばずfail-closedにする。
+runtime dispatcherとnative definition rulesのarm時点は従来どおり`SERVER_STARTED`の直前とし、
+ここではstartup inventoryを準備するだけにする。
+
+ここでいうunknown classは、起動時に解決したModpack/classpath artifactにclass entryが
+存在せず、ClassFileTransformerへ届いたbytesがFabric pre-Mixin digest（Fabric Knot loader）または
+元archive digest（その他loader）と一致せず、または起動時に
+観測していないClassLoaderから定義されるclassを指す。guard arming中も先行thread-origin
+inventoryをprovisional allowlistとして使うが、class name・artifact・loaderだけで未知bytesを許可しない。
+既に定義されたMixin適用済みclass identityはguard arming時に
+`Instrumentation.getAllLoadedClasses()`が返す実loaded `Class<?>`からだけ記録する。
+transform callbackはdefinition成功を証明しないため、callbackで見ただけのname/loader identityを
+startup classとしてgrandfatherしない。arming後の新規definitionは毎回origin、loader、frozen byte digestを
+検証する。arming後に初めて
+Mixin変換され、凍結済みFabric pre-Mixin bytesと異なるlazy classは、正当なMixin出力を独立検証できないため
+実行前に拒否してRustへrequirementを通知する。runtime-generated classや新しいClassLoaderも同様に
+実行前に拒否する。
+既存classのredefinition/retransformationはbootstrap/platform classを含めoriginにかかわらず拒否する。
+
+安全にobject/type/chunk domainへ昇格できないrequirementではlive authority switchを
+行わない。Rust dispatcherをquiesceし、通常のserver stop/save hookを呼び、
+`SERVER_STOPPED`とlauncher thread終了の両方を待つ。server起動前のMod initializerで
+失敗した場合に限り、Minecraftの`runServer`がworld loadへ入っていないこととlauncher
+thread終了を確認して新規worldをFULL_JAVAに作らせる。`runServer`開始後の起動失敗は
+通常のsave完了を証明できないためchildを起動せずfail-closedにする。
+
+FULL_JAVA childより前に埋め込みCompatibility JVMを破棄し、launcherとMod由来threadを
+残さない。保存済みworldはMinecraftServerが解決した実際のworld root pathを使って
+`level.dat`を確認する。Rustが確定したcanonical world rootをFULL_JAVA childへ渡し、
+`runServer`がworldを開く前にMinecraftServerが解決したrootと一致することを検証する。
+`server.properties`の`level-name`変更で別directoryへ向いたchildはworld open前に拒否する。
+probe未指定のMod initializerは`server.properties`を読む前提を持たず、active world pathは
+MinecraftServer lifecycleから取得する。observer reportの書込み失敗、JVM破棄失敗、save完了失敗、または
+child起動失敗は成功扱いにせずfail-closedで終了する。
+埋め込みMinecraftDedicatedServerのconsole readerはhost processのstdinを共有しない。
+Fabric launcherの`main`はserver threadを開始してすぐ戻ることがあるため、入力隔離はlauncher終了ではなく
+`SERVER_STOPPED`の全callback完了後にEOFで解放する。worldを開く前のstartup failureではlauncher終了後に解放する。
+これによりstopped JVMのterminal class gateがconsole command用classの遅延定義を拒否する競合を防ぎ、
+FULL_JAVA childの標準入力も保持する。
+`SERVER_STOPPED`後はin-flight thread判定と直列化してguardをdisarmし、保持していたMod
+artifact/ClassLoader参照を解放する。それ以後のMod shutdown listenerによるthread startが
+停止済みruntimeへの新しいrequirement callbackを発生させてはならない。停止後の新しいMod-origin
+thread startはRust callbackを呼ばず、Thread.run実行前にterminal gateで拒否する。terminal判定には
+artifact pathとfrozen class-entry digestだけを保持し、ClassLoader参照は保持しない。
+Thread/ClassDefinerに挿入済みのgateはSERVER_STOPPED後も再transformで除去できず、試行をRust callbackなしで拒否する。
+SERVER_STOPPED後のnamed ClassDefiner呼出しはlookup hostが既知のMinecraft/Fabric/JDK classでも一律に拒否する。
+
+Bridgeのsupervisor-only JNI entryはJava stackにBridge外のcallerがないことを検証し、Modの直接・反射呼出しが
+supervisor状態やone-shot claimを変更する前に拒否する。この検査は任意native libraryの識別やsandboxを行うものではない。
+native JNIから任意のJNI callを行うModを同一プロセスのHYBRID guardで隔離することはできないため、そのModは
+world open前にFULL_JAVAを選択する。native codeを含むModの安全性をJava call-stack gateで保証してはならない。
+
+Phase 8 live smokeは、別々のFabric runでruntime class definition、class
+hidden class definition（JDK 17 `Unsafe`/`IMPL_LOOKUP`からのcrafted generator/`loadMethod`攻撃と
+direct `ClassDefiner` constructor攻撃、platform-loaderへのnamed class定義攻撃を含む）、
+class retransformation、Mod initialization中のunknown thread、およびそのrejectionで
+Mod startup自体が失敗する経路を発生させる。Mod thread fixtureは`net.minecraft.*`の
+package名を装い、同名classを別ClassLoaderでも定義する。さらに、実lifecycle setup permit発行後かつ
+Fabricの本物の`SERVER_STARTED` handlerより前に、Fabric handler suffixを偽装したMod Mixinから
+公開event invokerを呼ぶ経路と、`MinecraftServer.tick`へmergeされたMod Mixinからworker threadを
+起動する経路を別々に実行し、前者はadapter認証時に拒否、後者は`Thread.run`前に`unknown-thread`へdeoptする。
+thread worker bodyが動かず、world save/stop後に同一worldをFULL_JAVAで再起動できることも検証する。各runで実行前拒否、
+package-prefix spoofの拒否、既知host classからの遅延lambda hidden class生成の許可、
+single-shot requirement通知、Hybrid dispatch停止を確認し、running serverは通常の
+world save/stop、信頼済みMinecraft/Fabric workerのthread start通過、およびSERVER_STOPPED後の
+Mod-origin thread startとnamed class定義をcallbackなしで拒否するterminal guardを確認する。Mod startup failureはworldを開く前のlauncher終了を確認する。
+`level-name`を変更するnegative caseは、旧Compatibility JVM破棄後のFULL_JAVA childが
+別worldを開かずに拒否されることを検証する。ほかのcaseでは、保存済みworldの非defaultな
+`level-name`を含め、同じ実world rootとPhase 8 durable markerを検証する。再起動後の
+serverはprotocol 763 status/login/chunk/compression/Keep Aliveを完了する。
+FULL_JAVA stop commandが成功し、embedded console inputの隔離とlauncher終了時の解放を
+確認する。既存Phase 2–7 smoke、Rust unit tests、Fabric agent tests、Java 17実動作を同時に通す。
+追加のpreLaunch単独runでは、`setupLogHandler`後のseed closure、完全なMod inventoryのfreeze、
+Mod entrypoint実行前の順序を実ログで確認する。Modは`WatchManager`と同じLog4j API artifactの`ParameterFormatter`
+Lookupを`ServiceLoaderUtil`へ個別に渡し、両方とも結果が空でprovider initializerが動かないことに加えて、Mod jarのbytecodeを
+`Lookup.defineHiddenClass`へ直接渡す。hidden class定義がgateで拒否され、initializer実行前に
+runtime requirementが一度だけ無効化されることを確認する。streamが空であることだけを拒否の証拠にはしない。
 
 ### Phase 9
 

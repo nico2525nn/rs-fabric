@@ -4,7 +4,19 @@
   "package": "dev.rsfabric.frontend.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "MainProbeMixin",
     "MinecraftServerProbeMixin",
+    "Phase8LifecycleForgeryServerMixin",
+    "LevelStorageProbeMixin",
+    "Phase8LifecycleForgeryWorldStorageMixin",
+    "LevelSessionSaveFailureMixin",
+    "PersistentStateSaveFailureMixin",
+    "WorldSaveHandlerFailureMixin",
+    "ServerStatSaveFailureMixin",
+    "PlayerAdvancementSaveFailureMixin",
+    "ThreadedAnvilChunkStorageSaveProbeMixin",
+    "SerializingRegionBasedStorageSaveFailureMixin",
+    "StorageIoWorkerSaveFailureMixin",
     "BlockEntityOwnershipProbeMixin"
   ],
   "injectors": {

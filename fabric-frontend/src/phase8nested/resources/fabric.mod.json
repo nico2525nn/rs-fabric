@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "rs_fabric_phase8_nested_origin_probe",
+  "version": "0.1.0",
+  "name": "RS Fabric Phase 8 Nested Origin Probe",
+  "environment": "server",
+  "mixins": [
+    "rs-fabric-phase8-nested-origin-probe.mixins.json"
+  ]
+}

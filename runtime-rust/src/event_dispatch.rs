@@ -5,6 +5,7 @@ pub enum DispatchMode {
     #[default]
     Native,
     Hybrid,
+    Quiescing,
 }
 
 /// Tracks whether any Fabric listener has activated Rust-originated Java dispatch.
@@ -19,6 +20,10 @@ pub struct GuardedEventDispatcher {
 }
 
 impl GuardedEventDispatcher {
+    pub fn quiesce(&mut self) {
+        self.mode = DispatchMode::Quiescing;
+    }
+
     pub fn observe_interest(&mut self, listener_interest: u64) {
         if listener_interest > 0 && self.mode == DispatchMode::Native {
             self.mode = DispatchMode::Hybrid;
@@ -35,6 +40,7 @@ impl GuardedEventDispatcher {
             DispatchMode::Hybrid => {
                 self.hybrid_ticks = self.hybrid_ticks.saturating_add(steps);
             }
+            DispatchMode::Quiescing => {}
         }
         self.last_runtime_tick = runtime_tick;
     }

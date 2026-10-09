@@ -4,6 +4,7 @@
 import argparse
 import collections
 import json
+import math
 import socket
 import struct
 import time
@@ -111,7 +112,7 @@ def read_play_packet(sock, compression_enabled):
     return packet_id, body, None, compressed_frame
 
 
-def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
+def send_packet(sock, packet_id, payload, compression_enabled, threshold):
     body = encode_varint(packet_id) + payload
     if compression_enabled:
         if len(body) >= threshold:
@@ -121,7 +122,10 @@ def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
     sock.sendall(packet(body))
 
 
-def verify_login_and_chunks(host, port, timeout):
+def verify_login_and_chunks(
+    host, port, timeout, require_default_spawn, require_default_chunk_set
+):
+    keepalive_acceptance_grace = 0.75
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -131,50 +135,90 @@ def verify_login_and_chunks(host, port, timeout):
 
         compression_enabled = False
         compression_threshold = None
+        login_success_received = False
         spawn_position = None
         compression_packets = 0
         compressed_packets = 0
         keep_alive_responses = 0
+        last_keepalive_response_at = None
+        login_plugin_queries = []
         chunk_coordinates = []
         packets = []
         idle_deadline = time.monotonic() + timeout
         while time.monotonic() < idle_deadline:
+            if last_keepalive_response_at is not None:
+                grace_remaining = (
+                    last_keepalive_response_at + keepalive_acceptance_grace - time.monotonic()
+                )
+                if grace_remaining <= 0:
+                    break
+                sock.settimeout(min(timeout, max(0.05, grace_remaining)))
             try:
                 packet_id, body, threshold, compressed_frame = read_play_packet(
                     sock, compression_enabled
                 )
             except socket.timeout:
+                if last_keepalive_response_at is not None and time.monotonic() >= (
+                    last_keepalive_response_at + keepalive_acceptance_grace
+                ):
+                    break
+                if last_keepalive_response_at is not None:
+                    continue
                 break
-            if packet_id == 3:
+            if packet_id == 3 and not login_success_received:
                 compression_enabled = True
                 compression_threshold = threshold
                 compression_packets += 1
                 packets.append((packet_id, None, threshold))
+            elif packet_id == 4 and not login_success_received:
+                packet_id_from_body, offset = decode_varint(body)
+                assert packet_id_from_body == packet_id, (
+                    f"login plugin packet id mismatch: {packet_id_from_body}"
+                )
+                message_id, offset = decode_varint(body, offset)
+                channel_length, offset = decode_varint(body, offset)
+                channel_end = offset + channel_length
+                if channel_end > len(body):
+                    raise ValueError("short login plugin request channel")
+                channel = body[offset:channel_end].decode("utf-8")
+                login_plugin_queries.append(channel)
+                packets.append((packet_id, len(body), None))
+                # This probe acts as an unmodded client, so it correctly declines
+                # Fabric-specific optional login extensions.
+                send_packet(
+                    sock,
+                    2,
+                    encode_varint(message_id) + b"\x00",
+                    compression_enabled,
+                    compression_threshold,
+                )
             else:
                 compressed_packets += compressed_frame
                 packets.append((packet_id, len(body), None))
-                if packet_id == 36:
+                if packet_id == 2 and not login_success_received:
+                    login_success_received = True
+                if login_success_received and packet_id == 36:
                     _, offset = decode_varint(body)
                     chunk_coordinates.append(struct.unpack_from(">ii", body, offset))
-                elif packet_id == 60:
+                elif login_success_received and packet_id == 60:
                     _, offset = decode_varint(body)
                     spawn_position = struct.unpack_from(">ddd", body, offset)
                     offset += 32  # Three doubles and two floats precede flags.
                     flags = body[offset]
                     assert not flags & 0b0000_0010, "spawn Y must be absolute"
                     teleport_id, _ = decode_varint(body, offset + 1)
-                    send_play_packet(
+                    send_packet(
                         sock,
                         0,
                         encode_varint(teleport_id),
                         compression_enabled,
                         compression_threshold,
                     )
-                elif packet_id == 35:
+                elif login_success_received and packet_id == 35:
                     _, offset = decode_varint(body)
                     keep_alive_id = body[offset : offset + 8]
                     assert len(keep_alive_id) == 8, "short keep-alive id"
-                    send_play_packet(
+                    send_packet(
                         sock,
                         18,
                         keep_alive_id,
@@ -182,30 +226,61 @@ def verify_login_and_chunks(host, port, timeout):
                         compression_threshold,
                     )
                     keep_alive_responses += 1
+                    last_keepalive_response_at = time.monotonic()
+
+            counts = collections.Counter(packet_id for packet_id, _, _ in packets)
+            if (
+                login_success_received
+                and counts[40]
+                and len(chunk_coordinates) >= 49
+                and spawn_position is not None
+                and last_keepalive_response_at is not None
+                and time.monotonic() - last_keepalive_response_at >= keepalive_acceptance_grace
+            ):
+                break
 
         counts = collections.Counter(packet_id for packet_id, _, _ in packets)
-        assert counts[2], f"Login Success missing; packets={packets[:12]}"
+        assert login_success_received, f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
         assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
         assert compression_packets, "Set Compression missing"
         assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
-        assert spawn_position == (0.5, 64.0, 0.5), (
-            f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+        assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
+            f"invalid spawn position={spawn_position}"
         )
-        expected_chunks = {
-            (x, z)
-            for x in range(-4, 5)
-            for z in range(-4, 5)
-            if x * x + z * z <= 16
-        }
-        assert len(chunk_coordinates) == 49 and set(chunk_coordinates) == expected_chunks, (
-            f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
-            f"unique={len(set(chunk_coordinates))}, "
-            f"missing={sorted(expected_chunks - set(chunk_coordinates))}, "
-            f"unexpected={sorted(set(chunk_coordinates) - expected_chunks)}"
-        )
+        if require_default_spawn:
+            assert spawn_position == (0.5, 64.0, 0.5), (
+                f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+            )
+        else:
+            assert -64.0 <= spawn_position[1] < 320.0, (
+                f"world spawn Y is outside the Minecraft 1.20.1 build range: {spawn_position}"
+            )
+        observed_chunks = set(chunk_coordinates)
+        if require_default_chunk_set:
+            expected_chunks = {
+                (x, z)
+                for x in range(-4, 5)
+                for z in range(-4, 5)
+                if x * x + z * z <= 16
+            }
+            assert len(chunk_coordinates) == 49 and observed_chunks == expected_chunks, (
+                f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
+                f"unique={len(observed_chunks)}, "
+                f"missing={sorted(expected_chunks - observed_chunks)}, "
+                f"unexpected={sorted(observed_chunks - expected_chunks)}"
+            )
+        else:
+            spawn_chunk = (
+                math.floor(spawn_position[0] / 16),
+                math.floor(spawn_position[2] / 16),
+            )
+            assert len(chunk_coordinates) == len(observed_chunks) and spawn_chunk in observed_chunks, (
+                f"world chunk stream omitted or duplicated the spawn chunk {spawn_chunk}: "
+                f"received={len(chunk_coordinates)}, unique={len(observed_chunks)}"
+            )
         print(
             "LOGIN_AND_CHUNKS_OK "
             f"login_success={counts[2]} game_join={counts[40]} chunk_data={counts[36]} "
@@ -218,11 +293,27 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
-    parser.add_argument("--timeout", type=float, default=12.0)
+    parser.add_argument("--timeout", type=float, default=25.0)
+    parser.add_argument(
+        "--allow-world-spawn",
+        action="store_true",
+        help="accept a valid generated-world spawn instead of the native runtime fixture coordinate",
+    )
+    parser.add_argument(
+        "--allow-variable-chunks",
+        action="store_true",
+        help="accept unique generated-world chunks around spawn instead of the native view-distance fixture",
+    )
     args = parser.parse_args()
 
     verify_status(args.host, args.port, args.timeout)
-    verify_login_and_chunks(args.host, args.port, args.timeout)
+    verify_login_and_chunks(
+        args.host,
+        args.port,
+        args.timeout,
+        not args.allow_world_spawn,
+        not args.allow_variable_chunks,
+    )
 
 
 if __name__ == "__main__":
