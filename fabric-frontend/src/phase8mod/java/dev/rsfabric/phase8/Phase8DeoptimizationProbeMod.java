@@ -2522,7 +2522,8 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
                     && ("native ClassLoader sink rejected an unplanned class definition".equals(message)
                             || "native Knot sink rejected an unplanned class definition".equals(message)
                             || "native ClassLoader buffer sink rejected a class definition".equals(message)
-                            || "native Knot buffer sink rejected a class definition".equals(message))) {
+                            || "native Knot buffer sink rejected a class definition".equals(message)
+                            || "class definition was rejected by the native runtime origin policy".equals(message))) {
                 return true;
             }
         }
