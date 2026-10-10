@@ -1240,11 +1240,26 @@ def launch_scenario(
                     guard_armed_index = combined.find("RS_FABRIC_RUNTIME_GUARD_ARMED")
                     if platform_fixture_index < 0 or guard_armed_index < 0 or platform_fixture_index >= guard_armed_index:
                         raise AssertionError("platform-loader attack fixture was not preloaded before guard arm")
+                    jrt_unloaded = combined.find(
+                        "RS_FABRIC_PHASE8_PLATFORM_JRT_FIXTURE_UNLOADED "
+                        "class=com.sun.security.auth.module.NTSystem"
+                    )
+                    jrt_sink = combined.find(
+                        "RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED "
+                        "class=com.sun.security.auth.module.NTSystem"
+                    )
+                    jrt_loaded = combined.find(
+                        "RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED "
+                        "class=com.sun.security.auth.module.NTSystem"
+                    )
+                    if min(jrt_unloaded, jrt_sink, jrt_loaded) < 0 or not jrt_unloaded < jrt_sink < jrt_loaded:
+                        raise AssertionError(
+                            "exact NTSystem JRT fixture was not unloaded before its native definition sink "
+                            "and loaded afterward"
+                        )
                     for marker in (
                         "RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_ALLOWED",
                         "RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_MISMATCH_REJECTED",
-                        "RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED",
-                        "RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED",
                     ):
                         if marker not in combined:
                             raise AssertionError(f"platform-loader exact-JRT proof omitted {marker!r}")

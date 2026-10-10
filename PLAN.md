@@ -2107,7 +2107,9 @@ class retransformation、Mod initialization中のunknown thread、およびそ�
 Mod startup自体が失敗する経路を発生させる。Mod thread fixtureは`net.minecraft.*`の
 package名を装い、同名classを別ClassLoaderでも定義する。さらに、実lifecycle setup permit発行後かつ
 platform-loader named-definition fixture hostはguard arming前にJRTからロードしてprobe setupを分離する。
-guard arming後には別の未ロードplatform JRT classを通常ロードしてnative ClassLoader sinkのbyte-exact admissionを通し、
+guard arming後には未ロードであることをInstrumentationで確認した`com.sun.security.auth.module.NTSystem`を
+通常ロードしてnative ClassLoader sinkのbyte-exact admissionを通し、native sink markerに同class名を記録する。
+ロード後にはInstrumentation上のclass identityとplatform loader identityを再確認し、
 同じresourceの改変bytesをnative exact-JRT predicateが拒否するpositive/negativeを確認する。
 Fabricの本物の`SERVER_STARTED` handlerより前に、Fabric handler suffixを偽装したMod Mixinから
 公開event invokerを呼ぶ経路と、`MinecraftServer.tick`へmergeされたMod Mixinからworker threadを
