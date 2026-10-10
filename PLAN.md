@@ -1832,6 +1832,14 @@ Createのmulti-chunk propagationや性能は対象に含めない。
 
 Runtime deoptimization。
 
+実装は独立してreview・revertできるnative capability単位で積み上げる。最初の基盤は、
+startup時に固定したclass-origin snapshotであり、class定義をloader identity・internal name・
+exact SHA-256 bytesに束縛し、host artifactが曖昧な場合は拒否する。snapshotはboundedかつ
+zero-initialized ownership contractを持ち、Mod class membershipはsort/finalize後だけ検索可能とする。
+この基盤PRのC boundary testsと既存Fabric/protocol integration smokeは、native admission gateや
+runtime deoptimizationの完了証拠には数えない。実admission経路のfocused live proofとPhase 8
+regression matrixが揃うまでPhase 8を完了としない。
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。

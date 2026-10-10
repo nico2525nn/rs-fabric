@@ -16,6 +16,9 @@ def phase2RunDirectory = layout.buildDirectory.dir("phase2-runs/${phase2RunDirec
 def phase4RunDirectory = layout.buildDirectory.dir("phase4-runs/${phase4RunDirectoryName}")
 def observationReport = layout.buildDirectory.file('phase2-observations.json')
 def embeddedLaunchConfig = layout.buildDirectory.file('phase4/embedded-runtime.json')
+def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/native/runtime_origin_snapshot.h')
+def nativeRuntimeOriginSnapshotTestSource = layout.projectDirectory.file('src/test/native/runtime_origin_snapshot_test.c')
+def nativeRuntimeOriginSnapshotTestExecutable = layout.buildDirectory.file('native-tests/runtime_origin_snapshot_test')
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
@@ -258,6 +261,33 @@ tasks.register('writeEmbeddedRuntimeConfig') {
     }
 }
 
+tasks.register('compileNativeRuntimeOriginSnapshotTest', Exec) {
+    inputs.file(nativeRuntimeOriginSnapshotTestSource)
+    inputs.file(nativeRuntimeOriginSnapshotHeader)
+    outputs.file(nativeRuntimeOriginSnapshotTestExecutable)
+    doFirst {
+        def output = nativeRuntimeOriginSnapshotTestExecutable.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            nativeRuntimeOriginSnapshotTestSource.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('runtimeOriginSnapshotTest', Exec) {
+    dependsOn tasks.named('compileNativeRuntimeOriginSnapshotTest')
+    inputs.file(nativeRuntimeOriginSnapshotTestSource)
+    inputs.file(nativeRuntimeOriginSnapshotHeader)
+    commandLine(nativeRuntimeOriginSnapshotTestExecutable.get().asFile.absolutePath)
+}
+
 tasks.named('compileTestJava') {
     dependsOn tasks.named('bridgeClasses')
     dependsOn tasks.named('agentClasses')
@@ -266,6 +296,7 @@ tasks.named('compileTestJava') {
 tasks.named('test') {
     useJUnitPlatform()
     dependsOn tasks.named('agentClasses')
+    dependsOn tasks.named('runtimeOriginSnapshotTest')
 }
 
 tasks.register('observerAgentJar', Jar) {
