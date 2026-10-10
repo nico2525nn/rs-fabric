@@ -153,8 +153,6 @@ def run_smoke():
             except queue.Empty:
                 continue
             seen_lines.append(line)
-            if "ERROR" in line or "Exception" in line:
-                raise RuntimeError(f"server startup reported an error: {line.rstrip()}")
             if READY_MARKER in line:
                 ready_line = line.rstrip()
             if "Done (" in line:

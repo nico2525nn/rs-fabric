@@ -1,7 +1,13 @@
 use std::{env, net::SocketAddr, str::FromStr};
 
 #[cfg(feature = "jvm-callback")]
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+};
 
 #[cfg(feature = "jvm-callback")]
 use rs_fabric_runtime::event_dispatch::DispatchMode;
@@ -14,6 +20,9 @@ use valence::{
     network::{ConnectionMode, NetworkSettings},
     prelude::{App, DefaultPlugins, IntoSystemConfigs, Update},
 };
+
+#[cfg(feature = "jvm-callback")]
+use valence::prelude::AppExit;
 
 #[cfg(feature = "jvm-callback")]
 const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
@@ -32,6 +41,16 @@ fn main() {
 
     let network = network_settings();
     let mut app = App::new();
+    #[cfg(feature = "jvm-callback")]
+    let mut full_java_restart_launch = None;
+    #[cfg(feature = "jvm-callback")]
+    let full_java_restart_requested = Arc::new(AtomicBool::new(false));
+    #[cfg(feature = "jvm-callback")]
+    let full_java_restart_requires_saved_world = Arc::new(AtomicBool::new(true));
+    #[cfg(feature = "jvm-callback")]
+    let full_java_restart_world_directory = Arc::new(Mutex::new(None));
+    #[cfg(feature = "jvm-callback")]
+    let embedded_jvm_destroyed = Arc::new(AtomicBool::new(false));
     app.insert_resource(network)
         .insert_resource(PumpkinChunkWorker::default())
         .insert_resource(FixedTickClock::default())
@@ -54,6 +73,27 @@ fn main() {
     );
 
     #[cfg(feature = "jvm-callback")]
+    if let Some(runtime) = java_callback
+        .as_ref()
+        .filter(|runtime| runtime.is_fabric_server())
+    {
+        let launch = runtime
+            .full_java_launch_configuration()
+            .expect("embedded Fabric runtime retains its standalone Java launch config");
+        full_java_restart_launch = Some(launch.clone());
+        app.insert_resource(RuntimeDeoptimizationSupervisor::new(
+            Arc::clone(&full_java_restart_requested),
+            Arc::clone(&full_java_restart_requires_saved_world),
+            Arc::clone(&full_java_restart_world_directory),
+            Arc::clone(&embedded_jvm_destroyed),
+        ));
+        app.add_systems(
+            Update,
+            supervise_runtime_deoptimization.after(drive_phase4_harness),
+        );
+    }
+
+    #[cfg(feature = "jvm-callback")]
     if let Some(java_callback) = java_callback {
         app.insert_resource(java_callback);
     }
@@ -67,6 +107,40 @@ fn main() {
     }
 
     app.run();
+
+    #[cfg(feature = "jvm-callback")]
+    if full_java_restart_requested.load(Ordering::Acquire) {
+        let launch = full_java_restart_launch
+            .expect("a requested FULL_JAVA restart retains its standalone launch configuration");
+        if !embedded_jvm_destroyed.load(Ordering::Acquire) {
+            eprintln!("RS_FABRIC_PHASE8_FULL_JAVA_RESTART_FAILED embedded compatibility JVM was not destroyed");
+            std::process::exit(1);
+        }
+        let requires_saved_world = full_java_restart_requires_saved_world.load(Ordering::Acquire);
+        let saved_world_directory = if requires_saved_world {
+            full_java_restart_world_directory
+                .lock()
+                .ok()
+                .and_then(|directory| directory.clone())
+                .unwrap_or_else(|| {
+                    eprintln!("RS_FABRIC_PHASE8_FULL_JAVA_RESTART_FAILED saved world path was not captured");
+                    std::process::exit(1);
+                })
+                .into()
+        } else {
+            None
+        };
+        drop(app);
+        println!("RS_FABRIC_PHASE8_FULL_JAVA_RESTART_START same_configuration=true");
+        rs_fabric_runtime::java_bridge::run_full_java_server(
+            &launch,
+            saved_world_directory.as_deref(),
+        )
+        .unwrap_or_else(|error| {
+            eprintln!("RS_FABRIC_PHASE8_FULL_JAVA_RESTART_FAILED {error}");
+            std::process::exit(1);
+        });
+    }
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -91,9 +165,20 @@ fn start_optional_java_runtime(
             Ok("phase5") => Phase4SmokeMode::Phase5,
             Ok("phase6") => Phase4SmokeMode::Phase6,
             Ok("phase7") => Phase4SmokeMode::Phase7,
+            Ok("phase8-class") => Phase4SmokeMode::Phase8Class,
+            Ok("phase8-hidden") => Phase4SmokeMode::Phase8Hidden,
+            Ok("phase8-retransform") => Phase4SmokeMode::Phase8Retransform,
+            Ok("phase8-thread") => Phase4SmokeMode::Phase8Thread,
+            Ok("phase8-mixin-thread") => Phase4SmokeMode::Phase8MixinThread,
+            Ok("phase8-mixin-provenance") => Phase4SmokeMode::Phase8MixinProvenance,
+            Ok("phase8-thread-init-failure") => Phase4SmokeMode::Phase8ThreadStartupFailure,
+            Ok("phase8-session-init-failure") => Phase4SmokeMode::Phase8SessionStartupFailure,
+            Ok("phase8-save-failure") => Phase4SmokeMode::Phase8SaveFailure,
+            Ok("phase8-dispatch-race") => Phase4SmokeMode::Phase8DispatchRace,
+            Ok("phase8-world-drift") => Phase4SmokeMode::Phase8WorldDrift,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, or `phase7`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase8-class`, `phase8-hidden`, `phase8-retransform`, `phase8-thread`, `phase8-mixin-thread`, `phase8-mixin-provenance`, `phase8-thread-init-failure`, `phase8-session-init-failure`, `phase8-save-failure`, `phase8-dispatch-race`, or `phase8-world-drift`"
                 ));
             }
             Err(_) => {
@@ -112,6 +197,7 @@ fn start_optional_java_runtime(
                 ),
                 mode == Phase4SmokeMode::Phase6,
                 mode == Phase4SmokeMode::Phase7,
+                mode.phase8_probe(),
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -154,6 +240,17 @@ enum Phase4SmokeMode {
     Phase5,
     Phase6,
     Phase7,
+    Phase8Class,
+    Phase8Hidden,
+    Phase8Retransform,
+    Phase8Thread,
+    Phase8MixinThread,
+    Phase8MixinProvenance,
+    Phase8ThreadStartupFailure,
+    Phase8SessionStartupFailure,
+    Phase8SaveFailure,
+    Phase8DispatchRace,
+    Phase8WorldDrift,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -165,14 +262,66 @@ impl Phase4SmokeMode {
             Self::Phase5 => "phase5",
             Self::Phase6 => "phase6",
             Self::Phase7 => "phase7",
+            Self::Phase8Class => "phase8-class",
+            Self::Phase8Hidden => "phase8-hidden",
+            Self::Phase8Retransform => "phase8-retransform",
+            Self::Phase8Thread => "phase8-thread",
+            Self::Phase8MixinThread => "phase8-mixin-thread",
+            Self::Phase8MixinProvenance => "phase8-mixin-provenance",
+            Self::Phase8ThreadStartupFailure => "phase8-thread-init-failure",
+            Self::Phase8SessionStartupFailure => "phase8-session-init-failure",
+            Self::Phase8SaveFailure => "phase8-save-failure",
+            Self::Phase8DispatchRace => "phase8-dispatch-race",
+            Self::Phase8WorldDrift => "phase8-world-drift",
         }
     }
 
     fn uses_tick_dispatch(self) -> bool {
         matches!(
             self,
-            Self::Tick | Self::Phase5 | Self::Phase6 | Self::Phase7
+            Self::Tick
+                | Self::Phase5
+                | Self::Phase6
+                | Self::Phase7
+                | Self::Phase8Class
+                | Self::Phase8Hidden
+                | Self::Phase8Retransform
+                | Self::Phase8Thread
+                | Self::Phase8MixinThread
+                | Self::Phase8MixinProvenance
+                | Self::Phase8SaveFailure
+                | Self::Phase8ThreadStartupFailure
+                | Self::Phase8DispatchRace
+                | Self::Phase8WorldDrift
         )
+    }
+
+    fn phase8_probe(self) -> Option<&'static str> {
+        match self {
+            Self::Phase8Class => Some("class"),
+            Self::Phase8Hidden => Some("hidden"),
+            Self::Phase8Retransform => Some("retransform"),
+            Self::Phase8Thread => Some("thread"),
+            Self::Phase8MixinThread => Some("mixin-thread"),
+            Self::Phase8MixinProvenance => Some("mixin-provenance"),
+            Self::Phase8ThreadStartupFailure => Some("thread-init-failure"),
+            Self::Phase8SessionStartupFailure => Some("session-init-failure"),
+            Self::Phase8SaveFailure => Some("save-failure"),
+            Self::Phase8DispatchRace => Some("dispatch-race"),
+            Self::Phase8WorldDrift => Some("world-drift"),
+            _ => None,
+        }
+    }
+
+    fn is_phase8(self) -> bool {
+        self.phase8_probe().is_some()
+    }
+
+    fn startup_timeout_ticks(self) -> u64 {
+        // Every smoke mode boots the complete Fabric development classpath.
+        // The observer authenticates that Mixin-heavy startup synchronously, so
+        // a two-minute deadline can expire during normal class transformation.
+        6000
     }
 }
 
@@ -186,6 +335,7 @@ struct Phase4SmokeHarness {
     protocol_ready_at_tick: Option<u64>,
     last_protocol_gate_check_tick: Option<u64>,
     stop_requested: bool,
+    phase8_requirement_seen: bool,
     complete: bool,
 }
 
@@ -200,6 +350,7 @@ impl Phase4SmokeHarness {
             protocol_ready_at_tick: None,
             last_protocol_gate_check_tick: None,
             stop_requested: false,
+            phase8_requirement_seen: false,
             complete: false,
         }
     }
@@ -223,6 +374,204 @@ impl Phase4SmokeHarness {
         self.last_protocol_gate_check_tick = Some(tick);
         !gate.is_file()
     }
+
+    fn publish_phase8_protocol_ready(
+        &mut self,
+        tick: u64,
+        dispatches: u64,
+        mode: DispatchMode,
+        startup_failed: bool,
+    ) {
+        if self.protocol_gate.is_none() || self.protocol_ready_at_tick.is_some() {
+            return;
+        }
+        self.protocol_ready_at_tick = Some(tick);
+        println!(
+            "RS_FABRIC_PHASE8_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} mode={:?} startup_failed={}",
+            tick, dispatches, mode, startup_failed
+        );
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+#[derive(bevy_ecs::prelude::Resource)]
+struct RuntimeDeoptimizationSupervisor {
+    restart_requested: Arc<AtomicBool>,
+    restart_requires_saved_world: Arc<AtomicBool>,
+    restart_world_directory: Arc<Mutex<Option<PathBuf>>>,
+    embedded_jvm_destroyed: Arc<AtomicBool>,
+    transition_started_at_tick: Option<u64>,
+    stop_requested_at_tick: Option<u64>,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl RuntimeDeoptimizationSupervisor {
+    fn new(
+        restart_requested: Arc<AtomicBool>,
+        restart_requires_saved_world: Arc<AtomicBool>,
+        restart_world_directory: Arc<Mutex<Option<PathBuf>>>,
+        embedded_jvm_destroyed: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            restart_requested,
+            restart_requires_saved_world,
+            restart_world_directory,
+            embedded_jvm_destroyed,
+            transition_started_at_tick: None,
+            stop_requested_at_tick: None,
+        }
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn supervise_runtime_deoptimization(
+    mut runtime: bevy_ecs::prelude::ResMut<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>,
+    clock: bevy_ecs::prelude::Res<FixedTickClock>,
+    mut dispatcher: bevy_ecs::prelude::ResMut<GuardedEventDispatcher>,
+    mut supervisor: bevy_ecs::prelude::ResMut<RuntimeDeoptimizationSupervisor>,
+    harness: bevy_ecs::prelude::Res<Phase4SmokeHarness>,
+    mut app_exit: bevy_ecs::prelude::EventWriter<AppExit>,
+) {
+    if let Some(world_directory) = runtime.phase4_server_world_directory() {
+        let mut cached_directory = supervisor
+            .restart_world_directory
+            .lock()
+            .unwrap_or_else(|_| {
+                phase4_smoke_failure("saved world-directory cache is poisoned".into())
+            });
+        if cached_directory
+            .as_ref()
+            .is_some_and(|previous| previous != &world_directory)
+        {
+            phase4_smoke_failure("active Minecraft world directory changed before fallback".into());
+        }
+        if cached_directory.is_none() {
+            println!(
+                "RS_FABRIC_PHASE8_SAVED_WORLD_PATH_CAPTURED path={}",
+                world_directory.display()
+            );
+            *cached_directory = Some(world_directory);
+        }
+    }
+    let Some(requirement) = runtime.phase8_runtime_requirement() else {
+        return;
+    };
+    dispatcher.quiesce();
+    let transition_started_at = *supervisor
+        .transition_started_at_tick
+        .get_or_insert(clock.tick());
+    if harness
+        .protocol_gate
+        .as_ref()
+        .is_some_and(|gate| !gate.is_file())
+    {
+        return;
+    }
+
+    if runtime.phase4_server_stopped() {
+        runtime
+            .await_fabric_server_exit(30_000)
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        if let Some(failure) = runtime.phase4_world_save_failure() {
+            println!("RS_FABRIC_PHASE8_WORLD_SAVE_FAILURE_ABORT restart=false");
+            phase4_smoke_failure(format!(
+                "Minecraft reported a world-save or storage-flush failure; refusing FULL_JAVA restart: {failure}"
+            ));
+        }
+        println!("RS_FABRIC_PHASE8_SERVER_SAVE_AND_EXIT_CONFIRMED");
+        runtime
+            .destroy_embedded_jvm()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        supervisor
+            .embedded_jvm_destroyed
+            .store(true, Ordering::Release);
+        supervisor
+            .restart_requires_saved_world
+            .store(true, Ordering::Release);
+        supervisor.restart_requested.store(true, Ordering::Release);
+        app_exit.send(AppExit::Success);
+        return;
+    }
+
+    if supervisor.stop_requested_at_tick.is_some() {
+        if let Some(failure) = runtime.phase4_failure() {
+            phase4_smoke_failure(format!(
+                "embedded Fabric server stop callback failed before SERVER_STOPPED: {failure}"
+            ));
+        }
+    }
+
+    if runtime.phase4_server_started() {
+        if supervisor.stop_requested_at_tick.is_none() {
+            eprintln!(
+                "RS_FABRIC_PHASE8_SUPERVISOR_QUIESCING kind={} subject={:?}",
+                requirement.kind.as_str(),
+                requirement.subject
+            );
+            runtime
+                .request_fabric_server_stop()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            supervisor.stop_requested_at_tick = Some(clock.tick());
+            return;
+        }
+        if supervisor
+            .stop_requested_at_tick
+            .is_some_and(|tick| clock.tick().saturating_sub(tick) > 1200)
+        {
+            phase4_smoke_failure(
+                "runtime deoptimization could not reach saved SERVER_STOPPED state within 60 seconds"
+                    .into(),
+            );
+        }
+        return;
+    }
+
+    if let Some(failure) = runtime.phase4_failure() {
+        if runtime.phase4_world_session_opening() {
+            runtime
+                .await_failed_fabric_startup_after_world_session(30_000)
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_PHASE8_SESSION_OPENED_NO_UNSAVED_FALLBACK");
+            phase4_smoke_failure(format!(
+                "Fabric startup failed after LevelStorage opened the world session; refusing unsaved FULL_JAVA fallback: {failure}"
+            ));
+        }
+        if runtime.phase4_server_run_loop_entered() {
+            phase4_smoke_failure(format!(
+                "Fabric startup failed after entering Minecraft world loading; refusing unsaved FULL_JAVA fallback: {failure}"
+            ));
+        }
+        runtime
+            .await_failed_fabric_startup_before_world_open(30_000)
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        println!(
+            "PHASE8_RUNTIME_DEOPTIMIZATION_OK kind={} subject={:?} dispatch=quiesced server_saved=false startup_failed_before_world_open=true",
+            requirement.kind.as_str(),
+            requirement.subject
+        );
+        runtime
+            .destroy_embedded_jvm()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        supervisor
+            .embedded_jvm_destroyed
+            .store(true, Ordering::Release);
+        supervisor
+            .restart_requires_saved_world
+            .store(false, Ordering::Release);
+        supervisor.restart_requested.store(true, Ordering::Release);
+        app_exit.send(AppExit::Success);
+        return;
+    }
+
+    let startup_timeout_ticks = harness.mode.startup_timeout_ticks();
+    if clock.tick().saturating_sub(transition_started_at) > startup_timeout_ticks {
+        phase4_smoke_failure(
+            format!(
+                "runtime deoptimization did not reach SERVER_STARTED or a pre-world startup failure within {} seconds",
+                startup_timeout_ticks / 20
+            ),
+        );
+    }
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -234,6 +583,15 @@ fn update_guarded_event_dispatch(
     let current_tick = clock.tick();
     let last_tick = dispatcher.last_runtime_tick();
     if current_tick <= last_tick {
+        return;
+    }
+
+    if runtime
+        .as_ref()
+        .is_some_and(|runtime| runtime.phase8_runtime_requirement().is_some())
+    {
+        dispatcher.quiesce();
+        dispatcher.advance_to(current_tick);
         return;
     }
 
@@ -251,14 +609,38 @@ fn update_guarded_event_dispatch(
                 .as_ref()
                 .expect("enabled dispatch has an embedded runtime");
             let sequence = runtime.phase4_event_dispatches() + 1;
-            runtime
-                .dispatch_phase4_fabric_tick(sequence)
-                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let dispatched = dispatch_with_guard_recheck(
+                || runtime.dispatch_phase4_fabric_tick(sequence),
+                || runtime.phase8_runtime_requirement().is_some(),
+            )
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+            if dispatched.is_none() {
+                dispatcher.quiesce();
+                dispatcher.advance_to(runtime_tick);
+                return;
+            }
+            if runtime.phase8_runtime_requirement().is_some() {
+                dispatcher.quiesce();
+                dispatcher.advance_to(runtime_tick);
+                return;
+            }
             dispatcher.advance_to(runtime_tick);
             dispatcher.observe_interest(listener_interest);
         } else {
             dispatcher.advance_to(runtime_tick);
         }
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn dispatch_with_guard_recheck(
+    dispatch: impl FnOnce() -> Result<u64, String>,
+    requirement_invalidated: impl FnOnce() -> bool,
+) -> Result<Option<u64>, String> {
+    match dispatch() {
+        Ok(sequence) => Ok(Some(sequence)),
+        Err(_error) if requirement_invalidated() => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -272,11 +654,72 @@ fn drive_phase4_harness(
     if harness.complete {
         return;
     }
+    let requirement = runtime.phase8_runtime_requirement();
     if let Some(failure) = runtime.phase4_failure() {
-        phase4_smoke_failure(format!("Rust Fabric event callback failed: {failure}"));
+        if requirement.is_none() {
+            phase4_smoke_failure(format!("Rust Fabric event callback failed: {failure}"));
+        }
+    }
+    if let Some(requirement) = requirement {
+        if !harness.mode.is_phase8() {
+            phase4_smoke_failure(format!(
+                "unexpected runtime requirement during {} smoke: kind={} subject={:?}",
+                harness.mode.as_str(),
+                requirement.kind.as_str(),
+                requirement.subject
+            ));
+        }
+        if !harness.phase8_requirement_seen {
+            println!(
+                "RS_FABRIC_PHASE8_ASSUMPTION_INVALIDATED kind={} subject={:?}",
+                requirement.kind.as_str(),
+                requirement.subject
+            );
+            harness.phase8_requirement_seen = true;
+        }
     }
     let started = runtime.phase4_server_started();
     let stopped = runtime.phase4_server_stopped();
+
+    if started && !stopped && harness.mode.is_phase8() && harness.phase8_requirement_seen {
+        if matches!(
+            harness.mode,
+            Phase4SmokeMode::Phase8Thread
+                | Phase4SmokeMode::Phase8MixinThread
+                | Phase4SmokeMode::Phase8MixinProvenance
+                | Phase4SmokeMode::Phase8DispatchRace
+        ) {
+            harness.publish_phase8_protocol_ready(
+                clock.tick(),
+                runtime.phase4_event_dispatches(),
+                dispatcher.mode(),
+                false,
+            );
+            if harness.wait_for_protocol_gate(clock.tick()) {
+                return;
+            }
+        }
+        return;
+    }
+
+    if !started
+        && matches!(
+            harness.mode,
+            Phase4SmokeMode::Phase8ThreadStartupFailure
+                | Phase4SmokeMode::Phase8SessionStartupFailure
+        )
+        && harness.phase8_requirement_seen
+        && runtime.phase4_failure().is_some()
+    {
+        harness.publish_phase8_protocol_ready(
+            clock.tick(),
+            runtime.phase4_event_dispatches(),
+            dispatcher.mode(),
+            true,
+        );
+        harness.wait_for_protocol_gate(clock.tick());
+        return;
+    }
 
     if started {
         let started_at_tick = *harness.started_at_tick.get_or_insert(clock.tick());
@@ -305,6 +748,9 @@ fn drive_phase4_harness(
                     );
                 }
                 if harness.wait_for_protocol_gate(clock.tick()) {
+                    return;
+                }
+                if harness.mode.is_phase8() {
                     return;
                 }
                 runtime
@@ -432,6 +878,11 @@ fn drive_phase4_harness(
                             handles.stale_resolutions,
                             handles.slot_reuses
                         );
+                    } else if harness.mode.is_phase8() {
+                        println!(
+                            "RS_FABRIC_PHASE8_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} mode={:?}",
+                            clock.tick(), dispatches, dispatcher.mode()
+                        );
                     } else {
                         println!(
                             "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
@@ -450,10 +901,14 @@ fn drive_phase4_harness(
                 println!("RS_FABRIC_PHASE4_TICK_STOP_REQUESTED rust_event_dispatches={dispatches}");
             }
         }
-    } else if harness.started_at_tick.is_none() && clock.tick() > 2400 {
-        phase4_smoke_failure(
-            "embedded Fabric server did not reach SERVER_STARTED within 2400 Rust ticks".into(),
-        );
+    } else if harness.started_at_tick.is_none()
+        && clock.tick() > harness.mode.startup_timeout_ticks()
+    {
+        phase4_smoke_failure(format!(
+            "embedded Fabric server did not reach SERVER_STARTED within {} Rust ticks ({} seconds)",
+            harness.mode.startup_timeout_ticks(),
+            harness.mode.startup_timeout_ticks() / 20
+        ));
     }
 
     if !stopped {
@@ -487,6 +942,41 @@ fn drive_phase4_harness(
                 "PHASE4_NOOP_GUARD_OK mode=native generation={} rust_event_dispatches=0 rust_to_java_event_calls=0 native_ticks={}",
                 dispatcher.generation(),
                 dispatcher.native_ticks()
+            );
+        }
+        Phase4SmokeMode::Phase8Class
+        | Phase4SmokeMode::Phase8Hidden
+        | Phase4SmokeMode::Phase8Retransform
+        | Phase4SmokeMode::Phase8Thread
+        | Phase4SmokeMode::Phase8MixinThread
+        | Phase4SmokeMode::Phase8MixinProvenance
+        | Phase4SmokeMode::Phase8ThreadStartupFailure
+        | Phase4SmokeMode::Phase8SessionStartupFailure
+        | Phase4SmokeMode::Phase8SaveFailure
+        | Phase4SmokeMode::Phase8DispatchRace
+        | Phase4SmokeMode::Phase8WorldDrift => {
+            let requirement = runtime.phase8_runtime_requirement().unwrap_or_else(|| {
+                phase4_smoke_failure(
+                    "Phase 8 server stopped without an invalidated assumption".into(),
+                )
+            });
+            if !harness.phase8_requirement_seen
+                || dispatcher.mode() != DispatchMode::Quiescing
+                || !runtime.phase4_server_stopped()
+                || harness.protocol_gate.is_none()
+            {
+                phase4_smoke_failure(format!(
+                    "Phase 8 did not quiesce and save before fallback: requirement={requirement:?}, mode={:?}, stopped={}, observed={}, protocol_gate={:?}",
+                    dispatcher.mode(),
+                    runtime.phase4_server_stopped(),
+                    harness.phase8_requirement_seen,
+                    harness.protocol_gate
+                ));
+            }
+            println!(
+                "PHASE8_RUNTIME_DEOPTIMIZATION_OK kind={} subject={:?} dispatch=quiesced server_saved=true",
+                requirement.kind.as_str(),
+                requirement.subject
             );
         }
         Phase4SmokeMode::Tick
@@ -678,11 +1168,25 @@ mod tests {
     use valence::network::{ConnectionMode, NetworkSettings};
 
     use super::make_network_settings;
+    #[cfg(feature = "jvm-callback")]
+    use super::{dispatch_with_guard_recheck, Phase4SmokeMode};
 
     #[test]
     fn online_auth_preserves_valence_default_bind() {
         let settings = make_network_settings(None, false).unwrap();
         assert_eq!(settings.address, NetworkSettings::default().address);
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn embedded_server_smokes_allow_the_bounded_full_fabric_startup() {
+        assert_eq!(Phase4SmokeMode::Noop.startup_timeout_ticks(), 6000);
+        assert_eq!(Phase4SmokeMode::Tick.startup_timeout_ticks(), 6000);
+        assert_eq!(Phase4SmokeMode::Phase8Class.startup_timeout_ticks(), 6000);
+        assert_eq!(
+            Phase4SmokeMode::Phase8ThreadStartupFailure.startup_timeout_ticks(),
+            6000
+        );
     }
 
     #[test]
@@ -707,5 +1211,34 @@ mod tests {
             settings.address,
             "127.0.0.1:25566".parse::<SocketAddr>().unwrap()
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn invalidation_between_dispatch_precheck_and_jni_entry_quiesces_instead_of_exiting() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let invalidated = AtomicBool::new(false);
+        assert!(!invalidated.load(Ordering::Acquire));
+
+        let outcome = dispatch_with_guard_recheck(
+            || {
+                invalidated.store(true, Ordering::Release);
+                Err("embedded Fabric runtime guard is closed".into())
+            },
+            || invalidated.load(Ordering::Acquire),
+        )
+        .expect("a concurrent runtime invalidation is a normal deoptimization transition");
+
+        assert_eq!(outcome, None);
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn unrelated_fabric_dispatch_errors_still_fail() {
+        let error =
+            dispatch_with_guard_recheck(|| Err("listener registration was lost".into()), || false)
+                .expect_err("unrelated dispatch failures remain fatal");
+        assert_eq!(error, "listener registration was lost");
     }
 }

@@ -16,6 +16,13 @@ def phase2RunDirectory = layout.buildDirectory.dir("phase2-runs/${phase2RunDirec
 def phase4RunDirectory = layout.buildDirectory.dir("phase4-runs/${phase4RunDirectoryName}")
 def observationReport = layout.buildDirectory.file('phase2-observations.json')
 def embeddedLaunchConfig = layout.buildDirectory.file('phase4/embedded-runtime.json')
+def nativeClassDefinitionGateSource = layout.projectDirectory.file('src/agent/native/jvmti_class_definition_gate.c')
+def nativeDefinitionAdmissionHeader = layout.projectDirectory.file('src/agent/native/runtime_definition_admission.h')
+def nativeLog4jLambdaPolicyHeader = layout.projectDirectory.file('src/agent/native/runtime_log4j_lambda_policy.h')
+def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/native/runtime_origin_snapshot.h')
+def nativeDefinitionAdmissionTestSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test.c')
+def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native-tests/runtime_definition_admission_test')
+def nativeClassDefinitionGateLibrary = layout.buildDirectory.file('libs/librs-fabric-jvmti-agent.so')
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
@@ -147,7 +154,9 @@ dependencyLocking {
 
 sourceSets {
     bridge {}
-    agent {}
+    agent {
+        java.srcDir 'src/bootstrapGate/java'
+    }
     noopMod {
         java.srcDir 'src/noopmod/java'
         resources.srcDir 'src/noopmod/resources'
@@ -162,12 +171,38 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    phase8Mod {
+        java.srcDir 'src/phase8mod/java'
+        resources.srcDir 'src/phase8mod/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    phase8NestedMod {
+        java.srcDir 'src/phase8nested/java'
+        resources.srcDir 'src/phase8nested/resources'
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.compileClasspath
+        compileClasspath += sourceSets.phase8Mod.output
+        compileClasspath += sourceSets.phase8Mod.compileClasspath
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+        runtimeClasspath += sourceSets.phase8Mod.output
+        runtimeClasspath += sourceSets.phase8Mod.runtimeClasspath
+    }
     test {
         compileClasspath += sourceSets.bridge.output
         runtimeClasspath += sourceSets.bridge.output
         compileClasspath += sourceSets.agent.output
         runtimeClasspath += sourceSets.agent.output
+        compileClasspath += sourceSets.agent.compileClasspath
+        runtimeClasspath += sourceSets.agent.runtimeClasspath
+        compileClasspath += sourceSets.phase8Mod.output
+        runtimeClasspath += sourceSets.phase8Mod.output
     }
+}
+
+dependencies {
+    agentCompileOnly 'org.ow2.asm:asm:9.10.1'
 }
 
 tasks.register('bridgeJar', Jar) {
@@ -189,6 +224,32 @@ tasks.register('phase5ProbeModJar', Jar) {
     archiveFileName = 'rs-fabric-phase5-probe-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.phase5Mod.output
+}
+
+tasks.register('phase8NestedOriginProbeJar', Jar) {
+    dependsOn tasks.named('phase8NestedModClasses')
+    archiveFileName = 'rs-fabric-phase8-nested-origin-probe.jar'
+    destinationDirectory = layout.buildDirectory.dir('phase8/nested-origin-mod')
+    from sourceSets.phase8NestedMod.output
+}
+
+tasks.register('phase8ProbeModJar', Jar) {
+    dependsOn tasks.named('phase8NestedOriginProbeJar')
+    dependsOn tasks.named('phase8ModClasses')
+    archiveFileName = 'rs-fabric-phase8-probe-mod.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.phase8Mod.output
+    from(tasks.named('phase8NestedOriginProbeJar').flatMap { it.archiveFile }) {
+        into 'META-INF/jars'
+    }
+}
+
+tasks.register('runtimeThreadStartGateJar', Jar) {
+    dependsOn tasks.named('agentClasses')
+    archiveFileName = 'rs-fabric-thread-start-gate.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.agent.output
+    include 'dev/rsfabric/frontend/observer/RuntimeThreadStartGate.class'
 }
 
 tasks.register('validatePhase2RunDirectory') {
@@ -220,8 +281,86 @@ tasks.register('validatePhase4RunDirectory') {
     }
 }
 
+tasks.register('runtimeClassDefinitionGateAgent', Exec) {
+    def jdk17Launcher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    inputs.file(nativeClassDefinitionGateSource)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeLog4jLambdaPolicyHeader)
+    inputs.file(nativeRuntimeOriginSnapshotHeader)
+    inputs.property('nativeJdkHome', providers.provider {
+        jdk17Launcher.get().metadata.installationPath.asFile.absolutePath
+    })
+    inputs.dir(providers.provider {
+        new File(jdk17Launcher.get().metadata.installationPath.asFile, 'include')
+    })
+    outputs.file(nativeClassDefinitionGateLibrary)
+    doFirst {
+        def osName = System.getProperty('os.name')
+        def osArch = System.getProperty('os.arch')
+        if (osName != 'Linux' || !(osArch in ['amd64', 'x86_64'])) {
+            throw new GradleException(
+                "runtime class-definition guard is validated only on Linux x86_64, got ${osName} ${osArch}"
+            )
+        }
+        def jdkHome = jdk17Launcher.get().metadata.installationPath.asFile
+        def output = nativeClassDefinitionGateLibrary.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-O2',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-fPIC',
+            '-shared',
+            '-pthread',
+            "-I${new File(jdkHome, 'include').absolutePath}",
+            "-I${new File(jdkHome, 'include/linux').absolutePath}",
+            nativeClassDefinitionGateSource.asFile.absolutePath,
+            '-ldl',
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('compileNativeDefinitionAdmissionTest', Exec) {
+    inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeLog4jLambdaPolicyHeader)
+    inputs.file(nativeRuntimeOriginSnapshotHeader)
+    outputs.file(nativeDefinitionAdmissionTestExecutable)
+    doFirst {
+        def output = nativeDefinitionAdmissionTestExecutable.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-pthread',
+            nativeDefinitionAdmissionTestSource.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('nativeDefinitionAdmissionTest', Exec) {
+    dependsOn tasks.named('compileNativeDefinitionAdmissionTest')
+    inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeLog4jLambdaPolicyHeader)
+    inputs.file(nativeRuntimeOriginSnapshotHeader)
+    commandLine(nativeDefinitionAdmissionTestExecutable.get().asFile.absolutePath)
+}
+
 tasks.register('writeEmbeddedRuntimeConfig') {
-    dependsOn tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
+    dependsOn tasks.named('classes'), tasks.named('verifyRuntimeThreadGuardArchives'), tasks.named('runtimeClassDefinitionGateAgent'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
     inputs.property('embeddedMainClass', providers.provider { runServerTask.get().mainClass.get() })
     // Read the configured launch task's classpath as values. A provider mapped
     // from runServerTask itself would make Gradle execute the server task here.
@@ -266,6 +405,8 @@ tasks.named('compileTestJava') {
 tasks.named('test') {
     useJUnitPlatform()
     dependsOn tasks.named('agentClasses')
+    dependsOn tasks.named('verifyRuntimeThreadGuardArchives')
+    dependsOn tasks.named('nativeDefinitionAdmissionTest')
 }
 
 tasks.register('observerAgentJar', Jar) {
@@ -273,12 +414,39 @@ tasks.register('observerAgentJar', Jar) {
     archiveFileName = 'rs-fabric-frontend-agent.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.agent.output
+    exclude 'dev/rsfabric/frontend/observer/RuntimeThreadStartGate.class'
     manifest {
         attributes(
             'Premain-Class': 'dev.rsfabric.frontend.observer.PostMixinObserverAgent',
-            'Can-Redefine-Classes': 'false',
-            'Can-Retransform-Classes': 'false'
+            'Can-Redefine-Classes': 'true',
+            'Can-Retransform-Classes': 'true'
         )
+    }
+}
+
+tasks.register('verifyRuntimeThreadGuardArchives') {
+    dependsOn tasks.named('observerAgentJar'), tasks.named('runtimeThreadStartGateJar')
+    doLast {
+        def agentArchive = tasks.named('observerAgentJar').get().archiveFile.get().asFile
+        def gateArchive = tasks.named('runtimeThreadStartGateJar').get().archiveFile.get().asFile
+        def gateClassEntry = 'dev/rsfabric/frontend/observer/RuntimeThreadStartGate.class'
+        def asmClassPrefix = 'org/objectweb/asm/'
+
+        def agentEntries = new java.util.jar.JarFile(agentArchive).withCloseable { jar ->
+            java.util.Collections.list(jar.entries()).collect { it.name } as Set
+        }
+        def gateEntries = new java.util.jar.JarFile(gateArchive).withCloseable { jar ->
+            java.util.Collections.list(jar.entries()).collect { it.name } as Set
+        }
+        if (!agentEntries.contains('dev/rsfabric/frontend/observer/PostMixinObserverAgent.class')
+                || agentEntries.contains(asmClassPrefix + 'ClassReader.class')
+                || agentEntries.contains(gateClassEntry)) {
+            throw new GradleException('observer agent must share Fabric ASM and exclude bootstrap-only classes')
+        }
+        if (!gateEntries.contains(gateClassEntry)
+                || gateEntries.any { it.startsWith(asmClassPrefix) }) {
+            throw new GradleException('Thread.start bootstrap archive must contain the gate without ASM classes')
+        }
     }
 }
 
@@ -303,7 +471,7 @@ loom {
 }
 
 tasks.matching { it.name == 'runServer' }.configureEach {
-    dependsOn tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase2RunDirectory')
+    dependsOn tasks.named('verifyRuntimeThreadGuardArchives'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase2RunDirectory')
     classpath += files(tasks.named('bridgeJar').flatMap { it.archiveFile })
     doFirst {
         def runDirectory = phase2RunDirectory.get().asFile

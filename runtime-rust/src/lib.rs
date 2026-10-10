@@ -4,6 +4,7 @@ pub mod event_dispatch;
 pub mod java_bridge;
 pub mod object_handles;
 pub mod pumpkin_adapter;
+pub mod runtime_guard;
 pub mod tick;
 pub mod type_ownership;
 
