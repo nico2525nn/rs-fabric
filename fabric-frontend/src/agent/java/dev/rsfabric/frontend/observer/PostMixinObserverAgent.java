@@ -430,7 +430,7 @@ public final class PostMixinObserverAgent {
     }
 
     public static boolean classLoadedForProbe(String binaryName) {
-        requireHiddenProbeCaller();
+        requireClassLoadedProbeCaller();
         Instrumentation active = instrumentation;
         if (active == null || binaryName == null) {
             throw new IllegalStateException("Phase 8 class identity probe is unavailable");
@@ -441,6 +441,26 @@ public final class PostMixinObserverAgent {
             }
         }
         return false;
+    }
+
+    private static void requireClassLoadedProbeCaller() {
+        String phase8Probe = requireLaunchPolicy().phase8Probe();
+        boolean fixtureCaller = CALLER_WALKER.walk(frames -> frames.anyMatch(frame -> {
+            if (!frame.getDeclaringClass().getName().equals(
+                    "dev.rsfabric.phase8.Phase8DeoptimizationProbeMod")) {
+                return false;
+            }
+            String methodName = frame.getMethodName();
+            return switch (phase8Probe) {
+                case "hidden" -> isHiddenProbeCaller(frame.getDeclaringClass(), methodName)
+                        || methodName.equals("verifyPlatformLoaderJrtNativePolicy");
+                case "class", "world-drift" -> methodName.equals("isClassLoaded");
+                default -> false;
+            };
+        }));
+        if (!fixtureCaller) {
+            throw new IllegalStateException("Phase 8 class identity probe is restricted to its exact live fixture");
+        }
     }
 
     static synchronized void armPhase8ByteMutationRace(String internalClassName) {
