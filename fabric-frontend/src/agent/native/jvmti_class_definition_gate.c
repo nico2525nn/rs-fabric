@@ -2439,6 +2439,26 @@ static void log_line(const char *message) {
     fflush(stderr);
 }
 
+static int is_phase8_platform_jrt_fixture_name(JNIEnv *jni_env, jstring name) {
+    static const char fixture_name[] = "com.sun.security.auth.module.NTSystem";
+    if (name == NULL) {
+        return 0;
+    }
+    const char *requested_name = (*jni_env)->GetStringUTFChars(jni_env, name, NULL);
+    if (requested_name == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        clear_exception(jni_env);
+        return 0;
+    }
+    jsize requested_length = (*jni_env)->GetStringUTFLength(jni_env, name);
+    int matches = requested_length == (jsize) (sizeof(fixture_name) - 1U);
+    for (jsize index = 0; matches && index < requested_length; ++index) {
+        char actual = requested_name[index] == '/' ? '.' : requested_name[index];
+        matches = actual == fixture_name[index];
+    }
+    (*jni_env)->ReleaseStringUTFChars(jni_env, name, requested_name);
+    return matches && !(*jni_env)->ExceptionCheck(jni_env);
+}
+
 static void log_native_class_definition_rejection(JNIEnv *jni_env, jstring name) {
     int count = atomic_fetch_add(&g_class_definition_rejection_log_count, 1);
     if (count >= 64) {
@@ -4407,8 +4427,9 @@ static int native_runtime_class_definition_rejected(
             fflush(stderr);
             rejected = JNI_TRUE;
         } else if (exact_platform_jrt_matches
+                && is_phase8_platform_jrt_fixture_name(jni_env, name)
                 && atomic_exchange(&g_runtime_platform_jrt_definition_reported, 1) == 0) {
-            log_line("RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED");
+            log_line("RS_FABRIC_JVMTI_RUNTIME_PLATFORM_JRT_BYTES_ALLOWED class=com.sun.security.auth.module.NTSystem");
         }
     }
     if (local_copy) {

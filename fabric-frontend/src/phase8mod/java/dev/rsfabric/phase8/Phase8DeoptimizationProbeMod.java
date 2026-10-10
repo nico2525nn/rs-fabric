@@ -1986,6 +1986,10 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
     private static void verifyPlatformLoaderJrtNativePolicy() throws Throwable {
         ClassLoader platformLoader = ClassLoader.getPlatformClassLoader();
         String className = "com.sun.security.auth.module.NTSystem";
+        if (isClassLoaded(className)) {
+            throw new IllegalStateException("the exact platform JRT fixture was already loaded before its sink probe");
+        }
+        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_FIXTURE_UNLOADED class=" + className);
         String resourceName = className.replace('.', '/') + ".class";
         URL resource = platformLoader.getResource(resourceName);
         if (resource == null || !"jrt".equals(resource.getProtocol())) {
@@ -2014,10 +2018,10 @@ public final class Phase8DeoptimizationProbeMod implements ModInitializer, PreLa
         System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_NATIVE_BYTES_MISMATCH_REJECTED");
 
         Class<?> loaded = Class.forName(className, false, platformLoader);
-        if (loaded.getClassLoader() != platformLoader) {
+        if (loaded.getClassLoader() != platformLoader || !isClassLoaded(className)) {
             throw new IllegalStateException("byte-exact platform JRT class loaded through another loader");
         }
-        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED");
+        System.out.println("RS_FABRIC_PHASE8_PLATFORM_JRT_RUNTIME_LOAD_ALLOWED class=" + className);
     }
 
     private static void rejectPostStopNamedClassDefinition() throws Throwable {
