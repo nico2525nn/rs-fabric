@@ -1840,6 +1840,14 @@ zero-initialized ownership contractを持ち、Mod class membershipはsort/final
 runtime deoptimizationの完了証拠には数えない。実admission経路のfocused live proofとPhase 8
 regression matrixが揃うまでPhase 8を完了としない。
 
+Phase 8.2はnative definition-admission primitiveを追加する。許可判定前にleaseを取得し、
+class-definition ticketのsinkまたはcancelが
+終わるまで保持する。close後は新規threadのleaseを拒否する一方、既存leaseを持つ同一threadのnested
+definitionはadmission identityと`pthread_t`に束縛したthread stateで本人性を確認し、
+その処理の一部としてdrain完了まで許可する。closeはmonotonic clockでbounded waitし、
+timeout・clock・wait failure後も再openせず、全lease解放後にだけterminal stateへ進める。
+この状態機械のunit testは後続の実JVM definition sinkとのrace proofの代用にはしない。
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。

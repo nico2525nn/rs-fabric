@@ -19,6 +19,11 @@ def embeddedLaunchConfig = layout.buildDirectory.file('phase4/embedded-runtime.j
 def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/native/runtime_origin_snapshot.h')
 def nativeRuntimeOriginSnapshotTestSource = layout.projectDirectory.file('src/test/native/runtime_origin_snapshot_test.c')
 def nativeRuntimeOriginSnapshotTestExecutable = layout.buildDirectory.file('native-tests/runtime_origin_snapshot_test')
+def nativeDefinitionAdmissionHeader = layout.projectDirectory.file('src/agent/native/runtime_definition_admission.h')
+def nativeDefinitionAdmissionImplementation = layout.projectDirectory.file('src/agent/native/runtime_definition_admission.c')
+def nativeDefinitionAdmissionTestSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test.c')
+def nativeDefinitionAdmissionTestHooks = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test_hooks.h')
+def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native-tests/runtime_definition_admission_test')
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
@@ -288,6 +293,40 @@ tasks.register('runtimeOriginSnapshotTest', Exec) {
     commandLine(nativeRuntimeOriginSnapshotTestExecutable.get().asFile.absolutePath)
 }
 
+tasks.register('compileNativeDefinitionAdmissionTest', Exec) {
+    inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionTestHooks)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeDefinitionAdmissionImplementation)
+    outputs.file(nativeDefinitionAdmissionTestExecutable)
+    doFirst {
+        def output = nativeDefinitionAdmissionTestExecutable.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-pthread',
+            '-DRS_FABRIC_DEFINITION_ADMISSION_TESTING',
+            nativeDefinitionAdmissionTestSource.asFile.absolutePath,
+            nativeDefinitionAdmissionImplementation.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('runtimeDefinitionAdmissionTest', Exec) {
+    dependsOn tasks.named('compileNativeDefinitionAdmissionTest')
+    inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionTestHooks)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeDefinitionAdmissionImplementation)
+    commandLine(nativeDefinitionAdmissionTestExecutable.get().asFile.absolutePath)
+}
+
 tasks.named('compileTestJava') {
     dependsOn tasks.named('bridgeClasses')
     dependsOn tasks.named('agentClasses')
@@ -297,6 +336,7 @@ tasks.named('test') {
     useJUnitPlatform()
     dependsOn tasks.named('agentClasses')
     dependsOn tasks.named('runtimeOriginSnapshotTest')
+    dependsOn tasks.named('runtimeDefinitionAdmissionTest')
 }
 
 tasks.register('observerAgentJar', Jar) {
