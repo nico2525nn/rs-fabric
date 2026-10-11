@@ -218,6 +218,7 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     assert(!admission.initialized);
     assert(rs_fabric_definition_admission_enter(&admission, &state) == -1);
     assert(rs_fabric_definition_admission_is_closed(&admission));
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == -1);
     assert(rs_fabric_definition_admission_active(&admission) == SIZE_MAX);
     assert(rs_fabric_definition_admission_initialize(NULL) == -1);
     assert(rs_fabric_definition_admission_thread_state_initialize(NULL) == -1);
@@ -225,6 +226,10 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     assert(rs_fabric_definition_admission_initialize(&admission) == 0);
     assert(admission.initialized);
     assert(admission.clock_id == CLOCK_MONOTONIC);
+    assert(pthread_mutex_lock(&admission.mutex) == 0);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == -1);
+    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 0);
     assert(rs_fabric_definition_admission_initialize(&admission) == -1);
     assert(rs_fabric_definition_admission_wait_until_drained(&admission, NULL) == -1);
     assert(rs_fabric_definition_admission_enter(&admission, &state) == 1);
@@ -382,6 +387,7 @@ static void timed_out_close_stays_closed_until_existing_leases_drain(void) {
     assert(clock_gettime(CLOCK_MONOTONIC, &expired_deadline) == 0);
     --expired_deadline.tv_sec;
     assert(rs_fabric_definition_admission_begin_draining(&admission, &close_state) == 1);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 1);
     assert(rs_fabric_definition_admission_wait_until_drained(&admission, &expired_deadline) == -3);
     assert(rs_fabric_definition_admission_is_closed(&admission));
     assert(rs_fabric_definition_admission_active(&admission) == 1);

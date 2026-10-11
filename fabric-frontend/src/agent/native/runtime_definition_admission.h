@@ -95,6 +95,8 @@ int rs_fabric_definition_admission_close_and_drain(
         RsFabricDefinitionAdmissionThreadState *thread_state);
 
 int rs_fabric_definition_admission_is_closed(RsFabricDefinitionAdmission *admission);
+/* Returns 0/1 for the snapshot or -1 immediately if it cannot be obtained. */
+int rs_fabric_definition_admission_try_is_closed(RsFabricDefinitionAdmission *admission);
 int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state);
