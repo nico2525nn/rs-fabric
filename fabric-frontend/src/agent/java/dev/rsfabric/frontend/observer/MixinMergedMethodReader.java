@@ -12,6 +12,7 @@ import org.objectweb.asm.Opcodes;
 
 /** Reads method-level Mixin merge metadata from the exact bytes being observed. */
 final class MixinMergedMethodReader {
+    private static final int MAXIMUM_METHOD_FIELD_JSON_UTF8_BYTES = 2048;
     private static final String MIXIN_MERGED_ANNOTATION =
             "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
     private static final byte[] MIXIN_MERGED_MARKER =
@@ -58,7 +59,9 @@ final class MixinMergedMethodReader {
                                     invalidOwner[0] = true;
                                 }
                                 ownerObserved[0] = true;
-                                if (!(value instanceof String owner) || owner.isBlank()) {
+                                if (!(value instanceof String owner)
+                                        || owner.isBlank()
+                                        || !isBoundedMethodField(owner)) {
                                     invalidOwner[0] = true;
                                 } else {
                                     annotationOwner[0] = owner;
@@ -88,7 +91,9 @@ final class MixinMergedMethodReader {
                         if (!ownerValid) {
                             invalidOwnerCount[0]++;
                         }
-                        if (methods.size() >= maximumMethods) {
+                        if (methods.size() >= maximumMethods
+                                || !isBoundedMethodField(name)
+                                || !isBoundedMethodField(descriptor)) {
                             omittedMethodCount[0]++;
                             return;
                         }
@@ -117,6 +122,12 @@ final class MixinMergedMethodReader {
             return true;
         }
         return false;
+    }
+
+    private static boolean isBoundedMethodField(String value) {
+        return ClassObservation.jsonStringUtf8ByteLengthAtMost(
+                value, MAXIMUM_METHOD_FIELD_JSON_UTF8_BYTES)
+                <= MAXIMUM_METHOD_FIELD_JSON_UTF8_BYTES;
     }
 
     record ObservedMethod(String name, String descriptor, String mixinClassName) {}

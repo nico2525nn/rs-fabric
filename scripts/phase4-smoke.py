@@ -79,6 +79,8 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
     assert report["schemaVersion"] == 1, report
     assert report["observer"] == "java.lang.instrument.ClassFileTransformer", report
     assert report["capturePoint"] == "class-definition-input", report
+    assert report["observationCompletenessScope"] == "snapshot-at-report-lock-acquisition", report
+    assert report["loaderIdSemantics"] == "identity-hash-diagnostic-only", report
     assert report["probeClass"] == EXPECTED_CLASS, report
     assert report["probeMarker"] == EXPECTED_MARKER, report
     assert report["probeMarkerObserved"] is True, report
@@ -88,7 +90,13 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
     assert report["droppedObservedMixinMethodCount"] == 0, report
     assert report["mixinMethodParseFailureCount"] == 0, report
     assert report["invalidObservedMixinOwnerCount"] == 0, report
+    assert report["oversizedClassFileCount"] == 0, report
+    assert report["classFileProcessingBudgetExceededCount"] == 0, report
     assert report["mixinMethodObservationsComplete"] is True, report
+    assert report["reservedClassObservationJsonUtf8Bytes"] <= report[
+        "maximumClassObservationJsonUtf8Bytes"
+    ], report
+    assert report_path.stat().st_size <= report["maximumReportJsonUtf8Bytes"], report
 
     probes = [entry for entry in report["classes"] if entry["internalName"] == EXPECTED_CLASS]
     assert probes, "MinecraftServer bytes were not observed by the post-Mixin agent"
@@ -109,17 +117,21 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
         ]
         assert block_entities, "BlockEntity post-Mixin bytes were not observed"
         expected_methods = {
-            ("rsfabric$getPhase5OwnershipState", "()J"),
-            ("rsfabric$setPhase5OwnershipState", "(J)V"),
+            ("rsfabric$getPhase5OwnershipState", "()J",
+             "dev.rsfabric.frontend.mixin.BlockEntityOwnershipProbeMixin"),
+            ("rsfabric$setPhase5OwnershipState", "(J)V",
+             "dev.rsfabric.frontend.mixin.BlockEntityOwnershipProbeMixin"),
         }
-        observed_methods = {
-            (method["name"], method["descriptor"])
+        observations_by_definition = [
+            {
+                (method["name"], method["descriptor"], method["observedMixinClassName"])
+                for method in entry["observedMixinMethods"]
+            }
             for entry in block_entities
-            for method in entry["observedMixinMethods"]
-            if method["observedMixinClassName"]
-            == "dev.rsfabric.frontend.mixin.BlockEntityOwnershipProbeMixin"
-        }
-        assert expected_methods <= observed_methods, (expected_methods, observed_methods, block_entities)
+        ]
+        assert any(expected_methods <= observed for observed in observations_by_definition), (
+            expected_methods, observations_by_definition, block_entities
+        )
 
 
 def server_properties(java_server_port):

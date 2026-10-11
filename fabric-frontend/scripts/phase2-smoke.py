@@ -88,6 +88,8 @@ def validate_report(report_path):
     assert report["schemaVersion"] == 1, report
     assert report["observer"] == "java.lang.instrument.ClassFileTransformer", report
     assert report["capturePoint"] == "class-definition-input", report
+    assert report["observationCompletenessScope"] == "snapshot-at-report-lock-acquisition", report
+    assert report["loaderIdSemantics"] == "identity-hash-diagnostic-only", report
     assert report["probeClass"] == EXPECTED_CLASS, report
     assert report["probeMarker"] == EXPECTED_MIXIN_MARKER, report
     assert report["probeMarkerObserved"] is True, report
@@ -97,7 +99,13 @@ def validate_report(report_path):
     assert report["droppedObservedMixinMethodCount"] == 0, report
     assert report["mixinMethodParseFailureCount"] == 0, report
     assert report["invalidObservedMixinOwnerCount"] == 0, report
+    assert report["oversizedClassFileCount"] == 0, report
+    assert report["classFileProcessingBudgetExceededCount"] == 0, report
     assert report["mixinMethodObservationsComplete"] is True, report
+    assert report["reservedClassObservationJsonUtf8Bytes"] <= report[
+        "maximumClassObservationJsonUtf8Bytes"
+    ], report
+    assert report_path.stat().st_size <= report["maximumReportJsonUtf8Bytes"], report
     observed_method_count = sum(len(entry["observedMixinMethods"]) for entry in report["classes"])
     assert observed_method_count == report["observedMixinMethodCount"], report
 

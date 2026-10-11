@@ -7,6 +7,16 @@ the resulting bytes to class definition. The observer records bounded metadata
 (class name, defining loader, classfile version, byte length and SHA-256) and
 never changes the class bytes.
 
+The observer has per-class and cumulative input-byte limits, an 8 MiB budget
+for serialized class observations, and a 16 KiB allowance for the bounded
+report header. Any class or Mixin method omitted by a limit is counted and
+makes the snapshot incomplete. `mixinMethodObservationsComplete` describes the
+point-in-time snapshot taken while acquiring the report lock; it does not
+promise that a concurrent class-definition callback cannot begin afterward.
+`loaderId` is a diagnostic label derived from `System.identityHashCode`, so it
+can collide and must not be treated as a stable or authoritative loader
+identity.
+
 The test mod adds a marker field to `MinecraftServer`. Its Fabric initializer
 reads the field from the real loaded class, while the observer agent confirms
 that the same marker is present in the bytes submitted for class definition.
