@@ -1,9 +1,14 @@
 package dev.rsfabric.bridge;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -29,6 +34,20 @@ public final class Phase4NativeEventBridge {
     public static native void onTickListenerRegistered();
 
     public static native void onLaunchFailure(String message);
+
+    /** Resolves the effective level name with the JDK properties parser Minecraft uses. */
+    public static String resolveWorldName(String gameDirectory) {
+        try {
+            Properties properties = new Properties();
+            Path serverProperties = Path.of(gameDirectory).resolve("server.properties");
+            try (InputStream input = Files.newInputStream(serverProperties)) {
+                properties.load(input);
+            }
+            return properties.getProperty("level-name", "world");
+        } catch (IOException | IllegalArgumentException error) {
+            throw new IllegalStateException("could not resolve the Minecraft world name", error);
+        }
+    }
 
     public static native void onJavaOwnedTypeRegistered(
             String registryKey, String typeId, String runtimeClass);

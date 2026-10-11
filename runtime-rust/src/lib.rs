@@ -6,6 +6,8 @@ pub mod object_handles;
 pub mod pumpkin_adapter;
 pub mod tick;
 pub mod type_ownership;
+#[cfg(feature = "jvm-callback")]
+pub mod world_authority;
 
 pub const TARGET_MINECRAFT_VERSION: &str = "1.20.1";
 pub const TARGET_PROTOCOL_VERSION: i32 = 763;
