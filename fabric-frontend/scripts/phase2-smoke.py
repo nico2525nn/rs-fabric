@@ -88,11 +88,26 @@ def validate_report(report_path):
     assert report["schemaVersion"] == 1, report
     assert report["observer"] == "java.lang.instrument.ClassFileTransformer", report
     assert report["capturePoint"] == "class-definition-input", report
+    assert report["observationCompletenessScope"] == "snapshot-at-report-lock-acquisition", report
+    assert report["loaderIdSemantics"] == "identity-hash-diagnostic-only", report
     assert report["probeClass"] == EXPECTED_CLASS, report
     assert report["probeMarker"] == EXPECTED_MIXIN_MARKER, report
     assert report["probeMarkerObserved"] is True, report
     assert report["capturedClassCount"] > 0, report
+    assert report["inFlightClassObservationCount"] == 0, report
     assert report["droppedClassCount"] == 0, report
+    assert report["droppedObservedMixinMethodCount"] == 0, report
+    assert report["mixinMethodParseFailureCount"] == 0, report
+    assert report["invalidObservedMixinOwnerCount"] == 0, report
+    assert report["oversizedClassFileCount"] == 0, report
+    assert report["classFileProcessingBudgetExceededCount"] == 0, report
+    assert report["mixinMethodObservationsComplete"] is True, report
+    assert report["reservedClassObservationJsonUtf8Bytes"] <= report[
+        "maximumClassObservationJsonUtf8Bytes"
+    ], report
+    assert report_path.stat().st_size <= report["maximumReportJsonUtf8Bytes"], report
+    observed_method_count = sum(len(entry["observedMixinMethods"]) for entry in report["classes"])
+    assert observed_method_count == report["observedMixinMethodCount"], report
 
     probe = [entry for entry in report["classes"] if entry["internalName"] == EXPECTED_CLASS]
     assert probe, "MinecraftServer bytes were not observed"
@@ -118,6 +133,13 @@ def run_smoke():
 
     environment = os.environ.copy()
     command = [str(gradlew), "--no-daemon", "--console=plain", "--warning-mode=all"]
+    gradle_java_home = environment.get("RS_FABRIC_GRADLE_JDK_HOME") or environment.get("JAVA_HOME")
+    if not gradle_java_home:
+        java_path = shutil.which("java")
+        if java_path:
+            gradle_java_home = str(Path(java_path).resolve().parent.parent)
+    if gradle_java_home:
+        command.append(f"-Dorg.gradle.java.home={Path(gradle_java_home).expanduser().resolve()}")
     command.append(f"-Prsfabric.phase2RunDirectoryName={run_name}")
     jdk17_home = environment.get("RS_FABRIC_JDK17_HOME")
     if jdk17_home:

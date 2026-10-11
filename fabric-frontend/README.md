@@ -7,6 +7,16 @@ the resulting bytes to class definition. The observer records bounded metadata
 (class name, defining loader, classfile version, byte length and SHA-256) and
 never changes the class bytes.
 
+The observer has per-class and cumulative input-byte limits, an 8 MiB budget
+for serialized class observations, and a 16 KiB allowance for the bounded
+report header. Any class or Mixin method omitted by a limit is counted and
+makes the snapshot incomplete. `mixinMethodObservationsComplete` describes the
+point-in-time snapshot taken while acquiring the report lock; it does not
+promise that a concurrent class-definition callback cannot begin afterward.
+`loaderId` is a diagnostic label derived from `System.identityHashCode`, so it
+can collide and must not be treated as a stable or authoritative loader
+identity.
+
 The test mod adds a marker field to `MinecraftServer`. Its Fabric initializer
 reads the field from the real loaded class, while the observer agent confirms
 that the same marker is present in the bytes submitted for class definition.
@@ -45,7 +55,8 @@ before running:
 export GRADLE_USER_HOME=/path/on/persistent-storage/gradle-home
 export TMPDIR=/path/on/persistent-storage/tmp
 export RS_FABRIC_JDK17_HOME=/path/to/jdk-17
-./gradlew --no-daemon -Dorg.gradle.java.installations.paths="$RS_FABRIC_JDK17_HOME" test remapJar
+export RS_FABRIC_GRADLE_JDK_HOME=/path/to/jdk-25
+./gradlew --no-daemon -Dorg.gradle.java.home="$RS_FABRIC_GRADLE_JDK_HOME" -Dorg.gradle.java.installations.paths="$RS_FABRIC_JDK17_HOME" test remapJar
 python3 scripts/phase2-smoke.py
 ```
 
