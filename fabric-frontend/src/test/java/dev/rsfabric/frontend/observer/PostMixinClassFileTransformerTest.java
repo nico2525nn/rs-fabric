@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -258,6 +259,35 @@ final class PostMixinClassFileTransformerTest {
         assertTrue(completedReport.contains("\"inFlightClassObservationCount\":0"));
         assertTrue(completedReport.contains("\"observedMixinMethodCount\":1"));
         assertTrue(completedReport.contains("\"mixinMethodObservationsComplete\":true"));
+    }
+
+    @Test
+    void accountsForFatalErrorsAfterReservationsAndRethrowsThem() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"),
+                TARGET_CLASS,
+                "probe-marker",
+                8,
+                () -> {
+                    throw new AssertionError("injected failure after method reservation");
+                });
+
+        assertThrows(AssertionError.class, () -> transformer.transform(
+                null,
+                getClass().getClassLoader(),
+                TARGET_CLASS,
+                null,
+                null,
+                transformedTargetBytes()));
+
+        String report = transformer.reportJson();
+        assertEquals(0, reportLong(report, "capturedClassCount"));
+        assertEquals(0, reportLong(report, "inFlightClassObservationCount"));
+        assertEquals(1, reportLong(report, "droppedClassCount"));
+        assertEquals(1, reportLong(report, "droppedObservedMixinMethodCount"));
+        assertEquals(0, reportLong(report, "observedMixinMethodCount"));
+        assertEquals(0, reportLong(report, "reservedClassObservationJsonUtf8Bytes"));
+        assertFalse(report.contains("\"mixinMethodObservationsComplete\":true"));
     }
 
     private static byte[] transformedTargetBytes() {
