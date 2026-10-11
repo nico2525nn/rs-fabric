@@ -25,6 +25,9 @@ public final class AdmissionJvmtiIntegrationTest {
     private static native int nativeAwaitTransform(long timeoutMilliseconds);
     public static native int nativeBlockTransform();
     private static native int nativeStartDrain();
+    private static native int nativeStartTestMutexHold();
+    private static native int nativeJoinTestMutexHolder(long timeoutMilliseconds);
+    private static native void nativeReleaseTestMutexHold();
     private static native int nativeAwaitClosed(long timeoutMilliseconds);
     private static native void nativeReleaseTransform();
     private static native int nativeAwaitDrain(long timeoutMilliseconds);
@@ -108,16 +111,33 @@ public final class AdmissionJvmtiIntegrationTest {
                 "new thread was not rejected before entering the class-definition sink");
         check(nativeActiveLeases() == 1, "rejected definition changed in-flight lease accounting");
 
-        nativeReleaseTransform();
-        admittedDefinition.join(10000);
-        check(!admittedDefinition.isAlive(), "admitted definition did not leave its sink");
-        check(admittedFailure.get() == null, "admitted definition failed");
-        check(admittedClass.get() != null, "admitted class was not published by the JVM");
-        check(transformFailure == null, "nested definition from transform failed: " + transformFailure);
-        check("buffer=23,hidden=31,bootstrap=41".equals(nestedDefinitionResult),
-                "same-thread nested definitions did not complete during drain");
+        check(nativeStartTestMutexHold() == 1,
+                "could not hold the completion mutex for the deadline regression test");
+        int timedDrainResult = -1;
+        long waitElapsedMilliseconds = -1;
+        try {
+            nativeReleaseTransform();
+            admittedDefinition.join(10000);
+            check(!admittedDefinition.isAlive(), "admitted definition did not leave its sink");
+            check(admittedFailure.get() == null, "admitted definition failed");
+            check(admittedClass.get() != null, "admitted class was not published by the JVM");
+            check(transformFailure == null, "nested definition from transform failed: " + transformFailure);
+            check("buffer=23,hidden=31,bootstrap=41".equals(nestedDefinitionResult),
+                    "same-thread nested definitions did not complete during drain");
 
+            long waitStartedAt = System.nanoTime();
+            timedDrainResult = nativeAwaitDrain(50);
+            waitElapsedMilliseconds = (System.nanoTime() - waitStartedAt) / 1_000_000L;
+        } finally {
+            nativeReleaseTestMutexHold();
+        }
+        check(timedDrainResult != 0,
+                "drain completed while its completion mutex was intentionally held");
+        check(waitElapsedMilliseconds < 500,
+                "drain deadline was exceeded while waiting for a contended test mutex");
         check(nativeAwaitDrain(5000) == 0, "drain did not finish after the original sink returned");
+        check(nativeJoinTestMutexHolder(5000) == 0,
+                "test completion-mutex holder did not exit cleanly");
         check(nativeTerminal() == 1, "admission did not become terminal after the final sink returned");
         check(nativeActiveLeases() == 0, "terminal admission retained an active lease");
 
@@ -148,7 +168,8 @@ public final class AdmissionJvmtiIntegrationTest {
         check(nativeDefinitionCounts(4) == 2, "unadmitted direct definitions were not both recorded");
 
         int bindMask = nativeNativeBindMask();
-        check((bindMask & 7) == 7, "not all three JDK 17 native definition sinks were wrapped");
+        check((bindMask & 7) == 7,
+                "JVMTI NativeMethodBind did not report all three JDK 17 definition sinks");
         check(nativeDefinitionCounts(0) > 0, "ClassLoader.defineClass0 was not exercised");
         check(nativeDefinitionCounts(1) > 0, "ClassLoader.defineClass1 was not exercised");
         check(nativeDefinitionCounts(2) > 0, "ClassLoader.defineClass2 was not exercised");
