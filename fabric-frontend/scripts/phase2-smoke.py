@@ -92,9 +92,11 @@ def validate_report(report_path):
     assert report["probeMarker"] == EXPECTED_MIXIN_MARKER, report
     assert report["probeMarkerObserved"] is True, report
     assert report["capturedClassCount"] > 0, report
+    assert report["inFlightClassObservationCount"] == 0, report
     assert report["droppedClassCount"] == 0, report
     assert report["droppedObservedMixinMethodCount"] == 0, report
     assert report["mixinMethodParseFailureCount"] == 0, report
+    assert report["invalidObservedMixinOwnerCount"] == 0, report
     assert report["mixinMethodObservationsComplete"] is True, report
     observed_method_count = sum(len(entry["observedMixinMethods"]) for entry in report["classes"])
     assert observed_method_count == report["observedMixinMethodCount"], report

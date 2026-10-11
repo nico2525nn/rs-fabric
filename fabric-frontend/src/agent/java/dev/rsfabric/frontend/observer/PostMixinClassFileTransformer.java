@@ -6,9 +6,6 @@ import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 final class PostMixinClassFileTransformer implements ClassFileTransformer {
     private static final int MAXIMUM_MIXIN_METHODS_PER_CLASS = 4096;
@@ -18,22 +15,36 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
     private final String probeClass;
     private final byte[] probeMarker;
     private final int maximumClasses;
-    private final ConcurrentLinkedQueue<ClassObservation> observations = new ConcurrentLinkedQueue<>();
-    private final AtomicInteger capturedClassCount = new AtomicInteger();
-    private final AtomicLong droppedClassCount = new AtomicLong();
-    private final AtomicLong observedMixinMethodCount = new AtomicLong();
-    private final AtomicLong droppedMixinMethodCount = new AtomicLong();
-    private final AtomicLong mixinMethodParseFailureCount = new AtomicLong();
+    private final Object observationLock = new Object();
+    private final List<ClassObservation> observations = new ArrayList<>();
+    private final Runnable afterMixinMethodReservation;
+    private int reservedClassCount;
+    private int inFlightClassObservationCount;
+    private long reservedMixinMethodCount;
+    private long droppedClassCount;
+    private long droppedMixinMethodCount;
+    private long mixinMethodParseFailureCount;
+    private long invalidMixinMethodOwnerCount;
 
     PostMixinClassFileTransformer(
             List<String> includePrefixes,
             String probeClass,
             String probeMarker,
             int maximumClasses) {
+        this(includePrefixes, probeClass, probeMarker, maximumClasses, () -> {});
+    }
+
+    PostMixinClassFileTransformer(
+            List<String> includePrefixes,
+            String probeClass,
+            String probeMarker,
+            int maximumClasses,
+            Runnable afterMixinMethodReservation) {
         this.includePrefixes = List.copyOf(includePrefixes);
         this.probeClass = probeClass;
         this.probeMarker = ClassObservation.utf8(probeMarker);
         this.maximumClasses = maximumClasses;
+        this.afterMixinMethodReservation = afterMixinMethodReservation;
     }
 
     @Override
@@ -48,54 +59,105 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             return null;
         }
 
-        int slot = capturedClassCount.getAndIncrement();
-        if (slot >= maximumClasses) {
-            capturedClassCount.decrementAndGet();
-            droppedClassCount.incrementAndGet();
+        if (!reserveClassObservation()) {
             return null;
         }
 
-        List<MixinMergedMethodReader.ObservedMethod> observedMixinMethods = List.of();
+        boolean committed = false;
+        boolean methodCountReserved = false;
+        int reservedMethods = 0;
         try {
-            MixinMergedMethodReader.Result result = MixinMergedMethodReader.read(
-                    classfileBuffer, MAXIMUM_MIXIN_METHODS_PER_CLASS);
-            int allowedMethods = reserveMixinMethods(result.methods().size());
-            observedMixinMethods = result.methods().subList(0, allowedMethods);
-            droppedMixinMethodCount.addAndGet(result.omittedMethodCount()
-                    + result.methods().size() - allowedMethods);
-        } catch (RuntimeException | LinkageError malformedMixinMetadata) {
-            mixinMethodParseFailureCount.incrementAndGet();
-        }
+            MixinMergedMethodReader.Result result = null;
+            boolean parseFailed = false;
+            try {
+                result = MixinMergedMethodReader.read(
+                        classfileBuffer, MAXIMUM_MIXIN_METHODS_PER_CLASS);
+            } catch (RuntimeException | LinkageError malformedMixinMetadata) {
+                parseFailed = true;
+            }
 
-        observations.add(ClassObservation.capture(
-                className,
-                loader,
-                classfileBuffer,
-                probeClass,
-                probeMarker,
-                observedMixinMethods));
+            List<MixinMergedMethodReader.ObservedMethod> observedMixinMethods = List.of();
+            if (result != null) {
+                synchronized (observationLock) {
+                    reservedMethods = reserveMixinMethods(result.methods().size());
+                    reservedMixinMethodCount += reservedMethods;
+                    methodCountReserved = true;
+                }
+                observedMixinMethods = result.methods().subList(0, reservedMethods);
+                afterMixinMethodReservation.run();
+            }
+
+            ClassObservation observation = ClassObservation.capture(
+                    className,
+                    loader,
+                    classfileBuffer,
+                    probeClass,
+                    probeMarker,
+                    observedMixinMethods);
+
+            synchronized (observationLock) {
+                observations.add(observation);
+                if (parseFailed) {
+                    mixinMethodParseFailureCount++;
+                }
+                if (result != null) {
+                    invalidMixinMethodOwnerCount += result.invalidOwnerCount();
+                    droppedMixinMethodCount += result.omittedMethodCount()
+                            + result.methods().size() - reservedMethods;
+                }
+                inFlightClassObservationCount--;
+                committed = true;
+            }
+        } catch (RuntimeException | LinkageError observerFailure) {
+            synchronized (observationLock) {
+                if (methodCountReserved) {
+                    reservedMixinMethodCount -= reservedMethods;
+                }
+                droppedClassCount++;
+            }
+        } finally {
+            if (!committed) {
+                synchronized (observationLock) {
+                    inFlightClassObservationCount--;
+                }
+            }
+        }
         return null;
     }
 
+    private boolean reserveClassObservation() {
+        synchronized (observationLock) {
+            if (reservedClassCount >= maximumClasses) {
+                droppedClassCount++;
+                return false;
+            }
+            reservedClassCount++;
+            inFlightClassObservationCount++;
+            return true;
+        }
+    }
+
+    /** Must be called while holding {@link #observationLock}. */
     private int reserveMixinMethods(int requestedCount) {
-        long current;
-        long updated;
-        do {
-            current = observedMixinMethodCount.get();
-            long available = MAXIMUM_OBSERVED_MIXIN_METHODS - current;
-            int granted = (int) Math.min(requestedCount, Math.max(available, 0));
-            if (granted == 0) {
-                return 0;
-            }
-            updated = current + granted;
-            if (observedMixinMethodCount.compareAndSet(current, updated)) {
-                return granted;
-            }
-        } while (true);
+        long available = MAXIMUM_OBSERVED_MIXIN_METHODS - reservedMixinMethodCount;
+        return (int) Math.min(requestedCount, Math.max(available, 0));
     }
 
     String reportJson() {
-        List<ClassObservation> sorted = new ArrayList<>(observations);
+        List<ClassObservation> sorted;
+        int inFlightCount;
+        long droppedClasses;
+        long droppedMixinMethods;
+        long parseFailures;
+        long invalidOwners;
+        synchronized (observationLock) {
+            sorted = new ArrayList<>(observations);
+            inFlightCount = inFlightClassObservationCount;
+            droppedClasses = droppedClassCount;
+            droppedMixinMethods = droppedMixinMethodCount;
+            parseFailures = mixinMethodParseFailureCount;
+            invalidOwners = invalidMixinMethodOwnerCount;
+        }
         sorted.sort(Comparator
                 .comparing(ClassObservation::internalName)
                 .thenComparing(ClassObservation::loaderClass)
@@ -103,6 +165,15 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
 
         boolean probeMarkerObserved = sorted.stream().anyMatch(observation ->
                 observation.internalName().equals(probeClass) && observation.probeMarkerPresent());
+        long observedMixinMethods = sorted.stream()
+                .mapToLong(observation -> observation.observedMixinMethods().size())
+                .sum();
+        boolean mixinMethodObservationsComplete = inFlightCount == 0
+                && droppedClasses == 0
+                && droppedMixinMethods == 0
+                && invalidOwners == 0
+                && parseFailures == 0;
+
         StringBuilder report = new StringBuilder(512)
                 .append('{')
                 .append("\"schemaVersion\":1,")
@@ -113,14 +184,14 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                 .append(',')
                 .append("\"probeMarkerObserved\":").append(probeMarkerObserved).append(',')
                 .append("\"capturedClassCount\":").append(sorted.size()).append(',')
-                .append("\"droppedClassCount\":").append(droppedClassCount.get()).append(',')
-                .append("\"observedMixinMethodCount\":").append(observedMixinMethodCount.get()).append(',')
-                .append("\"droppedObservedMixinMethodCount\":").append(droppedMixinMethodCount.get()).append(',')
-                .append("\"mixinMethodParseFailureCount\":").append(mixinMethodParseFailureCount.get()).append(',')
+                .append("\"inFlightClassObservationCount\":").append(inFlightCount).append(',')
+                .append("\"droppedClassCount\":").append(droppedClasses).append(',')
+                .append("\"observedMixinMethodCount\":").append(observedMixinMethods).append(',')
+                .append("\"droppedObservedMixinMethodCount\":").append(droppedMixinMethods).append(',')
+                .append("\"mixinMethodParseFailureCount\":").append(parseFailures).append(',')
+                .append("\"invalidObservedMixinOwnerCount\":").append(invalidOwners).append(',')
                 .append("\"mixinMethodObservationsComplete\":")
-                .append(droppedClassCount.get() == 0
-                        && droppedMixinMethodCount.get() == 0
-                        && mixinMethodParseFailureCount.get() == 0).append(',')
+                .append(mixinMethodObservationsComplete).append(',')
                 .append("\"classes\":[");
 
         for (int index = 0; index < sorted.size(); index++) {
