@@ -20,7 +20,9 @@ def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/
 def nativeRuntimeOriginSnapshotTestSource = layout.projectDirectory.file('src/test/native/runtime_origin_snapshot_test.c')
 def nativeRuntimeOriginSnapshotTestExecutable = layout.buildDirectory.file('native-tests/runtime_origin_snapshot_test')
 def nativeDefinitionAdmissionHeader = layout.projectDirectory.file('src/agent/native/runtime_definition_admission.h')
+def nativeDefinitionAdmissionImplementation = layout.projectDirectory.file('src/agent/native/runtime_definition_admission.c')
 def nativeDefinitionAdmissionTestSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test.c')
+def nativeDefinitionAdmissionTestHooks = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test_hooks.h')
 def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native-tests/runtime_definition_admission_test')
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
@@ -293,7 +295,9 @@ tasks.register('runtimeOriginSnapshotTest', Exec) {
 
 tasks.register('compileNativeDefinitionAdmissionTest', Exec) {
     inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionTestHooks)
     inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeDefinitionAdmissionImplementation)
     outputs.file(nativeDefinitionAdmissionTestExecutable)
     doFirst {
         def output = nativeDefinitionAdmissionTestExecutable.get().asFile
@@ -305,7 +309,9 @@ tasks.register('compileNativeDefinitionAdmissionTest', Exec) {
             '-Wextra',
             '-Werror',
             '-pthread',
+            '-DRS_FABRIC_DEFINITION_ADMISSION_TESTING',
             nativeDefinitionAdmissionTestSource.asFile.absolutePath,
+            nativeDefinitionAdmissionImplementation.asFile.absolutePath,
             '-o',
             output.absolutePath
         )
@@ -315,7 +321,9 @@ tasks.register('compileNativeDefinitionAdmissionTest', Exec) {
 tasks.register('runtimeDefinitionAdmissionTest', Exec) {
     dependsOn tasks.named('compileNativeDefinitionAdmissionTest')
     inputs.file(nativeDefinitionAdmissionTestSource)
+    inputs.file(nativeDefinitionAdmissionTestHooks)
     inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.file(nativeDefinitionAdmissionImplementation)
     commandLine(nativeDefinitionAdmissionTestExecutable.get().asFile.absolutePath)
 }
 
