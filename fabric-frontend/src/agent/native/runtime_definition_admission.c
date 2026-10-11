@@ -439,6 +439,15 @@ int rs_fabric_definition_admission_is_closed(RsFabricDefinitionAdmission *admiss
     return closed;
 }
 
+int rs_fabric_definition_admission_try_is_closed(RsFabricDefinitionAdmission *admission) {
+    if (admission == NULL || !admission->initialized
+            || pthread_mutex_trylock(&admission->mutex) != 0) {
+        return -1;
+    }
+    int closed = admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN;
+    return pthread_mutex_unlock(&admission->mutex) == 0 ? closed : -1;
+}
+
 int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state) {
