@@ -160,6 +160,7 @@ java {
 }
 
 dependencies {
+    testImplementation 'org.ow2.asm:asm:9.10.1'
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -196,6 +197,10 @@ sourceSets {
         compileClasspath += sourceSets.agent.output
         runtimeClasspath += sourceSets.agent.output
     }
+}
+
+dependencies {
+    agentCompileOnly 'org.ow2.asm:asm:9.10.1'
 }
 
 tasks.register('bridgeJar', Jar) {

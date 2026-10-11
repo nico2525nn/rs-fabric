@@ -93,6 +93,11 @@ def validate_report(report_path):
     assert report["probeMarkerObserved"] is True, report
     assert report["capturedClassCount"] > 0, report
     assert report["droppedClassCount"] == 0, report
+    assert report["droppedObservedMixinMethodCount"] == 0, report
+    assert report["mixinMethodParseFailureCount"] == 0, report
+    assert report["mixinMethodObservationsComplete"] is True, report
+    observed_method_count = sum(len(entry["observedMixinMethods"]) for entry in report["classes"])
+    assert observed_method_count == report["observedMixinMethodCount"], report
 
     probe = [entry for entry in report["classes"] if entry["internalName"] == EXPECTED_CLASS]
     assert probe, "MinecraftServer bytes were not observed"
@@ -118,6 +123,13 @@ def run_smoke():
 
     environment = os.environ.copy()
     command = [str(gradlew), "--no-daemon", "--console=plain", "--warning-mode=all"]
+    gradle_java_home = environment.get("RS_FABRIC_GRADLE_JDK_HOME") or environment.get("JAVA_HOME")
+    if not gradle_java_home:
+        java_path = shutil.which("java")
+        if java_path:
+            gradle_java_home = str(Path(java_path).resolve().parent.parent)
+    if gradle_java_home:
+        command.append(f"-Dorg.gradle.java.home={Path(gradle_java_home).expanduser().resolve()}")
     command.append(f"-Prsfabric.phase2RunDirectoryName={run_name}")
     jdk17_home = environment.get("RS_FABRIC_JDK17_HOME")
     if jdk17_home:
