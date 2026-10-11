@@ -22,13 +22,15 @@ final class ClassObservationTest {
                 getClass().getClassLoader(),
                 classBytes,
                 PROBE_CLASS,
-                ClassObservation.utf8(MARKER));
+                ClassObservation.utf8(MARKER),
+                java.util.List.of());
         ClassObservation other = ClassObservation.capture(
                 "net/minecraft/server/OtherClass",
                 getClass().getClassLoader(),
                 classBytes,
                 PROBE_CLASS,
-                ClassObservation.utf8(MARKER));
+                ClassObservation.utf8(MARKER),
+                java.util.List.of());
 
         assertTrue(probe.probeMarkerPresent());
         assertFalse(other.probeMarkerPresent());
@@ -43,7 +45,8 @@ final class ClassObservationTest {
                 null,
                 "abc".getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 PROBE_CLASS,
-                ClassObservation.utf8(MARKER));
+                ClassObservation.utf8(MARKER),
+                java.util.List.of());
 
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 observation.sha256());

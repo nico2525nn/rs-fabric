@@ -45,7 +45,8 @@ before running:
 export GRADLE_USER_HOME=/path/on/persistent-storage/gradle-home
 export TMPDIR=/path/on/persistent-storage/tmp
 export RS_FABRIC_JDK17_HOME=/path/to/jdk-17
-./gradlew --no-daemon -Dorg.gradle.java.installations.paths="$RS_FABRIC_JDK17_HOME" test remapJar
+export RS_FABRIC_GRADLE_JDK_HOME=/path/to/jdk-25
+./gradlew --no-daemon -Dorg.gradle.java.home="$RS_FABRIC_GRADLE_JDK_HOME" -Dorg.gradle.java.installations.paths="$RS_FABRIC_JDK17_HOME" test remapJar
 python3 scripts/phase2-smoke.py
 ```
 

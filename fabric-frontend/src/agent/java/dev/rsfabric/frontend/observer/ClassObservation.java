@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.observer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 
 record ClassObservation(
         String internalName,
@@ -11,14 +12,16 @@ record ClassObservation(
         long byteLength,
         int classFileMajorVersion,
         String sha256,
-        boolean probeMarkerPresent) {
+        boolean probeMarkerPresent,
+        List<MixinMergedMethodReader.ObservedMethod> observedMixinMethods) {
 
     static ClassObservation capture(
             String internalName,
             ClassLoader loader,
             byte[] classFileBytes,
             String probeClass,
-            byte[] probeMarker) {
+            byte[] probeMarker,
+            List<MixinMergedMethodReader.ObservedMethod> observedMixinMethods) {
         int majorVersion = classFileBytes.length >= 8
                 ? ((classFileBytes[6] & 0xff) << 8) | (classFileBytes[7] & 0xff)
                 : -1;
@@ -36,7 +39,8 @@ record ClassObservation(
                 classFileBytes.length,
                 majorVersion,
                 sha256(classFileBytes),
-                markerPresent);
+                markerPresent,
+                List.copyOf(observedMixinMethods));
     }
 
     String toJson() {
@@ -47,8 +51,26 @@ record ClassObservation(
                 + "\"byteLength\":" + byteLength + ","
                 + "\"classFileMajorVersion\":" + classFileMajorVersion + ","
                 + "\"sha256\":" + jsonString(sha256) + ","
-                + "\"probeMarkerPresent\":" + probeMarkerPresent
+                + "\"probeMarkerPresent\":" + probeMarkerPresent + ","
+                + "\"observedMixinMethods\":" + observedMixinMethodsJson()
                 + "}";
+    }
+
+    private String observedMixinMethodsJson() {
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < observedMixinMethods.size(); index++) {
+            if (index > 0) {
+                json.append(',');
+            }
+            MixinMergedMethodReader.ObservedMethod method = observedMixinMethods.get(index);
+            json.append('{')
+                    .append("\"name\":").append(jsonString(method.name())).append(',')
+                    .append("\"descriptor\":").append(jsonString(method.descriptor())).append(',')
+                    .append("\"observedMixinClassName\":")
+                    .append(method.mixinClassName() == null ? "null" : jsonString(method.mixinClassName()))
+                    .append('}');
+        }
+        return json.append(']').toString();
     }
 
     static String jsonString(String value) {
