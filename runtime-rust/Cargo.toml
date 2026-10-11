@@ -6,13 +6,15 @@ publish = false
 
 [features]
 default = []
-jvm-callback = ["dep:jni", "dep:serde_json"]
+jvm-callback = ["dep:jni", "dep:serde", "dep:serde_json", "dep:uuid"]
 
 [dependencies]
 bevy_ecs = { version = "0.14.2", default-features = false, features = ["multi_threaded"] }
 crossbeam-channel = "0.5"
 jni = { version = "0.22.4", features = ["invocation"], optional = true }
+serde = { version = "1.0.228", features = ["derive"], optional = true }
 serde_json = { version = "1.0.151", optional = true }
+uuid = { version = "1.27.0", features = ["v4", "serde"], optional = true }
 pumpkin-core = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-core" }
 pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-world" }
 log = "0.4"

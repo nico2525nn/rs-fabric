@@ -1848,6 +1848,21 @@ definitionはadmission identityと`pthread_t`に束縛したthread stateで本�
 timeout・clock・wait failure後も再openせず、全lease解放後にだけterminal stateへ進める。
 この状態機械のunit testは後続の実JVM definition sinkとのrace proofの代用にはしない。
 
+Phase 8.3では、HYBRID/FULL_JAVAで共有するworld rootのidentityと単一authority leaseを
+定める。runtimeはJava worldを開く前にcanonical rootをclaimし、leaseをworldの
+authorityが解放されるまで保持する。埋込みJava serverのlauncher threadはRust ECS
+resourceより長生きできるため、embedded runtimeのleaseはprocess-globalに保持し、OS
+process終了まで解放しない。rootはJDKの`Properties.load`と同じ規則で解決した
+`server.properties`の有効な`level-name`から決め、world rootを変えるCLI引数は拒否する。
+解決したworld nameとcanonical game directoryを`--world`/`--universe`として固定し、
+server.propertiesの再読込時に別rootへ切り替わる競合も防ぐ。新規worldには永続UUIDを
+atomicに割り当て、壊れたidentityとidentityのない既存データはfail-closedにする。
+別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
+identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
+競合だけに使う。identityのない既存worldを暗黙に採用しない。
+このleaseだけではPhase 8 Fの証明にならず、後続のsupervisor/FULL_JAVA起動も同じ
+identity・profile・排他契約へ参加させ、world/player/Mod stateのflushと再接続まで証明する。
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。
