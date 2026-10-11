@@ -24,11 +24,12 @@ final class MixinMergedMethodReader {
             throw new IllegalArgumentException("maximumMethods must be positive");
         }
         if (!containsMixinMergedMarker(classfileBytes)) {
-            return new Result(List.of(), 0);
+            return new Result(List.of(), 0, 0);
         }
 
         List<ObservedMethod> methods = new ArrayList<>();
         int[] omittedMethodCount = {0};
+        int[] invalidOwnerCount = {0};
         new ClassReader(classfileBytes).accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public MethodVisitor visitMethod(
@@ -52,6 +53,9 @@ final class MixinMergedMethodReader {
                             public void visit(String elementName, Object value) {
                                 if (!"mixin".equals(elementName)) {
                                     return;
+                                }
+                                if (ownerObserved[0]) {
+                                    invalidOwner[0] = true;
                                 }
                                 ownerObserved[0] = true;
                                 if (!(value instanceof String owner) || owner.isBlank()) {
@@ -80,6 +84,10 @@ final class MixinMergedMethodReader {
                         if (!annotationObserved) {
                             return;
                         }
+                        boolean ownerValid = !conflictingOwners && mixinClassName != null;
+                        if (!ownerValid) {
+                            invalidOwnerCount[0]++;
+                        }
                         if (methods.size() >= maximumMethods) {
                             omittedMethodCount[0]++;
                             return;
@@ -87,12 +95,12 @@ final class MixinMergedMethodReader {
                         methods.add(new ObservedMethod(
                                 name,
                                 descriptor,
-                                conflictingOwners ? null : mixinClassName));
+                                ownerValid ? mixinClassName : null));
                     }
                 };
             }
         }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return new Result(List.copyOf(methods), omittedMethodCount[0]);
+        return new Result(List.copyOf(methods), omittedMethodCount[0], invalidOwnerCount[0]);
     }
 
     private static boolean containsMixinMergedMarker(byte[] bytes) {
@@ -113,5 +121,5 @@ final class MixinMergedMethodReader {
 
     record ObservedMethod(String name, String descriptor, String mixinClassName) {}
 
-    record Result(List<ObservedMethod> methods, int omittedMethodCount) {}
+    record Result(List<ObservedMethod> methods, int omittedMethodCount, int invalidOwnerCount) {}
 }

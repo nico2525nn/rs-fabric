@@ -83,9 +83,11 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
     assert report["probeMarker"] == EXPECTED_MARKER, report
     assert report["probeMarkerObserved"] is True, report
     assert report["capturedClassCount"] > 0, report
+    assert report["inFlightClassObservationCount"] == 0, report
     assert report["droppedClassCount"] == 0, report
     assert report["droppedObservedMixinMethodCount"] == 0, report
     assert report["mixinMethodParseFailureCount"] == 0, report
+    assert report["invalidObservedMixinOwnerCount"] == 0, report
     assert report["mixinMethodObservationsComplete"] is True, report
 
     probes = [entry for entry in report["classes"] if entry["internalName"] == EXPECTED_CLASS]

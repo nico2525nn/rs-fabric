@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,6 +66,119 @@ final class PostMixinClassFileTransformerTest {
         assertFalse(report.contains("sample.TestMixin"));
     }
 
+    @Test
+    void reportsClassObservationOverflowInsteadOfClaimingCompleteness() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 1);
+        byte[] classBytes = transformedTargetBytes();
+
+        transformer.transform(null, getClass().getClassLoader(), TARGET_CLASS, null, null, classBytes);
+        transformer.transform(null, getClass().getClassLoader(), TARGET_CLASS, null, null, classBytes);
+
+        String report = transformer.reportJson();
+        assertTrue(report.contains("\"capturedClassCount\":1"));
+        assertTrue(report.contains("\"inFlightClassObservationCount\":0"));
+        assertTrue(report.contains("\"droppedClassCount\":1"));
+        assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void reportsGlobalMixinMethodOverflowAndKeepsCountsBounded() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 32);
+        byte[] classBytes = classBytesWithAnnotatedMethods(4096);
+
+        for (int index = 0; index < 17; index++) {
+            transformer.transform(null, getClass().getClassLoader(), TARGET_CLASS, null, null, classBytes);
+        }
+
+        String report = transformer.reportJson();
+        assertTrue(report.contains("\"capturedClassCount\":17"));
+        assertTrue(report.contains("\"observedMixinMethodCount\":65536"));
+        assertTrue(report.contains("\"droppedObservedMixinMethodCount\":4096"));
+        assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void marksMissingMixinOwnerAsIncompleteObservation() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 8);
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                TARGET_CLASS, null, "java/lang/Object", null);
+        MethodVisitor method = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "run", "()V", null, null);
+        method.visitAnnotation("Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;", true).visitEnd();
+        method.visitEnd();
+        writer.visitEnd();
+
+        assertNull(transformer.transform(
+                null, getClass().getClassLoader(), TARGET_CLASS, null, null, writer.toByteArray()));
+
+        String report = transformer.reportJson();
+        assertTrue(report.contains("\"invalidObservedMixinOwnerCount\":1"));
+        assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void reportsOneConsistentSnapshotWhileMixinMethodsAreReservedButUncommitted() throws Exception {
+        CountDownLatch methodsReserved = new CountDownLatch(1);
+        CountDownLatch allowClassObservationToFinish = new CountDownLatch(1);
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"),
+                TARGET_CLASS,
+                "probe-marker",
+                8,
+                () -> {
+                    methodsReserved.countDown();
+                    try {
+                        if (!allowClassObservationToFinish.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("test did not release the in-flight observation");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("in-flight observation was interrupted", interrupted);
+                    }
+                });
+        AtomicReference<Throwable> transformFailure = new AtomicReference<>();
+        Thread transformThread = new Thread(() -> {
+            try {
+                assertNull(transformer.transform(
+                        null,
+                        getClass().getClassLoader(),
+                        TARGET_CLASS,
+                        null,
+                        null,
+                        transformedTargetBytes()));
+            } catch (Throwable failure) {
+                transformFailure.set(failure);
+            }
+        }, "test-post-mixin-observation");
+
+        transformThread.start();
+        String inFlightReport;
+        try {
+            assertTrue(methodsReserved.await(5, TimeUnit.SECONDS), "transform should reserve method capacity");
+            inFlightReport = transformer.reportJson();
+        } finally {
+            allowClassObservationToFinish.countDown();
+        }
+        transformThread.join(5000);
+
+        assertFalse(transformThread.isAlive(), "transform should finish after the test releases it");
+        assertNull(transformFailure.get(), "transform should remain a passive observation");
+        assertTrue(inFlightReport.contains("\"capturedClassCount\":0"));
+        assertTrue(inFlightReport.contains("\"inFlightClassObservationCount\":1"));
+        assertTrue(inFlightReport.contains("\"observedMixinMethodCount\":0"));
+        assertTrue(inFlightReport.contains("\"mixinMethodObservationsComplete\":false"));
+
+        String completedReport = transformer.reportJson();
+        assertTrue(completedReport.contains("\"capturedClassCount\":1"));
+        assertTrue(completedReport.contains("\"inFlightClassObservationCount\":0"));
+        assertTrue(completedReport.contains("\"observedMixinMethodCount\":1"));
+        assertTrue(completedReport.contains("\"mixinMethodObservationsComplete\":true"));
+    }
+
     private static byte[] transformedTargetBytes() {
         ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
@@ -76,6 +192,27 @@ final class PostMixinClassFileTransformerTest {
         annotation.visit("mixin", MIXIN_OWNER);
         annotation.visitEnd();
         method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] classBytesWithAnnotatedMethods(int methodCount) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                TARGET_CLASS, null, "java/lang/Object", null);
+        for (int index = 0; index < methodCount; index++) {
+            MethodVisitor method = writer.visitMethod(
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                    "mixin$" + index,
+                    "()V",
+                    null,
+                    null);
+            AnnotationVisitor annotation = method.visitAnnotation(
+                    "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;", true);
+            annotation.visit("mixin", MIXIN_OWNER);
+            annotation.visitEnd();
+            method.visitEnd();
+        }
         writer.visitEnd();
         return writer.toByteArray();
     }

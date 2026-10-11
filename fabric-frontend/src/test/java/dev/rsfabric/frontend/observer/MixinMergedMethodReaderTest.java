@@ -40,14 +40,19 @@ final class MixinMergedMethodReaderTest {
         byte[] missing = classBytes(annotated("missing", "()V"));
         byte[] conflicting = classBytes(annotated(
                 "conflict", "()V", "dev.example.FirstMixin", "dev.example.SecondMixin"));
+        byte[] duplicatedElement = duplicateOwnerElementClassBytes();
 
         MixinMergedMethodReader.ObservedMethod missingOwner =
                 MixinMergedMethodReader.read(missing, 8).methods().get(0);
         MixinMergedMethodReader.Result conflictingOwners = MixinMergedMethodReader.read(conflicting, 8);
 
         assertNull(missingOwner.mixinClassName());
+        assertEquals(1, MixinMergedMethodReader.read(missing, 8).invalidOwnerCount());
         assertTrue(conflictingOwners.methods().stream()
                 .allMatch(method -> method.mixinClassName() == null));
+        assertEquals(1, conflictingOwners.invalidOwnerCount());
+        assertNull(MixinMergedMethodReader.read(duplicatedElement, 8).methods().get(0).mixinClassName());
+        assertEquals(1, MixinMergedMethodReader.read(duplicatedElement, 8).invalidOwnerCount());
     }
 
     @Test
@@ -87,6 +92,7 @@ final class MixinMergedMethodReaderTest {
         String report = transformer.reportJson();
         assertTrue(report.contains("\"schemaVersion\":1"));
         assertTrue(report.contains("\"mixinMethodParseFailureCount\":1"));
+        assertTrue(report.contains("\"invalidObservedMixinOwnerCount\":0"));
         assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
         assertTrue(report.contains("\"observedMixinMethods\":[]"));
     }
@@ -112,6 +118,21 @@ final class MixinMergedMethodReaderTest {
             }
             visitor.visitEnd();
         }
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] duplicateOwnerElementClassBytes() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                "sample/DuplicateOwnerElement", null, "java/lang/Object", null);
+        MethodVisitor method = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "run", "()V", null, null);
+        AnnotationVisitor annotation = method.visitAnnotation(MIXIN_MERGED_ANNOTATION, true);
+        annotation.visit("mixin", "dev.example.Mixin");
+        annotation.visit("mixin", "dev.example.Mixin");
+        annotation.visitEnd();
+        method.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
     }
