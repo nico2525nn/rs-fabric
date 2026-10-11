@@ -24,6 +24,26 @@ def nativeDefinitionAdmissionImplementation = layout.projectDirectory.file('src/
 def nativeDefinitionAdmissionTestSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test.c')
 def nativeDefinitionAdmissionTestHooks = layout.projectDirectory.file('src/test/native/runtime_definition_admission_test_hooks.h')
 def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native-tests/runtime_definition_admission_test')
+def nativeDefinitionAdmissionJvmtiTestAgentSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_jvmti_test_agent.c')
+def nativeDefinitionAdmissionJvmtiTestLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-jvmti-test.so')
+def nativeDefinitionAdmissionJvmtiTestAgentJar = layout.buildDirectory.file('native-tests/rs-fabric-definition-admission-test-agent.jar')
+def jdk17Launcher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(17)
+}
+def jdk17HomeForTasks = {
+    def configuredHome = providers.environmentVariable('RS_FABRIC_JDK17_HOME').orNull
+    def javaHome = configuredHome == null
+        ? jdk17Launcher.get().metadata.installationPath.asFile.canonicalFile
+        : new File(configuredHome).canonicalFile
+    def releaseFile = new File(javaHome, 'release')
+    def versionMatch = releaseFile.isFile()
+        ? (releaseFile.getText('UTF-8') =~ /(?m)^JAVA_VERSION="([0-9]+)(?:[.+-][^"]*)?"$/)
+        : null
+    if (versionMatch == null || !versionMatch.find() || versionMatch.group(1) != '17') {
+        throw new GradleException("definition-admission live proof requires an actual Java 17 toolchain: ${javaHome}")
+    }
+    javaHome
+}
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
@@ -327,6 +347,89 @@ tasks.register('runtimeDefinitionAdmissionTest', Exec) {
     commandLine(nativeDefinitionAdmissionTestExecutable.get().asFile.absolutePath)
 }
 
+tasks.register('compileNativeDefinitionAdmissionJvmtiTestAgent', Exec) {
+    inputs.file(nativeDefinitionAdmissionJvmtiTestAgentSource)
+    inputs.file(nativeDefinitionAdmissionImplementation)
+    inputs.file(nativeDefinitionAdmissionHeader)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    outputs.file(nativeDefinitionAdmissionJvmtiTestLibrary)
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def include = new File(javaHome, 'include')
+        def platformInclude = new File(include, 'linux')
+        def output = nativeDefinitionAdmissionJvmtiTestLibrary.get().asFile
+        if (!new File(javaHome, 'bin/java').isFile()
+                || !new File(include, 'jni.h').isFile()
+                || !new File(platformInclude, 'jni_md.h').isFile()) {
+            throw new GradleException("detected Java 17 toolchain is incomplete: ${javaHome}")
+        }
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-pthread',
+            '-fPIC',
+            '-shared',
+            '-DRS_FABRIC_DEFINITION_ADMISSION_TESTING',
+            "-I${include.absolutePath}",
+            "-I${platformInclude.absolutePath}",
+            nativeDefinitionAdmissionJvmtiTestAgentSource.asFile.absolutePath,
+            nativeDefinitionAdmissionImplementation.asFile.absolutePath,
+            '-ldl',
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('admissionJvmtiTestAgentJar', Jar) {
+    dependsOn tasks.named('testClasses')
+    archiveFileName = 'rs-fabric-definition-admission-test-agent.jar'
+    destinationDirectory = layout.buildDirectory.dir('native-tests')
+    from(sourceSets.test.output) {
+        include 'dev/rsfabric/frontend/admission/AdmissionJvmtiIntegrationAgent*.class'
+    }
+    manifest {
+        attributes('Premain-Class': 'dev.rsfabric.frontend.admission.AdmissionJvmtiIntegrationAgent')
+    }
+}
+
+tasks.register('runtimeDefinitionAdmissionJvmtiLiveTest', Exec) {
+    dependsOn tasks.named('compileNativeDefinitionAdmissionJvmtiTestAgent')
+    dependsOn tasks.named('admissionJvmtiTestAgentJar')
+    inputs.files(nativeDefinitionAdmissionJvmtiTestAgentSource, nativeDefinitionAdmissionImplementation,
+            nativeDefinitionAdmissionHeader, sourceSets.test.output)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def java = new File(new File(javaHome, 'bin'), 'java')
+        def nativeAgent = nativeDefinitionAdmissionJvmtiTestLibrary.get().asFile
+        def javaAgent = tasks.named('admissionJvmtiTestAgentJar').get().archiveFile.get().asFile
+        if (!java.isFile() || !nativeAgent.isFile() || !javaAgent.isFile()) {
+            throw new GradleException('definition-admission integration test artifacts are missing')
+        }
+        def tempDirectory = new File(providers.environmentVariable('TMPDIR').orElse(
+                layout.buildDirectory.dir('tmp').get().asFile.absolutePath).get()).canonicalFile
+        if (!tempDirectory.isDirectory() && !tempDirectory.mkdirs()) {
+            throw new GradleException("could not create JVM temporary directory: ${tempDirectory}")
+        }
+        commandLine(
+            java.absolutePath,
+            "-Djava.io.tmpdir=${tempDirectory.absolutePath}",
+            '-Xcheck:jni',
+            "-agentpath:${nativeAgent.absolutePath}",
+            "-javaagent:${javaAgent.absolutePath}",
+            '-cp',
+            sourceSets.test.runtimeClasspath.asPath,
+            'dev.rsfabric.frontend.admission.AdmissionJvmtiIntegrationTest',
+            nativeAgent.absolutePath
+        )
+    }
+}
+
 tasks.named('compileTestJava') {
     dependsOn tasks.named('bridgeClasses')
     dependsOn tasks.named('agentClasses')
@@ -337,6 +440,7 @@ tasks.named('test') {
     dependsOn tasks.named('agentClasses')
     dependsOn tasks.named('runtimeOriginSnapshotTest')
     dependsOn tasks.named('runtimeDefinitionAdmissionTest')
+    dependsOn tasks.named('runtimeDefinitionAdmissionJvmtiLiveTest')
 }
 
 tasks.register('observerAgentJar', Jar) {
