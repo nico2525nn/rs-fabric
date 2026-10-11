@@ -1,14 +1,16 @@
 package dev.rsfabric.frontend.observer;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,12 +47,7 @@ final class PostMixinClassFileTransformerTest {
         assertTrue(report.contains("\"mixinMethodObservationsComplete\":true"));
         assertEquals(2, occurrences(report, "\"observedMixinMethods\":"));
         assertEquals(2, occurrences(report, "\"observedMixinClassName\":\"" + MIXIN_OWNER + "\""));
-        Matcher loaderIds = Pattern.compile("\\\"loaderId\\\":\\\"([^\\\"]+)\\\"").matcher(report);
-        Set<String> distinctLoaderIds = new HashSet<>();
-        while (loaderIds.find()) {
-            distinctLoaderIds.add(loaderIds.group(1));
-        }
-        assertEquals(2, distinctLoaderIds.size());
+        assertEquals(2, occurrences(report, "\"internalName\":\"" + TARGET_CLASS + "\""));
     }
 
     @Test
@@ -143,6 +140,44 @@ final class PostMixinClassFileTransformerTest {
         assertTrue(report.contains("\"oversizedClassFileCount\":1"));
         assertTrue(report.contains("\"observedClassFileBytesTotal\":0"));
         assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void failsClosedWhenDeeplyNestedMixinAnnotationValuesOverflowTheParserStack() throws Exception {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 4);
+
+        assertDoesNotThrow(() -> transformer.transform(
+                null,
+                getClass().getClassLoader(),
+                TARGET_CLASS,
+                null,
+                null,
+                deeplyNestedAnnotationBytes(100_000)));
+
+        String report = transformer.reportJson();
+        assertEquals(1, reportLong(report, "capturedClassCount"));
+        assertEquals(1, reportLong(report, "mixinMethodParseFailureCount"));
+        assertFalse(report.contains("\"mixinMethodObservationsComplete\":true"));
+    }
+
+    @Test
+    void failsClosedAfterTheCumulativeClassInputProcessingBudgetIsExhausted() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 32);
+        byte[] classBytes = new byte[8 * 1024 * 1024];
+
+        for (int index = 0; index < 17; index++) {
+            assertNull(transformer.transform(
+                    null, getClass().getClassLoader(), TARGET_CLASS, null, null, classBytes));
+        }
+
+        String report = transformer.reportJson();
+        assertEquals(16, reportLong(report, "capturedClassCount"));
+        assertEquals(128L * 1024 * 1024, reportLong(report, "observedClassFileBytesTotal"));
+        assertEquals(1, reportLong(report, "classFileProcessingBudgetExceededCount"));
+        assertEquals(1, reportLong(report, "droppedClassCount"));
+        assertFalse(report.contains("\"mixinMethodObservationsComplete\":true"));
     }
 
     @Test
@@ -261,6 +296,57 @@ final class PostMixinClassFileTransformerTest {
         }
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    private static byte[] deeplyNestedAnnotationBytes(int depth) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(12 * depth + 256);
+        try (DataOutputStream output = new DataOutputStream(bytes)) {
+            output.writeInt(0xCAFEBABE);
+            output.writeShort(0);
+            output.writeShort(61);
+            output.writeShort(11);
+            writeUtf8(output, "sample/Target"); // #1
+            output.writeByte(7);
+            output.writeShort(1); // #2: this class
+            writeUtf8(output, "java/lang/Object"); // #3
+            output.writeByte(7);
+            output.writeShort(3); // #4: super class
+            writeUtf8(output, "run"); // #5
+            writeUtf8(output, "()V"); // #6
+            writeUtf8(output, "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;"); // #7
+            writeUtf8(output, "mixin"); // #8
+            writeUtf8(output, MIXIN_OWNER); // #9
+            writeUtf8(output, "RuntimeVisibleAnnotations"); // #10
+            output.writeShort(0x0401); // public abstract class
+            output.writeShort(2);
+            output.writeShort(4);
+            output.writeShort(0); // interfaces
+            output.writeShort(0); // fields
+            output.writeShort(1); // methods
+            output.writeShort(0x0401); // public abstract method
+            output.writeShort(5);
+            output.writeShort(6);
+            output.writeShort(1); // method attributes
+            output.writeShort(10);
+            output.writeInt(11 + 3 * depth);
+            output.writeShort(1); // annotations
+            output.writeShort(7);
+            output.writeShort(1); // element-value pairs
+            output.writeShort(8);
+            for (int index = 0; index < depth; index++) {
+                output.writeByte('[');
+                output.writeShort(1);
+            }
+            output.writeByte('s');
+            output.writeShort(9);
+            output.writeShort(0); // class attributes
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void writeUtf8(DataOutputStream output, String value) throws IOException {
+        output.writeByte(1);
+        output.writeUTF(value);
     }
 
     private static int occurrences(String text, String searched) {

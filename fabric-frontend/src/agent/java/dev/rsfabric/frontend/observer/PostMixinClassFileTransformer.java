@@ -104,7 +104,10 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             try {
                 result = MixinMergedMethodReader.read(
                         classfileBuffer, MAXIMUM_MIXIN_METHODS_PER_CLASS);
-            } catch (RuntimeException | LinkageError malformedMixinMetadata) {
+            } catch (RuntimeException | LinkageError | StackOverflowError malformedMixinMetadata) {
+                // Annotation element values are recursively decoded by ASM. A deeply nested
+                // classfile annotation must fail closed as an incomplete observation instead
+                // of escaping the transformer without updating its parse-failure counters.
                 parseFailed = true;
             }
 
