@@ -7,6 +7,9 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Runs the native admission primitive through JDK 17's actual class-definition sinks. */
@@ -26,6 +29,8 @@ public final class AdmissionJvmtiIntegrationTest {
     public static native int nativeBlockTransform();
     private static native int nativeStartDrain();
     private static native int nativeStartTestMutexHold();
+    private static native int nativeEnableDrainAwaitContentionTest();
+    private static native int nativeDrainAwaitContentionObserved();
     private static native int nativeJoinTestMutexHolder(long timeoutMilliseconds);
     private static native void nativeReleaseTestMutexHold();
     private static native int nativeAwaitClosed(long timeoutMilliseconds);
@@ -53,6 +58,12 @@ public final class AdmissionJvmtiIntegrationTest {
         nestedHiddenBytes = classBytes("dev.rsfabric.frontend.admission.HiddenDefinition");
         ByteLoader admittedLoader = new ByteLoader();
         nestedLoader = new ByteLoader();
+        CountDownLatch drainWaitersReady = new CountDownLatch(2);
+        CountDownLatch releaseDrainWaiters = new CountDownLatch(1);
+        AtomicInteger firstDrainWaitResult = new AtomicInteger(-1);
+        AtomicInteger secondDrainWaitResult = new AtomicInteger(-1);
+        AtomicReference<Throwable> firstDrainWaitFailure = new AtomicReference<>();
+        AtomicReference<Throwable> secondDrainWaitFailure = new AtomicReference<>();
 
         check(nativeActivate() == 1, "native JVMTI admission gate did not activate");
         try {
@@ -135,9 +146,31 @@ public final class AdmissionJvmtiIntegrationTest {
                 "drain completed while its completion mutex was intentionally held");
         check(waitElapsedMilliseconds < 500,
                 "drain deadline was exceeded while waiting for a contended test mutex");
-        check(nativeAwaitDrain(5000) == 0, "drain did not finish after the original sink returned");
         check(nativeJoinTestMutexHolder(5000) == 0,
                 "test completion-mutex holder did not exit cleanly");
+        check(nativeEnableDrainAwaitContentionTest() == 0,
+                "could not enable deterministic concurrent drain wait contention");
+        Thread firstDrainWaiter = new Thread(new DrainAwaitTask(
+                drainWaitersReady, releaseDrainWaiters, firstDrainWaitResult, firstDrainWaitFailure),
+                "first-concurrent-drain-waiter");
+        Thread secondDrainWaiter = new Thread(new DrainAwaitTask(
+                drainWaitersReady, releaseDrainWaiters, secondDrainWaitResult, secondDrainWaitFailure),
+                "second-concurrent-drain-waiter");
+        firstDrainWaiter.start();
+        secondDrainWaiter.start();
+        boolean bothDrainWaitersReady = drainWaitersReady.await(5, TimeUnit.SECONDS);
+        releaseDrainWaiters.countDown();
+        firstDrainWaiter.join(10000);
+        secondDrainWaiter.join(10000);
+        check(bothDrainWaitersReady, "concurrent drain waiters did not reach the start barrier");
+        check(!firstDrainWaiter.isAlive() && !secondDrainWaiter.isAlive(),
+                "concurrent drain waiters did not finish");
+        check(firstDrainWaitFailure.get() == null && secondDrainWaitFailure.get() == null,
+                "concurrent drain wait raised an unexpected failure");
+        check(firstDrainWaitResult.get() == 0 && secondDrainWaitResult.get() == 0,
+                "concurrent drain wait did not reap the completed drain thread exactly once");
+        check(nativeDrainAwaitContentionObserved() == 1,
+                "concurrent drain waiters did not contend on the timed reaping lock");
         check(nativeTerminal() == 1, "admission did not become terminal after the final sink returned");
         check(nativeActiveLeases() == 0, "terminal admission retained an active lease");
 
@@ -210,6 +243,7 @@ public final class AdmissionJvmtiIntegrationTest {
         Class.forName(ByteLoader.class.getName(), true, ByteLoader.class.getClassLoader());
         Class.forName(DefinitionTask.class.getName(), true, DefinitionTask.class.getClassLoader());
         Class.forName(BootstrapBypassTask.class.getName(), true, BootstrapBypassTask.class.getClassLoader());
+        Class.forName(DrainAwaitTask.class.getName(), true, DrainAwaitTask.class.getClassLoader());
         Class.forName(SecurityException.class.getName());
         Class.forName(LinkageError.class.getName());
         Class.forName(ClassFormatError.class.getName());
@@ -301,6 +335,35 @@ public final class AdmissionJvmtiIntegrationTest {
                 // The class-file hook must reject the unleased sink before publishing a class.
             } catch (Throwable unexpected) {
                 failure.set(unexpected);
+            }
+        }
+    }
+
+    private static final class DrainAwaitTask implements Runnable {
+        private final CountDownLatch ready;
+        private final CountDownLatch release;
+        private final AtomicInteger result;
+        private final AtomicReference<Throwable> failure;
+
+        private DrainAwaitTask(
+                CountDownLatch ready,
+                CountDownLatch release,
+                AtomicInteger result,
+                AtomicReference<Throwable> failure) {
+            this.ready = ready;
+            this.release = release;
+            this.result = result;
+            this.failure = failure;
+        }
+
+        @Override
+        public void run() {
+            ready.countDown();
+            try {
+                check(release.await(5, TimeUnit.SECONDS), "concurrent drain wait was not released");
+                result.set(nativeAwaitDrain(5000));
+            } catch (Throwable caught) {
+                failure.set(caught);
             }
         }
     }

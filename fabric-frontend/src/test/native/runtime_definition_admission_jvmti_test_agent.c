@@ -59,6 +59,7 @@ static atomic_uint g_unadmitted_fixture_definitions;
 static atomic_uint g_fixture_definition_hooks;
 static atomic_uint g_max_fixture_lease_depth;
 static pthread_mutex_t g_test_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_drain_await_mutex = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int g_transform_entered;
 static atomic_int g_release_transform;
 static int g_drain_started;
@@ -69,6 +70,8 @@ static int g_drain_completion_time_valid;
 static pthread_t g_drain_thread;
 static int g_drain_thread_valid;
 static int g_drain_thread_joined;
+static atomic_int g_drain_await_test_enabled;
+static atomic_int g_drain_await_contention_observed;
 static pthread_t g_test_mutex_holder_thread;
 static int g_test_mutex_holder_thread_valid;
 static atomic_int g_test_mutex_is_held;
@@ -611,7 +614,10 @@ static int pause_until_next_poll(const struct timespec *deadline) {
     return result;
 }
 
-static int try_lock_until(pthread_mutex_t *mutex, const struct timespec *deadline) {
+static int try_lock_until(
+        pthread_mutex_t *mutex,
+        const struct timespec *deadline,
+        atomic_int *contention_observed) {
     if (mutex == NULL || deadline == NULL) return EINVAL;
     for (;;) {
         struct timespec now;
@@ -626,13 +632,17 @@ static int try_lock_until(pthread_mutex_t *mutex, const struct timespec *deadlin
             return 0;
         }
         if (result != EBUSY && result != EINTR) return result;
+        if (result == EBUSY && contention_observed != NULL) {
+            atomic_store_explicit(contention_observed, 1, memory_order_release);
+        }
         result = pause_until_next_poll(deadline);
         if (result != 0) return result;
     }
 }
 
-static int join_thread_until(pthread_t thread, const struct timespec *deadline) {
-    if (deadline == NULL) return -1;
+static int join_thread_until(pthread_t thread, const struct timespec *deadline, int *joined_out) {
+    if (deadline == NULL || joined_out == NULL) return -1;
+    *joined_out = 0;
     for (;;) {
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || !is_before_deadline(&now, deadline)) {
@@ -640,6 +650,7 @@ static int join_thread_until(pthread_t thread, const struct timespec *deadline) 
         }
         int join_result = pthread_tryjoin_np(thread, NULL);
         if (join_result == 0) {
+            *joined_out = 1;
             if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
             return is_before_deadline(&now, deadline) ? 0 : -1;
         }
@@ -807,19 +818,9 @@ Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeRelease
     atomic_store_explicit(&g_release_transform, 1, memory_order_release);
 }
 
-JNIEXPORT jint JNICALL
-Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeAwaitDrain(
-        JNIEnv *jni_env,
-        jclass harness_class,
-        jlong timeout_milliseconds) {
-    (void) jni_env;
-    (void) harness_class;
-    struct timespec deadline;
-    if (deadline_after_jlong_milliseconds(timeout_milliseconds, &deadline) != 0) {
-        return -1;
-    }
+static int await_drain_until(const struct timespec *deadline) {
     for (;;) {
-        int lock_result = try_lock_until(&g_test_mutex, &deadline);
+        int lock_result = try_lock_until(&g_test_mutex, deadline, NULL);
         if (lock_result != 0) return -1;
         int drain_started = g_drain_started;
         int drain_completed = g_drain_completed;
@@ -833,20 +834,71 @@ Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeAwaitDr
         if (drain_completed) {
             struct timespec now;
             if (result != 0 || !drain_completion_time_valid
-                    || !is_before_deadline(&drain_completed_at, &deadline)
+                    || !is_before_deadline(&drain_completed_at, deadline)
                     || clock_gettime(CLOCK_MONOTONIC, &now) != 0
-                    || !is_before_deadline(&now, &deadline)) {
+                    || !is_before_deadline(&now, deadline)) {
                 return -1;
             }
             if (drain_started && drain_thread_valid && !drain_thread_joined) {
-                if (join_thread_until(g_drain_thread, &deadline) != 0) return -1;
-                g_drain_thread_joined = 1;
+                int joined = 0;
+                int join_result = join_thread_until(g_drain_thread, deadline, &joined);
+                if (joined) g_drain_thread_joined = 1;
+                if (join_result != 0) return -1;
             }
             return 0;
         }
-        int wait_result = pause_until_next_poll(&deadline);
+        int wait_result = pause_until_next_poll(deadline);
         if (wait_result != 0) return -1;
     }
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeAwaitDrain(
+        JNIEnv *jni_env,
+        jclass harness_class,
+        jlong timeout_milliseconds) {
+    (void) jni_env;
+    (void) harness_class;
+    struct timespec deadline;
+    if (deadline_after_jlong_milliseconds(timeout_milliseconds, &deadline) != 0) {
+        return -1;
+    }
+    if (try_lock_until(&g_drain_await_mutex, &deadline, &g_drain_await_contention_observed) != 0) {
+        return -1;
+    }
+    if (atomic_load_explicit(&g_drain_await_test_enabled, memory_order_acquire) != 0) {
+        while (atomic_load_explicit(&g_drain_await_contention_observed, memory_order_acquire) == 0) {
+            int wait_result = pause_until_next_poll(&deadline);
+            if (wait_result != 0) {
+                (void) pthread_mutex_unlock(&g_drain_await_mutex);
+                return -1;
+            }
+        }
+    }
+    int result = await_drain_until(&deadline);
+    int unlock_result = pthread_mutex_unlock(&g_drain_await_mutex);
+    return unlock_result == 0 ? result : -1;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeEnableDrainAwaitContentionTest(
+        JNIEnv *jni_env,
+        jclass harness_class) {
+    (void) jni_env;
+    (void) harness_class;
+    atomic_store_explicit(&g_drain_await_contention_observed, 0, memory_order_relaxed);
+    atomic_store_explicit(&g_drain_await_test_enabled, 1, memory_order_release);
+    return 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeDrainAwaitContentionObserved(
+        JNIEnv *jni_env,
+        jclass harness_class) {
+    (void) jni_env;
+    (void) harness_class;
+    atomic_store_explicit(&g_drain_await_test_enabled, 0, memory_order_release);
+    return atomic_load_explicit(&g_drain_await_contention_observed, memory_order_acquire);
 }
 
 JNIEXPORT jint JNICALL
@@ -892,8 +944,9 @@ Java_dev_rsfabric_frontend_admission_AdmissionJvmtiIntegrationTest_nativeJoinTes
     if (!g_test_mutex_holder_thread_valid) return -1;
     struct timespec deadline;
     if (deadline_after_jlong_milliseconds(timeout_milliseconds, &deadline) != 0) return -1;
-    int result = join_thread_until(g_test_mutex_holder_thread, &deadline);
-    if (result == 0) {
+    int joined = 0;
+    int result = join_thread_until(g_test_mutex_holder_thread, &deadline, &joined);
+    if (joined) {
         g_test_mutex_holder_thread_valid = 0;
         if (atomic_load_explicit(&g_test_mutex_hold_failure, memory_order_acquire) != 0) return -1;
     }
