@@ -174,14 +174,12 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
                 completed = true;
             }
         } catch (RuntimeException | LinkageError observerFailure) {
-            synchronized (observationLock) {
-                if (reservationsMade) {
-                    reservedClassObservationJsonUtf8Bytes -= reservedJsonBytes;
-                    reservedMixinMethodCount -= reservedMethods;
-                }
-                droppedClassCount++;
-                recordMetadataCounters(result, parseFailed, 0);
-            }
+            recordDroppedObservation(
+                    result, parseFailed, reservationsMade, reservedJsonBytes, reservedMethods);
+        } catch (Error fatalObserverFailure) {
+            recordDroppedObservation(
+                    result, parseFailed, reservationsMade, reservedJsonBytes, reservedMethods);
+            throw fatalObserverFailure;
         } finally {
             if (!completed) {
                 synchronized (observationLock) {
@@ -190,6 +188,22 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             }
         }
         return null;
+    }
+
+    private void recordDroppedObservation(
+            MixinMergedMethodReader.Result result,
+            boolean parseFailed,
+            boolean reservationsMade,
+            long reservedJsonBytes,
+            int reservedMethods) {
+        synchronized (observationLock) {
+            if (reservationsMade) {
+                reservedClassObservationJsonUtf8Bytes -= reservedJsonBytes;
+                reservedMixinMethodCount -= reservedMethods;
+            }
+            droppedClassCount++;
+            recordMetadataCounters(result, parseFailed, 0);
+        }
     }
 
     private static String requireBoundedConfigurationField(String field, String value) {
