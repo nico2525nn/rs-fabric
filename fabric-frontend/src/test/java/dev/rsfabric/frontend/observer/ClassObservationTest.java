@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +58,21 @@ final class ClassObservationTest {
     @Test
     void jsonEscapesControlCharactersAndQuotes() {
         assertEquals("\"a\\\"b\\\\c\\nd\"", ClassObservation.jsonString("a\"b\\c\nd"));
+    }
+
+    @Test
+    void serializedJsonByteBudgetMatchesTheUtf8Output() {
+        ClassObservation observation = ClassObservation.capture(
+                "sample/雪😀\u0001",
+                getClass().getClassLoader(),
+                "abc".getBytes(StandardCharsets.UTF_8),
+                PROBE_CLASS,
+                ClassObservation.utf8(MARKER),
+                List.of(new MixinMergedMethodReader.ObservedMethod(
+                        "run😀", "(Ljava/lang/String;)V", "dev.example.Mixin")));
+
+        assertEquals(observation.toJson().getBytes(StandardCharsets.UTF_8).length,
+                observation.serializedJsonUtf8ByteLength());
     }
 
     private static byte[] classBytesWithString(String value) throws IOException {

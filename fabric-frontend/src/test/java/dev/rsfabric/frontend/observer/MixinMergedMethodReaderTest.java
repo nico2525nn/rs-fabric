@@ -69,6 +69,21 @@ final class MixinMergedMethodReaderTest {
     }
 
     @Test
+    void boundsSerializedMethodFieldsAndFailsClosedForOversizedOwners() {
+        String oversizedField = "x".repeat(2050);
+        MixinMergedMethodReader.Result oversizedName = MixinMergedMethodReader.read(
+                classBytes(annotated(oversizedField, "()V", "dev.example.Mixin")), 8);
+        MixinMergedMethodReader.Result oversizedOwner = MixinMergedMethodReader.read(
+                classBytes(annotated("run", "()V", oversizedField)), 8);
+
+        assertTrue(oversizedName.methods().isEmpty());
+        assertEquals(1, oversizedName.omittedMethodCount());
+        assertEquals(1, oversizedOwner.methods().size());
+        assertNull(oversizedOwner.methods().get(0).mixinClassName());
+        assertEquals(1, oversizedOwner.invalidOwnerCount());
+    }
+
+    @Test
     void skipsBytesWithoutMixinMergeMetadata() {
         byte[] bytes = classBytes(ordinary("ordinary", "()V"));
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -96,6 +97,51 @@ final class PostMixinClassFileTransformerTest {
         assertTrue(report.contains("\"capturedClassCount\":17"));
         assertTrue(report.contains("\"observedMixinMethodCount\":65536"));
         assertTrue(report.contains("\"droppedObservedMixinMethodCount\":4096"));
+        assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void boundsCumulativeSerializedClassMetadata() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 256);
+        String longClassName = "sample/" + "x".repeat(60_000);
+        byte[] classBytes = transformedTargetBytes();
+
+        for (int index = 0; index < 140; index++) {
+            transformer.transform(null, getClass().getClassLoader(), longClassName, null, null, classBytes);
+        }
+
+        String report = transformer.reportJson();
+        long serializedBudget = reportLong(report, "maximumClassObservationJsonUtf8Bytes");
+        long reportBudget = reportLong(report, "maximumReportJsonUtf8Bytes");
+        long reservedBytes = reportLong(report, "reservedClassObservationJsonUtf8Bytes");
+        int serializedReportBytes = report.getBytes(StandardCharsets.UTF_8).length;
+        assertEquals(8L * 1024 * 1024, serializedBudget);
+        assertTrue(reservedBytes <= serializedBudget, report);
+        assertTrue(serializedReportBytes <= reportBudget,
+                "report UTF-8 bytes=" + serializedReportBytes);
+        assertTrue(reportLong(report, "droppedClassCount") > 0, report);
+        assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
+    }
+
+    @Test
+    void skipsOversizedClassInputWithoutRetainingIt() {
+        PostMixinClassFileTransformer transformer = new PostMixinClassFileTransformer(
+                List.of("sample/"), TARGET_CLASS, "probe-marker", 4);
+
+        transformer.transform(
+                null,
+                getClass().getClassLoader(),
+                TARGET_CLASS,
+                null,
+                null,
+                new byte[8 * 1024 * 1024 + 1]);
+
+        String report = transformer.reportJson();
+        assertTrue(report.contains("\"capturedClassCount\":0"));
+        assertTrue(report.contains("\"droppedClassCount\":1"));
+        assertTrue(report.contains("\"oversizedClassFileCount\":1"));
+        assertTrue(report.contains("\"observedClassFileBytesTotal\":0"));
         assertTrue(report.contains("\"mixinMethodObservationsComplete\":false"));
     }
 
@@ -225,5 +271,12 @@ final class PostMixinClassFileTransformerTest {
             index += searched.length();
         }
         return occurrences;
+    }
+
+    private static long reportLong(String report, String fieldName) {
+        Matcher value = Pattern.compile("\\\"" + Pattern.quote(fieldName) + "\\\":([0-9]+)")
+                .matcher(report);
+        assertTrue(value.find(), "report is missing numeric field " + fieldName);
+        return Long.parseLong(value.group(1));
     }
 }
