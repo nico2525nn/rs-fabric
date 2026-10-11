@@ -72,18 +72,31 @@ def read_until(process, reader, lines, seen, predicate, timeout, description):
     raise TimeoutError(f"timed out waiting for {description} after {timeout} seconds")
 
 
-def verify_observation_report(report_path):
+def verify_observation_report(report_path, require_phase7_mixin=False):
     if not report_path.is_file():
         raise FileNotFoundError(f"post-Mixin observation report was not written: {report_path}")
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["schemaVersion"] == 1, report
     assert report["observer"] == "java.lang.instrument.ClassFileTransformer", report
     assert report["capturePoint"] == "class-definition-input", report
+    assert report["observationCompletenessScope"] == "snapshot-at-report-lock-acquisition", report
+    assert report["loaderIdSemantics"] == "identity-hash-diagnostic-only", report
     assert report["probeClass"] == EXPECTED_CLASS, report
     assert report["probeMarker"] == EXPECTED_MARKER, report
     assert report["probeMarkerObserved"] is True, report
     assert report["capturedClassCount"] > 0, report
+    assert report["inFlightClassObservationCount"] == 0, report
     assert report["droppedClassCount"] == 0, report
+    assert report["droppedObservedMixinMethodCount"] == 0, report
+    assert report["mixinMethodParseFailureCount"] == 0, report
+    assert report["invalidObservedMixinOwnerCount"] == 0, report
+    assert report["oversizedClassFileCount"] == 0, report
+    assert report["classFileProcessingBudgetExceededCount"] == 0, report
+    assert report["mixinMethodObservationsComplete"] is True, report
+    assert report["reservedClassObservationJsonUtf8Bytes"] <= report[
+        "maximumClassObservationJsonUtf8Bytes"
+    ], report
+    assert report_path.stat().st_size <= report["maximumReportJsonUtf8Bytes"], report
 
     probes = [entry for entry in report["classes"] if entry["internalName"] == EXPECTED_CLASS]
     assert probes, "MinecraftServer bytes were not observed by the post-Mixin agent"
@@ -94,6 +107,31 @@ def verify_observation_report(report_path):
         assert len(entry["sha256"]) == 64, entry
         assert all(character in "0123456789abcdef" for character in entry["sha256"]), entry
         assert "Knot" in entry["loaderClass"], entry
+
+    observed_method_count = sum(len(entry["observedMixinMethods"]) for entry in report["classes"])
+    assert observed_method_count == report["observedMixinMethodCount"], report
+    if require_phase7_mixin:
+        block_entities = [
+            entry for entry in report["classes"]
+            if entry["internalName"] == "net/minecraft/block/entity/BlockEntity"
+        ]
+        assert block_entities, "BlockEntity post-Mixin bytes were not observed"
+        expected_methods = {
+            ("rsfabric$getPhase5OwnershipState", "()J",
+             "dev.rsfabric.frontend.mixin.BlockEntityOwnershipProbeMixin"),
+            ("rsfabric$setPhase5OwnershipState", "(J)V",
+             "dev.rsfabric.frontend.mixin.BlockEntityOwnershipProbeMixin"),
+        }
+        observations_by_definition = [
+            {
+                (method["name"], method["descriptor"], method["observedMixinClassName"])
+                for method in entry["observedMixinMethods"]
+            }
+            for entry in block_entities
+        ]
+        assert any(expected_methods <= observed for observed in observations_by_definition), (
+            expected_methods, observations_by_definition, block_entities
+        )
 
 
 def server_properties(java_server_port):
@@ -576,7 +614,7 @@ def launch_scenario(
         if process.stdin is not None:
             process.stdin.close()
 
-    verify_observation_report(report_path)
+    verify_observation_report(report_path, require_phase7_mixin=(mode == "phase7"))
     print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
     if mode != "noop":
         remove_successful_scenario_directory(run_directory, cache_root)
@@ -635,11 +673,13 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
     environment["GRADLE_USER_HOME"] = str(gradle_home)
     environment["CARGO_TARGET_DIR"] = str(target_directory)
     environment["RS_FABRIC_JDK17_HOME"] = str(jdk17)
+    environment["RS_FABRIC_GRADLE_JDK_HOME"] = str(gradle_jdk)
     environment["JAVA_HOME"] = str(gradle_jdk)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
 
     gradlew = frontend / ("gradlew.bat" if os.name == "nt" else "gradlew")
     gradle_command = [str(gradlew), "--no-daemon", "--console=plain", "--warning-mode=all"]
+    gradle_command.append(f"-Dorg.gradle.java.home={gradle_jdk}")
     gradle_command.append(f"-Dorg.gradle.java.installations.paths={jdk17}")
     phase4_run_name = f"phase4-smoke-{uuid.uuid4().hex}"
     gradle_command.append(f"-Prsfabric.phase4RunDirectoryName={phase4_run_name}")
