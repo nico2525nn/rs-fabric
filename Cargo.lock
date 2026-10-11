@@ -1856,8 +1856,10 @@ dependencies = [
  "log",
  "pumpkin-core",
  "pumpkin-world",
+ "serde",
  "serde_json",
  "tokio",
+ "uuid",
  "valence",
 ]
 

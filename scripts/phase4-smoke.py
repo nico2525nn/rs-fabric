@@ -143,6 +143,7 @@ def server_properties(java_server_port):
             "motd=RS Fabric Phase 4 smoke",
             "enable-rcon=false",
             "enable-query=false",
+            "level\\u002dname=phase8-custom\\u002dworld",
             "",
         ]
     )
@@ -194,7 +195,7 @@ def use_gradle_generated_directory(launch_config, frontend, mod_jar):
     if not installed_mod.is_file() or installed_mod.read_bytes() != mod_jar.read_bytes():
         raise FileNotFoundError(f"Gradle-generated no-op Mod is missing under {directory}")
 
-    world = directory / "world"
+    world = directory / "phase8-custom-world"
     reject_symlink_path(frontend, world)
     if world.exists():
         raise RuntimeError(f"refusing to reuse an existing Minecraft world: {world}")
@@ -341,6 +342,35 @@ def launch_scenario(
             900,
             "post-Mixin startup",
         )
+        custom_world_identity = run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json"
+        default_world_identity = run_directory / "world" / ".rs-fabric-world-identity.json"
+        if not custom_world_identity.is_file() or default_world_identity.exists():
+            raise AssertionError(
+                "world authority identity must be stored under the effective server.properties level-name; "
+                f"custom={custom_world_identity}, default={default_world_identity}"
+            )
+        competing_environment = environment.copy()
+        competing_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{free_loopback_port()}"
+        competing_runtime = subprocess.run(
+            [str(runtime_binary)],
+            cwd=run_directory,
+            env=competing_environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            check=False,
+        )
+        if (
+            competing_runtime.returncode == 0
+            or "RS_FABRIC_WORLD_AUTHORITY_BUSY" not in competing_runtime.stdout
+        ):
+            raise AssertionError(
+                "a second Rust runtime must fail before opening the already-owned world; "
+                f"exit={competing_runtime.returncode}, output={competing_runtime.stdout}"
+            )
         if mode == "noop":
             read_until(
                 process,
@@ -378,6 +408,13 @@ def launch_scenario(
             900,
             f"{mode} concurrent protocol readiness",
         )
+        custom_level_data = run_directory / "phase8-custom-world" / "level.dat"
+        default_level_data = run_directory / "world" / "level.dat"
+        if not custom_level_data.is_file() or default_level_data.exists():
+            raise AssertionError(
+                "Minecraft must load and save the same custom level-name root claimed by Rust; "
+                f"custom={custom_level_data}, default={default_level_data}"
+            )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
         if mode in ("tick", "phase5", "phase6", "phase7"):

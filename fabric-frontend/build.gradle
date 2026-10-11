@@ -65,7 +65,8 @@ def phase4ServerProperties = [
     'online-mode=false',
     'motd=RS Fabric Phase 4 smoke',
     'enable-rcon=false',
-    'enable-query=false'
+    'enable-query=false',
+    'level\\u002dname=phase8-custom\\u002dworld'
 ].join(System.lineSeparator()) + System.lineSeparator()
 
 def rejectSymlinkPath = { File candidate ->

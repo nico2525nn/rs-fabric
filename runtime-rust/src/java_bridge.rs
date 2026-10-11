@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, OnceLock,
@@ -12,6 +12,7 @@ use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
 use crate::{
     contamination::{JavaContaminationMap, JavaContaminationSnapshot},
     type_ownership::OwnershipDecision,
+    world_authority::WorldAuthorityLease,
 };
 use jni::{
     errors::ThrowRuntimeExAndDefault,
@@ -30,6 +31,7 @@ const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
 const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
+static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Phase6ProbeStatus {
@@ -688,6 +690,20 @@ impl JavaCallbackRuntime {
         })?;
         validate_fabric_game_directory(&game_directory)?;
 
+        let mut program_arguments = config
+            .get("programArgs")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| "embedded Fabric launch config has no programArgs array".to_string())?
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .map(ToOwned::to_owned)
+                    .ok_or_else(|| "Fabric program argument is not a string".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        reject_world_directory_overrides(&program_arguments)?;
+
         let mut jvm_options = config
             .get("jvmArgs")
             .and_then(serde_json::Value::as_array)
@@ -698,18 +714,6 @@ impl JavaCallbackRuntime {
                     .as_str()
                     .map(ToOwned::to_owned)
                     .ok_or_else(|| "Fabric JVM argument is not a string".to_string())
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let program_arguments = config
-            .get("programArgs")
-            .and_then(serde_json::Value::as_array)
-            .ok_or_else(|| "embedded Fabric launch config has no programArgs array".to_string())?
-            .iter()
-            .map(|value| {
-                value
-                    .as_str()
-                    .map(ToOwned::to_owned)
-                    .ok_or_else(|| "Fabric program argument is not a string".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
         jvm_options.push(format!("-Duser.dir={}", game_directory.display()));
@@ -735,11 +739,25 @@ impl JavaCallbackRuntime {
 
         validate_embedded_jdk17()?;
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
+        let bridge_class = register_phase4_native_callbacks(&java_vm)?;
+        let (world_name, world_root) =
+            resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;
+        let world_authority = WorldAuthorityLease::acquire(&world_root)?;
+        let universe = game_directory.to_str().ok_or_else(|| {
+            format!(
+                "Fabric game directory is not valid UTF-8 and cannot be passed to Java: {}",
+                game_directory.display()
+            )
+        })?;
+        program_arguments.extend([
+            format!("--universe={universe}"),
+            format!("--world={world_name}"),
+        ]);
         let callbacks = Arc::new(Phase4CallbackState::new(phase7_probe));
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
-        let bridge_class = register_phase4_native_callbacks(&java_vm)?;
+        retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
@@ -1136,6 +1154,76 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
         .map_err(|error| {
             format!("cannot register Fabric lifecycle callbacks with the JVM: {error}")
         })
+}
+
+fn resolve_embedded_fabric_world(
+    java_vm: &JavaVM,
+    bridge_class: &Global<JClass<'static>>,
+    game_directory: &Path,
+) -> Result<(String, PathBuf), String> {
+    let game_directory_argument = game_directory.to_str().ok_or_else(|| {
+        format!(
+            "Fabric game directory is not valid UTF-8 and cannot be passed to Java: {}",
+            game_directory.display()
+        )
+    })?;
+    let world_name = java_vm
+        .attach_current_thread(|environment| -> jni::errors::Result<String> {
+            let game_directory = environment.new_string(game_directory_argument)?;
+            let value = environment.call_static_method(
+                bridge_class,
+                jni_str!("resolveWorldName"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[JValue::Object(&game_directory)],
+            )?;
+            JString::cast_local(environment, value.l()?)?.try_to_string(environment)
+        })
+        .map_err(|error| format!("cannot resolve embedded Fabric world name: {error}"))?;
+
+    let world_root = world_directory_for_level_name(game_directory, &world_name)?;
+    Ok((world_name, world_root))
+}
+
+fn world_directory_for_level_name(
+    game_directory: &Path,
+    world_name: &str,
+) -> Result<PathBuf, String> {
+    let relative_world_path = Path::new(world_name);
+    if world_name.is_empty()
+        || relative_world_path.is_absolute()
+        || relative_world_path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(format!(
+            "Minecraft level-name must be a non-empty relative world path without dot or parent components, got {world_name:?}"
+        ));
+    }
+    Ok(game_directory.join(relative_world_path))
+}
+
+fn reject_world_directory_overrides(program_arguments: &[String]) -> Result<(), String> {
+    for argument in program_arguments {
+        let option_name = argument
+            .split_once('=')
+            .map(|(option, _)| option)
+            .unwrap_or(argument.as_str());
+        if matches!(option_name, "--world" | "--universe" | "--level-name") {
+            return Err(format!(
+                "embedded Fabric launch does not accept {option_name}; the world authority is pinned from server.properties level-name"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn retain_world_authority_until_process_exit(
+    process_authority: &'static OnceLock<WorldAuthorityLease>,
+    lease: WorldAuthorityLease,
+) -> Result<(), String> {
+    process_authority.set(lease).map_err(|_| {
+        "embedded Fabric world authority was already installed in this process".to_string()
+    })
 }
 
 fn start_fabric_server(
@@ -1812,4 +1900,110 @@ fn throw_phase6_operation_error(
         jni_str!("java/lang/IllegalStateException"),
         JNIString::new(message),
     )
+}
+
+#[cfg(test)]
+mod world_directory_tests {
+    use std::{path::Path, process::Command, sync::OnceLock};
+
+    use crate::world_authority::WorldAuthorityLease;
+
+    use super::{
+        reject_world_directory_overrides, retain_world_authority_until_process_exit,
+        world_directory_for_level_name,
+    };
+
+    static TEST_PROCESS_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
+
+    const WORLD_AUTHORITY_PROBE_ENV: &str = "RS_FABRIC_WORLD_AUTHORITY_PROBE_ROOT";
+
+    #[test]
+    fn world_authority_process_probe() {
+        let Some(root) = std::env::var_os(WORLD_AUTHORITY_PROBE_ENV) else {
+            return;
+        };
+        let error = WorldAuthorityLease::acquire(Path::new(&root))
+            .err()
+            .expect("parent process should retain the authority lease");
+        assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
+        println!("RS_FABRIC_WORLD_AUTHORITY_PROBE_BUSY");
+    }
+
+    #[test]
+    fn process_lease_survives_the_startup_owner_scope_and_blocks_another_process() {
+        let root = std::env::temp_dir().join(format!(
+            "rs-fabric-world-authority-process-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        {
+            let lease = WorldAuthorityLease::acquire(&root).unwrap();
+            retain_world_authority_until_process_exit(&TEST_PROCESS_WORLD_AUTHORITY, lease)
+                .unwrap();
+        }
+
+        let output = Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("java_bridge::world_directory_tests::world_authority_process_probe")
+            .arg("--nocapture")
+            .env(WORLD_AUTHORITY_PROBE_ENV, &root)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child probe failed: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .contains("RS_FABRIC_WORLD_AUTHORITY_PROBE_BUSY"),
+            "child probe did not observe the process-owned lease: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        #[cfg(unix)]
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn effective_relative_level_name_selects_the_world_root() {
+        let game_directory = Path::new("/srv/rs-fabric");
+
+        assert_eq!(
+            world_directory_for_level_name(game_directory, "phase8-custom-world").unwrap(),
+            game_directory.join("phase8-custom-world")
+        );
+        assert_eq!(
+            world_directory_for_level_name(game_directory, "world").unwrap(),
+            game_directory.join("world")
+        );
+    }
+
+    #[test]
+    fn empty_absolute_and_traversing_level_names_are_rejected() {
+        let game_directory = Path::new("/srv/rs-fabric");
+        for level_name in [
+            "",
+            "/srv/other-world",
+            ".",
+            "../other-world",
+            "world/../other",
+        ] {
+            assert!(
+                world_directory_for_level_name(game_directory, level_name).is_err(),
+                "level-name {level_name:?} must not escape or alias the game directory"
+            );
+        }
+    }
+
+    #[test]
+    fn command_line_world_root_overrides_are_rejected() {
+        for argument in ["--world", "--world=other", "--universe", "--universe=other"] {
+            assert!(
+                reject_world_directory_overrides(&[argument.to_owned()]).is_err(),
+                "world override {argument:?} must be rejected"
+            );
+        }
+        assert!(reject_world_directory_overrides(&["--nogui".to_owned()]).is_ok());
+    }
 }
