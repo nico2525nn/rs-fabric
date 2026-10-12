@@ -31,7 +31,9 @@ public final class RuntimeClassOriginSnapshot {
             1024L * 1024 * 1024,
             256L * 1024 * 1024,
             65_535,
-            64L * 1024 * 1024);
+            64L * 1024 * 1024,
+            65_536,
+            8192);
 
     record ArtifactRoot(String modId, Path path) {}
 
@@ -43,7 +45,9 @@ public final class RuntimeClassOriginSnapshot {
             long maximumTotalBytes,
             long maximumOriginBytes,
             long maximumClassNameBytes,
-            long maximumTotalClassNameBytes) {
+            long maximumTotalClassNameBytes,
+            int maximumOriginAssociations,
+            int maximumTargetClassPathEntries) {
         Limits(
                 int maximumOrigins,
                 int maximumOriginEntries,
@@ -53,13 +57,28 @@ public final class RuntimeClassOriginSnapshot {
                 long maximumOriginBytes) {
             this(maximumOrigins, maximumOriginEntries, maximumClassEntries,
                     maximumClassBytes, maximumTotalBytes, maximumOriginBytes,
-                    65_535, 64L * 1024 * 1024);
+                    65_535, 64L * 1024 * 1024, 65_536, 8192);
+        }
+
+        Limits(
+                int maximumOrigins,
+                int maximumOriginEntries,
+                int maximumClassEntries,
+                long maximumClassBytes,
+                long maximumTotalBytes,
+                long maximumOriginBytes,
+                long maximumClassNameBytes,
+                long maximumTotalClassNameBytes) {
+            this(maximumOrigins, maximumOriginEntries, maximumClassEntries,
+                    maximumClassBytes, maximumTotalBytes, maximumOriginBytes,
+                    maximumClassNameBytes, maximumTotalClassNameBytes, 65_536, 8192);
         }
 
         Limits {
             if (maximumOrigins < 1 || maximumOriginEntries < 1 || maximumClassEntries < 1
                     || maximumClassBytes < 1 || maximumTotalBytes < 1 || maximumOriginBytes < 1
-                    || maximumClassNameBytes < 1 || maximumTotalClassNameBytes < 1) {
+                    || maximumClassNameBytes < 1 || maximumTotalClassNameBytes < 1
+                    || maximumOriginAssociations < 1 || maximumTargetClassPathEntries < 1) {
                 throw new IllegalArgumentException("runtime class-origin snapshot limits must be positive");
             }
         }
@@ -97,12 +116,21 @@ public final class RuntimeClassOriginSnapshot {
         if (artifactRoots == null) {
             throw new IllegalStateException("Fabric returned an empty class-origin inventory");
         }
+        if (limits == null) {
+            throw new IllegalArgumentException("runtime class-origin snapshot limits are required");
+        }
+        if (artifactRoots.size() > limits.maximumOriginAssociations()) {
+            throw new IllegalStateException("runtime class-origin inventory exceeded its bounded association capacity");
+        }
         LinkedHashSet<Path> classPath = new LinkedHashSet<>();
         for (ArtifactRoot artifact : artifactRoots) {
             if (artifact == null || artifact.path() == null) {
                 throw new IllegalStateException("Fabric returned an incomplete Mod class origin");
             }
-            classPath.add(normalizeOrigin(artifact.path()));
+            if (classPath.add(normalizeOrigin(artifact.path()))
+                    && classPath.size() > limits.maximumTargetClassPathEntries()) {
+                throw new IllegalStateException("Fabric target class path exceeded its bounded entry capacity");
+            }
         }
         return capture(artifactRoots, targetClassLoader, List.copyOf(classPath), limits);
     }
@@ -118,8 +146,14 @@ public final class RuntimeClassOriginSnapshot {
         if (limits == null) {
             throw new IllegalArgumentException("runtime class-origin snapshot limits are required");
         }
+        if (artifactRoots.size() > limits.maximumOriginAssociations()) {
+            throw new IllegalStateException("runtime class-origin inventory exceeded its bounded association capacity");
+        }
         if (targetClassPath == null || targetClassPath.isEmpty()) {
             throw new IllegalStateException("Fabric returned an empty target class path");
+        }
+        if (targetClassPath.size() > limits.maximumTargetClassPathEntries()) {
+            throw new IllegalStateException("Fabric target class path exceeded its bounded entry capacity");
         }
 
         List<Path> normalizedTargetClassPath = new java.util.ArrayList<>(targetClassPath.size());
@@ -413,6 +447,9 @@ public final class RuntimeClassOriginSnapshot {
             int boundary = location.indexOf("!/");
             if (boundary < 0) {
                 throw new IllegalStateException("Fabric returned an invalid archive class origin: " + source);
+            }
+            if (!location.substring(boundary + 2).isEmpty()) {
+                throw new IllegalStateException("Fabric returned an unsupported archive-internal class origin: " + source);
             }
             URI archiveUri = URI.create(location.substring(0, boundary));
             if (!"file".equals(archiveUri.getScheme())
