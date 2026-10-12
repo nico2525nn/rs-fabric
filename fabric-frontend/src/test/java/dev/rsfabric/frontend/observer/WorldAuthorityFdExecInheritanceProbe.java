@@ -10,6 +10,10 @@ public final class WorldAuthorityFdExecInheritanceProbe {
 
     public static void main(String[] arguments) throws Exception {
         int descriptor = Integer.parseInt(System.getProperty("rsfabric.test.worldAuthority.fd"));
+        int readinessDescriptor = Integer.parseInt(
+                System.getProperty("rsfabric.test.worldAuthority.readinessFd"));
+        int configDescriptor = Integer.parseInt(
+                System.getProperty("rsfabric.test.worldAuthority.configFd"));
         Path authority = Path.of(System.getProperty("rsfabric.test.worldAuthority.root"));
         Path descriptorPath = Path.of("/proc/self/fd", Integer.toString(descriptor));
         if (!Files.isSameFile(authority, descriptorPath)) {
@@ -48,7 +52,26 @@ public final class WorldAuthorityFdExecInheritanceProbe {
                     && Files.isSameFile(authority, inheritedDescriptor)) {
                 throw new AssertionError("world authority descriptor leaked through raw fork/exec");
             }
-            System.out.println("RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FD_CLOSED pid=" + childPid);
+            Path readinessPath = Path.of("/proc/self/fd", Integer.toString(readinessDescriptor));
+            Path inheritedReadiness = Path.of("/proc", Long.toString(childPid), "fd",
+                    Integer.toString(readinessDescriptor));
+            if (Files.isSymbolicLink(inheritedReadiness)
+                    && Files.readSymbolicLink(readinessPath)
+                            .equals(Files.readSymbolicLink(inheritedReadiness))) {
+                throw new AssertionError("authority readiness descriptor leaked through raw fork/exec");
+            }
+            Path configPath = Path.of("/proc/self/fd", Integer.toString(configDescriptor));
+            if (!Files.readString(configPath).equals("sealed loom config")) {
+                throw new AssertionError("JVM did not retain the immutable Loom config descriptor");
+            }
+            Path inheritedConfig = Path.of("/proc", Long.toString(childPid), "fd",
+                    Integer.toString(configDescriptor));
+            if (Files.isSymbolicLink(inheritedConfig)
+                    && Files.readSymbolicLink(configPath)
+                            .equals(Files.readSymbolicLink(inheritedConfig))) {
+                throw new AssertionError("immutable Loom config descriptor leaked through raw fork/exec");
+            }
+            System.out.println("RS_FABRIC_WORLD_AUTHORITY_EXEC_DESCENDANT_FDS_CLOSED pid=" + childPid);
         } finally {
             child.destroyForcibly();
             child.onExit().get(5, TimeUnit.SECONDS);

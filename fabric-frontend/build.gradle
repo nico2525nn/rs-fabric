@@ -7,6 +7,9 @@ group = 'dev.rsfabric'
 version = '0.1.0'
 base.archivesName = 'rs-fabric-frontend'
 def frontendVersion = version.toString()
+def hostIsLinux = System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('linux')
+def readinessMarkerSpoofProbeEnabled = providers.gradleProperty('rsfabric.readinessMarkerSpoofProbe')
+        .map { it.toBoolean() }.getOrElse(false)
 def phase2RunDirectoryName = providers.gradleProperty('rsfabric.phase2RunDirectoryName').getOrElse('phase2-run')
 def phase4RunDirectoryName = providers.gradleProperty('rsfabric.phase4RunDirectoryName').getOrElse('phase4-run')
 def captureRuntimeOriginSnapshot = providers.gradleProperty('rsfabric.captureRuntimeOriginSnapshot')
@@ -470,6 +473,7 @@ tasks.register('compileNativeDefinitionAdmissionJvmtiTestAgent', Exec) {
 }
 
 tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
+    enabled = hostIsLinux
     inputs.file(worldAuthorityFdNativeAgentSource)
     inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
     outputs.file(worldAuthorityFdNativeAgentLibrary)
@@ -501,7 +505,14 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
     }
 }
 
+if (hostIsLinux) {
+    tasks.named('writeEmbeddedRuntimeConfig') {
+        dependsOn tasks.named('compileWorldAuthorityFdNativeAgent')
+    }
+}
+
 tasks.register('compileWorldAuthorityExecProbe', Exec) {
+    enabled = hostIsLinux
     inputs.file(worldAuthorityExecProbeSource)
     inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
     outputs.file(worldAuthorityExecProbeLibrary)
@@ -532,6 +543,7 @@ tasks.register('compileWorldAuthorityExecProbe', Exec) {
 }
 
 tasks.register('compileWorldAuthorityExecLauncher', Exec) {
+    enabled = hostIsLinux
     inputs.file(worldAuthorityExecLauncherSource)
     outputs.file(worldAuthorityExecLauncher)
     doFirst {
@@ -551,10 +563,13 @@ tasks.register('compileWorldAuthorityExecLauncher', Exec) {
 }
 
 tasks.register('worldAuthorityFdExecInheritanceLiveTest', Exec) {
-    dependsOn tasks.named('testClasses')
-    dependsOn tasks.named('compileWorldAuthorityFdNativeAgent')
-    dependsOn tasks.named('compileWorldAuthorityExecProbe')
-    dependsOn tasks.named('compileWorldAuthorityExecLauncher')
+    enabled = hostIsLinux
+    if (hostIsLinux) {
+        dependsOn tasks.named('testClasses')
+        dependsOn tasks.named('compileWorldAuthorityFdNativeAgent')
+        dependsOn tasks.named('compileWorldAuthorityExecProbe')
+        dependsOn tasks.named('compileWorldAuthorityExecLauncher')
+    }
     inputs.files(worldAuthorityFdNativeAgentSource, worldAuthorityExecProbeSource,
             worldAuthorityExecLauncherSource, sourceSets.test.output)
     inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
@@ -646,14 +661,16 @@ tasks.named('compileTestJava') {
 tasks.named('test') {
     useJUnitPlatform()
     dependsOn tasks.named('agentClasses')
-    dependsOn tasks.named('runtimeOriginSnapshotTest')
-    dependsOn tasks.named('runtimeDefinitionAdmissionTest')
-    dependsOn tasks.named('runtimeDefinitionAdmissionJvmtiLiveTest')
-    dependsOn tasks.named('worldAuthorityFdExecInheritanceLiveTest')
+    if (hostIsLinux) {
+        dependsOn tasks.named('runtimeOriginSnapshotTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionJvmtiLiveTest')
+        dependsOn tasks.named('worldAuthorityFdExecInheritanceLiveTest')
+    }
 }
 
 tasks.register('observerAgentJar', Jar) {
-    dependsOn tasks.named('agentClasses'), tasks.named('compileWorldAuthorityFdNativeAgent')
+    dependsOn tasks.named('agentClasses')
     archiveFileName = 'rs-fabric-frontend-agent.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.agent.output
@@ -681,6 +698,9 @@ loom {
             systemProperties.put('rsfabric.observer.includePrefixes', 'net/minecraft/')
             systemProperties.put('rsfabric.observer.probeClass', 'net/minecraft/server/MinecraftServer')
             systemProperties.put('rsfabric.observer.marker', 'rs-fabric-phase2-post-mixin-v1')
+            if (readinessMarkerSpoofProbeEnabled) {
+                systemProperties.put('rsfabric.test.readinessMarkerSpoof', 'true')
+            }
             if (captureRuntimeOriginSnapshot) {
                 systemProperties.put('rsfabric.observer.runtimeGuard', 'true')
                 systemProperties.put('rsfabric.observer.runtimeOriginSnapshotProbe', 'true')

@@ -553,6 +553,7 @@ def run_smoke():
             f"-Dorg.gradle.java.home={gradle_jdk}",
             f"-Dorg.gradle.java.installations.paths={jdk17}",
             f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
+            "-Prsfabric.readinessMarkerSpoofProbe=true",
             "writeEmbeddedRuntimeConfig",
             "compileWorldAuthorityExecProbe",
         ],
@@ -650,6 +651,23 @@ def run_smoke():
         if handoff_line is None:
             raise RuntimeError("Rust supervisor did not report its world descriptor handoff")
         authority_fd = int(handoff_line.split("fd=", 1)[1].split()[0])
+        native_agent_line = wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: (
+                "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET" in line
+                and f"fd={authority_fd}" in line
+                and "readiness_fd=" in line
+            ),
+            30,
+            "native startup agent descriptor validation",
+        )
+        readiness_fd = int(native_agent_line.split("readiness_fd=", 1)[1].split()[0])
+        if "config_fd=" not in native_agent_line:
+            raise RuntimeError("native agent did not report the sealed Loom config descriptor")
+        config_fd = int(native_agent_line.split("config_fd=", 1)[1].split()[0])
 
         ready_line = wait_for_log(
             process,
@@ -660,7 +678,7 @@ def run_smoke():
             900,
             "Fabric server startup",
         )
-        wait_for_log(
+        supervisor_ready_line = wait_for_log(
             process,
             reader,
             lines,
@@ -669,6 +687,33 @@ def run_smoke():
             10,
             "Rust supervisor readiness confirmation",
         )
+        hook_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK" in line),
+            None,
+        )
+        redirect_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in line),
+            None,
+        )
+        supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
+        spoof_redirect_indices = [
+            index for index, line in enumerate(all_lines)
+            if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
+            and "loader_verified=true" in line
+        ]
+        if (
+            hook_record_index is None
+            or redirect_record_index is None
+            or not spoof_redirect_indices
+            or spoof_redirect_indices[0] >= redirect_record_index
+            or hook_record_index >= redirect_record_index
+            or redirect_record_index >= supervisor_ready_index
+        ):
+            raise RuntimeError(
+                "forged Mod log markers affected readiness or native readiness records were out of order"
+            )
         descendant_deadline = time.monotonic() + 5
         while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
             time.sleep(0.02)
@@ -678,6 +723,24 @@ def run_smoke():
         descendant_pidfd = os.pidfd_open(descendant_pid, 0)
         if pidfd_process_exited(descendant_pidfd):
             raise RuntimeError("the native exec descendant exited before the world-authority probe")
+        readiness_link = Path(f"/proc/{java_pid}/fd/{readiness_fd}")
+        descendant_readiness_link = Path(f"/proc/{descendant_pid}/fd/{readiness_fd}")
+        if not readiness_link.is_symlink():
+            raise RuntimeError("Java lost the private authority-readiness pipe before startup completed")
+        if (
+            descendant_readiness_link.is_symlink()
+            and os.readlink(readiness_link) == os.readlink(descendant_readiness_link)
+        ):
+            raise RuntimeError("the native exec descendant inherited the authority-readiness pipe")
+        config_link = Path(f"/proc/{java_pid}/fd/{config_fd}")
+        descendant_config_link = Path(f"/proc/{descendant_pid}/fd/{config_fd}")
+        if not config_link.is_symlink():
+            raise RuntimeError("Java lost the sealed Loom config descriptor before startup completed")
+        if (
+            descendant_config_link.is_symlink()
+            and os.readlink(config_link) == os.readlink(descendant_config_link)
+        ):
+            raise RuntimeError("the native exec descendant inherited the sealed Loom config descriptor")
         world_root = directory / "phase8 custom-world-雪"
         process_fds = Path(f"/proc/{java_pid}/fd")
         inherited_lock = False
@@ -691,9 +754,10 @@ def run_smoke():
         if not any(
             "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET" in line
             and f"fd={authority_fd}" in line
+            and f"config_fd={config_fd}" in line
             for line in all_lines
         ):
-            raise RuntimeError("the native JVM startup agent did not mark the authority descriptor close-on-exec")
+            raise RuntimeError("the native JVM startup agent did not validate and close protected descriptors on exec")
         fd_metadata = os.stat(f"/proc/{java_pid}/fd/{authority_fd}")
         world_metadata = world_root.stat()
         if (fd_metadata.st_dev, fd_metadata.st_ino) != (world_metadata.st_dev, world_metadata.st_ino):
@@ -717,6 +781,7 @@ def run_smoke():
                 and f"fd={authority_fd}" in line
                 and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
                 and "loader_verified=true" in line
+                and f"world={world_root}" in line
             ),
             None,
         )
@@ -724,8 +789,6 @@ def run_smoke():
             raise RuntimeError("Minecraft's LevelStorage path transformer did not install for the inherited descriptor")
         if redirected_marker is None or f"fd={authority_fd}" not in redirected_marker:
             raise RuntimeError("Minecraft did not bind its resolved world Session path to the inherited descriptor")
-        if str(world_root) not in redirected_marker:
-            raise RuntimeError("Minecraft's Session path hook did not resolve the configured Unicode level-name")
 
         status = query_status(java_port)
         player_login = verify_player_login(java_port)
@@ -830,8 +893,12 @@ def run_smoke():
             "statusPing": "passed",
             "playerLogin": player_login,
             "normalShutdown": True,
+            "readinessSpoofMarkersRejected": True,
+            "authorityReadinessRecords": ["HOOK", "REDIRECT"],
+            "readyAfterVerifiedRedirectRecord": True,
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
+            "nativeExecDescendantDidNotInheritReadinessPipe": True,
             "authorityLockReleasedWhileNativeExecDescendantAlive": True,
             "parentDeath": parent_death,
             "authorityLockInheritedByJava": inherited_lock,
@@ -1291,7 +1358,14 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             raise RuntimeError("world-path-race did not install the Minecraft Session hook")
         if "RS_FABRIC_FULL_JAVA_SERVER_READY" in output:
             raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
-        if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" in output:
+        if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in output:
+            raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
+        if any(
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
+            and "loader_verified=true" in line
+            and f"world={world_root}" in line
+            for line in output.splitlines()
+        ):
             raise RuntimeError("world-path-race redirected a path that no longer named the held inode")
         if "Starting minecraft server version 1.20.1" in output:
             raise RuntimeError("world-path-race reached server startup after visible-path replacement")

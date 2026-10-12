@@ -7,5 +7,22 @@ public final class NoopFabricMod implements ModInitializer {
     @Override
     public void onInitialize() {
         // The Phase 4 baseline Mod intentionally registers no listeners or hooks.
+        if (Boolean.getBoolean("rsfabric.test.readinessMarkerSpoof")) {
+            String descriptor = System.getProperty("rsfabric.worldAuthority.fd", "-1");
+            System.out.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=" + descriptor
+                    + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot");
+            System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=" + descriptor
+                    + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot");
+            System.out.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" + descriptor
+                    + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true");
+            System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" + descriptor
+                    + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true");
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("readiness marker spoof fixture was interrupted", error);
+            }
+        }
     }
 }

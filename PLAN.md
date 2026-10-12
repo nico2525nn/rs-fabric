@@ -1896,10 +1896,12 @@ identityが作られることを別processの実行で確認する。leaseのBus
 visible path差し替えを挟んだ別process probeではdecoyへ一切書かずfail-closedするか、
 継承FD側だけに保存することを確認する。
 FULL_JAVA supervisorは子のstdout/stderrを転送し、Minecraft server-readyログを確認してから
-起動成功と扱う。readyにはMinecraftの`Done`に加えて、継承FD番号が一致するSession hook適用と
-Session path redirectのacknowledgementを要求する。redirect ackはtransform時に検証したKnot
-Class identity bitがtrueであることを含み、Minecraft loggerがstderrを包む場合は、その既知の
-`(Minecraft) [STDERR]`形式とmarker/FD/identityの順序まで検証する。world session生成前に
+起動成功と扱う。readyにはMinecraftの`Done`に加えて、子ごとのprivate readiness pipe上で
+native agentが記録するSession hook適用とSession path redirectの順序付きacknowledgementを要求する。
+hook recordは検証済みKnot上のtransform成功後、redirect recordはtransform時に検証したKnot
+Class identity bitがtrueで、解決したpathと継承FDのinode一致を確認した後だけ送る。stdout/stderrの
+markerは診断用としready根拠にしない。偽markerを出すMod fixtureでもready前提が変わらないことを
+実起動で確認する。world session生成前に
 失敗したchildが誤ってexit code 0を返す場合も、
 server-ready前の終了は失敗として呼出元へ返す。supervisorはpipeのEOFではなくJava child自身の
 終了を監視し、終了後のstdout/stderr回収には上限を設ける。childがexecした孫processがpipeを保持しても、

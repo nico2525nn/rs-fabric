@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.instrument.IllegalClassFormatException;
 import java.io.InputStream;
+import java.security.Permission;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -141,6 +142,36 @@ final class WorldAuthoritySessionTransformerTest {
                 () -> WorldAuthoritySessionTransformer.transformLevelStorage(emptyLevelStorageClass(), 197));
     }
 
+    @SuppressWarnings("removal")
+    @Test
+    void deniedHaltReturnsRejectedBytesThatCannotDefineAnUnguardedLevelStorage() throws Exception {
+        var transformer = new WorldAuthoritySessionTransformer(197, false);
+        var definingLoader = new DefiningClassLoader();
+        SecurityManager previousSecurityManager = System.getSecurityManager();
+        System.setSecurityManager(new SecurityManager() {
+            @Override
+            public void checkPermission(Permission permission) {
+                if (permission instanceof RuntimePermission
+                        && permission.getName().startsWith("exitVM")) {
+                    throw new SecurityException("test denies Runtime.halt");
+                }
+            }
+        });
+        try {
+            byte[] rejected = transformer.transform(
+                    null,
+                    getClass().getClassLoader(),
+                    LEVEL_STORAGE_CLASS,
+                    null,
+                    null,
+                    emptyLevelStorageClass());
+
+            assertThrows(ClassFormatError.class, () -> definingLoader.define(rejected));
+        } finally {
+            System.setSecurityManager(previousSecurityManager);
+        }
+    }
+
     @Test
     void pinnedMinecraft1201LevelStorageMatchesTheSessionPathHook() throws Exception {
         try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
@@ -192,5 +223,11 @@ final class WorldAuthoritySessionTransformerTest {
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LEVEL_STORAGE_CLASS, null, "java/lang/Object", null);
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    private static final class DefiningClassLoader extends ClassLoader {
+        Class<?> define(byte[] bytes) {
+            return defineClass(LEVEL_STORAGE_CLASS.replace('/', '.'), bytes, 0, bytes.length);
+        }
     }
 }

@@ -14,6 +14,7 @@ import org.objectweb.asm.Opcodes;
 
 /** Redirects only Minecraft's resolved world-session path to its inherited authority descriptor. */
 final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
+    private static final byte[] REJECTED_CLASSFILE = {0, 0, 0, 0};
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
     private static final String KNOT_CLASS_LOADER_CLASS =
             "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
@@ -26,12 +27,19 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
     private static final String REDIRECT_HELPER_DESCRIPTOR =
             "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;";
+    private static final String REDIRECT_READY_NATIVE = "$rsfabric$signalVerifiedRedirectReady$8_3";
     private final int worldDirectoryFd;
 
+    private static native void signalVerifiedHookReady();
+
     WorldAuthoritySessionTransformer(int worldDirectoryFd) {
+        this(worldDirectoryFd, true);
+    }
+
+    WorldAuthoritySessionTransformer(int worldDirectoryFd, boolean validateDescriptor) {
         this.worldDirectoryFd = worldDirectoryFd;
         Path descriptorPath = Path.of("/proc/self/fd", Integer.toString(worldDirectoryFd));
-        if (worldDirectoryFd < 3 || !Files.isDirectory(descriptorPath)) {
+        if (validateDescriptor && (worldDirectoryFd < 3 || !Files.isDirectory(descriptorPath))) {
             throw new IllegalStateException(
                     "inherited world authority descriptor does not identify an open directory: fd="
                             + worldDirectoryFd);
@@ -49,41 +57,38 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         if (!LEVEL_STORAGE_CLASS.equals(className)) {
             return null;
         }
-        if (loader == null) {
-            failClosed("Minecraft LevelStorage was presented by the bootstrap class loader");
-        }
-        if (classBeingRedefined != null) {
-            failClosed("LevelStorage was redefined after initial definition");
-        }
-
         try {
+            if (loader == null) {
+                return failClosed("Minecraft LevelStorage was presented by the bootstrap class loader");
+            }
+            if (classBeingRedefined != null) {
+                return failClosed("LevelStorage was redefined after initial definition");
+            }
+
             // Every LevelStorage definition is transformed so an alternate
             // defining loader cannot silently bypass the path guard. Only a
             // definition whose loader is the system-resolved Fabric Knot class
             // counts as the expected Minecraft/Fabric execution path.
             boolean trustedKnotLoader = isTrustedKnotLoader(loader);
             byte[] transformed = transformLevelStorage(classfileBuffer, worldDirectoryFd, trustedKnotLoader);
+            if (trustedKnotLoader) {
+                signalVerifiedHookReady();
+            }
             System.err.printf(
                     "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=%s%n",
                     worldDirectoryFd,
                     loader.getClass().getName(),
                     trustedKnotLoader ? "verified_knot" : "other");
             return transformed;
-        } catch (IllegalClassFormatException error) {
-            failClosed(error.getMessage());
-            return null;
+        } catch (Throwable error) {
+            return failClosed("Minecraft LevelStorage could not be safely transformed");
         }
     }
 
-    private static boolean isTrustedKnotLoader(ClassLoader loader) {
+    private static boolean isTrustedKnotLoader(ClassLoader loader) throws ClassNotFoundException {
         ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
-        try {
-            Class<?> knotClass = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
-            return knotClass.getClassLoader() == systemLoader && loader.getClass() == knotClass;
-        } catch (ClassNotFoundException | LinkageError | SecurityException error) {
-            failClosed("cannot authenticate the Fabric Knot class-loader identity: " + error);
-            return false;
-        }
+        Class<?> knotClass = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
+        return knotClass.getClassLoader() == systemLoader && loader.getClass() == knotClass;
     }
 
     static byte[] transformLevelStorage(byte[] classfileBuffer, int worldDirectoryFd)
@@ -102,6 +107,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             int[] methodMatches = {0};
             int[] constructorMatches = {0};
             int[] helperMatches = {0};
+            int[] redirectReadyNativeMatches = {0};
             ClassReader reader = new ClassReader(classfileBuffer);
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
             ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9, writer) {
@@ -111,6 +117,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
                     if (REDIRECT_HELPER.equals(name) && REDIRECT_HELPER_DESCRIPTOR.equals(descriptor)) {
                         helperMatches[0]++;
+                    }
+                    if (REDIRECT_READY_NATIVE.equals(name) && "()V".equals(descriptor)) {
+                        redirectReadyNativeMatches[0]++;
                     }
                     if (!CREATE_SESSION_METHOD.equals(name) || !CREATE_SESSION_DESCRIPTOR.equals(descriptor)) {
                         return method;
@@ -159,19 +168,30 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 REDIRECT_HELPER_DESCRIPTOR,
                                 null,
                                 null);
-                        addRedirectHelper(helper);
+                        addRedirectHelper(helper, verifiedKnotLoader);
+                    }
+                    if (redirectReadyNativeMatches[0] == 0) {
+                        MethodVisitor readinessMethod = super.visitMethod(
+                                Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE | Opcodes.ACC_SYNTHETIC,
+                                REDIRECT_READY_NATIVE,
+                                "()V",
+                                null,
+                                null);
+                        readinessMethod.visitEnd();
                     }
                     super.visitEnd();
                 }
             };
 
             reader.accept(visitor, 0);
-            if (methodMatches[0] != 1 || constructorMatches[0] != 1 || helperMatches[0] != 0) {
+            if (methodMatches[0] != 1 || constructorMatches[0] != 1 || helperMatches[0] != 0
+                    || redirectReadyNativeMatches[0] != 0) {
                 throw new IllegalClassFormatException(
                         "Minecraft LevelStorage.createSession bytecode did not match the pinned Yarn 1.20.1 shape"
                                 + " (method matches=" + methodMatches[0]
                                 + ", session constructor matches=" + constructorMatches[0]
-                                + ", redirect helper collisions=" + helperMatches[0] + ")");
+                                + ", redirect helper collisions=" + helperMatches[0]
+                                + ", readiness method collisions=" + redirectReadyNativeMatches[0] + ")");
             }
             return writer.toByteArray();
         } catch (IllegalClassFormatException error) {
@@ -184,7 +204,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }
     }
 
-    private static void addRedirectHelper(MethodVisitor method) {
+    private static void addRedirectHelper(MethodVisitor method, boolean verifiedKnotLoader) {
         method.visitCode();
         org.objectweb.asm.Label directoryOpen = new org.objectweb.asm.Label();
         org.objectweb.asm.Label sameDirectory = new org.objectweb.asm.Label();
@@ -260,6 +280,14 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
 
         method.visitLabel(sameDirectory);
         method.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        if (verifiedKnotLoader) {
+            method.visitMethodInsn(
+                    Opcodes.INVOKESTATIC,
+                    LEVEL_STORAGE_CLASS,
+                    REDIRECT_READY_NATIVE,
+                    "()V",
+                    false);
+        }
         method.visitFieldInsn(
                 Opcodes.GETSTATIC,
                 "java/lang/System",
@@ -390,8 +418,19 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         method.visitInsn(Opcodes.ATHROW);
     }
 
-    private static void failClosed(String reason) {
-        System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_FAILED detail=" + reason);
-        Runtime.getRuntime().halt(86);
+    private static byte[] failClosed(String reason) {
+        try {
+            System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_FAILED detail=" + reason);
+        } catch (Throwable ignored) {
+            // Diagnostics must never turn a rejection into a swallowed transformer exception.
+        }
+        try {
+            Runtime.getRuntime().halt(86);
+        } catch (Throwable ignored) {
+            // Instrumentation treats a transformer exception as an unchanged class. Returning
+            // invalid class bytes keeps the JVM from defining an unguarded LevelStorage even
+            // when a SecurityManager denies exitVM or another failure blocks halt.
+        }
+        return REJECTED_CLASSFILE;
     }
 }
