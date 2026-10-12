@@ -5,7 +5,6 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -16,6 +15,8 @@ import org.objectweb.asm.Opcodes;
 /** Redirects only Minecraft's resolved world-session path to its inherited authority descriptor. */
 final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
+    private static final String KNOT_CLASS_LOADER_CLASS =
+            "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
     private static final String CREATE_SESSION_METHOD = "createSession";
     private static final String CREATE_SESSION_DESCRIPTOR =
             "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
@@ -24,12 +25,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             "(Lnet/minecraft/world/level/storage/LevelStorage;Ljava/lang/String;Ljava/nio/file/Path;)V";
     private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
     private static final String REDIRECT_HELPER_DESCRIPTOR =
-            "(Ljava/nio/file/Path;I)Ljava/nio/file/Path;";
-    private static final String FABRIC_TARGET_CLASSLOADER =
-            "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
-
+            "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;";
     private final int worldDirectoryFd;
-    private final AtomicBoolean installed = new AtomicBoolean();
 
     WorldAuthoritySessionTransformer(int worldDirectoryFd) {
         this.worldDirectoryFd = worldDirectoryFd;
@@ -52,25 +49,25 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         if (!LEVEL_STORAGE_CLASS.equals(className)) {
             return null;
         }
-        if (loader == null || !FABRIC_TARGET_CLASSLOADER.equals(loader.getClass().getName())) {
-            System.err.printf(
-                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_IGNORED loader=%s%n",
-                    loader == null ? "bootstrap" : loader.getClass().getName());
-            return null;
+        if (loader == null) {
+            failClosed("Minecraft LevelStorage was presented by the bootstrap class loader");
         }
         if (classBeingRedefined != null) {
             failClosed("LevelStorage was redefined after initial definition");
         }
 
         try {
-            byte[] transformed = transformLevelStorage(classfileBuffer, worldDirectoryFd);
-            if (!installed.compareAndSet(false, true)) {
-                failClosed("Minecraft LevelStorage was defined more than once");
-            }
+            // Every LevelStorage definition is transformed so an alternate
+            // defining loader cannot silently bypass the path guard. Only a
+            // definition whose loader is the system-resolved Fabric Knot class
+            // counts as the expected Minecraft/Fabric execution path.
+            boolean trustedKnotLoader = isTrustedKnotLoader(loader);
+            byte[] transformed = transformLevelStorage(classfileBuffer, worldDirectoryFd, trustedKnotLoader);
             System.err.printf(
-                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s%n",
+                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=%s%n",
                     worldDirectoryFd,
-                    loader.getClass().getName());
+                    loader.getClass().getName(),
+                    trustedKnotLoader ? "verified_knot" : "other");
             return transformed;
         } catch (IllegalClassFormatException error) {
             failClosed(error.getMessage());
@@ -78,7 +75,24 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }
     }
 
+    private static boolean isTrustedKnotLoader(ClassLoader loader) {
+        ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+        try {
+            Class<?> knotClass = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
+            return knotClass.getClassLoader() == systemLoader && loader.getClass() == knotClass;
+        } catch (ClassNotFoundException | LinkageError | SecurityException error) {
+            failClosed("cannot authenticate the Fabric Knot class-loader identity: " + error);
+            return false;
+        }
+    }
+
     static byte[] transformLevelStorage(byte[] classfileBuffer, int worldDirectoryFd)
+            throws IllegalClassFormatException {
+        return transformLevelStorage(classfileBuffer, worldDirectoryFd, false);
+    }
+
+    static byte[] transformLevelStorage(
+            byte[] classfileBuffer, int worldDirectoryFd, boolean verifiedKnotLoader)
             throws IllegalClassFormatException {
         if (classfileBuffer == null || classfileBuffer.length == 0) {
             throw new IllegalClassFormatException("Minecraft LevelStorage classfile is empty");
@@ -116,6 +130,14 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                     && SESSION_CONSTRUCTOR_DESCRIPTOR.equals(calledDescriptor)) {
                                 constructorMatches[0]++;
                                 super.visitLdcInsn(worldDirectoryFd);
+                                super.visitVarInsn(Opcodes.ALOAD, 0);
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKEVIRTUAL,
+                                        "java/lang/Object",
+                                        "getClass",
+                                        "()Ljava/lang/Class;",
+                                        false);
+                                super.visitInsn(verifiedKnotLoader ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
                                 super.visitMethodInsn(
                                         Opcodes.INVOKESTATIC,
                                         LEVEL_STORAGE_CLASS,
@@ -209,9 +231,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "toPath",
                 "()Ljava/nio/file/Path;",
                 false);
-        method.visitVarInsn(Opcodes.ASTORE, 2);
+        method.visitVarInsn(Opcodes.ASTORE, 4);
 
-        method.visitVarInsn(Opcodes.ALOAD, 2);
+        method.visitVarInsn(Opcodes.ALOAD, 4);
         method.visitInsn(Opcodes.ICONST_0);
         method.visitTypeInsn(Opcodes.ANEWARRAY, "java/nio/file/LinkOption");
         method.visitMethodInsn(
@@ -226,7 +248,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         method.visitLabel(directoryOpen);
         method.visitFrame(Opcodes.F_APPEND, 1, new Object[] {"java/nio/file/Path"}, 0, null);
         method.visitVarInsn(Opcodes.ALOAD, 0);
-        method.visitVarInsn(Opcodes.ALOAD, 2);
+        method.visitVarInsn(Opcodes.ALOAD, 4);
         method.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 "java/nio/file/Files",
@@ -258,6 +280,58 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "java/lang/Integer",
                 "toString",
                 "(I)Ljava/lang/String;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/StringBuilder",
+                "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                false);
+        method.visitLdcInsn(" loader=");
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/StringBuilder",
+                "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                false);
+        method.visitVarInsn(Opcodes.ALOAD, 2);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Object",
+                "getClass",
+                "()Ljava/lang/Class;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getName",
+                "()Ljava/lang/String;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/StringBuilder",
+                "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                false);
+        method.visitLdcInsn(" loader_verified=");
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/StringBuilder",
+                "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                false);
+        method.visitVarInsn(Opcodes.ILOAD, 3);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Boolean",
+                "toString",
+                "(Z)Ljava/lang/String;",
                 false);
         method.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -297,7 +371,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "println",
                 "(Ljava/lang/String;)V",
                 false);
-        method.visitVarInsn(Opcodes.ALOAD, 2);
+        method.visitVarInsn(Opcodes.ALOAD, 4);
         method.visitInsn(Opcodes.ARETURN);
         method.visitMaxs(0, 0);
         method.visitEnd();

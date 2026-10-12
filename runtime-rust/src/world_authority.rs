@@ -1746,6 +1746,7 @@ mod tests {
         fs::write(&lock_path, b"active lock inode").unwrap();
         let lock_file = super::open_legacy_lock_file(&lock_path).unwrap();
         let expected_identity = super::file_identity(&lock_file).unwrap();
+        drop(lock_file);
 
         fs::remove_file(&lock_path).unwrap();
         fs::write(&lock_path, b"replacement inode").unwrap();
