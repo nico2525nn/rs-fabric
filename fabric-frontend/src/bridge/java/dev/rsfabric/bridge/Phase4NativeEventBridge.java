@@ -11,15 +11,21 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Parent-loaded JNI target and lifecycle handle for the embedded Fabric test server. */
 public final class Phase4NativeEventBridge {
+    private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
+    private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
+
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
     private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
             new AtomicReference<>();
+    private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
+            new RuntimeDispatchAdmission();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
     private static volatile boolean serverStopped;
@@ -34,6 +40,33 @@ public final class Phase4NativeEventBridge {
     public static native void onTickListenerRegistered();
 
     public static native void onLaunchFailure(String message);
+
+    private static native void onRuntimeRequirement(String kind, String subject);
+
+    /** Closes Rust event dispatch after a runtime policy invalidation. */
+    static void reportRuntimeRequirement(String kind, String subject) {
+        reportRuntimeRequirement(
+                RUNTIME_DISPATCH_ADMISSION, kind, subject, Phase4NativeEventBridge::onRuntimeRequirement);
+    }
+
+    static void reportRuntimeRequirement(
+            RuntimeDispatchAdmission admission,
+            String kind,
+            String subject,
+            BiConsumer<String, String> publish) {
+        if (kind == null
+                || kind.isEmpty()
+                || subject == null
+                || subject.isEmpty()
+                || kind.length() > MAX_RUNTIME_REQUIREMENT_KIND_CHARS
+                || subject.length() > MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS) {
+            kind = "observer-failure";
+            subject = "invalid runtime requirement report input";
+        }
+        String reportedKind = kind;
+        String reportedSubject = subject;
+        admission.invalidate(() -> publish.accept(reportedKind, reportedSubject));
+    }
 
     /** Resolves the effective level name with the JDK properties parser Minecraft uses. */
     public static String resolveWorldName(String gameDirectory) {
@@ -220,7 +253,16 @@ public final class Phase4NativeEventBridge {
             // The Fabric test server is launched on its own Java thread, while Rust
             // invokes this method from the Valence runtime thread.
             Method execute = server.getClass().getMethod("execute", Runnable.class);
-            execute.invoke(server, invoke);
+            Runnable queuedDispatch = () -> {
+                if (!RUNTIME_DISPATCH_ADMISSION.runIfOpen(invoke)) {
+                    dispatched.complete(0L);
+                }
+            };
+            boolean submitted = RUNTIME_DISPATCH_ADMISSION.submitIfOpen(
+                    () -> execute.invoke(server, queuedDispatch));
+            if (!submitted) {
+                return 0L;
+            }
             long observed = dispatched.get(30, TimeUnit.SECONDS);
             if (observed != sequence) {
                 throw new IllegalStateException(

@@ -1,0 +1,26 @@
+name: phase4-smoke-selection
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/phase4-smoke-selection.yml'
+      - 'scripts/phase4-smoke.py'
+      - 'scripts/test_phase4_smoke.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-mode-selection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Test cumulative smoke mode selection
+        run: python -m unittest discover -s scripts -p 'test_phase4_smoke.py'
+      - name: Check smoke runner syntax
+        run: python -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py
