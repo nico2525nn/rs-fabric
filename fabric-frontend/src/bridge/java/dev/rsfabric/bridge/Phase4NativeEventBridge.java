@@ -15,6 +15,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Parent-loaded JNI target and lifecycle handle for the embedded Fabric test server. */
 public final class Phase4NativeEventBridge {
+    private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
+    private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
+
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
@@ -34,6 +37,20 @@ public final class Phase4NativeEventBridge {
     public static native void onTickListenerRegistered();
 
     public static native void onLaunchFailure(String message);
+
+    private static native void onRuntimeRequirement(String kind, String subject);
+
+    /** Closes Rust event dispatch after a runtime policy invalidation. */
+    static void reportRuntimeRequirement(String kind, String subject) {
+        if (kind == null || subject == null) {
+            throw new IllegalArgumentException("runtime requirement kind and subject are required");
+        }
+        if (kind.length() > MAX_RUNTIME_REQUIREMENT_KIND_CHARS
+                || subject.length() > MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS) {
+            throw new IllegalArgumentException("runtime requirement exceeds its bounded input size");
+        }
+        onRuntimeRequirement(kind, subject);
+    }
 
     /** Resolves the effective level name with the JDK properties parser Minecraft uses. */
     public static String resolveWorldName(String gameDirectory) {
