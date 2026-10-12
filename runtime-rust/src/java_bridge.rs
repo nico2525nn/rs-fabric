@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, OnceLock,
@@ -740,9 +740,12 @@ impl JavaCallbackRuntime {
         validate_embedded_jdk17()?;
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
-        let (world_name, world_root) =
+        let (world_name, _) =
             resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;
-        let world_authority = WorldAuthorityLease::acquire(&world_root)?;
+        let prepared_world =
+            crate::world_authority::prepare_world_root(&game_directory, &world_name)?;
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+        world_authority.verify_visible_path()?;
         let universe = game_directory.to_str().ok_or_else(|| {
             format!(
                 "Fabric game directory is not valid UTF-8 and cannot be passed to Java: {}",
@@ -1180,26 +1183,9 @@ fn resolve_embedded_fabric_world(
         })
         .map_err(|error| format!("cannot resolve embedded Fabric world name: {error}"))?;
 
-    let world_root = world_directory_for_level_name(game_directory, &world_name)?;
+    let world_root =
+        crate::world_authority::world_directory_for_level_name(game_directory, &world_name)?;
     Ok((world_name, world_root))
-}
-
-fn world_directory_for_level_name(
-    game_directory: &Path,
-    world_name: &str,
-) -> Result<PathBuf, String> {
-    let relative_world_path = Path::new(world_name);
-    if world_name.is_empty()
-        || relative_world_path.is_absolute()
-        || relative_world_path
-            .components()
-            .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err(format!(
-            "Minecraft level-name must be a non-empty relative world path without dot or parent components, got {world_name:?}"
-        ));
-    }
-    Ok(game_directory.join(relative_world_path))
 }
 
 fn reject_world_directory_overrides(program_arguments: &[String]) -> Result<(), String> {
@@ -1906,13 +1892,10 @@ fn throw_phase6_operation_error(
 mod world_directory_tests {
     use std::{path::Path, process::Command, sync::OnceLock};
 
-    use crate::world_authority::WorldAuthorityLease;
+    use crate::world_authority::{world_directory_for_level_name, WorldAuthorityLease};
     use uuid::Uuid;
 
-    use super::{
-        reject_world_directory_overrides, retain_world_authority_until_process_exit,
-        world_directory_for_level_name,
-    };
+    use super::{reject_world_directory_overrides, retain_world_authority_until_process_exit};
 
     static TEST_PROCESS_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
 
@@ -1964,10 +1947,10 @@ mod world_directory_tests {
             String::from_utf8_lossy(&output.stdout)
         );
         // The lease is intentionally retained in a process-lifetime OnceLock,
-        // so its lock file must stay in place until this test process exits.
-        // Removing the root here would unlink a live lock inode and violate
-        // the production ownership contract.
-        assert!(root.join(".rs-fabric-authority.lock").is_file());
+        // so the world directory inode remains locked until this test process
+        // exits. There is no replaceable sidecar lock file.
+        assert!(root.join(".rs-fabric-world-identity.json").is_file());
+        assert!(!root.join(".rs-fabric-authority.lock").exists());
     }
 
     #[test]
