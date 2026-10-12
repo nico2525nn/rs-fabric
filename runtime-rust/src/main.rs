@@ -17,6 +17,9 @@ use valence::{
 
 #[cfg(feature = "jvm-callback")]
 const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
+#[cfg(feature = "jvm-callback")]
+// Cold embedded Fabric/Mixin startup exceeded the old two-minute guard; the runner allows 15 minutes.
+const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
 
 fn main() {
     #[cfg(feature = "jvm-callback")]
@@ -450,9 +453,12 @@ fn drive_phase4_harness(
                 println!("RS_FABRIC_PHASE4_TICK_STOP_REQUESTED rust_event_dispatches={dispatches}");
             }
         }
-    } else if harness.started_at_tick.is_none() && clock.tick() > 2400 {
+    } else if harness.started_at_tick.is_none()
+        && embedded_fabric_server_start_timed_out(clock.tick())
+    {
         phase4_smoke_failure(
-            "embedded Fabric server did not reach SERVER_STARTED within 2400 Rust ticks".into(),
+            "embedded Fabric server did not reach SERVER_STARTED within 600 seconds (12000 Rust ticks)"
+                .into(),
         );
     }
 
@@ -633,6 +639,11 @@ fn drive_phase4_harness(
 }
 
 #[cfg(feature = "jvm-callback")]
+fn embedded_fabric_server_start_timed_out(current_tick: u64) -> bool {
+    current_tick > EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS
+}
+
+#[cfg(feature = "jvm-callback")]
 fn phase4_smoke_failure(message: String) -> ! {
     eprintln!("PHASE4_SMOKE_FAILED {message}");
     std::process::exit(1)
@@ -679,6 +690,9 @@ mod tests {
 
     use super::make_network_settings;
 
+    #[cfg(feature = "jvm-callback")]
+    use super::embedded_fabric_server_start_timed_out;
+
     #[test]
     fn online_auth_preserves_valence_default_bind() {
         let settings = make_network_settings(None, false).unwrap();
@@ -707,5 +721,12 @@ mod tests {
             settings.address,
             "127.0.0.1:25566".parse::<SocketAddr>().unwrap()
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn embedded_server_start_timeout_allows_a_slow_mixin_startup_window() {
+        assert!(!embedded_fabric_server_start_timed_out(12_000));
+        assert!(embedded_fabric_server_start_timed_out(12_001));
     }
 }
