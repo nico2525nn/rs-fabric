@@ -1375,8 +1375,6 @@ fn is_full_java_server_ready_line(line: &str) -> bool {
     line.contains("(Minecraft) Done (") && line.contains("For help, type")
 }
 
-#[cfg(target_os = "linux")]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn clear_java_launcher_injection_environment(command: &mut Command) {
     // These variables inject options before the validated argument vector.
     command
