@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -252,6 +253,67 @@ final class RuntimeClassOriginSnapshotTest {
                         getClassLoader(),
                         List.of(modOrigin, modOrigin),
                         limits(4, 4, 8, 16)));
+    }
+
+    @Test
+    void rejectsOversizedRootAndClasspathInventoriesBeforeResolvingTheirPaths() throws IOException {
+        RuntimeClassOriginSnapshot.Limits boundedInventories = new RuntimeClassOriginSnapshot.Limits(
+                4, 64, 8, 32, 64, 1024, 65_535, 64L * 1024 * 1024, 2, 2);
+        Path unresolved = temporaryDirectory.resolve("not-created");
+        IllegalStateException associationsExceeded = assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.captureForTesting(
+                        List.of(
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("same", unresolved),
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("same", unresolved),
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("same", unresolved)),
+                        getClassLoader(),
+                        boundedInventories));
+        assertTrue(associationsExceeded.getMessage().contains("association capacity"));
+
+        IllegalStateException classPathExceeded = assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.capture(
+                        List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("same", unresolved)),
+                        getClassLoader(),
+                        List.of(unresolved, unresolved.resolveSibling("second"), unresolved.resolveSibling("third")),
+                        boundedInventories));
+        assertTrue(classPathExceeded.getMessage().contains("class path exceeded its bounded entry capacity"));
+
+        RuntimeClassOriginSnapshot.Limits boundedClassPath = new RuntimeClassOriginSnapshot.Limits(
+                4, 64, 8, 32, 64, 1024, 65_535, 64L * 1024 * 1024, 4, 2);
+        Path first = temporaryDirectory.resolve("first-root");
+        Path second = temporaryDirectory.resolve("second-root");
+        Path third = temporaryDirectory.resolve("third-root");
+        Files.createDirectories(first);
+        Files.createDirectories(second);
+        Files.createDirectories(third);
+        IllegalStateException testHelperClassPathExceeded = assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.captureForTesting(
+                        List.of(
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("first", first),
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("second", second),
+                                new RuntimeClassOriginSnapshot.ArtifactRoot("third", third)),
+                        getClassLoader(),
+                        boundedClassPath));
+        assertTrue(testHelperClassPathExceeded.getMessage().contains("class path exceeded its bounded entry capacity"));
+    }
+
+    @Test
+    void rejectsArchiveInternalRootsInsteadOfHashingTheWholeArchive() throws Exception {
+        Path archive = temporaryDirectory.resolve("archive-with-root.jar");
+        writeJar(archive, "nested/sample/Type.class", new byte[] {1, 2, 3});
+
+        try (var archiveFileSystem = FileSystems.newFileSystem(archive, java.util.Map.of())) {
+            assertEquals(
+                    archive.toRealPath(),
+                    RuntimeClassOriginSnapshot.normalizeOrigin(archiveFileSystem.getPath("/")));
+            IllegalStateException rejectedInternalRoot = assertThrows(
+                    IllegalStateException.class,
+                    () -> RuntimeClassOriginSnapshot.normalizeOrigin(archiveFileSystem.getPath("/nested")));
+            assertTrue(rejectedInternalRoot.getMessage().contains("archive-internal class origin"));
+        }
     }
 
     @Test
