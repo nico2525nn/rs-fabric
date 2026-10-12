@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Parent-loaded JNI target and lifecycle handle for the embedded Fabric test server. */
@@ -44,14 +45,27 @@ public final class Phase4NativeEventBridge {
 
     /** Closes Rust event dispatch after a runtime policy invalidation. */
     static void reportRuntimeRequirement(String kind, String subject) {
-        if (kind == null || subject == null) {
-            throw new IllegalArgumentException("runtime requirement kind and subject are required");
-        }
-        if (kind.length() > MAX_RUNTIME_REQUIREMENT_KIND_CHARS
+        reportRuntimeRequirement(
+                RUNTIME_DISPATCH_ADMISSION, kind, subject, Phase4NativeEventBridge::onRuntimeRequirement);
+    }
+
+    static void reportRuntimeRequirement(
+            RuntimeDispatchAdmission admission,
+            String kind,
+            String subject,
+            BiConsumer<String, String> publish) {
+        if (kind == null
+                || kind.isEmpty()
+                || subject == null
+                || subject.isEmpty()
+                || kind.length() > MAX_RUNTIME_REQUIREMENT_KIND_CHARS
                 || subject.length() > MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS) {
-            throw new IllegalArgumentException("runtime requirement exceeds its bounded input size");
+            kind = "observer-failure";
+            subject = "invalid runtime requirement report input";
         }
-        RUNTIME_DISPATCH_ADMISSION.invalidate(() -> onRuntimeRequirement(kind, subject));
+        String reportedKind = kind;
+        String reportedSubject = subject;
+        admission.invalidate(() -> publish.accept(reportedKind, reportedSubject));
     }
 
     /** Resolves the effective level name with the JDK properties parser Minecraft uses. */

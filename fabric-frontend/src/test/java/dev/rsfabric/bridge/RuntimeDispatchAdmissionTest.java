@@ -2,11 +2,14 @@ package dev.rsfabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class RuntimeDispatchAdmissionTest {
@@ -107,5 +110,84 @@ final class RuntimeDispatchAdmissionTest {
         assertEquals(0L, invalidationPublished.getCount());
         assertFalse(admission.runIfOpen(callbacks::incrementAndGet));
         assertEquals(1, callbacks.get());
+    }
+
+    @Test
+    void submissionsRejectPromptlyWhileInvalidationPublicationIsBlocked() throws Exception {
+        RuntimeDispatchAdmission admission = new RuntimeDispatchAdmission();
+        CountDownLatch publicationEntered = new CountDownLatch(1);
+        CountDownLatch releasePublication = new CountDownLatch(1);
+        CountDownLatch invalidationReturned = new CountDownLatch(1);
+        CountDownLatch submissionReturned = new CountDownLatch(1);
+        AtomicBoolean submissionAccepted = new AtomicBoolean(true);
+        AtomicReference<Throwable> threadFailure = new AtomicReference<>();
+
+        Thread invalidationThread = new Thread(() -> {
+            try {
+                admission.invalidate(() -> {
+                    publicationEntered.countDown();
+                    try {
+                        if (!releasePublication.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("publication was not released");
+                        }
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError("publication was interrupted", error);
+                    }
+                });
+            } catch (Throwable error) {
+                threadFailure.compareAndSet(null, error);
+            } finally {
+                invalidationReturned.countDown();
+            }
+        });
+        Thread submissionThread = new Thread(() -> {
+            try {
+                submissionAccepted.set(admission.submitIfOpen(() -> {}));
+            } catch (Throwable error) {
+                threadFailure.compareAndSet(null, error);
+            } finally {
+                submissionReturned.countDown();
+            }
+        });
+
+        invalidationThread.start();
+        try {
+            assertTrue(publicationEntered.await(5, TimeUnit.SECONDS));
+            submissionThread.start();
+            assertTrue(
+                    submissionReturned.await(1, TimeUnit.SECONDS),
+                    "closed submissions must not wait for native publication");
+            assertFalse(submissionAccepted.get());
+        } finally {
+            releasePublication.countDown();
+            invalidationThread.join(5_000);
+            if (submissionThread.getState() != Thread.State.NEW) {
+                submissionThread.join(5_000);
+            }
+        }
+
+        assertFalse(invalidationThread.isAlive());
+        assertFalse(submissionThread.isAlive());
+        assertEquals(0L, invalidationReturned.getCount());
+        assertNull(threadFailure.get());
+        assertFalse(admission.submitIfOpen(() -> {}));
+    }
+
+    @Test
+    void failedInvalidationPublicationLeavesAdmissionClosed() throws Exception {
+        RuntimeDispatchAdmission admission = new RuntimeDispatchAdmission();
+        IllegalStateException publicationFailure =
+                new IllegalStateException("native publication failed");
+
+        IllegalStateException thrown =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        IllegalStateException.class,
+                        () -> admission.invalidate(() -> { throw publicationFailure; }));
+
+        assertEquals(publicationFailure, thrown);
+        assertFalse(admission.submitIfOpen(() -> {}));
+        assertFalse(admission.runIfOpen(() -> {}));
+        assertFalse(admission.invalidate(() -> {}));
     }
 }
