@@ -73,8 +73,10 @@ struct PersistedWorldIdentity {
 impl WorldAuthorityLease {
     /// Claims `world_root` for the lifetime of the returned lease.
     ///
-    /// A world identity is created only for an empty directory. Existing world
-    /// data without an identity is rejected so a path typo or legacy world is
+    /// A world identity is created only for a directory without existing world
+    /// data. Regular files in the reserved identity staging namespace are
+    /// preserved as interrupted transaction metadata; every other existing
+    /// entry without an identity is rejected so a path typo or legacy world is
     /// never silently adopted as a different authority domain.
     pub fn acquire(world_root: &Path) -> Result<Self, String> {
         Self::acquire_path_with_hook(world_root, || {})
@@ -806,9 +808,9 @@ where
             Ok(identity.world_id)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // An interrupted pre-open identity write may leave a partial stage.
-            // Preserve reserved stage files and choose a different UUID; no world
-            // state exists yet because the identity was never published.
+            // An interrupted pre-open identity write may leave partial bytes in
+            // our reserved staging namespace. Preserve them and choose a
+            // different UUID; any other existing entry still fails closed.
             let entries = fs::read_dir(directory_anchor).map_err(|error| {
                 format!(
                     "cannot inspect unclaimed world root {}: {error}",
@@ -1614,6 +1616,29 @@ mod tests {
     }
 
     #[test]
+    fn partial_identity_stage_does_not_allow_adopting_unidentified_world_data() {
+        let directory = TestDirectory::new();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        fs::write(&staging_path, b"partial identity").unwrap();
+        let world_data = directory.path().join("region.r.0.0");
+        fs::write(&world_data, b"world data").unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("refusing to adopt a non-empty world"),
+            "{error}"
+        );
+        assert_eq!(fs::read(staging_path).unwrap(), b"partial identity");
+        assert_eq!(fs::read(world_data).unwrap(), b"world data");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[test]
     fn corrupt_identity_is_fail_closed_without_replacing_it() {
         let directory = TestDirectory::new();
         let identity = directory.path().join(IDENTITY_FILE);
@@ -1653,6 +1678,55 @@ mod tests {
         for staging_file in staging_files {
             assert_eq!(fs::read(staging_file).unwrap(), b"partial identity");
         }
+    }
+
+    #[test]
+    fn unclaimed_world_scan_accepts_4096_entries_and_rejects_4097() {
+        let directory = TestDirectory::new();
+        let sidecar_lock_entries =
+            usize::from(cfg!(any(target_os = "macos", target_os = "windows")));
+        let staging_entries_allowed = super::MAX_UNCLAIMED_WORLD_ENTRIES - sidecar_lock_entries;
+        let staging_paths: Vec<_> = (1..=staging_entries_allowed)
+            .map(|value| {
+                directory
+                    .path()
+                    .join(super::identity_staging_file_name(Uuid::from_u128(
+                        value as u128,
+                    )))
+            })
+            .collect();
+        for staging_path in &staging_paths {
+            fs::write(staging_path, b"partial identity").unwrap();
+        }
+
+        let lease = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        assert_eq!(
+            usize::from(directory.path().join(AUTHORITY_LOCK_FILE).exists()),
+            sidecar_lock_entries
+        );
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(
+            fs::read_dir(directory.path()).unwrap().count(),
+            super::MAX_UNCLAIMED_WORLD_ENTRIES + 1
+        );
+        drop(lease);
+
+        fs::remove_file(directory.path().join(IDENTITY_FILE)).unwrap();
+        let overflow_staging =
+            directory
+                .path()
+                .join(super::identity_staging_file_name(Uuid::from_u128(
+                    (staging_entries_allowed + 1) as u128,
+                )));
+        fs::write(&overflow_staging, b"partial identity").unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(error.contains("more than 4096 entries"), "{error}");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+        assert!(overflow_staging.is_file());
     }
 
     #[test]
