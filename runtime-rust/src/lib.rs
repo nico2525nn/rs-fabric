@@ -1,8 +1,10 @@
 mod bounded_io;
 pub mod contamination;
 pub mod event_dispatch;
+pub mod execution_profile;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
+pub mod java_properties;
 pub mod object_handles;
 pub mod pumpkin_adapter;
 pub mod tick;
