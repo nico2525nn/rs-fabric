@@ -1,27 +1,66 @@
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
-    path::{Path, PathBuf},
+    io::{self, Write},
+    path::{Component, Path, PathBuf},
+};
+
+#[cfg(target_os = "linux")]
+use std::{
+    ffi::CString,
+    os::{fd::AsRawFd, unix::ffi::OsStrExt},
 };
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::bounded_io::read_regular_file;
+
 const IDENTITY_FILE: &str = ".rs-fabric-world-identity.json";
 const AUTHORITY_LOCK_FILE: &str = ".rs-fabric-authority.lock";
 const IDENTITY_SCHEMA_VERSION: u32 = 1;
 const MAX_IDENTITY_BYTES: u64 = 4096;
-const MAX_IDENTITY_STAGING_FILES: usize = 16;
+// Identity-less roots must be inspected before adoption, with bounded work.
+const MAX_UNCLAIMED_WORLD_ENTRIES: usize = 4096;
+const IDENTITY_STAGING_PREFIX: &str = ".rs-fabric-world-identity.";
+const IDENTITY_STAGING_SUFFIX: &str = ".tmp";
+
+fn identity_staging_file_name(world_id: Uuid) -> String {
+    format!("{IDENTITY_STAGING_PREFIX}{world_id}{IDENTITY_STAGING_SUFFIX}")
+}
+
+fn identity_staging_world_id(file_name: &str) -> Option<Uuid> {
+    let value = file_name
+        .strip_prefix(IDENTITY_STAGING_PREFIX)?
+        .strip_suffix(IDENTITY_STAGING_SUFFIX)?;
+    let world_id = Uuid::parse_str(value).ok()?;
+    (world_id != Uuid::nil() && world_id.to_string() == value).then_some(world_id)
+}
+
+fn identity_staging_path(directory: &Path, world_id: Uuid) -> PathBuf {
+    directory.join(identity_staging_file_name(world_id))
+}
+
+/// A prepared world directory. Linux keeps a descriptor pinned to the world;
+/// other desktop targets retain their canonical-path backend until native
+/// relative-open adapters are available.
+pub struct PreparedWorldDirectory {
+    world_root: PathBuf,
+    directory: Option<File>,
+}
+
+impl PreparedWorldDirectory {
+    pub fn world_root(&self) -> &Path {
+        &self.world_root
+    }
+}
 
 /// An exclusive lease on one canonical world root.
-///
-/// The advisory file lock is held for this value's lifetime. Its lock file is
-/// intentionally persistent: deleting a locked inode can let another process
-/// lock a replacement inode while this process still owns the original one.
 pub struct WorldAuthorityLease {
     world_root: PathBuf,
     world_id: Uuid,
-    _lock_file: File,
+    world_directory: Option<File>,
+    _authority_lock_file: Option<File>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -34,70 +73,18 @@ struct PersistedWorldIdentity {
 impl WorldAuthorityLease {
     /// Claims `world_root` for the lifetime of the returned lease.
     ///
-    /// A world identity is created only for an empty directory. Existing world
-    /// data without an identity is rejected so a path typo or legacy world is
+    /// A world identity is created only for a directory without existing world
+    /// data. Regular files in the reserved identity staging namespace are
+    /// preserved as interrupted transaction metadata; every other existing
+    /// entry without an identity is rejected so a path typo or legacy world is
     /// never silently adopted as a different authority domain.
     pub fn acquire(world_root: &Path) -> Result<Self, String> {
-        if world_root.exists() {
-            let metadata = fs::symlink_metadata(world_root).map_err(|error| {
-                format!(
-                    "cannot inspect world root {}: {error}",
-                    world_root.display()
-                )
-            })?;
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                return Err(format!(
-                    "world root must be a real directory, got {}",
-                    world_root.display()
-                ));
-            }
-        } else {
-            fs::create_dir_all(world_root).map_err(|error| {
-                format!("cannot create world root {}: {error}", world_root.display())
-            })?;
-        }
+        Self::acquire_path_with_hook(world_root, || {})
+    }
 
-        let world_root = world_root.canonicalize().map_err(|error| {
-            format!(
-                "cannot resolve world root {}: {error}",
-                world_root.display()
-            )
-        })?;
-        let lock_path = world_root.join(AUTHORITY_LOCK_FILE);
-        reject_symlink(&lock_path, "world authority lock")?;
-        let mut lock_file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&lock_path)
-            .map_err(|error| {
-                format!(
-                    "cannot open world authority lock {}: {error}",
-                    lock_path.display()
-                )
-            })?;
-        lock_file
-            .try_lock()
-            .map_err(|error| lock_error_message(&world_root, &lock_path, error))?;
-
-        let world_id = load_or_create_identity(&world_root)?;
-        lock_file
-            .set_len(0)
-            .and_then(|()| writeln!(lock_file, "pid={} world_id={world_id}", std::process::id()))
-            .and_then(|()| lock_file.sync_all())
-            .map_err(|error| {
-                format!(
-                    "cannot persist world authority owner in {}: {error}",
-                    lock_path.display()
-                )
-            })?;
-
-        Ok(Self {
-            world_root,
-            world_id,
-            _lock_file: lock_file,
-        })
+    /// Claims an already-opened world directory without re-resolving its path.
+    pub fn acquire_prepared(prepared: PreparedWorldDirectory) -> Result<Self, String> {
+        acquire_prepared_with_hook(prepared, || {})
     }
 
     pub fn world_root(&self) -> &Path {
@@ -107,156 +94,357 @@ impl WorldAuthorityLease {
     pub fn world_id(&self) -> Uuid {
         self.world_id
     }
-}
 
-fn load_or_create_identity(world_root: &Path) -> Result<Uuid, String> {
-    let identity_path = world_root.join(IDENTITY_FILE);
-    match fs::symlink_metadata(&identity_path) {
-        Ok(metadata) => {
-            if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err(format!(
-                    "world identity must be a regular file: {}",
-                    identity_path.display()
-                ));
-            }
-            if metadata.len() > MAX_IDENTITY_BYTES {
-                return Err(format!(
-                    "world identity exceeds {MAX_IDENTITY_BYTES} bytes: {}",
-                    identity_path.display()
-                ));
-            }
-            let mut bytes = Vec::with_capacity(metadata.len() as usize);
-            File::open(&identity_path)
-                .and_then(|file| file.take(MAX_IDENTITY_BYTES + 1).read_to_end(&mut bytes))
-                .map_err(|error| {
-                    format!(
-                        "cannot read world identity {}: {error}",
-                        identity_path.display()
-                    )
-                })?;
-            if bytes.len() as u64 > MAX_IDENTITY_BYTES {
-                return Err(format!(
-                    "world identity exceeds {MAX_IDENTITY_BYTES} bytes: {}",
-                    identity_path.display()
-                ));
-            }
-            let identity: PersistedWorldIdentity =
-                serde_json::from_slice(&bytes).map_err(|error| {
-                    format!(
-                        "world identity is invalid JSON at {}: {error}",
-                        identity_path.display()
-                    )
-                })?;
-            if identity.schema_version != IDENTITY_SCHEMA_VERSION {
-                return Err(format!(
-                    "unsupported world identity schema {} at {}",
-                    identity.schema_version,
-                    identity_path.display()
-                ));
-            }
-            if identity.world_id.is_nil() {
-                return Err(format!(
-                    "world identity contains a nil UUID at {}",
-                    identity_path.display()
-                ));
-            }
-            Ok(identity.world_id)
+    /// On Linux, confirms the canonical child-visible path still names the
+    /// held world directory immediately before the Java runtime is started.
+    /// On the path-based compatibility backend, confirms only that the path
+    /// still resolves to a real directory.
+    pub fn verify_visible_path(&self) -> Result<(), String> {
+        if let Some(directory) = &self.world_directory {
+            verify_directory_path_matches_file(&self.world_root, directory)
+        } else {
+            verify_real_world_directory(&self.world_root)
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let entries = fs::read_dir(world_root).map_err(|error| {
+    }
+
+    fn acquire_path_with_hook<F>(world_root: &Path, before_open: F) -> Result<Self, String>
+    where
+        F: FnOnce(),
+    {
+        let absolute_world_root = absolute_lexical_path(world_root)?;
+        before_open();
+        #[cfg(target_os = "linux")]
+        let directory = Some(
+            open_absolute_directory_without_symlinks(&absolute_world_root).map_err(|error| {
                 format!(
-                    "cannot inspect unclaimed world root {}: {error}",
-                    world_root.display()
+                    "world root must be a prepared real directory without symlink components {}: {error}",
+                    absolute_world_root.display()
                 )
-            })?;
-            let mut stale_staging_files = Vec::new();
-            for entry in entries {
-                let entry = entry.map_err(|error| {
-                    format!(
-                        "cannot inspect an entry in world root {}: {error}",
-                        world_root.display()
-                    )
-                })?;
-                let file_name = entry.file_name();
-                if file_name == AUTHORITY_LOCK_FILE {
-                    continue;
-                }
-                let is_staging_file = file_name.to_str().is_some_and(|name| {
-                    name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
-                });
-                if !is_staging_file || stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
-                    return Err(format!(
-                        "refusing to adopt a non-empty world without {}: {}",
-                        IDENTITY_FILE,
-                        world_root.display()
-                    ));
-                }
-                let metadata = fs::symlink_metadata(entry.path()).map_err(|error| {
-                    format!(
-                        "cannot inspect stale world identity staging file {}: {error}",
-                        entry.path().display()
-                    )
-                })?;
-                if metadata.file_type().is_symlink() || !metadata.is_file() {
-                    return Err(format!(
-                        "stale world identity staging entry must be a regular file: {}",
-                        entry.path().display()
-                    ));
-                }
-                stale_staging_files.push(entry.path());
-            }
-            for stale_staging_file in stale_staging_files {
-                fs::remove_file(&stale_staging_file).map_err(|error| {
-                    format!(
-                        "cannot remove stale world identity staging file {}: {error}",
-                        stale_staging_file.display()
-                    )
-                })?;
-            }
-
-            let identity = PersistedWorldIdentity {
-                schema_version: IDENTITY_SCHEMA_VERSION,
-                world_id: Uuid::new_v4(),
-            };
-            let bytes = serde_json::to_vec(&identity)
-                .map_err(|error| format!("cannot encode new world identity: {error}"))?;
-            write_new_identity_atomically(&world_root, &identity_path, &bytes)?;
-            Ok(identity.world_id)
-        }
-        Err(error) => Err(format!(
-            "cannot inspect world identity {}: {error}",
-            identity_path.display()
-        )),
+            })?,
+        );
+        #[cfg(not(target_os = "linux"))]
+        let absolute_world_root = {
+            verify_real_world_directory(&absolute_world_root)?;
+            absolute_world_root.canonicalize().map_err(|error| {
+                format!(
+                    "cannot resolve world directory {}: {error}",
+                    absolute_world_root.display()
+                )
+            })?
+        };
+        #[cfg(not(target_os = "linux"))]
+        let directory = None;
+        let prepared = PreparedWorldDirectory {
+            world_root: absolute_world_root,
+            directory,
+        };
+        Self::acquire_prepared(prepared)
     }
 }
 
-fn write_new_identity_atomically(
-    world_root: &Path,
-    identity_path: &Path,
-    bytes: &[u8],
-) -> Result<(), String> {
-    let temporary_path =
-        world_root.join(format!(".rs-fabric-world-identity.{}.tmp", Uuid::new_v4()));
-    let mut temporary_file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&temporary_path)
-        .map_err(|error| {
+fn acquire_prepared_with_hook<F>(
+    prepared: PreparedWorldDirectory,
+    before_lock: F,
+) -> Result<WorldAuthorityLease, String>
+where
+    F: FnOnce(),
+{
+    let PreparedWorldDirectory {
+        world_root,
+        directory,
+    } = prepared;
+    if let Some(directory) = &directory {
+        verify_directory_path_matches_file(&world_root, directory)?;
+    } else {
+        verify_real_world_directory(&world_root)?;
+    }
+    before_lock();
+    let (world_id, authority_lock_file) = if let Some(directory) = &directory {
+        directory
+            .try_lock()
+            .map_err(|error| lock_error_message(&world_root, error))?;
+        let directory_anchor = directory_fd_path(directory)?;
+        (
+            load_or_create_identity(&directory_anchor, &world_root, None)?,
+            None,
+        )
+    } else {
+        let lock_path = world_root.join(AUTHORITY_LOCK_FILE);
+        reject_symlink(&lock_path, "world authority lock")?;
+        let lock_file = open_legacy_lock_file(&lock_path)?;
+        lock_file
+            .try_lock()
+            .map_err(|error| lock_error_message(&world_root, error))?;
+        let lock_identity = file_identity(&lock_file).ok_or_else(|| {
             format!(
-                "cannot create world identity staging file {}: {error}",
-                temporary_path.display()
+                "cannot authenticate opened world authority lock {}",
+                lock_path.display()
             )
         })?;
-    let write_result = temporary_file
-        .write_all(bytes)
-        .and_then(|()| temporary_file.sync_all())
-        .and_then(|()| fs::rename(&temporary_path, identity_path))
-        .and_then(|()| File::open(world_root)?.sync_all());
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&temporary_path);
+        (
+            load_or_create_identity(&world_root, &world_root, Some(lock_identity))?,
+            Some(lock_file),
+        )
+    };
+
+    Ok(WorldAuthorityLease {
+        world_root,
+        world_id,
+        world_directory: directory,
+        _authority_lock_file: authority_lock_file,
+    })
+}
+
+/// Resolves Minecraft's relative `level-name` under its canonical game
+/// directory. Root changes and path traversal are rejected before authority is
+/// acquired.
+pub fn world_directory_for_level_name(
+    game_directory: &Path,
+    world_name: &str,
+) -> Result<PathBuf, String> {
+    let relative_world_path = Path::new(world_name);
+    if world_name.is_empty()
+        || relative_world_path.is_absolute()
+        || relative_world_path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
         return Err(format!(
-            "cannot commit world identity {}: {error}",
-            identity_path.display()
+            "Minecraft level-name must be a non-empty relative world path without dot or parent components, got {world_name:?}"
+        ));
+    }
+    Ok(game_directory.join(relative_world_path))
+}
+
+/// On Linux, opens Minecraft's relative world path one component at a time
+/// without following symbolic links and returns a descriptor pinning the
+/// actual world directory. Other targets use canonical-path checks and return
+/// a prepared path without a pinned directory descriptor.
+pub fn prepare_world_root(
+    game_directory: &Path,
+    world_name: &str,
+) -> Result<PreparedWorldDirectory, String> {
+    #[cfg(target_os = "linux")]
+    {
+        prepare_world_root_with_hooks(
+            game_directory,
+            world_name,
+            || {},
+            |_, _| {},
+            |parent| parent.sync_all(),
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        #[cfg(target_os = "windows")]
+        let sync_parent = |_: &Path| Ok::<(), io::Error>(());
+        #[cfg(not(target_os = "windows"))]
+        let sync_parent = sync_world_directory;
+
+        prepare_world_root_with_hooks(game_directory, world_name, || {}, |_, _| {}, sync_parent)
+    }
+}
+
+/// Path-only compatibility helper. Runtime startup should retain the prepared
+/// descriptor by calling [`prepare_world_root`] and then
+/// [`WorldAuthorityLease::acquire_prepared`].
+pub fn prepare_world_directory(game_directory: &Path, world_name: &str) -> Result<PathBuf, String> {
+    Ok(prepare_world_root(game_directory, world_name)?.world_root)
+}
+
+#[cfg(target_os = "linux")]
+fn prepare_world_root_with_hooks<F, G, S>(
+    game_directory: &Path,
+    world_name: &str,
+    after_game_path_resolution: F,
+    mut before_world_component: G,
+    mut sync_parent_directory: S,
+) -> Result<PreparedWorldDirectory, String>
+where
+    F: FnOnce(),
+    G: FnMut(usize, &Path),
+    S: FnMut(&File) -> io::Result<()>,
+{
+    let relative_world_path = Path::new(world_name);
+    world_directory_for_level_name(game_directory, world_name)?;
+    let absolute_game_directory = absolute_lexical_path(game_directory)?;
+    after_game_path_resolution();
+
+    let mut current_directory = open_absolute_directory_without_symlinks(&absolute_game_directory)
+        .map_err(|error| {
+            format!(
+                "cannot securely open game directory {}: {error}",
+                absolute_game_directory.display()
+            )
+        })?;
+    verify_directory_path_matches_file(&absolute_game_directory, &current_directory)?;
+
+    let mut component_path = absolute_game_directory;
+    for (index, component) in relative_world_path.components().enumerate() {
+        let Component::Normal(component) = component else {
+            return Err(format!(
+                "invalid world path component in {}",
+                relative_world_path.display()
+            ));
+        };
+        verify_directory_path_matches_file(&component_path, &current_directory)?;
+        before_world_component(index, &component_path);
+        let component_c = c_string(component)?;
+        let next_directory = open_or_create_directory_at(
+            &current_directory,
+            &component_c,
+            &component_path.join(component),
+        )?;
+        sync_parent_directory(&current_directory).map_err(|error| {
+            format!(
+                "cannot sync parent directory for world path component {}: {error}",
+                component_path.join(component).display()
+            )
+        })?;
+        current_directory = next_directory;
+        component_path.push(component);
+    }
+
+    verify_directory_path_matches_file(&component_path, &current_directory)?;
+    Ok(PreparedWorldDirectory {
+        world_root: component_path,
+        directory: Some(current_directory),
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn prepare_world_root_with_hooks<F, G, S>(
+    game_directory: &Path,
+    world_name: &str,
+    after_game_path_resolution: F,
+    mut before_world_component: G,
+    mut sync_parent_directory: S,
+) -> Result<PreparedWorldDirectory, String>
+where
+    F: FnOnce(),
+    G: FnMut(usize, &Path),
+    S: FnMut(&Path) -> io::Result<()>,
+{
+    let relative_world_path = Path::new(world_name);
+    world_directory_for_level_name(game_directory, world_name)?;
+    let absolute_game_directory = absolute_lexical_path(game_directory)?;
+    let game_directory = absolute_game_directory.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve game directory {}: {error}",
+            absolute_game_directory.display()
+        )
+    })?;
+    verify_real_world_directory(&game_directory)?;
+    after_game_path_resolution();
+
+    let mut world_root = game_directory;
+    for (index, component) in relative_world_path.components().enumerate() {
+        let Component::Normal(component) = component else {
+            return Err(format!(
+                "invalid world path component in {}",
+                relative_world_path.display()
+            ));
+        };
+        before_world_component(index, &world_root);
+        let next_path = world_root.join(component);
+        match fs::symlink_metadata(&next_path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err(format!(
+                    "world path component must be a real directory without symlinks: {}",
+                    next_path.display()
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                create_world_directory_component(&world_root, &next_path).map_err(|error| {
+                    format!(
+                        "cannot create world path component {}: {error}",
+                        next_path.display()
+                    )
+                })?;
+            }
+            Err(error) => {
+                return Err(format!(
+                    "cannot inspect world path component {}: {error}",
+                    next_path.display()
+                ));
+            }
+        }
+        sync_parent_directory(&world_root).map_err(|error| {
+            format!(
+                "cannot sync parent directory for world path component {}: {error}",
+                next_path.display()
+            )
+        })?;
+        world_root = next_path.canonicalize().map_err(|error| {
+            format!(
+                "cannot resolve world path component {}: {error}",
+                next_path.display()
+            )
+        })?;
+    }
+
+    verify_real_world_directory(&world_root)?;
+    Ok(PreparedWorldDirectory {
+        world_root,
+        directory: None,
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn create_world_directory_component(parent: &Path, destination: &Path) -> io::Result<()> {
+    let staging_path = parent.join(format!(".rs-fabric-world-directory.{}.tmp", Uuid::new_v4()));
+    fs::create_dir(&staging_path)?;
+    if let Err(error) = move_directory_into_place_with_write_through(&staging_path, destination) {
+        let cleanup_error = fs::remove_dir(&staging_path).err();
+        return Err(cleanup_error.unwrap_or(error));
+    }
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
+fn create_world_directory_component(_parent: &Path, destination: &Path) -> io::Result<()> {
+    fs::create_dir(destination)
+}
+
+#[cfg(target_os = "windows")]
+fn move_directory_into_place_with_write_through(
+    staging_path: &Path,
+    destination: &Path,
+) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let staging_path = staging_path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let destination = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let moved = unsafe {
+        windows_sys::Win32::Storage::FileSystem::MoveFileExW(
+            staging_path.as_ptr(),
+            destination.as_ptr(),
+            windows_sys::Win32::Storage::FileSystem::MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn verify_real_world_directory(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("cannot inspect world directory {}: {error}", path.display()))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "world root must be a real directory: {}",
+            path.display()
         ));
     }
     Ok(())
@@ -281,17 +469,574 @@ fn reject_symlink(path: &Path, description: &str) -> Result<(), String> {
     }
 }
 
-fn lock_error_message(world_root: &Path, lock_path: &Path, error: std::fs::TryLockError) -> String {
+fn open_legacy_lock_file(path: &Path) -> Result<File, String> {
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path).map_err(|error| {
+        format!(
+            "cannot open world authority lock {}: {error}",
+            path.display()
+        )
+    })?;
+    if !file
+        .metadata()
+        .map_err(|error| {
+            format!(
+                "cannot inspect world authority lock {}: {error}",
+                path.display()
+            )
+        })?
+        .is_file()
+    {
+        return Err(format!(
+            "world authority lock must be a regular file: {}",
+            path.display()
+        ));
+    }
+    Ok(file)
+}
+
+fn absolute_lexical_path(path: &Path) -> Result<PathBuf, String> {
+    let absolute_path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| format!("cannot resolve current directory: {error}"))?
+            .join(path)
+    };
+    let mut normalized = PathBuf::new();
+    for component in absolute_path.components() {
+        match component {
+            Component::RootDir => normalized.push(component.as_os_str()),
+            Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
+            Component::Normal(name) => normalized.push(name),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if normalized.file_name().is_some() {
+                    normalized.pop();
+                }
+            }
+        }
+    }
+    if !normalized.is_absolute() {
+        return Err(format!(
+            "directory path is not absolute: {}",
+            path.display()
+        ));
+    }
+    Ok(normalized)
+}
+
+#[cfg(target_os = "linux")]
+fn open_absolute_directory_without_symlinks(path: &Path) -> Result<File, String> {
+    if !path.is_absolute() {
+        return Err("directory path must be absolute".into());
+    }
+
+    let mut current_directory =
+        File::open("/").map_err(|error| format!("cannot open filesystem root: {error}"))?;
+    let mut component_path = PathBuf::from("/");
+    for component in path.components() {
+        match component {
+            Component::RootDir => {}
+            Component::Normal(component) => {
+                let component_c = c_string(component)?;
+                component_path.push(component);
+                current_directory =
+                    open_directory_at(&current_directory, &component_c, &component_path)?;
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::Prefix(_) => {
+                return Err(format!(
+                    "directory path contains an unsafe component: {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(current_directory)
+}
+
+#[cfg(target_os = "linux")]
+fn open_or_create_directory_at(
+    parent: &File,
+    name: &CString,
+    display_path: &Path,
+) -> Result<File, String> {
+    use std::os::fd::FromRawFd;
+
+    let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    // SAFETY: `name` is NUL-terminated, `parent` is a live directory descriptor,
+    // and openat returns a fresh descriptor or -1.
+    let mut child_fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+    if child_fd == -1 {
+        let open_error = std::io::Error::last_os_error();
+        if open_error.kind() != std::io::ErrorKind::NotFound {
+            return Err(format!(
+                "world path component must be a real directory without symlinks {}: {open_error}",
+                display_path.display()
+            ));
+        }
+        // SAFETY: mkdirat consumes the NUL-terminated name synchronously and
+        // does not retain the pointer.
+        let create_result =
+            unsafe { libc::mkdirat(parent.as_raw_fd(), name.as_ptr(), 0o755 as libc::mode_t) };
+        if create_result == -1 {
+            let create_error = std::io::Error::last_os_error();
+            if create_error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(format!(
+                    "cannot create world path component {}: {create_error}",
+                    display_path.display()
+                ));
+            }
+        }
+        // SAFETY: same guarantees as the first openat; O_NOFOLLOW rejects a
+        // symlink that raced with directory creation.
+        child_fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+        if child_fd == -1 {
+            let error = std::io::Error::last_os_error();
+            return Err(format!(
+                "world path component must be a real directory without symlinks {}: {error}",
+                display_path.display()
+            ));
+        }
+    }
+    // SAFETY: child_fd is a fresh openat descriptor transferred exactly once.
+    Ok(unsafe { File::from_raw_fd(child_fd) })
+}
+
+#[cfg(target_os = "linux")]
+fn open_directory_at(parent: &File, name: &CString, display_path: &Path) -> Result<File, String> {
+    use std::os::fd::FromRawFd;
+
+    // SAFETY: `name` is NUL-terminated, `parent` is a live directory descriptor,
+    // and openat returns a fresh descriptor or -1.
+    let child_fd = unsafe {
+        libc::openat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if child_fd == -1 {
+        return Err(format!(
+            "cannot open directory component without following symlinks {}: {}",
+            display_path.display(),
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: child_fd is a fresh openat descriptor transferred exactly once.
+    Ok(unsafe { File::from_raw_fd(child_fd) })
+}
+
+#[cfg(target_os = "linux")]
+fn c_string(value: &std::ffi::OsStr) -> Result<CString, String> {
+    CString::new(value.as_bytes())
+        .map_err(|error| format!("path contains an invalid component: {error}"))
+}
+
+#[cfg(target_os = "linux")]
+fn verify_directory_path_matches_file(path: &Path, directory: &File) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+
+    let path_metadata = fs::symlink_metadata(path).map_err(|error| {
+        format!(
+            "cannot verify visible world directory {}: {error}",
+            path.display()
+        )
+    })?;
+    if path_metadata.file_type().is_symlink() || !path_metadata.is_dir() {
+        return Err(format!(
+            "visible world directory must be a real directory: {}",
+            path.display()
+        ));
+    }
+    let descriptor_metadata = directory
+        .metadata()
+        .map_err(|error| format!("cannot inspect opened world directory: {error}"))?;
+    if path_metadata.dev() != descriptor_metadata.dev()
+        || path_metadata.ino() != descriptor_metadata.ino()
+    {
+        return Err(format!(
+            "visible world directory changed while authority was being prepared: {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn verify_directory_path_matches_file(_path: &Path, _directory: &File) -> Result<(), String> {
+    Err("world authority directory pinning currently requires Linux".into())
+}
+
+#[cfg(target_os = "linux")]
+fn directory_fd_path(directory: &File) -> Result<PathBuf, String> {
+    use std::os::fd::AsRawFd;
+
+    let path = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+    fs::metadata(&path)
+        .map_err(|error| format!("cannot resolve pinned world directory descriptor: {error}"))?;
+    Ok(path)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn directory_fd_path(_directory: &File) -> Result<PathBuf, String> {
+    Err("world authority directory pinning currently requires Linux /proc".into())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct FileIdentity(u64, u64);
+
+#[cfg(unix)]
+fn file_identity(file: &File) -> Option<FileIdentity> {
+    use std::os::unix::fs::MetadataExt;
+
+    let metadata = file.metadata().ok()?;
+    Some(FileIdentity(metadata.dev(), metadata.ino()))
+}
+
+#[cfg(target_os = "windows")]
+fn file_identity(file: &File) -> Option<FileIdentity> {
+    use std::os::windows::io::AsRawHandle;
+
+    let mut information = std::mem::MaybeUninit::uninit();
+    let succeeded = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetFileInformationByHandle(
+            file.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE,
+            information.as_mut_ptr(),
+        )
+    };
+    if succeeded == 0 {
+        return None;
+    }
+    let information = unsafe { information.assume_init() };
+    if information.dwFileAttributes
+        & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+        != 0
+    {
+        return None;
+    }
+    Some(FileIdentity(
+        u64::from(information.dwVolumeSerialNumber),
+        (u64::from(information.nFileIndexHigh) << 32) | u64::from(information.nFileIndexLow),
+    ))
+}
+
+#[cfg(not(any(unix, target_os = "windows")))]
+fn file_identity(_file: &File) -> Option<FileIdentity> {
+    None
+}
+
+fn load_or_create_identity(
+    directory_anchor: &Path,
+    world_root: &Path,
+    authorized_lock_identity: Option<FileIdentity>,
+) -> Result<Uuid, String> {
+    load_or_create_identity_with_hooks(
+        directory_anchor,
+        world_root,
+        authorized_lock_identity,
+        sync_world_directory,
+        remove_world_identity_staging_file,
+    )
+}
+
+fn load_or_create_identity_with_hooks<S, R>(
+    directory_anchor: &Path,
+    world_root: &Path,
+    authorized_lock_identity: Option<FileIdentity>,
+    mut sync_directory: S,
+    mut remove_staging_file: R,
+) -> Result<Uuid, String>
+where
+    S: FnMut(&Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
+    let identity_path = directory_anchor.join(IDENTITY_FILE);
+    match fs::symlink_metadata(&identity_path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(format!(
+                    "world identity must be a regular file: {}",
+                    identity_path.display()
+                ));
+            }
+            if metadata.len() > MAX_IDENTITY_BYTES {
+                return Err(format!(
+                    "world identity exceeds {MAX_IDENTITY_BYTES} bytes: {}",
+                    identity_path.display()
+                ));
+            }
+            let bytes = read_regular_file(&identity_path, MAX_IDENTITY_BYTES, "world identity")?;
+            let identity: PersistedWorldIdentity =
+                serde_json::from_slice(&bytes).map_err(|error| {
+                    format!(
+                        "world identity is invalid JSON at {}: {error}",
+                        identity_path.display()
+                    )
+                })?;
+            if identity.schema_version != IDENTITY_SCHEMA_VERSION {
+                return Err(format!(
+                    "unsupported world identity schema {} at {}",
+                    identity.schema_version,
+                    identity_path.display()
+                ));
+            }
+            if identity.world_id.is_nil() {
+                return Err(format!(
+                    "world identity contains a nil UUID at {}",
+                    identity_path.display()
+                ));
+            }
+            sync_directory(directory_anchor).map_err(|error| {
+                format!(
+                    "cannot sync world identity directory {}: {error}",
+                    directory_anchor.display()
+                )
+            })?;
+            Ok(identity.world_id)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // An interrupted pre-open identity write may leave partial bytes in
+            // our reserved staging namespace. Preserve them and choose a
+            // different UUID; any other existing entry still fails closed.
+            let entries = fs::read_dir(directory_anchor).map_err(|error| {
+                format!(
+                    "cannot inspect unclaimed world root {}: {error}",
+                    world_root.display()
+                )
+            })?;
+            let mut inspected_entries = 0;
+            let mut reserved_staging_ids = HashSet::new();
+            for entry in entries {
+                if inspected_entries == MAX_UNCLAIMED_WORLD_ENTRIES {
+                    return Err(format!(
+                        "unclaimed world root contains more than {MAX_UNCLAIMED_WORLD_ENTRIES} entries: {}",
+                        world_root.display()
+                    ));
+                }
+                inspected_entries += 1;
+                let entry = entry.map_err(|error| {
+                    format!(
+                        "cannot inspect an entry in world root {}: {error}",
+                        world_root.display()
+                    )
+                })?;
+                let file_name = entry.file_name();
+                if file_name.to_str() == Some(AUTHORITY_LOCK_FILE) {
+                    if let Some(expected_identity) = authorized_lock_identity {
+                        let lock_path = entry.path();
+                        let lock_file = open_legacy_lock_file(&lock_path)?;
+                        if file_identity(&lock_file) != Some(expected_identity) {
+                            return Err(format!(
+                                "active world authority lock changed during identity initialization: {}",
+                                lock_path.display()
+                            ));
+                        }
+                        continue;
+                    }
+                }
+                let staging_world_id = file_name.to_str().and_then(identity_staging_world_id);
+                let Some(staging_world_id) = staging_world_id else {
+                    return Err(format!(
+                        "refusing to adopt a non-empty world without {}: {}",
+                        IDENTITY_FILE,
+                        world_root.display()
+                    ));
+                };
+                let staging_path = entry.path();
+                let metadata = fs::symlink_metadata(&staging_path).map_err(|error| {
+                    format!(
+                        "cannot inspect stale world identity staging file {}: {error}",
+                        staging_path.display()
+                    )
+                })?;
+                if metadata.file_type().is_symlink() || !metadata.is_file() {
+                    return Err(format!(
+                        "stale world identity staging entry must be a regular file: {}",
+                        staging_path.display()
+                    ));
+                }
+                reserved_staging_ids.insert(staging_world_id);
+            }
+
+            let identity = PersistedWorldIdentity {
+                schema_version: IDENTITY_SCHEMA_VERSION,
+                world_id: loop {
+                    let world_id = Uuid::new_v4();
+                    if !reserved_staging_ids.contains(&world_id) {
+                        break world_id;
+                    }
+                },
+            };
+            let bytes = serde_json::to_vec(&identity)
+                .map_err(|error| format!("cannot encode new world identity: {error}"))?;
+            write_new_identity_atomically(
+                directory_anchor,
+                &identity_path,
+                identity.world_id,
+                &bytes,
+                &mut sync_directory,
+                &mut remove_staging_file,
+            )?;
+            Ok(identity.world_id)
+        }
+        Err(error) => Err(format!(
+            "cannot inspect world identity {}: {error}",
+            identity_path.display()
+        )),
+    }
+}
+
+fn write_new_identity_atomically<S, R>(
+    directory_anchor: &Path,
+    identity_path: &Path,
+    world_id: Uuid,
+    bytes: &[u8],
+    _sync_directory: &mut S,
+    remove_staging_file: &mut R,
+) -> Result<(), String>
+where
+    S: FnMut(&Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
+    let temporary_path = identity_staging_path(directory_anchor, world_id);
+    let mut temporary_file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary_path)
+        .map_err(|error| {
+            format!(
+                "cannot create world identity staging file {}: {error}",
+                temporary_path.display()
+            )
+        })?;
+    let write_result = temporary_file
+        .write_all(bytes)
+        .and_then(|()| temporary_file.sync_all());
+    drop(temporary_file);
+    if let Err(error) = write_result {
+        let _ = remove_staging_file(&temporary_path);
+        return Err(format!(
+            "cannot commit world identity {}: {error}",
+            identity_path.display()
+        ));
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Err(error) = move_identity_into_place_with_write_through(&temporary_path, identity_path)
+    {
+        let _ = remove_staging_file(&temporary_path);
+        return Err(format!(
+            "cannot commit world identity {}: {error}",
+            identity_path.display()
+        ));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Err(error) = fs::hard_link(&temporary_path, identity_path) {
+            let _ = remove_staging_file(&temporary_path);
+            return Err(format!(
+                "cannot commit world identity {}: {error}",
+                identity_path.display()
+            ));
+        }
+
+        // The identity entry must be durable before staging cleanup can fail.
+        // If this sync fails, a retry sees the published identity and syncs the
+        // directory again before accepting it.
+        _sync_directory(directory_anchor).map_err(|error| {
+            format!(
+                "cannot sync world identity directory {}: {error}",
+                directory_anchor.display()
+            )
+        })?;
+
+        remove_staging_file(&temporary_path).map_err(|error| {
+            format!(
+                "cannot remove world identity staging file {}: {error}",
+                temporary_path.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+fn sync_world_directory(directory_anchor: &Path) -> io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        // Windows publishes both newly-created path components and the world
+        // identity with MOVEFILE_WRITE_THROUGH; directory handles are not
+        // passed to FlushFileBuffers because that API does not document
+        // directory handles as a supported target.
+        let _ = directory_anchor;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        File::open(directory_anchor).and_then(|directory| directory.sync_all())
+    }
+}
+
+fn remove_world_identity_staging_file(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)
+}
+
+#[cfg(target_os = "windows")]
+fn move_identity_into_place_with_write_through(
+    temporary_path: &Path,
+    identity_path: &Path,
+) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let temporary_path = temporary_path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let identity_path = identity_path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    // The staging file is in the same directory, so this is a same-volume
+    // move. Omitting MOVEFILE_REPLACE_EXISTING keeps an existing identity
+    // fail-closed; WRITE_THROUGH makes the committed directory entry durable.
+    let moved = unsafe {
+        windows_sys::Win32::Storage::FileSystem::MoveFileExW(
+            temporary_path.as_ptr(),
+            identity_path.as_ptr(),
+            windows_sys::Win32::Storage::FileSystem::MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn lock_error_message(world_root: &Path, error: std::fs::TryLockError) -> String {
     match error {
         std::fs::TryLockError::WouldBlock => format!(
-            "RS_FABRIC_WORLD_AUTHORITY_BUSY root={} lock={}: another process holds the world authority",
-            world_root.display(),
-            lock_path.display()
+            "RS_FABRIC_WORLD_AUTHORITY_BUSY root={}: another process holds the world authority",
+            world_root.display()
         ),
         std::fs::TryLockError::Error(error) => format!(
-            "cannot acquire world authority lock root={} lock={}: {error}",
-            world_root.display(),
-            lock_path.display()
+            "cannot acquire world directory authority lock root={}: {error}",
+            world_root.display()
         ),
     }
 }
@@ -302,13 +1047,31 @@ mod tests {
         fs,
         path::{Path, PathBuf},
         sync::atomic::{AtomicU64, Ordering},
+        thread,
+        time::{Duration, Instant},
     };
 
     use uuid::Uuid;
 
-    use super::{WorldAuthorityLease, AUTHORITY_LOCK_FILE, IDENTITY_FILE};
+    #[cfg(unix)]
+    use super::prepare_world_directory;
+    use super::prepare_world_root_with_hooks;
+    use super::{prepare_world_root, WorldAuthorityLease, AUTHORITY_LOCK_FILE, IDENTITY_FILE};
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+    #[cfg(unix)]
+    fn identity_staging_file_count(directory: &Path) -> usize {
+        fs::read_dir(directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry.file_name().to_str().is_some_and(|name| {
+                    name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
+                })
+            })
+            .count()
+    }
 
     struct TestDirectory(PathBuf);
 
@@ -328,9 +1091,50 @@ mod tests {
         }
     }
 
+    fn acquire_after_release(world_root: &Path) -> Result<WorldAuthorityLease, String> {
+        // A test process launched in parallel can briefly inherit a locked
+        // directory descriptor between fork and exec. The kernel correctly
+        // keeps its flock until that inherited descriptor closes, so retry
+        // only genuine busy results for a short bounded interval.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match WorldAuthorityLease::acquire(world_root) {
+                Ok(lease) => return Ok(lease),
+                Err(error)
+                    if error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY")
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     impl Drop for TestDirectory {
         fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).unwrap();
+            for attempt in 0..5 {
+                match fs::remove_dir_all(&self.0) {
+                    Ok(()) => return,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::DirectoryNotEmpty && attempt < 4 =>
+                    {
+                        // The configured persistent TMPDIR can be FUSE-backed;
+                        // retry its transient directory-entry visibility delay,
+                        // but still fail if cleanup does not settle promptly.
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                    Err(error) => panic!(
+                        "cannot remove world-authority test directory {}: {error}",
+                        self.0.display()
+                    ),
+                }
+            }
+            panic!(
+                "world-authority test directory remained nonempty after bounded cleanup retries: {}",
+                self.0.display()
+            );
         }
     }
 
@@ -341,11 +1145,250 @@ mod tests {
         let first_id = first.world_id();
         assert_eq!(first.world_root(), directory.path().canonicalize().unwrap());
         assert!(directory.path().join(IDENTITY_FILE).is_file());
+        #[cfg(target_os = "linux")]
+        assert!(!directory.path().join(".rs-fabric-authority.lock").exists());
+        #[cfg(not(target_os = "linux"))]
         assert!(directory.path().join(AUTHORITY_LOCK_FILE).is_file());
 
         drop(first);
-        let second = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let second = acquire_after_release(directory.path()).unwrap();
         assert_eq!(second.world_id(), first_id);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_syncs_identity_after_directory_sync_failed_after_publication() {
+        let directory = TestDirectory::new();
+        let sync_calls = std::cell::Cell::new(0);
+        let mut sync_directory = |path: &Path| {
+            sync_calls.set(sync_calls.get() + 1);
+            if sync_calls.get() == 1 {
+                Err(std::io::Error::other("simulated directory sync failure"))
+            } else {
+                super::sync_world_directory(path)
+            }
+        };
+        let mut remove_staging_file = |path: &Path| fs::remove_file(path);
+
+        let first_error = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap_err();
+
+        assert!(first_error.contains("simulated directory sync failure"));
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
+        let recovered_identity = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap();
+
+        assert_eq!(sync_calls.get(), 2);
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
+        let persisted_identity =
+            super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
+        assert_eq!(recovered_identity, persisted_identity);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_accepts_durable_identity_after_staging_cleanup_failed() {
+        let directory = TestDirectory::new();
+        let sync_calls = std::cell::Cell::new(0);
+        let mut sync_directory = |path: &Path| {
+            sync_calls.set(sync_calls.get() + 1);
+            super::sync_world_directory(path)
+        };
+        let mut fail_first_cleanup = true;
+        let mut remove_staging_file = |path: &Path| {
+            if fail_first_cleanup
+                && path.file_name().is_some_and(|name| {
+                    name.to_string_lossy()
+                        .starts_with(".rs-fabric-world-identity.")
+                })
+            {
+                fail_first_cleanup = false;
+                Err(std::io::Error::other("simulated staging cleanup failure"))
+            } else {
+                fs::remove_file(path)
+            }
+        };
+
+        let first_error = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap_err();
+
+        assert!(first_error.contains("simulated staging cleanup failure"));
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
+        assert_eq!(sync_calls.get(), 1);
+        let recovered_identity = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap();
+
+        assert_eq!(sync_calls.get(), 2);
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
+        let persisted_identity =
+            super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
+        assert_eq!(recovered_identity, persisted_identity);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_identity_commit_does_not_replace_an_existing_identity() {
+        let directory = TestDirectory::new();
+        let staging = directory.path().join("identity.staged");
+        let identity = directory.path().join(IDENTITY_FILE);
+        fs::write(&staging, b"new identity").unwrap();
+        fs::write(&identity, b"existing identity").unwrap();
+
+        let error =
+            super::move_identity_into_place_with_write_through(&staging, &identity).unwrap_err();
+
+        assert_eq!(fs::read(&identity).unwrap(), b"existing identity");
+        assert!(staging.exists());
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn nested_world_path_is_created_component_by_component_under_the_game_directory() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+
+        let prepared = prepare_world_root(&game_directory, "saves/factory/world").unwrap();
+        let world_root = prepared.world_root().to_path_buf();
+
+        assert_eq!(
+            world_root,
+            game_directory
+                .join("saves/factory/world")
+                .canonicalize()
+                .unwrap()
+        );
+        assert!(world_root.is_dir());
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        assert!(lease.world_root().join(IDENTITY_FILE).is_file());
+    }
+
+    #[test]
+    fn parent_directory_sync_failure_prevents_world_startup() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let sync_calls = std::cell::Cell::new(0);
+
+        #[cfg(target_os = "linux")]
+        let preparation = prepare_world_root_with_hooks(
+            &game_directory,
+            "saves/factory/world",
+            || {},
+            |_, _| {},
+            |_| {
+                sync_calls.set(sync_calls.get() + 1);
+                if sync_calls.get() == 2 {
+                    Err(std::io::Error::other("simulated parent sync failure"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        #[cfg(not(target_os = "linux"))]
+        let preparation = prepare_world_root_with_hooks(
+            &game_directory,
+            "saves/factory/world",
+            || {},
+            |_, _| {},
+            |_| {
+                sync_calls.set(sync_calls.get() + 1);
+                if sync_calls.get() == 2 {
+                    Err(std::io::Error::other("simulated parent sync failure"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
+
+        let mut java_start_count = 0;
+        let error = match preparation {
+            Ok(prepared) => {
+                java_start_count += 1;
+                WorldAuthorityLease::acquire_prepared(prepared)
+                    .err()
+                    .unwrap()
+            }
+            Err(error) => error,
+        };
+        assert_eq!(java_start_count, 0);
+        assert!(error.contains("simulated parent sync failure"), "{error}");
+        assert!(!game_directory
+            .join("saves/factory/world")
+            .join(IDENTITY_FILE)
+            .exists());
+
+        let prepared = prepare_world_root(&game_directory, "saves/factory/world").unwrap();
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        assert!(lease.world_root().join(IDENTITY_FILE).is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nested_symlink_world_path_never_creates_or_claims_data_outside_game_directory() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        let external_directory = directory.path().join("external");
+        fs::create_dir(&game_directory).unwrap();
+        fs::create_dir(&external_directory).unwrap();
+        symlink(&external_directory, game_directory.join("link")).unwrap();
+
+        let error = prepare_world_directory(&game_directory, "link/world").unwrap_err();
+
+        assert!(
+            error.contains("symlink") || error.contains("real directory"),
+            "{error}"
+        );
+        assert!(!external_directory.join("world").exists());
+        assert!(!external_directory
+            .join("world")
+            .join(IDENTITY_FILE)
+            .exists());
+    }
+
+    #[test]
+    fn authority_acquisition_does_not_create_an_unprepared_world_path() {
+        let directory = TestDirectory::new();
+        let missing_world = directory.path().join("missing").join("world");
+
+        let error = WorldAuthorityLease::acquire(&missing_world).err().unwrap();
+
+        assert!(
+            error.contains("without symlink components")
+                || error.contains("cannot resolve world directory")
+                || error.contains("cannot inspect world directory")
+                || error.contains("No such file or directory"),
+            "{error}"
+        );
+        assert!(!directory.path().join("missing").exists());
     }
 
     #[test]
@@ -358,27 +1401,200 @@ mod tests {
         assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
 
         drop(first);
-        assert!(WorldAuthorityLease::acquire(directory.path()).is_ok());
+        let second = acquire_after_release(directory.path()).unwrap();
+        assert_eq!(
+            second.world_root(),
+            directory.path().canonicalize().unwrap()
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn game_directory_symlink_swap_is_rejected_before_external_world_creation() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        let moved_game_directory = directory.path().join("game-original");
+        let external_directory = directory.path().join("external");
+        fs::create_dir(&game_directory).unwrap();
+        fs::create_dir(&external_directory).unwrap();
+
+        let error = prepare_world_root_with_hooks(
+            &game_directory,
+            "world",
+            || {
+                fs::rename(&game_directory, &moved_game_directory).unwrap();
+                symlink(&external_directory, &game_directory).unwrap();
+            },
+            |_, _| {},
+            |parent| parent.sync_all(),
+        )
+        .err()
+        .unwrap();
+
+        assert!(
+            error.contains("symlink") || error.contains("securely open"),
+            "{error}"
+        );
+        assert!(!external_directory.join("world").exists());
+        assert!(!external_directory
+            .join("world")
+            .join(IDENTITY_FILE)
+            .exists());
+        assert!(!external_directory
+            .join("world")
+            .join(".rs-fabric-authority.lock")
+            .exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nested_world_parent_symlink_swap_is_rejected_without_external_side_effects() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        let world_parent = game_directory.join("saves");
+        let moved_world_parent = game_directory.join("saves-original");
+        let external_directory = directory.path().join("external");
+        fs::create_dir_all(&world_parent).unwrap();
+        fs::create_dir(&external_directory).unwrap();
+
+        let error = prepare_world_root_with_hooks(
+            &game_directory,
+            "saves/world",
+            || {},
+            |index, _| {
+                if index == 1 {
+                    fs::rename(&world_parent, &moved_world_parent).unwrap();
+                    symlink(&external_directory, &world_parent).unwrap();
+                }
+            },
+            |parent| parent.sync_all(),
+        )
+        .err()
+        .unwrap();
+
+        assert!(
+            error.contains("changed") || error.contains("visible world directory"),
+            "{error}"
+        );
+        assert!(!external_directory.join("world").exists());
+        assert!(!external_directory
+            .join("world")
+            .join(IDENTITY_FILE)
+            .exists());
+        assert!(!external_directory
+            .join("world")
+            .join(".rs-fabric-authority.lock")
+            .exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn world_root_symlink_swap_is_rejected_before_external_identity_or_lock_creation() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let world_root = directory.path().join("world");
+        let moved_world_root = directory.path().join("world-original");
+        let external_directory = directory.path().join("external");
+        fs::create_dir(&world_root).unwrap();
+        fs::create_dir(&external_directory).unwrap();
+
+        let error = WorldAuthorityLease::acquire_path_with_hook(&world_root, || {
+            fs::rename(&world_root, &moved_world_root).unwrap();
+            symlink(&external_directory, &world_root).unwrap();
+        })
+        .err()
+        .unwrap();
+
+        assert!(
+            error.contains("symlink") || error.contains("without symlink"),
+            "{error}"
+        );
+        assert!(!external_directory.join(IDENTITY_FILE).exists());
+        assert!(!external_directory
+            .join(".rs-fabric-authority.lock")
+            .exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authority_directory_lock_survives_unlinking_a_legacy_sidecar_name() {
+        let directory = TestDirectory::new();
+        let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let old_sidecar = directory.path().join(".rs-fabric-authority.lock");
+        fs::write(&old_sidecar, "legacy sidecar").unwrap();
+        fs::remove_file(&old_sidecar).unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+        assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
+        drop(first);
+        let second = acquire_after_release(directory.path()).unwrap();
+        assert_eq!(
+            second.world_root(),
+            directory.path().canonicalize().unwrap()
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn stale_sidecar_does_not_make_an_unidentified_world_look_empty() {
+        let directory = TestDirectory::new();
+        fs::write(directory.path().join(AUTHORITY_LOCK_FILE), b"stale lock").unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("refusing to adopt a non-empty world"),
+            "{error}"
+        );
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sidecar_entry_must_still_name_the_active_lock_inode_during_identity_creation() {
+        let directory = TestDirectory::new();
+        let lock_path = directory.path().join(AUTHORITY_LOCK_FILE);
+        fs::write(&lock_path, b"active lock inode").unwrap();
+        let lock_file = super::open_legacy_lock_file(&lock_path).unwrap();
+        let expected_identity = super::file_identity(&lock_file).unwrap();
+
+        fs::remove_file(&lock_path).unwrap();
+        fs::write(&lock_path, b"replacement inode").unwrap();
+        let error = super::load_or_create_identity(
+            directory.path(),
+            directory.path(),
+            Some(expected_identity),
+        )
+        .unwrap_err();
+
+        assert!(
+            error.contains("active world authority lock changed"),
+            "{error}"
+        );
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
     }
 
     #[test]
     fn only_lock_contention_uses_the_busy_marker() {
         let directory = TestDirectory::new();
-        let lock_path = directory.path().join(AUTHORITY_LOCK_FILE);
-        let busy = super::lock_error_message(
-            directory.path(),
-            &lock_path,
-            std::fs::TryLockError::WouldBlock,
-        );
+        let busy = super::lock_error_message(directory.path(), std::fs::TryLockError::WouldBlock);
         let io_failure = super::lock_error_message(
             directory.path(),
-            &lock_path,
             std::fs::TryLockError::Error(std::io::Error::other("simulated lock I/O failure")),
         );
 
         assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
         assert!(
-            io_failure.contains("cannot acquire world authority lock"),
+            io_failure.contains("cannot acquire world directory authority lock"),
             "{io_failure}"
         );
         assert!(!io_failure.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"));
@@ -396,6 +1612,79 @@ mod tests {
             error.contains("refusing to adopt a non-empty world"),
             "{error}"
         );
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[test]
+    fn partial_identity_stage_does_not_allow_adopting_unidentified_world_data() {
+        let directory = TestDirectory::new();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        fs::write(&staging_path, b"partial identity").unwrap();
+        let world_data = directory.path().join("region.r.0.0");
+        fs::write(&world_data, b"world data").unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("refusing to adopt a non-empty world"),
+            "{error}"
+        );
+        assert_eq!(fs::read(staging_path).unwrap(), b"partial identity");
+        assert_eq!(fs::read(world_data).unwrap(), b"world data");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[test]
+    fn non_file_identity_stage_entry_is_rejected_and_preserved() {
+        let directory = TestDirectory::new();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        fs::create_dir(&staging_path).unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("stale world identity staging entry must be a regular file"),
+            "{error}"
+        );
+        assert!(staging_path.is_dir());
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_identity_stage_entry_is_rejected_without_following_it() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let external_directory = TestDirectory::new();
+        let external_target = external_directory.path().join("target");
+        fs::write(&external_target, b"external data").unwrap();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        symlink(&external_target, &staging_path).unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("stale world identity staging entry must be a regular file"),
+            "{error}"
+        );
+        assert!(fs::symlink_metadata(staging_path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(external_target).unwrap(), b"external data");
         assert!(!directory.path().join(IDENTITY_FILE).exists());
     }
 
@@ -421,17 +1710,105 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_identity_staging_file_is_removed_before_safe_retry() {
+    fn partial_identity_staging_files_are_preserved_and_new_identity_is_published() {
         let directory = TestDirectory::new();
-        let staging_file = directory
-            .path()
-            .join(".rs-fabric-world-identity.00000000-0000-4000-8000-000000000000.tmp");
-        fs::write(&staging_file, b"partial identity").unwrap();
+        let mut staging_files = Vec::new();
+        for _ in 0..20 {
+            let staging_file = directory
+                .path()
+                .join(super::identity_staging_file_name(Uuid::new_v4()));
+            fs::write(&staging_file, b"partial identity").unwrap();
+            staging_files.push(staging_file);
+        }
 
         let lease = WorldAuthorityLease::acquire(directory.path()).unwrap();
-        assert!(!staging_file.exists());
-        assert!(directory.path().join(IDENTITY_FILE).is_file());
+
         assert_ne!(lease.world_id(), Uuid::nil());
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        for staging_file in staging_files {
+            assert_eq!(fs::read(staging_file).unwrap(), b"partial identity");
+        }
+    }
+
+    #[test]
+    fn unclaimed_world_scan_accepts_4096_entries_and_rejects_4097() {
+        let directory = TestDirectory::new();
+        let sidecar_lock_entries = usize::from(!cfg!(target_os = "linux"));
+        let staging_entries_allowed = super::MAX_UNCLAIMED_WORLD_ENTRIES - sidecar_lock_entries;
+        let staging_paths: Vec<_> = (1..=staging_entries_allowed)
+            .map(|value| {
+                directory
+                    .path()
+                    .join(super::identity_staging_file_name(Uuid::from_u128(
+                        value as u128,
+                    )))
+            })
+            .collect();
+        for staging_path in &staging_paths {
+            fs::write(staging_path, b"partial identity").unwrap();
+        }
+
+        let lease = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        assert_eq!(
+            usize::from(directory.path().join(AUTHORITY_LOCK_FILE).exists()),
+            sidecar_lock_entries
+        );
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(
+            fs::read_dir(directory.path()).unwrap().count(),
+            super::MAX_UNCLAIMED_WORLD_ENTRIES + 1
+        );
+        drop(lease);
+
+        fs::remove_file(directory.path().join(IDENTITY_FILE)).unwrap();
+        let overflow_staging =
+            directory
+                .path()
+                .join(super::identity_staging_file_name(Uuid::from_u128(
+                    (staging_entries_allowed + 1) as u128,
+                )));
+        fs::write(&overflow_staging, b"partial identity").unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(error.contains("more than 4096 entries"), "{error}");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+        assert!(overflow_staging.is_file());
+    }
+
+    #[test]
+    fn identity_retry_preserves_unrelated_staging_lookalike_data() {
+        let directory = TestDirectory::new();
+        let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let world_id = first.world_id();
+        drop(first);
+        let unrelated_data = directory.path().join(".rs-fabric-world-identity.notes.tmp");
+        fs::write(&unrelated_data, b"mod-owned data").unwrap();
+
+        let second = acquire_after_release(directory.path()).unwrap();
+
+        assert_eq!(second.world_id(), world_id);
+        assert_eq!(fs::read(unrelated_data).unwrap(), b"mod-owned data");
+    }
+
+    #[test]
+    fn identity_retry_preserves_conflicting_exact_staging_path() {
+        let directory = TestDirectory::new();
+        let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let world_id = first.world_id();
+        drop(first);
+        let staging_file = super::identity_staging_path(directory.path(), world_id);
+        fs::write(&staging_file, b"not the published identity inode").unwrap();
+
+        let second = acquire_after_release(directory.path()).unwrap();
+
+        assert_eq!(second.world_id(), world_id);
+        assert_eq!(
+            fs::read(staging_file).unwrap(),
+            b"not the published identity inode"
+        );
     }
 
     #[test]

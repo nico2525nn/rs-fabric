@@ -281,7 +281,7 @@ def launch_scenario(
     protocol_gate.unlink(missing_ok=True)
 
     environment = os.environ.copy()
-    environment["TMPDIR"] = str(cache_root / "tmp")
+    environment.setdefault("TMPDIR", str(cache_root / "tmp"))
     environment["RS_FABRIC_JDK17_HOME"] = str(jdk17)
     environment["RS_FABRIC_EMBEDDED_RUNTIME_CONFIG"] = str(launch_config)
     if mode == "noop":
@@ -699,7 +699,7 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
         else repository.parent / "rs-fabric-cache"
     )
     cache_root.mkdir(parents=True, exist_ok=True)
-    tmp_directory = cache_root / "tmp"
+    tmp_directory = Path(initial_environment.get("TMPDIR") or cache_root / "tmp").expanduser()
     tmp_directory.mkdir(parents=True, exist_ok=True)
     gradle_home = cache_root / "gradle-home"
     target_directory = cache_root / "phase4-cargo-target"
