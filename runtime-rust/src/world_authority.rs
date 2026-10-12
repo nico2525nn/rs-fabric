@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File, OpenOptions},
-    io::Write,
+    io::{self, Write},
     path::{Component, Path, PathBuf},
 };
 
@@ -631,6 +631,26 @@ fn load_or_create_identity(
     world_root: &Path,
     authorized_lock_identity: Option<FileIdentity>,
 ) -> Result<Uuid, String> {
+    load_or_create_identity_with_hooks(
+        directory_anchor,
+        world_root,
+        authorized_lock_identity,
+        sync_world_directory,
+        remove_world_identity_staging_file,
+    )
+}
+
+fn load_or_create_identity_with_hooks<S, R>(
+    directory_anchor: &Path,
+    world_root: &Path,
+    authorized_lock_identity: Option<FileIdentity>,
+    mut sync_directory: S,
+    mut remove_staging_file: R,
+) -> Result<Uuid, String>
+where
+    S: FnMut(&Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
     let identity_path = directory_anchor.join(IDENTITY_FILE);
     match fs::symlink_metadata(&identity_path) {
         Ok(metadata) => {
@@ -667,6 +687,12 @@ fn load_or_create_identity(
                     identity_path.display()
                 ));
             }
+            sync_directory(directory_anchor).map_err(|error| {
+                format!(
+                    "cannot sync world identity directory {}: {error}",
+                    directory_anchor.display()
+                )
+            })?;
             Ok(identity.world_id)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -723,7 +749,7 @@ fn load_or_create_identity(
                 stale_staging_files.push(entry.path());
             }
             for stale_staging_file in stale_staging_files {
-                fs::remove_file(&stale_staging_file).map_err(|error| {
+                remove_staging_file(&stale_staging_file).map_err(|error| {
                     format!(
                         "cannot remove stale world identity staging file {}: {error}",
                         stale_staging_file.display()
@@ -737,7 +763,13 @@ fn load_or_create_identity(
             };
             let bytes = serde_json::to_vec(&identity)
                 .map_err(|error| format!("cannot encode new world identity: {error}"))?;
-            write_new_identity_atomically(directory_anchor, &identity_path, &bytes)?;
+            write_new_identity_atomically(
+                directory_anchor,
+                &identity_path,
+                &bytes,
+                &mut sync_directory,
+                &mut remove_staging_file,
+            )?;
             Ok(identity.world_id)
         }
         Err(error) => Err(format!(
@@ -747,11 +779,17 @@ fn load_or_create_identity(
     }
 }
 
-fn write_new_identity_atomically(
+fn write_new_identity_atomically<S, R>(
     directory_anchor: &Path,
     identity_path: &Path,
     bytes: &[u8],
-) -> Result<(), String> {
+    _sync_directory: &mut S,
+    remove_staging_file: &mut R,
+) -> Result<(), String>
+where
+    S: FnMut(&Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
     let temporary_path =
         directory_anchor.join(format!(".rs-fabric-world-identity.{}.tmp", Uuid::new_v4()));
     let mut temporary_file = OpenOptions::new()
@@ -768,34 +806,69 @@ fn write_new_identity_atomically(
         .write_all(bytes)
         .and_then(|()| temporary_file.sync_all());
     drop(temporary_file);
-    let write_result = write_result.and_then(|()| {
-        #[cfg(target_os = "windows")]
-        {
-            move_identity_into_place_with_write_through(&temporary_path, identity_path)
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            fs::hard_link(&temporary_path, identity_path)
-                .and_then(|()| fs::remove_file(&temporary_path))
-        }
-    });
     if let Err(error) = write_result {
-        let _ = fs::remove_file(&temporary_path);
+        let _ = remove_staging_file(&temporary_path);
         return Err(format!(
             "cannot commit world identity {}: {error}",
             identity_path.display()
         ));
     }
+
+    #[cfg(target_os = "windows")]
+    if let Err(error) = move_identity_into_place_with_write_through(&temporary_path, identity_path)
+    {
+        let _ = remove_staging_file(&temporary_path);
+        return Err(format!(
+            "cannot commit world identity {}: {error}",
+            identity_path.display()
+        ));
+    }
+
     #[cfg(not(target_os = "windows"))]
-    File::open(directory_anchor)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| {
+    {
+        if let Err(error) = fs::hard_link(&temporary_path, identity_path) {
+            let _ = remove_staging_file(&temporary_path);
+            return Err(format!(
+                "cannot commit world identity {}: {error}",
+                identity_path.display()
+            ));
+        }
+
+        // The identity entry must be durable before staging cleanup can fail.
+        // If this sync fails, a retry sees the published identity and syncs the
+        // directory again before accepting it.
+        _sync_directory(directory_anchor).map_err(|error| {
             format!(
                 "cannot sync world identity directory {}: {error}",
                 directory_anchor.display()
             )
         })?;
+
+        remove_staging_file(&temporary_path).map_err(|error| {
+            format!(
+                "cannot remove world identity staging file {}: {error}",
+                temporary_path.display()
+            )
+        })?;
+    }
     Ok(())
+}
+
+fn sync_world_directory(directory_anchor: &Path) -> io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        // Windows identity publication uses MoveFileExW with WRITE_THROUGH.
+        let _ = directory_anchor;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        File::open(directory_anchor).and_then(|directory| directory.sync_all())
+    }
+}
+
+fn remove_world_identity_staging_file(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)
 }
 
 #[cfg(target_os = "windows")]
@@ -925,6 +998,98 @@ mod tests {
         drop(first);
         let second = WorldAuthorityLease::acquire(directory.path()).unwrap();
         assert_eq!(second.world_id(), first_id);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_syncs_identity_after_directory_sync_failed_after_publication() {
+        let directory = TestDirectory::new();
+        let sync_calls = std::cell::Cell::new(0);
+        let mut sync_directory = |path: &Path| {
+            sync_calls.set(sync_calls.get() + 1);
+            if sync_calls.get() == 1 {
+                Err(std::io::Error::other("simulated directory sync failure"))
+            } else {
+                super::sync_world_directory(path)
+            }
+        };
+        let mut remove_staging_file = |path: &Path| fs::remove_file(path);
+
+        let first_error = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap_err();
+
+        assert!(first_error.contains("simulated directory sync failure"));
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        let recovered_identity = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap();
+
+        assert_eq!(sync_calls.get(), 2);
+        let persisted_identity =
+            super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
+        assert_eq!(recovered_identity, persisted_identity);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_accepts_durable_identity_after_staging_cleanup_failed() {
+        let directory = TestDirectory::new();
+        let sync_calls = std::cell::Cell::new(0);
+        let mut sync_directory = |path: &Path| {
+            sync_calls.set(sync_calls.get() + 1);
+            super::sync_world_directory(path)
+        };
+        let mut fail_first_cleanup = true;
+        let mut remove_staging_file = |path: &Path| {
+            if fail_first_cleanup
+                && path.file_name().is_some_and(|name| {
+                    name.to_string_lossy()
+                        .starts_with(".rs-fabric-world-identity.")
+                })
+            {
+                fail_first_cleanup = false;
+                Err(std::io::Error::other("simulated staging cleanup failure"))
+            } else {
+                fs::remove_file(path)
+            }
+        };
+
+        let first_error = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap_err();
+
+        assert!(first_error.contains("simulated staging cleanup failure"));
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(sync_calls.get(), 1);
+        let recovered_identity = super::load_or_create_identity_with_hooks(
+            directory.path(),
+            directory.path(),
+            None,
+            &mut sync_directory,
+            &mut remove_staging_file,
+        )
+        .unwrap();
+
+        assert_eq!(sync_calls.get(), 2);
+        let persisted_identity =
+            super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
+        assert_eq!(recovered_identity, persisted_identity);
     }
 
     #[cfg(target_os = "windows")]
