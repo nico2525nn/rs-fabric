@@ -20,6 +20,24 @@ const AUTHORITY_LOCK_FILE: &str = ".rs-fabric-authority.lock";
 const IDENTITY_SCHEMA_VERSION: u32 = 1;
 const MAX_IDENTITY_BYTES: u64 = 4096;
 const MAX_IDENTITY_STAGING_FILES: usize = 16;
+const IDENTITY_STAGING_PREFIX: &str = ".rs-fabric-world-identity.";
+const IDENTITY_STAGING_SUFFIX: &str = ".tmp";
+
+fn identity_staging_file_name(world_id: Uuid) -> String {
+    format!("{IDENTITY_STAGING_PREFIX}{world_id}{IDENTITY_STAGING_SUFFIX}")
+}
+
+fn identity_staging_world_id(file_name: &str) -> Option<Uuid> {
+    let value = file_name
+        .strip_prefix(IDENTITY_STAGING_PREFIX)?
+        .strip_suffix(IDENTITY_STAGING_SUFFIX)?;
+    let world_id = Uuid::parse_str(value).ok()?;
+    (world_id != Uuid::nil() && world_id.to_string() == value).then_some(world_id)
+}
+
+fn identity_staging_path(directory: &Path, world_id: Uuid) -> PathBuf {
+    directory.join(identity_staging_file_name(world_id))
+}
 
 /// A prepared world directory. Linux keeps a descriptor pinned to the world;
 /// other desktop targets retain their canonical-path backend until native
@@ -202,7 +220,25 @@ pub fn prepare_world_root(
     game_directory: &Path,
     world_name: &str,
 ) -> Result<PreparedWorldDirectory, String> {
-    prepare_world_root_with_hooks(game_directory, world_name, || {}, |_, _| {})
+    #[cfg(target_os = "linux")]
+    {
+        prepare_world_root_with_hooks(
+            game_directory,
+            world_name,
+            || {},
+            |_, _| {},
+            |parent| parent.sync_all(),
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        #[cfg(target_os = "windows")]
+        let sync_parent = |_: &Path| Ok::<(), io::Error>(());
+        #[cfg(not(target_os = "windows"))]
+        let sync_parent = sync_world_directory;
+
+        prepare_world_root_with_hooks(game_directory, world_name, || {}, |_, _| {}, sync_parent)
+    }
 }
 
 /// Path-only compatibility helper. Runtime startup should retain the prepared
@@ -213,15 +249,17 @@ pub fn prepare_world_directory(game_directory: &Path, world_name: &str) -> Resul
 }
 
 #[cfg(target_os = "linux")]
-fn prepare_world_root_with_hooks<F, G>(
+fn prepare_world_root_with_hooks<F, G, S>(
     game_directory: &Path,
     world_name: &str,
     after_game_path_resolution: F,
     mut before_world_component: G,
+    mut sync_parent_directory: S,
 ) -> Result<PreparedWorldDirectory, String>
 where
     F: FnOnce(),
     G: FnMut(usize, &Path),
+    S: FnMut(&File) -> io::Result<()>,
 {
     let relative_world_path = Path::new(world_name);
     world_directory_for_level_name(game_directory, world_name)?;
@@ -253,6 +291,12 @@ where
             &component_c,
             &component_path.join(component),
         )?;
+        sync_parent_directory(&current_directory).map_err(|error| {
+            format!(
+                "cannot sync parent directory for world path component {}: {error}",
+                component_path.join(component).display()
+            )
+        })?;
         current_directory = next_directory;
         component_path.push(component);
     }
@@ -265,15 +309,17 @@ where
 }
 
 #[cfg(not(target_os = "linux"))]
-fn prepare_world_root_with_hooks<F, G>(
+fn prepare_world_root_with_hooks<F, G, S>(
     game_directory: &Path,
     world_name: &str,
     after_game_path_resolution: F,
     mut before_world_component: G,
+    mut sync_parent_directory: S,
 ) -> Result<PreparedWorldDirectory, String>
 where
     F: FnOnce(),
     G: FnMut(usize, &Path),
+    S: FnMut(&Path) -> io::Result<()>,
 {
     let relative_world_path = Path::new(world_name);
     world_directory_for_level_name(game_directory, world_name)?;
@@ -306,7 +352,7 @@ where
             }
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                fs::create_dir(&next_path).map_err(|error| {
+                create_world_directory_component(&world_root, &next_path).map_err(|error| {
                     format!(
                         "cannot create world path component {}: {error}",
                         next_path.display()
@@ -320,6 +366,12 @@ where
                 ));
             }
         }
+        sync_parent_directory(&world_root).map_err(|error| {
+            format!(
+                "cannot sync parent directory for world path component {}: {error}",
+                next_path.display()
+            )
+        })?;
         world_root = next_path.canonicalize().map_err(|error| {
             format!(
                 "cannot resolve world path component {}: {error}",
@@ -333,6 +385,53 @@ where
         world_root,
         directory: None,
     })
+}
+
+#[cfg(target_os = "windows")]
+fn create_world_directory_component(parent: &Path, destination: &Path) -> io::Result<()> {
+    let staging_path = parent.join(format!(".rs-fabric-world-directory.{}.tmp", Uuid::new_v4()));
+    fs::create_dir(&staging_path)?;
+    if let Err(error) = move_directory_into_place_with_write_through(&staging_path, destination) {
+        let cleanup_error = fs::remove_dir(&staging_path).err();
+        return Err(cleanup_error.unwrap_or(error));
+    }
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
+fn create_world_directory_component(_parent: &Path, destination: &Path) -> io::Result<()> {
+    fs::create_dir(destination)
+}
+
+#[cfg(target_os = "windows")]
+fn move_directory_into_place_with_write_through(
+    staging_path: &Path,
+    destination: &Path,
+) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let staging_path = staging_path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let destination = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let moved = unsafe {
+        windows_sys::Win32::Storage::FileSystem::MoveFileExW(
+            staging_path.as_ptr(),
+            destination.as_ptr(),
+            windows_sys::Win32::Storage::FileSystem::MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
 fn verify_real_world_directory(path: &Path) -> Result<(), String> {
@@ -696,9 +795,10 @@ where
                     identity_path.display()
                 ));
             }
-            remove_stale_identity_staging_files(
+            remove_published_identity_staging_file(
                 directory_anchor,
-                world_root,
+                &identity_path,
+                identity.world_id,
                 &mut remove_staging_file,
             )?;
             sync_directory(directory_anchor).map_err(|error| {
@@ -738,29 +838,54 @@ where
                         continue;
                     }
                 }
-                let is_staging_file = file_name.to_str().is_some_and(|name| {
-                    name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
-                });
-                if !is_staging_file || stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
+                let staging_world_id = file_name.to_str().and_then(identity_staging_world_id);
+                let Some(staging_world_id) = staging_world_id else {
                     return Err(format!(
                         "refusing to adopt a non-empty world without {}: {}",
                         IDENTITY_FILE,
                         world_root.display()
                     ));
+                };
+                if stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
+                    return Err(format!(
+                        "too many stale world identity staging files in {}",
+                        world_root.display()
+                    ));
                 }
-                let metadata = fs::symlink_metadata(entry.path()).map_err(|error| {
+                let staging_path = entry.path();
+                let metadata = fs::symlink_metadata(&staging_path).map_err(|error| {
                     format!(
                         "cannot inspect stale world identity staging file {}: {error}",
-                        entry.path().display()
+                        staging_path.display()
                     )
                 })?;
                 if metadata.file_type().is_symlink() || !metadata.is_file() {
                     return Err(format!(
                         "stale world identity staging entry must be a regular file: {}",
-                        entry.path().display()
+                        staging_path.display()
                     ));
                 }
-                stale_staging_files.push(entry.path());
+                let bytes = read_regular_file(
+                    &staging_path,
+                    MAX_IDENTITY_BYTES,
+                    "world identity staging file",
+                )?;
+                let staged_identity: PersistedWorldIdentity = serde_json::from_slice(&bytes)
+                    .map_err(|error| {
+                        format!(
+                            "stale world identity staging file is invalid at {}: {error}",
+                            staging_path.display()
+                        )
+                    })?;
+                if staged_identity.schema_version != IDENTITY_SCHEMA_VERSION
+                    || staged_identity.world_id != staging_world_id
+                {
+                    return Err(format!(
+                        "stale world identity staging file does not match its name: {}",
+                        staging_path.display()
+                    ));
+                }
+                stale_staging_files.push(staging_path);
             }
             for stale_staging_file in stale_staging_files {
                 remove_staging_file(&stale_staging_file).map_err(|error| {
@@ -780,6 +905,7 @@ where
             write_new_identity_atomically(
                 directory_anchor,
                 &identity_path,
+                identity.world_id,
                 &bytes,
                 &mut sync_directory,
                 &mut remove_staging_file,
@@ -793,69 +919,92 @@ where
     }
 }
 
-fn remove_stale_identity_staging_files<R>(
+fn remove_published_identity_staging_file<R>(
     directory_anchor: &Path,
-    world_root: &Path,
+    identity_path: &Path,
+    world_id: Uuid,
     remove_staging_file: &mut R,
 ) -> Result<(), String>
 where
     R: FnMut(&Path) -> io::Result<()>,
 {
-    let entries = fs::read_dir(directory_anchor).map_err(|error| {
+    let staging_path = identity_staging_path(directory_anchor, world_id);
+    let staging_metadata = match fs::symlink_metadata(&staging_path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect published world identity staging file {}: {error}",
+                staging_path.display()
+            ));
+        }
+    };
+    if staging_metadata.file_type().is_symlink() || !staging_metadata.is_file() {
+        return Err(format!(
+            "published world identity staging entry must be a regular file: {}",
+            staging_path.display()
+        ));
+    }
+    let identity_file = open_world_identity_file(identity_path).map_err(|error| {
         format!(
-            "cannot inspect world identity staging files in {}: {error}",
-            world_root.display()
+            "cannot authenticate world identity {}: {error}",
+            identity_path.display()
         )
     })?;
-    let mut stale_staging_files = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|error| {
-            format!(
-                "cannot inspect an entry in world root {}: {error}",
-                world_root.display()
-            )
-        })?;
-        let is_staging_file = entry.file_name().to_str().is_some_and(|name| {
-            name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
-        });
-        if !is_staging_file {
-            continue;
-        }
-        if stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
-            return Err(format!(
-                "too many stale world identity staging files in {}",
-                world_root.display()
-            ));
-        }
-        let path = entry.path();
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            format!(
-                "cannot inspect stale world identity staging file {}: {error}",
-                path.display()
-            )
-        })?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(format!(
-                "stale world identity staging entry must be a regular file: {}",
-                path.display()
-            ));
-        }
-        stale_staging_files.push(path);
+    let staging_file = open_world_identity_file(&staging_path).map_err(|error| {
+        format!(
+            "cannot authenticate published world identity staging file {}: {error}",
+            staging_path.display()
+        )
+    })?;
+    let identity_file_id = file_identity(&identity_file).ok_or_else(|| {
+        format!(
+            "cannot identify world identity file {}",
+            identity_path.display()
+        )
+    })?;
+    if file_identity(&staging_file) != Some(identity_file_id) {
+        return Err(format!(
+            "world identity staging entry does not refer to the published identity: {}",
+            staging_path.display()
+        ));
     }
-    for stale_staging_file in stale_staging_files {
-        remove_staging_file(&stale_staging_file).map_err(|error| {
-            format!(
-                "cannot remove stale world identity staging file {}: {error}",
-                stale_staging_file.display()
-            )
-        })?;
-    }
+    remove_staging_file(&staging_path).map_err(|error| {
+        format!(
+            "cannot remove published world identity staging file {}: {error}",
+            staging_path.display()
+        )
+    })?;
     Ok(())
+}
+
+fn open_world_identity_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() || file_identity(&file).is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "identity entry is not an authenticated regular file",
+        ));
+    }
+    Ok(file)
 }
 
 fn write_new_identity_atomically<S, R>(
     directory_anchor: &Path,
     identity_path: &Path,
+    world_id: Uuid,
     bytes: &[u8],
     _sync_directory: &mut S,
     remove_staging_file: &mut R,
@@ -864,8 +1013,7 @@ where
     S: FnMut(&Path) -> io::Result<()>,
     R: FnMut(&Path) -> io::Result<()>,
 {
-    let temporary_path =
-        directory_anchor.join(format!(".rs-fabric-world-identity.{}.tmp", Uuid::new_v4()));
+    let temporary_path = identity_staging_path(directory_anchor, world_id);
     let mut temporary_file = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -931,7 +1079,10 @@ where
 fn sync_world_directory(directory_anchor: &Path) -> io::Result<()> {
     #[cfg(target_os = "windows")]
     {
-        // Windows identity publication uses MoveFileExW with WRITE_THROUGH.
+        // Windows publishes both newly-created path components and the world
+        // identity with MOVEFILE_WRITE_THROUGH; directory handles are not
+        // passed to FlushFileBuffers because that API does not document
+        // directory handles as a supported target.
         let _ = directory_anchor;
         Ok(())
     }
@@ -999,14 +1150,13 @@ mod tests {
         path::{Path, PathBuf},
         sync::atomic::{AtomicU64, Ordering},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     use uuid::Uuid;
 
     #[cfg(unix)]
     use super::prepare_world_directory;
-    #[cfg(target_os = "linux")]
     use super::prepare_world_root_with_hooks;
     use super::{prepare_world_root, WorldAuthorityLease, AUTHORITY_LOCK_FILE, IDENTITY_FILE};
 
@@ -1040,6 +1190,26 @@ mod tests {
 
         fn path(&self) -> &Path {
             &self.0
+        }
+    }
+
+    fn acquire_after_release(world_root: &Path) -> Result<WorldAuthorityLease, String> {
+        // A test process launched in parallel can briefly inherit a locked
+        // directory descriptor between fork and exec. The kernel correctly
+        // keeps its flock until that inherited descriptor closes, so retry
+        // only genuine busy results for a short bounded interval.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match WorldAuthorityLease::acquire(world_root) {
+                Ok(lease) => return Ok(lease),
+                Err(error)
+                    if error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY")
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => return Err(error),
+            }
         }
     }
 
@@ -1083,7 +1253,7 @@ mod tests {
         assert!(directory.path().join(AUTHORITY_LOCK_FILE).is_file());
 
         drop(first);
-        let second = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let second = acquire_after_release(directory.path()).unwrap();
         assert_eq!(second.world_id(), first_id);
     }
 
@@ -1221,6 +1391,66 @@ mod tests {
         assert!(lease.world_root().join(IDENTITY_FILE).is_file());
     }
 
+    #[test]
+    fn parent_directory_sync_failure_prevents_world_startup() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let sync_calls = std::cell::Cell::new(0);
+
+        #[cfg(target_os = "linux")]
+        let preparation = prepare_world_root_with_hooks(
+            &game_directory,
+            "saves/factory/world",
+            || {},
+            |_, _| {},
+            |_| {
+                sync_calls.set(sync_calls.get() + 1);
+                if sync_calls.get() == 2 {
+                    Err(std::io::Error::other("simulated parent sync failure"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        #[cfg(not(target_os = "linux"))]
+        let preparation = prepare_world_root_with_hooks(
+            &game_directory,
+            "saves/factory/world",
+            || {},
+            |_, _| {},
+            |_| {
+                sync_calls.set(sync_calls.get() + 1);
+                if sync_calls.get() == 2 {
+                    Err(std::io::Error::other("simulated parent sync failure"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
+
+        let mut java_start_count = 0;
+        let error = match preparation {
+            Ok(prepared) => {
+                java_start_count += 1;
+                WorldAuthorityLease::acquire_prepared(prepared)
+                    .err()
+                    .unwrap()
+            }
+            Err(error) => error,
+        };
+        assert_eq!(java_start_count, 0);
+        assert!(error.contains("simulated parent sync failure"), "{error}");
+        assert!(!game_directory
+            .join("saves/factory/world")
+            .join(IDENTITY_FILE)
+            .exists());
+
+        let prepared = prepare_world_root(&game_directory, "saves/factory/world").unwrap();
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        assert!(lease.world_root().join(IDENTITY_FILE).is_file());
+    }
+
     #[cfg(unix)]
     #[test]
     fn nested_symlink_world_path_never_creates_or_claims_data_outside_game_directory() {
@@ -1273,7 +1503,8 @@ mod tests {
         assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
 
         drop(first);
-        assert!(WorldAuthorityLease::acquire(directory.path()).is_ok());
+        let second = acquire_after_release(directory.path()).unwrap();
+        assert_eq!(second.world_root(), directory.path());
     }
 
     #[cfg(target_os = "linux")]
@@ -1296,6 +1527,7 @@ mod tests {
                 symlink(&external_directory, &game_directory).unwrap();
             },
             |_, _| {},
+            |parent| parent.sync_all(),
         )
         .err()
         .unwrap();
@@ -1338,6 +1570,7 @@ mod tests {
                     symlink(&external_directory, &world_parent).unwrap();
                 }
             },
+            |parent| parent.sync_all(),
         )
         .err()
         .unwrap();
@@ -1400,7 +1633,8 @@ mod tests {
             .unwrap();
         assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
         drop(first);
-        assert!(WorldAuthorityLease::acquire(directory.path()).is_ok());
+        let second = acquire_after_release(directory.path()).unwrap();
+        assert_eq!(second.world_root(), directory.path());
     }
 
     #[cfg(target_os = "linux")]
@@ -1499,17 +1733,58 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_identity_staging_file_is_removed_before_safe_retry() {
+    fn incomplete_identity_staging_lookalike_is_preserved_and_rejected() {
         let directory = TestDirectory::new();
+        let staging_world_id = Uuid::new_v4();
         let staging_file = directory
             .path()
-            .join(".rs-fabric-world-identity.00000000-0000-4000-8000-000000000000.tmp");
+            .join(super::identity_staging_file_name(staging_world_id));
         fs::write(&staging_file, b"partial identity").unwrap();
 
-        let lease = WorldAuthorityLease::acquire(directory.path()).unwrap();
-        assert!(!staging_file.exists());
-        assert!(directory.path().join(IDENTITY_FILE).is_file());
-        assert_ne!(lease.world_id(), Uuid::nil());
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(error.contains("staging file is invalid"), "{error}");
+        assert_eq!(fs::read(&staging_file).unwrap(), b"partial identity");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[test]
+    fn identity_retry_preserves_unrelated_staging_lookalike_data() {
+        let directory = TestDirectory::new();
+        let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let world_id = first.world_id();
+        drop(first);
+        let unrelated_data = directory.path().join(".rs-fabric-world-identity.notes.tmp");
+        fs::write(&unrelated_data, b"mod-owned data").unwrap();
+
+        let second = acquire_after_release(directory.path()).unwrap();
+
+        assert_eq!(second.world_id(), world_id);
+        assert_eq!(fs::read(unrelated_data).unwrap(), b"mod-owned data");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn identity_retry_preserves_conflicting_exact_staging_path() {
+        let directory = TestDirectory::new();
+        let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
+        let world_id = first.world_id();
+        drop(first);
+        let staging_file = super::identity_staging_path(directory.path(), world_id);
+        fs::write(&staging_file, b"not the published identity inode").unwrap();
+
+        let error = acquire_after_release(directory.path()).err().unwrap();
+
+        assert!(
+            error.contains("does not refer to the published identity"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read(staging_file).unwrap(),
+            b"not the published identity inode"
+        );
     }
 
     #[test]
