@@ -1443,16 +1443,7 @@ extern "system" fn phase8_runtime_requirement<'local>(
             })();
             match requirement {
                 Ok((kind, subject)) => {
-                    let first = callbacks.invalidate_runtime_requirement(&kind, &subject);
-                    if first {
-                        if let Some(requirement) = callbacks.runtime_requirement() {
-                            eprintln!(
-                                "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT kind={} subject={:?}",
-                                requirement.kind.as_str(),
-                                requirement.subject
-                            );
-                        }
-                    }
+                    callbacks.invalidate_runtime_requirement(&kind, &subject);
                 }
                 Err(error) => {
                     callbacks.invalidate_runtime_requirement(

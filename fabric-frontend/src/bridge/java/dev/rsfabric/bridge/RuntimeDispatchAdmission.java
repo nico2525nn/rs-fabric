@@ -45,9 +45,12 @@ final class RuntimeDispatchAdmission {
             if (!close()) {
                 return false;
             }
-            publish.run();
-            return true;
         }
+        // Native publication may block or fail independently of admission. Keep
+        // the closed state visible while allowing concurrent submitters to
+        // reject promptly without waiting for the JNI callback to return.
+        publish.run();
+        return true;
     }
 
     private boolean tryEnterDispatch() {

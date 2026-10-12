@@ -846,16 +846,15 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
+    modes = ["noop", "tick"]
+    if include_phase5 or include_phase6 or include_phase7:
+        modes.append("phase5")
+    if include_phase6 or include_phase7:
+        modes.append("phase6")
+    if include_phase7:
+        modes.append("phase7")
     if include_phase8_runtime_guard:
-        modes = ("noop", "tick", "phase8-guard")
-    elif include_phase7:
-        modes = ("noop", "tick", "phase5", "phase6", "phase7")
-    elif include_phase6:
-        modes = ("noop", "tick", "phase5", "phase6")
-    elif include_phase5:
-        modes = ("noop", "tick", "phase5")
-    else:
-        modes = ("noop", "tick")
+        modes.append("phase8-guard")
     for mode in modes:
         launch_scenario(
             mode,
@@ -869,10 +868,10 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
             gradle_jdk,
             phase5_mod_jar if include_phase5 or include_phase6 or include_phase7 else None,
         )
-    if include_phase7:
-        print("PHASE7_TYPE_OBJECT_CHUNK_CONTAMINATION_AND_PROTOCOL_OK")
-    elif include_phase8_runtime_guard:
+    if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
+    elif include_phase7:
+        print("PHASE7_TYPE_OBJECT_CHUNK_CONTAMINATION_AND_PROTOCOL_OK")
     elif include_phase6:
         print("PHASE6_LAZY_MATERIALIZATION_STABLE_HANDLES_AND_PROTOCOL_OK")
     elif include_phase5:
