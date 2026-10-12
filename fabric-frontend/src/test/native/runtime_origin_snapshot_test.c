@@ -243,6 +243,17 @@ static void invalid_or_uninitialized_snapshot_calls_fail_closed(void) {
 
 }
 
+static void terminal_snapshot_state_uses_retained_java_artifact_proof(void) {
+    assert(rs_fabric_mod_thread_origin_requires_rejection(
+            1, RS_FABRIC_MOD_ORIGIN_SNAPSHOT_UNARMED) == 1);
+    assert(rs_fabric_mod_thread_origin_requires_rejection(
+            1, RS_FABRIC_MOD_ORIGIN_SNAPSHOT_ACTIVE) == 1);
+    assert(rs_fabric_mod_thread_origin_requires_rejection(
+            1, RS_FABRIC_MOD_ORIGIN_SNAPSHOT_TERMINAL) == 0);
+    assert(rs_fabric_mod_thread_origin_requires_rejection(
+            0, RS_FABRIC_MOD_ORIGIN_SNAPSHOT_ACTIVE) == 0);
+}
+
 static void snapshot_initialization_is_single_owner_and_reusable_after_destroy(void) {
     static const unsigned char digest[RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE] = {1};
     RsFabricRuntimeOriginSnapshot origins = {0};
@@ -406,6 +417,7 @@ int main(void) {
     finalize_rejects_duplicate_host_artifact_identity();
     finalize_allocation_failure_is_retryable();
     invalid_or_uninitialized_snapshot_calls_fail_closed();
+    terminal_snapshot_state_uses_retained_java_artifact_proof();
     snapshot_initialization_is_single_owner_and_reusable_after_destroy();
     mod_class_membership_requires_a_sorted_snapshot();
     class_name_storage_is_bounded_before_either_index_changes();

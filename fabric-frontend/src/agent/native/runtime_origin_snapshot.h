@@ -26,6 +26,14 @@ enum {
     RS_FABRIC_MOD_ORIGIN_SNAPSHOT_TERMINAL = 2
 };
 
+static inline int rs_fabric_mod_thread_origin_requires_rejection(
+        int class_origin_verdict, int snapshot_state_after_lookup) {
+    // Terminal cleanup releases native loader identities. An unavailable native
+    // verdict then belongs to Java's retained artifact/digest proof.
+    return class_origin_verdict != 0
+            && snapshot_state_after_lookup != RS_FABRIC_MOD_ORIGIN_SNAPSHOT_TERMINAL;
+}
+
 typedef struct RsFabricRuntimeOriginRule {
     size_t loader_index;
     uint64_t artifact_id;
