@@ -9,6 +9,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
+import java.lang.StackWalker;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.net.URL;
+import java.nio.ByteBuffer;
 
 /** Captures metadata for class-definition bytes without modifying them. */
 public final class PostMixinObserverAgent {
@@ -17,10 +22,562 @@ public final class PostMixinObserverAgent {
     private static final String PROBE_CLASS_PROPERTY = "rsfabric.observer.probeClass";
     private static final String MARKER_PROPERTY = "rsfabric.observer.marker";
     private static final String MAXIMUM_PROPERTY = "rsfabric.observer.maxClasses";
+    private static final String RUNTIME_ORIGIN_CAPTURE_PROPERTY = "rsfabric.observer.runtimeGuard";
+    private static final StackWalker RUNTIME_ORIGIN_CALLER_WALKER =
+            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    private static final RuntimeClassOriginSnapshotRegistry RUNTIME_ORIGIN_SNAPSHOTS =
+            new RuntimeClassOriginSnapshotRegistry();
+    private static final Map<Object, Object> MOD_CANDIDATES_BY_CONTAINER = new IdentityHashMap<>();
+    private static final Map<Object, FabricNestedModLineage.SourceFingerprint> NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE =
+            new IdentityHashMap<>();
+    private static final Map<Object, FabricNestedModLineage.SourceFingerprint> NESTED_REMAP_INPUTS_BY_CANDIDATE =
+            new IdentityHashMap<>();
+    private static final FabricNestedModLineage.Budget NESTED_SOURCE_BUDGET =
+            new FabricNestedModLineage.Budget();
+    private static final FabricNestedModLineage.Budget NESTED_REMAP_INPUT_BUDGET =
+            new FabricNestedModLineage.Budget();
+    private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
+    private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
 
     private PostMixinObserverAgent() {}
 
+    /** Called from the instrumented, pinned Knot.init callsite before Mod entrypoint dispatch. */
+    public static void captureRuntimeClassOriginSnapshotFromKnotInit() {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        if (!FabricRuntimeOriginSnapshotTransformer.runtimeOriginCaptureHooksInstalled()) {
+            throw new IllegalStateException("Knot classpath and candidate-source hooks were not installed before Mod dispatch");
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.Knot")
+                || !caller.getMethodName().equals("init")
+                || !caller.getDescriptor().equals("([Ljava/lang/String;)Ljava/lang/ClassLoader;")) {
+            throw new IllegalStateException("runtime class-origin capture was not called from Fabric Knot.init");
+        }
+        RuntimeClassOriginSnapshot snapshot;
+        try {
+            snapshot = FabricRuntimeOriginSnapshotCapture.capture(
+                    caller.getDeclaringClass(), PostMixinObserverAgent::candidateForContainer,
+                    PostMixinObserverAgent::nestedSourceFingerprintForCandidate,
+                    RUNTIME_ORIGIN_SNAPSHOTS::publish);
+        } finally {
+            synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+                MOD_CANDIDATES_BY_CONTAINER.clear();
+                NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.clear();
+                NESTED_REMAP_INPUTS_BY_CANDIDATE.clear();
+            }
+        }
+        System.err.println(snapshot.readyMarker());
+    }
+
+    /** Called at guarded Fabric Loader classpath mutation entries while the delegate monitor is held. */
+    public static void assertRuntimeClassPathMutationAllowedFromKnotClassDelegate() {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")
+                || !(caller.getMethodName().equals("addCodeSource")
+                        && caller.getDescriptor().equals("(Ljava/nio/file/Path;)V")
+                        || caller.getMethodName().equals("setAllowedPrefixes")
+                        && caller.getDescriptor().equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                        || caller.getMethodName().equals("setValidParentClassPath")
+                        && caller.getDescriptor().equals("(Ljava/util/Collection;)V"))) {
+            throw new IllegalStateException("runtime classpath guard was not called from a trusted KnotClassDelegate mutator");
+        }
+        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.DELEGATE);
+    }
+
+    /** Returns the actual delegate monitor for an atomic Knot.addToClassPath operation. */
+    public static Object runtimeClassPathMutationLockFromKnot(Object knot) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.Knot")
+                || !caller.getMethodName().equals("addToClassPath")
+                || !caller.getDescriptor().equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                || knot == null || knot.getClass() != caller.getDeclaringClass()) {
+            throw new IllegalStateException("classpath mutation lock was not requested by the authenticated Knot");
+        }
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return knot;
+        }
+        try {
+            Object launcher = activeKnotLauncher(caller.getDeclaringClass());
+            if (launcher != knot) {
+                throw new IllegalStateException("Knot is not the active Fabric Launcher");
+            }
+            Object targetLoader = activeKnotTargetClassLoader(caller.getDeclaringClass());
+            return activeKnotTargetClassPathDelegate(targetLoader, caller.getDeclaringClass());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not lock the active Knot classpath delegate", error);
+        }
+    }
+
+    /** Called before Knot.addToClassPath changes either prefixes or code sources. */
+    public static void assertRuntimeClassPathMutationAllowedFromKnot() {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.Knot")
+                || !caller.getMethodName().equals("addToClassPath")
+                || !caller.getDescriptor().equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")) {
+            throw new IllegalStateException("runtime classpath guard was not called from Knot.addToClassPath");
+        }
+        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.KNOT);
+    }
+
+    /** Returns the delegate monitor used by Knot for the nested URLClassLoader mutation sink. */
+    public static Object runtimeClassPathMutationLockFromDynamicUrlLoader(Object urlLoader) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader")
+                || !caller.getMethodName().equals("addURL")
+                || !caller.getDescriptor().equals("(Ljava/net/URL;)V")
+                || urlLoader == null
+                || urlLoader.getClass() != caller.getDeclaringClass()) {
+            throw new IllegalStateException("URL classpath lock was not requested by the authenticated Knot sink");
+        }
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return urlLoader;
+        }
+        try {
+            Class<?> targetLoaderType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.launch.knot.KnotClassLoader", caller.getDeclaringClass());
+            Object targetLoader = activeKnotTargetClassLoader(caller.getDeclaringClass());
+            if (targetLoader.getClass() != targetLoaderType || ((ClassLoader) targetLoader).getParent() != urlLoader) {
+                throw new IllegalStateException("URL classpath sink is not the active Knot target loader parent");
+            }
+            return activeKnotTargetClassPathDelegate(targetLoader, caller.getDeclaringClass());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not lock the active Knot URL classpath sink", error);
+        }
+    }
+
+    /** Called before Knot's public URLClassLoader sink mutates its URL list. */
+    public static void assertRuntimeClassPathMutationAllowedFromDynamicUrlLoader(URL url) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader")
+                || !caller.getMethodName().equals("addURL")
+                || !caller.getDescriptor().equals("(Ljava/net/URL;)V")
+                || url == null) {
+            throw new IllegalStateException("URL classpath guard was not called from the trusted Knot sink");
+        }
+        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.DYNAMIC_URL_LOADER);
+    }
+
+    /** Opens a same-thread, one-callsite window for MinecraftGameProvider's pinned classpath unlock. */
+    public static void beginTrustedGameClassPathExpansionFromKnot() {
+        requireDirectKnotInitCaller("begin the game classpath expansion window");
+        if (!RUNTIME_ORIGIN_SNAPSHOTS.isPublished()) {
+            throw new IllegalStateException("game classpath expansion began before the Mod origin snapshot");
+        }
+        if (Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
+            throw new IllegalStateException("trusted game classpath expansion is already active");
+        }
+        TRUSTED_GAME_CLASSPATH_EXPANSION.set(Boolean.TRUE);
+    }
+
+    /** Closes the game classpath window immediately after Fabric's exact provider call returns. */
+    public static void endTrustedGameClassPathExpansionFromKnot() {
+        requireDirectKnotInitCaller("end the game classpath expansion window");
+        if (!Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
+            throw new IllegalStateException("trusted game classpath expansion is not active");
+        }
+        TRUSTED_GAME_CLASSPATH_EXPANSION.remove();
+    }
+
+    /** Captures the nested Mod payload Fabric stores after parsing its parent archive entry. */
+    public static void recordNestedCandidateSourceBytes(Object candidate, ByteBuffer sourceBytes) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.discovery.ModCandidateImpl")
+                || !caller.getMethodName().equals("setData")
+                || !caller.getDescriptor().equals("(Ljava/nio/ByteBuffer;)V")) {
+            throw new IllegalStateException("nested Mod source capture was not called from trusted candidate discovery");
+        }
+        try {
+            Class<?> candidateType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.discovery.ModCandidateImpl", caller.getDeclaringClass());
+            if (candidate == null || candidate.getClass() != candidateType || sourceBytes == null) {
+                throw new IllegalStateException("nested Mod source capture has an unexpected candidate identity");
+            }
+            synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+                FabricNestedModLineage.SourceFingerprint fingerprint =
+                        FabricRuntimeOriginSnapshotCapture.captureNestedCandidateSourceFingerprintFromBytes(
+                                candidate, candidateType, sourceBytes, NESTED_SOURCE_BUDGET);
+                if (fingerprint != null) {
+                    FabricNestedModLineage.SourceFingerprint existing =
+                            NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.get(candidate);
+                    if (existing != null) {
+                        if (existing.size() != fingerprint.size() || existing.crc32() != fingerprint.crc32()
+                                || !Arrays.equals(existing.sha256(), fingerprint.sha256())) {
+                            throw new IllegalStateException(
+                                    "Fabric returned different source bytes for one nested Mod candidate");
+                        }
+                    } else {
+                        if (NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.size() >= 4096) {
+                            throw new IllegalStateException(
+                                    "nested Mod candidate source inventory exceeded its bounded capacity");
+                        }
+                        NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.put(candidate, fingerprint);
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not fingerprint the bytes consumed for a nested Mod candidate", error);
+        }
+    }
+
+    /** Verifies the exact file Fabric materialized for TinyRemapper from a nested candidate. */
+    public static void verifyNestedCandidateMaterialization(
+            Object candidate, Path materializedInput, boolean temporary) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.discovery.ModCandidateImpl")
+                || !caller.getMethodName().equals("copyToDir")
+                || !caller.getDescriptor().equals(
+                        "(Ljava/nio/file/Path;Z)Ljava/nio/file/Path;")) {
+            throw new IllegalStateException("nested Mod materialization was not returned by trusted Fabric Loader");
+        }
+        if (RUNTIME_ORIGIN_SNAPSHOTS.isPublished()) {
+            return;
+        }
+        boolean cleanupOnFailure = temporary;
+        try {
+            Class<?> candidateType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.discovery.ModCandidateImpl", caller.getDeclaringClass());
+            if (candidate == null || candidate.getClass() != candidateType || materializedInput == null) {
+                throw new IllegalStateException("nested Mod materialization has an unexpected candidate identity");
+            }
+            synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+                Object originPaths = candidateType.getMethod("getOriginPaths").invoke(candidate);
+                if (originPaths != null) {
+                    return;
+                }
+                // A false-mode output is a persistent Loader cache artifact. Remove it on
+                // a rejected pre-snapshot verification too, so the next startup can recopy it.
+                cleanupOnFailure = true;
+                FabricNestedModLineage.SourceFingerprint source =
+                        NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.get(candidate);
+                if (source == null) {
+                    throw new IllegalStateException(
+                            "nested Mod was materialized without authenticated source bytes");
+                }
+                String modId = String.valueOf(candidateType.getMethod("getId").invoke(candidate));
+                FabricNestedModLineage.SourceFingerprint materialized =
+                        FabricNestedModLineage.verifyCandidateMaterialization(
+                                materializedInput, source, NESTED_REMAP_INPUT_BUDGET, modId, cleanupOnFailure);
+                FabricNestedModLineage.SourceFingerprint previous =
+                        NESTED_REMAP_INPUTS_BY_CANDIDATE.get(candidate);
+                if (previous != null && (previous.size() != materialized.size()
+                        || previous.crc32() != materialized.crc32()
+                        || !Arrays.equals(previous.sha256(), materialized.sha256()))) {
+                    throw new IllegalStateException(
+                            "Fabric materialized different inputs for one nested Mod candidate");
+                }
+                NESTED_REMAP_INPUTS_BY_CANDIDATE.put(candidate, materialized);
+            }
+        } catch (ReflectiveOperationException | RuntimeException | Error error) {
+            FabricNestedModLineage.deleteMaterializationAfterFailure(materializedInput, cleanupOnFailure, error);
+            if (error instanceof ReflectiveOperationException reflectionError) {
+                throw new IllegalStateException(
+                        "could not verify the authenticated nested Mod remap input", reflectionError);
+            }
+            if (error instanceof RuntimeException runtimeError) throw runtimeError;
+            throw (Error) error;
+        }
+    }
+
+    /** Called by FabricLoaderImpl.addMod after a ModContainerImpl has constructed successfully. */
+    public static void recordModContainerCandidate(Object container, Object candidate) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.FabricLoaderImpl")
+                || !caller.getMethodName().equals("addMod")
+                || !caller.getDescriptor().equals(
+                        "(Lnet/fabricmc/loader/impl/discovery/ModCandidateImpl;)V")) {
+            throw new IllegalStateException("Mod candidate association was not created by trusted Fabric Loader");
+        }
+        if (RUNTIME_ORIGIN_SNAPSHOTS.isPublished()) {
+            throw new IllegalStateException("Fabric attempted to add a Mod candidate after origin inventory freeze");
+        }
+        try {
+            Class<?> containerType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.ModContainerImpl", caller.getDeclaringClass());
+            Class<?> candidateType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.discovery.ModCandidateImpl", caller.getDeclaringClass());
+            if (container == null || container.getClass() != containerType
+                    || candidate == null || candidate.getClass() != candidateType) {
+                throw new IllegalStateException("Fabric ModContainer association has unexpected object identities");
+            }
+        } catch (ClassNotFoundException error) {
+            throw new IllegalStateException("pinned Fabric ModCandidateImpl type is unavailable", error);
+        }
+        synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+            if (MOD_CANDIDATES_BY_CONTAINER.size() >= 4096
+                    || MOD_CANDIDATES_BY_CONTAINER.containsKey(container)
+                    || MOD_CANDIDATES_BY_CONTAINER.containsValue(candidate)) {
+                throw new IllegalStateException("Fabric ModContainer candidate association is duplicate or over capacity");
+            }
+            try {
+                Object originPaths = candidate.getClass().getMethod("getOriginPaths").invoke(candidate);
+                if (originPaths == null && (!NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.containsKey(candidate)
+                        || !NESTED_REMAP_INPUTS_BY_CANDIDATE.containsKey(candidate))) {
+                    throw new IllegalStateException(
+                            "nested Mod candidate reached container construction without a verified remap input");
+                }
+                if (originPaths != null && (NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.containsKey(candidate)
+                        || NESTED_REMAP_INPUTS_BY_CANDIDATE.containsKey(candidate))) {
+                    throw new IllegalStateException("plain Mod candidate was recorded as nested");
+                }
+                MOD_CANDIDATES_BY_CONTAINER.put(container, candidate);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("could not fingerprint the authenticated nested Mod candidate", error);
+            }
+        }
+    }
+
+    private static Object candidateForContainer(Object container) {
+        synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+            Object candidate = MOD_CANDIDATES_BY_CONTAINER.get(container);
+            if (candidate == null) {
+                throw new IllegalStateException("Fabric ModContainer has no authenticated loader candidate");
+            }
+            return candidate;
+        }
+    }
+
+    private static FabricNestedModLineage.SourceFingerprint nestedSourceFingerprintForCandidate(Object candidate) {
+        synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+            return NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.get(candidate);
+        }
+    }
+
+    private static boolean isTrustedFabricClass(StackWalker.StackFrame caller, String className) {
+        if (!caller.getClassName().equals(className)) return false;
+        try {
+            return trustedFabricClass(className, caller.getDeclaringClass()) == caller.getDeclaringClass();
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return false;
+        }
+    }
+
+    private static Class<?> trustedFabricClass(String className, Class<?> anchor)
+            throws ClassNotFoundException {
+        ClassLoader trustedLoader = anchor.getClassLoader();
+        if (trustedLoader != ClassLoader.getSystemClassLoader()) {
+            throw new IllegalStateException("Fabric Loader classes must be defined by the system loader");
+        }
+        Class<?> type = Class.forName(className, false, trustedLoader);
+        if (type.getClassLoader() != trustedLoader || !type.getName().equals(className)
+                || !sameCodeSource(type, anchor)) {
+            throw new IllegalStateException("Fabric class is not from the authenticated Loader artifact: " + className);
+        }
+        return type;
+    }
+
+    private static boolean sameCodeSource(Class<?> candidate, Class<?> anchor) {
+        if (candidate.getProtectionDomain() == null || anchor.getProtectionDomain() == null
+                || candidate.getProtectionDomain().getCodeSource() == null
+                || anchor.getProtectionDomain().getCodeSource() == null) {
+            return false;
+        }
+        return candidate.getProtectionDomain().getCodeSource().getLocation().equals(
+                anchor.getProtectionDomain().getCodeSource().getLocation());
+    }
+
+    private static Object activeKnotLauncher(Class<?> anchor) throws ReflectiveOperationException {
+        Class<?> launcherBase = trustedFabricClass(
+                "net.fabricmc.loader.impl.launch.FabricLauncherBase", anchor);
+        Object launcher = launcherBase.getMethod("getLauncher").invoke(null);
+        Class<?> knotType = trustedFabricClass("net.fabricmc.loader.impl.launch.knot.Knot", anchor);
+        if (launcher == null || launcher.getClass() != knotType) {
+            throw new IllegalStateException("the active Fabric Launcher is not the pinned Knot class");
+        }
+        return launcher;
+    }
+
+    private static Object activeKnotTargetClassLoader(Class<?> anchor) throws ReflectiveOperationException {
+        Object launcher = activeKnotLauncher(anchor);
+        Class<?> launcherApi = trustedFabricClass("net.fabricmc.loader.impl.launch.FabricLauncher", anchor);
+        Object target = launcherApi.getMethod("getTargetClassLoader").invoke(launcher);
+        if (!(target instanceof ClassLoader)) {
+            throw new IllegalStateException("Fabric Launcher has no target ClassLoader");
+        }
+        return target;
+    }
+
+    private static Object activeKnotTargetClassPathDelegate(Object targetLoader, Class<?> anchor)
+            throws ReflectiveOperationException {
+        Class<?> delegateType = trustedFabricClass(
+                "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate", anchor);
+        var delegateField = targetLoader.getClass().getDeclaredField("delegate");
+        delegateField.setAccessible(true);
+        Object delegate = delegateField.get(targetLoader);
+        if (delegate == null || delegate.getClass() != delegateType) {
+            throw new IllegalStateException("Knot target loader has an unexpected classpath delegate");
+        }
+        return delegate;
+    }
+
+    static void assertRuntimeClassPathMutationAllowed(
+            RuntimeClassOriginSnapshotRegistry registry, MutationEntry mutationEntry) {
+        if (registry.isPublished()) {
+            if (trustedGameClassPathExpansionAllowed(mutationEntry)) {
+                return;
+            }
+            String marker = "RS_FABRIC_RUNTIME_CLASS_PATH_ADDITION_DENIED reason=origin_snapshot_sealed";
+            System.err.println(marker);
+            throw new IllegalStateException(marker);
+        }
+    }
+
+    private static boolean trustedGameClassPathExpansionAllowed(MutationEntry mutationEntry) {
+        if (!Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
+            return false;
+        }
+        List<StackWalker.StackFrame> frames = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                stream -> stream.skip(3).limit(8).toList());
+        return switch (mutationEntry) {
+            case KNOT -> isTrustedGameUnlockFrames(frames, 0);
+            case DELEGATE -> isTrustedDelegateMutationFrames(frames);
+            case DYNAMIC_URL_LOADER -> isTrustedDynamicUrlMutationFrames(frames);
+        };
+    }
+
+    private static boolean isTrustedGameUnlockFrames(List<StackWalker.StackFrame> frames, int start) {
+        return isTrustedFrame(frames, start,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "addToClassPath",
+                        "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                && isTrustedFrame(frames, start + 1,
+                        "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider", "unlockClassPath",
+                        "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V")
+                && isTrustedFrame(frames, start + 2,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "init",
+                        "([Ljava/lang/String;)Ljava/lang/ClassLoader;");
+    }
+
+    private static boolean isTrustedDelegateMutationFrames(List<StackWalker.StackFrame> frames) {
+        if (frames.isEmpty()) return false;
+        StackWalker.StackFrame mutator = frames.get(0);
+        String method = mutator.getMethodName();
+        String descriptor = mutator.getDescriptor();
+        boolean knownMutator = method.equals("addCodeSource")
+                        && descriptor.equals("(Ljava/nio/file/Path;)V")
+                || method.equals("setAllowedPrefixes")
+                        && descriptor.equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                || method.equals("setValidParentClassPath")
+                        && descriptor.equals("(Ljava/util/Collection;)V");
+        if (!knownMutator
+                || !isTrustedFabricClass(mutator, "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")) {
+            return false;
+        }
+        if (method.equals("setAllowedPrefixes")) {
+            boolean directProviderPrefixSetup = isTrustedFrame(frames, 1,
+                            "net.fabricmc.loader.impl.launch.knot.Knot", "setAllowedPrefixes",
+                            "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                    && isTrustedFrame(frames, 2,
+                            "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider", "unlockClassPath",
+                            "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V")
+                    && isTrustedFrame(frames, 3,
+                            "net.fabricmc.loader.impl.launch.knot.Knot", "init",
+                            "([Ljava/lang/String;)Ljava/lang/ClassLoader;");
+            return directProviderPrefixSetup || isTrustedWrappedKnotClassPathAddition(frames, 1);
+        }
+        return isTrustedWrappedKnotClassPathAddition(frames, 1);
+    }
+
+    private static boolean isTrustedDynamicUrlMutationFrames(List<StackWalker.StackFrame> frames) {
+        return frames.size() >= 7
+                && isTrustedFrame(frames, 0,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader",
+                        "addURL", "(Ljava/net/URL;)V")
+                && isTrustedFrame(frames, 1,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader", "addUrlFwd",
+                        "(Ljava/net/URL;)V")
+                && isTrustedFrame(frames, 2,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate", "addCodeSource",
+                        "(Ljava/nio/file/Path;)V")
+                && isTrustedWrappedKnotClassPathAddition(frames, 3);
+    }
+
+    private static boolean isTrustedWrappedKnotClassPathAddition(List<StackWalker.StackFrame> frames, int start) {
+        return isTrustedFrame(frames, start,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "$rsfabric$addToClassPath",
+                        "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                && isTrustedFrame(frames, start + 1,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "addToClassPath",
+                        "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                && isTrustedFrame(frames, start + 2,
+                        "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider", "unlockClassPath",
+                        "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V")
+                && isTrustedFrame(frames, start + 3,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "init",
+                        "([Ljava/lang/String;)Ljava/lang/ClassLoader;");
+    }
+
+    private static boolean isTrustedFrame(
+            List<StackWalker.StackFrame> frames, int index, String className, String methodName, String descriptor) {
+        if (index < 0 || index >= frames.size()) return false;
+        StackWalker.StackFrame frame = frames.get(index);
+        return frame.getMethodName().equals(methodName)
+                && frame.getDescriptor().equals(descriptor)
+                && isTrustedFabricClass(frame, className);
+    }
+
+    private static void requireDirectKnotInitCaller(String operation) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(2).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.Knot")
+                || !caller.getMethodName().equals("init")
+                || !caller.getDescriptor().equals("([Ljava/lang/String;)Ljava/lang/ClassLoader;")) {
+            throw new IllegalStateException(operation + " was not called from the pinned Knot.init callsite");
+        }
+    }
+
+    enum MutationEntry {
+        KNOT,
+        DELEGATE,
+        DYNAMIC_URL_LOADER
+    }
+
+    /** Returns the single startup snapshot, failing if Fabric has not published it yet. */
+    public static RuntimeClassOriginSnapshot runtimeClassOriginSnapshot() {
+        return RUNTIME_ORIGIN_SNAPSHOTS.snapshot();
+    }
+
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
+        runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
+        if (runtimeOriginSnapshotCaptureEnabled) {
+            instrumentation.addTransformer(new FabricRuntimeOriginSnapshotTransformer(), false);
+        }
         String outputSetting = System.getProperty(OUTPUT_PROPERTY);
         if (outputSetting == null || outputSetting.isBlank()) {
             System.err.println("RS Fabric class observation disabled: " + OUTPUT_PROPERTY + " is unset");

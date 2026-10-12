@@ -9,6 +9,9 @@ base.archivesName = 'rs-fabric-frontend'
 def frontendVersion = version.toString()
 def phase2RunDirectoryName = providers.gradleProperty('rsfabric.phase2RunDirectoryName').getOrElse('phase2-run')
 def phase4RunDirectoryName = providers.gradleProperty('rsfabric.phase4RunDirectoryName').getOrElse('phase4-run')
+def captureRuntimeOriginSnapshot = providers.gradleProperty('rsfabric.captureRuntimeOriginSnapshot')
+        .map { it.equalsIgnoreCase('true') }
+        .getOrElse(false)
 if (!(phase2RunDirectoryName ==~ /[A-Za-z0-9_-]+/) || !(phase4RunDirectoryName ==~ /[A-Za-z0-9_-]+/)) {
     throw new GradleException('smoke run directory names may contain only ASCII letters, digits, underscores, and hyphens')
 }
@@ -27,6 +30,7 @@ def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native
 def nativeDefinitionAdmissionJvmtiTestAgentSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_jvmti_test_agent.c')
 def nativeDefinitionAdmissionJvmtiTestLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-jvmti-test.so')
 def nativeDefinitionAdmissionJvmtiTestAgentJar = layout.buildDirectory.file('native-tests/rs-fabric-definition-admission-test-agent.jar')
+def nestedModRemapWitnessDirectory = layout.buildDirectory.dir('generated/nested-mod-remap-witness')
 def jdk17Launcher = javaToolchains.launcherFor {
     languageVersion = JavaLanguageVersion.of(17)
 }
@@ -184,6 +188,12 @@ sourceSets {
         compileClasspath += sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    nestedMod {
+        java.srcDir 'src/nestedmod/java'
+        resources.srcDir 'src/nestedmod/resources'
+        compileClasspath += sourceSets.noopMod.compileClasspath
+        runtimeClasspath += sourceSets.noopMod.runtimeClasspath
+    }
     phase5Mod {
         java.srcDir 'src/phase5mod/java'
         resources.srcDir 'src/phase5mod/resources'
@@ -211,11 +221,31 @@ tasks.register('bridgeJar', Jar) {
     from sourceSets.bridge.output
 }
 
+tasks.register('generateNestedModRemapWitness', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = jdk17Launcher
+    mainClass = 'dev.rsfabric.frontend.observer.NestedModRemapWitnessGenerator'
+    args nestedModRemapWitnessDirectory.get().asFile.absolutePath
+    outputs.dir(nestedModRemapWitnessDirectory)
+}
+
+tasks.register('nestedProbeModJar', Jar) {
+    dependsOn tasks.named('nestedModClasses'), tasks.named('generateNestedModRemapWitness')
+    archiveFileName = 'rs-fabric-nested-probe.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.nestedMod.output
+    from nestedModRemapWitnessDirectory
+}
+
 tasks.register('noopModJar', Jar) {
-    dependsOn tasks.named('noopModClasses')
+    dependsOn tasks.named('noopModClasses'), tasks.named('nestedProbeModJar')
     archiveFileName = 'rs-fabric-noop-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.noopMod.output
+    from(tasks.named('nestedProbeModJar').flatMap { it.archiveFile }) {
+        into 'META-INF/jars'
+    }
 }
 
 tasks.register('phase5ProbeModJar', Jar) {
@@ -478,6 +508,10 @@ loom {
             systemProperties.put('rsfabric.observer.includePrefixes', 'net/minecraft/')
             systemProperties.put('rsfabric.observer.probeClass', 'net/minecraft/server/MinecraftServer')
             systemProperties.put('rsfabric.observer.marker', 'rs-fabric-phase2-post-mixin-v1')
+            if (captureRuntimeOriginSnapshot) {
+                systemProperties.put('rsfabric.observer.runtimeGuard', 'true')
+                systemProperties.put('rsfabric.observer.runtimeOriginSnapshotProbe', 'true')
+            }
             jvmArguments.add("-javaagent:${layout.buildDirectory.file('libs/rs-fabric-frontend-agent.jar').get().asFile.absolutePath}")
         }
     }

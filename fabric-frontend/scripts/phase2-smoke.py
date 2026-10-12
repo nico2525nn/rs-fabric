@@ -122,7 +122,7 @@ def validate_report(report_path):
     return probe[0]
 
 
-def run_smoke():
+def run_smoke(capture_runtime_origins=False):
     project = Path(__file__).resolve().parents[1]
     gradlew = project / "gradlew"
     report_path = project / "build" / "phase2-observations.json"
@@ -141,6 +141,8 @@ def run_smoke():
     if gradle_java_home:
         command.append(f"-Dorg.gradle.java.home={Path(gradle_java_home).expanduser().resolve()}")
     command.append(f"-Prsfabric.phase2RunDirectoryName={run_name}")
+    if capture_runtime_origins:
+        command.append("-Prsfabric.captureRuntimeOriginSnapshot=true")
     jdk17_home = environment.get("RS_FABRIC_JDK17_HOME")
     if jdk17_home:
         command.append(f"-Dorg.gradle.java.installations.paths={jdk17_home}")
@@ -194,6 +196,115 @@ def run_smoke():
             raise AssertionError("standalone Loom runServer attempted to call an unregistered JNI method")
         if f"java={EXPECTED_JAVA_MAJOR}" not in ready_line:
             raise AssertionError(f"server is not running on Java {EXPECTED_JAVA_MAJOR}: {ready_line}")
+        if capture_runtime_origins:
+            snapshot_lines = [
+                (index, line)
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY" in line
+            ]
+            if len(snapshot_lines) != 1:
+                raise AssertionError(f"expected one startup runtime-origin snapshot, got {snapshot_lines}")
+            snapshot_index, snapshot_line = snapshot_lines[0]
+            for marker in (
+                "mods=",
+                "origins=",
+                "class_entries=",
+                "class_bytes=",
+                "classpath_entries=",
+                "frontend_mod=true",
+                "target_loader=",
+            ):
+                if marker not in snapshot_line:
+                    raise AssertionError(f"runtime-origin snapshot omitted {marker}: {snapshot_line}")
+            if "Knot" not in snapshot_line:
+                raise AssertionError(f"snapshot is not bound to the Fabric target loader: {snapshot_line}")
+            for field in ("mods", "origins", "class_entries", "class_bytes", "classpath_entries"):
+                value = re.search(rf"{field}=(\d+)", snapshot_line)
+                if not value or int(value.group(1)) < 1:
+                    raise AssertionError(f"snapshot has no {field}: {snapshot_line}")
+            server_start_indexes = [
+                index for index, line in enumerate(seen_lines) if "Starting Minecraft server on" in line
+            ]
+            prelaunch_control_indexes = [
+                index
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_RUNTIME_ORIGIN_SNAPSHOT_PRELAUNCH_CONTROL_OK" in line
+            ]
+            nested_snapshot_indexes = [
+                index
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_NESTED_ORIGIN_SNAPSHOT_LIVE_OK" in line
+            ]
+            nested_source_sha_indexes = [
+                index
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_NESTED_ORIGIN_SHA256_BOUND" in line
+            ]
+            concurrent_mutation_indexes = [
+                index
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_RUNTIME_CLASS_PATH_CONCURRENT_MUTATION_OK" in line
+            ]
+            if len(prelaunch_control_indexes) != 1:
+                raise AssertionError(
+                    "expected the noop Mod preLaunch control to observe the published runtime-origin snapshot"
+                )
+            if len(nested_snapshot_indexes) != 1:
+                raise AssertionError(
+                    "expected the nested Mod preLaunch control to verify its remapped runtime-origin artifact"
+                )
+            if len(nested_source_sha_indexes) != 1 or not re.search(
+                r"source_sha256=[0-9a-f]{64}", seen_lines[nested_source_sha_indexes[0]]
+            ):
+                raise AssertionError(
+                    "expected one pre-Mixin SHA-256 binding from the nested Mod parent entry to its candidate"
+                )
+            if len(concurrent_mutation_indexes) != 1 or not all(
+                marker in seen_lines[concurrent_mutation_indexes[0]]
+                for marker in ("serialized=true", "denied=true")
+            ):
+                raise AssertionError("expected one serialized concurrent classpath mutation denial proof")
+            nested_snapshot = seen_lines[nested_snapshot_indexes[0]]
+            for marker in ("child=rs_fabric_nested_probe_mod", "runtime_remap=true", "exact_artifact=true"):
+                if marker not in nested_snapshot:
+                    raise AssertionError(f"nested Mod snapshot proof omitted {marker}: {nested_snapshot}")
+            prelaunch_control = seen_lines[prelaunch_control_indexes[0]]
+            for marker in (
+                "direct_prefix_denied=true",
+                "parent_policy_denied=true",
+                "policy_unchanged=true",
+                "direct_url_forward_denied=true",
+                "direct_url_sink_denied=true",
+                "reflective_raw_sink_absent=true",
+                "late_url_class_unloadable=true",
+                "snapshot_before_mixin_plugin=true",
+                "other_mod_file_mutated_after_capture=true",
+                "tccl_shadow_ignored=true",
+                "concurrent_mutation_denied=true",
+            ):
+                if marker not in prelaunch_control:
+                    raise AssertionError(f"preLaunch control omitted {marker}: {prelaunch_control}")
+            denied_addition_indexes = [
+                index
+                for index, line in enumerate(seen_lines)
+                if "RS_FABRIC_RUNTIME_CLASS_PATH_ADDITION_DENIED reason=origin_snapshot_sealed" in line
+            ]
+            if len(denied_addition_indexes) != 6:
+                raise AssertionError(
+                    "expected Knot, policy, direct URL, and concurrent URL classpath mutations to be denied"
+                )
+            # Gradle may interleave stderr denial diagnostics with stdout markers. The preLaunch
+            # control marker is emitted only after all six denial paths have completed.
+            if not server_start_indexes or not (
+                snapshot_index < prelaunch_control_indexes[0] < server_start_indexes[0]
+                and nested_source_sha_indexes[0] < snapshot_index < server_start_indexes[0]
+                and snapshot_index < nested_snapshot_indexes[0] < server_start_indexes[0]
+                and snapshot_index < concurrent_mutation_indexes[0] < prelaunch_control_indexes[0]
+            ):
+                raise AssertionError(
+                    "origin snapshot publication, late classpath denial, Mod preLaunch, and server startup were out of order"
+                )
+            print(f"PHASE8_RUNTIME_ORIGIN_SNAPSHOT_LIVE_OK {snapshot_line.strip()}")
         bind_lines = [line for line in seen_lines if "Starting Minecraft server on" in line]
         if not any("127.0.0.1:25566" in line for line in bind_lines):
             raise AssertionError(f"server did not report its loopback bind: {bind_lines}")
@@ -242,4 +353,13 @@ def run_smoke():
 
 
 if __name__ == "__main__":
-    run_smoke()
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--runtime-origin-snapshot",
+        action="store_true",
+        help="enable and verify the Phase 8 Fabric class-origin snapshot during preLaunch",
+    )
+    arguments = parser.parse_args()
+    run_smoke(capture_runtime_origins=arguments.runtime_origin_snapshot)
