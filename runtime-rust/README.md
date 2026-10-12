@@ -189,3 +189,17 @@ path checks and a persistent sidecar lock. That compatibility backend does not
 claim Linux's descriptor-relative path-race guarantee. Identity contents are
 flushed before publication; POSIX syncs the containing directory, and Windows
 uses a same-directory no-replace write-through move.
+
+Interrupted writes may leave a partial regular file in the runtime-reserved
+`.rs-fabric-world-identity.<canonical non-nil UUID>.tmp` namespace. On a root
+without a published identity, these files are preserved as transaction
+metadata; their contents are not trusted, and they do not allow adoption if
+any other world entry is present. The currently held compatibility backend
+sidecar lock is the only additional permitted entry. Symlinks and non-file
+entries in the reserved namespace are rejected.
+
+The first-claim scan is capped at 4096 total directory entries. On the macOS
+and Windows compatibility backends, the authenticated sidecar lock consumes
+one entry, leaving room for at most 4095 interrupted identity stages. A larger
+root fails closed without publishing an identity. The authoritative
+architecture contract is in [PLAN.md §8.3](../PLAN.md#phase-8).

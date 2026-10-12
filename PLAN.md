@@ -1863,6 +1863,17 @@ process-globalに保持し、OS process終了まで解放しない。rootはJDK�
 解決したworld nameとcanonical game directoryを`--world`/`--universe`として固定し、
 server.propertiesの再読込時に別rootへ切り替わる競合も防ぐ。新規worldには永続UUIDを
 atomicに割り当て、壊れたidentityとidentityのない既存データはfail-closedにする。
+ただしruntime専有の予約名
+`.rs-fabric-world-identity.<canonical non-nil UUID>.tmp`に一致するregular fileは、
+identityのatomic作成前に中断したtransaction metadataとして扱う。内容は書込み途中の可能性が
+あるため読まず、削除もせず、新identityのUUID候補からだけ除外する。この予約名のentryが
+あっても、この予約名と現在のleaseに一致するcompatibility backend lock entry以外の既存entryが
+あればworldを採用せずfail-closedにする。予約名でもsymlinkやdirectoryなどregular file以外は拒否する。
+identityのないrootを調査するentry数は、認証済みの
+compatibility backend sidecar lockも含めて4096件までとし、超過時はidentityを作らずfail-closedにする。
+そのためmacOS/Windowsではsidecar lockが上限の1件を使い、残留stageを置ける数が1件少ない。
+これは中断したidentity作成を回復可能にしつつ、
+既存world dataの暗黙採用と無制限scanを防ぐ契約である。
 別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
 identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
 競合だけに使う。identityのない既存worldを暗黙に採用しない。
