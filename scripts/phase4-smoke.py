@@ -737,7 +737,40 @@ def require_java_home(environment, name):
     return java_home
 
 
+def selected_smoke_modes(
+    include_phase5=False,
+    include_phase6=False,
+    include_phase7=False,
+    include_phase8_runtime_guard=False,
+):
+    include_phase5 = (
+        include_phase5 or include_phase6 or include_phase7 or include_phase8_runtime_guard
+    )
+    include_phase6 = include_phase6 or include_phase7 or include_phase8_runtime_guard
+    include_phase7 = include_phase7 or include_phase8_runtime_guard
+
+    modes = ["noop", "tick"]
+    if include_phase5:
+        modes.append("phase5")
+    if include_phase6:
+        modes.append("phase6")
+    if include_phase7:
+        modes.append("phase7")
+    if include_phase8_runtime_guard:
+        modes.append("phase8-guard")
+    return tuple(modes)
+
+
 def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, include_phase8_runtime_guard=False):
+    modes = selected_smoke_modes(
+        include_phase5,
+        include_phase6,
+        include_phase7,
+        include_phase8_runtime_guard,
+    )
+    include_phase5 = "phase5" in modes
+    include_phase6 = "phase6" in modes
+    include_phase7 = "phase7" in modes
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -846,15 +879,6 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
-    modes = ["noop", "tick"]
-    if include_phase5 or include_phase6 or include_phase7:
-        modes.append("phase5")
-    if include_phase6 or include_phase7:
-        modes.append("phase6")
-    if include_phase7:
-        modes.append("phase7")
-    if include_phase8_runtime_guard:
-        modes.append("phase8-guard")
     for mode in modes:
         launch_scenario(
             mode,
@@ -900,7 +924,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--include-phase8-runtime-guard",
         action="store_true",
-        help="also verify Phase 8 runtime invalidation closes Fabric dispatch before normal server stop",
+        help="run Phase 5–7 scenarios and verify Phase 8 runtime invalidation before normal stop",
     )
     arguments = parser.parse_args()
     run_smoke(
