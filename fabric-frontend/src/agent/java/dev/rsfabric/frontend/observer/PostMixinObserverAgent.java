@@ -23,6 +23,7 @@ public final class PostMixinObserverAgent {
     private static final String MARKER_PROPERTY = "rsfabric.observer.marker";
     private static final String MAXIMUM_PROPERTY = "rsfabric.observer.maxClasses";
     private static final String RUNTIME_ORIGIN_CAPTURE_PROPERTY = "rsfabric.observer.runtimeGuard";
+    private static final String WORLD_AUTHORITY_FD_PROPERTY = "rsfabric.worldAuthority.fd";
     private static final StackWalker RUNTIME_ORIGIN_CALLER_WALKER =
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final RuntimeClassOriginSnapshotRegistry RUNTIME_ORIGIN_SNAPSHOTS =
@@ -580,6 +581,10 @@ public final class PostMixinObserverAgent {
         }
         String outputSetting = System.getProperty(OUTPUT_PROPERTY);
         if (outputSetting == null || outputSetting.isBlank()) {
+            if (System.getProperty(WORLD_AUTHORITY_FD_PROPERTY) != null) {
+                throw new IllegalStateException(
+                        WORLD_AUTHORITY_FD_PROPERTY + " requires the generated post-Mixin observer configuration");
+            }
             System.err.println("RS Fabric class observation disabled: " + OUTPUT_PROPERTY + " is unset");
             return;
         }
@@ -602,6 +607,21 @@ public final class PostMixinObserverAgent {
                 maximumClasses);
 
         instrumentation.addTransformer(transformer, false);
+        String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
+        if (worldAuthorityFd != null) {
+            int descriptor;
+            try {
+                descriptor = Integer.parseInt(worldAuthorityFd);
+            } catch (NumberFormatException error) {
+                throw new IllegalArgumentException(
+                        WORLD_AUTHORITY_FD_PROPERTY + " must be an inherited nonnegative descriptor", error);
+            }
+            if (descriptor < 3) {
+                throw new IllegalArgumentException(
+                        WORLD_AUTHORITY_FD_PROPERTY + " must identify an inherited descriptor above stderr");
+            }
+            instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
+        }
         Runtime.getRuntime().addShutdownHook(new Thread(
                 () -> writeReport(output, transformer.reportJson()),
                 "rs-fabric-post-mixin-report"));
