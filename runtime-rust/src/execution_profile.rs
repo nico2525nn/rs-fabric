@@ -1,17 +1,22 @@
+#[cfg(target_os = "linux")]
+use std::{
+    fs::File,
+    io::Write,
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    process::Stdio,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
 use std::{
     fs::{self, Metadata},
     io::Read,
     path::{Path, PathBuf},
     process::Command,
     time::SystemTime,
-};
-#[cfg(target_os = "linux")]
-use std::{
-    io::Write,
-    process::Stdio,
-    sync::mpsc,
-    thread,
-    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -31,6 +36,7 @@ use crate::{
 enum ChildOutputStream {
     Stdout,
     Stderr,
+    AuthorityReadiness,
 }
 
 #[cfg(target_os = "linux")]
@@ -40,26 +46,41 @@ struct ChildOutputChunk {
 }
 
 #[cfg(target_os = "linux")]
+fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
+    let mut descriptors = [-1; 2];
+    // SAFETY: pipe2 writes exactly two newly owned descriptors to this array.
+    if unsafe { libc::pipe2(descriptors.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } == -1 {
+        return Err(format!(
+            "cannot create FULL_JAVA authority readiness pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: both descriptors were returned by pipe2 and are each transferred
+    // into one owner exactly once.
+    let reader = unsafe { File::from_raw_fd(descriptors[0]) };
+    let writer = unsafe { OwnedFd::from_raw_fd(descriptors[1]) };
+    Ok((reader, writer))
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Default)]
 struct FullJavaReadinessDetector {
     pending_stdout_line: Vec<u8>,
     pending_stderr_line: Vec<u8>,
-    authority_fd: i32,
     minecraft_ready: bool,
-    session_hook_installed: bool,
-    session_redirected: bool,
+    authority_records_seen: usize,
+    authority_records_valid: bool,
 }
 
 #[cfg(target_os = "linux")]
 impl FullJavaReadinessDetector {
-    fn new(authority_fd: i32) -> Self {
+    fn new() -> Self {
         Self {
             pending_stdout_line: Vec::new(),
             pending_stderr_line: Vec::new(),
-            authority_fd,
             minecraft_ready: false,
-            session_hook_installed: false,
-            session_redirected: false,
+            authority_records_seen: 0,
+            authority_records_valid: true,
         }
     }
 
@@ -70,6 +91,7 @@ impl FullJavaReadinessDetector {
             let pending_line = match stream {
                 ChildOutputStream::Stdout => &mut self.pending_stdout_line,
                 ChildOutputStream::Stderr => &mut self.pending_stderr_line,
+                ChildOutputStream::AuthorityReadiness => return self.is_ready(),
             };
             pending_line.extend_from_slice(bytes);
             while let Some(newline) = pending_line.iter().position(|byte| *byte == b'\n') {
@@ -91,20 +113,27 @@ impl FullJavaReadinessDetector {
 
     fn observe_line(&mut self, line: &str) {
         self.minecraft_ready |= is_full_java_server_ready_line(line);
-        self.session_hook_installed |= line_has_authority_ack(
-            line,
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED",
-            self.authority_fd,
-        );
-        self.session_redirected |= line_has_authority_ack(
-            line,
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED",
-            self.authority_fd,
-        );
     }
 
     fn is_ready(&self) -> bool {
-        self.minecraft_ready && self.session_hook_installed && self.session_redirected
+        self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+    }
+
+    fn observe_authority_readiness(&mut self, bytes: &[u8]) -> Vec<&'static str> {
+        const EXPECTED_RECORDS: [u8; 2] = [b'H', b'R'];
+        let mut observed = Vec::new();
+        for byte in bytes {
+            if !self.authority_records_valid {
+                continue;
+            }
+            if EXPECTED_RECORDS.get(self.authority_records_seen) == Some(byte) {
+                observed.push(if *byte == b'H' { "HOOK" } else { "REDIRECT" });
+                self.authority_records_seen += 1;
+            } else {
+                self.authority_records_valid = false;
+            }
+        }
+        observed
     }
 }
 
@@ -206,8 +235,63 @@ struct ResolvedLaunch {
     config: FabricLaunchConfig,
     game_directory: PathBuf,
     world_name: String,
+    dli_launch_config_bytes: Vec<u8>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
+}
+
+#[cfg(target_os = "linux")]
+struct DliLaunchConfigSnapshot {
+    file: File,
+}
+
+#[cfg(target_os = "linux")]
+impl DliLaunchConfigSnapshot {
+    fn create(bytes: &[u8]) -> Result<Self, String> {
+        const REQUIRED_SEALS: libc::c_int =
+            libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+        let name = std::ffi::CString::new("rs-fabric-dli-config")
+            .expect("static memfd name has no interior NUL");
+        // SAFETY: memfd_create reads the NUL-terminated name and returns one
+        // owned descriptor or -1; the descriptor is immediately wrapped below.
+        let descriptor = unsafe {
+            libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING)
+        };
+        if descriptor == -1 {
+            return Err(format!(
+                "cannot create immutable Loom config memfd: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: descriptor was returned by memfd_create and is transferred
+        // into exactly one File owner.
+        let mut file = unsafe { File::from_raw_fd(descriptor) };
+        file.write_all(bytes)
+            .map_err(|error| format!("cannot write Loom config memfd: {error}"))?;
+        // SAFETY: F_ADD_SEALS only changes immutable memfd metadata for this
+        // valid descriptor; all requested seals are supported by Linux memfd.
+        let sealed = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, REQUIRED_SEALS) };
+        if sealed == -1 {
+            return Err(format!(
+                "cannot seal Loom config memfd: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: F_GET_SEALS reads the immutable-seal mask for this live memfd.
+        let actual_seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
+        if actual_seals == -1 || actual_seals & REQUIRED_SEALS != REQUIRED_SEALS {
+            return Err("Loom config memfd did not retain all required immutability seals".into());
+        }
+        Ok(Self { file })
+    }
+
+    fn descriptor_number(&self) -> i32 {
+        self.file.as_raw_fd()
+    }
+
+    fn path(&self) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.descriptor_number()))
+    }
 }
 
 /// Resolves the startup mode before touching the world directory. The only
@@ -227,7 +311,8 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
     let config: FabricLaunchConfig = serde_json::from_slice(&config_bytes)
         .map_err(|error| format!("invalid Fabric launch config: {error}"))?;
     validate_launch_config(&config)?;
-    validate_generated_launch_config(config_path, &config, &config_bytes)?;
+    let dli_launch_config_bytes =
+        validate_generated_launch_config(config_path, &config, &config_bytes)?;
 
     let game_directory = match std::env::var_os("RS_FABRIC_GAME_DIRECTORY") {
         Some(directory) => PathBuf::from(directory),
@@ -274,6 +359,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         config,
         game_directory,
         world_name,
+        dli_launch_config_bytes,
         fingerprint,
         fingerprint_failure,
     })
@@ -321,14 +407,6 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         reject_world_root_override(argument)?;
     }
     let expected_agent = expected_observer_agent(&config.working_directory)?;
-    let expected_world_authority_agent =
-        expected_world_authority_native_agent(&config.working_directory)?;
-    if expected_world_authority_agent
-        .to_string_lossy()
-        .contains('=')
-    {
-        return Err("generated world authority native agent path cannot contain '='".into());
-    }
     let mut has_fabric_server_main = false;
     let mut has_observer_agent = false;
     let mut has_server_environment = false;
@@ -493,6 +571,7 @@ fn expected_observer_agent(working_directory: &Path) -> Result<PathBuf, String> 
         .map_err(|error| format!("cannot resolve generated post-Mixin observer agent: {error}"))
 }
 
+#[cfg(target_os = "linux")]
 fn expected_world_authority_native_agent(working_directory: &Path) -> Result<PathBuf, String> {
     let build_directory = expected_build_directory(working_directory)?;
     build_directory
@@ -505,7 +584,7 @@ fn validate_generated_launch_config(
     config_path: &Path,
     config: &FabricLaunchConfig,
     config_bytes: &[u8],
-) -> Result<(), String> {
+) -> Result<Vec<u8>, String> {
     let working_directory = config.working_directory.canonicalize().map_err(|error| {
         format!(
             "cannot resolve generated Fabric working directory {}: {error}",
@@ -558,8 +637,7 @@ fn validate_generated_launch_config(
             "Fabric launch config is missing its generated Loom launch config".to_string()
         })?,
         &build_directory,
-    )?;
-    Ok(())
+    )
 }
 
 fn validate_generated_launch_attestation(
@@ -567,7 +645,7 @@ fn validate_generated_launch_attestation(
     config_bytes: &[u8],
     dli_launch_path: PathBuf,
     build_directory: &Path,
-) -> Result<(), String> {
+) -> Result<Vec<u8>, String> {
     let attestation_path = build_directory.join("phase4/embedded-runtime.attestation.json");
     let attestation_bytes = read_regular_file(
         &attestation_path,
@@ -609,7 +687,7 @@ fn validate_generated_launch_attestation(
         return Err("generated Loom launch config does not match its build attestation".into());
     }
 
-    Ok(())
+    Ok(dli_bytes)
 }
 
 fn reject_world_root_override(argument: &str) -> Result<(), String> {
@@ -980,6 +1058,10 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &native_agent,
         std::env::var_os("TMPDIR").map(PathBuf::from),
     )?;
+    let dli_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
+    let dli_snapshot_path = dli_snapshot.path();
+    let jvm_arguments = jvm_arguments_with_dli_snapshot(&resolved.config, &dli_snapshot_path)?;
+    let (readiness_reader, readiness_writer) = child_authority_readiness_pipe()?;
     let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
     let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
     println!(
@@ -995,11 +1077,13 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         handoff.descriptor_path().display()
     );
 
+    let readiness_fd = readiness_writer.as_raw_fd();
+    let dli_config_fd = dli_snapshot.descriptor_number();
     let mut arguments = vec![format!(
-        "-agentpath:{}={authority_fd}",
+        "-agentpath:{}={authority_fd},{readiness_fd},{dli_config_fd}",
         startup_inputs.native_agent
     )];
-    arguments.extend(resolved.config.jvm_args.clone());
+    arguments.extend(jvm_arguments);
     arguments.extend([
         format!("-Duser.dir={}", startup_inputs.universe),
         format!("-Djava.io.tmpdir={}", startup_inputs.temporary_directory),
@@ -1024,9 +1108,14 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let child_result = world_authority.spawn_child(&mut command, &handoff);
+    let child_result = world_authority.spawn_child_with_inherited_fds(
+        &mut command,
+        &handoff,
+        &[readiness_fd, dli_config_fd],
+    );
     drop(handoff);
     let mut child = child_result?;
+    drop(readiness_writer);
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid={}", child.id());
     let child_stdout = child
         .stdout
@@ -1041,11 +1130,17 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         forward_child_output(ChildOutputStream::Stdout, child_stdout, log_sender.clone());
     let stderr_reader =
         forward_child_output(ChildOutputStream::Stderr, child_stderr, log_sender.clone());
+    let readiness_reader_running = Arc::new(AtomicBool::new(true));
+    let readiness_reader = forward_child_authority_readiness(
+        readiness_reader,
+        log_sender.clone(),
+        readiness_reader_running.clone(),
+    );
     drop(log_sender);
     let mut server_ready = false;
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
-    let mut readiness = FullJavaReadinessDetector::new(authority_fd);
+    let mut readiness = FullJavaReadinessDetector::new();
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
             Ok(chunk) => relay_full_java_child_output(
@@ -1064,9 +1159,11 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                readiness_reader_running.store(false, Ordering::Release);
                 drop(log_receiver);
                 drop(stdout_reader);
                 drop(stderr_reader);
+                drop(readiness_reader);
                 return Err(format!("cannot inspect FULL_JAVA child status: {error}"));
             }
         }
@@ -1090,21 +1187,23 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         }
     }
     drop(log_receiver);
+    readiness_reader_running.store(false, Ordering::Release);
     drop(stdout);
     drop(stderr);
     // Dropping JoinHandle detaches a reader that is still blocked by a descendant
     // holding the inherited pipe. The supervisor process exit closes its read end.
     drop(stdout_reader);
     drop(stderr_reader);
+    drop(readiness_reader);
     let child_exit_code = status.code().unwrap_or(1);
     let exit_code = if server_ready {
         child_exit_code
     } else {
         eprintln!(
-            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} minecraft_ready={} session_hook_installed={} session_redirected={}",
+            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} minecraft_ready={} authority_readiness_records={} authority_readiness_valid={}",
             readiness.minecraft_ready,
-            readiness.session_hook_installed,
-            readiness.session_redirected
+            readiness.authority_records_seen,
+            readiness.authority_records_valid
         );
         if status.success() {
             1
@@ -1114,6 +1213,38 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     };
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}");
     Ok(LaunchOutcome::FullJava { exit_code })
+}
+
+#[cfg(target_os = "linux")]
+fn jvm_arguments_with_dli_snapshot(
+    config: &FabricLaunchConfig,
+    snapshot_path: &Path,
+) -> Result<Vec<String>, String> {
+    let snapshot_path = snapshot_path.to_str().ok_or_else(|| {
+        format!(
+            "private Loom config snapshot path is not valid UTF-8: {}",
+            snapshot_path.display()
+        )
+    })?;
+    let mut matches = 0;
+    let arguments = config
+        .jvm_args
+        .iter()
+        .map(|argument| {
+            if argument.starts_with("-Dfabric.dli.config=") {
+                matches += 1;
+                format!("-Dfabric.dli.config={snapshot_path}")
+            } else {
+                argument.clone()
+            }
+        })
+        .collect::<Vec<_>>();
+    if matches != 1 {
+        return Err(format!(
+            "expected one attested Loom config argument, found {matches}"
+        ));
+    }
+    Ok(arguments)
 }
 
 #[cfg(target_os = "linux")]
@@ -1128,18 +1259,69 @@ fn relay_full_java_child_output(
         ChildOutputStream::Stdout => {
             let _ = stdout.write_all(&chunk.bytes);
             let _ = stdout.flush();
+            readiness.observe(ChildOutputStream::Stdout, &chunk.bytes);
         }
         ChildOutputStream::Stderr => {
             let _ = stderr.write_all(&chunk.bytes);
             let _ = stderr.flush();
         }
+        ChildOutputStream::AuthorityReadiness => {
+            for record in readiness.observe_authority_readiness(&chunk.bytes) {
+                let _ = writeln!(
+                    stdout,
+                    "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record={record}"
+                );
+                let _ = stdout.flush();
+            }
+        }
     }
-    let is_ready = readiness.observe(chunk.stream, &chunk.bytes);
+    if matches!(chunk.stream, ChildOutputStream::Stderr) {
+        readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
+    }
+    let is_ready = readiness.is_ready();
     if !*server_ready && is_ready {
         *server_ready = true;
         let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_SERVER_READY");
         let _ = stdout.flush();
     }
+}
+
+#[cfg(target_os = "linux")]
+fn forward_child_authority_readiness(
+    mut reader: File,
+    sender: mpsc::SyncSender<ChildOutputChunk>,
+    running: Arc<AtomicBool>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let mut bytes = [0_u8; 16];
+        while running.load(Ordering::Acquire) {
+            match std::io::Read::read(&mut reader, &mut bytes) {
+                Ok(0) => break,
+                Ok(length) => {
+                    if sender
+                        .send(ChildOutputChunk {
+                            stream: ChildOutputStream::AuthorityReadiness,
+                            bytes: bytes[..length].to_vec(),
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => {
+                    let _ = sender.send(ChildOutputChunk {
+                        stream: ChildOutputStream::AuthorityReadiness,
+                        bytes: vec![0],
+                    });
+                    break;
+                }
+            }
+        }
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -1172,6 +1354,7 @@ where
                     let name = match stream {
                         ChildOutputStream::Stdout => "stdout",
                         ChildOutputStream::Stderr => "stderr",
+                        ChildOutputStream::AuthorityReadiness => "authority-readiness",
                     };
                     let _ = sender.send(ChildOutputChunk {
                         stream,
@@ -1193,54 +1376,6 @@ fn is_full_java_server_ready_line(line: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn line_has_authority_ack(line: &str, marker: &str, expected_fd: i32) -> bool {
-    let payload = if line.split_whitespace().next() == Some(marker) {
-        Some(line)
-    } else if marker == "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" {
-        minecraft_stderr_payload(line)
-    } else {
-        None
-    };
-    let Some(payload) = payload else {
-        return false;
-    };
-    let mut fields = payload.split_whitespace();
-    if fields.next() != Some(marker)
-        || fields
-            .next()
-            .and_then(|field| field.strip_prefix("fd="))
-            .and_then(|value| value.parse::<i32>().ok())
-            != Some(expected_fd)
-    {
-        return false;
-    }
-    match marker {
-        "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" => {
-            fields.next() == Some("loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader")
-                && fields.next() == Some("loader_identity=verified_knot")
-        }
-        "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" => {
-            fields.next() == Some("loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader")
-                && fields.next() == Some("loader_verified=true")
-        }
-        _ => false,
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn minecraft_stderr_payload(line: &str) -> Option<&str> {
-    let line = line.strip_prefix('[')?;
-    let (timestamp, remainder) = line.split_once("] [")?;
-    if timestamp.is_empty() {
-        return None;
-    }
-    let (logger, payload) = remainder.split_once("] (Minecraft) [STDERR]: ")?;
-    if !logger.contains('/') || payload.is_empty() {
-        return None;
-    }
-    Some(payload)
-}
-
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn clear_java_launcher_injection_environment(command: &mut Command) {
     // These variables inject options before the validated argument vector.
@@ -1327,7 +1462,8 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     use super::{
-        is_full_java_server_ready_line, prepare_full_java_startup_inputs, ChildOutputStream,
+        is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
+        prepare_full_java_startup_inputs, ChildOutputStream, DliLaunchConfigSnapshot,
         FullJavaReadinessDetector,
     };
 
@@ -1349,78 +1485,39 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn readiness_requires_exact_descriptor_hook_acknowledgements_and_done_line() {
-        let mut detector = FullJavaReadinessDetector::new(197);
-        assert!(!detector.observe(
+    fn forged_log_markers_cannot_satisfy_readiness_without_native_transform_records() {
+        let mut detector = FullJavaReadinessDetector::new();
+        detector.observe(
             ChildOutputStream::Stdout,
-            b"[Server thread/INFO] (Minecraft) Do"
-        ));
-        assert!(!detector.observe(
+            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot\nRS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n",
+        );
+        detector.observe(
+            ChildOutputStream::Stderr,
+            b"[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n",
+        );
+        detector.observe(
             ChildOutputStream::Stdout,
-            b"ne (21.632s)! For help, type \"help\"\n"
-        ));
-        assert!(!detector.observe(
-            ChildOutputStream::Stderr,
-            b"PREFIX RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197\n"
-        ));
-        assert!(!detector.observe(
-            ChildOutputStream::Stderr,
-            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=196\n"
-        ));
-        assert!(!detector.observe(
-            ChildOutputStream::Stderr,
-            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/world\n"
-        ));
-        assert!(detector.observe(
-            ChildOutputStream::Stderr,
-            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot\n"
-        ));
-        assert!(detector.session_hook_installed);
-        assert!(detector.session_redirected);
-        assert!(detector.minecraft_ready);
+            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
+        );
+        assert!(!detector.is_ready());
+
+        assert_eq!(detector.observe_authority_readiness(b"H"), vec!["HOOK"]);
+        assert!(!detector.is_ready());
+        assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
+        assert!(detector.is_ready());
     }
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn redirected_session_ack_accepts_only_the_minecraft_stderr_wrapper() {
-        use super::line_has_authority_ack;
-
-        let marker = "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED";
-        assert!(line_has_authority_ack(
-            "[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/world",
-            marker,
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "[03:28:14] [main/INFO] (NoopMod) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/world",
-            marker,
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=196 fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/world",
-            marker,
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "PREFIX [03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true world=/world",
-            marker,
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=false world=/world",
-            marker,
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot",
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED",
-            197
-        ));
-        assert!(!line_has_authority_ack(
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=jdk.internal.loader.ClassLoaders$AppClassLoader loader_identity=other",
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED",
-            197
-        ));
+    fn invalid_or_out_of_order_native_readiness_records_fail_closed() {
+        let mut detector = FullJavaReadinessDetector::new();
+        assert!(detector.observe_authority_readiness(b"RH").is_empty());
+        detector.observe(
+            ChildOutputStream::Stdout,
+            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
+        );
+        assert!(!detector.is_ready());
+        assert!(!detector.authority_records_valid);
     }
 
     #[cfg(target_os = "linux")]
@@ -1716,6 +1813,20 @@ mod tests {
     }
 
     #[test]
+    fn embedded_launch_config_validation_does_not_require_the_linux_only_native_agent() {
+        let (_directory, config, _) = launch_fixture();
+        let native_agent = config
+            .working_directory
+            .parent()
+            .and_then(Path::parent)
+            .unwrap()
+            .join("libs/librs-fabric-world-authority.so");
+        fs::remove_file(&native_agent).unwrap();
+
+        validate_launch_config(&config).unwrap();
+    }
+
+    #[test]
     fn generated_launch_attestation_rejects_a_changed_classpath_before_world_creation() {
         let (_directory, config, config_path) = launch_fixture();
         let mut document: serde_json::Value =
@@ -1758,6 +1869,59 @@ mod tests {
             .working_directory
             .join("world/.rs-fabric-world-identity.json")
             .exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_uses_the_attested_loom_bytes_after_the_generated_path_changes() {
+        let (_directory, config, config_path) = launch_fixture();
+        let launch_config_path = config
+            .jvm_args
+            .iter()
+            .find_map(|argument| argument.strip_prefix("-Dfabric.dli.config="))
+            .map(Path::new)
+            .unwrap();
+        let config_bytes = fs::read(&config_path).unwrap();
+        let verified_bytes =
+            validate_generated_launch_config(&config_path, &config, &config_bytes).unwrap();
+        assert_eq!(verified_bytes, b"generated DLI config");
+
+        fs::write(launch_config_path, b"concurrent Gradle rewrite").unwrap();
+        let snapshot = DliLaunchConfigSnapshot::create(&verified_bytes).unwrap();
+        assert_ne!(snapshot.path(), launch_config_path);
+        assert_eq!(fs::read(snapshot.path()).unwrap(), verified_bytes);
+
+        let required_seals =
+            libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+        // SAFETY: snapshot owns a live memfd and F_GET_SEALS only reads its seal mask.
+        let actual_seals = unsafe { libc::fcntl(snapshot.descriptor_number(), libc::F_GET_SEALS) };
+        assert_ne!(actual_seals, -1);
+        assert_eq!(actual_seals & required_seals, required_seals);
+        let replacement = b"X";
+        // SAFETY: the one-byte source and offset are valid; a sealed memfd must
+        // reject even direct writes through its original read/write descriptor.
+        let write_result = unsafe {
+            libc::pwrite(
+                snapshot.descriptor_number(),
+                replacement.as_ptr().cast(),
+                replacement.len(),
+                0,
+            )
+        };
+        assert_eq!(write_result, -1);
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::EPERM)
+        );
+        assert_eq!(fs::read(snapshot.path()).unwrap(), verified_bytes);
+
+        let snapshot_path = snapshot.path();
+        let arguments = jvm_arguments_with_dli_snapshot(&config, &snapshot_path).unwrap();
+        assert!(arguments.contains(&format!("-Dfabric.dli.config={}", snapshot_path.display())));
+        assert!(!arguments.contains(&format!(
+            "-Dfabric.dli.config={}",
+            launch_config_path.display()
+        )));
     }
 
     #[test]
