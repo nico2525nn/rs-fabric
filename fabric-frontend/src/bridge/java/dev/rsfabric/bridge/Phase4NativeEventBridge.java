@@ -23,6 +23,8 @@ public final class Phase4NativeEventBridge {
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
     private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
             new AtomicReference<>();
+    private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
+            new RuntimeDispatchAdmission();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
     private static volatile boolean serverStopped;
@@ -49,7 +51,7 @@ public final class Phase4NativeEventBridge {
                 || subject.length() > MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS) {
             throw new IllegalArgumentException("runtime requirement exceeds its bounded input size");
         }
-        onRuntimeRequirement(kind, subject);
+        RUNTIME_DISPATCH_ADMISSION.invalidate(() -> onRuntimeRequirement(kind, subject));
     }
 
     /** Resolves the effective level name with the JDK properties parser Minecraft uses. */
@@ -237,7 +239,16 @@ public final class Phase4NativeEventBridge {
             // The Fabric test server is launched on its own Java thread, while Rust
             // invokes this method from the Valence runtime thread.
             Method execute = server.getClass().getMethod("execute", Runnable.class);
-            execute.invoke(server, invoke);
+            Runnable queuedDispatch = () -> {
+                if (!RUNTIME_DISPATCH_ADMISSION.runIfOpen(invoke)) {
+                    dispatched.complete(0L);
+                }
+            };
+            boolean submitted = RUNTIME_DISPATCH_ADMISSION.submitIfOpen(
+                    () -> execute.invoke(server, queuedDispatch));
+            if (!submitted) {
+                return 0L;
+            }
             long observed = dispatched.get(30, TimeUnit.SECONDS);
             if (observed != sequence) {
                 throw new IllegalStateException(
