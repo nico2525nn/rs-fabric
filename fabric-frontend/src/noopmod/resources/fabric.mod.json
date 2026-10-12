@@ -15,7 +15,8 @@
   ],
   "entrypoints": {
     "preLaunch": [
-      "dev.rsfabric.noop.RuntimeOriginSnapshotPreLaunchProbe"
+      "dev.rsfabric.noop.RuntimeOriginSnapshotPreLaunchProbe",
+      "dev.rsfabric.noop.WorldAuthorityExecInheritanceProbe"
     ],
     "main": [
       "dev.rsfabric.noop.NoopFabricMod"

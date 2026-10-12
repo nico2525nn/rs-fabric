@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use rs_fabric_runtime::event_dispatch::DispatchMode;
 use rs_fabric_runtime::{
     event_dispatch::GuardedEventDispatcher,
+    execution_profile::{select_and_launch, LaunchOutcome},
     pumpkin_adapter::{initialize_clients, stream_visible_chunks, PumpkinChunkWorker},
     tick::{advance_runtime_tick, FixedTickClock, RuntimeTick},
 };
@@ -22,6 +23,20 @@ const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
 const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
 
 fn main() {
+    let launch_config = selected_launch_config().unwrap_or_else(|error| {
+        eprintln!("runtime launch selection failed: {error}");
+        std::process::exit(2);
+    });
+    if let Some(config_path) = launch_config {
+        match select_and_launch(&config_path) {
+            Ok(LaunchOutcome::FullJava { exit_code }) => std::process::exit(exit_code),
+            Err(error) => {
+                eprintln!("runtime launch selection failed: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
+
     #[cfg(feature = "jvm-callback")]
     let (java_callback, phase4_harness) = start_optional_java_runtime().unwrap_or_else(|error| {
         eprintln!("JVM callback startup failed: {error}");
@@ -70,6 +85,34 @@ fn main() {
     }
 
     app.run();
+}
+
+fn selected_launch_config() -> Result<Option<std::path::PathBuf>, String> {
+    let mut arguments = env::args_os().skip(1);
+    let Some(option) = arguments.next() else {
+        return Ok(None);
+    };
+    if option != "--select-launch" {
+        return Err(format!(
+            "unknown runtime argument {}; expected `--select-launch <fabric-launch-config>`",
+            option.to_string_lossy()
+        ));
+    }
+    let config_path = arguments
+        .next()
+        .ok_or_else(|| "--select-launch requires a Fabric launch config path".to_string())?;
+    if arguments.next().is_some() {
+        return Err("--select-launch accepts exactly one Fabric launch config path".into());
+    }
+    if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
+        || env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
+    {
+        return Err(
+            "--select-launch cannot be combined with standalone embedded JVM callback settings"
+                .into(),
+        );
+    }
+    Ok(Some(std::path::PathBuf::from(config_path)))
 }
 
 #[cfg(feature = "jvm-callback")]
