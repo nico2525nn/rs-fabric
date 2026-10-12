@@ -8,7 +8,11 @@ use std::{
 #[cfg(target_os = "linux")]
 use std::{
     ffi::CString,
-    os::{fd::AsRawFd, unix::ffi::OsStrExt},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::ffi::OsStrExt,
+    },
+    process::{Child, Command},
 };
 
 use serde::{Deserialize, Serialize};
@@ -63,6 +67,26 @@ pub struct WorldAuthorityLease {
     _authority_lock_file: Option<File>,
 }
 
+/// A close-on-exec duplicate of the held Linux world-directory descriptor.
+/// `spawn_child` makes this exact descriptor visible to the child before exec.
+#[cfg(target_os = "linux")]
+pub struct ChildAuthorityHandoff {
+    directory: OwnedFd,
+}
+
+#[cfg(target_os = "linux")]
+impl ChildAuthorityHandoff {
+    /// Returns the descriptor number to pass to the child JVM's authority hook.
+    pub fn descriptor_number(&self) -> i32 {
+        self.directory.as_raw_fd()
+    }
+
+    /// Returns the child-local path that resolves through the inherited descriptor.
+    pub fn descriptor_path(&self) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.descriptor_number()))
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct PersistedWorldIdentity {
@@ -105,6 +129,82 @@ impl WorldAuthorityLease {
         } else {
             verify_real_world_directory(&self.world_root)
         }
+    }
+
+    /// Duplicates the pinned Linux world directory for transfer to a server child.
+    #[cfg(target_os = "linux")]
+    pub fn prepare_child_handoff(&self) -> Result<ChildAuthorityHandoff, String> {
+        self.verify_visible_path()?;
+        let directory = self.world_directory.as_ref().ok_or_else(|| {
+            "child world authority handoff requires the Linux directory descriptor".to_string()
+        })?;
+        // SAFETY: F_DUPFD_CLOEXEC duplicates this live descriptor and returns an
+        // independently owned descriptor or -1.
+        let duplicated = unsafe { libc::fcntl(directory.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+        if duplicated == -1 {
+            return Err(format!(
+                "cannot duplicate world authority descriptor: {}",
+                io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: `duplicated` is a new descriptor returned by fcntl and is
+        // transferred into this OwnedFd exactly once.
+        let handoff = ChildAuthorityHandoff {
+            directory: unsafe { OwnedFd::from_raw_fd(duplicated) },
+        };
+        if !same_open_directory(directory.as_raw_fd(), handoff.directory.as_raw_fd()).map_err(
+            |error| format!("cannot verify duplicated world authority descriptor: {error}"),
+        )? {
+            return Err("duplicated world authority descriptor changed inode".into());
+        }
+        Ok(handoff)
+    }
+
+    /// Starts a Linux child with the duplicated directory descriptor inherited
+    /// and a parent-death signal armed before exec. The caller should retain the
+    /// lease until the child has completed its normal save and exited.
+    #[cfg(target_os = "linux")]
+    pub fn spawn_child(
+        &self,
+        command: &mut Command,
+        handoff: &ChildAuthorityHandoff,
+    ) -> Result<Child, String> {
+        self.verify_visible_path()?;
+        let directory = self.world_directory.as_ref().ok_or_else(|| {
+            "child world authority handoff requires the Linux directory descriptor".to_string()
+        })?;
+        if !same_open_directory(directory.as_raw_fd(), handoff.directory.as_raw_fd())
+            .map_err(|error| format!("cannot verify child world authority descriptor: {error}"))?
+        {
+            return Err("child world authority descriptor belongs to a different directory".into());
+        }
+
+        use std::os::unix::process::CommandExt;
+        let inherited_fd = handoff.directory.as_raw_fd();
+        let parent_pid = std::process::id() as libc::pid_t;
+        // SAFETY: the closure only uses async-signal-safe libc operations and
+        // captures a live descriptor held by `handoff` through Command::spawn.
+        unsafe {
+            command.pre_exec(move || {
+                let flags = libc::fcntl(inherited_fd, libc::F_GETFD);
+                if flags == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::fcntl(inherited_fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::getppid() != parent_pid {
+                    libc::kill(libc::getpid(), libc::SIGTERM);
+                }
+                Ok(())
+            });
+        }
+        command
+            .spawn()
+            .map_err(|error| format!("cannot start child under world authority: {error}"))
     }
 
     fn acquire_path_with_hook<F>(world_root: &Path, before_open: F) -> Result<Self, String>
@@ -565,6 +665,29 @@ fn open_absolute_directory_without_symlinks(path: &Path) -> Result<File, String>
         }
     }
     Ok(current_directory)
+}
+
+#[cfg(target_os = "linux")]
+fn same_open_directory(left_fd: i32, right_fd: i32) -> io::Result<bool> {
+    let mut left = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let mut right = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: fstat initializes each stat structure on success and reads only
+    // the supplied live descriptor numbers.
+    if unsafe { libc::fstat(left_fd, left.as_mut_ptr()) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: same as the preceding fstat for the second live descriptor.
+    if unsafe { libc::fstat(right_fd, right.as_mut_ptr()) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: both successful fstat calls initialized their structures.
+    let (left, right) = unsafe { (left.assume_init(), right.assume_init()) };
+    let directory_type = libc::S_IFDIR as libc::mode_t;
+    let type_mask = libc::S_IFMT as libc::mode_t;
+    Ok(left.st_mode & type_mask == directory_type
+        && right.st_mode & type_mask == directory_type
+        && left.st_dev == right.st_dev
+        && left.st_ino == right.st_ino)
 }
 
 #[cfg(target_os = "linux")]
@@ -1051,6 +1174,12 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    #[cfg(target_os = "linux")]
+    use std::{
+        io::{BufRead, Write},
+        process::{Command, Stdio},
+    };
+
     use uuid::Uuid;
 
     #[cfg(unix)]
@@ -1406,6 +1535,57 @@ mod tests {
             second.world_root(),
             directory.path().canonicalize().unwrap()
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_handoff_keeps_world_inode_and_lock_after_visible_path_is_replaced() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/phase8-world").unwrap();
+        let original_world = prepared.world_root().to_path_buf();
+        let moved_world = game_directory.join("saves/phase8-world-original");
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let handoff = lease.prepare_child_handoff().unwrap();
+        let descriptor_number = handoff.descriptor_number();
+        let child_marker = "child-authority-write.txt";
+        let mut command = Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg(format!(
+                "printf 'ready\\n'; IFS= read -r token; printf 'saved through inherited descriptor\\n' > /proc/self/fd/{descriptor_number}/{child_marker}"
+            ))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut child = lease.spawn_child(&mut command, &handoff).unwrap();
+        let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut ready = String::new();
+        stdout.read_line(&mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+
+        fs::rename(&original_world, &moved_world).unwrap();
+        fs::create_dir(&original_world).unwrap();
+        drop(lease);
+        drop(handoff);
+
+        let busy = WorldAuthorityLease::acquire(&moved_world).err().unwrap();
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+
+        let mut child_stdin = child.stdin.take().unwrap();
+        child_stdin.write_all(b"continue\n").unwrap();
+        child_stdin.flush().unwrap();
+        drop(child_stdin);
+        let status = child.wait().unwrap();
+        assert!(status.success(), "child exited with {status}");
+        assert_eq!(
+            fs::read_to_string(moved_world.join(child_marker)).unwrap(),
+            "saved through inherited descriptor\n"
+        );
+        assert!(!original_world.join(child_marker).exists());
+
+        let reacquired = acquire_after_release(&moved_world).unwrap();
+        drop(reacquired);
     }
 
     #[cfg(target_os = "linux")]

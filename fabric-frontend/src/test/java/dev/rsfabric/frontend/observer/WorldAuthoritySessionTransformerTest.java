@@ -1,0 +1,164 @@
+package dev.rsfabric.frontend.observer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.instrument.IllegalClassFormatException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+final class WorldAuthoritySessionTransformerTest {
+    private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
+    private static final String CREATE_SESSION_DESCRIPTOR =
+            "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
+    private static final String SESSION_CLASS = "net/minecraft/world/level/storage/LevelStorage$Session";
+    private static final String SESSION_CONSTRUCTOR_DESCRIPTOR =
+            "(Lnet/minecraft/world/level/storage/LevelStorage;Ljava/lang/String;Ljava/nio/file/Path;)V";
+    private static final String PATH_RESOLVER =
+            "net/minecraft/world/level/storage/LevelStorage";
+    private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
+
+    @Test
+    void rewritesOnlyTheResolvedSessionPathAndKeepsTheLogicalWorldNameArgument() throws Exception {
+        int descriptor = 197;
+        byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(
+                levelStorageClass(), descriptor);
+        List<String> calls = new ArrayList<>();
+        List<String> helperCalls = new ArrayList<>();
+        List<Integer> constants = new ArrayList<>();
+        int[] helperDefinitions = {0};
+
+        new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (REDIRECT_HELPER.equals(name)
+                        && "(Ljava/nio/file/Path;I)Ljava/nio/file/Path;".equals(descriptor)) {
+                    helperDefinitions[0]++;
+                }
+                if (!"createSession".equals(name)) {
+                    if (REDIRECT_HELPER.equals(name)) {
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    int opcode, String owner, String method, String methodDescriptor,
+                                    boolean isInterface) {
+                                helperCalls.add(owner + "." + method + methodDescriptor);
+                            }
+                        };
+                    }
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitVarInsn(int opcode, int variable) {
+                        if (opcode == Opcodes.ALOAD && variable == 1) {
+                            calls.add("logical-name");
+                        }
+                    }
+
+                    @Override
+                    public void visitLdcInsn(Object value) {
+                        if (value instanceof Integer integer) {
+                            constants.add(integer);
+                        }
+                    }
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String method, String methodDescriptor, boolean isInterface) {
+                if (PATH_RESOLVER.equals(owner) && REDIRECT_HELPER.equals(method)) {
+                            calls.add(owner + "." + method + methodDescriptor);
+                        }
+                        if (SESSION_CLASS.equals(owner) && "<init>".equals(method)) {
+                            calls.add(owner + ".<init>" + methodDescriptor);
+                        }
+                    }
+                };
+            }
+        }, 0);
+
+        assertNotNull(rewritten);
+        assertEquals(1, helperDefinitions[0]);
+        assertEquals(List.of(descriptor), constants);
+        assertTrue(helperCalls.contains(
+                "java/nio/file/Files.isDirectory(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z"));
+        assertTrue(helperCalls.contains(
+                "java/nio/file/Files.isSameFile(Ljava/nio/file/Path;Ljava/nio/file/Path;)Z"));
+        assertEquals(List.of(
+                "logical-name",
+                PATH_RESOLVER + "." + REDIRECT_HELPER + "(Ljava/nio/file/Path;I)Ljava/nio/file/Path;",
+                SESSION_CLASS + ".<init>" + SESSION_CONSTRUCTOR_DESCRIPTOR), calls);
+    }
+
+    @Test
+    void refusesAnUnexpectedPinnedMinecraftBytecodeShape() {
+        assertThrows(IllegalClassFormatException.class,
+                () -> WorldAuthoritySessionTransformer.transformLevelStorage(new byte[] {0, 1, 2}, 197));
+        assertThrows(IllegalClassFormatException.class,
+                () -> WorldAuthoritySessionTransformer.transformLevelStorage(emptyLevelStorageClass(), 197));
+    }
+
+    @Test
+    void pinnedMinecraft1201LevelStorageMatchesTheSessionPathHook() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "net/minecraft/world/level/storage/LevelStorage.class")) {
+            assertNotNull(classBytes, "pinned Minecraft 1.20.1 LevelStorage class must be on the test classpath");
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(classBytes.readAllBytes(), 197);
+            assertNotNull(rewritten);
+        }
+    }
+
+    private static byte[] levelStorageClass() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LEVEL_STORAGE_CLASS, null, "java/lang/Object", null);
+        var constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(1, 1);
+        constructor.visitEnd();
+
+        var method = writer.visitMethod(Opcodes.ACC_PUBLIC, "createSession", CREATE_SESSION_DESCRIPTOR, null, null);
+        method.visitCode();
+        method.visitTypeInsn(Opcodes.NEW, SESSION_CLASS);
+        method.visitInsn(Opcodes.DUP);
+        method.visitVarInsn(Opcodes.ALOAD, 0);
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/nio/file/Path",
+                "of",
+                "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;",
+                true);
+        method.visitMethodInsn(
+                Opcodes.INVOKESPECIAL,
+                SESSION_CLASS,
+                "<init>",
+                SESSION_CONSTRUCTOR_DESCRIPTOR,
+                false);
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(6, 2);
+        method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] emptyLevelStorageClass() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LEVEL_STORAGE_CLASS, null, "java/lang/Object", null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+}

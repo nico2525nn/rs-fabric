@@ -285,7 +285,7 @@ tasks.register('validatePhase4RunDirectory') {
 }
 
 tasks.register('writeEmbeddedRuntimeConfig') {
-    dependsOn tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
+    dependsOn tasks.named('configureLaunch'), tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
     inputs.property('embeddedMainClass', providers.provider { runServerTask.get().mainClass.get() })
     // Read the configured launch task's classpath as values. A provider mapped
     // from runServerTask itself would make Gradle execute the server task here.
@@ -295,11 +295,14 @@ tasks.register('writeEmbeddedRuntimeConfig') {
     inputs.property('embeddedJvmArguments', providers.provider { runServerTask.get().allJvmArgs })
     inputs.property('embeddedProgramArguments', providers.provider { serverProgramArguments.toList() })
     inputs.property('embeddedWorkingDirectory', providers.provider { phase4RunDirectory.get().asFile.absolutePath })
+    inputs.property('embeddedMinecraftVersion', providers.provider { minecraft_version })
+    inputs.property('embeddedFabricLoaderVersion', providers.provider { loader_version })
+    inputs.property('embeddedFabricApiVersion', providers.provider { fabric_api_version })
     inputs.file(tasks.named('noopModJar').flatMap { it.archiveFile })
     outputs.file(embeddedLaunchConfig)
     outputs.dir(phase4RunDirectory)
     doLast {
-        def runTask = runServerTask.get()
+        def embeddedInputs = inputs.properties
         def runDirectory = phase4RunDirectory.get().asFile
         def modArchive = tasks.named('noopModJar').get().archiveFile.get().asFile
         prepareHarnessDirectory(
@@ -310,11 +313,14 @@ tasks.register('writeEmbeddedRuntimeConfig') {
             phase4ServerProperties
         )
         def launchConfig = [
-            mainClass: runTask.mainClass.get(),
-            classpath: runTask.classpath.asPath,
-            jvmArgs: runTask.allJvmArgs,
-            programArgs: serverProgramArguments,
-            workingDirectory: runDirectory.absolutePath
+            mainClass: embeddedInputs.embeddedMainClass,
+            classpath: embeddedInputs.embeddedClasspathOrder,
+            jvmArgs: embeddedInputs.embeddedJvmArguments,
+            programArgs: embeddedInputs.embeddedProgramArguments,
+            workingDirectory: runDirectory.absolutePath,
+            minecraftVersion: embeddedInputs.embeddedMinecraftVersion,
+            fabricLoaderVersion: embeddedInputs.embeddedFabricLoaderVersion,
+            fabricApiVersion: embeddedInputs.embeddedFabricApiVersion
         ]
         def output = embeddedLaunchConfig.get().asFile
         output.parentFile.mkdirs()

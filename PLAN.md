@@ -1855,8 +1855,15 @@ authorityが解放されるまで保持する。Linuxではrootからworldまで
 OS lockをlease中保持する。identityのread/writeも同じdescriptor相対に固定し、pathを
 再解決しない。これにより準備・claim中のsymlink/rename raceとsidecar lock unlinkによる
 二重claimを防ぐ。childは同じdescriptorのduplicateを継承し、正常save完了までauthorityを
-保持する。child起動直前にvisible pathとheld inodeが一致することも確認する。これは同じ
-OS user権限で動く悪意あるModからworld file自体を隔離するsandboxではない。埋込みJava
+保持する。FDはclose-on-execでduplicateし、childのpre-execだけでinherit可にする。
+child起動直前にvisible pathとheld inodeが一致することも確認する。さらにJava agentは
+Minecraft 1.20.1の`LevelStorage.createSession`が通常どおり解決したworld pathを、Session構築の
+直前に継承FD pathと照合する。一致時だけSessionが保持するPathをFD pathへ差し替え、
+`directoryName`、canonical game directory、`--world`、`--universe`、バックアップ/user cacheの
+配置は元の設定のまま維持する。不一致、agent適用失敗、またはpinned bytecode形状の変化は
+worldを開く前にfail-closedにする。これにより起動時検査とworld fileの実アクセスが同じinodeに
+固定され、child起動とSession作成の間のvisible path差し替えでも別worldへ書き込まない。
+これは同じOS user権限で動く悪意あるModからworld file自体を隔離するsandboxではない。埋込みJava
 serverのlauncher threadはRust ECS resourceより長生きできるため、embedded runtimeのleaseは
 process-globalに保持し、OS process終了まで解放しない。rootはJDKの`Properties.load`と同じ規則で解決した
 `server.properties`の有効な`level-name`から決め、world rootを変えるCLI引数は拒否する。
@@ -1877,6 +1884,13 @@ compatibility backend sidecar lockも含めて4096件までとし、超過時は
 別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
 identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
 競合だけに使う。identityのない既存worldを暗黙に採用しない。
+子の保存先が継承FDと同じinodeであることを実Minecraft 1.20.1 serverで確認し、
+visible path差し替えを挟んだ別process probeではdecoyへ一切書かずfail-closedするか、
+継承FD側だけに保存することを確認する。
+FULL_JAVA supervisorは子のstdout/stderrを転送し、Minecraft server-readyログを確認してから
+起動成功と扱う。world session生成前に失敗したchildが誤ってexit code 0を返す場合も、
+server-ready前の終了は失敗として呼出元へ返す。実Minecraftでplayer NBT保存と同一UUIDの
+再ログインを確認する。
 identityの新規作成では内容をflushしてからatomicに公開する。POSIXではdirectory metadataも
 syncし、Windowsでは既存identityを置き換えないwrite-through moveで公開する。
 このleaseだけではPhase 8 Fの証明にならず、後続のsupervisor/FULL_JAVA起動も同じ
