@@ -294,22 +294,35 @@ fn update_guarded_event_dispatch(
         .as_ref()
         .map(|runtime| runtime.phase4_listener_interest())
         .unwrap_or(0);
-    let dispatch_enabled = runtime
+    let mut dispatch_enabled = runtime
         .as_ref()
         .is_some_and(|runtime| runtime.is_fabric_server() && runtime.phase4_dispatch_enabled());
 
     for runtime_tick in (last_tick + 1)..=current_tick {
-        if dispatch_enabled {
+        if dispatch_enabled
+            && runtime
+                .as_ref()
+                .is_some_and(|runtime| runtime.phase4_dispatch_enabled())
+        {
             let runtime = runtime
                 .as_ref()
                 .expect("enabled dispatch has an embedded runtime");
             let sequence = runtime.phase4_event_dispatches() + 1;
-            runtime
+            match runtime
                 .dispatch_phase4_fabric_tick(sequence)
-                .unwrap_or_else(|error| phase4_smoke_failure(error));
-            dispatcher.advance_to(runtime_tick);
-            dispatcher.observe_interest(listener_interest);
+                .unwrap_or_else(|error| phase4_smoke_failure(error))
+            {
+                Some(_) => {
+                    dispatcher.advance_to(runtime_tick);
+                    dispatcher.observe_interest(listener_interest);
+                }
+                None => {
+                    dispatch_enabled = false;
+                    dispatcher.advance_to(runtime_tick);
+                }
+            }
         } else {
+            dispatch_enabled = false;
             dispatcher.advance_to(runtime_tick);
         }
     }

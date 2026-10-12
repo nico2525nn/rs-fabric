@@ -946,10 +946,13 @@ impl JavaCallbackRuntime {
         result
     }
 
-    pub fn dispatch_phase4_fabric_tick(&self, sequence: u64) -> Result<u64, String> {
+    pub fn dispatch_phase4_fabric_tick(&self, sequence: u64) -> Result<Option<u64>, String> {
         let callbacks = self.phase4_callbacks.as_ref().ok_or_else(|| {
             "Rust-originated Fabric tick needs the embedded Fabric runtime".to_string()
         })?;
+        if !callbacks.runtime_guard.is_safe() {
+            return Ok(None);
+        }
         if callbacks.listener_interest.load(Ordering::Acquire) == 0 {
             return Err("Rust attempted a Fabric tick dispatch without listener interest".into());
         }
@@ -982,6 +985,9 @@ impl JavaCallbackRuntime {
                     .map(|value| value as u64)
             })
             .map_err(|error| format!("Rust-originated Fabric tick dispatch failed: {error}"))?;
+        if observed == 0 {
+            return Ok(None);
+        }
         if observed != sequence {
             return Err(format!(
                 "Fabric returned Rust event sequence {observed}, expected {sequence}"
@@ -990,7 +996,7 @@ impl JavaCallbackRuntime {
         callbacks
             .event_dispatches
             .store(sequence, Ordering::Release);
-        Ok(observed)
+        Ok(Some(observed))
     }
 
     fn require_bridge_class(&self) -> Result<&Global<JClass<'static>>, String> {
