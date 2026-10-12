@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Component, Path, PathBuf},
@@ -19,7 +20,8 @@ const IDENTITY_FILE: &str = ".rs-fabric-world-identity.json";
 const AUTHORITY_LOCK_FILE: &str = ".rs-fabric-authority.lock";
 const IDENTITY_SCHEMA_VERSION: u32 = 1;
 const MAX_IDENTITY_BYTES: u64 = 4096;
-const MAX_IDENTITY_STAGING_FILES: usize = 16;
+// Identity-less roots must be inspected before adoption, with bounded work.
+const MAX_UNCLAIMED_WORLD_ENTRIES: usize = 4096;
 const IDENTITY_STAGING_PREFIX: &str = ".rs-fabric-world-identity.";
 const IDENTITY_STAGING_SUFFIX: &str = ".tmp";
 
@@ -795,12 +797,6 @@ where
                     identity_path.display()
                 ));
             }
-            remove_published_identity_staging_file(
-                directory_anchor,
-                &identity_path,
-                identity.world_id,
-                &mut remove_staging_file,
-            )?;
             sync_directory(directory_anchor).map_err(|error| {
                 format!(
                     "cannot sync world identity directory {}: {error}",
@@ -810,14 +806,25 @@ where
             Ok(identity.world_id)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // An interrupted pre-open identity write may leave a partial stage.
+            // Preserve reserved stage files and choose a different UUID; no world
+            // state exists yet because the identity was never published.
             let entries = fs::read_dir(directory_anchor).map_err(|error| {
                 format!(
                     "cannot inspect unclaimed world root {}: {error}",
                     world_root.display()
                 )
             })?;
-            let mut stale_staging_files = Vec::new();
+            let mut inspected_entries = 0;
+            let mut reserved_staging_ids = HashSet::new();
             for entry in entries {
+                if inspected_entries == MAX_UNCLAIMED_WORLD_ENTRIES {
+                    return Err(format!(
+                        "unclaimed world root contains more than {MAX_UNCLAIMED_WORLD_ENTRIES} entries: {}",
+                        world_root.display()
+                    ));
+                }
+                inspected_entries += 1;
                 let entry = entry.map_err(|error| {
                     format!(
                         "cannot inspect an entry in world root {}: {error}",
@@ -846,12 +853,6 @@ where
                         world_root.display()
                     ));
                 };
-                if stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
-                    return Err(format!(
-                        "too many stale world identity staging files in {}",
-                        world_root.display()
-                    ));
-                }
                 let staging_path = entry.path();
                 let metadata = fs::symlink_metadata(&staging_path).map_err(|error| {
                     format!(
@@ -865,40 +866,17 @@ where
                         staging_path.display()
                     ));
                 }
-                let bytes = read_regular_file(
-                    &staging_path,
-                    MAX_IDENTITY_BYTES,
-                    "world identity staging file",
-                )?;
-                let staged_identity: PersistedWorldIdentity = serde_json::from_slice(&bytes)
-                    .map_err(|error| {
-                        format!(
-                            "stale world identity staging file is invalid at {}: {error}",
-                            staging_path.display()
-                        )
-                    })?;
-                if staged_identity.schema_version != IDENTITY_SCHEMA_VERSION
-                    || staged_identity.world_id != staging_world_id
-                {
-                    return Err(format!(
-                        "stale world identity staging file does not match its name: {}",
-                        staging_path.display()
-                    ));
-                }
-                stale_staging_files.push(staging_path);
-            }
-            for stale_staging_file in stale_staging_files {
-                remove_staging_file(&stale_staging_file).map_err(|error| {
-                    format!(
-                        "cannot remove stale world identity staging file {}: {error}",
-                        stale_staging_file.display()
-                    )
-                })?;
+                reserved_staging_ids.insert(staging_world_id);
             }
 
             let identity = PersistedWorldIdentity {
                 schema_version: IDENTITY_SCHEMA_VERSION,
-                world_id: Uuid::new_v4(),
+                world_id: loop {
+                    let world_id = Uuid::new_v4();
+                    if !reserved_staging_ids.contains(&world_id) {
+                        break world_id;
+                    }
+                },
             };
             let bytes = serde_json::to_vec(&identity)
                 .map_err(|error| format!("cannot encode new world identity: {error}"))?;
@@ -917,88 +895,6 @@ where
             identity_path.display()
         )),
     }
-}
-
-fn remove_published_identity_staging_file<R>(
-    directory_anchor: &Path,
-    identity_path: &Path,
-    world_id: Uuid,
-    remove_staging_file: &mut R,
-) -> Result<(), String>
-where
-    R: FnMut(&Path) -> io::Result<()>,
-{
-    let staging_path = identity_staging_path(directory_anchor, world_id);
-    let staging_metadata = match fs::symlink_metadata(&staging_path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(format!(
-                "cannot inspect published world identity staging file {}: {error}",
-                staging_path.display()
-            ));
-        }
-    };
-    if staging_metadata.file_type().is_symlink() || !staging_metadata.is_file() {
-        return Err(format!(
-            "published world identity staging entry must be a regular file: {}",
-            staging_path.display()
-        ));
-    }
-    let identity_file = open_world_identity_file(identity_path).map_err(|error| {
-        format!(
-            "cannot authenticate world identity {}: {error}",
-            identity_path.display()
-        )
-    })?;
-    let staging_file = open_world_identity_file(&staging_path).map_err(|error| {
-        format!(
-            "cannot authenticate published world identity staging file {}: {error}",
-            staging_path.display()
-        )
-    })?;
-    let identity_file_id = file_identity(&identity_file).ok_or_else(|| {
-        format!(
-            "cannot identify world identity file {}",
-            identity_path.display()
-        )
-    })?;
-    if file_identity(&staging_file) != Some(identity_file_id) {
-        return Err(format!(
-            "world identity staging entry does not refer to the published identity: {}",
-            staging_path.display()
-        ));
-    }
-    remove_staging_file(&staging_path).map_err(|error| {
-        format!(
-            "cannot remove published world identity staging file {}: {error}",
-            staging_path.display()
-        )
-    })?;
-    Ok(())
-}
-
-fn open_world_identity_file(path: &Path) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let file = options.open(path)?;
-    if !file.metadata()?.is_file() || file_identity(&file).is_none() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "identity entry is not an authenticated regular file",
-        ));
-    }
-    Ok(file)
 }
 
 fn write_new_identity_atomically<S, R>(
@@ -1294,7 +1190,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(sync_calls.get(), 2);
-        assert_eq!(identity_staging_file_count(directory.path()), 0);
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
         let persisted_identity =
             super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
         assert_eq!(recovered_identity, persisted_identity);
@@ -1347,7 +1243,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(sync_calls.get(), 2);
-        assert_eq!(identity_staging_file_count(directory.path()), 0);
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
         let persisted_identity =
             super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
         assert_eq!(recovered_identity, persisted_identity);
@@ -1739,21 +1635,24 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_identity_staging_lookalike_is_preserved_and_rejected() {
+    fn partial_identity_staging_files_are_preserved_and_new_identity_is_published() {
         let directory = TestDirectory::new();
-        let staging_world_id = Uuid::new_v4();
-        let staging_file = directory
-            .path()
-            .join(super::identity_staging_file_name(staging_world_id));
-        fs::write(&staging_file, b"partial identity").unwrap();
+        let mut staging_files = Vec::new();
+        for _ in 0..20 {
+            let staging_file = directory
+                .path()
+                .join(super::identity_staging_file_name(Uuid::new_v4()));
+            fs::write(&staging_file, b"partial identity").unwrap();
+            staging_files.push(staging_file);
+        }
 
-        let error = WorldAuthorityLease::acquire(directory.path())
-            .err()
-            .unwrap();
+        let lease = WorldAuthorityLease::acquire(directory.path()).unwrap();
 
-        assert!(error.contains("staging file is invalid"), "{error}");
-        assert_eq!(fs::read(&staging_file).unwrap(), b"partial identity");
-        assert!(!directory.path().join(IDENTITY_FILE).exists());
+        assert_ne!(lease.world_id(), Uuid::nil());
+        assert!(directory.path().join(IDENTITY_FILE).is_file());
+        for staging_file in staging_files {
+            assert_eq!(fs::read(staging_file).unwrap(), b"partial identity");
+        }
     }
 
     #[test]
@@ -1771,7 +1670,6 @@ mod tests {
         assert_eq!(fs::read(unrelated_data).unwrap(), b"mod-owned data");
     }
 
-    #[cfg(unix)]
     #[test]
     fn identity_retry_preserves_conflicting_exact_staging_path() {
         let directory = TestDirectory::new();
@@ -1781,12 +1679,9 @@ mod tests {
         let staging_file = super::identity_staging_path(directory.path(), world_id);
         fs::write(&staging_file, b"not the published identity inode").unwrap();
 
-        let error = acquire_after_release(directory.path()).err().unwrap();
+        let second = acquire_after_release(directory.path()).unwrap();
 
-        assert!(
-            error.contains("does not refer to the published identity"),
-            "{error}"
-        );
+        assert_eq!(second.world_id(), world_id);
         assert_eq!(
             fs::read(staging_file).unwrap(),
             b"not the published identity inode"
