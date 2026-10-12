@@ -1639,6 +1639,56 @@ mod tests {
     }
 
     #[test]
+    fn non_file_identity_stage_entry_is_rejected_and_preserved() {
+        let directory = TestDirectory::new();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        fs::create_dir(&staging_path).unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("stale world identity staging entry must be a regular file"),
+            "{error}"
+        );
+        assert!(staging_path.is_dir());
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_identity_stage_entry_is_rejected_without_following_it() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let external_directory = TestDirectory::new();
+        let external_target = external_directory.path().join("target");
+        fs::write(&external_target, b"external data").unwrap();
+        let staging_path = directory
+            .path()
+            .join(super::identity_staging_file_name(Uuid::new_v4()));
+        symlink(&external_target, &staging_path).unwrap();
+
+        let error = WorldAuthorityLease::acquire(directory.path())
+            .err()
+            .unwrap();
+
+        assert!(
+            error.contains("stale world identity staging entry must be a regular file"),
+            "{error}"
+        );
+        assert!(fs::symlink_metadata(staging_path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(external_target).unwrap(), b"external data");
+        assert!(!directory.path().join(IDENTITY_FILE).exists());
+    }
+
+    #[test]
     fn corrupt_identity_is_fail_closed_without_replacing_it() {
         let directory = TestDirectory::new();
         let identity = directory.path().join(IDENTITY_FILE);
@@ -1683,8 +1733,7 @@ mod tests {
     #[test]
     fn unclaimed_world_scan_accepts_4096_entries_and_rejects_4097() {
         let directory = TestDirectory::new();
-        let sidecar_lock_entries =
-            usize::from(cfg!(any(target_os = "macos", target_os = "windows")));
+        let sidecar_lock_entries = usize::from(!cfg!(target_os = "linux"));
         let staging_entries_allowed = super::MAX_UNCLAIMED_WORLD_ENTRIES - sidecar_lock_entries;
         let staging_paths: Vec<_> = (1..=staging_entries_allowed)
             .map(|value| {
