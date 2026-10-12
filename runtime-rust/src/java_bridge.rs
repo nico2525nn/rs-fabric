@@ -11,6 +11,7 @@ use std::{
 use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
 use crate::{
     contamination::{JavaContaminationMap, JavaContaminationSnapshot},
+    runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     type_ownership::OwnershipDecision,
     world_authority::WorldAuthorityLease,
 };
@@ -318,6 +319,7 @@ struct Phase4CallbackState {
     phase6_handles: Mutex<Phase6JavaObjectHandles>,
     phase7_probe: bool,
     phase7_checkpoints: AtomicU64,
+    runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
 }
 
@@ -339,6 +341,7 @@ impl Phase4CallbackState {
             })),
             phase7_probe,
             phase7_checkpoints: AtomicU64::new(0),
+            runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
         }
     }
@@ -385,6 +388,15 @@ impl Phase4CallbackState {
 
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
+    }
+
+    fn invalidate_runtime_requirement(&self, kind: &str, subject: &str) -> bool {
+        self.runtime_guard
+            .invalidate(RuntimeRequirementKind::parse(kind), subject)
+    }
+
+    fn runtime_requirement(&self) -> Option<RuntimeRequirement> {
+        self.runtime_guard.requirement()
     }
 
     fn register_java_owned_type(
@@ -822,7 +834,14 @@ impl JavaCallbackRuntime {
                 && callbacks.server_started.load(Ordering::Acquire)
                 && !callbacks.server_stopped.load(Ordering::Acquire)
                 && !callbacks.server_stop_requested.load(Ordering::Acquire)
+                && callbacks.runtime_guard.is_safe()
         })
+    }
+
+    pub fn phase8_runtime_requirement(&self) -> Option<RuntimeRequirement> {
+        self.phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.runtime_requirement())
     }
 
     pub fn phase4_failure(&self) -> Option<String> {
@@ -874,6 +893,24 @@ impl JavaCallbackRuntime {
 
     pub fn is_fabric_server(&self) -> bool {
         self.embedded_fabric
+    }
+
+    /// Exercises the Phase 8 invalidation JNI path from the live smoke fixture.
+    pub fn trigger_phase8_runtime_requirement_probe(&self) -> Result<(), String> {
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                let kind = environment.new_string("unplanned-class-definition")?;
+                let subject = environment.new_string("phase8-runtime-guard-smoke")?;
+                environment.call_static_method(
+                    bridge_class,
+                    jni_str!("reportRuntimeRequirement"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
+                    &[JValue::Object(&kind), JValue::Object(&subject)],
+                )?;
+                Ok(())
+            })
+            .map_err(|error| format!("cannot report Phase 8 runtime requirement: {error}"))
     }
 
     pub fn request_fabric_server_stop(&self) -> Result<(), String> {
@@ -1112,6 +1149,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("onLaunchFailure"),
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onRuntimeRequirement"),
+                            jni_str!("(Ljava/lang/String;Ljava/lang/String;)V"),
+                            phase8_runtime_requirement as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onJavaOwnedTypeRegistered"),
@@ -1365,6 +1407,52 @@ extern "system" fn phase4_launch_failed<'local>(
                 Ok(message) => callbacks.fail(format!("embedded Fabric launch failed: {message}")),
                 Err(error) => {
                     callbacks.fail(format!("could not read Fabric launch failure: {error}"))
+                }
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase8_runtime_requirement<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    kind: JString<'local>,
+    subject: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 8 runtime guard state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let requirement = (|| {
+                let kind = jstring_to_rust(environment, &kind, "runtime requirement kind")?;
+                let subject =
+                    jstring_to_rust(environment, &subject, "runtime requirement subject")?;
+                Ok::<_, String>((kind, subject))
+            })();
+            match requirement {
+                Ok((kind, subject)) => {
+                    let first = callbacks.invalidate_runtime_requirement(&kind, &subject);
+                    if first {
+                        if let Some(requirement) = callbacks.runtime_requirement() {
+                            eprintln!(
+                                "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT kind={} subject={:?}",
+                                requirement.kind.as_str(),
+                                requirement.subject
+                            );
+                        }
+                    }
+                }
+                Err(error) => {
+                    callbacks.invalidate_runtime_requirement(
+                        RuntimeRequirementKind::ObserverFailure.as_str(),
+                        &format!("runtime requirement JNI conversion failed: {error}"),
+                    );
                 }
             }
             Ok(())
@@ -1727,7 +1815,7 @@ fn jstring_to_rust(
 ) -> Result<String, String> {
     value
         .try_to_string(environment)
-        .map_err(|error| format!("cannot read Phase 5 {description}: {error}"))
+        .map_err(|error| format!("cannot read JNI string for {description}: {error}"))
 }
 
 fn java_object_runtime_class(

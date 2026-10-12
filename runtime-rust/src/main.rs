@@ -137,9 +137,10 @@ fn start_optional_java_runtime(
             Ok("phase5") => Phase4SmokeMode::Phase5,
             Ok("phase6") => Phase4SmokeMode::Phase6,
             Ok("phase7") => Phase4SmokeMode::Phase7,
+            Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, or `phase7`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, or `phase8-guard`"
                 ));
             }
             Err(_) => {
@@ -200,6 +201,7 @@ enum Phase4SmokeMode {
     Phase5,
     Phase6,
     Phase7,
+    Phase8RuntimeGuard,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -211,13 +213,14 @@ impl Phase4SmokeMode {
             Self::Phase5 => "phase5",
             Self::Phase6 => "phase6",
             Self::Phase7 => "phase7",
+            Self::Phase8RuntimeGuard => "phase8-guard",
         }
     }
 
     fn uses_tick_dispatch(self) -> bool {
         matches!(
             self,
-            Self::Tick | Self::Phase5 | Self::Phase6 | Self::Phase7
+            Self::Tick | Self::Phase5 | Self::Phase6 | Self::Phase7 | Self::Phase8RuntimeGuard
         )
     }
 }
@@ -231,6 +234,8 @@ struct Phase4SmokeHarness {
     protocol_gate: Option<PathBuf>,
     protocol_ready_at_tick: Option<u64>,
     last_protocol_gate_check_tick: Option<u64>,
+    runtime_requirement_probe_at_tick: Option<u64>,
+    runtime_requirement_probe_dispatches: Option<u64>,
     stop_requested: bool,
     complete: bool,
 }
@@ -245,6 +250,8 @@ impl Phase4SmokeHarness {
             protocol_gate: env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from),
             protocol_ready_at_tick: None,
             last_protocol_gate_check_tick: None,
+            runtime_requirement_probe_at_tick: None,
+            runtime_requirement_probe_dispatches: None,
             stop_requested: false,
             complete: false,
         }
@@ -376,6 +383,72 @@ fn drive_phase4_harness(
                         runtime.phase4_server_class(),
                         runtime.phase4_server_identity()
                     ));
+                }
+                if harness.mode == Phase4SmokeMode::Phase8RuntimeGuard {
+                    match harness.runtime_requirement_probe_at_tick {
+                        None => {
+                            println!(
+                                "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
+                                clock.tick(),
+                                dispatches,
+                                dispatcher.hybrid_ticks()
+                            );
+                            runtime
+                                .trigger_phase8_runtime_requirement_probe()
+                                .unwrap_or_else(|error| phase4_smoke_failure(error));
+                            let requirement = runtime.phase8_runtime_requirement();
+                            if requirement.as_ref().is_none_or(|requirement| {
+                                requirement.kind
+                                    != rs_fabric_runtime::runtime_guard::RuntimeRequirementKind::UnplannedClassDefinition
+                                    || requirement.subject
+                                        != "phase8-runtime-guard-smoke"
+                            }) || runtime.phase4_dispatch_enabled()
+                            {
+                                phase4_smoke_failure(format!(
+                                    "Phase 8 runtime requirement did not latch and close dispatch: requirement={requirement:?}, dispatch_enabled={}",
+                                    runtime.phase4_dispatch_enabled()
+                                ));
+                            }
+                            harness.runtime_requirement_probe_at_tick = Some(clock.tick());
+                            harness.runtime_requirement_probe_dispatches = Some(dispatches);
+                            println!(
+                                "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject=phase8-runtime-guard-smoke rust_event_dispatches={dispatches}"
+                            );
+                        }
+                        Some(invalidated_at_tick)
+                            if clock.tick().saturating_sub(invalidated_at_tick) >= 20 =>
+                        {
+                            if runtime.phase4_dispatch_enabled()
+                                || runtime.phase4_event_dispatches()
+                                    != harness.runtime_requirement_probe_dispatches.unwrap_or(0)
+                            {
+                                phase4_smoke_failure(
+                                    "Phase 8 runtime guard allowed a Fabric event after invalidation"
+                                        .into(),
+                                );
+                            }
+                            runtime
+                                .request_fabric_server_stop()
+                                .unwrap_or_else(|error| phase4_smoke_failure(error));
+                            harness.stop_requested = true;
+                            harness.stop_requested_at_tick = Some(clock.tick());
+                            println!(
+                                "RS_FABRIC_PHASE8_RUNTIME_GUARD_STOP_REQUESTED rust_event_dispatches={dispatches}"
+                            );
+                        }
+                        Some(_) => {
+                            if runtime.phase4_dispatch_enabled()
+                                || runtime.phase4_event_dispatches()
+                                    != harness.runtime_requirement_probe_dispatches.unwrap_or(0)
+                            {
+                                phase4_smoke_failure(
+                                    "Phase 8 runtime guard allowed a Fabric event after invalidation"
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    return;
                 }
                 let phase5_status = if harness.mode == Phase4SmokeMode::Phase5 {
                     let status = runtime
@@ -676,6 +749,41 @@ fn drive_phase4_harness(
                     dispatcher.native_ticks()
                 );
             }
+        }
+        Phase4SmokeMode::Phase8RuntimeGuard => {
+            let dispatches_at_invalidation = harness
+                .runtime_requirement_probe_dispatches
+                .unwrap_or_default();
+            let requirement = runtime.phase8_runtime_requirement();
+            if !harness.stop_requested
+                || harness.runtime_requirement_probe_at_tick.is_none()
+                || dispatches_at_invalidation < PHASE4_TICK_DISPATCH_READY_COUNT
+                || runtime.phase4_event_dispatches() != dispatches_at_invalidation
+                || runtime.phase4_dispatch_enabled()
+                || requirement.as_ref().is_none_or(|requirement| {
+                    requirement.kind
+                        != rs_fabric_runtime::runtime_guard::RuntimeRequirementKind::UnplannedClassDefinition
+                        || requirement.subject != "phase8-runtime-guard-smoke"
+                })
+                || dispatcher.mode() != DispatchMode::Hybrid
+                || dispatcher.generation() != 1
+                || runtime.phase4_server_identity().is_none()
+            {
+                phase4_smoke_failure(format!(
+                    "Phase 8 runtime invalidation did not remain closed through normal server stop: requirement={requirement:?}, dispatches_at_invalidation={dispatches_at_invalidation}, dispatches_after_stop={}, dispatch_enabled={}",
+                    runtime.phase4_event_dispatches(),
+                    runtime.phase4_dispatch_enabled()
+                ));
+            }
+            println!(
+                "PHASE8_RUNTIME_GUARD_OK mode=hybrid generation={} kind=unplanned-class-definition subject=phase8-runtime-guard-smoke rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={} dispatch_closed_for_ticks=20 server_stopped=true",
+                dispatcher.generation(),
+                dispatches_at_invalidation,
+                dispatches_at_invalidation,
+                runtime.phase4_server_identity().unwrap_or_default(),
+                dispatcher.hybrid_ticks(),
+                dispatcher.native_ticks()
+            );
         }
     }
     harness.complete = true;

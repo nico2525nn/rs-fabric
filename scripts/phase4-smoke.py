@@ -331,6 +331,7 @@ def launch_scenario(
         "phase5": "PHASE5_JAVA_OWNERSHIP_OK",
         "phase6": "PHASE6_STABLE_HANDLE_OK",
         "phase7": "PHASE7_CONTAMINATION_OK",
+        "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
     }[mode]
     try:
         read_until(
@@ -398,6 +399,7 @@ def launch_scenario(
             "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
             "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
             "phase7": "RS_FABRIC_PHASE7_PROTOCOL_READY",
+            "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
         }[mode]
         ready = read_until(
             process,
@@ -417,7 +419,7 @@ def launch_scenario(
             )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
-        if mode in ("tick", "phase5", "phase6", "phase7"):
+        if mode in ("tick", "phase5", "phase6", "phase7", "phase8-guard"):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
         elif not start_native_ticks_match:
@@ -470,6 +472,71 @@ def launch_scenario(
                 raise AssertionError(
                     f"native Rust ticking did not continue during protocol traffic: {ready} / {completion}"
                 )
+        elif mode == "phase8-guard":
+            callback_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE4_EVENT_DELIVERED" in line), None
+            )
+            state_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE4_STATE_ROUNDTRIP" in line), None
+            )
+            latch_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED" in line), None
+            )
+            if callback_line is None or state_line is None or latch_line is None:
+                raise AssertionError("the Phase 8 live callback, state, or invalidation proof was absent")
+            callback_identity = re.search(r"identity=(-?\d+)", callback_line)
+            rust_identity = re.search(r"identity=(-?\d+)", completion)
+            state_identity = re.search(r"identity=(-?\d+)", state_line)
+            if not callback_identity or not rust_identity or not state_identity:
+                raise AssertionError("a MinecraftServer identity hash was missing from the Phase 8 proof")
+            expected_runtime_class = "net.minecraft.server.dedicated.MinecraftDedicatedServer"
+            expected_base_class = "net.minecraft.server.MinecraftServer"
+            for line in (callback_line, state_line, completion):
+                if f"runtime_class={expected_runtime_class}" not in line:
+                    raise AssertionError(f"unexpected concrete server class: {line.strip()}")
+                if f"base_class={expected_base_class}" not in line:
+                    raise AssertionError(f"MinecraftServer base class was not confirmed: {line.strip()}")
+            if len({callback_identity.group(1), rust_identity.group(1), state_identity.group(1)}) != 1:
+                raise AssertionError(
+                    "server identity changed across Java, Rust, or Mixin round trip: "
+                    f"{callback_line.strip()} / {completion} / {state_line.strip()}"
+                )
+            if "generation=1" not in completion or "mode=hybrid" not in completion:
+                raise AssertionError(f"the guarded Rust dispatch path did not activate: {completion}")
+            ready_dispatches = re.search(r"rust_event_dispatches=(\d+)", ready)
+            latched_dispatches = re.search(r"rust_event_dispatches=(\d+)", latch_line)
+            final_dispatches = re.search(r"rust_event_dispatches=(\d+)", completion)
+            java_calls = re.search(r"rust_to_java_event_calls=(\d+)", completion)
+            if (
+                not ready_dispatches
+                or not latched_dispatches
+                or not final_dispatches
+                or not java_calls
+                or len(
+                    {
+                        ready_dispatches.group(1),
+                        latched_dispatches.group(1),
+                        final_dispatches.group(1),
+                        java_calls.group(1),
+                    }
+                )
+                != 1
+            ):
+                raise AssertionError(
+                    "Fabric event dispatch changed after invalidation or disagreed with JNI calls: "
+                    f"{ready} / {latch_line} / {completion}"
+                )
+            if "value=40" not in state_line:
+                raise AssertionError(f"Mixin-owned Rust tick field did not round-trip 40: {state_line}")
+            for marker in (
+                "dispatch_closed_for_ticks=20",
+                "server_stopped=true",
+                "RS_FABRIC_PHASE8_RUNTIME_GUARD_STOP_REQUESTED",
+                "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true",
+                "ThreadedAnvilChunkStorage: All dimensions are saved",
+            ):
+                if marker not in combined:
+                    raise AssertionError(f"Phase 8 orderly invalidation/save proof omitted {marker!r}")
         else:
             callback_line = next(
                 (line for line in seen if "RS_FABRIC_PHASE4_EVENT_DELIVERED" in line), None
@@ -670,7 +737,7 @@ def require_java_home(environment, name):
     return java_home
 
 
-def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
+def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, include_phase8_runtime_guard=False):
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -779,7 +846,9 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
     report_path = frontend / "build" / "phase2-observations.json"
-    if include_phase7:
+    if include_phase8_runtime_guard:
+        modes = ("noop", "tick", "phase8-guard")
+    elif include_phase7:
         modes = ("noop", "tick", "phase5", "phase6", "phase7")
     elif include_phase6:
         modes = ("noop", "tick", "phase5", "phase6")
@@ -802,6 +871,8 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False):
         )
     if include_phase7:
         print("PHASE7_TYPE_OBJECT_CHUNK_CONTAMINATION_AND_PROTOCOL_OK")
+    elif include_phase8_runtime_guard:
+        print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
     elif include_phase6:
         print("PHASE6_LAZY_MATERIALIZATION_STABLE_HANDLES_AND_PROTOCOL_OK")
     elif include_phase5:
@@ -827,9 +898,15 @@ if __name__ == "__main__":
         action="store_true",
         help="also verify live type/object/chunk contamination and generation-aware cleanup",
     )
+    parser.add_argument(
+        "--include-phase8-runtime-guard",
+        action="store_true",
+        help="also verify Phase 8 runtime invalidation closes Fabric dispatch before normal server stop",
+    )
     arguments = parser.parse_args()
     run_smoke(
         include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
         include_phase6=arguments.include_phase6,
         include_phase7=arguments.include_phase7,
+        include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
     )
