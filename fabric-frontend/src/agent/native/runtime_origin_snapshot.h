@@ -2,9 +2,10 @@
 #define RS_FABRIC_RUNTIME_ORIGIN_SNAPSHOT_H
 
 // Snapshot structs are owning values: initialize them from {0} and destroy
-// them before reuse. Build runtime-origin snapshots as private candidates and
-// discard a candidate if any insertion fails. The Mod-class membership query
-// returns -1 for invalid or unfinalized state so callers can fail closed.
+// them before reuse. Build snapshots privately with one writer, finalize them,
+// then publish with caller-provided synchronization. Queries are valid only
+// after publication; destruction must wait until all readers have drained.
+// Discard a candidate if any insertion fails.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -12,6 +13,12 @@
 #include <string.h>
 
 #define RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE 32U
+#ifndef RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+#define RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH 65535U
+#endif
+#ifndef RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES
+#define RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES (64U * 1024U * 1024U)
+#endif
 
 enum {
     RS_FABRIC_MOD_ORIGIN_SNAPSHOT_UNARMED = 0,
@@ -43,18 +50,26 @@ typedef struct RsFabricRuntimeOriginHostRule {
     char *class_name;
     size_t class_name_length;
     uint64_t hash;
+    size_t artifact_count;
     int ambiguous;
     int occupied;
 } RsFabricRuntimeOriginHostRule;
+
+typedef struct RsFabricRuntimeOriginArtifactIdentity {
+    size_t host_index;
+    uint64_t artifact_id;
+} RsFabricRuntimeOriginArtifactIdentity;
 
 typedef struct RsFabricRuntimeOriginSnapshot {
     RsFabricRuntimeOriginRule *rules;
     size_t capacity;
     size_t count;
     size_t maximum_entries;
+    size_t name_bytes;
     RsFabricRuntimeOriginHostRule *hosts;
     size_t host_capacity;
     size_t host_count;
+    int finalized;
 } RsFabricRuntimeOriginSnapshot;
 
 typedef struct RsFabricRuntimeModClass {
@@ -69,6 +84,8 @@ typedef struct RsFabricRuntimeModClassSnapshot {
     size_t count;
     int sorted;
     int initialized;
+    int finalized;
+    size_t name_bytes;
 } RsFabricRuntimeModClassSnapshot;
 
 static inline int rs_fabric_runtime_mod_class_compare(const void *left_pointer, const void *right_pointer) {
@@ -92,7 +109,8 @@ static inline int rs_fabric_runtime_mod_class_snapshot_initialize(
     // Snapshot values must start zero-initialized; refusing an occupied value
     // prevents reinitialization from losing owned allocations.
     if (snapshot->classes != NULL || snapshot->capacity != 0 || snapshot->count != 0
-            || snapshot->sorted != 0 || snapshot->initialized != 0) {
+            || snapshot->sorted != 0 || snapshot->initialized != 0
+            || snapshot->finalized != 0 || snapshot->name_bytes != 0) {
         return -1;
     }
     RsFabricRuntimeModClassSnapshot candidate = {0};
@@ -112,8 +130,11 @@ static inline int rs_fabric_runtime_mod_class_snapshot_add(
         size_t loader_index,
         const char *class_name,
         size_t class_name_length) {
-    if (snapshot == NULL || !snapshot->initialized || snapshot->classes == NULL
+    if (snapshot == NULL || !snapshot->initialized || snapshot->finalized || snapshot->classes == NULL
             || class_name == NULL || class_name_length == 0
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+            || snapshot->name_bytes > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - snapshot->name_bytes
             || snapshot->count >= snapshot->capacity) return -1;
     char *name_copy = (char *) malloc(class_name_length);
     if (name_copy == NULL) return -1;
@@ -122,6 +143,7 @@ static inline int rs_fabric_runtime_mod_class_snapshot_add(
     entry->loader_index = loader_index;
     entry->class_name = name_copy;
     entry->class_name_length = class_name_length;
+    snapshot->name_bytes += class_name_length;
     snapshot->sorted = 0;
     return 0;
 }
@@ -129,6 +151,7 @@ static inline int rs_fabric_runtime_mod_class_snapshot_add(
 static inline int rs_fabric_runtime_mod_class_snapshot_sort(RsFabricRuntimeModClassSnapshot *snapshot) {
     if (snapshot == NULL || !snapshot->initialized || snapshot->count > snapshot->capacity
             || (snapshot->count > 0 && snapshot->classes == NULL)) return -1;
+    if (snapshot->finalized) return 0;
     if (snapshot->count > 1) {
         qsort(snapshot->classes, snapshot->count, sizeof(RsFabricRuntimeModClass),
                 rs_fabric_runtime_mod_class_compare);
@@ -137,14 +160,37 @@ static inline int rs_fabric_runtime_mod_class_snapshot_sort(RsFabricRuntimeModCl
     return 0;
 }
 
+static inline int rs_fabric_runtime_mod_class_snapshot_finalize(RsFabricRuntimeModClassSnapshot *snapshot) {
+    if (snapshot == NULL || !snapshot->initialized) return -1;
+    if (snapshot->finalized) return 0;
+    if (snapshot->count > snapshot->capacity
+            || (snapshot->count > 0 && snapshot->classes == NULL)) return -1;
+    size_t stored_name_bytes = 0;
+    for (size_t index = 0; index < snapshot->count; ++index) {
+        const RsFabricRuntimeModClass *entry = &snapshot->classes[index];
+        if (entry->class_name == NULL || entry->class_name_length == 0
+                || entry->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+                || entry->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - stored_name_bytes) {
+            return -1;
+        }
+        stored_name_bytes += entry->class_name_length;
+    }
+    if (stored_name_bytes != snapshot->name_bytes) return -1;
+    if (rs_fabric_runtime_mod_class_snapshot_sort(snapshot) != 0) return -1;
+    snapshot->finalized = 1;
+    return 0;
+}
+
 static inline int rs_fabric_runtime_mod_class_snapshot_contains(
         const RsFabricRuntimeModClassSnapshot *snapshot,
         size_t loader_index,
         const char *class_name,
         size_t class_name_length) {
-    if (snapshot == NULL || !snapshot->initialized || class_name == NULL || !snapshot->sorted) return -1;
+    if (snapshot == NULL || !snapshot->initialized || class_name == NULL || class_name_length == 0
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+            || !snapshot->sorted || !snapshot->finalized) return -1;
     if (snapshot->count == 0) return 0;
-    if (snapshot->classes == NULL || class_name_length == 0) return -1;
+    if (snapshot->classes == NULL) return -1;
     size_t lower = 0;
     size_t upper = snapshot->count;
     while (lower < upper) {
@@ -179,6 +225,8 @@ static inline void rs_fabric_runtime_mod_class_snapshot_destroy(RsFabricRuntimeM
     snapshot->count = 0;
     snapshot->sorted = 0;
     snapshot->initialized = 0;
+    snapshot->finalized = 0;
+    snapshot->name_bytes = 0;
 }
 
 static inline uint32_t rs_fabric_sha256_rotate_right(uint32_t value, unsigned int amount) {
@@ -286,11 +334,11 @@ static inline void rs_fabric_sha256(const unsigned char *bytes, size_t length, u
     }
 }
 
-static inline uint64_t rs_fabric_runtime_origin_hash(
+static inline uint64_t rs_fabric_runtime_origin_rule_hash(
         size_t loader_index,
         const char *class_name,
         size_t class_name_length,
-        const unsigned char digest[RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE]) {
+        uint64_t artifact_id) {
     uint64_t hash = 1469598103934665603ULL;
     for (size_t index = 0; index < sizeof(loader_index); ++index) {
         hash ^= (unsigned char) (loader_index >> (index * 8U));
@@ -300,8 +348,8 @@ static inline uint64_t rs_fabric_runtime_origin_hash(
         hash ^= (unsigned char) class_name[index];
         hash *= 1099511628211ULL;
     }
-    for (size_t index = 0; index < RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE; ++index) {
-        hash ^= digest[index];
+    for (size_t index = 0; index < sizeof(artifact_id); ++index) {
+        hash ^= (unsigned char) (artifact_id >> (index * 8U));
         hash *= 1099511628211ULL;
     }
     return hash;
@@ -321,44 +369,22 @@ static inline uint64_t rs_fabric_runtime_origin_host_hash(
     return hash;
 }
 
-static inline int rs_fabric_runtime_origin_snapshot_add_host(
+static inline RsFabricRuntimeOriginHostRule *rs_fabric_runtime_origin_snapshot_find_host(
         RsFabricRuntimeOriginSnapshot *snapshot,
         size_t loader_index,
-        uint64_t artifact_id,
         const char *class_name,
         size_t class_name_length) {
-    if (snapshot == NULL || snapshot->hosts == NULL || snapshot->host_capacity == 0
-            || class_name == NULL || class_name_length == 0) {
-        return -1;
-    }
     uint64_t hash = rs_fabric_runtime_origin_host_hash(loader_index, class_name, class_name_length);
     size_t position = (size_t) hash & (snapshot->host_capacity - 1U);
     for (size_t probe = 0; probe < snapshot->host_capacity; ++probe) {
         RsFabricRuntimeOriginHostRule *host = &snapshot->hosts[position];
-        if (!host->occupied) {
-            if (snapshot->host_count >= snapshot->maximum_entries
-                    || snapshot->host_count >= snapshot->host_capacity / 2U) return -1;
-            char *name_copy = (char *) malloc(class_name_length);
-            if (name_copy == NULL) return -1;
-            memcpy(name_copy, class_name, class_name_length);
-            host->loader_index = loader_index;
-            host->artifact_id = artifact_id;
-            host->class_name = name_copy;
-            host->class_name_length = class_name_length;
-            host->hash = hash;
-            host->occupied = 1;
-            ++snapshot->host_count;
-            return 0;
-        }
+        if (!host->occupied) return host;
         if (host->hash == hash && host->loader_index == loader_index
                 && host->class_name_length == class_name_length
-                && memcmp(host->class_name, class_name, class_name_length) == 0) {
-            if (host->artifact_id != artifact_id) host->ambiguous = 1;
-            return 0;
-        }
+                && memcmp(host->class_name, class_name, class_name_length) == 0) return host;
         position = (position + 1U) & (snapshot->host_capacity - 1U);
     }
-    return -1;
+    return NULL;
 }
 
 static inline int rs_fabric_runtime_origin_snapshot_initialize(
@@ -369,8 +395,8 @@ static inline int rs_fabric_runtime_origin_snapshot_initialize(
     // Callers pass a zero-initialized value and destroy it before reuse.
     // Refusing an occupied snapshot keeps both arrays transactionally owned.
     if (snapshot->rules != NULL || snapshot->capacity != 0 || snapshot->count != 0
-            || snapshot->maximum_entries != 0 || snapshot->hosts != NULL
-            || snapshot->host_capacity != 0 || snapshot->host_count != 0) {
+            || snapshot->maximum_entries != 0 || snapshot->name_bytes != 0 || snapshot->hosts != NULL
+            || snapshot->host_capacity != 0 || snapshot->host_count != 0 || snapshot->finalized != 0) {
         return -1;
     }
     size_t minimum_capacity = maximum_entries * 2U + 1U;
@@ -398,9 +424,128 @@ static inline int rs_fabric_runtime_origin_snapshot_initialize(
     snapshot->capacity = capacity;
     snapshot->count = 0;
     snapshot->maximum_entries = maximum_entries;
+    snapshot->name_bytes = 0;
     snapshot->hosts = hosts;
     snapshot->host_capacity = capacity;
     snapshot->host_count = 0;
+    snapshot->finalized = 0;
+    return 0;
+}
+
+static inline int rs_fabric_runtime_origin_artifact_identity_compare(
+        const void *left_pointer, const void *right_pointer) {
+    const RsFabricRuntimeOriginArtifactIdentity *left =
+            (const RsFabricRuntimeOriginArtifactIdentity *) left_pointer;
+    const RsFabricRuntimeOriginArtifactIdentity *right =
+            (const RsFabricRuntimeOriginArtifactIdentity *) right_pointer;
+    if (left->host_index < right->host_index) return -1;
+    if (left->host_index > right->host_index) return 1;
+    if (left->artifact_id < right->artifact_id) return -1;
+    if (left->artifact_id > right->artifact_id) return 1;
+    return 0;
+}
+
+static inline int rs_fabric_runtime_origin_snapshot_finalize(RsFabricRuntimeOriginSnapshot *snapshot) {
+    if (snapshot == NULL || snapshot->rules == NULL || snapshot->hosts == NULL
+            || snapshot->capacity == 0 || snapshot->host_capacity == 0
+            || snapshot->count > snapshot->maximum_entries
+            || snapshot->host_count > snapshot->host_capacity / 2U
+            || snapshot->count > SIZE_MAX / sizeof(RsFabricRuntimeOriginArtifactIdentity)) return -1;
+    RsFabricRuntimeOriginArtifactIdentity *identities = snapshot->count == 0
+            ? NULL
+            : (RsFabricRuntimeOriginArtifactIdentity *) malloc(
+                    snapshot->count * sizeof(RsFabricRuntimeOriginArtifactIdentity));
+    if (snapshot->count > 0 && identities == NULL) return -1;
+
+    size_t rule_count = 0;
+    size_t host_count = 0;
+    size_t stored_name_bytes = 0;
+    int valid = 1;
+    for (size_t index = 0; index < snapshot->capacity; ++index) {
+        const RsFabricRuntimeOriginRule *rule = &snapshot->rules[index];
+        if (!rule->occupied) continue;
+        if (rule_count >= snapshot->count || rule->class_name == NULL || rule->class_name_length == 0
+                || rule->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+                || stored_name_bytes > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES
+                || rule->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - stored_name_bytes
+                || rule->hash != rs_fabric_runtime_origin_rule_hash(
+                        rule->loader_index, rule->class_name, rule->class_name_length, rule->artifact_id)) {
+            valid = 0;
+            break;
+        }
+        RsFabricRuntimeOriginHostRule *host = rs_fabric_runtime_origin_snapshot_find_host(
+                snapshot, rule->loader_index, rule->class_name, rule->class_name_length);
+        if (host == NULL || !host->occupied) {
+            valid = 0;
+            break;
+        }
+        identities[rule_count] = (RsFabricRuntimeOriginArtifactIdentity) {
+            .host_index = (size_t) (host - snapshot->hosts),
+            .artifact_id = rule->artifact_id
+        };
+        ++rule_count;
+        stored_name_bytes += rule->class_name_length;
+    }
+    if (!valid || rule_count != snapshot->count) {
+        free(identities);
+        return -1;
+    }
+
+    for (size_t index = 0; index < snapshot->host_capacity; ++index) {
+        const RsFabricRuntimeOriginHostRule *host = &snapshot->hosts[index];
+        if (!host->occupied) continue;
+        if (host->class_name == NULL || host->class_name_length == 0
+                || host->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+                || stored_name_bytes > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES
+                || host->class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - stored_name_bytes
+                || host->hash != rs_fabric_runtime_origin_host_hash(
+                        host->loader_index, host->class_name, host->class_name_length)) {
+            valid = 0;
+            break;
+        }
+        ++host_count;
+        stored_name_bytes += host->class_name_length;
+    }
+    if (!valid || host_count != snapshot->host_count || stored_name_bytes != snapshot->name_bytes) {
+        free(identities);
+        return -1;
+    }
+
+    if (rule_count > 1U) {
+        qsort(identities, rule_count, sizeof(RsFabricRuntimeOriginArtifactIdentity),
+                rs_fabric_runtime_origin_artifact_identity_compare);
+    }
+    size_t identity_index = 0;
+    size_t identity_host_count = 0;
+    while (identity_index < rule_count) {
+        size_t group_start = identity_index;
+        size_t host_index = identities[group_start].host_index;
+        uint64_t first_artifact_id = identities[group_start].artifact_id;
+        ++identity_index;
+        while (identity_index < rule_count && identities[identity_index].host_index == host_index) {
+            if (identities[identity_index].artifact_id == identities[identity_index - 1U].artifact_id) {
+                free(identities);
+                return -1;
+            }
+            ++identity_index;
+        }
+        if (host_index >= snapshot->host_capacity || !snapshot->hosts[host_index].occupied) {
+            free(identities);
+            return -1;
+        }
+        const RsFabricRuntimeOriginHostRule *host = &snapshot->hosts[host_index];
+        size_t distinct_artifact_count = identity_index - group_start;
+        if (host->artifact_count != distinct_artifact_count
+                || host->ambiguous != (distinct_artifact_count > 1U)
+                || (distinct_artifact_count == 1U && host->artifact_id != first_artifact_id)) {
+            free(identities);
+            return -1;
+        }
+        ++identity_host_count;
+    }
+    free(identities);
+    if (identity_host_count != host_count) return -1;
+    snapshot->finalized = 1;
     return 0;
 }
 
@@ -411,12 +556,14 @@ static inline int rs_fabric_runtime_origin_snapshot_add(
         const char *class_name,
         size_t class_name_length,
         const unsigned char digest[RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE]) {
-    if (snapshot == NULL || snapshot->rules == NULL || snapshot->hosts == NULL
+    if (snapshot == NULL || snapshot->rules == NULL || snapshot->hosts == NULL || snapshot->finalized
             || snapshot->capacity == 0 || snapshot->host_capacity == 0
-            || class_name == NULL || class_name_length == 0 || digest == NULL) {
+            || class_name == NULL || class_name_length == 0
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH || digest == NULL) {
         return -1;
     }
-    uint64_t hash = rs_fabric_runtime_origin_hash(loader_index, class_name, class_name_length, digest);
+    uint64_t hash = rs_fabric_runtime_origin_rule_hash(
+            loader_index, class_name, class_name_length, artifact_id);
     size_t position = (size_t) hash & (snapshot->capacity - 1U);
     RsFabricRuntimeOriginRule *empty_rule = NULL;
     for (size_t probe = 0; probe < snapshot->capacity; ++probe) {
@@ -428,10 +575,8 @@ static inline int rs_fabric_runtime_origin_snapshot_add(
         if (rule->hash == hash && rule->loader_index == loader_index
                 && rule->class_name_length == class_name_length
                 && memcmp(rule->class_name, class_name, class_name_length) == 0
-                && rule->artifact_id == artifact_id
-                && memcmp(rule->digest, digest, RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE) == 0) {
-            return rs_fabric_runtime_origin_snapshot_add_host(
-                    snapshot, loader_index, artifact_id, class_name, class_name_length);
+                && rule->artifact_id == artifact_id) {
+            return memcmp(rule->digest, digest, RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE) == 0 ? 0 : -1;
         }
         position = (position + 1U) & (snapshot->capacity - 1U);
     }
@@ -439,27 +584,76 @@ static inline int rs_fabric_runtime_origin_snapshot_add(
             || snapshot->count >= snapshot->capacity / 2U) {
         return -1;
     }
-    // Reserve rule storage first. add_host either commits completely or fails
-    // without changing the snapshot; this keeps a failed add from leaving an
-    // artifact host that has no corresponding class digest rule.
-    char *name_copy = (char *) malloc(class_name_length);
-    if (name_copy == NULL) return -1;
-    memcpy(name_copy, class_name, class_name_length);
-    if (rs_fabric_runtime_origin_snapshot_add_host(
-                snapshot, loader_index, artifact_id, class_name, class_name_length) != 0) {
-        free(name_copy);
+    RsFabricRuntimeOriginHostRule *host = rs_fabric_runtime_origin_snapshot_find_host(
+            snapshot, loader_index, class_name, class_name_length);
+    if (host == NULL) return -1;
+    int new_host = !host->occupied;
+    int new_artifact = !new_host && host->artifact_id != artifact_id;
+    if (new_artifact && host->artifact_count == SIZE_MAX) return -1;
+    if (new_host && (snapshot->host_count >= snapshot->maximum_entries
+            || snapshot->host_count >= snapshot->host_capacity / 2U)) return -1;
+    if (snapshot->name_bytes > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - snapshot->name_bytes) {
         return -1;
+    }
+    size_t additional_name_bytes = class_name_length;
+    if (new_host) {
+        if (class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - additional_name_bytes) {
+            return -1;
+        }
+        additional_name_bytes += class_name_length;
+    }
+    if (additional_name_bytes > RS_FABRIC_RUNTIME_ORIGIN_MAX_TOTAL_CLASS_NAME_BYTES - snapshot->name_bytes) {
+        return -1;
+    }
+
+    // Allocate every owned string before changing either index. If allocation
+    // fails, both the host and digest indexes remain unchanged.
+    char *rule_name_copy = (char *) malloc(class_name_length);
+    char *host_name_copy = new_host ? (char *) malloc(class_name_length) : NULL;
+    if (rule_name_copy == NULL || (new_host && host_name_copy == NULL)) {
+        free(rule_name_copy);
+        free(host_name_copy);
+        return -1;
+    }
+    memcpy(rule_name_copy, class_name, class_name_length);
+    if (new_host) memcpy(host_name_copy, class_name, class_name_length);
+
+    if (new_host) {
+        host->loader_index = loader_index;
+        host->artifact_id = artifact_id;
+        host->class_name = host_name_copy;
+        host->class_name_length = class_name_length;
+        host->hash = rs_fabric_runtime_origin_host_hash(loader_index, class_name, class_name_length);
+        host->artifact_count = 1;
+        host->occupied = 1;
+        ++snapshot->host_count;
+        snapshot->name_bytes += class_name_length;
+    } else if (new_artifact) {
+        ++host->artifact_count;
+        host->ambiguous = 1;
     }
     empty_rule->loader_index = loader_index;
     empty_rule->artifact_id = artifact_id;
-    empty_rule->class_name = name_copy;
+    empty_rule->class_name = rule_name_copy;
     empty_rule->class_name_length = class_name_length;
     memcpy(empty_rule->digest, digest, RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE);
     empty_rule->hash = hash;
     empty_rule->occupied = 1;
     ++snapshot->count;
+    snapshot->name_bytes += class_name_length;
     return 0;
 }
+
+// Queries return -1 for invalid/unfinalized state, 0 for no unique matching
+// origin, and 1 for a unique match. The caller must publish finalized snapshots
+// with synchronization before concurrent readers query them.
+static inline int rs_fabric_runtime_origin_snapshot_host_artifact_id(
+        const RsFabricRuntimeOriginSnapshot *snapshot,
+        size_t loader_index,
+        const char *class_name,
+        size_t class_name_length,
+        uint64_t *artifact_id);
 
 static inline int rs_fabric_runtime_origin_snapshot_matches(
         const RsFabricRuntimeOriginSnapshot *snapshot,
@@ -467,11 +661,17 @@ static inline int rs_fabric_runtime_origin_snapshot_matches(
         const char *class_name,
         size_t class_name_length,
         const unsigned char digest[RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE]) {
-    if (snapshot == NULL || snapshot->rules == NULL || class_name == NULL || digest == NULL
-            || snapshot->capacity == 0) {
-        return 0;
-    }
-    uint64_t hash = rs_fabric_runtime_origin_hash(loader_index, class_name, class_name_length, digest);
+    if (snapshot == NULL || !snapshot->finalized || snapshot->rules == NULL
+            || snapshot->hosts == NULL || class_name == NULL || class_name_length == 0
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH || digest == NULL
+            || snapshot->capacity == 0) return -1;
+    uint64_t artifact_id;
+    int host_result = rs_fabric_runtime_origin_snapshot_host_artifact_id(
+            snapshot, loader_index, class_name, class_name_length, &artifact_id);
+    if (host_result < 0) return -1;
+    if (host_result == 0) return 0;
+    uint64_t hash = rs_fabric_runtime_origin_rule_hash(
+            loader_index, class_name, class_name_length, artifact_id);
     size_t position = (size_t) hash & (snapshot->capacity - 1U);
     for (size_t probe = 0; probe < snapshot->capacity; ++probe) {
         const RsFabricRuntimeOriginRule *rule = &snapshot->rules[position];
@@ -481,8 +681,8 @@ static inline int rs_fabric_runtime_origin_snapshot_matches(
         if (rule->hash == hash && rule->loader_index == loader_index
                 && rule->class_name_length == class_name_length
                 && memcmp(rule->class_name, class_name, class_name_length) == 0
-                && memcmp(rule->digest, digest, RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE) == 0) {
-            return 1;
+                && rule->artifact_id == artifact_id) {
+            return memcmp(rule->digest, digest, RS_FABRIC_RUNTIME_ORIGIN_DIGEST_SIZE) == 0 ? 1 : 0;
         }
         position = (position + 1U) & (snapshot->capacity - 1U);
     }
@@ -495,10 +695,10 @@ static inline int rs_fabric_runtime_origin_snapshot_host_artifact_id(
         const char *class_name,
         size_t class_name_length,
         uint64_t *artifact_id) {
-    if (snapshot == NULL || snapshot->hosts == NULL || class_name == NULL || class_name_length == 0
-            || snapshot->host_capacity == 0) {
-        return 0;
-    }
+    if (snapshot == NULL || !snapshot->finalized || snapshot->hosts == NULL
+            || class_name == NULL || class_name_length == 0
+            || class_name_length > RS_FABRIC_RUNTIME_ORIGIN_MAX_CLASS_NAME_LENGTH
+            || snapshot->host_capacity == 0) return -1;
     uint64_t hash = rs_fabric_runtime_origin_host_hash(loader_index, class_name, class_name_length);
     size_t position = (size_t) hash & (snapshot->host_capacity - 1U);
     for (size_t probe = 0; probe < snapshot->host_capacity; ++probe) {
@@ -507,7 +707,8 @@ static inline int rs_fabric_runtime_origin_snapshot_host_artifact_id(
         if (host->hash == hash && host->loader_index == loader_index
                 && host->class_name_length == class_name_length
                 && memcmp(host->class_name, class_name, class_name_length) == 0) {
-            if (host->ambiguous || artifact_id == NULL) return 0;
+            if (host->ambiguous) return 0;
+            if (artifact_id == NULL) return -1;
             *artifact_id = host->artifact_id;
             return 1;
         }
@@ -536,9 +737,11 @@ static inline void rs_fabric_runtime_origin_snapshot_destroy(RsFabricRuntimeOrig
     snapshot->capacity = 0;
     snapshot->count = 0;
     snapshot->maximum_entries = 0;
+    snapshot->name_bytes = 0;
     snapshot->hosts = NULL;
     snapshot->host_capacity = 0;
     snapshot->host_count = 0;
+    snapshot->finalized = 0;
 }
 
 #endif
