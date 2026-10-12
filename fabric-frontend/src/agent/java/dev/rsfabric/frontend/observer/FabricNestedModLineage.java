@@ -2,9 +2,11 @@ package dev.rsfabric.frontend.observer;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Enumeration;
@@ -149,6 +151,95 @@ final class FabricNestedModLineage {
             throw new IllegalStateException("nested Mod candidate has no exact parent source: " + childModId);
         }
         return matched;
+    }
+
+    static SourceFingerprint fingerprintCandidateBytes(
+            ByteBuffer rawCandidateBytes,
+            long expectedCrc32,
+            long expectedSize,
+            Budget budget,
+            String childModId) {
+        if (rawCandidateBytes == null || expectedCrc32 < 0 || expectedCrc32 > 0xffff_ffffL
+                || expectedSize <= 0 || expectedSize > MAX_NESTED_ARTIFACT_BYTES
+                || budget == null || expectedSize > budget.remainingSourceBytes()) {
+            throw new IllegalStateException("nested Mod candidate exceeds its bounded source lineage: " + childModId);
+        }
+        ByteBuffer bytes = rawCandidateBytes.duplicate();
+        if (bytes.remaining() != expectedSize) {
+            throw new IllegalStateException("nested Mod bytes differ from the Loader candidate length: " + childModId);
+        }
+        CRC32 crc32 = new CRC32();
+        MessageDigest sha256 = sha256();
+        byte[] buffer = new byte[8192];
+        long size = 0;
+        while (bytes.hasRemaining()) {
+            int count = Math.min(bytes.remaining(), buffer.length);
+            bytes.get(buffer, 0, count);
+            budget.consumeSourceBytes(count, childModId);
+            crc32.update(buffer, 0, count);
+            sha256.update(buffer, 0, count);
+            size += count;
+        }
+        if (size != expectedSize || crc32.getValue() != expectedCrc32) {
+            throw new IllegalStateException("nested Mod bytes differ from the Loader candidate fingerprint: " + childModId);
+        }
+        return new SourceFingerprint(crc32.getValue(), size, sha256.digest());
+    }
+
+    static SourceFingerprint verifyCandidateMaterialization(
+            Path rawMaterializedInput,
+            SourceFingerprint expectedSource,
+            Budget budget,
+            String childModId,
+            boolean cleanupOnFailure) {
+        try {
+            if (rawMaterializedInput == null || expectedSource == null || budget == null
+                    || expectedSource.size() <= 0 || expectedSource.size() > MAX_NESTED_ARTIFACT_BYTES) {
+                throw new IllegalStateException(
+                        "nested Mod remap input is missing or exceeds its byte budget: " + childModId);
+            }
+            Path materializedInput = rawMaterializedInput.toAbsolutePath().normalize();
+            BasicFileAttributes before = Files.readAttributes(
+                    materializedInput, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!before.isRegularFile() || Files.isSymbolicLink(materializedInput)
+                    || before.size() != expectedSource.size()) {
+                throw new IllegalStateException("nested Mod remap input is not the captured regular artifact: " + childModId);
+            }
+            SourceFingerprint actual;
+            try (InputStream input = Files.newInputStream(materializedInput, LinkOption.NOFOLLOW_LINKS)) {
+                actual = fingerprint(input, expectedSource.size(), budget, childModId);
+            }
+            BasicFileAttributes after = Files.readAttributes(
+                    materializedInput, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!after.isRegularFile() || Files.isSymbolicLink(materializedInput)
+                    || before.size() != after.size()
+                    || !before.lastModifiedTime().equals(after.lastModifiedTime())
+                    || !java.util.Objects.equals(before.fileKey(), after.fileKey())) {
+                throw new IllegalStateException("nested Mod remap input changed while it was fingerprinted: " + childModId);
+            }
+            if (actual.size() != expectedSource.size() || actual.crc32() != expectedSource.crc32()
+                    || !java.util.Arrays.equals(actual.sha256(), expectedSource.sha256())) {
+                throw new IllegalStateException("nested Mod remap input differs from the captured source bytes: " + childModId);
+            }
+            return actual;
+        } catch (IOException | RuntimeException | Error failure) {
+            deleteMaterializationAfterFailure(rawMaterializedInput, cleanupOnFailure, failure);
+            if (failure instanceof IOException error) {
+                throw new IllegalStateException("could not verify the nested Mod remap input: " + childModId, error);
+            }
+            if (failure instanceof RuntimeException error) throw error;
+            throw (Error) failure;
+        }
+    }
+
+    static void deleteMaterializationAfterFailure(
+            Path rawMaterializedInput, boolean cleanupOnFailure, Throwable failure) {
+        if (!cleanupOnFailure || rawMaterializedInput == null || failure == null) return;
+        try {
+            Files.deleteIfExists(rawMaterializedInput.toAbsolutePath().normalize());
+        } catch (IOException | RuntimeException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
     }
 
     private static SourceFingerprint fingerprint(

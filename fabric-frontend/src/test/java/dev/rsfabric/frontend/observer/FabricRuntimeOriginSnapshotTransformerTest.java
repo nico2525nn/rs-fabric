@@ -311,18 +311,22 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
         assertNotNull(transformed);
 
         List<String> urlMutationOrder = new ArrayList<>();
-        boolean[] retainedSinkIsPrivateSynthetic = {false};
+        boolean[] retainedRawSinkMethod = {false};
+        boolean[] guardedSinkIsPublic = {false};
+        int[] guardedSinkMethodCount = {0};
         new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 if (!descriptor.equals("(Ljava/net/URL;)V")) return null;
                 if (name.equals("$rsfabric$addURL")) {
-                    retainedSinkIsPrivateSynthetic[0] = (access & Opcodes.ACC_PRIVATE) != 0
-                            && (access & Opcodes.ACC_SYNTHETIC) != 0;
+                    retainedRawSinkMethod[0] = true;
                     return null;
                 }
                 if (!name.equals("addURL")) return null;
+                guardedSinkMethodCount[0]++;
+                guardedSinkIsPublic[0] = (access & Opcodes.ACC_PUBLIC) != 0
+                        && (access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_PROTECTED)) == 0;
                 return new MethodVisitor(Opcodes.ASM9) {
                     @Override
                     public void visitMethodInsn(
@@ -333,7 +337,10 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                         } else if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
                                 && methodName.equals("assertRuntimeClassPathMutationAllowedFromDynamicUrlLoader")) {
                             urlMutationOrder.add("gate");
-                        } else if (methodName.equals("$rsfabric$addURL")) {
+                        } else if (opcode == Opcodes.INVOKESPECIAL
+                                && owner.equals("java/net/URLClassLoader")
+                                && methodName.equals("addURL")
+                                && methodDescriptor.equals("(Ljava/net/URL;)V")) {
                             urlMutationOrder.add("mutate");
                         }
                     }
@@ -347,8 +354,120 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             }
         }, 0);
 
-        assertTrue(retainedSinkIsPrivateSynthetic[0]);
+        assertTrue(!retainedRawSinkMethod[0], "no reflectively callable ungated URL append method remains");
+        assertTrue(guardedSinkIsPublic[0]);
+        assertEquals(1, guardedSinkMethodCount[0], "replacement preserves exactly one addURL method");
         assertEquals(List.of("lock", "monitor-enter", "gate", "mutate", "monitor-exit", "monitor-exit"),
                 urlMutationOrder);
+        class VerificationLoader extends ClassLoader {
+            VerificationLoader() {
+                super(FabricRuntimeOriginSnapshotTransformerTest.class.getClassLoader());
+            }
+
+            Class<?> define(byte[] bytes) {
+                return defineClass(
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader",
+                        bytes, 0, bytes.length);
+            }
+        }
+        VerificationLoader verifier = new VerificationLoader();
+        assertEquals(
+                "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader",
+                verifier.define(transformed).getName());
+    }
+
+    @Test
+    void capturesPinnedNestedSourceAndEveryMaterializedRemapInput() throws Exception {
+        byte[] candidateBytes;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/net/fabricmc/loader/impl/discovery/ModCandidateImpl.class")) {
+            assertNotNull(input, "pinned Fabric Loader ModCandidateImpl class is on the test classpath");
+            candidateBytes = input.readAllBytes();
+        }
+        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
+                null,
+                ClassLoader.getSystemClassLoader(),
+                "net/fabricmc/loader/impl/discovery/ModCandidateImpl",
+                null,
+                null,
+                candidateBytes);
+        assertNotNull(transformed);
+        assertTrue(FabricRuntimeOriginSnapshotTransformer.nestedCandidateSourceHookInstalled());
+
+        int[] setDataMethods = {0};
+        int[] sourceHooks = {0};
+        int[] sourceReturns = {0};
+        int[] copyToDirMethods = {0};
+        int[] materializationHooks = {0};
+        int[] materializationReturns = {0};
+        boolean[] sourceCapturePending = {false};
+        boolean[] materializationPending = {false};
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (name.equals("setData") && descriptor.equals("(Ljava/nio/ByteBuffer;)V")) {
+                    setDataMethods[0]++;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode, String owner, String methodName, String methodDescriptor,
+                                boolean isInterface) {
+                            if (opcode == Opcodes.INVOKESTATIC
+                                    && owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                    && methodName.equals("recordNestedCandidateSourceBytes")
+                                    && methodDescriptor.equals("(Ljava/lang/Object;Ljava/nio/ByteBuffer;)V")) {
+                                assertTrue(!sourceCapturePending[0], "source hook is paired with one setData return");
+                                sourceCapturePending[0] = true;
+                                sourceHooks[0]++;
+                            }
+                        }
+
+                        @Override
+                        public void visitInsn(int opcode) {
+                            if (opcode == Opcodes.RETURN) {
+                                assertTrue(sourceCapturePending[0], "source bytes are captured before setData returns");
+                                sourceCapturePending[0] = false;
+                                sourceReturns[0]++;
+                            }
+                        }
+                    };
+                }
+                if (!name.equals("copyToDir")
+                        || !descriptor.equals("(Ljava/nio/file/Path;Z)Ljava/nio/file/Path;")) return null;
+                copyToDirMethods[0]++;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor, boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESTATIC
+                                && owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                    && methodName.equals("verifyNestedCandidateMaterialization")
+                                    && methodDescriptor.equals("(Ljava/lang/Object;Ljava/nio/file/Path;Z)V")) {
+                            assertTrue(!materializationPending[0], "materialization hook is paired with one return site");
+                            materializationPending[0] = true;
+                            materializationHooks[0]++;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ARETURN) {
+                            assertTrue(materializationPending[0], "each remap input is checked before it is returned");
+                            materializationPending[0] = false;
+                            materializationReturns[0]++;
+                        }
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(1, setDataMethods[0]);
+        assertEquals(1, sourceHooks[0]);
+        assertEquals(1, sourceReturns[0]);
+        assertEquals(1, copyToDirMethods[0]);
+        assertTrue(materializationHooks[0] > 0);
+        assertEquals(materializationHooks[0], materializationReturns[0]);
+        assertTrue(!sourceCapturePending[0]);
+        assertTrue(!materializationPending[0]);
     }
 }

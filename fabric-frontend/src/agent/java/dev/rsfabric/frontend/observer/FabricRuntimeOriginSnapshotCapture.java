@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -39,8 +40,6 @@ final class FabricRuntimeOriginSnapshotCapture {
     private static final String LAUNCHER_BASE = "net.fabricmc.loader.impl.launch.FabricLauncherBase";
     private static final String LAUNCHER_API = "net.fabricmc.loader.impl.launch.FabricLauncher";
     private static final String KNOT_CLASS_LOADER = "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
-    private static final String KNOT_COMPATIBILITY_CLASS_LOADER =
-            "net.fabricmc.loader.impl.launch.knot.KnotCompatibilityClassLoader";
     private static final String KNOT_CLASS_DELEGATE = "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate";
     private static final String KNOT = "net.fabricmc.loader.impl.launch.knot.Knot";
     private static final String FABRIC_LOADER_MOD_ID = "fabricloader";
@@ -82,10 +81,9 @@ final class FabricRuntimeOriginSnapshotCapture {
             }
             Class<?> delegateType = trustedClass(KNOT_CLASS_DELEGATE, authenticatedKnotClass);
             Class<?> targetType = trustedClass(KNOT_CLASS_LOADER, authenticatedKnotClass);
-            Class<?> compatibilityTargetType = trustedClass(KNOT_COMPATIBILITY_CLASS_LOADER, authenticatedKnotClass);
             Object activeLauncher = activeKnotLauncher(authenticatedKnotClass);
             ClassLoader targetLoader = targetClassLoader(authenticatedKnotClass, activeLauncher);
-            Object delegate = targetClassPathDelegate(targetLoader, targetType, compatibilityTargetType, delegateType);
+            Object delegate = targetClassPathDelegate(targetLoader, targetType, delegateType);
             synchronized (delegate) {
                 if (Boolean.getBoolean(RUNTIME_ORIGIN_PROBE_PROPERTY)) {
                     RuntimeClassPathMutationRaceProbe.start(
@@ -96,7 +94,7 @@ final class FabricRuntimeOriginSnapshotCapture {
                 RuntimeClassOriginSnapshot snapshot = captureWhileClassPathLocked(
                         authenticatedKnotClass, candidateForContainer, nestedSourceFingerprintForCandidate,
                         activeLauncher, targetLoader, delegate,
-                        targetType, compatibilityTargetType, delegateType);
+                        targetType, delegateType);
                 publish.accept(snapshot);
                 return snapshot;
             }
@@ -113,7 +111,6 @@ final class FabricRuntimeOriginSnapshotCapture {
             ClassLoader targetLoader,
             Object delegate,
             Class<?> targetType,
-            Class<?> compatibilityTargetType,
             Class<?> delegateType)
             throws ReflectiveOperationException {
             Class<?> fabricLoaderType = trustedClass(FABRIC_LOADER_API, authenticatedKnotClass);
@@ -124,8 +121,7 @@ final class FabricRuntimeOriginSnapshotCapture {
             Class<?> modOriginType = trustedClass(MOD_ORIGIN_API, authenticatedKnotClass);
             Class<?> modMetadataType = trustedClass(MOD_METADATA_API, authenticatedKnotClass);
             Class<?> launcherType = trustedClass(LAUNCHER_API, authenticatedKnotClass);
-            if (targetLoader.getClass() != targetType && targetLoader.getClass() != compatibilityTargetType
-                    || delegate.getClass() != delegateType) {
+            if (targetLoader.getClass() != targetType || delegate.getClass() != delegateType) {
                 throw new IllegalStateException("Fabric returned a classpath object from an unexpected loader identity");
             }
             Object fabricLoader = invoke(fabricLoaderType.getMethod("getInstance"), null);
@@ -243,7 +239,7 @@ final class FabricRuntimeOriginSnapshotCapture {
             }
 
             List<Path> targetClassPath = targetClassPath(
-                    targetLoader, delegate, targetType, compatibilityTargetType, delegateType);
+                    targetLoader, delegate, targetType, delegateType);
             Set<Path> targetClassPathSet = Set.copyOf(targetClassPath);
             List<RuntimeClassOriginSnapshot.ArtifactRoot> roots = new ArrayList<>();
             Set<OriginAssociation> associations = new LinkedHashSet<>();
@@ -302,47 +298,24 @@ final class FabricRuntimeOriginSnapshotCapture {
             return snapshot;
     }
 
-    static FabricNestedModLineage.SourceFingerprint captureNestedCandidateSourceFingerprint(
-            Object candidate, Class<?> candidateType, FabricNestedModLineage.Budget sourceBudget)
+    static FabricNestedModLineage.SourceFingerprint captureNestedCandidateSourceFingerprintFromBytes(
+            Object candidate, Class<?> candidateType, ByteBuffer sourceBytes,
+            FabricNestedModLineage.Budget sourceBudget)
             throws ReflectiveOperationException {
         if (candidate == null || candidateType == null || candidate.getClass() != candidateType
-                || !candidateType.getName().equals(MOD_CANDIDATE_IMPL)) {
+                || !candidateType.getName().equals(MOD_CANDIDATE_IMPL) || sourceBytes == null) {
             throw new IllegalStateException("nested source fingerprint candidate identity is not authenticated");
         }
         Object rawOriginPaths = invoke(candidateType.getMethod("getOriginPaths"), candidate);
         if (rawOriginPaths != null) return null;
-
-        Object rawParents = invoke(candidateType.getMethod("getParentMods"), candidate);
-        if (!(rawParents instanceof Iterable<?> parents)) {
-            throw new IllegalStateException("nested candidate has no authenticated parent collection");
-        }
-        List<Object> parentCandidates = new ArrayList<>(2);
-        for (Object parent : parents) {
-            if (parentCandidates.size() >= 1 || parent == null || parent.getClass() != candidateType) {
-                throw new IllegalStateException("nested candidate parent relation is missing or ambiguous");
-            }
-            parentCandidates.add(parent);
-        }
-        if (parentCandidates.size() != 1) {
-            throw new IllegalStateException("nested candidate has no single authenticated parent");
-        }
-        Object rawLocalPath = invoke(candidateType.getMethod("getLocalPath"), candidate);
-        if (!(rawLocalPath instanceof String localPath) || !FabricNestedModLineage.hasSafeNestedPath(localPath)) {
-            throw new IllegalStateException("nested candidate has an unsafe parent entry path");
-        }
-        Object rawParentPaths = invoke(candidateType.getMethod("getPaths"), parentCandidates.get(0));
-        if (!(rawParentPaths instanceof Iterable<?> paths)) {
-            throw new IllegalStateException("nested candidate parent has no source paths");
-        }
-        List<Path> parentSources = normalizePathList(paths, "nested candidate", "parent source");
         Field hashField = candidateType.getDeclaredField("hash");
         hashField.setAccessible(true);
         long loaderHash = hashField.getLong(candidate);
         long expectedSize = loaderHash & 0xffff_ffffL;
         long expectedCrc32 = loaderHash >>> 32;
         String modId = String.valueOf(invoke(candidateType.getMethod("getId"), candidate));
-        return FabricNestedModLineage.fingerprintNestedArtifact(
-                parentSources, localPath, expectedCrc32, expectedSize, sourceBudget, modId);
+        return FabricNestedModLineage.fingerprintCandidateBytes(
+                sourceBytes, expectedCrc32, expectedSize, sourceBudget, modId);
     }
 
     private static List<Path> readCodeSourcePaths(Method getCodeSourcePaths, Object container, String modId)
@@ -462,11 +435,14 @@ final class FabricRuntimeOriginSnapshotCapture {
             throw new IllegalStateException("Fabric Launcher returned no target ClassLoader");
         }
         Class<?> knotTargetType = trustedClass(KNOT_CLASS_LOADER, authenticatedKnotClass);
-        Class<?> compatibilityTargetType = trustedClass(KNOT_COMPATIBILITY_CLASS_LOADER, authenticatedKnotClass);
-        if (targetLoader.getClass() != knotTargetType && targetLoader.getClass() != compatibilityTargetType) {
-            throw new IllegalStateException("Fabric Launcher returned a target from an unexpected Class identity");
-        }
+        requireSupportedTargetClass(targetLoader.getClass(), knotTargetType);
         return targetLoader;
+    }
+
+    static void requireSupportedTargetClass(Class<?> targetClass, Class<?> knotTargetType) {
+        if (targetClass == null || knotTargetType == null || targetClass != knotTargetType) {
+            throw new IllegalStateException("Fabric Launcher returned a target from an unsupported Class identity");
+        }
     }
 
     static void requireAuthenticatedKnotLauncher(Class<?> authenticatedKnotClass, Object launcher) {
@@ -476,9 +452,8 @@ final class FabricRuntimeOriginSnapshotCapture {
     }
 
     private static Object targetClassPathDelegate(
-            ClassLoader targetLoader, Class<?> targetType, Class<?> compatibilityTargetType,
-            Class<?> delegateType) throws ReflectiveOperationException {
-        if (targetLoader.getClass() != targetType && targetLoader.getClass() != compatibilityTargetType) {
+            ClassLoader targetLoader, Class<?> targetType, Class<?> delegateType) throws ReflectiveOperationException {
+        if (targetLoader.getClass() != targetType) {
             throw new IllegalStateException("Knot target loader has an unexpected Class identity");
         }
         Field delegateField = targetLoader.getClass().getDeclaredField("delegate");
@@ -491,24 +466,16 @@ final class FabricRuntimeOriginSnapshotCapture {
     }
 
     private static List<Path> targetClassPath(
-            ClassLoader targetLoader, Object delegate, Class<?> targetType,
-            Class<?> compatibilityTargetType, Class<?> delegateType)
+            ClassLoader targetLoader, Object delegate, Class<?> targetType, Class<?> delegateType)
             throws ReflectiveOperationException {
-        if (targetLoader.getClass() != targetType && targetLoader.getClass() != compatibilityTargetType
-                || delegate == null || delegate.getClass() != delegateType) {
+        if (targetLoader.getClass() != targetType || delegate == null || delegate.getClass() != delegateType) {
             throw new IllegalStateException("Knot classpath object identity changed during capture");
         }
         ClassLoader urlSourceLoader;
         Class<?> dynamicUrlLoaderType = trustedClass(KNOT_CLASS_LOADER + "$DynamicURLClassLoader", targetType);
-        if (targetLoader.getClass() == targetType) {
-            urlSourceLoader = targetLoader.getParent();
-            if (urlSourceLoader == null || urlSourceLoader.getClass() != dynamicUrlLoaderType) {
-                throw new IllegalStateException("Knot target loader has an unexpected local URL loader");
-            }
-        } else if (targetLoader.getClass() == compatibilityTargetType) {
-            urlSourceLoader = targetLoader;
-        } else {
-            throw new IllegalStateException("Fabric returned an unsupported target ClassLoader identity");
+        urlSourceLoader = targetLoader.getParent();
+        if (urlSourceLoader == null || urlSourceLoader.getClass() != dynamicUrlLoaderType) {
+            throw new IllegalStateException("Knot target loader has an unexpected local URL loader");
         }
         if (!(urlSourceLoader instanceof URLClassLoader urls)) {
             throw new IllegalStateException("Knot target classpath is not backed by a URLClassLoader");

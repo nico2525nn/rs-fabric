@@ -3,8 +3,12 @@ package dev.rsfabric.noop;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +16,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 
@@ -157,35 +164,54 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
                 throw new IllegalStateException("rejected classpath policy mutation changed Knot state");
             }
 
-            URL mutationUrl;
-            try {
-                mutationUrl = noopOrigin.toUri().toURL();
-            } catch (java.net.MalformedURLException error) {
-                throw new IllegalStateException("no-op Mod origin is not a local URL", error);
-            }
-            boolean forwardedUrlDenied = false;
-            try {
-                Method addUrlForward = targetLoader.getClass().getMethod("addUrlFwd", URL.class);
-                addUrlForward.setAccessible(true);
-                addUrlForward.invoke(targetLoader, mutationUrl);
-            } catch (InvocationTargetException denied) {
-                requireMutationDenied(denied, "direct reflective Knot URL forwarding");
-                forwardedUrlDenied = true;
-            }
             ClassLoader urlLoader = targetLoader.getParent();
             Method addUrl = urlLoader.getClass().getDeclaredMethod("addURL", URL.class);
             addUrl.setAccessible(true);
+            String lateClassName = "dev.rsfabric.noop.blocked.LateUrlProbe_"
+                    + UUID.randomUUID().toString().replace("-", "");
+            Path lateClassJar = createLateUrlProbeJar(lateClassName);
+            boolean forwardedUrlDenied = false;
             boolean directUrlSinkDenied = false;
+            boolean reflectiveRawSinkAbsent = false;
+            boolean lateUrlClassUnloadable;
             try {
-                addUrl.invoke(urlLoader, mutationUrl);
-            } catch (InvocationTargetException denied) {
-                requireMutationDenied(denied, "direct reflective Knot URL sink");
-                directUrlSinkDenied = true;
-            }
-            if (!forwardedUrlDenied || !directUrlSinkDenied
-                    || !Arrays.equals(targetUrlsBefore, targetUrls.getURLs())
-                    || !codeSourcesBefore.equals(codeSourcesField.get(delegate))) {
-                throw new IllegalStateException("rejected reflective URL mutation changed Knot classpath state");
+                URL lateClassUrl = lateClassJar.toUri().toURL();
+                try {
+                    Method addUrlForward = targetLoader.getClass().getMethod("addUrlFwd", URL.class);
+                    addUrlForward.setAccessible(true);
+                    addUrlForward.invoke(targetLoader, lateClassUrl);
+                } catch (InvocationTargetException denied) {
+                    requireMutationDenied(denied, "direct reflective Knot URL forwarding");
+                    forwardedUrlDenied = true;
+                }
+                try {
+                    Method rawSink = urlLoader.getClass().getDeclaredMethod("$rsfabric$addURL", URL.class);
+                    rawSink.setAccessible(true);
+                    rawSink.invoke(urlLoader, lateClassUrl);
+                } catch (NoSuchMethodException absent) {
+                    reflectiveRawSinkAbsent = true;
+                }
+                try {
+                    addUrl.invoke(urlLoader, lateClassUrl);
+                } catch (InvocationTargetException denied) {
+                    requireMutationDenied(denied, "direct reflective Knot URL sink");
+                    directUrlSinkDenied = true;
+                }
+                try {
+                    Class.forName(lateClassName, false, urlLoader);
+                    lateUrlClassUnloadable = false;
+                } catch (ClassNotFoundException expected) {
+                    lateUrlClassUnloadable = true;
+                }
+                if (!forwardedUrlDenied || !reflectiveRawSinkAbsent || !directUrlSinkDenied
+                        || !lateUrlClassUnloadable
+                        || !Arrays.equals(targetUrlsBefore, targetUrls.getURLs())
+                        || !codeSourcesBefore.equals(codeSourcesField.get(delegate))) {
+                    throw new IllegalStateException(
+                            "rejected reflective URL mutation changed Knot state or exposed the late URL class");
+                }
+            } finally {
+                Files.deleteIfExists(lateClassJar);
             }
             Class.forName(
                             "dev.rsfabric.noop.RuntimeOriginSnapshotTcclSwapPlugin",
@@ -198,6 +224,7 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
                             + " noop_mod=true noop_source=true late_classpath_denied=true"
                             + " direct_prefix_denied=true parent_policy_denied=true policy_unchanged=true"
                             + " direct_url_forward_denied=true direct_url_sink_denied=true"
+                            + " reflective_raw_sink_absent=true late_url_class_unloadable=true"
                             + " snapshot_before_mixin_plugin=true other_mod_file_mutated_after_capture=true"
                             + " tccl_shadow_ignored=true concurrent_mutation_denied=true"
                             + " target_loader=" + targetLoader.getClass().getName());
@@ -205,7 +232,77 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
             throw new IllegalStateException("preLaunch snapshot lookup failed", error.getCause());
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("preLaunch snapshot API is unavailable", error);
+        } catch (IOException error) {
+            throw new IllegalStateException("could not create the late URL classpath mutation probe", error);
         }
+    }
+
+    private static Path createLateUrlProbeJar(String className) throws IOException {
+        String internalName = className.replace('.', '/');
+        Path jar = Files.createTempFile("rsfabric-runtime-origin-late-url-", ".jar");
+        boolean complete = false;
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            output.putNextEntry(new JarEntry(internalName + ".class"));
+            output.write(minimalPublicClass(internalName));
+            output.closeEntry();
+            complete = true;
+            return jar;
+        } finally {
+            if (!complete) Files.deleteIfExists(jar);
+        }
+    }
+
+    private static byte[] minimalPublicClass(String internalName) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(128);
+        try (DataOutputStream output = new DataOutputStream(bytes)) {
+            output.writeInt(0xCAFEBABE);
+            output.writeShort(0);
+            output.writeShort(61);
+            output.writeShort(10);
+            output.writeByte(1);
+            output.writeUTF(internalName);
+            output.writeByte(7);
+            output.writeShort(1);
+            output.writeByte(1);
+            output.writeUTF("java/lang/Object");
+            output.writeByte(7);
+            output.writeShort(3);
+            output.writeByte(1);
+            output.writeUTF("<init>");
+            output.writeByte(1);
+            output.writeUTF("()V");
+            output.writeByte(1);
+            output.writeUTF("Code");
+            output.writeByte(12);
+            output.writeShort(5);
+            output.writeShort(6);
+            output.writeByte(10);
+            output.writeShort(4);
+            output.writeShort(8);
+            output.writeShort(0x0021);
+            output.writeShort(2);
+            output.writeShort(4);
+            output.writeShort(0);
+            output.writeShort(0);
+            output.writeShort(1);
+            output.writeShort(1);
+            output.writeShort(5);
+            output.writeShort(6);
+            output.writeShort(1);
+            output.writeShort(7);
+            output.writeInt(17);
+            output.writeShort(1);
+            output.writeShort(1);
+            output.writeInt(5);
+            output.writeByte(0x2a);
+            output.writeByte(0xb7);
+            output.writeShort(9);
+            output.writeByte(0xb1);
+            output.writeShort(0);
+            output.writeShort(0);
+            output.writeShort(0);
+        }
+        return bytes.toByteArray();
     }
 
     private static void requireMutationDenied(InvocationTargetException denied, String operation) {

@@ -18,6 +18,9 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final String KNOT_URL_LOADER_CLASS =
             "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader";
     private static final String MOD_CANDIDATE = "net/fabricmc/loader/impl/discovery/ModCandidateImpl";
+    private static final String MOD_CANDIDATE_SET_DATA = "(Ljava/nio/ByteBuffer;)V";
+    private static final String MOD_CANDIDATE_COPY_TO_DIR =
+            "(Ljava/nio/file/Path;Z)Ljava/nio/file/Path;";
     private static final String MOD_CONTAINER_CONSTRUCTOR = "(L" + MOD_CANDIDATE + ";)V";
     private static final String FABRIC_LOADER_ADD_MOD_DESCRIPTOR = "(L" + MOD_CANDIDATE + ";)V";
     private static final String KNOT_INIT = "([Ljava/lang/String;)Ljava/lang/ClassLoader;";
@@ -45,11 +48,20 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final AtomicBoolean CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean URL_CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED = new AtomicBoolean();
+    private static final AtomicBoolean NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
 
     static boolean classPathMutationGateInstalled() {
         return CLASS_PATH_MUTATION_GATE_INSTALLED.get()
                 && URL_CLASS_PATH_MUTATION_GATE_INSTALLED.get()
                 && MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED.get();
+    }
+
+    static boolean runtimeOriginCaptureHooksInstalled() {
+        return classPathMutationGateInstalled() && NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.get();
+    }
+
+    static boolean nestedCandidateSourceHookInstalled() {
+        return NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.get();
     }
 
     @Override
@@ -61,7 +73,8 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
         if (!KNOT_CLASS.equals(className) && !KNOT_DELEGATE_CLASS.equals(className)
-                && !KNOT_URL_LOADER_CLASS.equals(className) && !LOADER_CLASS.equals(className)) {
+                && !KNOT_URL_LOADER_CLASS.equals(className) && !LOADER_CLASS.equals(className)
+                && !MOD_CANDIDATE.equals(className)) {
             return null;
         }
         try {
@@ -79,6 +92,11 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             if (KNOT_URL_LOADER_CLASS.equals(className)) {
                 byte[] transformed = instrumentUrlClassPathSink(classfileBuffer);
                 URL_CLASS_PATH_MUTATION_GATE_INSTALLED.set(true);
+                return transformed;
+            }
+            if (MOD_CANDIDATE.equals(className)) {
+                byte[] transformed = instrumentNestedCandidateSourceBytes(classfileBuffer);
+                NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.set(true);
                 return transformed;
             }
             byte[] transformed = instrumentModContainerAssociation(classfileBuffer);
@@ -291,6 +309,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         int[] addUrlAccess = new int[1];
         String[] addUrlSignature = new String[1];
         String[][] addUrlExceptions = new String[1][];
+        int[] originalMethodState = new int[1];
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(
@@ -305,19 +324,92 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                 addUrlAccess[0] = access;
                 addUrlSignature[0] = signature;
                 addUrlExceptions[0] = exceptions;
-                return super.visitMethod(
-                        (access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED))
-                                | Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC,
-                        "$rsfabric$addURL", descriptor, signature, exceptions);
+                // Omit the original method from ClassWriter. Its bytecode is validated below,
+                // then exactly one guarded replacement is emitted at the same class position.
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitVarInsn(int opcode, int variable) {
+                        int state = originalMethodState[0];
+                        if (opcode == Opcodes.ALOAD && variable == 0 && state == 0) {
+                            originalMethodState[0] = 1;
+                        } else if (opcode == Opcodes.ALOAD && variable == 1 && state == 1) {
+                            originalMethodState[0] = 2;
+                        } else {
+                            originalMethodState[0] = -1;
+                        }
+                    }
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor, boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESPECIAL && owner.equals("java/net/URLClassLoader")
+                                && calledName.equals("addURL") && calledDescriptor.equals(DYNAMIC_URL_ADD)
+                                && !isInterface && originalMethodState[0] == 2) {
+                            originalMethodState[0] = 3;
+                        } else {
+                            originalMethodState[0] = -1;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.RETURN && originalMethodState[0] == 3) {
+                            originalMethodState[0] = 4;
+                        } else {
+                            originalMethodState[0] = -1;
+                        }
+                    }
+
+                    @Override
+                    public void visitIntInsn(int opcode, int operand) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitTypeInsn(int opcode, String type) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitFieldInsn(int opcode, String owner, String field, String desc) {
+                        originalMethodState[0] = -1;
+                    }
+                    @Override
+                    public void visitInvokeDynamicInsn(
+                            String calledName, String calledDescriptor, org.objectweb.asm.Handle bootstrapMethodHandle,
+                            Object... bootstrapMethodArguments) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitJumpInsn(int opcode, org.objectweb.asm.Label label) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitLdcInsn(Object value) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitIincInsn(int variable, int increment) { originalMethodState[0] = -1; }
+                    @Override
+                    public void visitTableSwitchInsn(
+                            int min, int max, org.objectweb.asm.Label defaultLabel, org.objectweb.asm.Label... labels) {
+                        originalMethodState[0] = -1;
+                    }
+                    @Override
+                    public void visitLookupSwitchInsn(
+                            org.objectweb.asm.Label defaultLabel, int[] keys, org.objectweb.asm.Label[] labels) {
+                        originalMethodState[0] = -1;
+                    }
+                    @Override
+                    public void visitMultiANewArrayInsn(String descriptor, int dimensions) {
+                        originalMethodState[0] = -1;
+                    }
+
+                    @Override
+                    public void visitEnd() {
+                        if (originalMethodState[0] != 4) {
+                            throw new IllegalStateException(
+                                    "pinned DynamicURLClassLoader.addURL body is not the expected direct superclass sink");
+                        }
+                        addSynchronizedDynamicUrlAdd(
+                                writer, addUrlAccess[0], addUrlSignature[0], addUrlExceptions[0]);
+                    }
+                };
             }
 
             @Override
             public void visitEnd() {
-                if (addUrlMethods.get() != 1) {
+                if (addUrlMethods.get() != 1 || originalMethodState[0] != 4) {
                     throw new IllegalStateException("pinned Knot DynamicURLClassLoader.addURL method changed");
                 }
-                addSynchronizedDynamicUrlAdd(
-                        writer, addUrlAccess[0], addUrlSignature[0], addUrlExceptions[0]);
                 super.visitEnd();
             }
         }, 0);
@@ -347,7 +439,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         method.visitVarInsn(Opcodes.ALOAD, 0);
         method.visitVarInsn(Opcodes.ALOAD, 1);
         method.visitMethodInsn(
-                Opcodes.INVOKESPECIAL, KNOT_URL_LOADER_CLASS, "$rsfabric$addURL", DYNAMIC_URL_ADD, false);
+                Opcodes.INVOKESPECIAL, "java/net/URLClassLoader", "addURL", DYNAMIC_URL_ADD, false);
         method.visitLabel(end);
         method.visitVarInsn(Opcodes.ALOAD, 2);
         method.visitInsn(Opcodes.MONITOREXIT);
@@ -421,6 +513,116 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                 if (addModMethods.get() != 1 || containerConstructors.get() != 1
                         || candidateAssociations.get() != 1) {
                     throw new IllegalStateException("pinned FabricLoaderImpl.addMod construction site changed");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] instrumentNestedCandidateSourceBytes(byte[] classfileBuffer) {
+        ClassReader reader = new ClassReader(classfileBuffer);
+        if (!MOD_CANDIDATE.equals(reader.getClassName())) {
+            throw new IllegalStateException("ModCandidateImpl transformer received unexpected class bytes");
+        }
+        int[] copyToDirMethodsInScan = {0};
+        int[] copyToDirOriginalMaxLocals = {-1};
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("copyToDir") || !descriptor.equals(MOD_CANDIDATE_COPY_TO_DIR)) {
+                    return null;
+                }
+                copyToDirMethodsInScan[0]++;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMaxs(int maxStack, int maxLocals) {
+                        copyToDirOriginalMaxLocals[0] = maxLocals;
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES);
+        if (copyToDirMethodsInScan[0] != 1 || copyToDirOriginalMaxLocals[0] < 3) {
+            throw new IllegalStateException("pinned ModCandidateImpl.copyToDir locals are unavailable");
+        }
+        int candidateLocal = copyToDirOriginalMaxLocals[0];
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        AtomicInteger setDataMethods = new AtomicInteger();
+        AtomicInteger sourceByteReturns = new AtomicInteger();
+        AtomicInteger copyToDirMethods = new AtomicInteger();
+        AtomicInteger materializationReturns = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (name.equals("setData") && descriptor.equals(MOD_CANDIDATE_SET_DATA)) {
+                    if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                            || setDataMethods.incrementAndGet() != 1) {
+                        throw new IllegalStateException("pinned ModCandidateImpl.setData method is not unique and concrete");
+                    }
+                    return new MethodVisitor(Opcodes.ASM9, method) {
+                        @Override
+                        public void visitInsn(int opcode) {
+                            if (opcode == Opcodes.RETURN) {
+                                super.visitVarInsn(Opcodes.ALOAD, 0);
+                                super.visitVarInsn(Opcodes.ALOAD, 1);
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                                        "recordNestedCandidateSourceBytes",
+                                        "(Ljava/lang/Object;Ljava/nio/ByteBuffer;)V",
+                                        false);
+                                sourceByteReturns.incrementAndGet();
+                            }
+                            super.visitInsn(opcode);
+                        }
+                    };
+                }
+                if (!name.equals("copyToDir") || !descriptor.equals(MOD_CANDIDATE_COPY_TO_DIR)) {
+                    return method;
+                }
+                if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || copyToDirMethods.incrementAndGet() != 1) {
+                    throw new IllegalStateException("pinned ModCandidateImpl.copyToDir method is not unique and concrete");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitCode() {
+                        super.visitCode();
+                        // Preserve the receiver in a fresh local. Existing catch paths merge
+                        // local zero to TOP, so return hooks must not reload ALOAD 0.
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        super.visitVarInsn(Opcodes.ASTORE, candidateLocal);
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ARETURN) {
+                            // Preserve and verify every extracted input, including Loader cache hits.
+                            super.visitInsn(Opcodes.DUP);
+                            super.visitVarInsn(Opcodes.ALOAD, candidateLocal);
+                            super.visitInsn(Opcodes.SWAP);
+                            super.visitVarInsn(Opcodes.ILOAD, 2);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                                    "verifyNestedCandidateMaterialization",
+                                    "(Ljava/lang/Object;Ljava/nio/file/Path;Z)V",
+                                    false);
+                            materializationReturns.incrementAndGet();
+                        }
+                        super.visitInsn(opcode);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (setDataMethods.get() != 1 || sourceByteReturns.get() != 1
+                        || copyToDirMethods.get() != 1 || materializationReturns.get() == 0) {
+                    throw new IllegalStateException("pinned ModCandidateImpl source and extraction methods changed");
                 }
                 super.visitEnd();
             }

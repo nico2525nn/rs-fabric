@@ -21,4 +21,16 @@ final class FabricRuntimeOriginSnapshotCaptureTest {
                 FabricRuntimeOriginSnapshotCapture.requireAuthenticatedKnotLauncher(
                         AuthenticatedLauncher.class, null));
     }
+
+    @Test
+    void rejectsFabricCompatibilityTargetLoaderUntilItsUrlMutationSinkIsGuarded() throws Exception {
+        Class<?> compatibilityTarget = Class.forName(
+                "net.fabricmc.loader.impl.launch.knot.KnotCompatibilityClassLoader", false,
+                ClassLoader.getSystemClassLoader());
+        assertThrows(IllegalStateException.class, () ->
+                FabricRuntimeOriginSnapshotCapture.requireSupportedTargetClass(
+                        compatibilityTarget, AuthenticatedLauncher.class));
+        assertDoesNotThrow(() -> FabricRuntimeOriginSnapshotCapture.requireSupportedTargetClass(
+                AuthenticatedLauncher.class, AuthenticatedLauncher.class));
+    }
 }

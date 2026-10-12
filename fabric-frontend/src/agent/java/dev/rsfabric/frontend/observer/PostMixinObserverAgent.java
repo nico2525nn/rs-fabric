@@ -13,6 +13,7 @@ import java.lang.StackWalker;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.net.URL;
+import java.nio.ByteBuffer;
 
 /** Captures metadata for class-definition bytes without modifying them. */
 public final class PostMixinObserverAgent {
@@ -29,7 +30,11 @@ public final class PostMixinObserverAgent {
     private static final Map<Object, Object> MOD_CANDIDATES_BY_CONTAINER = new IdentityHashMap<>();
     private static final Map<Object, FabricNestedModLineage.SourceFingerprint> NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE =
             new IdentityHashMap<>();
+    private static final Map<Object, FabricNestedModLineage.SourceFingerprint> NESTED_REMAP_INPUTS_BY_CANDIDATE =
+            new IdentityHashMap<>();
     private static final FabricNestedModLineage.Budget NESTED_SOURCE_BUDGET =
+            new FabricNestedModLineage.Budget();
+    private static final FabricNestedModLineage.Budget NESTED_REMAP_INPUT_BUDGET =
             new FabricNestedModLineage.Budget();
     private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
@@ -41,8 +46,8 @@ public final class PostMixinObserverAgent {
         if (!runtimeOriginSnapshotCaptureEnabled) {
             return;
         }
-        if (!FabricRuntimeOriginSnapshotTransformer.classPathMutationGateInstalled()) {
-            throw new IllegalStateException("Knot classpath mutation gate was not installed before Mod dispatch");
+        if (!FabricRuntimeOriginSnapshotTransformer.runtimeOriginCaptureHooksInstalled()) {
+            throw new IllegalStateException("Knot classpath and candidate-source hooks were not installed before Mod dispatch");
         }
         StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
                 frames -> frames.skip(1).findFirst().orElse(null));
@@ -62,6 +67,7 @@ public final class PostMixinObserverAgent {
             synchronized (MOD_CANDIDATES_BY_CONTAINER) {
                 MOD_CANDIDATES_BY_CONTAINER.clear();
                 NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.clear();
+                NESTED_REMAP_INPUTS_BY_CANDIDATE.clear();
             }
         }
         System.err.println(snapshot.readyMarker());
@@ -197,6 +203,116 @@ public final class PostMixinObserverAgent {
         TRUSTED_GAME_CLASSPATH_EXPANSION.remove();
     }
 
+    /** Captures the nested Mod payload Fabric stores after parsing its parent archive entry. */
+    public static void recordNestedCandidateSourceBytes(Object candidate, ByteBuffer sourceBytes) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.discovery.ModCandidateImpl")
+                || !caller.getMethodName().equals("setData")
+                || !caller.getDescriptor().equals("(Ljava/nio/ByteBuffer;)V")) {
+            throw new IllegalStateException("nested Mod source capture was not called from trusted candidate discovery");
+        }
+        try {
+            Class<?> candidateType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.discovery.ModCandidateImpl", caller.getDeclaringClass());
+            if (candidate == null || candidate.getClass() != candidateType || sourceBytes == null) {
+                throw new IllegalStateException("nested Mod source capture has an unexpected candidate identity");
+            }
+            synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+                FabricNestedModLineage.SourceFingerprint fingerprint =
+                        FabricRuntimeOriginSnapshotCapture.captureNestedCandidateSourceFingerprintFromBytes(
+                                candidate, candidateType, sourceBytes, NESTED_SOURCE_BUDGET);
+                if (fingerprint != null) {
+                    FabricNestedModLineage.SourceFingerprint existing =
+                            NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.get(candidate);
+                    if (existing != null) {
+                        if (existing.size() != fingerprint.size() || existing.crc32() != fingerprint.crc32()
+                                || !Arrays.equals(existing.sha256(), fingerprint.sha256())) {
+                            throw new IllegalStateException(
+                                    "Fabric returned different source bytes for one nested Mod candidate");
+                        }
+                    } else {
+                        if (NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.size() >= 4096) {
+                            throw new IllegalStateException(
+                                    "nested Mod candidate source inventory exceeded its bounded capacity");
+                        }
+                        NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.put(candidate, fingerprint);
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not fingerprint the bytes consumed for a nested Mod candidate", error);
+        }
+    }
+
+    /** Verifies the exact file Fabric materialized for TinyRemapper from a nested candidate. */
+    public static void verifyNestedCandidateMaterialization(
+            Object candidate, Path materializedInput, boolean temporary) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            return;
+        }
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.discovery.ModCandidateImpl")
+                || !caller.getMethodName().equals("copyToDir")
+                || !caller.getDescriptor().equals(
+                        "(Ljava/nio/file/Path;Z)Ljava/nio/file/Path;")) {
+            throw new IllegalStateException("nested Mod materialization was not returned by trusted Fabric Loader");
+        }
+        if (RUNTIME_ORIGIN_SNAPSHOTS.isPublished()) {
+            return;
+        }
+        boolean cleanupOnFailure = temporary;
+        try {
+            Class<?> candidateType = trustedFabricClass(
+                    "net.fabricmc.loader.impl.discovery.ModCandidateImpl", caller.getDeclaringClass());
+            if (candidate == null || candidate.getClass() != candidateType || materializedInput == null) {
+                throw new IllegalStateException("nested Mod materialization has an unexpected candidate identity");
+            }
+            synchronized (MOD_CANDIDATES_BY_CONTAINER) {
+                Object originPaths = candidateType.getMethod("getOriginPaths").invoke(candidate);
+                if (originPaths != null) {
+                    return;
+                }
+                // A false-mode output is a persistent Loader cache artifact. Remove it on
+                // a rejected pre-snapshot verification too, so the next startup can recopy it.
+                cleanupOnFailure = true;
+                FabricNestedModLineage.SourceFingerprint source =
+                        NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.get(candidate);
+                if (source == null) {
+                    throw new IllegalStateException(
+                            "nested Mod was materialized without authenticated source bytes");
+                }
+                String modId = String.valueOf(candidateType.getMethod("getId").invoke(candidate));
+                FabricNestedModLineage.SourceFingerprint materialized =
+                        FabricNestedModLineage.verifyCandidateMaterialization(
+                                materializedInput, source, NESTED_REMAP_INPUT_BUDGET, modId, cleanupOnFailure);
+                FabricNestedModLineage.SourceFingerprint previous =
+                        NESTED_REMAP_INPUTS_BY_CANDIDATE.get(candidate);
+                if (previous != null && (previous.size() != materialized.size()
+                        || previous.crc32() != materialized.crc32()
+                        || !Arrays.equals(previous.sha256(), materialized.sha256()))) {
+                    throw new IllegalStateException(
+                            "Fabric materialized different inputs for one nested Mod candidate");
+                }
+                NESTED_REMAP_INPUTS_BY_CANDIDATE.put(candidate, materialized);
+            }
+        } catch (ReflectiveOperationException | RuntimeException | Error error) {
+            FabricNestedModLineage.deleteMaterializationAfterFailure(materializedInput, cleanupOnFailure, error);
+            if (error instanceof ReflectiveOperationException reflectionError) {
+                throw new IllegalStateException(
+                        "could not verify the authenticated nested Mod remap input", reflectionError);
+            }
+            if (error instanceof RuntimeException runtimeError) throw runtimeError;
+            throw (Error) error;
+        }
+    }
+
     /** Called by FabricLoaderImpl.addMod after a ModContainerImpl has constructed successfully. */
     public static void recordModContainerCandidate(Object container, Object candidate) {
         StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
@@ -226,15 +342,19 @@ public final class PostMixinObserverAgent {
         synchronized (MOD_CANDIDATES_BY_CONTAINER) {
             if (MOD_CANDIDATES_BY_CONTAINER.size() >= 4096
                     || MOD_CANDIDATES_BY_CONTAINER.containsKey(container)
-                    || NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.containsKey(candidate)) {
+                    || MOD_CANDIDATES_BY_CONTAINER.containsValue(candidate)) {
                 throw new IllegalStateException("Fabric ModContainer candidate association is duplicate or over capacity");
             }
             try {
-                FabricNestedModLineage.SourceFingerprint sourceFingerprint =
-                        FabricRuntimeOriginSnapshotCapture.captureNestedCandidateSourceFingerprint(
-                                candidate, candidate.getClass(), NESTED_SOURCE_BUDGET);
-                if (sourceFingerprint != null) {
-                    NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.put(candidate, sourceFingerprint);
+                Object originPaths = candidate.getClass().getMethod("getOriginPaths").invoke(candidate);
+                if (originPaths == null && (!NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.containsKey(candidate)
+                        || !NESTED_REMAP_INPUTS_BY_CANDIDATE.containsKey(candidate))) {
+                    throw new IllegalStateException(
+                            "nested Mod candidate reached container construction without a verified remap input");
+                }
+                if (originPaths != null && (NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE.containsKey(candidate)
+                        || NESTED_REMAP_INPUTS_BY_CANDIDATE.containsKey(candidate))) {
+                    throw new IllegalStateException("plain Mod candidate was recorded as nested");
                 }
                 MOD_CANDIDATES_BY_CONTAINER.put(container, candidate);
             } catch (ReflectiveOperationException error) {
