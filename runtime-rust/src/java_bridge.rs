@@ -1907,6 +1907,7 @@ mod world_directory_tests {
     use std::{path::Path, process::Command, sync::OnceLock};
 
     use crate::world_authority::WorldAuthorityLease;
+    use uuid::Uuid;
 
     use super::{
         reject_world_directory_overrides, retain_world_authority_until_process_exit,
@@ -1932,8 +1933,9 @@ mod world_directory_tests {
     #[test]
     fn process_lease_survives_the_startup_owner_scope_and_blocks_another_process() {
         let root = std::env::temp_dir().join(format!(
-            "rs-fabric-world-authority-process-test-{}",
-            std::process::id()
+            "rs-fabric-world-authority-process-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
         ));
         std::fs::create_dir(&root).unwrap();
         {
@@ -1961,8 +1963,11 @@ mod world_directory_tests {
             "child probe did not observe the process-owned lease: {}",
             String::from_utf8_lossy(&output.stdout)
         );
-        #[cfg(unix)]
-        std::fs::remove_dir_all(root).unwrap();
+        // The lease is intentionally retained in a process-lifetime OnceLock,
+        // so its lock file must stay in place until this test process exits.
+        // Removing the root here would unlink a live lock inode and violate
+        // the production ownership contract.
+        assert!(root.join(".rs-fabric-authority.lock").is_file());
     }
 
     #[test]
