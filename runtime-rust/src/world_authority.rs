@@ -1504,7 +1504,10 @@ mod tests {
 
         drop(first);
         let second = acquire_after_release(directory.path()).unwrap();
-        assert_eq!(second.world_root(), directory.path());
+        assert_eq!(
+            second.world_root(),
+            directory.path().canonicalize().unwrap()
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -1634,7 +1637,10 @@ mod tests {
         assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}");
         drop(first);
         let second = acquire_after_release(directory.path()).unwrap();
-        assert_eq!(second.world_root(), directory.path());
+        assert_eq!(
+            second.world_root(),
+            directory.path().canonicalize().unwrap()
+        );
     }
 
     #[cfg(target_os = "linux")]
