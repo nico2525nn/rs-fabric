@@ -1855,7 +1855,10 @@ authorityが解放されるまで保持する。Linuxではrootからworldまで
 OS lockをlease中保持する。identityのread/writeも同じdescriptor相対に固定し、pathを
 再解決しない。これにより準備・claim中のsymlink/rename raceとsidecar lock unlinkによる
 二重claimを防ぐ。childは同じdescriptorのduplicateを継承し、正常save完了までauthorityを
-保持する。FDはclose-on-execでduplicateし、childのpre-execだけでinherit可にする。
+保持する。FDはclose-on-execでduplicateし、childのpre-execだけでinherit可にする。Java起動時の
+native agentはMod初期化前にFD_CLOEXECを設定・読戻し確認するため、native fork+execの孫processへ
+authority lockが漏れない。fork後にexecせずFDを保持する同一user processはこの保証に含まれず、
+同じOS user権限で動く悪意あるModを隔離するsandboxではない。
 child起動直前にvisible pathとheld inodeが一致することも確認する。さらにJava agentは
 Minecraft 1.20.1の`LevelStorage.createSession`が通常どおり解決したworld pathを、Session構築の
 直前に継承FD pathと照合する。一致時だけSessionが保持するPathをFD pathへ差し替え、
@@ -1863,6 +1866,9 @@ Minecraft 1.20.1の`LevelStorage.createSession`が通常どおり解決したwor
 配置は元の設定のまま維持する。不一致、agent適用失敗、またはpinned bytecode形状の変化は
 worldを開く前にfail-closedにする。これにより起動時検査とworld fileの実アクセスが同じinodeに
 固定され、child起動とSession作成の間のvisible path差し替えでも別worldへ書き込まない。
+KnotClassLoaderは名前文字列だけで判定せず、system classloaderが解決したClass objectと
+transform対象loaderのClass identityおよびその定義loaderを照合する。LevelStorageの別loader定義も
+path guardの対象にし、認証済みKnotのhookとKnot上で実行されたredirectだけをready証拠にする。
 これは同じOS user権限で動く悪意あるModからworld file自体を隔離するsandboxではない。埋込みJava
 serverのlauncher threadはRust ECS resourceより長生きできるため、embedded runtimeのleaseは
 process-globalに保持し、OS process終了まで解放しない。rootはJDKの`Properties.load`と同じ規則で解決した
@@ -1881,6 +1887,8 @@ compatibility backend sidecar lockも含めて4096件までとし、超過時は
 そのためmacOS/Windowsではsidecar lockが上限の1件を使い、残留stageを置ける数が1件少ない。
 これは中断したidentity作成を回復可能にしつつ、
 既存world dataの暗黙採用と無制限scanを防ぐ契約である。
+FULL_JAVAを起動する前にJava引数に使うUTF-8 universeとUTF-8 TMPDIRを解決し、Gradleが出力した
+launch config・classpath・Loom launch configの内容attestationを照合してからworldをclaimする。
 別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
 identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
 競合だけに使う。identityのない既存worldを暗黙に採用しない。
@@ -1888,8 +1896,14 @@ identityが作られることを別processの実行で確認する。leaseのBus
 visible path差し替えを挟んだ別process probeではdecoyへ一切書かずfail-closedするか、
 継承FD側だけに保存することを確認する。
 FULL_JAVA supervisorは子のstdout/stderrを転送し、Minecraft server-readyログを確認してから
-起動成功と扱う。world session生成前に失敗したchildが誤ってexit code 0を返す場合も、
-server-ready前の終了は失敗として呼出元へ返す。実Minecraftでplayer NBT保存と同一UUIDの
+起動成功と扱う。readyにはMinecraftの`Done`に加えて、継承FD番号が一致するSession hook適用と
+Session path redirectのacknowledgementを要求する。redirect ackはtransform時に検証したKnot
+Class identity bitがtrueであることを含み、Minecraft loggerがstderrを包む場合は、その既知の
+`(Minecraft) [STDERR]`形式とmarker/FD/identityの順序まで検証する。world session生成前に
+失敗したchildが誤ってexit code 0を返す場合も、
+server-ready前の終了は失敗として呼出元へ返す。supervisorはpipeのEOFではなくJava child自身の
+終了を監視し、終了後のstdout/stderr回収には上限を設ける。childがexecした孫processがpipeを保持しても、
+world leaseの解放を妨げないことを確認する。実Minecraftでplayer NBT保存と同一UUIDの
 再ログインを確認する。
 identityの新規作成では内容をflushしてからatomicに公開する。POSIXではdirectory metadataも
 syncし、Windowsでは既存identityを置き換えないwrite-through moveで公開する。

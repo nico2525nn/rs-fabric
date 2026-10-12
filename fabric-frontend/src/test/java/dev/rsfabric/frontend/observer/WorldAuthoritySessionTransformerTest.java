@@ -32,27 +32,45 @@ final class WorldAuthoritySessionTransformerTest {
     void rewritesOnlyTheResolvedSessionPathAndKeepsTheLogicalWorldNameArgument() throws Exception {
         int descriptor = 197;
         byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(
-                levelStorageClass(), descriptor);
+                levelStorageClass(), descriptor, true);
         List<String> calls = new ArrayList<>();
         List<String> helperCalls = new ArrayList<>();
         List<Integer> constants = new ArrayList<>();
+        List<Integer> loaderIdentityConstants = new ArrayList<>();
         int[] helperDefinitions = {0};
+        int[] helperReturnLocal = {-1};
 
         new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 if (REDIRECT_HELPER.equals(name)
-                        && "(Ljava/nio/file/Path;I)Ljava/nio/file/Path;".equals(descriptor)) {
+                        && "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;".equals(descriptor)) {
                     helperDefinitions[0]++;
                 }
                 if (!"createSession".equals(name)) {
                     if (REDIRECT_HELPER.equals(name)) {
                         return new MethodVisitor(Opcodes.ASM9) {
+                            private int lastReferenceLoad = -1;
+
+                            @Override
+                            public void visitVarInsn(int opcode, int variable) {
+                                lastReferenceLoad = opcode == Opcodes.ALOAD ? variable : -1;
+                            }
+
+                            @Override
+                            public void visitInsn(int opcode) {
+                                if (opcode == Opcodes.ARETURN) {
+                                    helperReturnLocal[0] = lastReferenceLoad;
+                                }
+                                lastReferenceLoad = -1;
+                            }
+
                             @Override
                             public void visitMethodInsn(
                                     int opcode, String owner, String method, String methodDescriptor,
                                     boolean isInterface) {
+                                lastReferenceLoad = -1;
                                 helperCalls.add(owner + "." + method + methodDescriptor);
                             }
                         };
@@ -75,10 +93,20 @@ final class WorldAuthoritySessionTransformerTest {
                     }
 
                     @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ICONST_0 || opcode == Opcodes.ICONST_1) {
+                            loaderIdentityConstants.add(opcode);
+                        }
+                    }
+
+                    @Override
                     public void visitMethodInsn(
                             int opcode, String owner, String method, String methodDescriptor, boolean isInterface) {
-                if (PATH_RESOLVER.equals(owner) && REDIRECT_HELPER.equals(method)) {
+                        if (PATH_RESOLVER.equals(owner) && REDIRECT_HELPER.equals(method)) {
                             calls.add(owner + "." + method + methodDescriptor);
+                        }
+                        if ("java/lang/Object".equals(owner) && "getClass".equals(method)) {
+                            calls.add(owner + ".getClass" + methodDescriptor);
                         }
                         if (SESSION_CLASS.equals(owner) && "<init>".equals(method)) {
                             calls.add(owner + ".<init>" + methodDescriptor);
@@ -90,14 +118,18 @@ final class WorldAuthoritySessionTransformerTest {
 
         assertNotNull(rewritten);
         assertEquals(1, helperDefinitions[0]);
+        assertEquals(4, helperReturnLocal[0]);
         assertEquals(List.of(descriptor), constants);
+        assertEquals(List.of(Opcodes.ICONST_1), loaderIdentityConstants);
         assertTrue(helperCalls.contains(
                 "java/nio/file/Files.isDirectory(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z"));
         assertTrue(helperCalls.contains(
                 "java/nio/file/Files.isSameFile(Ljava/nio/file/Path;Ljava/nio/file/Path;)Z"));
+        assertTrue(helperCalls.contains("java/lang/Boolean.toString(Z)Ljava/lang/String;"));
         assertEquals(List.of(
                 "logical-name",
-                PATH_RESOLVER + "." + REDIRECT_HELPER + "(Ljava/nio/file/Path;I)Ljava/nio/file/Path;",
+                "java/lang/Object.getClass()Ljava/lang/Class;",
+                PATH_RESOLVER + "." + REDIRECT_HELPER + "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;",
                 SESSION_CLASS + ".<init>" + SESSION_CONSTRUCTOR_DESCRIPTOR), calls);
     }
 

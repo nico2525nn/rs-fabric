@@ -470,7 +470,18 @@ def wait_for_log(process, reader, lines, all_lines, predicate, timeout, descript
             return line.rstrip()
         if "runtime launch selection failed:" in line:
             raise RuntimeError(line.rstrip())
-    raise TimeoutError(f"timed out waiting for {description}; captured {len(all_lines)} log lines")
+    relevant_lines = [
+        line.rstrip()
+        for line in all_lines
+        if "READINESS_OBSERVED" in line
+        or "SESSION_HOOK" in line
+        or "SESSION_REDIRECTED" in line
+        or "FULL_JAVA_SERVER_READY" in line
+    ]
+    raise TimeoutError(
+        f"timed out waiting for {description}; captured {len(all_lines)} log lines; "
+        f"readiness diagnostics: {relevant_lines[-12:]}"
+    )
 
 
 def prepare_environment(cache_root, jdk17, gradle_jdk):
@@ -532,6 +543,8 @@ def run_smoke():
         )
     )
     environment = prepare_environment(cache_root, jdk17, gradle_jdk)
+    run_id = uuid.uuid4().hex
+    phase4_run_directory_name = f"phase8-smoke-{run_id[:12]}"
 
     subprocess.run(
         [
@@ -539,7 +552,9 @@ def run_smoke():
             "--no-daemon",
             f"-Dorg.gradle.java.home={gradle_jdk}",
             f"-Dorg.gradle.java.installations.paths={jdk17}",
+            f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
             "writeEmbeddedRuntimeConfig",
+            "compileWorldAuthorityExecProbe",
         ],
         cwd=FRONTEND,
         env=environment,
@@ -557,7 +572,6 @@ def run_smoke():
     if not mod_jar.is_file():
         raise FileNotFoundError(f"Fabric no-op Mod jar was not built: {mod_jar}")
 
-    run_id = uuid.uuid4().hex
     directory = cache_root / "phase8-full-java" / f"run-{run_id}"
     directory.parent.mkdir(parents=True, exist_ok=True)
     java_port = free_port()
@@ -572,11 +586,16 @@ def run_smoke():
     child_environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
     child_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
     child_environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
+    native_exec_probe = FRONTEND / "build" / "native-tests" / "librs-fabric-world-authority-exec-probe.so"
+    descendant_pid_file = directory / "native-exec-descendant.pid"
+    server_environment = child_environment.copy()
+    server_environment["RS_FABRIC_SMOKE_EXEC_DESCENDANT_PID_FILE"] = str(descendant_pid_file)
+    server_environment["RS_FABRIC_SMOKE_EXEC_PROBE_LIBRARY"] = str(native_exec_probe)
 
     process = subprocess.Popen(
         command,
         cwd=ROOT,
-        env=child_environment,
+        env=server_environment,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -593,6 +612,8 @@ def run_smoke():
     reader.start()
     java_pid = None
     java_pidfd = None
+    descendant_pid = None
+    descendant_pidfd = None
     try:
         selected = wait_for_log(
             process,
@@ -616,7 +637,7 @@ def run_smoke():
             line for line in all_lines if "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line
         )
         java_pid = int(launch_line.split("pid=", 1)[1].strip())
-        java_pidfd = open_expected_java_pidfd(java_pid, process.pid, child_environment)
+        java_pidfd = open_expected_java_pidfd(java_pid, process.pid, server_environment)
         if java_pidfd is None:
             raise RuntimeError("FULL_JAVA child exited before its process handle was captured")
         assert_pidfd_rejects_unexpected_parent(java_pid, process.pid, child_environment)
@@ -648,6 +669,15 @@ def run_smoke():
             10,
             "Rust supervisor readiness confirmation",
         )
+        descendant_deadline = time.monotonic() + 5
+        while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
+            time.sleep(0.02)
+        if not descendant_pid_file.is_file():
+            raise RuntimeError("the test Mod did not create its native exec descendant PID file")
+        descendant_pid = int(descendant_pid_file.read_text(encoding="ascii").strip())
+        descendant_pidfd = os.pidfd_open(descendant_pid, 0)
+        if pidfd_process_exited(descendant_pidfd):
+            raise RuntimeError("the native exec descendant exited before the world-authority probe")
         world_root = directory / "phase8 custom-world-雪"
         process_fds = Path(f"/proc/{java_pid}/fd")
         inherited_lock = False
@@ -658,16 +688,36 @@ def run_smoke():
                 continue
         if not inherited_lock:
             raise RuntimeError("FULL_JAVA child did not inherit the world authority lock descriptor")
+        if not any(
+            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET" in line
+            and f"fd={authority_fd}" in line
+            for line in all_lines
+        ):
+            raise RuntimeError("the native JVM startup agent did not mark the authority descriptor close-on-exec")
         fd_metadata = os.stat(f"/proc/{java_pid}/fd/{authority_fd}")
         world_metadata = world_root.stat()
         if (fd_metadata.st_dev, fd_metadata.st_ino) != (world_metadata.st_dev, world_metadata.st_ino):
             raise RuntimeError("FULL_JAVA child's handed-off descriptor does not identify the selected world inode")
         installed_marker = next(
-            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" in line),
+            (
+                line
+                for line in all_lines
+                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" in line
+                and f"fd={authority_fd}" in line
+                and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
+                and "loader_identity=verified_knot" in line
+            ),
             None,
         )
         redirected_marker = next(
-            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" in line),
+            (
+                line
+                for line in all_lines
+                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" in line
+                and f"fd={authority_fd}" in line
+                and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
+                and "loader_verified=true" in line
+            ),
             None,
         )
         if installed_marker is None or f"fd={authority_fd}" not in installed_marker:
@@ -709,7 +759,7 @@ def run_smoke():
             duplicate = subprocess.run(
                 command,
                 cwd=ROOT,
-                env=child_environment,
+                env=server_environment,
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -740,6 +790,20 @@ def run_smoke():
         if "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0" not in "".join(all_lines):
             raise RuntimeError("Rust supervisor did not observe the normal FULL_JAVA shutdown")
 
+        if pidfd_process_exited(descendant_pidfd):
+            raise RuntimeError("the native exec descendant exited before the JVM shutdown check")
+        descendant_executable = Path(f"/proc/{descendant_pid}/exe").resolve(strict=True)
+        if descendant_executable != Path("/usr/bin/sleep").resolve(strict=True):
+            raise RuntimeError(
+                f"the Mod descendant is not the expected raw exec process: {descendant_executable}"
+            )
+        if process_holds_world_inode(descendant_pid, world_root):
+            raise RuntimeError("the raw fork/exec descendant inherited the world authority descriptor")
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError(
+                "the world authority lock stayed busy after Java exited while its native exec descendant remained alive"
+            )
+
         player_uuid = offline_player_uuid(player_login["username"])
         player_data_path = world_root / "playerdata" / f"{player_uuid}.dat"
         _, _, player_checkpoint = read_player_checkpoint(player_data_path)
@@ -766,6 +830,9 @@ def run_smoke():
             "statusPing": "passed",
             "playerLogin": player_login,
             "normalShutdown": True,
+            "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
+            "nativeExecDescendantDidNotInheritAuthorityFd": True,
+            "authorityLockReleasedWhileNativeExecDescendantAlive": True,
             "parentDeath": parent_death,
             "authorityLockInheritedByJava": inherited_lock,
             "authorityDescriptorIdentifiesWorldInode": True,
@@ -788,9 +855,12 @@ def run_smoke():
             process.wait(timeout=10)
         try:
             terminate_java_child_if_alive(java_pidfd)
+            terminate_descendant_if_alive(descendant_pidfd)
         finally:
             if java_pidfd is not None:
                 os.close(java_pidfd)
+            if descendant_pidfd is not None:
+                os.close(descendant_pidfd)
             if process.stdin:
                 process.stdin.close()
 
@@ -876,6 +946,30 @@ def terminate_java_child_if_alive(pidfd):
     raise RuntimeError("FULL_JAVA child survived SIGKILL cleanup")
 
 
+def terminate_descendant_if_alive(pidfd):
+    if pidfd is None or pidfd_process_exited(pidfd):
+        return
+    try:
+        signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    cleanup_deadline = time.monotonic() + 5
+    while time.monotonic() < cleanup_deadline:
+        if pidfd_process_exited(pidfd):
+            return
+        time.sleep(0.05)
+    try:
+        signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    cleanup_deadline = time.monotonic() + 5
+    while time.monotonic() < cleanup_deadline:
+        if pidfd_process_exited(pidfd):
+            return
+        time.sleep(0.05)
+    raise RuntimeError("native exec descendant survived SIGKILL cleanup")
+
+
 def world_authority_lock_busy(world_root):
     descriptor = os.open(world_root, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -887,6 +981,23 @@ def world_authority_lock_busy(world_root):
         return False
     finally:
         os.close(descriptor)
+
+
+def process_holds_world_inode(pid, world_root):
+    world_metadata = world_root.stat()
+    descriptors = Path(f"/proc/{pid}/fd")
+    try:
+        candidates = list(descriptors.iterdir())
+    except (FileNotFoundError, PermissionError, OSError):
+        return False
+    for descriptor in candidates:
+        try:
+            metadata = descriptor.stat()
+        except (FileNotFoundError, PermissionError, OSError):
+            continue
+        if (metadata.st_dev, metadata.st_ino) == (world_metadata.st_dev, world_metadata.st_ino):
+            return True
+    return False
 
 
 def processes_holding_path(target):
@@ -1178,6 +1289,8 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             )
         if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" not in output:
             raise RuntimeError("world-path-race did not install the Minecraft Session hook")
+        if "RS_FABRIC_FULL_JAVA_SERVER_READY" in output:
+            raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
         if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" in output:
             raise RuntimeError("world-path-race redirected a path that no longer named the held inode")
         if "Starting minecraft server version 1.20.1" in output:
