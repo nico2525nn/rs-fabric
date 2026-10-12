@@ -1853,6 +1853,7 @@ dependencies = [
  "bevy_ecs",
  "crossbeam-channel",
  "jni",
+ "libc",
  "log",
  "pumpkin-core",
  "pumpkin-world",
@@ -1861,6 +1862,7 @@ dependencies = [
  "tokio",
  "uuid",
  "valence",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

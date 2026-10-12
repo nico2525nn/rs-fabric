@@ -1850,9 +1850,15 @@ timeout・clock・wait failure後も再openせず、全lease解放後にだけte
 
 Phase 8.3では、HYBRID/FULL_JAVAで共有するworld rootのidentityと単一authority leaseを
 定める。runtimeはJava worldを開く前にcanonical rootをclaimし、leaseをworldの
-authorityが解放されるまで保持する。埋込みJava serverのlauncher threadはRust ECS
-resourceより長生きできるため、embedded runtimeのleaseはprocess-globalに保持し、OS
-process終了まで解放しない。rootはJDKの`Properties.load`と同じ規則で解決した
+authorityが解放されるまで保持する。Linuxではrootからworldまで各directoryを
+`openat(O_DIRECTORY|O_NOFOLLOW)`でwalkし、opened world directory descriptorに対する
+OS lockをlease中保持する。identityのread/writeも同じdescriptor相対に固定し、pathを
+再解決しない。これにより準備・claim中のsymlink/rename raceとsidecar lock unlinkによる
+二重claimを防ぐ。childは同じdescriptorのduplicateを継承し、正常save完了までauthorityを
+保持する。child起動直前にvisible pathとheld inodeが一致することも確認する。これは同じ
+OS user権限で動く悪意あるModからworld file自体を隔離するsandboxではない。埋込みJava
+serverのlauncher threadはRust ECS resourceより長生きできるため、embedded runtimeのleaseは
+process-globalに保持し、OS process終了まで解放しない。rootはJDKの`Properties.load`と同じ規則で解決した
 `server.properties`の有効な`level-name`から決め、world rootを変えるCLI引数は拒否する。
 解決したworld nameとcanonical game directoryを`--world`/`--universe`として固定し、
 server.propertiesの再読込時に別rootへ切り替わる競合も防ぐ。新規worldには永続UUIDを
@@ -1860,8 +1866,15 @@ atomicに割り当て、壊れたidentityとidentityのない既存データはf
 別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
 identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
 競合だけに使う。identityのない既存worldを暗黙に採用しない。
+identityの新規作成では内容をflushしてからatomicに公開する。POSIXではdirectory metadataも
+syncし、Windowsでは既存identityを置き換えないwrite-through moveで公開する。
 このleaseだけではPhase 8 Fの証明にならず、後続のsupervisor/FULL_JAVA起動も同じ
 identity・profile・排他契約へ参加させ、world/player/Mod stateのflushと再接続まで証明する。
+macOS/Windowsの既存embedded P4起動は、canonical path確認と永続sidecar file lockを使う
+互換backendで維持する。このbackendはLinuxのdescriptor-relative race proofを主張しない。
+FULL_JAVAはparent-death save contractを実装・実証したLinuxだけで有効にし、他OSではworldを
+claimする前に拒否する。Phase 8.3のpath-race保証を他OSへ拡張する場合は、そのOSのnative
+handle-relative traversalと別process integration proofを追加する。
 
 ### Phase 9
 

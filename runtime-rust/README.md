@@ -173,3 +173,19 @@ export RS_FABRIC_GRADLE_JDK_HOME=/path/on/persistent-storage/jdk-25
 export RS_FABRIC_CACHE_ROOT=/path/on/persistent-storage/rs-fabric-cache
 python3 scripts/phase4-smoke.py --include-phase6
 ```
+
+## Phase 8.3 world authority
+
+The embedded Fabric runtime keeps an exclusive lease on its resolved world
+until process exit. Linux walks each world path component without following
+symlinks, locks the opened world directory itself, and anchors identity-file
+operations to that descriptor. Embedded runtime ownership is retained
+process-wide because its server thread can outlive the Rust ECS resource. This
+protects startup and cooperating-runtime ownership; it is not a sandbox against
+a malicious same-user Mod.
+
+The embedded P4 path remains available on macOS and Windows through canonical
+path checks and a persistent sidecar lock. That compatibility backend does not
+claim Linux's descriptor-relative path-race guarantee. Identity contents are
+flushed before publication; POSIX syncs the containing directory, and Windows
+uses a same-directory no-replace write-through move.
