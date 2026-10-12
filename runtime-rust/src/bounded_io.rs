@@ -4,10 +4,11 @@ use std::{
     path::Path,
 };
 
-/// Opens one regular file without following a final-component symlink, then
-/// reads at most `max_bytes + 1` bytes from that same handle. Reading from the
-/// opened handle makes both the type check and the size limit independent of
-/// later path replacement or file growth.
+/// Opens one regular file without following a final-component symlink or
+/// reparse point on Unix and Windows, then reads at most `max_bytes + 1` bytes
+/// from that same handle. Reading from the opened handle makes both the type
+/// check and the size limit independent of later path replacement or file
+/// growth.
 pub(crate) fn read_regular_file(
     path: &Path,
     max_bytes: u64,
@@ -26,6 +27,12 @@ pub(crate) fn open_regular_file(path: &Path, description: &str) -> Result<File, 
 
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
     let file = options.open(path).map_err(|error| {
         format!(
             "cannot open {description} {} without following symlinks: {error}",
@@ -38,6 +45,20 @@ pub(crate) fn open_regular_file(path: &Path, description: &str) -> Result<File, 
             path.display()
         )
     })?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+
+        if metadata.file_attributes()
+            & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+            != 0
+        {
+            return Err(format!(
+                "{description} must not be a reparse point: {}",
+                path.display()
+            ));
+        }
+    }
     if !metadata.is_file() {
         return Err(format!(
             "{description} must be a regular file: {}",
@@ -184,6 +205,45 @@ mod tests {
         symlink(&target, &link).unwrap();
 
         assert!(read_regular_file(&link, 16, "test input").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn refuses_a_final_component_symlink_reparse_point() {
+        use std::os::windows::ffi::OsStrExt;
+
+        let directory = TestDirectory::new();
+        let target = directory.path().join("target");
+        let link = directory.path().join("link");
+        fs::write(&target, b"content").unwrap();
+        let link_wide = link
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>();
+        let target_wide = target
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>();
+        // SAFETY: both paths are valid NUL-terminated UTF-16 strings retained
+        // for the duration of the call. The flag permits an unprivileged link
+        // on supported Windows versions used by the CI runner.
+        let created = unsafe {
+            windows_sys::Win32::Storage::FileSystem::CreateSymbolicLinkW(
+                link_wide.as_ptr(),
+                target_wide.as_ptr(),
+                windows_sys::Win32::Storage::FileSystem::SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE,
+            )
+        };
+        assert!(
+            created,
+            "cannot create reparse-point fixture: {}",
+            std::io::Error::last_os_error()
+        );
+
+        let error = read_regular_file(&link, 16, "test input").unwrap_err();
+        assert!(error.contains("reparse point"), "{error}");
     }
 
     #[cfg(unix)]

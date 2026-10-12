@@ -1947,10 +1947,12 @@ mod world_directory_tests {
             String::from_utf8_lossy(&output.stdout)
         );
         // The lease is intentionally retained in a process-lifetime OnceLock,
-        // so the world directory inode remains locked until this test process
-        // exits. There is no replaceable sidecar lock file.
+        // so the world directory remains locked until this test process exits.
         assert!(root.join(".rs-fabric-world-identity.json").is_file());
+        #[cfg(target_os = "linux")]
         assert!(!root.join(".rs-fabric-authority.lock").exists());
+        #[cfg(not(target_os = "linux"))]
+        assert!(root.join(".rs-fabric-authority.lock").is_file());
     }
 
     #[test]

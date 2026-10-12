@@ -16,11 +16,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test world authority backend
+      - name: Test world authority backend without JNI callbacks
         run: cargo test --locked -p rs-fabric-runtime world_authority
+      - name: Test world authority and embedded process lease with JNI callbacks
+        run: |
+          cargo test --locked -p rs-fabric-runtime --features jvm-callback world_authority
+          cargo test --locked -p rs-fabric-runtime --features jvm-callback world_directory_tests
