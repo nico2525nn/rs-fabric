@@ -92,17 +92,26 @@ impl WorldAuthorityLease {
         let absolute_world_root = absolute_lexical_path(world_root)?;
         before_open();
         #[cfg(target_os = "linux")]
-        let directory = Some(open_absolute_directory_without_symlinks(&absolute_world_root).map_err(|error| {
-            format!(
-                "world root must be a prepared real directory without symlink components {}: {error}",
-                absolute_world_root.display()
-            )
-        })?);
+        let directory = Some(
+            open_absolute_directory_without_symlinks(&absolute_world_root).map_err(|error| {
+                format!(
+                    "world root must be a prepared real directory without symlink components {}: {error}",
+                    absolute_world_root.display()
+                )
+            })?,
+        );
         #[cfg(not(target_os = "linux"))]
-        let directory = {
+        let absolute_world_root = {
             verify_real_world_directory(&absolute_world_root)?;
-            None
+            absolute_world_root.canonicalize().map_err(|error| {
+                format!(
+                    "cannot resolve world directory {}: {error}",
+                    absolute_world_root.display()
+                )
+            })?
         };
+        #[cfg(not(target_os = "linux"))]
+        let directory = None;
         let prepared = PreparedWorldDirectory {
             world_root: absolute_world_root,
             directory,
@@ -687,6 +696,11 @@ where
                     identity_path.display()
                 ));
             }
+            remove_stale_identity_staging_files(
+                directory_anchor,
+                world_root,
+                &mut remove_staging_file,
+            )?;
             sync_directory(directory_anchor).map_err(|error| {
                 format!(
                     "cannot sync world identity directory {}: {error}",
@@ -711,7 +725,7 @@ where
                     )
                 })?;
                 let file_name = entry.file_name();
-                if file_name == AUTHORITY_LOCK_FILE {
+                if file_name.to_str() == Some(AUTHORITY_LOCK_FILE) {
                     if let Some(expected_identity) = authorized_lock_identity {
                         let lock_path = entry.path();
                         let lock_file = open_legacy_lock_file(&lock_path)?;
@@ -777,6 +791,66 @@ where
             identity_path.display()
         )),
     }
+}
+
+fn remove_stale_identity_staging_files<R>(
+    directory_anchor: &Path,
+    world_root: &Path,
+    remove_staging_file: &mut R,
+) -> Result<(), String>
+where
+    R: FnMut(&Path) -> io::Result<()>,
+{
+    let entries = fs::read_dir(directory_anchor).map_err(|error| {
+        format!(
+            "cannot inspect world identity staging files in {}: {error}",
+            world_root.display()
+        )
+    })?;
+    let mut stale_staging_files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            format!(
+                "cannot inspect an entry in world root {}: {error}",
+                world_root.display()
+            )
+        })?;
+        let is_staging_file = entry.file_name().to_str().is_some_and(|name| {
+            name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
+        });
+        if !is_staging_file {
+            continue;
+        }
+        if stale_staging_files.len() == MAX_IDENTITY_STAGING_FILES {
+            return Err(format!(
+                "too many stale world identity staging files in {}",
+                world_root.display()
+            ));
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| {
+            format!(
+                "cannot inspect stale world identity staging file {}: {error}",
+                path.display()
+            )
+        })?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!(
+                "stale world identity staging entry must be a regular file: {}",
+                path.display()
+            ));
+        }
+        stale_staging_files.push(path);
+    }
+    for stale_staging_file in stale_staging_files {
+        remove_staging_file(&stale_staging_file).map_err(|error| {
+            format!(
+                "cannot remove stale world identity staging file {}: {error}",
+                stale_staging_file.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 fn write_new_identity_atomically<S, R>(
@@ -938,6 +1012,19 @@ mod tests {
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
+    #[cfg(unix)]
+    fn identity_staging_file_count(directory: &Path) -> usize {
+        fs::read_dir(directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry.file_name().to_str().is_some_and(|name| {
+                    name.starts_with(".rs-fabric-world-identity.") && name.ends_with(".tmp")
+                })
+            })
+            .count()
+    }
+
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {
@@ -1026,6 +1113,7 @@ mod tests {
 
         assert!(first_error.contains("simulated directory sync failure"));
         assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
         let recovered_identity = super::load_or_create_identity_with_hooks(
             directory.path(),
             directory.path(),
@@ -1036,6 +1124,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(sync_calls.get(), 2);
+        assert_eq!(identity_staging_file_count(directory.path()), 0);
         let persisted_identity =
             super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
         assert_eq!(recovered_identity, persisted_identity);
@@ -1076,6 +1165,7 @@ mod tests {
 
         assert!(first_error.contains("simulated staging cleanup failure"));
         assert!(directory.path().join(IDENTITY_FILE).is_file());
+        assert_eq!(identity_staging_file_count(directory.path()), 1);
         assert_eq!(sync_calls.get(), 1);
         let recovered_identity = super::load_or_create_identity_with_hooks(
             directory.path(),
@@ -1087,6 +1177,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(sync_calls.get(), 2);
+        assert_eq!(identity_staging_file_count(directory.path()), 0);
         let persisted_identity =
             super::load_or_create_identity(directory.path(), directory.path(), None).unwrap();
         assert_eq!(recovered_identity, persisted_identity);
@@ -1164,6 +1255,8 @@ mod tests {
 
         assert!(
             error.contains("without symlink components")
+                || error.contains("cannot resolve world directory")
+                || error.contains("cannot inspect world directory")
                 || error.contains("No such file or directory"),
             "{error}"
         );
@@ -1332,12 +1425,11 @@ mod tests {
     fn sidecar_entry_must_still_name_the_active_lock_inode_during_identity_creation() {
         let directory = TestDirectory::new();
         let lock_path = directory.path().join(AUTHORITY_LOCK_FILE);
-        let replaced_lock_path = directory.path().join("replaced-world-authority.lock");
         fs::write(&lock_path, b"active lock inode").unwrap();
         let lock_file = super::open_legacy_lock_file(&lock_path).unwrap();
         let expected_identity = super::file_identity(&lock_file).unwrap();
 
-        fs::rename(&lock_path, &replaced_lock_path).unwrap();
+        fs::remove_file(&lock_path).unwrap();
         fs::write(&lock_path, b"replacement inode").unwrap();
         let error = super::load_or_create_identity(
             directory.path(),
