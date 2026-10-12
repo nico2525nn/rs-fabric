@@ -5,7 +5,18 @@
   "name": "RS Fabric No-op Test Mod",
   "description": "A test Mod with an empty initializer and no event registrations.",
   "environment": "server",
+  "mixins": [
+    "rs-fabric-noop.mixins.json"
+  ],
+  "jars": [
+    {
+      "file": "META-INF/jars/rs-fabric-nested-probe.jar"
+    }
+  ],
   "entrypoints": {
+    "preLaunch": [
+      "dev.rsfabric.noop.RuntimeOriginSnapshotPreLaunchProbe"
+    ],
     "main": [
       "dev.rsfabric.noop.NoopFabricMod"
     ]
