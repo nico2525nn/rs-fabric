@@ -18,6 +18,8 @@ static int readiness_descriptor = -1;
 static int config_descriptor = -1;
 static int hook_record_sent;
 static int redirect_record_sent;
+static int promotion_state_record_sent;
+static int promotion_player_record_sent;
 
 static jint fail_agent_load(const char *reason, int error_number) {
     if (error_number == 0) {
@@ -102,6 +104,25 @@ static void JNICALL report_verified_redirect_ready(JNIEnv *environment, jclass o
     write_readiness_record(environment, 'R', &redirect_record_sent);
 }
 
+static int promotion_full_java_readiness_enabled(void) {
+    const char *enabled = getenv("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA");
+    return enabled != NULL && strcmp(enabled, "1") == 0;
+}
+
+static void JNICALL report_promotion_world_state_ready(JNIEnv *environment, jclass owner) {
+    (void)owner;
+    if (promotion_full_java_readiness_enabled()) {
+        write_readiness_record(environment, 'S', &promotion_state_record_sent);
+    }
+}
+
+static void JNICALL report_promotion_player_ready(JNIEnv *environment, jclass owner) {
+    (void)owner;
+    if (promotion_full_java_readiness_enabled()) {
+        write_readiness_record(environment, 'P', &promotion_player_record_sent);
+    }
+}
+
 static void JNICALL on_class_prepare(
         jvmtiEnv *jvmti,
         JNIEnv *environment,
@@ -126,10 +147,26 @@ static void JNICALL on_class_prepare(
         .signature = "()V",
         .fnPtr = (void *)report_verified_redirect_ready,
     };
+    JNINativeMethod promotion_methods[] = {
+        {
+            .name = "onPhase8PromotionWorldStateRestored",
+            .signature = "()V",
+            .fnPtr = (void *)report_promotion_world_state_ready,
+        },
+        {
+            .name = "onPhase8PromotionPlayerRestored",
+            .signature = "()V",
+            .fnPtr = (void *)report_promotion_player_ready,
+        },
+    };
     if (strcmp(signature, "Ldev/rsfabric/frontend/observer/WorldAuthoritySessionTransformer;") == 0) {
         (void)(*environment)->RegisterNatives(environment, prepared_class, &hook_method, 1);
     } else if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
         (void)(*environment)->RegisterNatives(environment, prepared_class, &redirect_method, 1);
+    } else if (strcmp(signature, "Ldev/rsfabric/bridge/Phase4NativeEventBridge;") == 0) {
+        (void)(*environment)->RegisterNatives(
+                environment, prepared_class, promotion_methods,
+                (jint)(sizeof(promotion_methods) / sizeof(promotion_methods[0])));
     }
 
     if (signature != NULL) {

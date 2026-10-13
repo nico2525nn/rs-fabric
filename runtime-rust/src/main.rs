@@ -4,6 +4,8 @@ use std::{env, net::SocketAddr, str::FromStr};
 use std::path::PathBuf;
 
 #[cfg(feature = "jvm-callback")]
+use bevy_app::AppExit;
+#[cfg(feature = "jvm-callback")]
 use rs_fabric_runtime::event_dispatch::DispatchMode;
 use rs_fabric_runtime::{
     event_dispatch::GuardedEventDispatcher,
@@ -27,16 +29,66 @@ const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
 const EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS: u64 = 6_000;
 
 fn main() {
-    let launch_config = selected_launch_config().unwrap_or_else(|error| {
-        eprintln!("runtime launch selection failed: {error}");
-        std::process::exit(2);
-    });
-    if let Some(config_path) = launch_config {
-        match select_and_launch(&config_path) {
-            Ok(LaunchOutcome::FullJava { exit_code }) => std::process::exit(exit_code),
-            Err(error) => {
-                eprintln!("runtime launch selection failed: {error}");
-                std::process::exit(1);
+    let arguments = env::args_os().skip(1).collect::<Vec<_>>();
+    let first_argument = arguments.first().map(|argument| argument.as_os_str());
+    if first_argument == Some(std::ffi::OsStr::new("--phase8-promotion-smoke")) {
+        if arguments.len() != 2 {
+            eprintln!("runtime launch selection failed: --phase8-promotion-smoke requires exactly one launch config path");
+            std::process::exit(2);
+        }
+        #[cfg(feature = "jvm-callback")]
+        {
+            match rs_fabric_runtime::execution_profile::run_phase8_promotion_smoke(
+                std::path::Path::new(&arguments[1]),
+            ) {
+                Ok(LaunchOutcome::FullJava { exit_code }) => std::process::exit(exit_code),
+                Err(error) => {
+                    eprintln!("Phase 8 promotion failed closed: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        #[cfg(not(feature = "jvm-callback"))]
+        {
+            eprintln!("Phase 8 promotion requires the `jvm-callback` Cargo feature");
+            std::process::exit(2);
+        }
+    }
+
+    let phase8_hybrid_worker =
+        first_argument == Some(std::ffi::OsStr::new("--phase8-hybrid-worker"));
+    if phase8_hybrid_worker {
+        if arguments.len() != 1 {
+            eprintln!("Phase 8 Hybrid worker accepts no command-line arguments");
+            std::process::exit(2);
+        }
+        #[cfg(not(feature = "jvm-callback"))]
+        {
+            eprintln!("Phase 8 Hybrid worker requires the `jvm-callback` Cargo feature");
+            std::process::exit(2);
+        }
+        #[cfg(feature = "jvm-callback")]
+        if !phase8_promotion_worker_enabled() {
+            eprintln!("Phase 8 Hybrid worker requires supervisor-provided authority descriptors");
+            std::process::exit(2);
+        }
+        #[cfg(feature = "jvm-callback")]
+        if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_none() {
+            eprintln!("Phase 8 Hybrid worker requires an inherited sealed launch config");
+            std::process::exit(2);
+        }
+    } else {
+        let launch_config = selected_launch_config().unwrap_or_else(|error| {
+            eprintln!("runtime launch selection failed: {error}");
+            std::process::exit(2);
+        });
+        if let Some(config_path) = launch_config {
+            match select_and_launch(&config_path) {
+                Ok(LaunchOutcome::FullJava { exit_code }) => std::process::exit(exit_code),
+                Err(error) => {
+                    eprintln!("runtime launch selection failed: {error}");
+                    std::process::exit(1);
+                }
             }
         }
     }
@@ -86,9 +138,20 @@ fn main() {
             Update,
             drive_phase4_harness.after(update_guarded_event_dispatch),
         );
+        #[cfg(feature = "jvm-callback")]
+        if phase8_promotion_worker_enabled() {
+            app.add_systems(
+                Update,
+                exit_phase8_promotion_worker.after(drive_phase4_harness),
+            );
+        }
     }
 
-    app.run();
+    let _app_exit = app.run();
+    #[cfg(feature = "jvm-callback")]
+    if phase8_promotion_worker_enabled() && !_app_exit.is_success() {
+        std::process::exit(1);
+    }
 }
 
 fn selected_launch_config() -> Result<Option<std::path::PathBuf>, String> {
@@ -135,6 +198,12 @@ fn start_optional_java_runtime(
     }
 
     if let Some(config_path) = embedded_config {
+        let promotion_worker = phase8_promotion_worker_enabled();
+        if env::var_os("RS_FABRIC_PHASE8_PROMOTION_WORKER").is_some() && !promotion_worker {
+            return Err(
+                "RS_FABRIC_PHASE8_PROMOTION_WORKER must be exactly `1` when provided".into(),
+            );
+        }
         let mode = match env::var("RS_FABRIC_PHASE4_MODE").as_deref() {
             Ok("noop") => Phase4SmokeMode::Noop,
             Ok("tick") => Phase4SmokeMode::Tick,
@@ -151,6 +220,9 @@ fn start_optional_java_runtime(
                 return Err("RS_FABRIC_PHASE4_MODE is required for an embedded Fabric run".into())
             }
         };
+        if promotion_worker && mode != Phase4SmokeMode::Phase8RuntimeGuard {
+            return Err("Phase 8 promotion worker requires phase8-guard mode".into());
+        }
         let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
         let java_callback =
             rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
@@ -164,6 +236,7 @@ fn start_optional_java_runtime(
                 mode == Phase4SmokeMode::Phase6,
                 mode == Phase4SmokeMode::Phase7,
                 mode == Phase4SmokeMode::Phase8RuntimeGuard,
+                promotion_worker,
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -243,6 +316,7 @@ struct Phase4SmokeHarness {
     runtime_requirement_probe_dispatches: Option<u64>,
     stop_requested: bool,
     complete: bool,
+    promotion_exit_sent: bool,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -259,6 +333,7 @@ impl Phase4SmokeHarness {
             runtime_requirement_probe_dispatches: None,
             stop_requested: false,
             complete: false,
+            promotion_exit_sent: false,
         }
     }
 
@@ -288,10 +363,20 @@ fn update_guarded_event_dispatch(
     runtime: Option<bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>>,
     clock: bevy_ecs::prelude::Res<FixedTickClock>,
     mut dispatcher: bevy_ecs::prelude::ResMut<GuardedEventDispatcher>,
+    harness: Option<bevy_ecs::prelude::Res<Phase4SmokeHarness>>,
 ) {
     let current_tick = clock.tick();
     let last_tick = dispatcher.last_runtime_tick();
     if current_tick <= last_tick {
+        return;
+    }
+    if harness.as_ref().is_some_and(|harness| {
+        harness.mode == Phase4SmokeMode::Phase8RuntimeGuard
+            && harness.protocol_gate.is_some()
+            && harness.protocol_ready_at_tick.is_some()
+            && harness.runtime_requirement_probe_at_tick.is_none()
+    }) {
+        dispatcher.advance_to(current_tick);
         return;
     }
 
@@ -405,6 +490,17 @@ fn drive_phase4_harness(
                 if harness.mode == Phase4SmokeMode::Phase8RuntimeGuard {
                     match harness.runtime_requirement_probe_at_tick {
                         None => {
+                            if harness.protocol_gate.is_some() {
+                                if harness.protocol_ready_at_tick.is_none() {
+                                    harness.protocol_ready_at_tick = Some(clock.tick());
+                                    println!(
+                                        "RS_FABRIC_PHASE8_PROMOTION_HYBRID_READY rust_event_dispatches={dispatches}"
+                                    );
+                                }
+                                if harness.wait_for_protocol_gate(clock.tick()) {
+                                    return;
+                                }
+                            }
                             println!(
                                 "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
                                 clock.tick(),
@@ -793,6 +889,33 @@ fn drive_phase4_harness(
                     runtime.phase4_dispatch_enabled()
                 ));
             }
+            if phase8_promotion_worker_enabled() {
+                let saved_state = runtime.phase8_promotion_saved_state();
+                if let Some(failure) = runtime.phase8_promotion_save_failure() {
+                    phase4_smoke_failure(format!(
+                        "Phase 8 promotion refused restart because normal save verification failed: {failure}"
+                    ));
+                }
+                let Some(saved_state) = saved_state else {
+                    phase4_smoke_failure(
+                        "Phase 8 promotion refused restart because no private save proof arrived"
+                            .into(),
+                    );
+                };
+                let expected_token = env::var("RS_FABRIC_PHASE8_PROMOTION_TOKEN")
+                    .unwrap_or_else(|_| "missing-token".into());
+                let expected_player = env::var("RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID")
+                    .unwrap_or_else(|_| "missing-player".into());
+                if saved_state.rust_event_sequence != dispatches_at_invalidation
+                    || saved_state.mod_state != format!("phase8-promotion:{expected_token}")
+                    || saved_state.player_uuid != expected_player
+                    || saved_state.diamond_count != 3
+                {
+                    phase4_smoke_failure(format!(
+                        "Phase 8 promotion save proof did not match the Hybrid state: expected_sequence={dispatches_at_invalidation} token={expected_token:?} player={expected_player:?} diamonds=3, received={saved_state:?}"
+                    ));
+                }
+            }
             println!(
                 "PHASE8_RUNTIME_GUARD_OK mode=hybrid generation={} kind=unplanned-class-definition subject=phase8-runtime-guard-smoke rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={} dispatch_closed_for_ticks=20 server_stopped=true",
                 dispatcher.generation(),
@@ -815,6 +938,30 @@ fn embedded_fabric_server_start_timed_out(current_tick: u64) -> bool {
 #[cfg(feature = "jvm-callback")]
 fn embedded_fabric_server_stop_timed_out(current_tick: u64, stop_tick: u64) -> bool {
     current_tick.saturating_sub(stop_tick) > EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS
+}
+
+#[cfg(feature = "jvm-callback")]
+fn phase8_promotion_worker_enabled() -> bool {
+    env::var("RS_FABRIC_PHASE8_PROMOTION_WORKER").as_deref() == Ok("1")
+}
+
+#[cfg(feature = "jvm-callback")]
+fn exit_phase8_promotion_worker(
+    mut exits: bevy_ecs::prelude::EventWriter<AppExit>,
+    mut harness: bevy_ecs::prelude::ResMut<Phase4SmokeHarness>,
+    runtime: bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>,
+) {
+    if phase8_promotion_worker_enabled() && harness.complete && !harness.promotion_exit_sent {
+        runtime
+            .publish_phase8_promotion_evidence()
+            .unwrap_or_else(|error| {
+                phase4_smoke_failure(format!(
+                    "Phase 8 promotion could not publish private worker evidence: {error}"
+                ))
+            });
+        exits.send(AppExit::Success);
+        harness.promotion_exit_sent = true;
+    }
 }
 
 #[cfg(feature = "jvm-callback")]
