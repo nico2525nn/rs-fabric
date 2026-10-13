@@ -720,7 +720,9 @@ tasks.register('runtimeDefinitionAdmissionOptionInjectionLiveTest', Exec) {
             throw new GradleException('native agent option-injection regression artifacts are missing')
         }
         nativeAgentOptionInjectionFailureOutput.reset()
-        environment('JAVA_TOOL_OPTIONS', "-agentpath:${injectedAgent.absolutePath}")
+        environment('JAVA_TOOL_OPTIONS', "'-agentpath:${injectedAgent.absolutePath}'")
+        environment('JDK_JAVA_OPTIONS', '')
+        environment('_JAVA_OPTIONS', '')
         commandLine(
             java.absolutePath,
             '-XX:+DisableAttachMechanism',
@@ -735,6 +737,90 @@ tasks.register('runtimeDefinitionAdmissionOptionInjectionLiveTest', Exec) {
                 || !diagnostic.contains('JAVA_TOOL_OPTIONS cannot inject agent')) {
             throw new GradleException(
                 "definition gate did not fail closed when JAVA_TOOL_OPTIONS injected an agent (exit="
+                    + "${executionResult.get().exitValue}): ${diagnostic}"
+            )
+        }
+    }
+}
+
+def nativeAgentQuotedJdkOptionInjectionFailureOutput = new ByteArrayOutputStream()
+tasks.register('runtimeDefinitionAdmissionQuotedJdkOptionAgentInjectionLiveTest', Exec) {
+    enabled = hostIsLinux
+    if (hostIsLinux) {
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent')
+    }
+    inputs.files(runtimeDefinitionAdmissionAgentSource, runtimeDefinitionAdmissionMutatingJvmtiAgentSource)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    ignoreExitValue = true
+    standardOutput = nativeAgentQuotedJdkOptionInjectionFailureOutput
+    errorOutput = nativeAgentQuotedJdkOptionInjectionFailureOutput
+    doFirst {
+        def java = new File(jdk17HomeForTasks(), 'bin/java')
+        def agent = runtimeDefinitionAdmissionAgentLibrary.get().asFile
+        def injectedAgent = runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary.get().asFile
+        if (!java.isFile() || !agent.isFile() || !injectedAgent.isFile()) {
+            throw new GradleException('quoted JDK_JAVA_OPTIONS agent-injection artifacts are missing')
+        }
+        nativeAgentQuotedJdkOptionInjectionFailureOutput.reset()
+        environment('JAVA_TOOL_OPTIONS', '')
+        environment('JDK_JAVA_OPTIONS', "'-agentpath:${injectedAgent.absolutePath}'")
+        environment('_JAVA_OPTIONS', '')
+        commandLine(
+            java.absolutePath,
+            '-XX:+DisableAttachMechanism',
+            "-agentpath:${agent.absolutePath}",
+            '-version'
+        )
+        workingDir(layout.buildDirectory.dir('native-tests').get().asFile)
+    }
+    doLast {
+        def diagnostic = nativeAgentQuotedJdkOptionInjectionFailureOutput.toString('UTF-8')
+        if (executionResult.get().exitValue == 0
+                || !diagnostic.contains('JDK_JAVA_OPTIONS cannot inject agent')) {
+            throw new GradleException(
+                "definition gate did not reject a single-quoted JDK_JAVA_OPTIONS agent (exit="
+                    + "${executionResult.get().exitValue}): ${diagnostic}"
+            )
+        }
+    }
+}
+
+def nativeAgentQuotedAttachOverrideFailureOutput = new ByteArrayOutputStream()
+tasks.register('runtimeDefinitionAdmissionQuotedAttachOverrideLiveTest', Exec) {
+    enabled = hostIsLinux
+    if (hostIsLinux) {
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')
+    }
+    inputs.file(runtimeDefinitionAdmissionAgentSource)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    ignoreExitValue = true
+    standardOutput = nativeAgentQuotedAttachOverrideFailureOutput
+    errorOutput = nativeAgentQuotedAttachOverrideFailureOutput
+    doFirst {
+        def java = new File(jdk17HomeForTasks(), 'bin/java')
+        def agent = runtimeDefinitionAdmissionAgentLibrary.get().asFile
+        if (!java.isFile() || !agent.isFile()) {
+            throw new GradleException('quoted _JAVA_OPTIONS Attach-override artifacts are missing')
+        }
+        nativeAgentQuotedAttachOverrideFailureOutput.reset()
+        environment('JAVA_TOOL_OPTIONS', '')
+        environment('JDK_JAVA_OPTIONS', '')
+        environment('_JAVA_OPTIONS', "'-XX:-DisableAttachMechanism'")
+        commandLine(
+            java.absolutePath,
+            '-XX:+DisableAttachMechanism',
+            "-agentpath:${agent.absolutePath}",
+            '-version'
+        )
+        workingDir(layout.buildDirectory.dir('native-tests').get().asFile)
+    }
+    doLast {
+        def diagnostic = nativeAgentQuotedAttachOverrideFailureOutput.toString('UTF-8')
+        if (executionResult.get().exitValue == 0
+                || !diagnostic.contains('_JAVA_OPTIONS cannot inject agent')) {
+            throw new GradleException(
+                "definition gate did not reject a single-quoted _JAVA_OPTIONS Attach override (exit="
                     + "${executionResult.get().exitValue}): ${diagnostic}"
             )
         }
@@ -808,8 +894,8 @@ tasks.register('runtimeDefinitionAdmissionSafeOptionEnvironmentValuesLiveTest', 
             throw new GradleException('native agent safe-option environment regression artifacts are missing')
         }
         nativeAgentSafeOptionEnvironmentOutput.reset()
-        environment('JAVA_TOOL_OPTIONS', '-Dcontact=user@example.com')
-        environment('JDK_JAVA_OPTIONS', '-Dfeature="prefix DisableAttachMechanism suffix"')
+        environment('JAVA_TOOL_OPTIONS', '-Dcontact=user@example.com -DdoubleQuoted="double quote -agentpath text"')
+        environment('JDK_JAVA_OPTIONS', "'-Dfeature=prefix DisableAttachMechanism suffix'")
         environment('_JAVA_OPTIONS', '-Dprobe=contains-agentpath-but-is-not-one')
         commandLine(
             java.absolutePath,
@@ -841,6 +927,8 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
         dependsOn tasks.named('runtimeDefinitionAdmissionNativeAgentOrderLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionAttachPolicyLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionOptionInjectionLiveTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionQuotedJdkOptionAgentInjectionLiveTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionQuotedAttachOverrideLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionMainArgumentBoundaryLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionSafeOptionEnvironmentValuesLiveTest')
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')

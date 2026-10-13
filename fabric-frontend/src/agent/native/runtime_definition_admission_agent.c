@@ -174,11 +174,12 @@ static int jvm_option_environment_can_change_agent_order(void) {
         if (environment_options == NULL || environment_options[0] == '\0') continue;
 
         /*
-         * The Java launcher splits these environment variables on whitespace,
-         * with double quotes grouping a single option. Quotes are syntax and
-         * are removed before the VM sees the option. Do not scan property
-         * values as raw text: values commonly contain strings such as email
-         * addresses or names that resemble VM options.
+         * The Java 17 launcher splits these environment variables on
+         * whitespace, with matching single or double quotes grouping one
+         * option. Quote characters are syntax and are removed before the VM
+         * sees the option. Do not scan property values as raw text: values
+         * commonly contain strings such as email addresses or names that
+         * resemble VM options.
          */
         size_t environment_options_length = strlen(environment_options);
         char *token = malloc(environment_options_length + 1);
@@ -191,16 +192,22 @@ static int jvm_option_environment_can_change_agent_order(void) {
 
         size_t token_length = 0;
         int token_started = 0;
-        int inside_quotes = 0;
+        unsigned char quote_character = '\0';
         int unsafe_option = 0;
         for (size_t cursor = 0; cursor <= environment_options_length; ++cursor) {
             unsigned char character = (unsigned char) environment_options[cursor];
-            if (character == '"') {
-                inside_quotes = !inside_quotes;
-                token_started = 1;
-                continue;
+            if (character == '\'' || character == '"') {
+                if (quote_character == '\0') {
+                    quote_character = character;
+                    token_started = 1;
+                    continue;
+                }
+                if (quote_character == character) {
+                    quote_character = '\0';
+                    continue;
+                }
             }
-            if (character == '\0' || (!inside_quotes && isspace(character))) {
+            if (character == '\0' || (quote_character == '\0' && isspace(character))) {
                 if (token_started) {
                     token[token_length] = '\0';
                     if (jvm_option_token_can_change_agent_order(token)) {
@@ -216,7 +223,7 @@ static int jvm_option_environment_can_change_agent_order(void) {
             token_started = 1;
         }
         free(token);
-        if (inside_quotes) {
+        if (quote_character != '\0') {
             (void) fprintf(stderr,
                     "rs-fabric definition gate: cannot parse %s options safely\n",
                     names[index]);

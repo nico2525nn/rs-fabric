@@ -9,6 +9,7 @@ public final class RuntimeDefinitionAdmissionLauncherArgumentBoundaryProbe {
             requireProperty("contact", "user@example.com");
             requireProperty("feature", "prefix DisableAttachMechanism suffix");
             requireProperty("probe", "contains-agentpath-but-is-not-one");
+            requireProperty("doubleQuoted", "double quote -agentpath text");
             System.out.println("RS_FABRIC_SAFE_OPTION_ENVIRONMENT_VALUES_OK");
         }
         // For the boundary regression, a successful launch means the native gate
