@@ -1858,15 +1858,22 @@ image pathは`java.home` system propertyを信頼せず、稼働中VMのJVMTI en
 gateのarm処理では`InstrumentationImpl`のtransformer追加・削除・native method prefix変更を先に閉じ、
 進行中の登録を排出する。その後verifierを最後に一度だけ登録し、admissionを公開する。公開後も同APIを拒否するため、
 verifierの後へJava transformerを追加したり、verifierを取り除いたりできない。
+JDK 17ではretransformation-capable Java transformerの後にnative JVMTI transformerが実行されるため、
+native gateは唯一または最後にロードされるclassfile transformer agentでなければならない。Agent_OnLoadは
+process command line上のagent順と`-XX:+DisableAttachMechanism`を検証し、後続native agentまたはAttach APIが
+有効な場合はVM起動時にfail-closedとする。
 この検証はnative `ClassFileLoadHook`と最終Java transformerの両方で行い、変更bytes、runtime image外の
-bytes、application loaderの定義には適用しない。live JVM testは異なる`java.home`指定下での遅延bootstrap定義を
-counter差分で確認し、変更したruntime image bytesとruntime image外のbootstrap定義が実definition hookで拒否される
-ことも確認する。Java verifierの拒否時は事前確保した不正class bytesを返し、transformer例外をno-opとして扱う
-Instrumentationの挙動や拒否時の追加allocationに依存しない。
+bytes、application loaderの定義には適用しない。live JVM testは稼働中JDKと異なる有効なJDKを`java.home`へ
+指定した状態で遅延bootstrap定義をcounter差分で確認し、後続native agentを指定したVMが起動時に拒否されること、
+変更したruntime image bytesとruntime image外のbootstrap定義が実definition hookで拒否されることも確認する。
+java.homeのdecoyは有効なJDKのruntime imageから抽出し、対象class bytesが稼働中imageと異なることを事前確認する。
+Java verifierの拒否時は事前確保した不正class bytesを返し、transformer例外をno-opとして扱うInstrumentationの挙動や
+拒否時の追加allocationに依存しない。
 close操作はadmissionを先に閉じ、内部mutex取得をmonotonic deadlineまでpollする。leaseのdrainは待たないが、
 競合mutexの取得には最大30秒かかり得る。drain待機はmutexを保持せず、atomic active-lease snapshotを
-monotonic pollingするため、期限後のmutex再取得を成功扱いしない。terminal publication中にthread-state mutexを
-保持している間はpthread cancellationを無効化し、全mutex解放後に元のcancel stateへ戻す。
+monotonic pollingするため、期限後のmutex再取得を成功扱いしない。live JVM testはInstrumentationImplの
+registration monitorを競合させ、armとtransformer登録の同時実行を確認する。terminal publication中にthread-state
+mutexを保持している間はpthread cancellationを無効化し、全mutex解放後に元のcancel stateへ戻す。
 
 Phase 8.3では、HYBRID/FULL_JAVAで共有するworld rootのidentityと単一authority leaseを
 定める。runtimeはJava worldを開く前にcanonical rootをclaimし、leaseをworldの

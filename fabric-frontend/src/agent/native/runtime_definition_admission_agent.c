@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -72,6 +73,7 @@ typedef struct EarlyNativeBinding {
 #define ARM_UNARMED_DEFINITION_TIMEOUT_SECONDS 10
 #define MAX_CLASSFILE_BYTES (16 * 1024 * 1024)
 #define MAX_INTERNAL_NAME_BYTES 4096
+#define MAX_PROCESS_COMMAND_LINE_BYTES (4u * 1024u * 1024u)
 
 #define UNARMED_DEFINITION_REJECTED 0
 #define UNARMED_DEFINITION_TRACKED 1
@@ -105,6 +107,152 @@ static JavaVM *g_java_vm;
 static jvmtiEnv *g_jvmti;
 static jclass g_security_exception;
 static jclass g_class_format_error;
+
+JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserved);
+
+static int is_native_agent_argument(const char *argument) {
+    return strncmp(argument, "-agentpath:", sizeof("-agentpath:") - 1) == 0
+            || strncmp(argument, "-agentlib:", sizeof("-agentlib:") - 1) == 0
+            || strncmp(argument, "-Xrun", sizeof("-Xrun") - 1) == 0;
+}
+
+static int process_argument_matches_agent_path(const char *argument, const char *agent_path) {
+    static const char prefix[] = "-agentpath:";
+    if (strncmp(argument, prefix, sizeof(prefix) - 1) != 0) return 0;
+    const char *path_start = argument + sizeof(prefix) - 1;
+    const char *options = strchr(path_start, '=');
+    size_t path_length = options == NULL ? strlen(path_start) : (size_t) (options - path_start);
+    if (path_length == 0 || path_length >= PATH_MAX) return 0;
+    char path[PATH_MAX];
+    memcpy(path, path_start, path_length);
+    path[path_length] = '\0';
+    char resolved_path[PATH_MAX];
+    return realpath(path, resolved_path) != NULL && strcmp(resolved_path, agent_path) == 0;
+}
+
+static int jvm_option_environment_can_change_agent_order(void) {
+    static const char *const names[] = {
+        "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"
+    };
+    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); ++index) {
+        const char *options = getenv(names[index]);
+        if (options == NULL || options[0] == '\0') continue;
+        if (strstr(options, "-agentpath") != NULL || strstr(options, "-agentlib") != NULL
+                || strstr(options, "-Xrun") != NULL
+                || strstr(options, "-XX:Flags=") != NULL
+                || strstr(options, "-XX:VMOptionsFile") != NULL
+                || strstr(options, "DisableAttachMechanism") != NULL
+                || strchr(options, '@') != NULL) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: %s cannot inject agent, attach, or argument-file options\n",
+                    names[index]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * A retransformation-capable native transformer loaded after this agent runs
+ * after both the Java verifier and this JVMTI hook. Keep the controlled
+ * verifier last and prevent Attach API from adding a later agent.
+ */
+static int verify_native_agent_startup_order(void) {
+    Dl_info agent_library_info;
+    char agent_library_path[PATH_MAX];
+    memset(&agent_library_info, 0, sizeof(agent_library_info));
+    if (dladdr((void *) Agent_OnLoad, &agent_library_info) == 0
+            || agent_library_info.dli_fname == NULL
+            || realpath(agent_library_info.dli_fname, agent_library_path) == NULL) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: cannot identify its native agent library path\n");
+        return 0;
+    }
+    if (jvm_option_environment_can_change_agent_order()) return 0;
+
+    int command_line = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (command_line < 0) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: cannot verify native agent order from process arguments\n");
+        return 0;
+    }
+    char *arguments = malloc((size_t) MAX_PROCESS_COMMAND_LINE_BYTES + 1u);
+    if (arguments == NULL) {
+        (void) close(command_line);
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: cannot allocate process argument buffer\n");
+        return 0;
+    }
+    size_t argument_bytes = 0;
+    int read_success = 1;
+    while (argument_bytes <= MAX_PROCESS_COMMAND_LINE_BYTES) {
+        ssize_t count = read(command_line, arguments + argument_bytes,
+                (size_t) MAX_PROCESS_COMMAND_LINE_BYTES + 1u - argument_bytes);
+        if (count == 0) break;
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            read_success = 0;
+            break;
+        }
+        argument_bytes += (size_t) count;
+        if (argument_bytes > MAX_PROCESS_COMMAND_LINE_BYTES) {
+            read_success = 0;
+            break;
+        }
+    }
+    (void) close(command_line);
+    if (!read_success || argument_bytes == 0 || arguments[argument_bytes - 1] != '\0') {
+        free(arguments);
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: process arguments are unavailable or exceed the limit\n");
+        return 0;
+    }
+
+    int gate_seen = 0;
+    int gate_duplicated = 0;
+    int later_native_agent = 0;
+    int attach_disabled = 0;
+    size_t offset = 0;
+    while (offset < argument_bytes) {
+        const char *argument = arguments + offset;
+        size_t length = strnlen(argument, argument_bytes - offset);
+        if (length == argument_bytes - offset) {
+            read_success = 0;
+            break;
+        }
+        if (strcmp(argument, "-XX:+DisableAttachMechanism") == 0) {
+            attach_disabled = 1;
+        } else if (strcmp(argument, "-XX:-DisableAttachMechanism") == 0) {
+            attach_disabled = 0;
+        }
+        if (argument[0] == '@'
+                || strncmp(argument, "-XX:Flags=", sizeof("-XX:Flags=") - 1) == 0
+                || strncmp(argument, "-XX:VMOptionsFile", sizeof("-XX:VMOptionsFile") - 1) == 0) {
+            read_success = 0;
+            break;
+        }
+        if (is_native_agent_argument(argument)) {
+            int is_gate = process_argument_matches_agent_path(argument, agent_library_path);
+            if (is_gate) {
+                if (gate_seen) gate_duplicated = 1;
+                gate_seen = 1;
+            } else if (gate_seen) {
+                later_native_agent = 1;
+            }
+        }
+        offset += length + 1;
+    }
+    free(arguments);
+
+    if (!read_success || !gate_seen || gate_duplicated || later_native_agent || !attach_disabled) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: require one final -agentpath entry and "
+                "-XX:+DisableAttachMechanism with no JVM argument injection; "
+                "refusing an unsealed native transformer order\n");
+        return 0;
+    }
+    return 1;
+}
 static jobject g_authority;
 static jmethodID g_authorize_method;
 static RsFabricDefinitionAdmission g_admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
@@ -1592,6 +1740,7 @@ static jclass JNICALL guarded_jni_define_class(
 JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserved) {
     (void) options;
     (void) reserved;
+    if (!verify_native_agent_startup_order()) return JNI_ERR;
     if (rs_fabric_definition_admission_initialize(&g_admission) != 0) {
         (void) fprintf(stderr, "rs-fabric definition gate: admission initialization failed\n");
         return JNI_ERR;
@@ -1758,6 +1907,16 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeIsArming(
     (void) gate_class;
     return atomic_load_explicit(&g_arm_in_progress, memory_order_seq_cst) != 0
             && atomic_load_explicit(&g_admission_armed, memory_order_seq_cst) == 0
+            ? JNI_TRUE
+            : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeIsTransformerRegistrationClosed(
+        JNIEnv *jni_env, jclass gate_class) {
+    (void) jni_env;
+    (void) gate_class;
+    return atomic_load_explicit(&g_transformer_registration_closed, memory_order_acquire) != 0
             ? JNI_TRUE
             : JNI_FALSE;
 }

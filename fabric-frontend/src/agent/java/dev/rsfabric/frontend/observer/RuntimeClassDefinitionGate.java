@@ -34,6 +34,10 @@ final class RuntimeClassDefinitionGate {
         return nativeIsArming();
     }
 
+    static boolean isTransformerRegistrationClosed() {
+        return nativeIsTransformerRegistrationClosed();
+    }
+
     /**
      * Prepares the verifier. Native arm closes Java transformer registration,
      * drains in-flight registrations, and installs this verifier as the final
@@ -85,6 +89,8 @@ final class RuntimeClassDefinitionGate {
             ClassFileTransformer finalTransformer);
 
     private static native boolean nativeIsArming();
+
+    private static native boolean nativeIsTransformerRegistrationClosed();
 
     static native boolean nativeVerifyFinalDefinition(
             ClassLoader loader,

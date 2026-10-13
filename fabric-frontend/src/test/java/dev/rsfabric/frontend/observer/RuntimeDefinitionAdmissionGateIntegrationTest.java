@@ -20,17 +20,23 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
     private static final String PACKAGE = "dev.rsfabric.frontend.observer.";
     private static final String INTERNAL_PACKAGE = PACKAGE.replace('.', '/');
     private static Path runtimeImageClassFile;
+    private static Path decoyRuntimeImageClassFile;
 
     private RuntimeDefinitionAdmissionGateIntegrationTest() {}
 
     public static void main(String[] arguments) throws Exception {
-        if (arguments.length != 4) {
-            throw new AssertionError("expected agent, JNI helper, java.home override, and runtime class paths");
+        if (arguments.length != 5) {
+            throw new AssertionError(
+                    "expected agent, JNI helper, java.home override, runtime class, and decoy class paths");
         }
         System.load(arguments[1]);
         require(arguments[2].equals(System.getProperty("java.home")),
                 "the java.home override was not applied to the live JVM");
         runtimeImageClassFile = Path.of(arguments[3]);
+        decoyRuntimeImageClassFile = Path.of(arguments[4]);
+        require(!java.util.Arrays.equals(
+                        Files.readAllBytes(runtimeImageClassFile), Files.readAllBytes(decoyRuntimeImageClassFile)),
+                "the java.home decoy JRT fixture must differ from the running JRT class bytes");
 
         byte[] warmArray = fixture("GateWarmArrayFixture");
         byte[] warmBuffer = fixture("GateWarmBufferFixture");
@@ -405,41 +411,101 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
             RuntimeDefinitionAuthority authority)
             throws Exception {
         RuntimeDefinitionAdmissionTransformingTestAgent.blockNextArmRaceDefinition();
+        java.lang.instrument.Instrumentation instrumentation =
+                RuntimeDefinitionAdmissionTransformingTestAgent.instrumentation();
         AtomicReference<Throwable> definitionFailure = new AtomicReference<>();
+        AtomicReference<Throwable> registrationFailure = new AtomicReference<>();
+        AtomicBoolean registrationReturned = new AtomicBoolean();
+        CountDownLatch registrationAttempted = new CountDownLatch(1);
         DefiningLoader inFlightLoader = new DefiningLoader();
         Thread definition = new Thread(
                 new UnarmedArmRaceDefinitionTask(inFlightLoader, inFlightBytes, definitionFailure),
                 "definition-admission-pre-arm-sink");
+        Thread registration = new Thread(() -> {
+            registrationAttempted.countDown();
+            try {
+                instrumentation.addTransformer(new java.lang.instrument.ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            ClassLoader loader,
+                            String className,
+                            Class<?> classBeingRedefined,
+                            ProtectionDomain protectionDomain,
+                            byte[] classfileBuffer) {
+                        return null;
+                    }
+                }, true);
+                registrationReturned.set(true);
+            } catch (Throwable problem) {
+                registrationFailure.set(problem);
+            }
+        }, "definition-admission-transformer-registration");
         AtomicReference<Boolean> armResult = new AtomicReference<>();
         Thread armer = new Thread(new ArmAdmissionTask(authority, armResult),
                 "definition-admission-arm-barrier");
 
-        definition.start();
-        require(RuntimeDefinitionAdmissionTransformingTestAgent.awaitArmRaceDefinition(),
-                "the Java transformer did not pause the pre-arm definition sink");
-        armer.start();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (!RuntimeClassDefinitionGate.isArming() && System.nanoTime() < deadline) Thread.yield();
-        try {
-            require(RuntimeClassDefinitionGate.isArming(), "arm did not wait behind the active definition sink");
+        synchronized (instrumentation) {
+            definition.start();
+            require(RuntimeDefinitionAdmissionTransformingTestAgent.awaitArmRaceDefinition(),
+                    "the Java transformer did not pause the pre-arm definition sink");
+            registration.start();
+            require(registrationAttempted.await(2, TimeUnit.SECONDS),
+                    "the transformer registration thread did not start");
+            awaitBlockedTransformerRegistration(registration);
+
+            armer.start();
+            long armDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!RuntimeClassDefinitionGate.isArming() && System.nanoTime() < armDeadline) Thread.yield();
+            require(RuntimeClassDefinitionGate.isArming(),
+                    "arm did not wait behind the active definition sink");
+            RuntimeDefinitionAdmissionTransformingTestAgent.releaseArmRaceDefinition();
+
+            long registrationCloseDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!RuntimeClassDefinitionGate.isTransformerRegistrationClosed()
+                    && System.nanoTime() < registrationCloseDeadline) Thread.yield();
+            require(RuntimeClassDefinitionGate.isTransformerRegistrationClosed(),
+                    "arm did not close transformer registration while its monitor was contended");
             try {
                 new DefiningLoader().define(binary("GateArmRaceRejectedFixture"), rejectedBytes);
                 throw new AssertionError("a new definition crossed the arm barrier");
             } catch (SecurityException expected) {
-                // New sinks fail closed while the gate waits for older unarmed sinks.
+                // New sinks fail closed while arm drains definitions and registrations.
             }
-        } finally {
-            RuntimeDefinitionAdmissionTransformingTestAgent.releaseArmRaceDefinition();
         }
         definition.join(TimeUnit.SECONDS.toMillis(10));
+        registration.join(TimeUnit.SECONDS.toMillis(10));
         armer.join(TimeUnit.SECONDS.toMillis(10));
         require(!definition.isAlive(), "pre-arm definition did not complete");
+        require(!registration.isAlive(), "contended transformer registration did not complete");
         require(!armer.isAlive(), "admission arm did not finish after the pre-arm sink completed");
         if (definitionFailure.get() != null) {
             throw new AssertionError("the already-started unarmed sink did not finish before arm", definitionFailure.get());
         }
+        require(!registrationReturned.get(),
+                "a transformer registration already in flight crossed the arm barrier");
+        require(registrationFailure.get() instanceof SecurityException,
+                "the transformer registration blocked during arm was not explicitly rejected: "
+                        + registrationFailure.get());
         require(armResult.get() == Boolean.TRUE, "the admission gate did not arm after existing sinks drained");
         require(!RuntimeClassDefinitionGate.isArming(), "admission arm barrier remained open after publication");
+    }
+
+    private static void awaitBlockedTransformerRegistration(Thread registration) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < deadline) {
+            boolean inAddTransformer = false;
+            for (StackTraceElement frame : registration.getStackTrace()) {
+                if ("sun.instrument.InstrumentationImpl".equals(frame.getClassName())
+                        && "addTransformer".equals(frame.getMethodName())) {
+                    inAddTransformer = true;
+                    break;
+                }
+            }
+            if (registration.getState() == Thread.State.BLOCKED && inAddTransformer) return;
+            Thread.yield();
+        }
+        throw new AssertionError(
+                "the transformer registration did not block inside InstrumentationImpl.addTransformer");
     }
 
     private static void assertRetransformationDeniedBeforeArm(Class<?> fixture) {
