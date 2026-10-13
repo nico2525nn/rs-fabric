@@ -14,6 +14,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String BRIDGE_CLASS = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
+    private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
     private static final ThreadLocal<Long> RUST_DISPATCH_TICK = new ThreadLocal<>();
     private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
 
@@ -86,6 +87,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
 
         RUST_DISPATCH_TICK.set(rustTick);
         try {
+            boolean worldStateProbe = Boolean.getBoolean(WORLD_STATE_PROBE_PROPERTY);
             ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(server);
             long delivered = DELIVERED_RUST_EVENTS.get();
             if (delivered != rustTick) {
@@ -103,6 +105,18 @@ public final class Phase4EventProbeMod implements ModInitializer {
                         "Rust-to-Java Mixin state round trip mismatch: returned " + rustTick
                                 + ", observed " + observed);
             }
+            long observedWorldState = -1;
+            String observedModState = "disabled";
+            if (worldStateProbe) {
+                observedWorldState = Phase4WorldState.writeRustEventSequence(server, rustTick);
+                observedModState = Phase4WorldState.readModState(server);
+                if (observedWorldState != rustTick
+                        || Phase4WorldState.readRustEventSequence(server) != rustTick
+                        || !Phase4WorldState.MOD_STATE.equals(observedModState)) {
+                    throw new IllegalStateException(
+                            "Rust event did not round-trip through the actual overworld PersistentState");
+                }
+            }
             if (rustTick == 40) {
                 System.out.printf(
                         "RS_FABRIC_PHASE4_STATE_ROUNDTRIP value=%d runtime_class=%s base_class=%s identity=%d%n",
@@ -110,8 +124,16 @@ public final class Phase4EventProbeMod implements ModInitializer {
                         server.getClass().getName(),
                         MinecraftServer.class.getName(),
                         System.identityHashCode(server));
+                if (worldStateProbe) {
+                    System.out.printf(
+                            "RS_FABRIC_PHASE8_WORLD_STATE_ROUNDTRIP value=%d source=overworld-persistent-state mod_state=%s runtime_class=%s identity=%d%n",
+                            observedWorldState,
+                            observedModState,
+                            server.getClass().getName(),
+                            System.identityHashCode(server));
+                }
             }
-            return observed;
+            return worldStateProbe ? observedWorldState : observed;
         } finally {
             RUST_DISPATCH_TICK.remove();
         }
