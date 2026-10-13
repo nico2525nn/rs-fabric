@@ -421,6 +421,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         Thread definition = new Thread(
                 new UnarmedArmRaceDefinitionTask(inFlightLoader, inFlightBytes, definitionFailure),
                 "definition-admission-pre-arm-sink");
+        definition.setDaemon(true);
         Thread registration = new Thread(() -> {
             registrationAttempted.countDown();
             try {
@@ -440,41 +441,48 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
                 registrationFailure.set(problem);
             }
         }, "definition-admission-transformer-registration");
+        registration.setDaemon(true);
         AtomicReference<Boolean> armResult = new AtomicReference<>();
         Thread armer = new Thread(new ArmAdmissionTask(authority, armResult),
                 "definition-admission-arm-barrier");
+        armer.setDaemon(true);
 
-        synchronized (instrumentation) {
-            definition.start();
-            require(RuntimeDefinitionAdmissionTransformingTestAgent.awaitArmRaceDefinition(),
-                    "the Java transformer did not pause the pre-arm definition sink");
-            registration.start();
-            require(registrationAttempted.await(2, TimeUnit.SECONDS),
-                    "the transformer registration thread did not start");
-            awaitBlockedTransformerRegistration(registration);
+        try {
+            synchronized (instrumentation) {
+                definition.start();
+                require(RuntimeDefinitionAdmissionTransformingTestAgent.awaitArmRaceDefinition(),
+                        "the Java transformer did not pause the pre-arm definition sink");
+                registration.start();
+                require(registrationAttempted.await(2, TimeUnit.SECONDS),
+                        "the transformer registration thread did not start");
+                awaitBlockedTransformerRegistration(registration);
 
-            armer.start();
-            long armDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-            while (!RuntimeClassDefinitionGate.isArming() && System.nanoTime() < armDeadline) Thread.yield();
-            require(RuntimeClassDefinitionGate.isArming(),
-                    "arm did not wait behind the active definition sink");
-            RuntimeDefinitionAdmissionTransformingTestAgent.releaseArmRaceDefinition();
+                armer.start();
+                long armDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (!RuntimeClassDefinitionGate.isArming() && System.nanoTime() < armDeadline) Thread.yield();
+                require(RuntimeClassDefinitionGate.isArming(),
+                        "arm did not wait behind the active definition sink");
+                RuntimeDefinitionAdmissionTransformingTestAgent.releaseArmRaceDefinition();
 
-            long registrationCloseDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-            while (!RuntimeClassDefinitionGate.isTransformerRegistrationClosed()
-                    && System.nanoTime() < registrationCloseDeadline) Thread.yield();
-            require(RuntimeClassDefinitionGate.isTransformerRegistrationClosed(),
-                    "arm did not close transformer registration while its monitor was contended");
-            try {
-                new DefiningLoader().define(binary("GateArmRaceRejectedFixture"), rejectedBytes);
-                throw new AssertionError("a new definition crossed the arm barrier");
-            } catch (SecurityException expected) {
-                // New sinks fail closed while arm drains definitions and registrations.
+                long registrationCloseDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (!RuntimeClassDefinitionGate.isTransformerRegistrationClosed()
+                        && System.nanoTime() < registrationCloseDeadline) Thread.yield();
+                require(RuntimeClassDefinitionGate.isTransformerRegistrationClosed(),
+                        "arm did not close transformer registration while its monitor was contended");
+                try {
+                    new DefiningLoader().define(binary("GateArmRaceRejectedFixture"), rejectedBytes);
+                    throw new AssertionError("a new definition crossed the arm barrier");
+                } catch (SecurityException expected) {
+                    // New sinks fail closed while arm drains definitions and registrations.
+                }
             }
+        } finally {
+            // Keep assertion failures from stranding the transformer or its in-flight callers.
+            RuntimeDefinitionAdmissionTransformingTestAgent.releaseArmRaceDefinition();
+            definition.join(TimeUnit.SECONDS.toMillis(10));
+            registration.join(TimeUnit.SECONDS.toMillis(10));
+            armer.join(TimeUnit.SECONDS.toMillis(10));
         }
-        definition.join(TimeUnit.SECONDS.toMillis(10));
-        registration.join(TimeUnit.SECONDS.toMillis(10));
-        armer.join(TimeUnit.SECONDS.toMillis(10));
         require(!definition.isAlive(), "pre-arm definition did not complete");
         require(!registration.isAlive(), "contended transformer registration did not complete");
         require(!armer.isAlive(), "admission arm did not finish after the pre-arm sink completed");
