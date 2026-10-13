@@ -40,6 +40,9 @@ def runtimeDefinitionAdmissionGateJniTestSource = layout.projectDirectory.file('
 def runtimeDefinitionAdmissionGateJniTestLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-gate-jni-test.so')
 def runtimeDefinitionAdmissionMutatingJvmtiAgentSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_mutating_jvmti_agent.c')
 def runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-mutating-jvmti-agent.so')
+def runtimeDefinitionAdmissionJrtFixtureDirectory = layout.buildDirectory.dir('native-tests/runtime-image-fixture')
+def runtimeDefinitionAdmissionJrtFixture = layout.buildDirectory.file(
+        'native-tests/runtime-image-fixture/java.base/java/time/format/DateTimeFormatterBuilder.class')
 def worldAuthorityFdNativeAgentSource = layout.projectDirectory.file('src/agent/native/world_authority_fd_agent.c')
 def worldAuthorityFdNativeAgentLibrary = layout.buildDirectory.file('libs/librs-fabric-world-authority.so')
 def worldAuthorityExecProbeSource = layout.projectDirectory.file('src/test/native/world_authority_fd_exec_probe.c')
@@ -574,6 +577,29 @@ tasks.register('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent', Exec) {
     }
 }
 
+tasks.register('extractRuntimeDefinitionAdmissionJrtFixture', Exec) {
+    enabled = hostIsLinux
+    onlyIf { hostIsLinux }
+    outputs.file(runtimeDefinitionAdmissionJrtFixture)
+    outputs.upToDateWhen { false }
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def output = runtimeDefinitionAdmissionJrtFixtureDirectory.get().asFile
+        if (!output.isDirectory() && !output.mkdirs()) {
+            throw new GradleException("could not create runtime image fixture directory: ${output}")
+        }
+        commandLine(
+            new File(javaHome, 'bin/jimage').absolutePath,
+            'extract',
+            '--dir', output.absolutePath,
+            '--include',
+            'glob:**DateTimeFormatterBuilder.class',
+            new File(javaHome, 'lib/modules').absolutePath
+        )
+    }
+}
+
 tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
     enabled = hostIsLinux
     if (hostIsLinux) {
@@ -582,6 +608,7 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionGateJniTestHelper')
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent')
         dependsOn tasks.named('runtimeDefinitionAdmissionTransformingTestAgentJar')
+        dependsOn tasks.named('extractRuntimeDefinitionAdmissionJrtFixture')
     }
     inputs.files(runtimeDefinitionAdmissionAgentSource,
             runtimeDefinitionAdmissionGateJniTestSource,
@@ -603,15 +630,22 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
                 .get().archiveFile.get().asFile
         def tempDirectory = new File(providers.environmentVariable('TMPDIR').orElse(
                 layout.buildDirectory.dir('tmp').get().asFile.absolutePath).get()).canonicalFile
+        def javaHomeOverride = new File(providers.environmentVariable('RS_FABRIC_DECOY_JDK_HOME').orElse(
+                System.getProperty('java.home')).get()).canonicalFile
+        if (javaHomeOverride == javaHome.canonicalFile) {
+            javaHomeOverride = new File(tempDirectory, 'decoy-java-home').canonicalFile
+        }
         if (!tempDirectory.isDirectory() && !tempDirectory.mkdirs()) {
             throw new GradleException("could not create JVM temporary directory: ${tempDirectory}")
         }
+        def runtimeImageClass = runtimeDefinitionAdmissionJrtFixture.get().asFile
         if (!java.isFile() || !agent.isFile() || !helper.isFile() || !mutationAgent.isFile()
-                || !transformerAgent.isFile()) {
+                || !transformerAgent.isFile() || !runtimeImageClass.isFile()) {
             throw new GradleException('definition-admission agent live test artifacts are missing')
         }
         commandLine(
             java.absolutePath,
+            "-Djava.home=${javaHomeOverride.absolutePath}",
             "-Djava.io.tmpdir=${tempDirectory.absolutePath}",
             '-Xcheck:jni',
             '-XX:+DisableAttachMechanism',
@@ -625,7 +659,9 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
             sourceSets.test.runtimeClasspath.asPath,
             'dev.rsfabric.frontend.observer.RuntimeDefinitionAdmissionGateIntegrationTest',
             agent.absolutePath,
-            helper.absolutePath
+            helper.absolutePath,
+            javaHomeOverride.absolutePath,
+            runtimeImageClass.absolutePath
         )
     }
 }

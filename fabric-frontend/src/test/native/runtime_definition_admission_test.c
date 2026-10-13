@@ -48,6 +48,13 @@ typedef struct CancelWaitWork {
     int result;
 } CancelWaitWork;
 
+typedef struct CancelPublishWork {
+    RsFabricDefinitionAdmission *admission;
+    RsFabricDefinitionAdmissionThreadState *thread_state;
+    atomic_int started;
+    int result;
+} CancelPublishWork;
+
 typedef struct AdmissionDeadlineWork {
     RsFabricDefinitionAdmission *admission;
     RsFabricDefinitionAdmissionThreadState *thread_state;
@@ -195,6 +202,14 @@ static void *cancelled_wait_thread(void *opaque) {
     atomic_store(&work->wait_entered, 1);
     work->result = rs_fabric_definition_admission_wait_until_drained(
             work->admission, &work->deadline);
+    return NULL;
+}
+
+static void *cancelled_publish_thread(void *opaque) {
+    CancelPublishWork *work = (CancelPublishWork *) opaque;
+    atomic_store(&work->started, 1);
+    work->result = rs_fabric_definition_admission_publish_terminal(
+            work->admission, work->thread_state);
     return NULL;
 }
 
@@ -665,6 +680,51 @@ static void cancellation_during_poll_releases_no_admission_mutex(void) {
     destroy_thread_state(&closer);
 }
 
+static void cancellation_during_terminal_publication_releases_thread_state_mutex(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    RsFabricDefinitionAdmissionThreadState state =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_begin_draining(&admission, &state) == 1);
+    assert(pthread_mutex_lock(&admission.mutex) == 0);
+
+    CancelPublishWork work = {
+        .admission = &admission,
+        .thread_state = &state,
+        .result = 99
+    };
+    atomic_init(&work.started, 0);
+    pthread_t worker;
+    assert(pthread_create(&worker, NULL, cancelled_publish_thread, &work) == 0);
+    wait_for_atomic_flag(&work.started);
+
+    int state_mutex_busy = 0;
+    for (size_t attempt = 0; attempt < 5000; ++attempt) {
+        int result = pthread_mutex_trylock(&state.mutex);
+        if (result == EBUSY) {
+            state_mutex_busy = 1;
+            break;
+        }
+        assert(result == 0);
+        assert(pthread_mutex_unlock(&state.mutex) == 0);
+        const struct timespec pause = {.tv_sec = 0, .tv_nsec = 1000000L};
+        (void) nanosleep(&pause, NULL);
+    }
+    assert(state_mutex_busy);
+    assert(pthread_cancel(worker) == 0);
+    const struct timespec contention_window = {.tv_sec = 0, .tv_nsec = 20000000L};
+    (void) nanosleep(&contention_window, NULL);
+    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+
+    void *worker_result = NULL;
+    assert(pthread_join(worker, &worker_result) == 0);
+    assert(worker_result == PTHREAD_CANCELED);
+    assert(pthread_mutex_trylock(&state.mutex) == 0);
+    assert(pthread_mutex_unlock(&state.mutex) == 0);
+    assert(rs_fabric_definition_admission_is_terminal(&admission));
+    destroy_thread_state(&state);
+}
+
 static void cancelled_lease_worker_releases_before_thread_state_expires(void) {
     RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
     assert(rs_fabric_definition_admission_initialize(&admission) == 0);
@@ -850,6 +910,7 @@ int main(void) {
     wait_errors_preserve_closed_state_and_lease_accounting();
     drain_timeout_never_reports_success_after_its_deadline();
     cancellation_during_poll_releases_no_admission_mutex();
+    cancellation_during_terminal_publication_releases_thread_state_mutex();
     cancelled_lease_worker_releases_before_thread_state_expires();
     drain_deadlines_bound_mutex_acquisition();
     close_deadline_closes_before_waiting_for_a_contended_mutex();

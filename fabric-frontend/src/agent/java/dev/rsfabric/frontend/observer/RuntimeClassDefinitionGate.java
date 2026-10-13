@@ -11,6 +11,10 @@ import java.security.ProtectionDomain;
  * or is terminal; no other unleased class definition uses this exception.
  */
 final class RuntimeClassDefinitionGate {
+    private static final byte[] REJECTED_CLASSFILE = {0};
+    private static volatile Instrumentation preparedInstrumentation;
+    private static volatile ClassFileTransformer preparedFinalDefinitionTransformer;
+
     private RuntimeClassDefinitionGate() {}
 
     static boolean available() {
@@ -18,10 +22,12 @@ final class RuntimeClassDefinitionGate {
     }
 
     static boolean arm(RuntimeDefinitionAuthority authority) {
-        if (authority == null) {
+        Instrumentation instrumentation = preparedInstrumentation;
+        ClassFileTransformer transformer = preparedFinalDefinitionTransformer;
+        if (authority == null || instrumentation == null || transformer == null) {
             return false;
         }
-        return nativeArm(authority);
+        return nativeArm(authority, instrumentation, transformer);
     }
 
     static boolean isArming() {
@@ -29,14 +35,21 @@ final class RuntimeClassDefinitionGate {
     }
 
     /**
-     * Installs the final verifier after the runtime's trusted Java transformer
-     * chain. Native VM hooks independently reject bytes that bypass this check.
+     * Prepares the verifier. Native arm closes Java transformer registration,
+     * drains in-flight registrations, and installs this verifier as the final
+     * transformer before publishing admission.
      */
-    static void installFinalDefinitionTransformer(Instrumentation instrumentation) {
+    static ClassFileTransformer prepareFinalDefinitionTransformer(Instrumentation instrumentation) {
         if (instrumentation == null || !instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("final class-definition verification requires retransformation support");
         }
-        instrumentation.addTransformer(new FinalDefinitionTransformer(), true);
+        if (preparedInstrumentation != null || preparedFinalDefinitionTransformer != null) {
+            throw new IllegalStateException("final class-definition verifier was already prepared");
+        }
+        ClassFileTransformer transformer = new FinalDefinitionTransformer();
+        preparedInstrumentation = instrumentation;
+        preparedFinalDefinitionTransformer = transformer;
+        return transformer;
     }
 
     /**
@@ -66,7 +79,10 @@ final class RuntimeClassDefinitionGate {
 
     private static native boolean nativeAvailable();
 
-    private static native boolean nativeArm(RuntimeDefinitionAuthority authority);
+    private static native boolean nativeArm(
+            RuntimeDefinitionAuthority authority,
+            Instrumentation instrumentation,
+            ClassFileTransformer finalTransformer);
 
     private static native boolean nativeIsArming();
 
@@ -98,10 +114,14 @@ final class RuntimeClassDefinitionGate {
                 Class<?> classBeingRedefined,
                 ProtectionDomain protectionDomain,
                 byte[] classfileBuffer) {
-            if (nativeVerifyFinalDefinition(loader, className, classBeingRedefined, classfileBuffer)) {
-                return null;
+            try {
+                if (nativeVerifyFinalDefinition(loader, className, classBeingRedefined, classfileBuffer)) {
+                    return null;
+                }
+            } catch (Throwable verifierFailure) {
+                // Transformer exceptions are ignored by Instrumentation, so return invalid bytes.
             }
-            return new byte[] {0};
+            return REJECTED_CLASSFILE;
         }
     }
 

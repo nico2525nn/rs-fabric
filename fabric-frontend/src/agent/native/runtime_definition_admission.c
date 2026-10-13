@@ -82,6 +82,12 @@ static int unlock_state(RsFabricDefinitionAdmissionThreadState *state, int resul
     return pthread_mutex_unlock(&state->mutex) == 0 ? result : -1;
 }
 
+static int restore_cancellation_state(int previous_state, int result) {
+    if (pthread_setcancelstate(previous_state, NULL) != 0) return -1;
+    if (previous_state == PTHREAD_CANCEL_ENABLE) pthread_testcancel();
+    return result;
+}
+
 #if defined(__GNUC__) && !defined(__clang__)
 /* The registry node escapes through pthread-key storage, whose destructor GCC's analyzer does not model. */
 #pragma GCC diagnostic push
@@ -540,28 +546,42 @@ int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state) {
     if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
-    if (atomic_load_explicit(&admission->close_requested, memory_order_acquire) == 0) return -1;
+    int previous_cancel_state;
+    if (pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous_cancel_state) != 0) return -1;
+    if (atomic_load_explicit(&admission->close_requested, memory_order_acquire) == 0) {
+        return restore_cancellation_state(previous_cancel_state, -1);
+    }
     struct timespec deadline;
     if (deadline_after_maximum_wait(admission->clock_id, &deadline) != 0) {
-        if (pthread_mutex_trylock(&thread_state->mutex) != 0) return -1;
-        if (pthread_mutex_trylock(&admission->mutex) != 0) return unlock_state(thread_state, -1);
+        if (pthread_mutex_trylock(&thread_state->mutex) != 0) {
+            return restore_cancellation_state(previous_cancel_state, -1);
+        }
+        if (pthread_mutex_trylock(&admission->mutex) != 0) {
+            int result = unlock_state(thread_state, -1);
+            return restore_cancellation_state(previous_cancel_state, result);
+        }
     } else {
-        if (mutex_trylock_until(&thread_state->mutex, admission->clock_id, &deadline) != 0) return -1;
+        if (mutex_trylock_until(&thread_state->mutex, admission->clock_id, &deadline) != 0) {
+            return restore_cancellation_state(previous_cancel_state, -1);
+        }
         if (mutex_trylock_until(&admission->mutex, admission->clock_id, &deadline) != 0) {
-            return unlock_state(thread_state, -1);
+            int result = unlock_state(thread_state, -1);
+            return restore_cancellation_state(previous_cancel_state, result);
         }
     }
+    int result;
     if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
-        return unlock_state_and_admission(admission, thread_state, 0);
-    }
-    if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_DRAINING
+        result = unlock_state_and_admission(admission, thread_state, 0);
+    } else if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_DRAINING
             || atomic_load_explicit(&admission->active, memory_order_acquire) != 0
             || thread_state->depth != 0 || thread_state->bound
             || thread_state->admission != NULL) {
-        return unlock_state_and_admission(admission, thread_state, -1);
+        result = unlock_state_and_admission(admission, thread_state, -1);
+    } else {
+        admission->phase = RS_FABRIC_DEFINITION_ADMISSION_TERMINAL;
+        result = unlock_state_and_admission(admission, thread_state, 0);
     }
-    admission->phase = RS_FABRIC_DEFINITION_ADMISSION_TERMINAL;
-    return unlock_state_and_admission(admission, thread_state, 0);
+    return restore_cancellation_state(previous_cancel_state, result);
 }
 
 int rs_fabric_definition_admission_is_terminal(RsFabricDefinitionAdmission *admission) {

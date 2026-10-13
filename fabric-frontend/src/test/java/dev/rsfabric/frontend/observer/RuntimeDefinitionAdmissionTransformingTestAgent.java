@@ -16,13 +16,14 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private static volatile CountDownLatch armRaceDefinitionEntered = new CountDownLatch(0);
     private static volatile CountDownLatch releaseArmRaceDefinition = new CountDownLatch(0);
     private static volatile Instrumentation instrumentation;
+    private static volatile ClassFileTransformer finalDefinitionTransformer;
 
     private RuntimeDefinitionAdmissionTransformingTestAgent() {}
 
     public static void premain(String arguments, Instrumentation value) {
         instrumentation = value;
         value.addTransformer(new MutatingTransformer(), true);
-        RuntimeClassDefinitionGate.installFinalDefinitionTransformer(value);
+        finalDefinitionTransformer = RuntimeClassDefinitionGate.prepareFinalDefinitionTransformer(value);
     }
 
     public static Instrumentation instrumentation() {
@@ -37,6 +38,37 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
 
     public static int retransformCount() {
         return RETRANSFORMS.get();
+    }
+
+    public static boolean tryRegisterLateMutatingTransformer() {
+        try {
+            instrumentation().addTransformer(new LateMutatingTransformer(), true);
+            return false;
+        } catch (SecurityException expected) {
+            return true;
+        }
+    }
+
+    public static void registerTransformerAfterVerifierPreparation() {
+        instrumentation().addTransformer(new PreArmLateMutatingTransformer(), true);
+    }
+
+    public static boolean tryRemoveFinalDefinitionTransformer() {
+        try {
+            instrumentation().removeTransformer(finalDefinitionTransformer);
+            return false;
+        } catch (SecurityException expected) {
+            return true;
+        }
+    }
+
+    public static boolean trySetFinalTransformerNativeMethodPrefix() {
+        try {
+            instrumentation().setNativeMethodPrefix(finalDefinitionTransformer, "rsFabricLate_");
+            return false;
+        } catch (SecurityException expected) {
+            return true;
+        }
     }
 
     public static void blockNextArmRaceDefinition() {
@@ -111,6 +143,42 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
             }
             if (matches != 1) throw new IllegalStateException("expected one class marker, found " + matches);
             return transformed;
+        }
+    }
+
+    private static final class LateMutatingTransformer implements ClassFileTransformer {
+        private static final String TARGET_CLASS =
+                "dev/rsfabric/frontend/observer/GateLateTransformerFixture";
+
+        @Override
+        public byte[] transform(
+                ClassLoader loader,
+                String className,
+                Class<?> classBeingRedefined,
+                ProtectionDomain protectionDomain,
+                byte[] classfileBuffer) {
+            if (TARGET_CLASS.equals(className) && classBeingRedefined == null) {
+                return MutatingTransformer.replaceMarker(classfileBuffer);
+            }
+            return null;
+        }
+    }
+
+    private static final class PreArmLateMutatingTransformer implements ClassFileTransformer {
+        private static final String TARGET_CLASS =
+                "dev/rsfabric/frontend/observer/GateArmLateTransformerFixture";
+
+        @Override
+        public byte[] transform(
+                ClassLoader loader,
+                String className,
+                Class<?> classBeingRedefined,
+                ProtectionDomain protectionDomain,
+                byte[] classfileBuffer) {
+            if (TARGET_CLASS.equals(className) && classBeingRedefined == null) {
+                return MutatingTransformer.replaceMarker(classfileBuffer);
+            }
+            return null;
         }
     }
 }

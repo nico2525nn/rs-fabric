@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include "runtime_definition_admission.h"
@@ -15,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 typedef jclass(JNICALL *DefineClass0Function)(
         JNIEnv *, jclass, jobject, jclass, jstring, jbyteArray, jint, jint, jobject,
@@ -87,6 +89,17 @@ static const char *const UNSAFE_DEFINE_CLASS0_SIGNATURE =
         "(Ljava/lang/String;[BIILjava/lang/ClassLoader;Ljava/security/ProtectionDomain;)Ljava/lang/Class;";
 static const char *const AUTHORITY_SIGNATURE =
         "(JLjava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BLjava/security/ProtectionDomain;)Z";
+static const char *const INSTRUMENTATION_IMPL_SIGNATURE = "Lsun/instrument/InstrumentationImpl;";
+static const char *const ADD_TRANSFORMER_SIGNATURE = "(Ljava/lang/instrument/ClassFileTransformer;)V";
+static const char *const ADD_RETRANSFORMABLE_TRANSFORMER_SIGNATURE =
+        "(Ljava/lang/instrument/ClassFileTransformer;Z)V";
+static const char *const REMOVE_TRANSFORMER_SIGNATURE = "(Ljava/lang/instrument/ClassFileTransformer;)Z";
+static const char *const SET_NATIVE_METHOD_PREFIX_SIGNATURE =
+        "(Ljava/lang/instrument/ClassFileTransformer;Ljava/lang/String;)V";
+
+#define TRANSFORMER_REGISTRATION_METHOD_COUNT 4
+#define TRANSFORMER_REGISTRATION_ARM_TIMEOUT_SECONDS 10
+#define TRANSFORMER_REGISTRATION_STACK_DEPTH 128
 
 static JavaVM *g_java_vm;
 static jvmtiEnv *g_jvmti;
@@ -101,8 +114,11 @@ static int g_thread_state_key_result = -1;
 static _Thread_local DefinitionTicket *g_active_ticket;
 static _Thread_local unsigned int g_authority_callback_depth;
 static _Thread_local unsigned int g_unarmed_definition_depth;
+static _Thread_local unsigned int g_final_transformer_registration_allowance;
 static atomic_int g_admission_armed;
 static atomic_int g_arm_in_progress;
+static atomic_int g_transformer_guard_ready;
+static atomic_int g_transformer_registration_closed;
 static atomic_uint_fast64_t g_unarmed_definitions_in_flight;
 static atomic_int g_binding_failure;
 static atomic_int g_jni_table_installed;
@@ -127,6 +143,8 @@ static int g_vm_initialized;
 static int g_agent_unloading;
 static pthread_t g_jni_install_thread;
 static int g_jni_install_thread_created;
+static pthread_mutex_t g_transformer_guard_mutex = PTHREAD_MUTEX_INITIALIZER;
+static jmethodID g_transformer_registration_methods[TRANSFORMER_REGISTRATION_METHOD_COUNT];
 static pthread_mutex_t g_early_binding_mutex = PTHREAD_MUTEX_INITIALIZER;
 static EarlyNativeBinding g_early_bindings[EARLY_NATIVE_BINDING_CAPACITY];
 static size_t g_early_binding_count;
@@ -346,6 +364,214 @@ static void throw_security_exception(JNIEnv *jni_env, const char *message) {
     if (g_security_exception != NULL && !(*jni_env)->ExceptionCheck(jni_env)) {
         (*jni_env)->ThrowNew(jni_env, g_security_exception, message);
     }
+}
+
+static int transformer_registration_method_index(const char *name, const char *signature) {
+    if (name == NULL || signature == NULL) return -1;
+    if (strcmp(name, "addTransformer") == 0
+            && strcmp(signature, ADD_TRANSFORMER_SIGNATURE) == 0) return 0;
+    if (strcmp(name, "addTransformer") == 0
+            && strcmp(signature, ADD_RETRANSFORMABLE_TRANSFORMER_SIGNATURE) == 0) return 1;
+    if (strcmp(name, "removeTransformer") == 0
+            && strcmp(signature, REMOVE_TRANSFORMER_SIGNATURE) == 0) return 2;
+    if (strcmp(name, "setNativeMethodPrefix") == 0
+            && strcmp(signature, SET_NATIVE_METHOD_PREFIX_SIGNATURE) == 0) return 3;
+    return -1;
+}
+
+static int install_transformer_registration_guard_for_class(jclass candidate) {
+    char *class_signature = NULL;
+    jmethodID *methods = NULL;
+    jint method_count = 0;
+    int result = 0;
+    if (candidate == NULL
+            || (*g_jvmti)->GetClassSignature(g_jvmti, candidate, &class_signature, NULL)
+                    != JVMTI_ERROR_NONE) goto done;
+    if (strcmp(class_signature, INSTRUMENTATION_IMPL_SIGNATURE) != 0) {
+        result = 1;
+        goto done;
+    }
+    if (pthread_mutex_lock(&g_transformer_guard_mutex) != 0) goto done;
+    if (atomic_load_explicit(&g_transformer_guard_ready, memory_order_acquire) != 0) {
+        (void) pthread_mutex_unlock(&g_transformer_guard_mutex);
+        result = 1;
+        goto done;
+    }
+    if ((*g_jvmti)->GetClassMethods(g_jvmti, candidate, &method_count, &methods)
+                    != JVMTI_ERROR_NONE
+            || methods == NULL) {
+        (void) pthread_mutex_unlock(&g_transformer_guard_mutex);
+        goto done;
+    }
+
+    jmethodID found[TRANSFORMER_REGISTRATION_METHOD_COUNT] = {NULL};
+    for (jint index = 0; index < method_count; ++index) {
+        char *name = NULL;
+        char *signature = NULL;
+        if ((*g_jvmti)->GetMethodName(g_jvmti, methods[index], &name, &signature, NULL)
+                        == JVMTI_ERROR_NONE) {
+            int slot = transformer_registration_method_index(name, signature);
+            if (slot >= 0) found[slot] = methods[index];
+        }
+        if (name != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) name);
+        if (signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) signature);
+    }
+
+    int success = 1;
+    for (size_t index = 0; index < TRANSFORMER_REGISTRATION_METHOD_COUNT; ++index) {
+        jlocation start_location = 0;
+        jlocation end_location = 0;
+        if (found[index] == NULL
+                || (*g_jvmti)->GetMethodLocation(
+                           g_jvmti, found[index], &start_location, &end_location)
+                        != JVMTI_ERROR_NONE
+                || (*g_jvmti)->SetBreakpoint(g_jvmti, found[index], start_location)
+                        != JVMTI_ERROR_NONE) {
+            success = 0;
+            break;
+        }
+        g_transformer_registration_methods[index] = found[index];
+    }
+    if (success) {
+        atomic_store_explicit(&g_transformer_guard_ready, 1, memory_order_release);
+        result = 1;
+    }
+    (void) pthread_mutex_unlock(&g_transformer_guard_mutex);
+
+done:
+    if (methods != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) methods);
+    if (class_signature != NULL) {
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) class_signature);
+    }
+    return result;
+}
+
+static int install_transformer_registration_guard_in_loaded_classes(void) {
+    jint class_count = 0;
+    jclass *classes = NULL;
+    if ((*g_jvmti)->GetLoadedClasses(g_jvmti, &class_count, &classes) != JVMTI_ERROR_NONE) {
+        return 0;
+    }
+    int success = 1;
+    for (jint index = 0; index < class_count; ++index) {
+        if (!install_transformer_registration_guard_for_class(classes[index])) success = 0;
+    }
+    if (classes != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) classes);
+    if (atomic_load_explicit(&g_transformer_guard_ready, memory_order_acquire) != 0) {
+        (void) (*g_jvmti)->SetEventNotificationMode(
+                g_jvmti, JVMTI_DISABLE, JVMTI_EVENT_CLASS_PREPARE, NULL);
+    }
+    return success;
+}
+
+static void JNICALL on_class_prepare(
+        jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thread, jclass prepared_class) {
+    (void) jvmti_env;
+    (void) jni_env;
+    (void) thread;
+    if (!install_transformer_registration_guard_for_class(prepared_class)) {
+        atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+    }
+    if (atomic_load_explicit(&g_transformer_guard_ready, memory_order_acquire) != 0) {
+        (void) (*g_jvmti)->SetEventNotificationMode(
+                g_jvmti, JVMTI_DISABLE, JVMTI_EVENT_CLASS_PREPARE, NULL);
+    }
+}
+
+static int transformer_registration_method_slot(jmethodID method) {
+    for (size_t index = 0; index < TRANSFORMER_REGISTRATION_METHOD_COUNT; ++index) {
+        if (g_transformer_registration_methods[index] == method) return (int) index;
+    }
+    return -1;
+}
+
+static void JNICALL on_breakpoint(
+        jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thread,
+        jmethodID method, jlocation location) {
+    (void) jvmti_env;
+    (void) thread;
+    (void) location;
+    int registration_method = transformer_registration_method_slot(method);
+    if (registration_method < 0) return;
+    if (registration_method == 1 && g_final_transformer_registration_allowance == 1) {
+        g_final_transformer_registration_allowance = 0;
+        return;
+    }
+    if (atomic_load_explicit(&g_transformer_registration_closed, memory_order_acquire) == 0
+            && atomic_load_explicit(&g_admission_armed, memory_order_acquire) == 0) return;
+    if (g_security_exception == NULL
+            || (*jni_env)->ThrowNew(
+                       jni_env, g_security_exception,
+                       "Java instrumentation transformer registration is closed after admission arm")
+                    != JNI_OK
+            || !(*jni_env)->ExceptionCheck(jni_env)) {
+        (*jni_env)->FatalError(jni_env,
+                "rs-fabric definition gate could not reject a late transformer registration");
+    }
+}
+
+static int wait_for_transformer_registrations_to_finish(JNIEnv *jni_env) {
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) return 0;
+    deadline.tv_sec += TRANSFORMER_REGISTRATION_ARM_TIMEOUT_SECONDS;
+    for (;;) {
+        jint thread_count = 0;
+        jvmtiStackInfo *stacks = NULL;
+        if ((*g_jvmti)->GetAllStackTraces(
+                    g_jvmti, TRANSFORMER_REGISTRATION_STACK_DEPTH, &stacks, &thread_count)
+                != JVMTI_ERROR_NONE) return 0;
+        int active = 0;
+        for (jint thread_index = 0; thread_index < thread_count && !active; ++thread_index) {
+            for (jint frame_index = 0; frame_index < stacks[thread_index].frame_count; ++frame_index) {
+                if (transformer_registration_method_slot(
+                            stacks[thread_index].frame_buffer[frame_index].method) >= 0) {
+                    active = 1;
+                    break;
+                }
+            }
+        }
+        for (jint thread_index = 0; thread_index < thread_count; ++thread_index) {
+            if (stacks[thread_index].thread != NULL) {
+                (*jni_env)->DeleteLocalRef(jni_env, stacks[thread_index].thread);
+            }
+        }
+        if (stacks != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) stacks);
+        if (!active) return 1;
+
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0
+                || now.tv_sec > deadline.tv_sec
+                || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec)) return 0;
+        const struct timespec pause = {.tv_sec = 0, .tv_nsec = 1000000L};
+        (void) nanosleep(&pause, NULL);
+    }
+}
+
+static int register_final_definition_transformer(
+        JNIEnv *jni_env, jobject instrumentation, jobject final_transformer) {
+    jclass instrumentation_class = (*jni_env)->GetObjectClass(jni_env, instrumentation);
+    if (instrumentation_class == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        if ((*jni_env)->ExceptionCheck(jni_env)) (*jni_env)->ExceptionClear(jni_env);
+        return 0;
+    }
+    jmethodID add_transformer = (*jni_env)->GetMethodID(
+            jni_env, instrumentation_class, "addTransformer",
+            ADD_RETRANSFORMABLE_TRANSFORMER_SIGNATURE);
+    if (add_transformer == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        if ((*jni_env)->ExceptionCheck(jni_env)) (*jni_env)->ExceptionClear(jni_env);
+        (*jni_env)->DeleteLocalRef(jni_env, instrumentation_class);
+        return 0;
+    }
+
+    g_final_transformer_registration_allowance = 1;
+    (*jni_env)->CallVoidMethod(
+            jni_env, instrumentation, add_transformer, final_transformer, JNI_TRUE);
+    int registered_at_guarded_entry = g_final_transformer_registration_allowance == 0;
+    g_final_transformer_registration_allowance = 0;
+    int call_succeeded = !(*jni_env)->ExceptionCheck(jni_env);
+    if (!call_succeeded) (*jni_env)->ExceptionClear(jni_env);
+    (*jni_env)->DeleteLocalRef(jni_env, instrumentation_class);
+    return registered_at_guarded_entry && call_succeeded;
 }
 
 static void throw_class_format_error(JNIEnv *jni_env, const char *message) {
@@ -852,10 +1078,46 @@ static int install_early_native_bindings(jvmtiEnv *jvmti_env, JNIEnv *jni_env) {
 }
 
 static int initialize_jimage(void) {
-    char *java_home = NULL;
-    if ((*g_jvmti)->GetSystemProperty(g_jvmti, "java.home", &java_home) != JVMTI_ERROR_NONE
-            || java_home == NULL || java_home[0] == '\0') {
-        (void) fprintf(stderr, "rs-fabric definition gate: java.home is unavailable\n");
+    Dl_info vm_library_info;
+    char vm_library_path[PATH_MAX];
+    char java_home[PATH_MAX];
+    memset(&vm_library_info, 0, sizeof(vm_library_info));
+    if (g_jvmti == NULL || (*g_jvmti)->GetSystemProperty == NULL
+            || dladdr((void *) (*g_jvmti)->GetSystemProperty, &vm_library_info) == 0
+            || vm_library_info.dli_fname == NULL
+            || realpath(vm_library_info.dli_fname, vm_library_path) == NULL) {
+        (void) fprintf(stderr, "rs-fabric definition gate: the loaded JVM library path is unavailable\n");
+        return 0;
+    }
+    const char *vm_library_name = strrchr(vm_library_path, '/');
+    if (vm_library_name == NULL || strcmp(vm_library_name + 1, "libjvm.so") != 0) {
+        (void) fprintf(stderr, "rs-fabric definition gate: JVMTI is not backed by libjvm.so\n");
+        return 0;
+    }
+
+    size_t vm_library_length = strlen(vm_library_path);
+    if (vm_library_length >= sizeof(java_home)) return 0;
+    memcpy(java_home, vm_library_path, vm_library_length + 1);
+    int found_runtime_image = 0;
+    for (unsigned int depth = 0; depth < 8; ++depth) {
+        char modules_path[PATH_MAX];
+        char jimage_library_path[PATH_MAX];
+        int modules_length = snprintf(modules_path, sizeof(modules_path), "%s/lib/modules", java_home);
+        int library_length = snprintf(
+                jimage_library_path, sizeof(jimage_library_path), "%s/lib/libjimage.so", java_home);
+        if (modules_length >= 0 && (size_t) modules_length < sizeof(modules_path)
+                && library_length >= 0 && (size_t) library_length < sizeof(jimage_library_path)
+                && access(modules_path, R_OK) == 0 && access(jimage_library_path, R_OK) == 0) {
+            found_runtime_image = 1;
+            break;
+        }
+        char *parent = strrchr(java_home, '/');
+        if (parent == NULL || parent == java_home) break;
+        *parent = '\0';
+    }
+    if (!found_runtime_image) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: the loaded JVM has no readable lib/modules image\n");
         return 0;
     }
 
@@ -864,7 +1126,6 @@ static int initialize_jimage(void) {
     int library_length = snprintf(
             library_path, sizeof(library_path), "%s/lib/libjimage.so", java_home);
     int image_length = snprintf(image_path, sizeof(image_path), "%s/lib/modules", java_home);
-    (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) java_home);
     if (library_length < 0 || (size_t) library_length >= sizeof(library_path)
             || image_length < 0 || (size_t) image_length >= sizeof(image_path)) {
         (void) fprintf(stderr, "rs-fabric definition gate: Java image path is too long\n");
@@ -926,6 +1187,9 @@ static void JNICALL on_vm_init(jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thr
     }
     if ((*jni_env)->ExceptionCheck(jni_env)) (*jni_env)->ExceptionClear(jni_env);
     if (local_format != NULL) (*jni_env)->DeleteLocalRef(jni_env, local_format);
+    if (!install_transformer_registration_guard_in_loaded_classes()) {
+        atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+    }
     if (!install_early_native_bindings(jvmti_env, jni_env)) {
         atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
     }
@@ -1343,6 +1607,7 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserv
     memset(&capabilities, 0, sizeof(capabilities));
     capabilities.can_generate_native_method_bind_events = 1;
     capabilities.can_generate_all_class_hook_events = 1;
+    capabilities.can_generate_breakpoint_events = 1;
     /* The native hook must receive redefine/retransform callbacks so it can
      * reject those VM operations that have no lease-owning definition sink. */
     capabilities.can_retransform_classes = 1;
@@ -1364,12 +1629,20 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserv
     jvmtiEventCallbacks callbacks;
     memset(&callbacks, 0, sizeof(callbacks));
     callbacks.VMInit = on_vm_init;
+    callbacks.ClassPrepare = on_class_prepare;
+    callbacks.Breakpoint = on_breakpoint;
     callbacks.NativeMethodBind = on_native_method_bind;
     callbacks.ClassFileLoadHook = on_class_file_load;
     if ((*g_jvmti)->SetEventCallbacks(g_jvmti, &callbacks, (jint) sizeof(callbacks))
                     != JVMTI_ERROR_NONE
             || (*g_jvmti)->SetEventNotificationMode(
                        g_jvmti, JVMTI_ENABLE, JVMTI_EVENT_NATIVE_METHOD_BIND, NULL)
+                    != JVMTI_ERROR_NONE
+            || (*g_jvmti)->SetEventNotificationMode(
+                       g_jvmti, JVMTI_ENABLE, JVMTI_EVENT_CLASS_PREPARE, NULL)
+                    != JVMTI_ERROR_NONE
+            || (*g_jvmti)->SetEventNotificationMode(
+                       g_jvmti, JVMTI_ENABLE, JVMTI_EVENT_BREAKPOINT, NULL)
                     != JVMTI_ERROR_NONE
             || (*g_jvmti)->SetEventNotificationMode(
                        g_jvmti, JVMTI_ENABLE, JVMTI_EVENT_VM_INIT, NULL)
@@ -1396,6 +1669,7 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeAvailable(
                     && atomic_load_explicit(&g_binding_failure, memory_order_acquire) == 0
                     && atomic_load_explicit(&g_early_binding_overflow, memory_order_acquire) == 0
                     && atomic_load_explicit(&g_jimage_ready, memory_order_acquire) != 0
+                    && atomic_load_explicit(&g_transformer_guard_ready, memory_order_acquire) != 0
                     && g_security_exception != NULL && g_class_format_error != NULL
                     && atomic_load_explicit(&g_original_define_class0, memory_order_acquire) != NULL
                     && atomic_load_explicit(&g_original_define_class1, memory_order_acquire) != NULL
@@ -1408,12 +1682,18 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeAvailable(
 
 JNIEXPORT jboolean JNICALL
 Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeArm(
-        JNIEnv *jni_env, jclass gate_class, jobject authority) {
+        JNIEnv *jni_env,
+        jclass gate_class,
+        jobject authority,
+        jobject instrumentation,
+        jobject final_transformer) {
     (void) gate_class;
-    if (authority == NULL || g_jvmti == NULL || g_admission.initialized == 0
+    if (authority == NULL || instrumentation == NULL || final_transformer == NULL
+            || g_jvmti == NULL || g_admission.initialized == 0
             || atomic_load_explicit(&g_jni_table_installed, memory_order_acquire) == 0
             || atomic_load_explicit(&g_binding_failure, memory_order_acquire) != 0
             || atomic_load_explicit(&g_jimage_ready, memory_order_acquire) == 0
+            || atomic_load_explicit(&g_transformer_guard_ready, memory_order_acquire) == 0
             || rs_fabric_definition_admission_is_closed(&g_admission)) return JNI_FALSE;
     int expected = 0;
     if (!atomic_compare_exchange_strong_explicit(
@@ -1449,6 +1729,19 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeArm(
         if ((*jni_env)->ExceptionCheck(jni_env)) (*jni_env)->ExceptionClear(jni_env);
         if (authority_global != NULL) (*jni_env)->DeleteGlobalRef(jni_env, authority_global);
         atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+        return JNI_FALSE;
+    }
+    atomic_store_explicit(&g_transformer_registration_closed, 1, memory_order_release);
+    if (!wait_for_transformer_registrations_to_finish(jni_env)) {
+        atomic_store_explicit(&g_transformer_registration_closed, 0, memory_order_release);
+        (*jni_env)->DeleteGlobalRef(jni_env, authority_global);
+        atomic_store_explicit(&g_arm_in_progress, 0, memory_order_seq_cst);
+        return JNI_FALSE;
+    }
+    if (!register_final_definition_transformer(jni_env, instrumentation, final_transformer)) {
+        atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+        (*jni_env)->DeleteGlobalRef(jni_env, authority_global);
+        atomic_store_explicit(&g_arm_in_progress, 0, memory_order_seq_cst);
         return JNI_FALSE;
     }
     g_authority = authority_global;

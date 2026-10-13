@@ -7,6 +7,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -17,12 +19,18 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class RuntimeDefinitionAdmissionGateIntegrationTest {
     private static final String PACKAGE = "dev.rsfabric.frontend.observer.";
     private static final String INTERNAL_PACKAGE = PACKAGE.replace('.', '/');
+    private static Path runtimeImageClassFile;
 
     private RuntimeDefinitionAdmissionGateIntegrationTest() {}
 
     public static void main(String[] arguments) throws Exception {
-        if (arguments.length != 2) throw new AssertionError("expected agent and JNI helper library paths");
+        if (arguments.length != 4) {
+            throw new AssertionError("expected agent, JNI helper, java.home override, and runtime class paths");
+        }
         System.load(arguments[1]);
+        require(arguments[2].equals(System.getProperty("java.home")),
+                "the java.home override was not applied to the live JVM");
+        runtimeImageClassFile = Path.of(arguments[3]);
 
         byte[] warmArray = fixture("GateWarmArrayFixture");
         byte[] warmBuffer = fixture("GateWarmBufferFixture");
@@ -71,8 +79,11 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         DefiningLoader transformedLoader = new DefiningLoader();
         DefiningLoader retransformedLoader = new DefiningLoader();
         GateAuthority authority = new GateAuthority(nestedLoader, nested, recursive);
+        RuntimeDefinitionAdmissionTransformingTestAgent.registerTransformerAfterVerifierPreparation();
         assertRetransformationDeniedBeforeArm(GateArmRaceRetransformFixture.class);
         assertArmWaitsForUnarmedDefinition(armRace, armRaceRejected, authority);
+        assertTransformerRegistrationFrozen();
+        verifyUnwrappedBootstrapDefinitionRejections();
         verifyRuntimeImageFinalAdmission();
         AtomicReference<Throwable> blockedResult = new AtomicReference<>();
         Thread blocker = new Thread(
@@ -230,15 +241,73 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 
     private static void assertUnwrappedClassLoaderDefinitionRejected(
             ClassLoader loader, String name, byte[] bytes) {
+        assertUnwrappedDefinitionRejected(
+                loader, name, bytes,
+                "an unwrapped ClassLoader.defineClass1 definition was admitted");
+    }
+
+    private static void assertUnwrappedDefinitionRejected(
+            ClassLoader loader, String name, byte[] bytes, String message) {
         long rejectedHooksBefore = RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount();
         try {
             nativeDefineClassLoaderOneUnwrapped(loader, name, bytes);
-            throw new AssertionError("an unwrapped ClassLoader.defineClass1 definition was admitted");
+            throw new AssertionError(message);
         } catch (ClassFormatError expected) {
             // The native hook rejects the VM entry made without a lease-owning wrapper.
         }
         require(RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount() > rejectedHooksBefore,
                 "the unwrapped ClassLoader.defineClass1 call did not reach the rejecting native hook");
+    }
+
+    private static void verifyUnwrappedBootstrapDefinitionRejections() throws Exception {
+        String runtimeClassName = "java/time/format/DateTimeFormatterBuilder";
+        byte[] modifiedRuntimeBytes = runtimeImageClassBytes(runtimeClassName).clone();
+        modifiedRuntimeBytes[modifiedRuntimeBytes.length - 1] ^= 1;
+        assertUnwrappedDefinitionRejected(
+                null, runtimeClassName.replace('/', '.'), modifiedRuntimeBytes,
+                "altered JRT bytes were admitted through an unwrapped bootstrap definition");
+
+        String outsideImageName = binary("GateBootstrapOutOfImageFixture");
+        assertUnwrappedDefinitionRejected(
+                null, outsideImageName, fixture("GateBootstrapOutOfImageFixture"),
+                "out-of-image class bytes were admitted through an unwrapped bootstrap definition");
+        try {
+            Class.forName(outsideImageName, false, null);
+            throw new AssertionError("the rejected out-of-image bootstrap class was published");
+        } catch (ClassNotFoundException expected) {
+            // The native hook rejected the definition before the bootstrap loader published it.
+        }
+    }
+
+    private static void assertTransformerRegistrationFrozen() throws Exception {
+        require(RuntimeDefinitionAdmissionTransformingTestAgent.tryRegisterLateMutatingTransformer(),
+                "a Java transformer was registered after the final verifier was armed");
+        require(RuntimeDefinitionAdmissionTransformingTestAgent.tryRemoveFinalDefinitionTransformer(),
+                "the final Java definition verifier was removed after the gate was armed");
+        require(RuntimeDefinitionAdmissionTransformingTestAgent.trySetFinalTransformerNativeMethodPrefix(),
+                "a Java transformer native-method prefix changed after the gate was armed");
+
+        DefiningLoader loader = new DefiningLoader();
+        Class<?> fixtureClass = loader.define(
+                binary("GateLateTransformerFixture"), fixture("GateLateTransformerFixture"));
+        Method marker = fixtureClass.getDeclaredMethod("marker");
+        marker.setAccessible(true);
+        require("original".equals(marker.invoke(null)),
+                "a transformer registered after arm changed the class bytes");
+
+        DefiningLoader preArmLateLoader = new DefiningLoader();
+        long rejectedHooksBefore = RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount();
+        try {
+            preArmLateLoader.define(
+                    binary("GateArmLateTransformerFixture"), fixture("GateArmLateTransformerFixture"));
+            throw new AssertionError("a transformer registered between verifier preparation and arm bypassed the final verifier");
+        } catch (ClassFormatError expected) {
+            // Arm installs its verifier after closing and draining this pre-arm registration.
+        }
+        require(RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount() == rejectedHooksBefore,
+                "the native hook unexpectedly claimed an authorized pre-arm Java mutation");
+        require(!preArmLateLoader.hasLoaded(binary("GateArmLateTransformerFixture")),
+                "the pre-arm transformer mutation was published");
     }
 
     private static void assertDirectJniDefinitionRejected(
@@ -306,15 +375,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 
     private static void verifyRuntimeImageFinalAdmission() throws Exception {
         String internalName = "java/time/format/DateTimeFormatterBuilder";
-        byte[] exactRuntimeBytes;
-        try (InputStream input = ClassLoader.getSystemResourceAsStream(internalName + ".class")) {
-            if (input == null) throw new AssertionError("missing JRT image resource " + internalName);
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            exactRuntimeBytes = output.toByteArray();
-        }
+        byte[] exactRuntimeBytes = runtimeImageClassBytes(internalName);
         require(RuntimeClassDefinitionGate.nativeVerifyFinalDefinition(
                         null, internalName, null, exactRuntimeBytes),
                 "exact JRT bytes were denied by the final definition verifier");
@@ -329,6 +390,13 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         require(!RuntimeClassDefinitionGate.nativeVerifyFinalDefinition(
                         null, INTERNAL_PACKAGE + "GateArrayFixture", null, fixture("GateArrayFixture")),
                 "non-JRT bytes were accepted for an unleased bootstrap definition");
+    }
+
+    private static byte[] runtimeImageClassBytes(String internalName) throws Exception {
+        if (!"java/time/format/DateTimeFormatterBuilder".equals(internalName)) {
+            throw new AssertionError("the live fixture requested an unexpected runtime class: " + internalName);
+        }
+        return Files.readAllBytes(runtimeImageClassFile);
     }
 
     private static void assertArmWaitsForUnarmedDefinition(
@@ -535,6 +603,12 @@ class GateOversizedFixture {}
 class GateTransformedFixture {
     static String marker() { return "original"; }
 }
+class GateLateTransformerFixture {
+    static String marker() { return "original"; }
+}
+class GateArmLateTransformerFixture {
+    static String marker() { return "original"; }
+}
 class GateNativeTransformedFixture {
     static String marker() { return "original"; }
 }
@@ -545,6 +619,7 @@ class GateDeniedFixture {}
 class GateBlockedFixture {}
 class GateNestedAfterCloseFixture {}
 class GatePostTerminalFixture {}
+class GateBootstrapOutOfImageFixture {}
 
 final class UnarmedArmRaceDefinitionTask implements Runnable {
     private final RuntimeDefinitionAdmissionGateIntegrationTest.DefiningLoader loader;
