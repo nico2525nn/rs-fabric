@@ -6,6 +6,7 @@
 #include <jni.h>
 #include <jvmti.h>
 
+#include <ctype.h>
 #include <errno.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -155,19 +156,73 @@ static int process_argument_matches_agent_path(const char *argument, const char 
     return realpath(path, resolved_path) != NULL && strcmp(resolved_path, agent_path) == 0;
 }
 
+static int jvm_option_token_can_change_agent_order(const char *token) {
+    return token[0] == '@'
+            || is_native_agent_argument(token)
+            || strncmp(token, "-XX:Flags=", sizeof("-XX:Flags=") - 1) == 0
+            || strncmp(token, "-XX:VMOptionsFile", sizeof("-XX:VMOptionsFile") - 1) == 0
+            || strcmp(token, "-XX:+DisableAttachMechanism") == 0
+            || strcmp(token, "-XX:-DisableAttachMechanism") == 0;
+}
+
 static int jvm_option_environment_can_change_agent_order(void) {
     static const char *const names[] = {
         "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"
     };
     for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); ++index) {
-        const char *options = getenv(names[index]);
-        if (options == NULL || options[0] == '\0') continue;
-        if (strstr(options, "-agentpath") != NULL || strstr(options, "-agentlib") != NULL
-                || strstr(options, "-Xrun") != NULL
-                || strstr(options, "-XX:Flags=") != NULL
-                || strstr(options, "-XX:VMOptionsFile") != NULL
-                || strstr(options, "DisableAttachMechanism") != NULL
-                || strchr(options, '@') != NULL) {
+        const char *environment_options = getenv(names[index]);
+        if (environment_options == NULL || environment_options[0] == '\0') continue;
+
+        /*
+         * The Java launcher splits these environment variables on whitespace,
+         * with double quotes grouping a single option. Quotes are syntax and
+         * are removed before the VM sees the option. Do not scan property
+         * values as raw text: values commonly contain strings such as email
+         * addresses or names that resemble VM options.
+         */
+        size_t environment_options_length = strlen(environment_options);
+        char *token = malloc(environment_options_length + 1);
+        if (token == NULL) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: cannot parse %s options safely\n",
+                    names[index]);
+            return 1;
+        }
+
+        size_t token_length = 0;
+        int token_started = 0;
+        int inside_quotes = 0;
+        int unsafe_option = 0;
+        for (size_t cursor = 0; cursor <= environment_options_length; ++cursor) {
+            unsigned char character = (unsigned char) environment_options[cursor];
+            if (character == '"') {
+                inside_quotes = !inside_quotes;
+                token_started = 1;
+                continue;
+            }
+            if (character == '\0' || (!inside_quotes && isspace(character))) {
+                if (token_started) {
+                    token[token_length] = '\0';
+                    if (jvm_option_token_can_change_agent_order(token)) {
+                        unsafe_option = 1;
+                        break;
+                    }
+                    token_length = 0;
+                    token_started = 0;
+                }
+                continue;
+            }
+            token[token_length++] = (char) character;
+            token_started = 1;
+        }
+        free(token);
+        if (inside_quotes) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: cannot parse %s options safely\n",
+                    names[index]);
+            return 1;
+        }
+        if (unsafe_option) {
             (void) fprintf(stderr,
                     "rs-fabric definition gate: %s cannot inject agent, attach, or argument-file options\n",
                     names[index]);
