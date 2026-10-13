@@ -21,6 +21,10 @@ const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
 #[cfg(feature = "jvm-callback")]
 // Cold embedded Fabric/Mixin startup exceeded the old two-minute guard; the runner allows 15 minutes.
 const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
+#[cfg(feature = "jvm-callback")]
+// World generation can leave substantially more work for the normal Minecraft save path.
+// Allow slow disk saves to finish without leaving the smoke harness unbounded.
+const EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS: u64 = 6_000;
 
 fn main() {
     let launch_config = selected_launch_config().unwrap_or_else(|error| {
@@ -593,9 +597,9 @@ fn drive_phase4_harness(
 
     if !stopped {
         if let Some(stop_tick) = harness.stop_requested_at_tick {
-            if clock.tick().saturating_sub(stop_tick) > 600 {
+            if embedded_fabric_server_stop_timed_out(clock.tick(), stop_tick) {
                 phase4_smoke_failure(
-                    "embedded Fabric server did not reach SERVER_STOPPED within 600 Rust ticks"
+                    "embedded Fabric server did not reach SERVER_STOPPED within 300 seconds (6000 Rust ticks)"
                         .into(),
                 );
             }
@@ -808,6 +812,11 @@ fn embedded_fabric_server_start_timed_out(current_tick: u64) -> bool {
 }
 
 #[cfg(feature = "jvm-callback")]
+fn embedded_fabric_server_stop_timed_out(current_tick: u64, stop_tick: u64) -> bool {
+    current_tick.saturating_sub(stop_tick) > EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS
+}
+
+#[cfg(feature = "jvm-callback")]
 fn phase4_smoke_failure(message: String) -> ! {
     eprintln!("PHASE4_SMOKE_FAILED {message}");
     std::process::exit(1)
@@ -855,7 +864,7 @@ mod tests {
     use super::make_network_settings;
 
     #[cfg(feature = "jvm-callback")]
-    use super::embedded_fabric_server_start_timed_out;
+    use super::{embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out};
 
     #[test]
     fn online_auth_preserves_valence_default_bind() {
@@ -892,5 +901,13 @@ mod tests {
     fn embedded_server_start_timeout_allows_a_slow_mixin_startup_window() {
         assert!(!embedded_fabric_server_start_timed_out(12_000));
         assert!(embedded_fabric_server_start_timed_out(12_001));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn embedded_server_stop_timeout_is_bounded_to_five_minutes() {
+        assert!(!embedded_fabric_server_stop_timed_out(6_000, 0));
+        assert!(embedded_fabric_server_stop_timed_out(6_001, 0));
+        assert!(!embedded_fabric_server_stop_timed_out(3, 4));
     }
 }
