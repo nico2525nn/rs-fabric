@@ -533,7 +533,7 @@ def launch_scenario(
             "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
             "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
             "phase7": "RS_FABRIC_PHASE7_PROTOCOL_READY",
-            "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
+            "phase8-guard": "RS_FABRIC_PHASE8_PROMOTION_HYBRID_READY",
         }[mode]
         ready = read_until(
             process,
