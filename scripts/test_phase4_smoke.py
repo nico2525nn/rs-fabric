@@ -1,6 +1,12 @@
+import gzip
 import importlib.util
+import os
+import struct
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 smoke_module_path = Path(__file__).with_name("phase4-smoke.py")
@@ -8,6 +14,116 @@ smoke_module_spec = importlib.util.spec_from_file_location("phase4_smoke_module"
 smoke_module = importlib.util.module_from_spec(smoke_module_spec)
 smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
+read_compressed_nbt = smoke_module.read_compressed_nbt
+
+
+def nbt_string(value):
+    return struct.pack(">H", len(value)) + value
+
+
+def nbt_named(tag_id, name, payload):
+    return bytes([tag_id]) + nbt_string(name) + payload
+
+
+def valid_world_state_nbt():
+    data = b"".join(
+        (
+            nbt_named(3, b"schema", struct.pack(">i", 1)),
+            nbt_named(4, b"rust_event_sequence", struct.pack(">q", 40)),
+            nbt_named(8, b"mod_state", nbt_string(b"phase8-world-state-probe-v1")),
+            b"\x00",
+        )
+    )
+    return b"\x0a" + nbt_string(b"") + nbt_named(10, b"data", data) + b"\x00"
+
+
+class CompressedNbtReaderTest(unittest.TestCase):
+    def setUp(self):
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_directory.name)
+
+    def tearDown(self):
+        self.temp_directory.cleanup()
+
+    def write_compressed(self, name, nbt_bytes):
+        path = self.root / name
+        path.write_bytes(gzip.compress(nbt_bytes))
+        return path
+
+    def test_reads_phase8_world_state_schema(self):
+        path = self.write_compressed("world-state.dat", valid_world_state_nbt())
+
+        self.assertEqual(
+            {
+                "data": {
+                    "schema": 1,
+                    "rust_event_sequence": 40,
+                    "mod_state": "phase8-world-state-probe-v1",
+                }
+            },
+            read_compressed_nbt(path),
+        )
+
+    def test_rejects_invalid_empty_list_element_type(self):
+        invalid_list = nbt_named(9, b"invalid", b"\x0d" + struct.pack(">i", 0))
+        path = self.write_compressed("invalid-list.dat", b"\x0a" + nbt_string(b"") + invalid_list + b"\x00")
+
+        with self.assertRaisesRegex(ValueError, "invalid NBT list"):
+            read_compressed_nbt(path)
+
+    def test_rejects_nul_in_ascii_nbt_string(self):
+        path = self.write_compressed("nul-string.dat", b"\x0a" + nbt_string(b"\x00") + b"\x00")
+
+        with self.assertRaisesRegex(ValueError, "NUL NBT string"):
+            read_compressed_nbt(path)
+
+    def test_rejects_invalid_gzip_header(self):
+        path = self.root / "invalid-gzip.dat"
+        path.write_bytes(b"not a gzip stream")
+
+        with self.assertRaisesRegex(ValueError, "invalid compressed NBT"):
+            read_compressed_nbt(path)
+
+    def test_converts_zlib_deflate_errors_to_validation_errors(self):
+        broken_stream = bytearray(gzip.compress(valid_world_state_nbt()))
+        broken_stream[10] = 0xFF
+        path = self.root / "invalid-deflate.dat"
+        path.write_bytes(broken_stream)
+
+        with self.assertRaisesRegex(ValueError, "invalid compressed NBT"):
+            read_compressed_nbt(path)
+
+    def test_rejects_compressed_input_over_one_mib(self):
+        path = self.root / "oversized.dat"
+        path.write_bytes(b"x" * (1024 * 1024 + 1))
+
+        with self.assertRaisesRegex(ValueError, "exceeds 1048576 bytes"):
+            read_compressed_nbt(path)
+
+    def test_rejects_uncompressed_input_over_one_mib(self):
+        path = self.write_compressed("oversized-expanded.dat", b"x" * (1024 * 1024 + 1))
+
+        with self.assertRaisesRegex(ValueError, "uncompressed NBT exceeds 1048576 bytes"):
+            read_compressed_nbt(path)
+
+    @unittest.skipUnless(
+        sys.platform == "linux" and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"),
+        "Phase 8 saved-state reader is Linux-only",
+    )
+    def test_refuses_symlink_input(self):
+        target = self.write_compressed("target.dat", valid_world_state_nbt())
+        link = self.root / "world-state-link.dat"
+        link.symlink_to(target)
+
+        with self.assertRaises(OSError):
+            read_compressed_nbt(link)
+
+    def test_fails_closed_outside_supported_platform(self):
+        path = self.write_compressed("world-state.dat", valid_world_state_nbt())
+
+        with mock.patch.object(smoke_module.sys, "platform", "win32"):
+            with self.assertRaisesRegex(ValueError, "requires Linux"):
+                read_compressed_nbt(path)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):

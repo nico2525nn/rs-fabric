@@ -318,13 +318,14 @@ struct Phase4CallbackState {
     contamination: Mutex<JavaContaminationMap>,
     phase6_handles: Mutex<Phase6JavaObjectHandles>,
     phase7_probe: bool,
+    phase8_world_state_probe: bool,
     phase7_checkpoints: AtomicU64,
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
 }
 
 impl Phase4CallbackState {
-    fn new(phase7_probe: bool) -> Self {
+    fn new(phase7_probe: bool, phase8_world_state_probe: bool) -> Self {
         Self {
             server_started: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
@@ -340,6 +341,7 @@ impl Phase4CallbackState {
                 PHASE6_SECOND_RUST_OBJECT_ID
             })),
             phase7_probe,
+            phase8_world_state_probe,
             phase7_checkpoints: AtomicU64::new(0),
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
@@ -660,9 +662,13 @@ impl JavaCallbackRuntime {
         phase5_probe: bool,
         phase6_probe: bool,
         phase7_probe: bool,
+        phase8_world_state_probe: bool,
     ) -> Result<Self, String> {
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
+        }
+        if phase8_world_state_probe && !tick_probe {
+            return Err("Phase 8 world-state probe requires guarded Fabric tick dispatch".into());
         }
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
@@ -747,6 +753,9 @@ impl JavaCallbackRuntime {
         if phase7_probe {
             jvm_options.push("-Drsfabric.phase7.probe=true".into());
         }
+        if phase8_world_state_probe {
+            jvm_options.push("-Drsfabric.phase8.worldStateProbe=true".into());
+        }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
@@ -768,7 +777,10 @@ impl JavaCallbackRuntime {
             format!("--universe={universe}"),
             format!("--world={world_name}"),
         ]);
-        let callbacks = Arc::new(Phase4CallbackState::new(phase7_probe));
+        let callbacks = Arc::new(Phase4CallbackState::new(
+            phase7_probe,
+            phase8_world_state_probe,
+        ));
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
@@ -996,6 +1008,11 @@ impl JavaCallbackRuntime {
         callbacks
             .event_dispatches
             .store(sequence, Ordering::Release);
+        if callbacks.phase8_world_state_probe && sequence == 40 {
+            println!(
+                "RS_FABRIC_PHASE8_WORLD_STATE_CONFIRMED value={observed} source=overworld-persistent-state rust_sequence={sequence}"
+            );
+        }
         Ok(Some(observed))
     }
 
