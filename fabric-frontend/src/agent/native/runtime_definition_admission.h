@@ -76,6 +76,9 @@ int rs_fabric_definition_admission_leave(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state);
 
+/* Latch closure without per-thread state, before any fallible close setup. */
+int rs_fabric_definition_admission_request_close(RsFabricDefinitionAdmission *admission);
+
 /* Close admission first; fail if this thread is itself holding an admission lease. */
 int rs_fabric_definition_admission_begin_draining(
         RsFabricDefinitionAdmission *admission,

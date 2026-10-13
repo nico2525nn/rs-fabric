@@ -15,12 +15,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Runs against the production JVMTI agent on the pinned Java 17 runtime. */
+/** Runs the JVMTI definition gate on the pinned Java 17 runtime with a test-only fault injector. */
 public final class RuntimeDefinitionAdmissionGateIntegrationTest {
     private static final String PACKAGE = "dev.rsfabric.frontend.observer.";
     private static final String INTERNAL_PACKAGE = PACKAGE.replace('.', '/');
     private static Path runtimeImageClassFile;
     private static Path decoyRuntimeImageClassFile;
+
+    private static native void nativeFailNextThreadStateLookupForTest();
+
+    private static native int nativeThreadStateLookupFailureCountForTest();
 
     private RuntimeDefinitionAdmissionGateIntegrationTest() {}
 
@@ -639,7 +643,9 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
             if ("dev/rsfabric/frontend/observer/GateUnsafeFixture".equals(internalName)
                     || "dev/rsfabric/frontend/observer/GateClassLoaderZeroBypassFixture".equals(internalName)) return false;
             if ("dev/rsfabric/frontend/observer/GateBlockedFixture".equals(internalName)) {
-                drainClosed = RuntimeClassDefinitionGate.beginDrain();
+                nativeFailNextThreadStateLookupForTest();
+                drainClosed = RuntimeClassDefinitionGate.beginDrain()
+                        && nativeThreadStateLookupFailureCountForTest() == 1;
                 blockEntered.countDown();
                 try {
                     if (!releaseBlock.await(10, TimeUnit.SECONDS)) return false;

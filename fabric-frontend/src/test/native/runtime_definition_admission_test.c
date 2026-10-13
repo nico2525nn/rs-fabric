@@ -286,7 +286,6 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     assert(rs_fabric_definition_admission_enter(&admission, NULL) == -1);
     assert(rs_fabric_definition_admission_leave(&admission, &state) == 0);
     assert(rs_fabric_definition_admission_leave(&admission, &state) == -1);
-    assert(rs_fabric_definition_admission_begin_draining(&admission, NULL) == -1);
     assert(rs_fabric_definition_admission_wait_until_drained(NULL, NULL) == -1);
     assert(rs_fabric_definition_admission_publish_terminal(&admission, NULL) == -1);
     state.depth = SIZE_MAX;
@@ -299,6 +298,19 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     state.depth = 0;
     state.admission = NULL;
     state.bound = 0;
+    destroy_thread_state(&state);
+}
+
+static void missing_drain_thread_state_still_closes_admission(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    RsFabricDefinitionAdmissionThreadState state =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+
+    assert(rs_fabric_definition_admission_begin_draining(&admission, NULL) == -1);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 1);
+    assert(rs_fabric_definition_admission_enter(&admission, &state) == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
     destroy_thread_state(&state);
 }
 
@@ -922,6 +934,7 @@ static void caller_deadline_is_capped_to_the_monotonic_wait_bound(void) {
 
 int main(void) {
     initialization_is_single_and_invalid_calls_fail_closed();
+    missing_drain_thread_state_still_closes_admission();
     close_waits_for_leases_and_rejects_new_threads();
     draining_rejects_reentry_from_a_thread_with_an_inactive_tls_record();
     reentrant_close_fails_closed_without_deadlock();

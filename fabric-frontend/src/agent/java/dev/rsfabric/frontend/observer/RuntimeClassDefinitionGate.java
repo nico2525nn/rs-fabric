@@ -57,7 +57,7 @@ final class RuntimeClassDefinitionGate {
     }
 
     /**
-     * Closes admission before waiting for the admission mutex, then polls that
+     * Latches closure before fallible per-thread setup, then polls the admission
      * mutex for at most 30 seconds. It does not wait for active definition leases.
      */
     static boolean beginDrain() {

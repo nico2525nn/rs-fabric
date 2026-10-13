@@ -21,6 +21,9 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private RuntimeDefinitionAdmissionTransformingTestAgent() {}
 
     public static void premain(String arguments, Instrumentation value) {
+        if ("phase8-premain-probe".equals(arguments)) {
+            System.err.println("RS_FABRIC_JAVA_PREMAIN_PROBE_RAN");
+        }
         instrumentation = value;
         value.addTransformer(new MutatingTransformer(), true);
         finalDefinitionTransformer = RuntimeClassDefinitionGate.prepareFinalDefinitionTransformer(value);

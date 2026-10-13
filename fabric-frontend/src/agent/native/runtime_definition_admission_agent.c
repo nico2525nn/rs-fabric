@@ -158,6 +158,7 @@ static int process_argument_matches_agent_path(const char *argument, const char 
 
 static int jvm_option_token_can_change_agent_order(const char *token) {
     return token[0] == '@'
+            || strncmp(token, "-javaagent:", sizeof("-javaagent:") - 1) == 0
             || is_native_agent_argument(token)
             || strncmp(token, "-XX:Flags=", sizeof("-XX:Flags=") - 1) == 0
             || strncmp(token, "-XX:VMOptionsFile", sizeof("-XX:VMOptionsFile") - 1) == 0
@@ -376,6 +377,10 @@ static RsFabricDefinitionAdmission g_admission = RS_FABRIC_DEFINITION_ADMISSION_
 static pthread_key_t g_thread_state_key;
 static pthread_once_t g_thread_state_key_once = PTHREAD_ONCE_INIT;
 static int g_thread_state_key_result = -1;
+#ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
+static atomic_int g_fail_next_thread_state_lookup_for_test;
+static atomic_int g_thread_state_lookup_failure_count_for_test;
+#endif
 static _Thread_local DefinitionTicket *g_active_ticket;
 static _Thread_local unsigned int g_authority_callback_depth;
 static _Thread_local unsigned int g_unarmed_definition_depth;
@@ -860,6 +865,14 @@ static void create_thread_state_key(void) {
 }
 
 static RsFabricDefinitionAdmissionThreadState *thread_state_for_current_thread(void) {
+#ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
+    if (atomic_exchange_explicit(
+                &g_fail_next_thread_state_lookup_for_test, 0, memory_order_acq_rel) != 0) {
+        atomic_fetch_add_explicit(
+                &g_thread_state_lookup_failure_count_for_test, 1, memory_order_relaxed);
+        return NULL;
+    }
+#endif
     if (pthread_once(&g_thread_state_key_once, create_thread_state_key) != 0
             || g_thread_state_key_result != 0) return NULL;
     RsFabricDefinitionAdmissionThreadState *state =
@@ -2096,8 +2109,9 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeBeginDrain(
     (void) jni_env;
     (void) gate_class;
     if (atomic_load_explicit(&g_admission_armed, memory_order_acquire) == 0) return JNI_FALSE;
+    if (rs_fabric_definition_admission_request_close(&g_admission) != 0) return JNI_FALSE;
     RsFabricDefinitionAdmissionThreadState *state = thread_state_for_current_thread();
-    if (state == NULL) return JNI_FALSE;
+    if (state == NULL) return JNI_TRUE;
     (void) rs_fabric_definition_admission_begin_draining(&g_admission, state);
     return rs_fabric_definition_admission_try_is_closed(&g_admission) == 1
             ? JNI_TRUE
@@ -2109,6 +2123,7 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeAwaitAndPub
         JNIEnv *jni_env, jclass gate_class) {
     (void) gate_class;
     if (atomic_load_explicit(&g_admission_armed, memory_order_acquire) == 0) return JNI_FALSE;
+    if (rs_fabric_definition_admission_request_close(&g_admission) != 0) return JNI_FALSE;
     if (g_active_ticket != NULL) {
         throw_security_exception(jni_env, "definition drain cannot wait from inside a definition sink");
         return JNI_FALSE;
@@ -2121,6 +2136,24 @@ Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeAwaitAndPub
             ? JNI_TRUE
             : JNI_FALSE;
 }
+
+#ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
+JNIEXPORT void JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeFailNextThreadStateLookupForTest(
+        JNIEnv *jni_env, jclass gate_class) {
+    (void) jni_env;
+    (void) gate_class;
+    atomic_store_explicit(&g_fail_next_thread_state_lookup_for_test, 1, memory_order_release);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeThreadStateLookupFailureCountForTest(
+        JNIEnv *jni_env, jclass gate_class) {
+    (void) jni_env;
+    (void) gate_class;
+    return atomic_load_explicit(&g_thread_state_lookup_failure_count_for_test, memory_order_acquire);
+}
+#endif
 
 JNIEXPORT jlong JNICALL
 Java_dev_rsfabric_frontend_observer_RuntimeClassDefinitionGate_nativeActiveLeases(

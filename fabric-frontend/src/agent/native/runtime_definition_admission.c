@@ -360,8 +360,8 @@ static int begin_draining_until(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state,
         const struct timespec *deadline) {
-    if (admission == NULL || thread_state == NULL || deadline == NULL || !admission->initialized) return -1;
-    atomic_store_explicit(&admission->close_requested, 1, memory_order_release);
+    if (admission == NULL || deadline == NULL || !admission->initialized) return -1;
+    if (rs_fabric_definition_admission_request_close(admission) != 0 || thread_state == NULL) return -1;
     RsFabricDefinitionAdmissionThreadRecord *records;
     if (get_thread_records(&records) != 0) return -1;
     int lock_result = mutex_trylock_until(&admission->mutex, admission->clock_id, deadline);
@@ -369,11 +369,17 @@ static int begin_draining_until(
     return mark_draining_locked(admission, records);
 }
 
+int rs_fabric_definition_admission_request_close(RsFabricDefinitionAdmission *admission) {
+    if (admission == NULL || !admission->initialized) return -1;
+    atomic_store_explicit(&admission->close_requested, 1, memory_order_release);
+    return 0;
+}
+
 int rs_fabric_definition_admission_begin_draining(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state) {
-    if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
-    atomic_store_explicit(&admission->close_requested, 1, memory_order_release);
+    if (admission == NULL || !admission->initialized) return -1;
+    if (rs_fabric_definition_admission_request_close(admission) != 0 || thread_state == NULL) return -1;
     struct timespec deadline;
     if (deadline_after_maximum_wait(admission->clock_id, &deadline) == 0) {
         return begin_draining_until(admission, thread_state, &deadline);
@@ -509,7 +515,8 @@ int rs_fabric_definition_admission_close_and_drain_with_clock(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state,
         int (*read_clock)(clockid_t, struct timespec *)) {
-    if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
+    if (admission == NULL || !admission->initialized) return -1;
+    if (rs_fabric_definition_admission_request_close(admission) != 0 || thread_state == NULL) return -1;
     struct timespec deadline;
     if (read_clock == NULL || read_clock(admission->clock_id, &deadline) != 0
             || deadline.tv_nsec < 0 || deadline.tv_nsec >= 1000000000L) {
