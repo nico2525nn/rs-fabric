@@ -378,8 +378,9 @@ static pthread_key_t g_thread_state_key;
 static pthread_once_t g_thread_state_key_once = PTHREAD_ONCE_INIT;
 static int g_thread_state_key_result = -1;
 #ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
-static atomic_int g_fail_next_thread_state_lookup_for_test;
+static _Thread_local int g_fail_next_thread_state_lookup_for_test;
 static atomic_int g_thread_state_lookup_failure_count_for_test;
+static atomic_int g_jni_install_wait_observed_for_test;
 #endif
 static _Thread_local DefinitionTicket *g_active_ticket;
 static _Thread_local unsigned int g_authority_callback_depth;
@@ -866,8 +867,8 @@ static void create_thread_state_key(void) {
 
 static RsFabricDefinitionAdmissionThreadState *thread_state_for_current_thread(void) {
 #ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
-    if (atomic_exchange_explicit(
-                &g_fail_next_thread_state_lookup_for_test, 0, memory_order_acq_rel) != 0) {
+    if (g_fail_next_thread_state_lookup_for_test != 0) {
+        g_fail_next_thread_state_lookup_for_test = 0;
         atomic_fetch_add_explicit(
                 &g_thread_state_lookup_failure_count_for_test, 1, memory_order_relaxed);
         return NULL;
@@ -1450,6 +1451,15 @@ static int initialize_jimage(void) {
     return 1;
 }
 
+static void signal_jni_install_completion(void) {
+    if (pthread_mutex_lock(&g_jni_install_mutex) != 0) {
+        atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
+        return;
+    }
+    (void) pthread_cond_broadcast(&g_jni_install_ready);
+    (void) pthread_mutex_unlock(&g_jni_install_mutex);
+}
+
 static void JNICALL on_vm_init(jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thread) {
     (void) thread;
     (void) initialize_jimage();
@@ -1471,19 +1481,44 @@ static void JNICALL on_vm_init(jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thr
     if (!install_early_native_bindings(jvmti_env, jni_env)) {
         atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
     }
+    if (pthread_mutex_lock(&g_jni_install_mutex) == 0) {
+        g_vm_initialized = 1;
+        (void) pthread_cond_broadcast(&g_jni_install_ready);
+        struct timespec install_deadline = { 0, 0 };
+        if (clock_gettime(CLOCK_REALTIME, &install_deadline) != 0) {
+            atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
+        } else {
+            install_deadline.tv_sec += 10;
+        }
+        while (atomic_load_explicit(&g_jni_table_installed, memory_order_acquire) == 0
+                && atomic_load_explicit(&g_jni_table_install_failed, memory_order_acquire) == 0
+                && !g_agent_unloading) {
+#ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
+            atomic_store_explicit(&g_jni_install_wait_observed_for_test, 1, memory_order_release);
+#endif
+            int wait_result = pthread_cond_timedwait(
+                    &g_jni_install_ready, &g_jni_install_mutex, &install_deadline);
+            if (wait_result != 0) {
+                atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
+                (void) fprintf(stderr,
+                        "rs-fabric definition gate: JNI table installation did not complete before VMInit returned (%d)\n",
+                        wait_result);
+                break;
+            }
+        }
+        if (atomic_load_explicit(&g_jni_table_installed, memory_order_acquire) == 0) {
+            atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+        }
+        (void) pthread_mutex_unlock(&g_jni_install_mutex);
+    } else {
+        atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
+        atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
+    }
     if ((*jvmti_env)->SetEventNotificationMode(
                 jvmti_env, JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, NULL)
             != JVMTI_ERROR_NONE) {
         atomic_store_explicit(&g_binding_failure, 1, memory_order_release);
         (void) fprintf(stderr, "rs-fabric definition gate: could not enable class file load hook\n");
-    }
-    if (pthread_mutex_lock(&g_jni_install_mutex) == 0) {
-        g_vm_initialized = 1;
-        (void) pthread_cond_broadcast(&g_jni_install_ready);
-        (void) pthread_mutex_unlock(&g_jni_install_mutex);
-    } else {
-        atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
-        (void) fprintf(stderr, "rs-fabric definition gate: could not signal JVM initialization\n");
     }
 }
 
@@ -1523,6 +1558,7 @@ static void *install_jni_function_table_when_live(void *unused) {
         if (pthread_cond_wait(&g_jni_install_ready, &g_jni_install_mutex) != 0) {
             atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
             (void) pthread_mutex_unlock(&g_jni_install_mutex);
+            signal_jni_install_completion();
             return NULL;
         }
     }
@@ -1535,10 +1571,16 @@ static void *install_jni_function_table_when_live(void *unused) {
             || jni_env == NULL) {
         (void) fprintf(stderr, "rs-fabric definition gate: could not attach JNI table installer\n");
         atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
+        signal_jni_install_completion();
         return NULL;
     }
+#ifdef RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_TESTING
+    struct timespec install_delay = { .tv_sec = 2, .tv_nsec = 0 };
+    while (nanosleep(&install_delay, &install_delay) != 0 && errno == EINTR) {}
+#endif
     (void) install_jni_function_table();
     (void) (*g_java_vm)->DetachCurrentThread(g_java_vm);
+    signal_jni_install_completion();
     return NULL;
 }
 
@@ -1577,8 +1619,16 @@ static int ticket_matches(
             || ticket->byte_count != byte_count || byte_count <= 0 || bytes == NULL
             || !(*jni_env)->IsSameObject(jni_env, ticket->loader, loader)
             || memcmp(ticket->bytes, bytes, (size_t) byte_count) != 0) return 0;
-    if (ticket->internal_name != NULL
-            && (name == NULL || strcmp(ticket->internal_name, name) != 0)) return 0;
+    char *classfile_name = NULL;
+    const char *observed_name = name;
+    if (ticket->internal_name != NULL && observed_name == NULL) {
+        if (!classfile_internal_name(bytes, byte_count, &classfile_name)) return 0;
+        observed_name = classfile_name;
+    }
+    int name_matches = ticket->internal_name == NULL
+            || (observed_name != NULL && strcmp(ticket->internal_name, observed_name) == 0);
+    free(classfile_name);
+    if (!name_matches) return 0;
     if (ticket->parent != NULL && ticket->parent->identity != ticket->identity) return 0;
     return 1;
 }
@@ -2143,7 +2193,7 @@ Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTes
         JNIEnv *jni_env, jclass gate_class) {
     (void) jni_env;
     (void) gate_class;
-    atomic_store_explicit(&g_fail_next_thread_state_lookup_for_test, 1, memory_order_release);
+    g_fail_next_thread_state_lookup_for_test = 1;
 }
 
 JNIEXPORT jint JNICALL
@@ -2152,6 +2202,14 @@ Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTes
     (void) jni_env;
     (void) gate_class;
     return atomic_load_explicit(&g_thread_state_lookup_failure_count_for_test, memory_order_acquire);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeJniInstallWaitObservedForTest(
+        JNIEnv *jni_env, jclass gate_class) {
+    (void) jni_env;
+    (void) gate_class;
+    return atomic_load_explicit(&g_jni_install_wait_observed_for_test, memory_order_acquire);
 }
 #endif
 

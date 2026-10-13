@@ -1,5 +1,7 @@
 package dev.rsfabric.frontend.observer;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -10,6 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Adversarial Java transformer used to verify native JVMTI callback ordering. */
 public final class RuntimeDefinitionAdmissionTransformingTestAgent {
+    private static final String STARTUP_JNI_HELPER_PROPERTY =
+            "rsfabric.definitionAdmission.startupJniHelper";
     private static final AtomicInteger INITIAL_TRANSFORMS = new AtomicInteger();
     private static final AtomicInteger RETRANSFORMS = new AtomicInteger();
     private static final AtomicBoolean BLOCK_NEXT_ARM_RACE_DEFINITION = new AtomicBoolean();
@@ -21,6 +25,7 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private RuntimeDefinitionAdmissionTransformingTestAgent() {}
 
     public static void premain(String arguments, Instrumentation value) {
+        runStartupJniDefinitionProbe();
         if ("phase8-premain-probe".equals(arguments)) {
             System.err.println("RS_FABRIC_JAVA_PREMAIN_PROBE_RAN");
         }
@@ -28,6 +33,28 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
         value.addTransformer(new MutatingTransformer(), true);
         finalDefinitionTransformer = RuntimeClassDefinitionGate.prepareFinalDefinitionTransformer(value);
     }
+
+    private static void runStartupJniDefinitionProbe() {
+        String helperPath = System.getProperty(STARTUP_JNI_HELPER_PROPERTY);
+        if (helperPath == null) return;
+        try (InputStream input = RuntimeDefinitionAdmissionTransformingTestAgent.class
+                .getResourceAsStream("GateStartupJniFixture.class")) {
+            if (input == null) throw new IllegalStateException("startup JNI class fixture is missing");
+            System.load(helperPath);
+            ClassLoader loader = new ClassLoader(
+                    RuntimeDefinitionAdmissionTransformingTestAgent.class.getClassLoader()) {};
+            Class<?> defined = nativeDefineClassWithNullName(loader, input.readAllBytes());
+            if (defined == null || !"dev.rsfabric.frontend.observer.GateStartupJniFixture".equals(
+                    defined.getName())) {
+                throw new IllegalStateException("startup JNI DefineClass(name=NULL) returned the wrong class");
+            }
+            System.out.println("RS_FABRIC_EARLY_JNI_DEFINECLASS_OK name=" + defined.getName());
+        } catch (IOException | LinkageError | RuntimeException failure) {
+            throw new IllegalStateException("JNI class-definition table was not ready before Java premain", failure);
+        }
+    }
+
+    private static native Class<?> nativeDefineClassWithNullName(ClassLoader loader, byte[] classBytes);
 
     public static Instrumentation instrumentation() {
         Instrumentation current = instrumentation;

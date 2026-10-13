@@ -26,6 +26,8 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 
     private static native int nativeThreadStateLookupFailureCountForTest();
 
+    private static native int nativeJniInstallWaitObservedForTest();
+
     private RuntimeDefinitionAdmissionGateIntegrationTest() {}
 
     public static void main(String[] arguments) throws Exception {
@@ -34,6 +36,8 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
                     "expected agent, JNI helper, java.home override, runtime class, and decoy class paths");
         }
         System.load(arguments[1]);
+        require(nativeJniInstallWaitObservedForTest() != 0,
+                "VMInit returned before the delayed JNI function-table installer completed");
         require(arguments[2].equals(System.getProperty("java.home")),
                 "the java.home override was not applied to the live JVM");
         runtimeImageClassFile = Path.of(arguments[3]);
@@ -162,7 +166,12 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         require(RuntimeClassDefinitionGate.trustedBootstrapDefinitionCount() > 0,
                 "nested bootstrap classes were not checked against exact JRT image bytes");
         nativeDefineDirect(new DefiningLoader(), INTERNAL_PACKAGE + "GateDirectJniFixture", directJni);
-        assertUnnamedJniDefinitionRejected(new DefiningLoader(), unnamedJni);
+        DefiningLoader unnamedJniLoader = new DefiningLoader();
+        Class<?> unnamedJniDefinition = nativeDefineDirect(unnamedJniLoader, null, unnamedJni);
+        require(unnamedJniDefinition != null
+                        && PACKAGE.concat("GateUnnamedJniFixture").equals(unnamedJniDefinition.getName())
+                        && unnamedJniLoader.hasLoaded(binary("GateUnnamedJniFixture")),
+                "an authorized JNI DefineClass(name=NULL) did not publish its classfile-named class");
         assertUnsafeDefinitionRejected(binary("GateUnsafeFixture"), unsafe);
         assertUnwrappedClassLoaderDefinitionRejected(
                 RuntimeDefinitionAdmissionGateIntegrationTest.class.getClassLoader(),
@@ -192,6 +201,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         assertDirectJniDefinitionRejected(
                 lateLoader, INTERNAL_PACKAGE + "GatePostTerminalFixture", postTerminal,
                 "direct JNI defined a class after admission closed");
+        assertUnnamedJniDefinitionRejected(lateLoader, postTerminal);
 
         authority.releaseBlock.countDown();
         blocker.join(TimeUnit.SECONDS.toMillis(10));
@@ -331,11 +341,16 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
     }
 
     private static void assertUnnamedJniDefinitionRejected(ClassLoader loader, byte[] bytes) {
+        assertUnnamedJniDefinitionRejected(
+                loader, bytes, "an unnamed JNI definition bypassed classfile-name admission");
+    }
+
+    private static void assertUnnamedJniDefinitionRejected(ClassLoader loader, byte[] bytes, String message) {
         try {
             nativeDefineDirect(loader, null, bytes);
-            throw new AssertionError("an unnamed JNI definition bypassed classfile-name admission");
+            throw new AssertionError(message);
         } catch (SecurityException | ClassFormatError expected) {
-            // The gate derives the actual internal name from the classfile before policy evaluation.
+            // The gate retains closed-admission enforcement when JNI omits its optional name.
         }
     }
 
@@ -624,7 +639,6 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         public boolean authorize(long admissionIdentity, ClassLoader definingLoader, Class<?> lookupClass,
                 String internalName, byte[] exactClassBytes, ProtectionDomain protectionDomain) {
             if ("dev/rsfabric/frontend/observer/GateDeniedFixture".equals(internalName)) return false;
-            if ("dev/rsfabric/frontend/observer/GateUnnamedJniFixture".equals(internalName)) return false;
             if ("dev/rsfabric/frontend/observer/GateHiddenFixture".equals(internalName)) {
                 hiddenClassDenied.set(true);
                 return false;
@@ -679,6 +693,8 @@ class GateClassLoaderZeroBeforeArmFixture {}
 class GateArmRaceRejectedFixture {}
 class GateArmRaceRetransformFixture { String marker = "original"; }
 class GateUnnamedJniFixture {}
+
+class GateStartupJniFixture {}
 class GateOversizedFixture {}
 class GateTransformedFixture {
     static String marker() { return "original"; }
