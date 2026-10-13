@@ -3,15 +3,16 @@
 
 #include <pthread.h>
 #include <stddef.h>
+#include <stdatomic.h>
 #include <time.h>
 
 typedef struct RsFabricDefinitionAdmission {
     pthread_mutex_t mutex;
-    pthread_cond_t drained;
-    size_t active;
+    atomic_size_t active;
     int phase;
     clockid_t clock_id;
     int initialized;
+    atomic_int close_requested;
 } RsFabricDefinitionAdmission;
 
 typedef struct RsFabricDefinitionAdmissionThreadState {
@@ -36,7 +37,9 @@ typedef struct RsFabricDefinitionAdmissionThreadState {
  * synchronization steps and is unsupported.
  */
 #define RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER \
-    { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, CLOCK_REALTIME, 0 }
+    { .mutex = PTHREAD_MUTEX_INITIALIZER, .active = ATOMIC_VAR_INIT(0), \
+      .phase = RS_FABRIC_DEFINITION_ADMISSION_OPEN, .clock_id = CLOCK_REALTIME, \
+      .initialized = 0, .close_requested = ATOMIC_VAR_INIT(0) }
 #define RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER \
     { .mutex = PTHREAD_MUTEX_INITIALIZER }
 
@@ -73,6 +76,9 @@ int rs_fabric_definition_admission_leave(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state);
 
+/* Latch closure without per-thread state, before any fallible close setup. */
+int rs_fabric_definition_admission_request_close(RsFabricDefinitionAdmission *admission);
+
 /* Close admission first; fail if this thread is itself holding an admission lease. */
 int rs_fabric_definition_admission_begin_draining(
         RsFabricDefinitionAdmission *admission,
@@ -83,7 +89,11 @@ int rs_fabric_definition_admission_wait_until_drained(
         RsFabricDefinitionAdmission *admission,
         const struct timespec *deadline);
 
-/* A clock or wait failure leaves admission closed in DRAINING. */
+/*
+ * A clock, lock, or wait failure never reopens admission. If the admission
+ * mutex could not be acquired, close_requested still rejects new outer leases
+ * while phase publication remains pending.
+ */
 int rs_fabric_definition_admission_close_and_drain_with_clock(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state,
@@ -102,5 +112,16 @@ int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmissionThreadState *thread_state);
 int rs_fabric_definition_admission_is_terminal(RsFabricDefinitionAdmission *admission);
 size_t rs_fabric_definition_admission_active(RsFabricDefinitionAdmission *admission);
+
+#ifdef RS_FABRIC_DEFINITION_ADMISSION_TESTING
+int rs_fabric_definition_admission_test_begin_draining_until(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionThreadState *thread_state,
+        const struct timespec *deadline);
+int rs_fabric_definition_admission_test_mutex_trylock_until(
+        pthread_mutex_t *mutex,
+        const struct timespec *deadline,
+        int (*read_clock)(clockid_t, struct timespec *));
+#endif
 
 #endif

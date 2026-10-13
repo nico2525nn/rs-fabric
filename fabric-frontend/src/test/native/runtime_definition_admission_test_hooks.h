@@ -5,14 +5,19 @@
 
 #include <stddef.h>
 
-typedef int (*RsFabricDefinitionAdmissionTestWaitOperation)(
-        pthread_cond_t *, pthread_mutex_t *, const struct timespec *, void *);
-
-int rs_fabric_definition_admission_test_wait_until_drained_with(
+int rs_fabric_definition_admission_test_mutex_trylock_until(
+        pthread_mutex_t *mutex,
+        const struct timespec *deadline,
+        int (*read_clock)(clockid_t, struct timespec *));
+int rs_fabric_definition_admission_test_bounded_deadline(
+        RsFabricDefinitionAdmission *admission,
+        const struct timespec *requested,
+        struct timespec *bounded,
+        int (*read_clock)(clockid_t, struct timespec *));
+int rs_fabric_definition_admission_test_wait_until_drained_with_clock(
         RsFabricDefinitionAdmission *admission,
         const struct timespec *deadline,
-        RsFabricDefinitionAdmissionTestWaitOperation wait_operation,
-        void *wait_context);
+        int (*read_clock)(clockid_t, struct timespec *));
 size_t rs_fabric_definition_admission_test_thread_record_count(void);
 int rs_fabric_definition_admission_test_thread_records_are_inactive(void);
 
