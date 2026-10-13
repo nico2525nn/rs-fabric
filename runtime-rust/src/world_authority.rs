@@ -111,6 +111,59 @@ impl WorldAuthorityLease {
         acquire_prepared_with_hook(prepared, || {})
     }
 
+    /// Reopens the exact world-directory descriptor inherited from a supervisor.
+    ///
+    /// This does not acquire another lock. The parent keeps the exclusive lease
+    /// for the full Hybrid-to-FullJava transition; this process only retains a
+    /// duplicate descriptor to the same open-file description while Minecraft
+    /// uses it.
+    #[cfg(target_os = "linux")]
+    pub fn inherit_from_descriptor(
+        descriptor: i32,
+        world_root: PathBuf,
+        expected_world_id: Uuid,
+    ) -> Result<Self, String> {
+        if descriptor < 3 {
+            return Err("inherited world authority descriptor must be above stderr".into());
+        }
+        // SAFETY: F_DUPFD_CLOEXEC validates the supplied descriptor and creates
+        // a new descriptor owned only by this process. The duplicate shares
+        // the supervisor's open-file description and therefore its directory
+        // identity and flock ownership without issuing a second lock request.
+        let duplicate = unsafe { libc::fcntl(descriptor, libc::F_DUPFD_CLOEXEC, 3) };
+        if duplicate == -1 {
+            return Err(format!(
+                "cannot duplicate inherited world authority descriptor: {}",
+                io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: `duplicate` is a fresh descriptor returned by fcntl and is
+        // transferred into exactly one File owner.
+        let directory = unsafe { File::from_raw_fd(duplicate) };
+        let metadata = directory.metadata().map_err(|error| {
+            format!("cannot inspect inherited world authority descriptor: {error}")
+        })?;
+        if !metadata.is_dir() {
+            return Err("inherited world authority descriptor is not a directory".into());
+        }
+        verify_directory_path_matches_file(&world_root, &directory)?;
+        let descriptor_path = directory_fd_path(&directory).map_err(|error| {
+            format!("cannot resolve inherited world authority descriptor: {error}")
+        })?;
+        let actual_world_id = read_identity(&descriptor_path, &world_root)?;
+        if actual_world_id != expected_world_id {
+            return Err(format!(
+                "inherited world identity changed: expected {expected_world_id}, found {actual_world_id}"
+            ));
+        }
+        Ok(Self {
+            world_root,
+            world_id: actual_world_id,
+            world_directory: Some(directory),
+            _authority_lock_file: None,
+        })
+    }
+
     pub fn world_root(&self) -> &Path {
         &self.world_root
     }
@@ -908,6 +961,50 @@ fn load_or_create_identity(
     )
 }
 
+fn read_identity(directory_anchor: &Path, world_root: &Path) -> Result<Uuid, String> {
+    let identity_path = directory_anchor.join(IDENTITY_FILE);
+    let metadata = fs::symlink_metadata(&identity_path).map_err(|error| {
+        format!(
+            "cannot inspect inherited world identity at {} for {}: {error}",
+            identity_path.display(),
+            world_root.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!(
+            "inherited world identity must be a regular file: {}",
+            identity_path.display()
+        ));
+    }
+    if metadata.len() > MAX_IDENTITY_BYTES {
+        return Err(format!(
+            "inherited world identity exceeds {MAX_IDENTITY_BYTES} bytes: {}",
+            identity_path.display()
+        ));
+    }
+    let bytes = read_regular_file(&identity_path, MAX_IDENTITY_BYTES, "world identity")?;
+    let identity: PersistedWorldIdentity = serde_json::from_slice(&bytes).map_err(|error| {
+        format!(
+            "inherited world identity is invalid JSON at {}: {error}",
+            identity_path.display()
+        )
+    })?;
+    if identity.schema_version != IDENTITY_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported inherited world identity schema {} at {}",
+            identity.schema_version,
+            identity_path.display()
+        ));
+    }
+    if identity.world_id.is_nil() {
+        return Err(format!(
+            "inherited world identity contains a nil UUID at {}",
+            identity_path.display()
+        ));
+    }
+    Ok(identity.world_id)
+}
+
 fn load_or_create_identity_with_hooks<S, R>(
     directory_anchor: &Path,
     world_root: &Path,
@@ -1619,6 +1716,40 @@ mod tests {
 
         let reacquired = acquire_after_release(&moved_world).unwrap();
         drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inherited_authority_reuses_parent_identity_without_releasing_parent_lock() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/phase8-world").unwrap();
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let handoff = lease.prepare_child_handoff().unwrap();
+
+        let inherited = WorldAuthorityLease::inherit_from_descriptor(
+            handoff.descriptor_number(),
+            lease.world_root().to_path_buf(),
+            lease.world_id(),
+        )
+        .unwrap();
+
+        assert_eq!(inherited.world_root(), lease.world_root());
+        assert_eq!(inherited.world_id(), lease.world_id());
+        inherited.verify_visible_path().unwrap();
+        let busy = WorldAuthorityLease::acquire(lease.world_root())
+            .err()
+            .unwrap();
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+        drop(inherited);
+        let still_busy = WorldAuthorityLease::acquire(lease.world_root())
+            .err()
+            .unwrap();
+        assert!(
+            still_busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"),
+            "{still_busy}"
+        );
     }
 
     #[cfg(target_os = "linux")]

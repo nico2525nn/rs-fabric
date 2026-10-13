@@ -9,6 +9,7 @@ import net.minecraft.world.PersistentState;
 final class Phase4WorldState extends PersistentState {
     static final String DATA_ID = "rsfabric_phase8_world_state";
     static final String MOD_STATE = "phase8-world-state-probe-v1";
+    static final String PROMOTION_TOKEN_PROPERTY = "rsfabric.phase8.promotionToken";
 
     private static final String SCHEMA_KEY = "schema";
     private static final String SEQUENCE_KEY = "rust_event_sequence";
@@ -19,7 +20,7 @@ final class Phase4WorldState extends PersistentState {
     private String modState;
 
     private Phase4WorldState() {
-        this(0, MOD_STATE);
+        this(0, expectedModState());
     }
 
     private Phase4WorldState(long rustEventSequence, String modState) {
@@ -67,10 +68,15 @@ final class Phase4WorldState extends PersistentState {
             throw new IllegalStateException("Phase 8 world state has an unsupported or incomplete schema");
         }
         String modState = nbt.getString(MOD_STATE_KEY);
-        if (!MOD_STATE.equals(modState)) {
+        if (!expectedModState().equals(modState)) {
             throw new IllegalStateException("Phase 8 world state Mod marker changed: " + modState);
         }
         return new Phase4WorldState(nbt.getLong(SEQUENCE_KEY), modState);
+    }
+
+    static String expectedModState() {
+        String promotionToken = System.getProperty(PROMOTION_TOKEN_PROPERTY);
+        return promotionToken == null ? MOD_STATE : "phase8-promotion:" + promotionToken;
     }
 
     long rustEventSequence() {
