@@ -392,6 +392,28 @@ static void close_waits_for_leases_and_rejects_new_threads(void) {
     destroy_thread_state(&owner);
 }
 
+static void draining_rejects_reentry_from_a_thread_with_an_inactive_tls_record(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    RsFabricDefinitionAdmissionThreadState previous_owner =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_enter(&admission, &previous_owner) == 1);
+    assert(rs_fabric_definition_admission_leave(&admission, &previous_owner) == 0);
+    assert(previous_owner.depth == 0 && !previous_owner.bound
+            && previous_owner.admission == NULL);
+
+    CloseWork close = {.admission = &admission, .result = 99, .depth = SIZE_MAX};
+    pthread_t closer;
+    assert(pthread_create(&closer, NULL, close_thread, &close) == 0);
+    assert(pthread_join(closer, NULL) == 0);
+    assert(close.result == 0 && close.depth == 0);
+
+    assert(rs_fabric_definition_admission_enter(&admission, &previous_owner) == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &previous_owner) == 0);
+    destroy_thread_state(&previous_owner);
+}
+
 static void reentrant_close_fails_closed_without_deadlock(void) {
     RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
     assert(rs_fabric_definition_admission_initialize(&admission) == 0);
@@ -901,6 +923,7 @@ static void caller_deadline_is_capped_to_the_monotonic_wait_bound(void) {
 int main(void) {
     initialization_is_single_and_invalid_calls_fail_closed();
     close_waits_for_leases_and_rejects_new_threads();
+    draining_rejects_reentry_from_a_thread_with_an_inactive_tls_record();
     reentrant_close_fails_closed_without_deadlock();
     timed_out_close_stays_closed_until_existing_leases_drain();
     distinct_thread_leases_drain_in_either_release_order();

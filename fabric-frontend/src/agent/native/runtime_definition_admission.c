@@ -253,6 +253,10 @@ int rs_fabric_definition_admission_enter(
     if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
         return unlock_state_and_admission(admission, thread_state, -1);
     }
+    if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_DRAINING
+            && !record_owns_state(record, admission, thread_state)) {
+        return unlock_state_and_admission(admission, thread_state, -1);
+    }
 
     if (record == NULL) {
         if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN
