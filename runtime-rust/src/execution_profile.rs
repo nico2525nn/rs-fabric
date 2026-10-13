@@ -21,6 +21,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 #[cfg(target_os = "linux")]
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
@@ -46,6 +47,99 @@ struct ChildOutputChunk {
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Debug, PartialEq, Eq)]
+struct Phase8PromotionWorkerEvidence {
+    guard_dispatches: u64,
+    saved_state_sequence: u64,
+    saved_state_marker: String,
+    saved_player_uuid: String,
+    saved_diamond_count: i32,
+}
+
+#[cfg(target_os = "linux")]
+fn read_phase8_promotion_evidence(
+    mut reader: File,
+) -> Result<Phase8PromotionWorkerEvidence, String> {
+    const MAX_EVIDENCE_BYTES: u64 = 512;
+    let mut buffer = [0_u8; (MAX_EVIDENCE_BYTES + 1) as usize];
+    let length = loop {
+        match reader.read(&mut buffer) {
+            Ok(length) => break length,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                return Err(
+                    "Phase 8 private worker evidence was not available at worker exit".into(),
+                );
+            }
+            Err(error) => {
+                return Err(format!(
+                    "cannot read Phase 8 private worker evidence: {error}"
+                ));
+            }
+        }
+    };
+    let bytes = &buffer[..length];
+    if length as u64 > MAX_EVIDENCE_BYTES || !bytes.ends_with(b"\n") {
+        return Err("Phase 8 private worker evidence is missing or exceeds its bound".into());
+    }
+    let line = std::str::from_utf8(&bytes[..length - 1])
+        .map_err(|_| "Phase 8 private worker evidence is not valid UTF-8")?;
+    if line.contains('\r') || line.contains('\n') {
+        return Err("Phase 8 private worker evidence contains more than one record".into());
+    }
+    let mut fields = line.split('\t');
+    if fields.next() != Some("RS_FABRIC_PHASE8_PROMOTION_EVIDENCE_V1") {
+        return Err("Phase 8 private worker evidence has an unknown protocol version".into());
+    }
+    let guard_dispatches = fields
+        .next()
+        .ok_or("Phase 8 private worker evidence is missing guard completion")?
+        .parse::<u64>()
+        .map_err(|_| "Phase 8 private worker evidence has an invalid guard count")?;
+    let saved_state_sequence = fields
+        .next()
+        .ok_or("Phase 8 private worker evidence is missing saved state")?
+        .parse::<u64>()
+        .map_err(|_| "Phase 8 private worker evidence has an invalid state sequence")?;
+    let saved_state_marker = fields
+        .next()
+        .ok_or("Phase 8 private worker evidence is missing Mod state")?
+        .to_owned();
+    let saved_player_uuid = fields
+        .next()
+        .ok_or("Phase 8 private worker evidence is missing player UUID")?
+        .to_owned();
+    let saved_diamond_count = fields
+        .next()
+        .ok_or("Phase 8 private worker evidence is missing player inventory")?
+        .parse::<i32>()
+        .map_err(|_| "Phase 8 private worker evidence has an invalid diamond count")?;
+    let player_uuid_is_canonical = Uuid::parse_str(&saved_player_uuid)
+        .is_ok_and(|player_uuid| player_uuid.to_string() == saved_player_uuid);
+    if fields.next().is_some()
+        || guard_dispatches == 0
+        || saved_state_sequence == 0
+        || guard_dispatches != saved_state_sequence
+        || saved_state_marker.is_empty()
+        || saved_state_marker.len() > 128
+        || !saved_state_marker
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b':')
+        || !player_uuid_is_canonical
+        || saved_diamond_count < 0
+    {
+        return Err("Phase 8 private worker evidence fields are inconsistent".into());
+    }
+    Ok(Phase8PromotionWorkerEvidence {
+        guard_dispatches,
+        saved_state_sequence,
+        saved_state_marker,
+        saved_player_uuid,
+        saved_diamond_count,
+    })
+}
+
+#[cfg(target_os = "linux")]
 fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
     let mut descriptors = [-1; 2];
     // SAFETY: pipe2 writes exactly two newly owned descriptors to this array.
@@ -63,6 +157,23 @@ fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
 }
 
 #[cfg(target_os = "linux")]
+fn child_phase8_promotion_evidence_pipe() -> Result<(File, OwnedFd), String> {
+    let mut descriptors = [-1; 2];
+    // SAFETY: pipe2 writes exactly two newly owned descriptors to this array.
+    if unsafe { libc::pipe2(descriptors.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } == -1 {
+        return Err(format!(
+            "cannot create Phase 8 private promotion evidence pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: both descriptors were returned by pipe2 and each is transferred
+    // into one owner exactly once.
+    let reader = unsafe { File::from_raw_fd(descriptors[0]) };
+    let writer = unsafe { OwnedFd::from_raw_fd(descriptors[1]) };
+    Ok((reader, writer))
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Default)]
 struct FullJavaReadinessDetector {
     pending_stdout_line: Vec<u8>,
@@ -70,6 +181,9 @@ struct FullJavaReadinessDetector {
     minecraft_ready: bool,
     authority_records_seen: usize,
     authority_records_valid: bool,
+    require_promotion_state: bool,
+    promotion_world_state_restored: bool,
+    promotion_player_restored: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -81,6 +195,9 @@ impl FullJavaReadinessDetector {
             minecraft_ready: false,
             authority_records_seen: 0,
             authority_records_valid: true,
+            require_promotion_state: false,
+            promotion_world_state_restored: false,
+            promotion_player_restored: false,
         }
     }
 
@@ -116,18 +233,47 @@ impl FullJavaReadinessDetector {
     }
 
     fn is_ready(&self) -> bool {
-        self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+        self.minecraft_ready
+            && self.authority_records_valid
+            && self.authority_records_seen >= if self.require_promotion_state { 4 } else { 2 }
+            && (!self.require_promotion_state
+                || (self.promotion_world_state_restored && self.promotion_player_restored))
+    }
+
+    fn require_promotion_world_state(&mut self) {
+        self.require_promotion_state = true;
+    }
+
+    fn authority_is_ready(&self) -> bool {
+        self.authority_records_valid
+            && self.authority_records_seen >= if self.require_promotion_state { 4 } else { 2 }
     }
 
     fn observe_authority_readiness(&mut self, bytes: &[u8]) -> Vec<&'static str> {
-        const EXPECTED_RECORDS: [u8; 2] = [b'H', b'R'];
+        const EXPECTED_RECORDS: [u8; 4] = [b'H', b'R', b'S', b'P'];
         let mut observed = Vec::new();
         for byte in bytes {
             if !self.authority_records_valid {
                 continue;
             }
-            if EXPECTED_RECORDS.get(self.authority_records_seen) == Some(byte) {
-                observed.push(if *byte == b'H' { "HOOK" } else { "REDIRECT" });
+            let limit = if self.require_promotion_state { 4 } else { 2 };
+            if self.authority_records_seen < limit
+                && EXPECTED_RECORDS.get(self.authority_records_seen) == Some(byte)
+            {
+                let label = match *byte {
+                    b'H' => "HOOK",
+                    b'R' => "REDIRECT",
+                    b'S' => {
+                        self.promotion_world_state_restored = true;
+                        "PROMOTION_WORLD_STATE"
+                    }
+                    b'P' => {
+                        self.promotion_player_restored = true;
+                        "PROMOTION_PLAYER"
+                    }
+                    _ => unreachable!("expected readiness byte is a known record"),
+                };
+                observed.push(label);
                 self.authority_records_seen += 1;
             } else {
                 self.authority_records_valid = false;
@@ -143,6 +289,14 @@ struct FullJavaStartupInputs {
     universe: String,
     temporary_directory: String,
     native_agent: String,
+}
+
+#[cfg(target_os = "linux")]
+struct Phase8PromotionStartupProbe {
+    token: String,
+    expected_sequence: u64,
+    player_uuid: String,
+    expected_diamonds: i32,
 }
 
 const MAX_LAUNCH_CONFIG_BYTES: u64 = 16 * 1024 * 1024;
@@ -233,6 +387,7 @@ struct GeneratedLaunchAttestation {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct ResolvedLaunch {
     config: FabricLaunchConfig,
+    launch_config_bytes: Vec<u8>,
     game_directory: PathBuf,
     world_name: String,
     dli_launch_config_bytes: Vec<u8>,
@@ -248,10 +403,14 @@ struct DliLaunchConfigSnapshot {
 #[cfg(target_os = "linux")]
 impl DliLaunchConfigSnapshot {
     fn create(bytes: &[u8]) -> Result<Self, String> {
+        Self::create_named(bytes, "rs-fabric-dli-config")
+    }
+
+    fn create_named(bytes: &[u8], name: &str) -> Result<Self, String> {
         const REQUIRED_SEALS: libc::c_int =
             libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
-        let name = std::ffi::CString::new("rs-fabric-dli-config")
-            .expect("static memfd name has no interior NUL");
+        let name = std::ffi::CString::new(name)
+            .map_err(|_| "immutable config memfd name contains a NUL byte".to_string())?;
         // SAFETY: memfd_create reads the NUL-terminated name and returns one
         // owned descriptor or -1; the descriptor is immediately wrapped below.
         let descriptor = unsafe {
@@ -259,7 +418,7 @@ impl DliLaunchConfigSnapshot {
         };
         if descriptor == -1 {
             return Err(format!(
-                "cannot create immutable Loom config memfd: {}",
+                "cannot create immutable config memfd: {}",
                 std::io::Error::last_os_error()
             ));
         }
@@ -280,7 +439,7 @@ impl DliLaunchConfigSnapshot {
         // SAFETY: F_GET_SEALS reads the immutable-seal mask for this live memfd.
         let actual_seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
         if actual_seals == -1 || actual_seals & REQUIRED_SEALS != REQUIRED_SEALS {
-            return Err("Loom config memfd did not retain all required immutability seals".into());
+            return Err("config memfd did not retain all required immutability seals".into());
         }
         Ok(Self { file })
     }
@@ -302,6 +461,195 @@ pub fn select_and_launch(config_path: &Path) -> Result<LaunchOutcome, String> {
     let mode = select_startup_mode(resolved.fingerprint.as_ref());
     match mode {
         StartupMode::FullJava => run_full_java(resolved),
+    }
+}
+
+/// Runs the Linux-only Phase 8 F transition proof with one authority lease held
+/// by this process across the separate Hybrid worker and FullJava server.
+pub fn run_phase8_promotion_smoke(config_path: &Path) -> Result<LaunchOutcome, String> {
+    #[cfg(target_os = "linux")]
+    {
+        run_phase8_promotion_smoke_linux(config_path)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = config_path;
+        Err(
+            "Phase 8 Hybrid-to-FullJava promotion requires the Linux world descriptor backend"
+                .into(),
+        )
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn run_phase8_promotion_smoke_linux(config_path: &Path) -> Result<LaunchOutcome, String> {
+    let resolved = resolve_launch(config_path)?;
+    let token = std::env::var("RS_FABRIC_PHASE8_PROMOTION_TOKEN")
+        .map_err(|_| "RS_FABRIC_PHASE8_PROMOTION_TOKEN is required for Phase 8 F".to_string())?;
+    if token.is_empty()
+        || token.len() > 64
+        || !token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Err(
+            "Phase 8 promotion token must be 1 to 64 ASCII letters, digits, or hyphens".into(),
+        );
+    }
+    let player_uuid = Uuid::parse_str(
+        &std::env::var("RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID").map_err(|_| {
+            "RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID is required for Phase 8 F".to_string()
+        })?,
+    )
+    .map_err(|error| format!("Phase 8 promotion player UUID is invalid: {error}"))?
+    .to_string();
+    let gate = std::env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE")
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            "Phase 8 promotion requires a protocol gate for player save setup".to_string()
+        })?;
+    if !gate.is_absolute() || gate.exists() {
+        return Err(format!(
+            "Phase 8 promotion protocol gate must be an unused absolute path: {}",
+            gate.display()
+        ));
+    }
+
+    let native_agent = expected_world_authority_native_agent(&resolved.config.working_directory)?;
+    let _startup_inputs = prepare_full_java_startup_inputs(
+        &resolved.game_directory,
+        &native_agent,
+        std::env::var_os("TMPDIR").map(PathBuf::from),
+    )?;
+    let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
+    let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+    let world_id = world_authority.world_id();
+    let world_root = world_authority.world_root().to_path_buf();
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_AUTHORITY_HELD world_id={world_id} root={}",
+        world_root.display()
+    );
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_PROFILE_FIXED minecraft={} loader={} fabric_api={} fingerprint={} world_name={} world_id={world_id}",
+        resolved.config.minecraft_version,
+        resolved.config.fabric_loader_version,
+        resolved.config.fabric_api_version,
+        resolved
+            .fingerprint
+            .as_ref()
+            .map_or("unavailable", |fingerprint| fingerprint.digest.as_str()),
+        resolved.world_name
+    );
+
+    let launch_config_snapshot = DliLaunchConfigSnapshot::create_named(
+        &resolved.launch_config_bytes,
+        "rs-fabric-phase8-launch",
+    )?;
+    let dli_config_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
+    let handoff = world_authority.prepare_child_handoff()?;
+    let authority_fd = handoff.descriptor_number();
+    let (readiness_reader, readiness_writer) = child_authority_readiness_pipe()?;
+    let readiness_fd = readiness_writer.as_raw_fd();
+    let (promotion_evidence_reader, promotion_evidence_writer) =
+        child_phase8_promotion_evidence_pipe()?;
+    let promotion_evidence_fd = promotion_evidence_writer.as_raw_fd();
+    let launch_config_fd = launch_config_snapshot.descriptor_number();
+    let dli_config_fd = dli_config_snapshot.descriptor_number();
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("cannot resolve the Rust supervisor executable: {error}"))?;
+    let mut command = Command::new(executable);
+    command
+        .arg("--phase8-hybrid-worker")
+        .current_dir(&resolved.game_directory)
+        .env(
+            "RS_FABRIC_EMBEDDED_RUNTIME_CONFIG",
+            format!("/proc/self/fd/{launch_config_fd}"),
+        )
+        .env("RS_FABRIC_GAME_DIRECTORY", &resolved.game_directory)
+        .env("RS_FABRIC_PHASE4_MODE", "phase8-guard")
+        .env("RS_FABRIC_PHASE8_PROMOTION_WORKER", "1")
+        .env("RS_FABRIC_WORLD_AUTHORITY_FD", authority_fd.to_string())
+        .env(
+            "RS_FABRIC_WORLD_AUTHORITY_READINESS_FD",
+            readiness_fd.to_string(),
+        )
+        .env(
+            "RS_FABRIC_PHASE8_PROMOTION_EVIDENCE_FD",
+            promotion_evidence_fd.to_string(),
+        )
+        .env("RS_FABRIC_DLI_CONFIG_FD", dli_config_fd.to_string())
+        .env("RS_FABRIC_WORLD_AUTHORITY_AGENT", &native_agent)
+        .env("RS_FABRIC_WORLD_ROOT", &world_root)
+        .env("RS_FABRIC_WORLD_ID", world_id.to_string())
+        .env("RS_FABRIC_RESOLVED_WORLD_NAME", &resolved.world_name)
+        .env("RS_FABRIC_PHASE8_PROMOTION_TOKEN", &token)
+        .env("RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID", &player_uuid)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    clear_java_launcher_injection_environment(&mut command);
+    command.env_remove("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA");
+    let child = world_authority.spawn_child_with_inherited_fds(
+        &mut command,
+        &handoff,
+        &[
+            readiness_fd,
+            promotion_evidence_fd,
+            launch_config_fd,
+            dli_config_fd,
+        ],
+    )?;
+    let worker_pid = child.id();
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_STARTED pid={worker_pid} world_id={world_id} authority_fd={authority_fd}"
+    );
+    drop(readiness_writer);
+    drop(promotion_evidence_writer);
+    drop(handoff);
+    let worker_completion = supervise_phase8_hybrid_worker(
+        child,
+        readiness_reader,
+        promotion_evidence_reader,
+        &format!("phase8-promotion:{token}"),
+        &player_uuid,
+    )?;
+    drop(launch_config_snapshot);
+    drop(dli_config_snapshot);
+
+    let worker_exit_code = worker_completion.0;
+    if worker_exit_code != 0 {
+        return Err(format!(
+            "Phase 8 Hybrid worker returned {worker_exit_code}; refusing FULL_JAVA restart"
+        ));
+    }
+    let saved_sequence = worker_completion.1.saved_state_sequence;
+    world_authority.verify_visible_path()?;
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_HYBRID_WORKER_EXITED pid={worker_pid} exit_code={worker_exit_code} world_id={world_id} saved_sequence={saved_sequence}"
+    );
+
+    let promotion_probe = Phase8PromotionStartupProbe {
+        token,
+        expected_sequence: saved_sequence,
+        player_uuid,
+        expected_diamonds: 3,
+    };
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING world_id={world_id} saved_sequence={saved_sequence}"
+    );
+    let outcome = run_full_java_linux(resolved, Some(&world_authority), Some(&promotion_probe))?;
+    match outcome {
+        LaunchOutcome::FullJava { exit_code: 0 } => {
+            world_authority.verify_visible_path()?;
+            println!(
+                "PHASE8_PROMOTION_OK world_id={world_id} saved_sequence={saved_sequence} player_uuid={} diamonds=3 authority_held_across_worker_and_full_java=true",
+                promotion_probe.player_uuid
+            );
+            Ok(outcome)
+        }
+        LaunchOutcome::FullJava { exit_code } => Err(format!(
+            "Phase 8 FullJava restart did not complete the saved-state and player reconnect proof: exit_code={exit_code}"
+        )),
     }
 }
 
@@ -357,6 +705,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
         config,
+        launch_config_bytes: config_bytes,
         game_directory,
         world_name,
         dli_launch_config_bytes,
@@ -1027,18 +1376,26 @@ fn run_full_java(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
         return Err("FULL_JAVA child lifetime guard currently requires Linux".into());
     }
     #[cfg(target_os = "linux")]
-    run_full_java_linux(resolved)
+    run_full_java_linux(resolved, None, None)
 }
 
 #[cfg(target_os = "linux")]
-fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
+fn run_full_java_linux(
+    resolved: ResolvedLaunch,
+    inherited_authority: Option<&WorldAuthorityLease>,
+    promotion_probe: Option<&Phase8PromotionStartupProbe>,
+) -> Result<LaunchOutcome, String> {
     let fingerprint = resolved.fingerprint.as_ref();
-    let reason = resolved
-        .fingerprint_failure
-        .as_deref()
-        .map_or("no_exact_verified_hybrid_profile", |_| {
-            "fingerprint_unavailable_fail_safe"
-        });
+    let reason = if promotion_probe.is_some() {
+        "phase8_runtime_requirement_after_saved_hybrid"
+    } else {
+        resolved
+            .fingerprint_failure
+            .as_deref()
+            .map_or("no_exact_verified_hybrid_profile", |_| {
+                "fingerprint_unavailable_fail_safe"
+            })
+    };
     println!(
         "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA reason={reason} fingerprint={} mod_files={} minecraft={} loader={} fabric_api={}",
         fingerprint.map_or("unavailable", |value| value.digest.as_str()),
@@ -1060,15 +1417,49 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     )?;
     let dli_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
     let dli_snapshot_path = dli_snapshot.path();
-    let jvm_arguments = jvm_arguments_with_dli_snapshot(&resolved.config, &dli_snapshot_path)?;
+    let mut jvm_arguments = jvm_arguments_with_dli_snapshot(&resolved.config, &dli_snapshot_path)?;
+    if let Some(probe) = promotion_probe {
+        jvm_arguments.extend([
+            "-Drsfabric.phase8.promotionProbe=true".into(),
+            format!("-Drsfabric.phase8.promotionToken={}", probe.token),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedSequence={}",
+                probe.expected_sequence
+            ),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedPlayerUuid={}",
+                probe.player_uuid
+            ),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedDiamonds={}",
+                probe.expected_diamonds
+            ),
+        ]);
+    }
     let (readiness_reader, readiness_writer) = child_authority_readiness_pipe()?;
-    let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
-    let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
-    println!(
-        "RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id={} root={}",
-        world_authority.world_id(),
-        world_authority.world_root().display()
-    );
+    let owned_authority = if inherited_authority.is_none() {
+        let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
+        Some(WorldAuthorityLease::acquire_prepared(prepared_world)?)
+    } else {
+        None
+    };
+    let world_authority = inherited_authority
+        .or(owned_authority.as_ref())
+        .ok_or_else(|| "FULL_JAVA launch has no world authority lease".to_string())?;
+    if inherited_authority.is_some() {
+        world_authority.verify_visible_path()?;
+        println!(
+            "RS_FABRIC_WORLD_AUTHORITY_REUSED world_id={} root={}",
+            world_authority.world_id(),
+            world_authority.world_root().display()
+        );
+    } else {
+        println!(
+            "RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id={} root={}",
+            world_authority.world_id(),
+            world_authority.world_root().display()
+        );
+    }
     let handoff = world_authority.prepare_child_handoff()?;
     let authority_fd = handoff.descriptor_number();
     println!(
@@ -1103,6 +1494,9 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .args(arguments)
         .current_dir(&resolved.game_directory);
     clear_java_launcher_injection_environment(&mut command);
+    if promotion_probe.is_some() {
+        command.env("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA", "1");
+    }
     command
         .stdin(Stdio::inherit())
         .stdout(Stdio::piped())
@@ -1141,6 +1535,9 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
     let mut readiness = FullJavaReadinessDetector::new();
+    if promotion_probe.is_some() {
+        readiness.require_promotion_world_state();
+    }
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
             Ok(chunk) => relay_full_java_child_output(
@@ -1196,7 +1593,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     drop(stderr_reader);
     drop(readiness_reader);
     let child_exit_code = status.code().unwrap_or(1);
-    let exit_code = if server_ready {
+    let mut exit_code = if server_ready {
         child_exit_code
     } else {
         eprintln!(
@@ -1211,6 +1608,15 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             child_exit_code
         }
     };
+    if promotion_probe.is_some() && !readiness.promotion_player_restored {
+        eprintln!(
+            "RS_FABRIC_PHASE8_PROMOTION_PLAYER_NOT_RESTORED player_state_marker={}",
+            readiness.promotion_player_restored
+        );
+        if exit_code == 0 {
+            exit_code = 1;
+        }
+    }
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}");
     Ok(LaunchOutcome::FullJava { exit_code })
 }
@@ -1322,6 +1728,155 @@ fn forward_child_authority_readiness(
             }
         }
     })
+}
+
+#[cfg(target_os = "linux")]
+fn supervise_phase8_hybrid_worker(
+    mut child: std::process::Child,
+    readiness_reader: File,
+    promotion_evidence_reader: File,
+    expected_mod_state: &str,
+    expected_player_uuid: &str,
+) -> Result<(i32, Phase8PromotionWorkerEvidence), String> {
+    let child_stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Phase 8 Hybrid worker stdout was not captured".to_string())?;
+    let child_stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Phase 8 Hybrid worker stderr was not captured".to_string())?;
+    let (sender, receiver) = mpsc::sync_channel(32);
+    let stdout_reader =
+        forward_child_output(ChildOutputStream::Stdout, child_stdout, sender.clone());
+    let stderr_reader =
+        forward_child_output(ChildOutputStream::Stderr, child_stderr, sender.clone());
+    let readiness_reader_running = Arc::new(AtomicBool::new(true));
+    let readiness_reader = forward_child_authority_readiness(
+        readiness_reader,
+        sender.clone(),
+        readiness_reader_running.clone(),
+    );
+    drop(sender);
+
+    let mut readiness = FullJavaReadinessDetector::new();
+    let mut stdout = std::io::stdout().lock();
+    let mut stderr = std::io::stderr().lock();
+    let status = loop {
+        match receiver.recv_timeout(Duration::from_millis(50)) {
+            Ok(chunk) => match chunk.stream {
+                ChildOutputStream::Stdout => {
+                    readiness.observe(ChildOutputStream::Stdout, &chunk.bytes);
+                    let _ = stdout.write_all(&chunk.bytes);
+                    let _ = stdout.flush();
+                }
+                ChildOutputStream::Stderr => {
+                    readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
+                    let _ = stderr.write_all(&chunk.bytes);
+                    let _ = stderr.flush();
+                }
+                ChildOutputStream::AuthorityReadiness => {
+                    for record in readiness.observe_authority_readiness(&chunk.bytes) {
+                        let _ = writeln!(
+                            stdout,
+                            "RS_FABRIC_PHASE8_HYBRID_AUTHORITY_READINESS record={record}"
+                        );
+                        let _ = stdout.flush();
+                    }
+                }
+            },
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                readiness_reader_running.store(false, Ordering::Release);
+                drop(receiver);
+                drop(stdout_reader);
+                drop(stderr_reader);
+                drop(readiness_reader);
+                return Err(format!(
+                    "cannot inspect Phase 8 Hybrid worker status: {error}"
+                ));
+            }
+        }
+    };
+
+    let drain_deadline = Instant::now() + Duration::from_millis(250);
+    while Instant::now() < drain_deadline {
+        let remaining = drain_deadline.saturating_duration_since(Instant::now());
+        match receiver.recv_timeout(remaining) {
+            Ok(chunk) => match chunk.stream {
+                ChildOutputStream::Stdout => {
+                    readiness.observe(ChildOutputStream::Stdout, &chunk.bytes);
+                    let _ = stdout.write_all(&chunk.bytes);
+                    let _ = stdout.flush();
+                }
+                ChildOutputStream::Stderr => {
+                    readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
+                    let _ = stderr.write_all(&chunk.bytes);
+                    let _ = stderr.flush();
+                }
+                ChildOutputStream::AuthorityReadiness => {
+                    for record in readiness.observe_authority_readiness(&chunk.bytes) {
+                        let _ = writeln!(
+                            stdout,
+                            "RS_FABRIC_PHASE8_HYBRID_AUTHORITY_READINESS record={record}"
+                        );
+                        let _ = stdout.flush();
+                    }
+                }
+            },
+            Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    readiness_reader_running.store(false, Ordering::Release);
+    drop(receiver);
+    drop(stdout);
+    drop(stderr);
+    drop(stdout_reader);
+    drop(stderr_reader);
+    drop(readiness_reader);
+
+    let exit_code = status.code().unwrap_or(1);
+    if !status.success() {
+        return Err(format!(
+            "Phase 8 Hybrid worker exited with {exit_code}; refusing FULL_JAVA restart"
+        ));
+    }
+    if !readiness.minecraft_ready || !readiness.authority_is_ready() {
+        return Err(format!(
+            "Phase 8 Hybrid worker exited without Minecraft Done plus private HOOK/REDIRECT readiness (minecraft_ready={}, authority_records={}, records_valid={}); refusing FULL_JAVA restart",
+            readiness.minecraft_ready,
+            readiness.authority_records_seen,
+            readiness.authority_records_valid
+        ));
+    }
+    let evidence = read_phase8_promotion_evidence(promotion_evidence_reader)?;
+    if evidence.saved_state_marker != expected_mod_state
+        || evidence.saved_player_uuid != expected_player_uuid
+        || evidence.saved_diamond_count != 3
+    {
+        return Err(format!(
+            "Phase 8 Hybrid worker private save evidence did not match the requested state: guard_dispatches={}, saved_sequence={}, marker={:?}, player_uuid={:?}, diamonds={}",
+            evidence.guard_dispatches,
+            evidence.saved_state_sequence,
+            evidence.saved_state_marker,
+            evidence.saved_player_uuid,
+            evidence.saved_diamond_count,
+        ));
+    }
+    println!(
+        "RS_FABRIC_PHASE8_PROMOTION_PRIVATE_EVIDENCE_VERIFIED sequence={} player_uuid={} diamonds={}",
+        evidence.saved_state_sequence,
+        evidence.saved_player_uuid,
+        evidence.saved_diamond_count
+    );
+    Ok((exit_code, evidence))
 }
 
 #[cfg(target_os = "linux")]
@@ -1461,8 +2016,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     use super::{
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, ChildOutputStream, DliLaunchConfigSnapshot,
-        FullJavaReadinessDetector,
+        prepare_full_java_startup_inputs, read_phase8_promotion_evidence, ChildOutputStream,
+        DliLaunchConfigSnapshot, FullJavaReadinessDetector, Phase8PromotionWorkerEvidence,
     };
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
@@ -1503,6 +2058,77 @@ mod tests {
         assert!(!detector.is_ready());
         assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
         assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn promotion_readiness_waits_for_world_and_player_records_on_the_private_pipe() {
+        let mut detector = FullJavaReadinessDetector::new();
+        detector.require_promotion_world_state();
+        detector.observe(
+            ChildOutputStream::Stdout,
+            b"RS_FABRIC_PHASE8_PROMOTION_WORLD_STATE_RESTORED sequence=40\nRS_FABRIC_PHASE8_PROMOTION_PLAYER_RESTORED uuid=00000000-0000-0000-0000-000000000001 diamonds=3\n[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
+        );
+        assert!(
+            !detector.is_ready(),
+            "Mod log text must not satisfy native readiness"
+        );
+
+        assert_eq!(detector.observe_authority_readiness(b"H"), vec!["HOOK"]);
+        assert!(!detector.is_ready());
+        assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
+        assert!(!detector.is_ready());
+        assert_eq!(
+            detector.observe_authority_readiness(b"S"),
+            vec!["PROMOTION_WORLD_STATE"]
+        );
+        assert!(
+            !detector.is_ready(),
+            "promotion must wait for player reconnection"
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"P"),
+            vec!["PROMOTION_PLAYER"]
+        );
+        assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn private_promotion_evidence_is_bounded_and_matches_the_guarded_stop() {
+        let directory = TestDirectory::new();
+        let evidence_path = directory.path().join("evidence");
+        fs::write(
+            &evidence_path,
+            b"RS_FABRIC_PHASE8_PROMOTION_EVIDENCE_V1\t40\t40\tphase8-promotion:token-1\t00000000-0000-0000-0000-000000000001\t3\n",
+        )
+        .unwrap();
+        let evidence =
+            read_phase8_promotion_evidence(fs::File::open(&evidence_path).unwrap()).unwrap();
+        assert_eq!(
+            evidence,
+            Phase8PromotionWorkerEvidence {
+                guard_dispatches: 40,
+                saved_state_sequence: 40,
+                saved_state_marker: "phase8-promotion:token-1".into(),
+                saved_player_uuid: "00000000-0000-0000-0000-000000000001".into(),
+                saved_diamond_count: 3,
+            }
+        );
+
+        fs::write(
+            &evidence_path,
+            b"RS_FABRIC_PHASE8_PROMOTION_EVIDENCE_V1\t39\t40\tphase8-promotion:token-1\t00000000-0000-0000-0000-000000000001\t3\n",
+        )
+        .unwrap();
+        assert!(read_phase8_promotion_evidence(fs::File::open(&evidence_path).unwrap()).is_err());
+
+        fs::write(
+            &evidence_path,
+            b"RS_FABRIC_PHASE8_PROMOTION_EVIDENCE_V1\t40\t40\tphase8-promotion:token-1\t00000000-0000-0000-0000-000000000001\t3\nforged\n",
+        )
+        .unwrap();
+        assert!(read_phase8_promotion_evidence(fs::File::open(&evidence_path).unwrap()).is_err());
     }
 
     #[cfg(target_os = "linux")]

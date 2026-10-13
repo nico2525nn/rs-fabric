@@ -383,8 +383,7 @@ def send_login_packet(sock, packet_id, payload, compression_threshold):
     sock.sendall(framed_packet(body))
 
 
-def verify_player_login(port):
-    username = "PhaseESmoke"
+def verify_player_login(port, username="PhaseESmoke", on_game_join=None):
     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
         sock.settimeout(30)
         login_start = encode_varint(0) + encode_string(username) + b"\x00"
@@ -420,6 +419,8 @@ def verify_player_login(port):
                 login_success = True
                 continue
             if packet_id == 40 and login_success:
+                if on_game_join is not None:
+                    on_game_join(username)
                 return {
                     "username": username,
                     "loginSuccess": True,
