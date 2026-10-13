@@ -1105,6 +1105,7 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
             "-agentpath:${mutationAgent.absolutePath}",
             "-agentpath:${agent.absolutePath}",
             "-Drsfabric.definitionAdmission.startupJniHelper=${helper.absolutePath}",
+            "-Drsfabric.definitionAdmission.mutatingJvmtiAgent=${mutationAgent.absolutePath}",
             "-javaagent:${transformerAgent.absolutePath}",
             '-cp',
             sourceSets.test.runtimeClasspath.asPath,

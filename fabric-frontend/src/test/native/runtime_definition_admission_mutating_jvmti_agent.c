@@ -123,16 +123,13 @@ done:
     }
 }
 
-static void JNICALL register_unwrapped_definition_probe(
-        jvmtiEnv *jvmti_env,
-        JNIEnv *jni_env,
-        jthread thread) {
-    (void) jvmti_env;
-    (void) thread;
+JNIEXPORT void JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionTransformingTestAgent_nativeRegisterUnwrappedDefinitionProbe(
+        JNIEnv *jni_env, jclass test_agent_class) {
+    (void) test_agent_class;
     jclass test_class = (*jni_env)->FindClass(
             jni_env, "dev/rsfabric/frontend/observer/RuntimeDefinitionAdmissionGateIntegrationTest");
     if (test_class == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
-        if ((*jni_env)->ExceptionCheck(jni_env)) (*jni_env)->ExceptionClear(jni_env);
         return;
     }
     JNINativeMethod method = {
@@ -140,10 +137,7 @@ static void JNICALL register_unwrapped_definition_probe(
         "(Ljava/lang/ClassLoader;Ljava/lang/String;[B)Ljava/lang/Class;",
         (void *) define_class_loader_one_without_gate
     };
-    if ((*jni_env)->RegisterNatives(jni_env, test_class, &method, 1) != JNI_OK
-            && (*jni_env)->ExceptionCheck(jni_env)) {
-        (*jni_env)->ExceptionClear(jni_env);
-    }
+    (void) (*jni_env)->RegisterNatives(jni_env, test_class, &method, 1);
     (*jni_env)->DeleteLocalRef(jni_env, test_class);
 }
 
@@ -165,7 +159,6 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserv
     memset(&callbacks, 0, sizeof(callbacks));
     callbacks.ClassFileLoadHook = mutate_target_class;
     callbacks.NativeMethodBind = capture_class_loader_define_class1;
-    callbacks.VMInit = register_unwrapped_definition_probe;
     if ((*jvmti_env)->SetEventCallbacks(jvmti_env, &callbacks, (jint) sizeof(callbacks))
                     != JVMTI_ERROR_NONE
             || (*jvmti_env)->SetEventNotificationMode(

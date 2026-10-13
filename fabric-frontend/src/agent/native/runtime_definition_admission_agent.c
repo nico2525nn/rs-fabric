@@ -409,7 +409,8 @@ static JImageGetResourceFunction g_jimage_get_resource;
 static atomic_int g_jimage_ready;
 static pthread_mutex_t g_jimage_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_jni_install_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_jni_install_ready = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_jni_install_ready;
+static int g_jni_install_condition_initialized;
 static int g_vm_initialized;
 static int g_agent_unloading;
 static pthread_t g_jni_install_thread;
@@ -1451,6 +1452,42 @@ static int initialize_jimage(void) {
     return 1;
 }
 
+static int initialize_jni_install_condition(void) {
+    pthread_condattr_t attributes;
+    int result = pthread_condattr_init(&attributes);
+    if (result != 0) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: could not initialize JNI installer condition attributes (%d)\n",
+                result);
+        return 0;
+    }
+    result = pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC);
+    if (result != 0) {
+        (void) pthread_condattr_destroy(&attributes);
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: monotonic JNI installer condition clock is unavailable (%d)\n",
+                result);
+        return 0;
+    }
+    result = pthread_cond_init(&g_jni_install_ready, &attributes);
+    int destroy_result = pthread_condattr_destroy(&attributes);
+    if (result != 0 || destroy_result != 0) {
+        if (result == 0) (void) pthread_cond_destroy(&g_jni_install_ready);
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: could not initialize monotonic JNI installer condition (%d, %d)\n",
+                result, destroy_result);
+        return 0;
+    }
+    g_jni_install_condition_initialized = 1;
+    return 1;
+}
+
+static void destroy_jni_install_condition(void) {
+    if (!g_jni_install_condition_initialized) return;
+    (void) pthread_cond_destroy(&g_jni_install_ready);
+    g_jni_install_condition_initialized = 0;
+}
+
 static void signal_jni_install_completion(void) {
     if (pthread_mutex_lock(&g_jni_install_mutex) != 0) {
         atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
@@ -1485,7 +1522,7 @@ static void JNICALL on_vm_init(jvmtiEnv *jvmti_env, JNIEnv *jni_env, jthread thr
         g_vm_initialized = 1;
         (void) pthread_cond_broadcast(&g_jni_install_ready);
         struct timespec install_deadline = { 0, 0 };
-        if (clock_gettime(CLOCK_REALTIME, &install_deadline) != 0) {
+        if (clock_gettime(CLOCK_MONOTONIC, &install_deadline) != 0) {
             atomic_store_explicit(&g_jni_table_install_failed, 1, memory_order_release);
         } else {
             install_deadline.tv_sec += 10;
@@ -1979,9 +2016,11 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserv
         (void) fprintf(stderr, "rs-fabric definition gate: could not register JVMTI callbacks\n");
         return JNI_ERR;
     }
+    if (!initialize_jni_install_condition()) return JNI_ERR;
     if (pthread_create(
                 &g_jni_install_thread, NULL, install_jni_function_table_when_live, NULL) != 0) {
         (void) fprintf(stderr, "rs-fabric definition gate: could not create JNI table installer\n");
+        destroy_jni_install_condition();
         return JNI_ERR;
     }
     g_jni_install_thread_created = 1;
@@ -2263,6 +2302,7 @@ JNIEXPORT void JNICALL Agent_OnUnload(JavaVM *java_vm) {
         (void) pthread_join(g_jni_install_thread, NULL);
         g_jni_install_thread_created = 0;
     }
+    destroy_jni_install_condition();
     JNIEnv *jni_env = NULL;
     if (g_authority != NULL && (*java_vm)->GetEnv(java_vm, (void **) &jni_env, JNI_VERSION_1_6) == JNI_OK) {
         (*jni_env)->DeleteGlobalRef(jni_env, g_authority);

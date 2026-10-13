@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private static final String STARTUP_JNI_HELPER_PROPERTY =
             "rsfabric.definitionAdmission.startupJniHelper";
+    private static final String MUTATING_JVMTI_AGENT_PROPERTY =
+            "rsfabric.definitionAdmission.mutatingJvmtiAgent";
     private static final AtomicInteger INITIAL_TRANSFORMS = new AtomicInteger();
     private static final AtomicInteger RETRANSFORMS = new AtomicInteger();
     private static final AtomicBoolean BLOCK_NEXT_ARM_RACE_DEFINITION = new AtomicBoolean();
@@ -25,6 +27,7 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private RuntimeDefinitionAdmissionTransformingTestAgent() {}
 
     public static void premain(String arguments, Instrumentation value) {
+        registerUnwrappedDefinitionProbe();
         runStartupJniDefinitionProbe();
         if ("phase8-premain-probe".equals(arguments)) {
             System.err.println("RS_FABRIC_JAVA_PREMAIN_PROBE_RAN");
@@ -33,6 +36,17 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
         value.addTransformer(new MutatingTransformer(), true);
         finalDefinitionTransformer = RuntimeClassDefinitionGate.prepareFinalDefinitionTransformer(value);
     }
+
+    private static void registerUnwrappedDefinitionProbe() {
+        String libraryPath = System.getProperty(MUTATING_JVMTI_AGENT_PROPERTY);
+        if (libraryPath == null) {
+            throw new IllegalStateException("the trusted native test agent path is missing");
+        }
+        System.load(libraryPath);
+        nativeRegisterUnwrappedDefinitionProbe();
+    }
+
+    private static native void nativeRegisterUnwrappedDefinitionProbe();
 
     private static void runStartupJniDefinitionProbe() {
         String helperPath = System.getProperty(STARTUP_JNI_HELPER_PROPERTY);
