@@ -48,6 +48,15 @@ typedef struct CancelWaitWork {
     int result;
 } CancelWaitWork;
 
+typedef struct AdmissionDeadlineWork {
+    RsFabricDefinitionAdmission *admission;
+    RsFabricDefinitionAdmissionThreadState *thread_state;
+    struct timespec deadline;
+    atomic_int started;
+    atomic_int finished;
+    int result;
+} AdmissionDeadlineWork;
+
 typedef struct CancelLeaseWork {
     RsFabricDefinitionAdmission *admission;
     atomic_int entered;
@@ -145,16 +154,22 @@ static int fail_clock_read(clockid_t clock_id, struct timespec *time) {
     return -1;
 }
 
-static int report_wait_error(
-        pthread_cond_t *condition,
-        pthread_mutex_t *mutex,
-        const struct timespec *deadline,
-        void *opaque) {
-    (void) condition;
-    (void) mutex;
-    (void) deadline;
-    (void) opaque;
-    return EIO;
+static atomic_int g_clock_reads_before_failure;
+static struct timespec g_fixed_clock_time;
+
+static int fail_clock_after_configured_reads(clockid_t clock_id, struct timespec *time) {
+    int remaining = atomic_fetch_sub(&g_clock_reads_before_failure, 1);
+    if (remaining <= 0) {
+        errno = EIO;
+        return -1;
+    }
+    return clock_gettime(clock_id, time);
+}
+
+static int read_fixed_clock(clockid_t clock_id, struct timespec *time) {
+    (void) clock_id;
+    *time = g_fixed_clock_time;
+    return 0;
 }
 
 static void wait_for_atomic_flag(atomic_int *flag) {
@@ -166,20 +181,38 @@ static void wait_for_atomic_flag(atomic_int *flag) {
     assert(atomic_load(flag) != 0);
 }
 
-static int cancellable_timed_wait(
-        pthread_cond_t *condition,
-        pthread_mutex_t *mutex,
-        const struct timespec *deadline,
-        void *opaque) {
-    CancelWaitWork *work = (CancelWaitWork *) opaque;
-    atomic_store(&work->wait_entered, 1);
-    return pthread_cond_timedwait(condition, mutex, deadline);
+static int wait_for_atomic_flag_before_timeout(atomic_int *flag, long timeout_milliseconds) {
+    const struct timespec pause = {.tv_sec = 0, .tv_nsec = 1000000};
+    for (long attempt = 0; attempt < timeout_milliseconds; ++attempt) {
+        if (atomic_load(flag) != 0) return 1;
+        nanosleep(&pause, NULL);
+    }
+    return atomic_load(flag) != 0;
 }
 
 static void *cancelled_wait_thread(void *opaque) {
     CancelWaitWork *work = (CancelWaitWork *) opaque;
-    work->result = rs_fabric_definition_admission_test_wait_until_drained_with(
-            work->admission, &work->deadline, cancellable_timed_wait, work);
+    atomic_store(&work->wait_entered, 1);
+    work->result = rs_fabric_definition_admission_wait_until_drained(
+            work->admission, &work->deadline);
+    return NULL;
+}
+
+static void *deadline_wait_thread(void *opaque) {
+    AdmissionDeadlineWork *work = (AdmissionDeadlineWork *) opaque;
+    atomic_store(&work->started, 1);
+    work->result = rs_fabric_definition_admission_wait_until_drained(
+            work->admission, &work->deadline);
+    atomic_store(&work->finished, 1);
+    return NULL;
+}
+
+static void *deadline_begin_thread(void *opaque) {
+    AdmissionDeadlineWork *work = (AdmissionDeadlineWork *) opaque;
+    atomic_store(&work->started, 1);
+    work->result = rs_fabric_definition_admission_test_begin_draining_until(
+            work->admission, work->thread_state, &work->deadline);
+    atomic_store(&work->finished, 1);
     return NULL;
 }
 
@@ -299,16 +332,12 @@ static void close_waits_for_leases_and_rejects_new_threads(void) {
     CloseWork close = {.admission = &admission, .result = 99, .depth = 0};
     pthread_t closer;
     assert(pthread_create(&closer, NULL, close_thread, &close) == 0);
-    struct timespec phase_deadline;
-    assert(clock_gettime(CLOCK_MONOTONIC, &phase_deadline) == 0);
-    phase_deadline.tv_sec += 5;
-    assert(pthread_mutex_lock(&admission.mutex) == 0);
-    while (admission.phase == RS_FABRIC_DEFINITION_ADMISSION_OPEN) {
-        assert(pthread_cond_timedwait(&admission.drained, &admission.mutex, &phase_deadline) == 0);
+    for (size_t attempt = 0; attempt < 5000
+            && rs_fabric_definition_admission_try_is_closed(&admission) != 1; ++attempt) {
+        sched_yield();
     }
-    assert(admission.phase == RS_FABRIC_DEFINITION_ADMISSION_DRAINING);
-    assert(admission.active == 1);
-    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 1);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
     assert(rs_fabric_definition_admission_enter(&admission, &copied_owner) == -1);
     assert(rs_fabric_definition_admission_active(&admission) == 1);
 
@@ -530,8 +559,9 @@ static void wait_errors_preserve_closed_state_and_lease_accounting(void) {
     struct timespec valid_deadline;
     assert(clock_gettime(CLOCK_MONOTONIC, &valid_deadline) == 0);
     valid_deadline.tv_sec += 1;
-    assert(rs_fabric_definition_admission_test_wait_until_drained_with(
-                    &admission, &valid_deadline, report_wait_error, NULL) == -2);
+    atomic_store(&g_clock_reads_before_failure, 2);
+    assert(rs_fabric_definition_admission_test_wait_until_drained_with_clock(
+                    &admission, &valid_deadline, fail_clock_after_configured_reads) == -2);
     assert(rs_fabric_definition_admission_is_closed(&admission));
     assert(rs_fabric_definition_admission_active(&admission) == 1);
 
@@ -548,57 +578,31 @@ static void wait_errors_preserve_closed_state_and_lease_accounting(void) {
     destroy_thread_state(&owner);
 }
 
-typedef struct TimedWaitReleaseContext {
-    LeaseWork *lease;
-    pthread_t holder;
-    int holder_joined;
-    struct timespec observed_deadline;
-    struct timespec observed_monotonic_now;
-} TimedWaitReleaseContext;
-
-static int release_last_lease_then_report_timeout(
-        pthread_cond_t *condition,
-        pthread_mutex_t *mutex,
-        const struct timespec *deadline,
-        void *opaque) {
-    (void) condition;
-    (void) deadline;
-    TimedWaitReleaseContext *context = (TimedWaitReleaseContext *) opaque;
-    atomic_store(&context->lease->release, 1);
-    assert(pthread_mutex_unlock(mutex) == 0);
-    assert(pthread_join(context->holder, NULL) == 0);
-    context->holder_joined = 1;
-    assert(pthread_mutex_lock(mutex) == 0);
-    return ETIMEDOUT;
-}
-
-static int record_effective_deadline_then_timeout(
-        pthread_cond_t *condition,
-        pthread_mutex_t *mutex,
-        const struct timespec *deadline,
-        void *opaque) {
-    (void) condition;
-    (void) mutex;
-    TimedWaitReleaseContext *context = (TimedWaitReleaseContext *) opaque;
-    context->observed_deadline = *deadline;
-    assert(clock_gettime(CLOCK_MONOTONIC, &context->observed_monotonic_now) == 0);
-    return ETIMEDOUT;
-}
-
 static int compare_timespec(const struct timespec *left, const struct timespec *right) {
     if (left->tv_sec != right->tv_sec) return left->tv_sec < right->tv_sec ? -1 : 1;
     if (left->tv_nsec != right->tv_nsec) return left->tv_nsec < right->tv_nsec ? -1 : 1;
     return 0;
 }
 
-static void timeout_race_rechecks_drained_predicate_after_reacquiring_mutex(void) {
+static void mutex_acquisition_at_deadline_is_rejected_and_unlocked(void) {
+    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    struct timespec deadline = {.tv_sec = 10, .tv_nsec = 0};
+    g_fixed_clock_time = deadline;
+    assert(rs_fabric_definition_admission_test_mutex_trylock_until(
+                    &mutex, &deadline, read_fixed_clock) == -2);
+    assert(pthread_mutex_trylock(&mutex) == 0);
+    assert(pthread_mutex_unlock(&mutex) == 0);
+    assert(pthread_mutex_destroy(&mutex) == 0);
+}
+
+static void drain_timeout_never_reports_success_after_its_deadline(void) {
     RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
     assert(rs_fabric_definition_admission_initialize(&admission) == 0);
     LeaseWork lease = {.admission = &admission, .result = 99};
     atomic_init(&lease.entered, 0);
     atomic_init(&lease.release, 0);
-    TimedWaitReleaseContext context = {.lease = &lease, .holder_joined = 0};
-    assert(pthread_create(&context.holder, NULL, held_lease_thread, &lease) == 0);
+    pthread_t holder;
+    assert(pthread_create(&holder, NULL, held_lease_thread, &lease) == 0);
     wait_for_atomic_flag(&lease.entered);
 
     RsFabricDefinitionAdmissionThreadState closer =
@@ -606,17 +610,24 @@ static void timeout_race_rechecks_drained_predicate_after_reacquiring_mutex(void
     assert(rs_fabric_definition_admission_begin_draining(&admission, &closer) == 1);
     struct timespec deadline;
     assert(clock_gettime(CLOCK_MONOTONIC, &deadline) == 0);
-    deadline.tv_sec += 1;
-    assert(rs_fabric_definition_admission_test_wait_until_drained_with(
-                    &admission, &deadline, release_last_lease_then_report_timeout, &context) == 0);
-    assert(context.holder_joined);
+    deadline.tv_nsec += 50000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        ++deadline.tv_sec;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    assert(rs_fabric_definition_admission_wait_until_drained(&admission, &deadline) == -3);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+    atomic_store(&lease.release, 1);
+    assert(pthread_join(holder, NULL) == 0);
     assert(lease.result == 1);
     assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_wait_until_drained(&admission, &deadline) == -3);
+    assert(rs_fabric_definition_admission_close_and_drain(&admission, &closer) == 0);
     assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == 0);
     destroy_thread_state(&closer);
 }
 
-static void cancellation_during_condwait_releases_admission_mutex(void) {
+static void cancellation_during_poll_releases_no_admission_mutex(void) {
     RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
     assert(rs_fabric_definition_admission_initialize(&admission) == 0);
 
@@ -683,6 +694,93 @@ static void cancelled_lease_worker_releases_before_thread_state_expires(void) {
     destroy_thread_state(&closer);
 }
 
+static void drain_deadlines_bound_mutex_acquisition(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    RsFabricDefinitionAdmissionThreadState state = RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_begin_draining(&admission, &state) == 1);
+
+    assert(pthread_mutex_lock(&admission.mutex) == 0);
+    AdmissionDeadlineWork wait_work = {
+        .admission = &admission,
+        .thread_state = &state,
+        .result = 99
+    };
+    atomic_init(&wait_work.started, 0);
+    atomic_init(&wait_work.finished, 0);
+    assert(clock_gettime(CLOCK_MONOTONIC, &wait_work.deadline) == 0);
+    wait_work.deadline.tv_nsec += 100000000L;
+    if (wait_work.deadline.tv_nsec >= 1000000000L) {
+        ++wait_work.deadline.tv_sec;
+        wait_work.deadline.tv_nsec -= 1000000000L;
+    }
+    pthread_t waiter;
+    assert(pthread_create(&waiter, NULL, deadline_wait_thread, &wait_work) == 0);
+    wait_for_atomic_flag(&wait_work.started);
+    int finished_before_release = wait_for_atomic_flag_before_timeout(&wait_work.finished, 2000);
+    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+    assert(pthread_join(waiter, NULL) == 0);
+    assert(finished_before_release);
+    assert(wait_work.result == -3);
+    assert(rs_fabric_definition_admission_wait_until_drained(
+                    &admission, &(struct timespec) {
+                        .tv_sec = wait_work.deadline.tv_sec + 1,
+                        .tv_nsec = wait_work.deadline.tv_nsec
+                    }) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &state) == 0);
+    destroy_thread_state(&state);
+}
+
+static void close_deadline_closes_before_waiting_for_a_contended_mutex(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    RsFabricDefinitionAdmissionThreadState owner = RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    RsFabricDefinitionAdmissionThreadState closer = RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_enter(&admission, &owner) == 1);
+
+    assert(pthread_mutex_lock(&admission.mutex) == 0);
+    AdmissionDeadlineWork close_work = {
+        .admission = &admission,
+        .thread_state = &closer,
+        .result = 99
+    };
+    atomic_init(&close_work.started, 0);
+    atomic_init(&close_work.finished, 0);
+    assert(clock_gettime(CLOCK_MONOTONIC, &close_work.deadline) == 0);
+    close_work.deadline.tv_nsec += 100000000L;
+    if (close_work.deadline.tv_nsec >= 1000000000L) {
+        ++close_work.deadline.tv_sec;
+        close_work.deadline.tv_nsec -= 1000000000L;
+    }
+    pthread_t closer_thread;
+    assert(pthread_create(&closer_thread, NULL, deadline_begin_thread, &close_work) == 0);
+    wait_for_atomic_flag(&close_work.started);
+    for (size_t attempt = 0; attempt < 5000
+            && rs_fabric_definition_admission_try_is_closed(&admission) != 1; ++attempt) {
+        sched_yield();
+    }
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 1);
+    int finished_before_release = wait_for_atomic_flag_before_timeout(&close_work.finished, 2000);
+    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+    assert(pthread_join(closer_thread, NULL) == 0);
+    assert(finished_before_release);
+    assert(close_work.result == -2);
+
+    EnterWork newcomer = {.admission = &admission, .borrowed_state = NULL, .result = 99};
+    pthread_t newcomer_thread_id;
+    assert(pthread_create(&newcomer_thread_id, NULL, newcomer_thread, &newcomer) == 0);
+    assert(pthread_join(newcomer_thread_id, NULL) == 0);
+    assert(newcomer.result == -1);
+
+    assert(rs_fabric_definition_admission_enter(&admission, &owner) == 1);
+    assert(rs_fabric_definition_admission_leave(&admission, &owner) == 0);
+    assert(rs_fabric_definition_admission_leave(&admission, &owner) == 0);
+    assert(rs_fabric_definition_admission_close_and_drain(&admission, &closer) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == 0);
+    destroy_thread_state(&closer);
+    destroy_thread_state(&owner);
+}
+
 static void thread_records_release_stack_admissions_and_reuse_storage(void) {
     size_t records_before_count = rs_fabric_definition_admission_test_thread_record_count();
     assert(records_before_count != SIZE_MAX);
@@ -692,7 +790,6 @@ static void thread_records_release_stack_admissions_and_reuse_storage(void) {
     for (size_t index = 0; index < 64; ++index) {
         memset(&admissions[index], 0, sizeof(admissions[index]));
         assert(pthread_mutex_init(&admissions[index].mutex, NULL) == 0);
-        assert(pthread_cond_init(&admissions[index].drained, NULL) == 0);
         admissions[index].phase = RS_FABRIC_DEFINITION_ADMISSION_OPEN;
         admissions[index].clock_id = CLOCK_REALTIME;
         assert(rs_fabric_definition_admission_initialize(&admissions[index]) == 0);
@@ -703,7 +800,6 @@ static void thread_records_release_stack_admissions_and_reuse_storage(void) {
         assert(rs_fabric_definition_admission_test_thread_records_are_inactive());
         assert(rs_fabric_definition_admission_close_and_drain(&admissions[index], &state) == 0);
         assert(rs_fabric_definition_admission_publish_terminal(&admissions[index], &state) == 0);
-        assert(pthread_cond_destroy(&admissions[index].drained) == 0);
         assert(pthread_mutex_destroy(&admissions[index].mutex) == 0);
     }
     destroy_thread_state(&state);
@@ -724,17 +820,17 @@ static void caller_deadline_is_capped_to_the_monotonic_wait_bound(void) {
     assert(rs_fabric_definition_admission_enter(&admission, &owner) == 1);
     assert(rs_fabric_definition_admission_begin_draining(&admission, &owner) == -1);
 
-    struct timespec realtime_deadline;
-    assert(clock_gettime(CLOCK_REALTIME, &realtime_deadline) == 0);
-    realtime_deadline.tv_sec += 3600;
-    LeaseWork captured = {.admission = &admission, .result = -1};
-    TimedWaitReleaseContext context = {.lease = &captured, .holder_joined = 0};
-    assert(rs_fabric_definition_admission_test_wait_until_drained_with(
-                    &admission, &realtime_deadline, record_effective_deadline_then_timeout, &context) == -3);
-
-    struct timespec latest_allowed_deadline = context.observed_monotonic_now;
-    latest_allowed_deadline.tv_sec += 30;
-    assert(compare_timespec(&context.observed_deadline, &latest_allowed_deadline) <= 0);
+    struct timespec before;
+    assert(clock_gettime(CLOCK_MONOTONIC, &before) == 0);
+    struct timespec far_future_deadline = before;
+    far_future_deadline.tv_sec += 3600;
+    struct timespec bounded;
+    assert(rs_fabric_definition_admission_test_bounded_deadline(
+                    &admission, &far_future_deadline, &bounded, clock_gettime) == 0);
+    struct timespec latest_allowed_deadline = before;
+    latest_allowed_deadline.tv_sec += 31;
+    assert(compare_timespec(&bounded, &latest_allowed_deadline) <= 0);
+    assert(bounded.tv_sec >= before.tv_sec + 29);
     assert(rs_fabric_definition_admission_active(&admission) == 1);
     assert(rs_fabric_definition_admission_leave(&admission, &owner) == 0);
     assert(rs_fabric_definition_admission_close_and_drain(&admission, &owner) == 0);
@@ -752,10 +848,13 @@ int main(void) {
     clock_failure_leaves_admission_closed();
     missing_deadline_never_turns_drain_into_an_unbounded_wait();
     wait_errors_preserve_closed_state_and_lease_accounting();
-    timeout_race_rechecks_drained_predicate_after_reacquiring_mutex();
-    cancellation_during_condwait_releases_admission_mutex();
+    drain_timeout_never_reports_success_after_its_deadline();
+    cancellation_during_poll_releases_no_admission_mutex();
     cancelled_lease_worker_releases_before_thread_state_expires();
+    drain_deadlines_bound_mutex_acquisition();
+    close_deadline_closes_before_waiting_for_a_contended_mutex();
     caller_deadline_is_capped_to_the_monotonic_wait_bound();
+    mutex_acquisition_at_deadline_is_rejected_and_unlocked();
     thread_records_release_stack_admissions_and_reuse_storage();
     dynamic_thread_state_can_be_reinitialized_after_destroy();
     puts("runtime definition admission tests passed");

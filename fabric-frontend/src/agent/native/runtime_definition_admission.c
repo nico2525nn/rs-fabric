@@ -115,6 +115,87 @@ static int current_thread_has_active_record(
     return record != NULL && record->depth != 0;
 }
 
+static int timespec_compare(const struct timespec *left, const struct timespec *right) {
+    if (left->tv_sec < right->tv_sec) return -1;
+    if (left->tv_sec > right->tv_sec) return 1;
+    if (left->tv_nsec < right->tv_nsec) return -1;
+    if (left->tv_nsec > right->tv_nsec) return 1;
+    return 0;
+}
+
+static void add_maximum_wait(struct timespec *deadline) {
+    deadline->tv_sec += RS_FABRIC_DEFINITION_ADMISSION_MAX_WAIT_SECONDS;
+}
+
+/* Unlike pthread_mutex_lock, this keeps mutex acquisition inside the drain deadline. */
+static int mutex_trylock_until_with_clock(
+        pthread_mutex_t *mutex,
+        clockid_t clock_id,
+        const struct timespec *deadline,
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    if (mutex == NULL || deadline == NULL || read_clock == NULL) return -1;
+    for (;;) {
+        int lock_result = pthread_mutex_trylock(mutex);
+        if (lock_result == 0) {
+            struct timespec now;
+            if (read_clock(clock_id, &now) != 0) {
+                pthread_mutex_unlock(mutex);
+                return -1;
+            }
+            if (timespec_compare(&now, deadline) >= 0) {
+                pthread_mutex_unlock(mutex);
+                return -2;
+            }
+            return 0;
+        }
+        if (lock_result != EBUSY) return -1;
+
+        struct timespec now;
+        if (read_clock(clock_id, &now) != 0) return -1;
+        if (timespec_compare(&now, deadline) >= 0) return -2;
+
+        struct timespec pause = {0, 1000000};
+        struct timespec remaining = {
+            .tv_sec = deadline->tv_sec - now.tv_sec,
+            .tv_nsec = deadline->tv_nsec - now.tv_nsec
+        };
+        if (remaining.tv_nsec < 0) {
+            --remaining.tv_sec;
+            remaining.tv_nsec += 1000000000L;
+        }
+        if (remaining.tv_sec == 0 && remaining.tv_nsec < pause.tv_nsec) pause = remaining;
+        while (nanosleep(&pause, &pause) != 0) {
+            if (errno != EINTR) return -1;
+        }
+    }
+}
+
+static int mutex_trylock_until(
+        pthread_mutex_t *mutex,
+        clockid_t clock_id,
+        const struct timespec *deadline) {
+    return mutex_trylock_until_with_clock(mutex, clock_id, deadline, clock_gettime);
+}
+
+static int deadline_after_maximum_wait(clockid_t clock_id, struct timespec *deadline) {
+    if (deadline == NULL || clock_gettime(clock_id, deadline) != 0) return -1;
+    add_maximum_wait(deadline);
+    return 0;
+}
+
+static int bounded_deadline(
+        RsFabricDefinitionAdmission *admission,
+        const struct timespec *requested,
+        struct timespec *bounded,
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    struct timespec now;
+    if (read_clock(admission->clock_id, &now) != 0) return -1;
+    struct timespec maximum = now;
+    add_maximum_wait(&maximum);
+    *bounded = timespec_compare(requested, &maximum) > 0 ? maximum : *requested;
+    return 0;
+}
+
 int rs_fabric_definition_admission_thread_state_initialize(
         RsFabricDefinitionAdmissionThreadState *thread_state) {
     if (thread_state == NULL || pthread_mutex_init(&thread_state->mutex, NULL) != 0) return -1;
@@ -136,28 +217,13 @@ int rs_fabric_definition_admission_thread_state_destroy(
 
 int rs_fabric_definition_admission_initialize(RsFabricDefinitionAdmission *admission) {
     if (admission == NULL || admission->initialized
-            || admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN || admission->active != 0) {
+            || admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN) {
         return -1;
     }
+    atomic_init(&admission->active, 0);
+    atomic_init(&admission->close_requested, 0);
     RsFabricDefinitionAdmissionThreadRecord *ignored_records;
     if (get_thread_records(&ignored_records) != 0) return -1;
-
-    pthread_condattr_t attributes;
-    if (pthread_condattr_init(&attributes) != 0) return -1;
-    if (pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC) != 0) {
-        pthread_condattr_destroy(&attributes);
-        return -1;
-    }
-    if (pthread_cond_destroy(&admission->drained) != 0) {
-        pthread_condattr_destroy(&attributes);
-        return -1;
-    }
-    if (pthread_cond_init(&admission->drained, &attributes) != 0) {
-        pthread_condattr_destroy(&attributes);
-        admission->phase = RS_FABRIC_DEFINITION_ADMISSION_TERMINAL;
-        return -1;
-    }
-    pthread_condattr_destroy(&attributes);
     admission->clock_id = CLOCK_MONOTONIC;
     admission->initialized = 1;
     return 0;
@@ -183,7 +249,9 @@ int rs_fabric_definition_admission_enter(
     }
 
     if (record == NULL) {
-        if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN || !state_is_clean(thread_state)) {
+        if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN
+                || atomic_load_explicit(&admission->close_requested, memory_order_acquire) != 0
+                || !state_is_clean(thread_state)) {
             return unlock_state_and_admission(admission, thread_state, -1);
         }
         RsFabricDefinitionAdmissionThreadRecord *same_state = find_state_record(records, thread_state);
@@ -216,7 +284,8 @@ int rs_fabric_definition_admission_enter(
     if (record->depth != 0 && !record_owns_state(record, admission, thread_state)) {
         return unlock_state_and_admission(admission, thread_state, -1);
     }
-    if (record->depth == SIZE_MAX || admission->active == SIZE_MAX
+    size_t active = atomic_load_explicit(&admission->active, memory_order_relaxed);
+    if (record->depth == SIZE_MAX || active == SIZE_MAX
             || thread_state->depth == SIZE_MAX) {
         return unlock_state_and_admission(admission, thread_state, -1);
     }
@@ -229,7 +298,7 @@ int rs_fabric_definition_admission_enter(
     }
     ++record->depth;
     ++thread_state->depth;
-    ++admission->active;
+    atomic_fetch_add_explicit(&admission->active, 1, memory_order_release);
     return unlock_state_and_admission(admission, thread_state, 1);
 }
 #if defined(__GNUC__) && !defined(__clang__)
@@ -245,149 +314,163 @@ int rs_fabric_definition_admission_leave(
     if (pthread_mutex_lock(&thread_state->mutex) != 0) return -1;
     if (pthread_mutex_lock(&admission->mutex) != 0) return unlock_state(thread_state, -1);
     RsFabricDefinitionAdmissionThreadRecord *record = find_admission_record(records, admission);
-    if (admission->active == 0 || !record_owns_state(record, admission, thread_state)) {
+    if (atomic_load_explicit(&admission->active, memory_order_relaxed) == 0
+            || !record_owns_state(record, admission, thread_state)) {
         return unlock_state_and_admission(admission, thread_state, -1);
     }
     --record->depth;
     --thread_state->depth;
-    --admission->active;
+    atomic_fetch_sub_explicit(&admission->active, 1, memory_order_release);
     if (record->depth == 0) {
         thread_state->admission = NULL;
         thread_state->bound = 0;
         record->admission = NULL;
         record->state = NULL;
     }
-    int broadcast_result = admission->active == 0
-            ? pthread_cond_broadcast(&admission->drained)
-            : 0;
-    return unlock_state_and_admission(admission, thread_state, broadcast_result == 0 ? 0 : -1);
+    return unlock_state_and_admission(admission, thread_state, 0);
+}
+
+static int mark_draining_locked(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionThreadRecord *records) {
+    if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
+        pthread_mutex_unlock(&admission->mutex);
+        return 0;
+    }
+    admission->phase = RS_FABRIC_DEFINITION_ADMISSION_DRAINING;
+    if (current_thread_has_active_record(admission, records)) {
+        pthread_mutex_unlock(&admission->mutex);
+        return -1;
+    }
+    pthread_mutex_unlock(&admission->mutex);
+    return 1;
+}
+
+static int begin_draining_until(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionThreadState *thread_state,
+        const struct timespec *deadline) {
+    if (admission == NULL || thread_state == NULL || deadline == NULL || !admission->initialized) return -1;
+    atomic_store_explicit(&admission->close_requested, 1, memory_order_release);
+    RsFabricDefinitionAdmissionThreadRecord *records;
+    if (get_thread_records(&records) != 0) return -1;
+    int lock_result = mutex_trylock_until(&admission->mutex, admission->clock_id, deadline);
+    if (lock_result != 0) return -2;
+    return mark_draining_locked(admission, records);
 }
 
 int rs_fabric_definition_admission_begin_draining(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state) {
     if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
+    atomic_store_explicit(&admission->close_requested, 1, memory_order_release);
+    struct timespec deadline;
+    if (deadline_after_maximum_wait(admission->clock_id, &deadline) == 0) {
+        return begin_draining_until(admission, thread_state, &deadline);
+    }
+
     RsFabricDefinitionAdmissionThreadRecord *records;
-    if (get_thread_records(&records) != 0) return -1;
-    if (pthread_mutex_lock(&admission->mutex) != 0) return -1;
-    if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
-        pthread_mutex_unlock(&admission->mutex);
-        return 0;
-    }
-    admission->phase = RS_FABRIC_DEFINITION_ADMISSION_DRAINING;
-    int broadcast_result = pthread_cond_broadcast(&admission->drained);
-    if (current_thread_has_active_record(admission, records)) {
-        pthread_mutex_unlock(&admission->mutex);
-        return -1;
-    }
-    pthread_mutex_unlock(&admission->mutex);
-    return broadcast_result == 0 ? 1 : -1;
+    if (get_thread_records(&records) != 0 || pthread_mutex_trylock(&admission->mutex) != 0) return -2;
+    return mark_draining_locked(admission, records);
 }
 
-typedef int (*RsFabricDefinitionAdmissionWaitOperation)(
-        pthread_cond_t *, pthread_mutex_t *, const struct timespec *, void *);
+static int wait_until_drained_with_clock(
+        RsFabricDefinitionAdmission *admission,
+        const struct timespec *deadline,
+        int (*read_clock)(clockid_t, struct timespec *));
 
-static int pthread_timed_wait(
-        pthread_cond_t *condition,
+#ifdef RS_FABRIC_DEFINITION_ADMISSION_TESTING
+int rs_fabric_definition_admission_test_begin_draining_until(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionThreadState *thread_state,
+        const struct timespec *deadline) {
+    return begin_draining_until(admission, thread_state, deadline);
+}
+
+int rs_fabric_definition_admission_test_mutex_trylock_until(
         pthread_mutex_t *mutex,
         const struct timespec *deadline,
-        void *unused) {
-    (void) unused;
-    return pthread_cond_timedwait(condition, mutex, deadline);
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    return mutex_trylock_until_with_clock(mutex, CLOCK_MONOTONIC, deadline, read_clock);
 }
 
-static void unlock_admission_mutex_cleanup(void *opaque) {
-    pthread_mutex_t *mutex = (pthread_mutex_t *) opaque;
-    pthread_mutex_unlock(mutex);
+int rs_fabric_definition_admission_test_bounded_deadline(
+        RsFabricDefinitionAdmission *admission,
+        const struct timespec *requested,
+        struct timespec *bounded,
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    if (admission == NULL || requested == NULL || bounded == NULL || read_clock == NULL
+            || !admission->initialized) return -1;
+    return bounded_deadline(admission, requested, bounded, read_clock);
 }
 
-static int timespec_compare(const struct timespec *left, const struct timespec *right) {
-    if (left->tv_sec < right->tv_sec) return -1;
-    if (left->tv_sec > right->tv_sec) return 1;
-    if (left->tv_nsec < right->tv_nsec) return -1;
-    if (left->tv_nsec > right->tv_nsec) return 1;
-    return 0;
-}
-
-/* Called with admission->mutex held; the caller owns unlocking on every exit. */
-static int wait_until_drained_locked(
+int rs_fabric_definition_admission_test_wait_until_drained_with_clock(
         RsFabricDefinitionAdmission *admission,
         const struct timespec *deadline,
-        RsFabricDefinitionAdmissionWaitOperation wait_operation,
-        void *wait_context) {
-    if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
-        return 0;
-    }
-    if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_DRAINING) {
-        return -1;
-    }
-    if (admission->active == 0) {
-        return 0;
-    }
-
-    struct timespec now;
-    if (clock_gettime(admission->clock_id, &now) != 0) {
-        return -2;
-    }
-    struct timespec maximum_deadline = now;
-    maximum_deadline.tv_sec += RS_FABRIC_DEFINITION_ADMISSION_MAX_WAIT_SECONDS;
-    const struct timespec *bounded_deadline = deadline;
-    if (timespec_compare(deadline, &maximum_deadline) > 0) {
-        bounded_deadline = &maximum_deadline;
-    }
-
-    while (admission->active != 0) {
-        int wait_result = wait_operation(&admission->drained, &admission->mutex,
-                bounded_deadline, wait_context);
-        if (wait_result == ETIMEDOUT) {
-            // The wait returns with mutex reacquired; a final leave may have
-            // satisfied the predicate while this thread was reacquiring it.
-            if (admission->active == 0) {
-                return 0;
-            }
-            return -3;
-        }
-        if (wait_result != 0) {
-            return -2;
-        }
-    }
-    return 0;
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    return wait_until_drained_with_clock(admission, deadline, read_clock);
 }
+#endif
 
-static int wait_until_drained_with(
+static int wait_until_drained_with_clock(
         RsFabricDefinitionAdmission *admission,
         const struct timespec *deadline,
-        RsFabricDefinitionAdmissionWaitOperation wait_operation,
-        void *wait_context) {
-    if (admission == NULL || deadline == NULL || wait_operation == NULL || !admission->initialized
+        int (*read_clock)(clockid_t, struct timespec *)) {
+    if (admission == NULL || deadline == NULL || read_clock == NULL || !admission->initialized
             || deadline->tv_nsec < 0 || deadline->tv_nsec >= 1000000000L) {
         return -1;
     }
-    if (pthread_mutex_lock(&admission->mutex) != 0) return -2;
+    struct timespec bounded;
+    if (bounded_deadline(admission, deadline, &bounded, read_clock) != 0) return -2;
+    int lock_result = mutex_trylock_until_with_clock(
+            &admission->mutex, admission->clock_id, &bounded, read_clock);
+    if (lock_result == -2) return -3;
+    if (lock_result != 0) return -2;
 
-    int result;
-    /* POSIX reacquires the mutex before cancellation exits cond_timedwait. */
-    pthread_cleanup_push(unlock_admission_mutex_cleanup, &admission->mutex);
-    result = wait_until_drained_locked(admission, deadline, wait_operation, wait_context);
-    pthread_cleanup_pop(1);
-    return result;
+    int phase = admission->phase;
+    if (pthread_mutex_unlock(&admission->mutex) != 0) return -2;
+    if (phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
+        struct timespec now;
+        if (read_clock(admission->clock_id, &now) != 0) return -2;
+        return timespec_compare(&now, &bounded) < 0 ? 0 : -3;
+    }
+    if (phase != RS_FABRIC_DEFINITION_ADMISSION_DRAINING) return -1;
+
+    for (;;) {
+        struct timespec now;
+        if (read_clock(admission->clock_id, &now) != 0) return -2;
+        if (timespec_compare(&now, &bounded) >= 0) return -3;
+
+        size_t active = atomic_load_explicit(&admission->active, memory_order_acquire);
+
+        /* Recheck after the lock-free snapshot so a late zero cannot mask timeout. */
+        if (read_clock(admission->clock_id, &now) != 0) return -2;
+        if (timespec_compare(&now, &bounded) >= 0) return -3;
+        if (active == 0) return 0;
+
+        struct timespec pause = {0, 1000000};
+        struct timespec remaining = {
+            .tv_sec = bounded.tv_sec - now.tv_sec,
+            .tv_nsec = bounded.tv_nsec - now.tv_nsec
+        };
+        if (remaining.tv_nsec < 0) {
+            --remaining.tv_sec;
+            remaining.tv_nsec += 1000000000L;
+        }
+        if (remaining.tv_sec == 0 && remaining.tv_nsec < pause.tv_nsec) pause = remaining;
+        while (nanosleep(&pause, &pause) != 0) {
+            if (errno != EINTR) return -2;
+        }
+    }
 }
 
 int rs_fabric_definition_admission_wait_until_drained(
         RsFabricDefinitionAdmission *admission,
         const struct timespec *deadline) {
-    return wait_until_drained_with(admission, deadline, pthread_timed_wait, NULL);
+    return wait_until_drained_with_clock(admission, deadline, clock_gettime);
 }
 
 #ifdef RS_FABRIC_DEFINITION_ADMISSION_TESTING
-int rs_fabric_definition_admission_test_wait_until_drained_with(
-        RsFabricDefinitionAdmission *admission,
-        const struct timespec *deadline,
-        RsFabricDefinitionAdmissionWaitOperation wait_operation,
-        void *wait_context) {
-    return wait_until_drained_with(admission, deadline, wait_operation, wait_context);
-}
-
 size_t rs_fabric_definition_admission_test_thread_record_count(void) {
     RsFabricDefinitionAdmissionThreadRecord *records;
     if (get_thread_records(&records) != 0) return SIZE_MAX;
@@ -416,11 +499,16 @@ int rs_fabric_definition_admission_close_and_drain_with_clock(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state,
         int (*read_clock)(clockid_t, struct timespec *)) {
-    int begin_result = rs_fabric_definition_admission_begin_draining(admission, thread_state);
-    if (begin_result <= 0) return begin_result;
+    if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
     struct timespec deadline;
-    if (read_clock == NULL || read_clock(admission->clock_id, &deadline) != 0) return -2;
-    deadline.tv_sec += RS_FABRIC_DEFINITION_ADMISSION_MAX_WAIT_SECONDS;
+    if (read_clock == NULL || read_clock(admission->clock_id, &deadline) != 0
+            || deadline.tv_nsec < 0 || deadline.tv_nsec >= 1000000000L) {
+        int begin_result = rs_fabric_definition_admission_begin_draining(admission, thread_state);
+        return begin_result <= 0 ? begin_result : -2;
+    }
+    add_maximum_wait(&deadline);
+    int begin_result = begin_draining_until(admission, thread_state, &deadline);
+    if (begin_result <= 0) return begin_result;
     return rs_fabric_definition_admission_wait_until_drained(admission, &deadline);
 }
 
@@ -433,6 +521,7 @@ int rs_fabric_definition_admission_close_and_drain(
 
 int rs_fabric_definition_admission_is_closed(RsFabricDefinitionAdmission *admission) {
     if (admission == NULL || !admission->initialized) return 1;
+    if (atomic_load_explicit(&admission->close_requested, memory_order_acquire) != 0) return 1;
     if (pthread_mutex_lock(&admission->mutex) != 0) return 1;
     int closed = admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN;
     pthread_mutex_unlock(&admission->mutex);
@@ -440,10 +529,9 @@ int rs_fabric_definition_admission_is_closed(RsFabricDefinitionAdmission *admiss
 }
 
 int rs_fabric_definition_admission_try_is_closed(RsFabricDefinitionAdmission *admission) {
-    if (admission == NULL || !admission->initialized
-            || pthread_mutex_trylock(&admission->mutex) != 0) {
-        return -1;
-    }
+    if (admission == NULL || !admission->initialized) return -1;
+    if (atomic_load_explicit(&admission->close_requested, memory_order_acquire) != 0) return 1;
+    if (pthread_mutex_trylock(&admission->mutex) != 0) return -1;
     int closed = admission->phase != RS_FABRIC_DEFINITION_ADMISSION_OPEN;
     return pthread_mutex_unlock(&admission->mutex) == 0 ? closed : -1;
 }
@@ -452,18 +540,27 @@ int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state) {
     if (admission == NULL || thread_state == NULL || !admission->initialized) return -1;
-    if (pthread_mutex_lock(&thread_state->mutex) != 0) return -1;
-    if (pthread_mutex_lock(&admission->mutex) != 0) return unlock_state(thread_state, -1);
+    if (atomic_load_explicit(&admission->close_requested, memory_order_acquire) == 0) return -1;
+    struct timespec deadline;
+    if (deadline_after_maximum_wait(admission->clock_id, &deadline) != 0) {
+        if (pthread_mutex_trylock(&thread_state->mutex) != 0) return -1;
+        if (pthread_mutex_trylock(&admission->mutex) != 0) return unlock_state(thread_state, -1);
+    } else {
+        if (mutex_trylock_until(&thread_state->mutex, admission->clock_id, &deadline) != 0) return -1;
+        if (mutex_trylock_until(&admission->mutex, admission->clock_id, &deadline) != 0) {
+            return unlock_state(thread_state, -1);
+        }
+    }
     if (admission->phase == RS_FABRIC_DEFINITION_ADMISSION_TERMINAL) {
         return unlock_state_and_admission(admission, thread_state, 0);
     }
     if (admission->phase != RS_FABRIC_DEFINITION_ADMISSION_DRAINING
-            || admission->active != 0 || thread_state->depth != 0 || thread_state->bound
+            || atomic_load_explicit(&admission->active, memory_order_acquire) != 0
+            || thread_state->depth != 0 || thread_state->bound
             || thread_state->admission != NULL) {
         return unlock_state_and_admission(admission, thread_state, -1);
     }
     admission->phase = RS_FABRIC_DEFINITION_ADMISSION_TERMINAL;
-    pthread_cond_broadcast(&admission->drained);
     return unlock_state_and_admission(admission, thread_state, 0);
 }
 
@@ -477,8 +574,5 @@ int rs_fabric_definition_admission_is_terminal(RsFabricDefinitionAdmission *admi
 
 size_t rs_fabric_definition_admission_active(RsFabricDefinitionAdmission *admission) {
     if (admission == NULL || !admission->initialized) return SIZE_MAX;
-    if (pthread_mutex_lock(&admission->mutex) != 0) return SIZE_MAX;
-    size_t active = admission->active;
-    pthread_mutex_unlock(&admission->mutex);
-    return active;
+    return atomic_load_explicit(&admission->active, memory_order_acquire);
 }

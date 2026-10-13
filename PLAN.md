@@ -1847,6 +1847,19 @@ definitionはadmission identityと`pthread_t`に束縛したthread stateで本�
 その処理の一部としてdrain完了まで許可する。closeはmonotonic clockでbounded waitし、
 timeout・clock・wait failure後も再openせず、全lease解放後にだけterminal stateへ進める。
 この状態機械のunit testは後続の実JVM definition sinkとのrace proofの代用にはしない。
+既知のclass-definition sinkはVMへの定義要求全体を包む。`ClassFileLoadHook` callbackだけでは定義の公開完了まで
+leaseを保持できないため、wrapped sinkを通らないapplication/non-JRT definitionはarm前後とも拒否する。
+例外は次項のexact bootstrap runtime-image definitionだけとする。
+
+JVMはapplication sinkのticket外でbootstrap loaderからJava runtime image内のclassを遅延定義する。
+これを拒否すると通常のclass linkageまで壊れるため、Phase 8.2 gateの唯一のticket例外として、
+bootstrap loaderかつ稼働中Java 17 runtime imageのresource名とclass bytesが完全一致する定義だけを許可する。
+この検証はnative `ClassFileLoadHook`と最終Java transformerの両方で行い、変更bytes、runtime image外の
+bytes、application loaderの定義には適用しない。live JVM testは遅延bootstrap定義の許可をcounter差分で確認し、
+変更したruntime image bytesとruntime image外のbootstrap定義が拒否されることも確認する。
+close操作はadmissionを先に閉じ、内部mutex取得をmonotonic deadlineまでpollする。leaseのdrainは待たないが、
+競合mutexの取得には最大30秒かかり得る。drain待機はmutexを保持せず、atomic active-lease snapshotを
+monotonic pollingするため、期限後のmutex再取得を成功扱いしない。
 
 Phase 8.3では、HYBRID/FULL_JAVAで共有するworld rootのidentityと単一authority leaseを
 定める。runtimeはJava worldを開く前にcanonical rootをclaimし、leaseをworldの

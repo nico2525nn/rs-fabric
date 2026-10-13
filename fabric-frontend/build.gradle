@@ -34,6 +34,12 @@ def nativeDefinitionAdmissionTestExecutable = layout.buildDirectory.file('native
 def nativeDefinitionAdmissionJvmtiTestAgentSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_jvmti_test_agent.c')
 def nativeDefinitionAdmissionJvmtiTestLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-jvmti-test.so')
 def nativeDefinitionAdmissionJvmtiTestAgentJar = layout.buildDirectory.file('native-tests/rs-fabric-definition-admission-test-agent.jar')
+def runtimeDefinitionAdmissionAgentSource = layout.projectDirectory.file('src/agent/native/runtime_definition_admission_agent.c')
+def runtimeDefinitionAdmissionAgentLibrary = layout.buildDirectory.file('libs/librs-fabric-definition-admission-agent.so')
+def runtimeDefinitionAdmissionGateJniTestSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_gate_jni_test.c')
+def runtimeDefinitionAdmissionGateJniTestLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-gate-jni-test.so')
+def runtimeDefinitionAdmissionMutatingJvmtiAgentSource = layout.projectDirectory.file('src/test/native/runtime_definition_admission_mutating_jvmti_agent.c')
+def runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary = layout.buildDirectory.file('native-tests/librs-fabric-definition-admission-mutating-jvmti-agent.so')
 def worldAuthorityFdNativeAgentSource = layout.projectDirectory.file('src/agent/native/world_authority_fd_agent.c')
 def worldAuthorityFdNativeAgentLibrary = layout.buildDirectory.file('libs/librs-fabric-world-authority.so')
 def worldAuthorityExecProbeSource = layout.projectDirectory.file('src/test/native/world_authority_fd_exec_probe.c')
@@ -472,6 +478,173 @@ tasks.register('compileNativeDefinitionAdmissionJvmtiTestAgent', Exec) {
     }
 }
 
+tasks.register('compileRuntimeDefinitionAdmissionAgent', Exec) {
+    enabled = hostIsLinux
+    inputs.files(runtimeDefinitionAdmissionAgentSource,
+            nativeDefinitionAdmissionHeader, nativeDefinitionAdmissionImplementation)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    outputs.file(runtimeDefinitionAdmissionAgentLibrary)
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def include = new File(javaHome, 'include')
+        def platformInclude = new File(include, 'linux')
+        def output = runtimeDefinitionAdmissionAgentLibrary.get().asFile
+        if (!new File(javaHome, 'bin/java').isFile()
+                || !new File(include, 'jni.h').isFile()
+                || !new File(include, 'jvmti.h').isFile()
+                || !new File(platformInclude, 'jni_md.h').isFile()) {
+            throw new GradleException("detected Java 17 toolchain is incomplete: ${javaHome}")
+        }
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-pthread',
+            '-fPIC',
+            '-shared',
+            "-I${include.absolutePath}",
+            "-I${platformInclude.absolutePath}",
+            runtimeDefinitionAdmissionAgentSource.asFile.absolutePath,
+            nativeDefinitionAdmissionImplementation.asFile.absolutePath,
+            '-ldl',
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('compileRuntimeDefinitionAdmissionGateJniTestHelper', Exec) {
+    enabled = hostIsLinux
+    inputs.file(runtimeDefinitionAdmissionGateJniTestSource)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    outputs.file(runtimeDefinitionAdmissionGateJniTestLibrary)
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def include = new File(javaHome, 'include')
+        def platformInclude = new File(include, 'linux')
+        def output = runtimeDefinitionAdmissionGateJniTestLibrary.get().asFile
+        if (!new File(include, 'jni.h').isFile()
+                || !new File(platformInclude, 'jni_md.h').isFile()) {
+            throw new GradleException("detected Java 17 toolchain is incomplete: ${javaHome}")
+        }
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-fPIC',
+            '-shared',
+            "-I${include.absolutePath}",
+            "-I${platformInclude.absolutePath}",
+            runtimeDefinitionAdmissionGateJniTestSource.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent', Exec) {
+    enabled = hostIsLinux
+    if (hostIsLinux) inputs.file(runtimeDefinitionAdmissionMutatingJvmtiAgentSource)
+    outputs.file(runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary)
+    onlyIf { hostIsLinux }
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def output = runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-fPIC',
+            '-shared',
+            "-I${new File(javaHome, 'include').absolutePath}",
+            "-I${new File(new File(javaHome, 'include'), 'linux').absolutePath}",
+            runtimeDefinitionAdmissionMutatingJvmtiAgentSource.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
+    enabled = hostIsLinux
+    if (hostIsLinux) {
+        dependsOn tasks.named('agentClasses'), tasks.named('testClasses')
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionGateJniTestHelper')
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent')
+        dependsOn tasks.named('runtimeDefinitionAdmissionTransformingTestAgentJar')
+    }
+    inputs.files(runtimeDefinitionAdmissionAgentSource,
+            runtimeDefinitionAdmissionGateJniTestSource,
+            runtimeDefinitionAdmissionMutatingJvmtiAgentSource,
+            nativeDefinitionAdmissionHeader,
+            nativeDefinitionAdmissionImplementation,
+            sourceSets.agent.output,
+            sourceSets.test.output)
+    inputs.file(tasks.named('runtimeDefinitionAdmissionTransformingTestAgentJar')
+            .flatMap { it.archiveFile })
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    doFirst {
+        def javaHome = jdk17HomeForTasks()
+        def java = new File(new File(javaHome, 'bin'), 'java')
+        def agent = runtimeDefinitionAdmissionAgentLibrary.get().asFile
+        def helper = runtimeDefinitionAdmissionGateJniTestLibrary.get().asFile
+        def mutationAgent = runtimeDefinitionAdmissionMutatingJvmtiAgentLibrary.get().asFile
+        def transformerAgent = tasks.named('runtimeDefinitionAdmissionTransformingTestAgentJar')
+                .get().archiveFile.get().asFile
+        def tempDirectory = new File(providers.environmentVariable('TMPDIR').orElse(
+                layout.buildDirectory.dir('tmp').get().asFile.absolutePath).get()).canonicalFile
+        if (!tempDirectory.isDirectory() && !tempDirectory.mkdirs()) {
+            throw new GradleException("could not create JVM temporary directory: ${tempDirectory}")
+        }
+        if (!java.isFile() || !agent.isFile() || !helper.isFile() || !mutationAgent.isFile()
+                || !transformerAgent.isFile()) {
+            throw new GradleException('definition-admission agent live test artifacts are missing')
+        }
+        commandLine(
+            java.absolutePath,
+            "-Djava.io.tmpdir=${tempDirectory.absolutePath}",
+            '-Xcheck:jni',
+            '-XX:+DisableAttachMechanism',
+            '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED',
+            '--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED',
+            '--add-opens=java.base/java.lang=ALL-UNNAMED',
+            "-agentpath:${mutationAgent.absolutePath}",
+            "-agentpath:${agent.absolutePath}",
+            "-javaagent:${transformerAgent.absolutePath}",
+            '-cp',
+            sourceSets.test.runtimeClasspath.asPath,
+            'dev.rsfabric.frontend.observer.RuntimeDefinitionAdmissionGateIntegrationTest',
+            agent.absolutePath,
+            helper.absolutePath
+        )
+    }
+}
+
+tasks.register('runtimeDefinitionAdmissionTransformingTestAgentJar', Jar) {
+    dependsOn tasks.named('testClasses')
+    archiveFileName = 'rs-fabric-definition-admission-transforming-test-agent.jar'
+    destinationDirectory = layout.buildDirectory.dir('native-tests')
+    from(sourceSets.test.output) {
+        include 'dev/rsfabric/frontend/observer/RuntimeDefinitionAdmissionTransformingTestAgent*.class'
+    }
+    manifest {
+        attributes(
+            'Premain-Class': 'dev.rsfabric.frontend.observer.RuntimeDefinitionAdmissionTransformingTestAgent',
+            'Can-Retransform-Classes': 'true'
+        )
+    }
+}
+
 tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
     enabled = hostIsLinux
     inputs.file(worldAuthorityFdNativeAgentSource)
@@ -665,6 +838,7 @@ tasks.named('test') {
         dependsOn tasks.named('runtimeOriginSnapshotTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionJvmtiLiveTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionGateAgentLiveTest')
         dependsOn tasks.named('worldAuthorityFdExecInheritanceLiveTest')
     }
 }
