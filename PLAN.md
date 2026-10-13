@@ -1847,6 +1847,39 @@ definitionはadmission identityと`pthread_t`に束縛したthread stateで本�
 その処理の一部としてdrain完了まで許可する。closeはmonotonic clockでbounded waitし、
 timeout・clock・wait failure後も再openせず、全lease解放後にだけterminal stateへ進める。
 この状態機械のunit testは後続の実JVM definition sinkとのrace proofの代用にはしない。
+既知のclass-definition sinkはVMへの定義要求全体を包む。`ClassFileLoadHook` callbackだけでは定義の公開完了まで
+leaseを保持できないため、wrapped sinkを通らないapplication/non-JRT definitionはarm前後とも拒否する。
+例外は次項のexact bootstrap runtime-image definitionだけとする。
+
+JVMはapplication sinkのticket外でbootstrap loaderからJava runtime image内のclassを遅延定義する。
+これを拒否すると通常のclass linkageまで壊れるため、Phase 8.2 gateの唯一のticket例外として、
+bootstrap loaderかつ稼働中Java 17 runtime imageのresource名とclass bytesが完全一致する定義だけを許可する。
+image pathは`java.home` system propertyを信頼せず、稼働中VMのJVMTI entry pointを含む`libjvm.so`から解決する。
+gateのarm処理では`InstrumentationImpl`のtransformer追加・削除・native method prefix変更を先に閉じ、
+進行中の登録を排出する。その後verifierを最後に一度だけ登録し、admissionを公開する。公開後も同APIを拒否するため、
+verifierの後へJava transformerを追加したり、verifierを取り除いたりできない。
+JDK 17ではretransformation-capable Java transformerの後にnative JVMTI transformerが実行されるため、
+native gateは唯一または最後にロードされるclassfile transformer agentでなければならない。Agent_OnLoadは
+process command line上のagent順と`-XX:+DisableAttachMechanism`を検証し、後続native agentまたはAttach APIが
+有効な場合はVM起動時にfail-closedとする。
+gateより前に指定するnative agentは、起動設定に含まれる信頼済みruntime componentとして扱う。その`Agent_OnLoad`や
+gateの`ClassFileLoadHook`有効化前に実行される`VMInit` callbackによるclass定義はadmission gateの保証対象外であり、
+Java Modに対する保護境界へ未信頼native agentを含めない。
+この確認では`argv[0]`を除外し、Java launcherのmain class・`-jar`・module・source-file境界以降をVM optionとして
+解釈せず、値を別tokenに取るlauncher optionも値tokenごと読み飛ばす。live regressionはAttach flagをmain argumentに
+置いてもAttach無効化として誤認しないことを確認する。
+この検証はnative `ClassFileLoadHook`と最終Java transformerの両方で行い、変更bytes、runtime image外の
+bytes、application loaderの定義には適用しない。live JVM testは稼働中JDKと異なる有効なJDKを`java.home`へ
+指定した状態で遅延bootstrap定義をcounter差分で確認し、後続native agentを指定したVMが起動時に拒否されること、
+変更したruntime image bytesとruntime image外のbootstrap定義が実definition hookで拒否されることも確認する。
+java.homeのdecoyは有効なJDKのruntime imageから抽出し、対象class bytesが稼働中imageと異なることを事前確認する。
+Java verifierの拒否時は事前確保した不正class bytesを返し、transformer例外をno-opとして扱うInstrumentationの挙動や
+拒否時の追加allocationに依存しない。
+close操作はadmissionを先に閉じ、内部mutex取得をmonotonic deadlineまでpollする。leaseのdrainは待たないが、
+競合mutexの取得には最大30秒かかり得る。drain待機はmutexを保持せず、atomic active-lease snapshotを
+monotonic pollingするため、期限後のmutex再取得を成功扱いしない。live JVM testはInstrumentationImplの
+registration monitorを競合させ、armとtransformer登録の同時実行を確認する。terminal publication中にthread-state
+mutexを保持している間はpthread cancellationを無効化し、全mutex解放後に元のcancel stateへ戻す。
 
 Phase 8.3では、HYBRID/FULL_JAVAで共有するworld rootのidentityと単一authority leaseを
 定める。runtimeはJava worldを開く前にcanonical rootをclaimし、leaseをworldの
