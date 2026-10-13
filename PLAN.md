@@ -1862,6 +1862,9 @@ JDK 17ではretransformation-capable Java transformerの後にnative JVMTI trans
 native gateは唯一または最後にロードされるclassfile transformer agentでなければならない。Agent_OnLoadは
 process command line上のagent順と`-XX:+DisableAttachMechanism`を検証し、後続native agentまたはAttach APIが
 有効な場合はVM起動時にfail-closedとする。
+この確認では`argv[0]`を除外し、Java launcherのmain class・`-jar`・module・source-file境界以降をVM optionとして
+解釈せず、値を別tokenに取るlauncher optionも値tokenごと読み飛ばす。live regressionはAttach flagをmain argumentに
+置いてもAttach無効化として誤認しないことを確認する。
 この検証はnative `ClassFileLoadHook`と最終Java transformerの両方で行い、変更bytes、runtime image外の
 bytes、application loaderの定義には適用しない。live JVM testは稼働中JDKと異なる有効なJDKを`java.home`へ
 指定した状態で遅延bootstrap定義をcounter差分で確認し、後続native agentを指定したVMが起動時に拒否されること、

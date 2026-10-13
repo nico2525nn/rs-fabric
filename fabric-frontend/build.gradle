@@ -741,6 +741,52 @@ tasks.register('runtimeDefinitionAdmissionOptionInjectionLiveTest', Exec) {
     }
 }
 
+def nativeAgentMainArgumentBoundaryFailureOutput = new ByteArrayOutputStream()
+tasks.register('runtimeDefinitionAdmissionMainArgumentBoundaryLiveTest', Exec) {
+    enabled = hostIsLinux
+    if (hostIsLinux) {
+        dependsOn tasks.named('testClasses')
+        dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')
+    }
+    inputs.files(runtimeDefinitionAdmissionAgentSource,
+            file('src/test/java/dev/rsfabric/frontend/observer/RuntimeDefinitionAdmissionLauncherArgumentBoundaryProbe.java'),
+            sourceSets.test.output)
+    inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    ignoreExitValue = true
+    standardOutput = nativeAgentMainArgumentBoundaryFailureOutput
+    errorOutput = nativeAgentMainArgumentBoundaryFailureOutput
+    doFirst {
+        def java = new File(jdk17HomeForTasks(), 'bin/java')
+        def agent = runtimeDefinitionAdmissionAgentLibrary.get().asFile
+        if (!java.isFile() || !agent.isFile()) {
+            throw new GradleException('native agent main-argument boundary regression artifacts are missing')
+        }
+        nativeAgentMainArgumentBoundaryFailureOutput.reset()
+        environment('JAVA_TOOL_OPTIONS', '')
+        environment('JDK_JAVA_OPTIONS', '')
+        environment('_JAVA_OPTIONS', '')
+        commandLine(
+            java.absolutePath,
+            "-agentpath:${agent.absolutePath}",
+            '-cp',
+            sourceSets.test.runtimeClasspath.asPath,
+            'dev.rsfabric.frontend.observer.RuntimeDefinitionAdmissionLauncherArgumentBoundaryProbe',
+            '-XX:+DisableAttachMechanism'
+        )
+        workingDir(layout.buildDirectory.dir('native-tests').get().asFile)
+    }
+    doLast {
+        def diagnostic = nativeAgentMainArgumentBoundaryFailureOutput.toString('UTF-8')
+        if (executionResult.get().exitValue == 0
+                || !diagnostic.contains('require one final -agentpath entry')) {
+            throw new GradleException(
+                "definition gate accepted an Attach flag placed after the Java main boundary (exit="
+                    + "${executionResult.get().exitValue}): ${diagnostic}"
+            )
+        }
+    }
+}
+
 tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
     enabled = hostIsLinux
     if (hostIsLinux) {
@@ -748,6 +794,7 @@ tasks.register('runtimeDefinitionAdmissionGateAgentLiveTest', Exec) {
         dependsOn tasks.named('runtimeDefinitionAdmissionNativeAgentOrderLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionAttachPolicyLiveTest')
         dependsOn tasks.named('runtimeDefinitionAdmissionOptionInjectionLiveTest')
+        dependsOn tasks.named('runtimeDefinitionAdmissionMainArgumentBoundaryLiveTest')
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionAgent')
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionGateJniTestHelper')
         dependsOn tasks.named('compileRuntimeDefinitionAdmissionMutatingJvmtiAgent')

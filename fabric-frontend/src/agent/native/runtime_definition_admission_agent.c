@@ -116,6 +116,31 @@ static int is_native_agent_argument(const char *argument) {
             || strncmp(argument, "-Xrun", sizeof("-Xrun") - 1) == 0;
 }
 
+static int is_java_launcher_mode_boundary(const char *argument) {
+    return strcmp(argument, "-jar") == 0
+            || strcmp(argument, "-m") == 0
+            || strcmp(argument, "--module") == 0
+            || strncmp(argument, "--module=", sizeof("--module=") - 1) == 0
+            || strcmp(argument, "--source") == 0
+            || strncmp(argument, "--source=", sizeof("--source=") - 1) == 0
+            || strcmp(argument, "--") == 0;
+}
+
+static int is_java_launcher_option_with_value(const char *argument) {
+    static const char *const options[] = {
+        "-cp", "-classpath", "--class-path",
+        "-p", "--module-path", "--upgrade-module-path",
+        "--add-modules", "--enable-native-access",
+        "-d", "--describe-module",
+        "--add-reads", "--add-exports", "--add-opens",
+        "--limit-modules", "--patch-module"
+    };
+    for (size_t index = 0; index < sizeof(options) / sizeof(options[0]); ++index) {
+        if (strcmp(argument, options[index]) == 0) return 1;
+    }
+    return 0;
+}
+
 static int process_argument_matches_agent_path(const char *argument, const char *agent_path) {
     static const char prefix[] = "-agentpath:";
     if (strncmp(argument, prefix, sizeof(prefix) - 1) != 0) return 0;
@@ -213,20 +238,50 @@ static int verify_native_agent_startup_order(void) {
     int later_native_agent = 0;
     int attach_disabled = 0;
     size_t offset = 0;
-    while (offset < argument_bytes) {
+    size_t executable_length = strnlen(arguments, argument_bytes);
+    if (executable_length == argument_bytes) {
+        read_success = 0;
+    } else {
+        offset = executable_length + 1;
+    }
+    while (read_success && offset < argument_bytes) {
         const char *argument = arguments + offset;
         size_t length = strnlen(argument, argument_bytes - offset);
         if (length == argument_bytes - offset) {
             read_success = 0;
             break;
         }
+        if (is_java_launcher_mode_boundary(argument)) break;
+        if (argument[0] == '@') {
+            read_success = 0;
+            break;
+        }
+        if (argument[0] != '-') break;
+        if (is_java_launcher_option_with_value(argument)) {
+            offset += length + 1;
+            if (offset >= argument_bytes) {
+                read_success = 0;
+                break;
+            }
+            size_t value_length = strnlen(arguments + offset, argument_bytes - offset);
+            if (value_length == argument_bytes - offset) {
+                read_success = 0;
+                break;
+            }
+            /* Do not hide a launcher-expanded argument file in an option value. */
+            if (arguments[offset] == '@') {
+                read_success = 0;
+                break;
+            }
+            offset += value_length + 1;
+            continue;
+        }
         if (strcmp(argument, "-XX:+DisableAttachMechanism") == 0) {
             attach_disabled = 1;
         } else if (strcmp(argument, "-XX:-DisableAttachMechanism") == 0) {
             attach_disabled = 0;
         }
-        if (argument[0] == '@'
-                || strncmp(argument, "-XX:Flags=", sizeof("-XX:Flags=") - 1) == 0
+        if (strncmp(argument, "-XX:Flags=", sizeof("-XX:Flags=") - 1) == 0
                 || strncmp(argument, "-XX:VMOptionsFile", sizeof("-XX:VMOptionsFile") - 1) == 0) {
             read_success = 0;
             break;
