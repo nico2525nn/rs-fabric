@@ -3,6 +3,8 @@
 
 import json
 import argparse
+import gzip
+import io
 import os
 from pathlib import Path
 import queue
@@ -10,11 +12,14 @@ import re
 import shutil
 import signal
 import socket
+import stat
+import struct
 import subprocess
 import sys
 import threading
 import time
 import uuid
+import zlib
 
 
 EXPECTED_CLASS = "net/minecraft/server/MinecraftServer"
@@ -31,6 +36,135 @@ def stream_output(process, lines):
         sys.stdout.write(line)
         sys.stdout.flush()
         lines.put(line)
+
+
+def read_compressed_nbt(path):
+    """Read the bounded, ASCII-only NBT schema written by the Phase 8 fixture."""
+    maximum_uncompressed_bytes = 1024 * 1024
+    maximum_compressed_bytes = 1024 * 1024
+    required_open_flags = ("O_NOFOLLOW", "O_NONBLOCK")
+    missing_open_flags = [name for name in required_open_flags if not hasattr(os, name)]
+    if sys.platform != "linux" or missing_open_flags:
+        raise ValueError(
+            "Phase 8 saved-state verification requires Linux with O_NOFOLLOW and O_NONBLOCK"
+            + (f" (missing {', '.join(missing_open_flags)})" if missing_open_flags else "")
+        )
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    descriptor = os.open(path, flags)
+    try:
+        file_info = os.fstat(descriptor)
+        if not stat.S_ISREG(file_info.st_mode):
+            raise ValueError(f"compressed NBT is not a regular file: {path}")
+        if file_info.st_size > maximum_compressed_bytes:
+            raise ValueError(f"compressed NBT exceeds {maximum_compressed_bytes} bytes: {path}")
+        with os.fdopen(descriptor, "rb") as source:
+            descriptor = -1
+            before = os.fstat(source.fileno())
+            if (before.st_dev, before.st_ino, before.st_size) != (
+                file_info.st_dev,
+                file_info.st_ino,
+                file_info.st_size,
+            ):
+                raise ValueError(f"compressed NBT changed before it was read: {path}")
+            compressed_data = source.read(maximum_compressed_bytes + 1)
+            after = os.fstat(source.fileno())
+            if (
+                len(compressed_data) > maximum_compressed_bytes
+                or len(compressed_data) != after.st_size
+                or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+                != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+            ):
+                raise ValueError(f"compressed NBT changed or exceeded its bound while reading: {path}")
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(compressed_data), mode="rb") as compressed:
+                    data = compressed.read(maximum_uncompressed_bytes + 1)
+            except (OSError, EOFError, zlib.error) as error:
+                raise ValueError(f"invalid compressed NBT: {path}") from error
+        if len(data) > maximum_uncompressed_bytes:
+            raise ValueError(f"uncompressed NBT exceeds {maximum_uncompressed_bytes} bytes: {path}")
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+    offset = 0
+
+    def take(size):
+        nonlocal offset
+        if size < 0 or size > len(data) - offset:
+            raise ValueError(f"truncated or invalid NBT in {path}")
+        value = data[offset : offset + size]
+        offset += size
+        return value
+
+    def read_string():
+        size = int.from_bytes(take(2), "big")
+        try:
+            value = take(size).decode("ascii")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"Phase 8 state fixture contains a non-ASCII NBT string: {path}") from error
+        if "\x00" in value:
+            raise ValueError(f"Phase 8 state fixture contains a NUL NBT string: {path}")
+        return value
+
+    def read_payload(tag_id, depth=0):
+        if depth > 64:
+            raise ValueError(f"NBT nesting exceeds 64 levels: {path}")
+        if tag_id == 1:
+            return int.from_bytes(take(1), "big", signed=True)
+        if tag_id == 2:
+            return int.from_bytes(take(2), "big", signed=True)
+        if tag_id == 3:
+            return int.from_bytes(take(4), "big", signed=True)
+        if tag_id == 4:
+            return int.from_bytes(take(8), "big", signed=True)
+        if tag_id == 5:
+            return struct.unpack(">f", take(4))[0]
+        if tag_id == 6:
+            return struct.unpack(">d", take(8))[0]
+        if tag_id == 7:
+            size = int.from_bytes(take(4), "big", signed=True)
+            return take(size)
+        if tag_id == 8:
+            return read_string()
+        if tag_id == 9:
+            element_id = take(1)[0]
+            count = int.from_bytes(take(4), "big", signed=True)
+            if (
+                element_id > 12
+                or count < 0
+                or count > maximum_uncompressed_bytes
+                or (element_id == 0 and count)
+            ):
+                raise ValueError(f"invalid NBT list length or element type: {path}")
+            return [read_payload(element_id, depth + 1) for _ in range(count)]
+        if tag_id == 10:
+            compound = {}
+            while True:
+                child_id = take(1)[0]
+                if child_id == 0:
+                    return compound
+                if child_id > 12:
+                    raise ValueError(f"invalid NBT tag type {child_id}: {path}")
+                name = read_string()
+                if name in compound:
+                    raise ValueError(f"duplicate NBT compound key {name!r}: {path}")
+                compound[name] = read_payload(child_id, depth + 1)
+        if tag_id in (11, 12):
+            count = int.from_bytes(take(4), "big", signed=True)
+            element_size = 4 if tag_id == 11 else 8
+            if count < 0 or count > maximum_uncompressed_bytes // element_size:
+                raise ValueError(f"invalid NBT array length: {path}")
+            return take(count * element_size)
+        raise ValueError(f"invalid NBT tag type {tag_id}: {path}")
+
+    if take(1) != b"\x0a":
+        raise ValueError(f"NBT root is not a compound: {path}")
+    read_string()
+    root = read_payload(10)
+    if offset != len(data):
+        raise ValueError(f"trailing bytes follow the root NBT compound: {path}")
+    return root
 
 
 def free_loopback_port():
@@ -528,6 +662,46 @@ def launch_scenario(
                 )
             if "value=40" not in state_line:
                 raise AssertionError(f"Mixin-owned Rust tick field did not round-trip 40: {state_line}")
+            world_state_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE8_WORLD_STATE_ROUNDTRIP" in line), None
+            )
+            rust_world_state_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE8_WORLD_STATE_CONFIRMED" in line), None
+            )
+            persistent_world_state = (
+                run_directory
+                / "phase8-custom-world"
+                / "data"
+                / "rsfabric_phase8_world_state.dat"
+            )
+            state_root = repository / "fabric-frontend" if mode == "noop" else cache_root
+            reject_symlink_path(state_root, persistent_world_state)
+            try:
+                persisted_state_root = read_compressed_nbt(persistent_world_state)
+            except (OSError, ValueError, EOFError) as error:
+                raise AssertionError(
+                    f"saved overworld PersistentState could not be parsed: {persistent_world_state}: {error}"
+                ) from error
+            persisted_state = persisted_state_root.get("data")
+            saved_sequence = int(final_dispatches.group(1)) if final_dispatches else None
+            if (
+                world_state_line is None
+                or rust_world_state_line is None
+                or "value=40" not in world_state_line
+                or "value=40" not in rust_world_state_line
+                or "source=overworld-persistent-state" not in world_state_line
+                or "mod_state=phase8-world-state-probe-v1" not in world_state_line
+                or not isinstance(persisted_state, dict)
+                or persisted_state.get("schema") != 1
+                or persisted_state.get("rust_event_sequence") != saved_sequence
+                or persisted_state.get("mod_state") != "phase8-world-state-probe-v1"
+            ):
+                raise AssertionError(
+                    "Rust and Java did not confirm the same overworld state through final save: "
+                    f"java={world_state_line}, rust={rust_world_state_line}, "
+                    f"saved_sequence={saved_sequence}, persisted_state={persisted_state!r}, "
+                    f"file={persistent_world_state}"
+                )
             for marker in (
                 "dispatch_closed_for_ticks=20",
                 "server_stopped=true",
