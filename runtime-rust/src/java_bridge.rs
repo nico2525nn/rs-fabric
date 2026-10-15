@@ -625,6 +625,8 @@ pub struct JavaCallbackRuntime {
     phase4_callbacks: Option<Arc<Phase4CallbackState>>,
     bridge_class: Option<Global<JClass<'static>>>,
     embedded_fabric: bool,
+    // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
+    jni_owner_thread: thread::ThreadId,
 }
 
 impl JavaCallbackRuntime {
@@ -652,6 +654,7 @@ impl JavaCallbackRuntime {
             phase4_callbacks: None,
             bridge_class: None,
             embedded_fabric: false,
+            jni_owner_thread: thread::current().id(),
         })
     }
 
@@ -792,11 +795,13 @@ impl JavaCallbackRuntime {
             phase4_callbacks: Some(callbacks),
             bridge_class: Some(bridge_class),
             embedded_fabric: true,
+            jni_owner_thread: thread::current().id(),
         })
     }
 
     /// Makes the single coarse Java call required by the Phase 3 proof.
     pub fn invoke_once(&self, payload: &str) -> Result<String, String> {
+        self.require_jni_owner_thread("invoke the Java callback")?;
         self.java_vm
             .attach_current_thread(|environment| -> jni::errors::Result<String> {
                 let callback_class =
@@ -909,6 +914,7 @@ impl JavaCallbackRuntime {
 
     /// Exercises the Phase 8 invalidation JNI path from the live smoke fixture.
     pub fn trigger_phase8_runtime_requirement_probe(&self) -> Result<(), String> {
+        self.require_jni_owner_thread("report a Phase 8 runtime requirement")?;
         let bridge_class = self.require_bridge_class()?;
         self.java_vm
             .attach_current_thread(|environment| -> jni::errors::Result<()> {
@@ -926,6 +932,7 @@ impl JavaCallbackRuntime {
     }
 
     pub fn request_fabric_server_stop(&self) -> Result<(), String> {
+        self.require_jni_owner_thread("stop the embedded Fabric server")?;
         let callbacks = self
             .phase4_callbacks
             .as_ref()
@@ -959,6 +966,7 @@ impl JavaCallbackRuntime {
     }
 
     pub fn dispatch_phase4_fabric_tick(&self, sequence: u64) -> Result<Option<u64>, String> {
+        self.require_jni_owner_thread("dispatch a Fabric tick")?;
         let callbacks = self.phase4_callbacks.as_ref().ok_or_else(|| {
             "Rust-originated Fabric tick needs the embedded Fabric runtime".to_string()
         })?;
@@ -1020,6 +1028,24 @@ impl JavaCallbackRuntime {
         self.bridge_class
             .as_ref()
             .ok_or_else(|| "this JVM runtime has no embedded Fabric bridge class".to_string())
+    }
+
+    fn require_jni_owner_thread(&self, operation: &str) -> Result<(), String> {
+        ensure_jni_owner_thread(self.jni_owner_thread, thread::current().id(), operation)
+    }
+}
+
+fn ensure_jni_owner_thread(
+    owner_thread: thread::ThreadId,
+    current_thread: thread::ThreadId,
+    operation: &str,
+) -> Result<(), String> {
+    if current_thread == owner_thread {
+        Ok(())
+    } else {
+        Err(format!(
+            "cannot {operation} from Rust thread {current_thread:?}; the JavaVM is owned by {owner_thread:?}"
+        ))
     }
 }
 
@@ -2097,5 +2123,30 @@ mod world_directory_tests {
             );
         }
         assert!(reject_world_directory_overrides(&["--nogui".to_owned()]).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod jni_owner_thread_tests {
+    use std::thread;
+
+    use super::ensure_jni_owner_thread;
+
+    #[test]
+    fn owner_thread_is_allowed_and_other_threads_are_rejected() {
+        let owner_thread = thread::current().id();
+
+        assert!(
+            ensure_jni_owner_thread(owner_thread, owner_thread, "dispatch a Fabric tick").is_ok()
+        );
+
+        let foreign_thread = thread::spawn(|| thread::current().id())
+            .join()
+            .expect("foreign thread should return its identity");
+        let error = ensure_jni_owner_thread(owner_thread, foreign_thread, "dispatch a Fabric tick")
+            .expect_err("a foreign thread must not own outbound JavaVM access");
+        assert!(error.contains("cannot dispatch a Fabric tick"), "{error}");
+        assert!(error.contains(&format!("{foreign_thread:?}")), "{error}");
+        assert!(error.contains(&format!("{owner_thread:?}")), "{error}");
     }
 }
