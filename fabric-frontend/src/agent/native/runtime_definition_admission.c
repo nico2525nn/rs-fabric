@@ -23,6 +23,8 @@ static _Thread_local uint_fast64_t g_owner_token;
 #ifdef RS_FABRIC_DEFINITION_ADMISSION_TESTING
 static void (*g_after_active_reservation_hook)(void *);
 static void *g_after_active_reservation_hook_context;
+static void (*g_after_close_latch_load_hook)(void *);
+static void *g_after_close_latch_load_hook_context;
 
 void rs_fabric_definition_admission_test_set_after_active_reservation_hook(
         void (*hook)(void *),
@@ -36,8 +38,22 @@ static void test_after_active_reservation(void) {
         g_after_active_reservation_hook(g_after_active_reservation_hook_context);
     }
 }
+
+void rs_fabric_definition_admission_test_set_after_close_latch_load_hook(
+        void (*hook)(void *),
+        void *context) {
+    g_after_close_latch_load_hook = hook;
+    g_after_close_latch_load_hook_context = context;
+}
+
+static void test_after_close_latch_load(void) {
+    if (g_after_close_latch_load_hook != NULL) {
+        g_after_close_latch_load_hook(g_after_close_latch_load_hook_context);
+    }
+}
 #else
 static void test_after_active_reservation(void) {}
+static void test_after_close_latch_load(void) {}
 #endif
 
 static uint_fast64_t owner_token_for_current_thread(void) {
@@ -350,23 +366,30 @@ int rs_fabric_definition_admission_enter(
                     memory_order_seq_cst, memory_order_seq_cst)) break;
     }
     test_after_active_reservation();
-    /*
-     * Keep reservation, close latch, phase publication, and drain snapshots in
-     * one sequentially consistent order. An outer entrant that passes both
-     * post-reservation checks must do so before request_close/mark_draining in
-     * that order, and its earlier active reservation must then precede the
-     * terminal publisher's active snapshot. Without an intervening leave, that
-     * snapshot cannot be zero. If closure precedes either check, the entrant
-     * rolls back instead. Weakening only part of this protocol recreates the
-     * cross-atomic store-buffering race; any change needs a new proof (or a
-     * single combined admission gate state) and a targeted regression test.
-     */
-    if (record->depth == 0
-            && (atomic_load_explicit(&admission->close_requested, memory_order_seq_cst) != 0
-                    || atomic_load_explicit(&admission->phase, memory_order_seq_cst)
-                            != RS_FABRIC_DEFINITION_ADMISSION_OPEN)) {
-        atomic_fetch_sub_explicit(&admission->active, 1, memory_order_seq_cst);
-        return unlock_state(thread_state, -1);
+    if (record->depth == 0) {
+        /*
+         * Keep reservation, close latch, phase publication, and drain
+         * snapshots in one sequentially consistent order. This CAS precedes
+         * both post-reservation observations. If request_close lands after
+         * this close-latch load but before DRAINING is published, phase may
+         * still be OPEN and the entrant may finish as an in-flight lease. Its
+         * reservation is nevertheless before the close store, so the later
+         * DRAINING publication and terminal active snapshot must follow it.
+         * Without an intervening leave, that snapshot cannot be zero. If the
+         * latch is observed set or DRAINING is observed, the entrant rolls
+         * back. Weakening only part of this protocol recreates the
+         * cross-atomic store-buffering race; any change needs a new proof (or a
+         * single combined admission gate state) and a targeted regression test.
+         */
+        int close_requested = atomic_load_explicit(
+                &admission->close_requested, memory_order_seq_cst);
+        test_after_close_latch_load();
+        if (close_requested != 0
+                || atomic_load_explicit(&admission->phase, memory_order_seq_cst)
+                        != RS_FABRIC_DEFINITION_ADMISSION_OPEN) {
+            atomic_fetch_sub_explicit(&admission->active, 1, memory_order_seq_cst);
+            return unlock_state(thread_state, -1);
+        }
     }
     if (record->depth == 0) {
         thread_state->owner = pthread_self();
