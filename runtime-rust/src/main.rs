@@ -17,6 +17,10 @@ use valence::{
 };
 
 #[cfg(feature = "jvm-callback")]
+// Keep outbound JNI on the Rust app thread that creates JavaCallbackRuntime.
+struct JavaBridgeMainThread(std::marker::PhantomData<std::rc::Rc<()>>);
+
+#[cfg(feature = "jvm-callback")]
 const PHASE4_TICK_DISPATCH_READY_COUNT: u64 = 40;
 #[cfg(feature = "jvm-callback")]
 // Cold embedded Fabric/Mixin startup exceeded the old two-minute guard; the runner allows 15 minutes.
@@ -70,10 +74,11 @@ fn main() {
         );
 
     #[cfg(feature = "jvm-callback")]
-    app.add_systems(
-        Update,
-        update_guarded_event_dispatch.after(advance_runtime_tick),
-    );
+    app.insert_non_send_resource(JavaBridgeMainThread(std::marker::PhantomData))
+        .add_systems(
+            Update,
+            update_guarded_event_dispatch.after(advance_runtime_tick),
+        );
 
     #[cfg(feature = "jvm-callback")]
     if let Some(java_callback) = java_callback {
@@ -285,6 +290,7 @@ impl Phase4SmokeHarness {
 
 #[cfg(feature = "jvm-callback")]
 fn update_guarded_event_dispatch(
+    _java_bridge_main_thread: bevy_ecs::prelude::NonSend<JavaBridgeMainThread>,
     runtime: Option<bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>>,
     clock: bevy_ecs::prelude::Res<FixedTickClock>,
     mut dispatcher: bevy_ecs::prelude::ResMut<GuardedEventDispatcher>,
@@ -335,6 +341,7 @@ fn update_guarded_event_dispatch(
 
 #[cfg(feature = "jvm-callback")]
 fn drive_phase4_harness(
+    _java_bridge_main_thread: bevy_ecs::prelude::NonSend<JavaBridgeMainThread>,
     runtime: bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>,
     clock: bevy_ecs::prelude::Res<FixedTickClock>,
     dispatcher: bevy_ecs::prelude::Res<GuardedEventDispatcher>,
