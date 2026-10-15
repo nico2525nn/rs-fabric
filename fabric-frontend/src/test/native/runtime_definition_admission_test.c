@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "../../agent/native/runtime_definition_admission.h"
 #include "runtime_definition_admission_test_hooks.h"
@@ -30,6 +31,12 @@ typedef struct LeaseWork {
     atomic_int release;
     int result;
 } LeaseWork;
+
+typedef struct TransferableLeaseWork {
+    RsFabricDefinitionAdmission *admission;
+    RsFabricDefinitionAdmissionTransferableLease lease;
+    int result;
+} TransferableLeaseWork;
 
 typedef struct CrossAdmissionBorrowWork {
     RsFabricDefinitionAdmission *owner_admission;
@@ -70,6 +77,16 @@ typedef struct CancelLeaseWork {
     atomic_int release;
     atomic_int cleanup_completed;
 } CancelLeaseWork;
+
+typedef struct ReservationRaceWork {
+    RsFabricDefinitionAdmission *admission;
+    atomic_int reservation_paused;
+    atomic_int release_reservation;
+    atomic_int lease_entered;
+    atomic_int release_lease;
+    int keep_lease;
+    int enter_result;
+} ReservationRaceWork;
 
 static void destroy_thread_state(RsFabricDefinitionAdmissionThreadState *state) {
     assert(rs_fabric_definition_admission_thread_state_destroy(state) == 0);
@@ -115,6 +132,13 @@ static void *held_lease_thread(void *opaque) {
         assert(rs_fabric_definition_admission_leave(work->admission, &state) == 0);
     }
     destroy_thread_state(&state);
+    return NULL;
+}
+
+static void *acquire_transferable_lease_thread(void *opaque) {
+    TransferableLeaseWork *work = (TransferableLeaseWork *) opaque;
+    work->result = rs_fabric_definition_admission_acquire_transferable_lease(
+            work->admission, &work->lease);
     return NULL;
 }
 
@@ -213,6 +237,34 @@ static void *cancelled_publish_thread(void *opaque) {
     return NULL;
 }
 
+static void pause_reservation_until_released(void *opaque) {
+    ReservationRaceWork *work = (ReservationRaceWork *) opaque;
+    atomic_store(&work->reservation_paused, 1);
+    while (atomic_load(&work->release_reservation) == 0) sched_yield();
+}
+
+static void pause_after_active_reservation(void *opaque) {
+    pause_reservation_until_released(opaque);
+}
+
+static void pause_after_close_latch_load(void *opaque) {
+    pause_reservation_until_released(opaque);
+}
+
+static void *reservation_race_entrant_thread(void *opaque) {
+    ReservationRaceWork *work = (ReservationRaceWork *) opaque;
+    RsFabricDefinitionAdmissionThreadState state =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    work->enter_result = rs_fabric_definition_admission_enter(work->admission, &state);
+    if (work->enter_result == 1) {
+        atomic_store(&work->lease_entered, 1);
+        while (work->keep_lease && atomic_load(&work->release_lease) == 0) sched_yield();
+        assert(rs_fabric_definition_admission_leave(work->admission, &state) == 0);
+    }
+    destroy_thread_state(&state);
+    return NULL;
+}
+
 static void *deadline_wait_thread(void *opaque) {
     AdmissionDeadlineWork *work = (AdmissionDeadlineWork *) opaque;
     atomic_store(&work->started, 1);
@@ -275,7 +327,7 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     assert(admission.initialized);
     assert(admission.clock_id == CLOCK_MONOTONIC);
     assert(pthread_mutex_lock(&admission.mutex) == 0);
-    assert(rs_fabric_definition_admission_try_is_closed(&admission) == -1);
+    assert(rs_fabric_definition_admission_try_is_closed(&admission) == 0);
     assert(pthread_mutex_unlock(&admission.mutex) == 0);
     assert(rs_fabric_definition_admission_try_is_closed(&admission) == 0);
     assert(rs_fabric_definition_admission_initialize(&admission) == -1);
@@ -299,6 +351,93 @@ static void initialization_is_single_and_invalid_calls_fail_closed(void) {
     state.admission = NULL;
     state.bound = 0;
     destroy_thread_state(&state);
+}
+
+static void definition_leases_do_not_wait_for_the_shared_admission_mutex(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    RsFabricDefinitionAdmissionThreadState state = RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+
+    /* A blocking regression must fail this executable within five seconds. */
+    alarm(5);
+    assert(pthread_mutex_lock(&admission.mutex) == 0);
+    assert(rs_fabric_definition_admission_enter(&admission, &state) == 1);
+    assert(rs_fabric_definition_admission_leave(&admission, &state) == 0);
+    assert(pthread_mutex_unlock(&admission.mutex) == 0);
+
+    assert(pthread_mutex_lock(&state.mutex) == 0);
+    assert(rs_fabric_definition_admission_enter(&admission, &state) == -1);
+    assert(pthread_mutex_unlock(&state.mutex) == 0);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_close_and_drain(&admission, &state) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &state) == 0);
+    destroy_thread_state(&state);
+    alarm(0);
+}
+
+static void terminal_publication_waits_for_a_reserved_outer_lease(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    RsFabricDefinitionAdmissionThreadState closer =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    ReservationRaceWork work = {.admission = &admission, .enter_result = 99};
+    atomic_init(&work.reservation_paused, 0);
+    atomic_init(&work.release_reservation, 0);
+    atomic_init(&work.lease_entered, 0);
+    atomic_init(&work.release_lease, 0);
+    rs_fabric_definition_admission_test_set_after_active_reservation_hook(
+            pause_after_active_reservation, &work);
+
+    pthread_t entrant;
+    assert(pthread_create(&entrant, NULL, reservation_race_entrant_thread, &work) == 0);
+    wait_for_atomic_flag(&work.reservation_paused);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+
+    assert(rs_fabric_definition_admission_request_close(&admission) == 0);
+    assert(rs_fabric_definition_admission_begin_draining(&admission, &closer) == 1);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == -1);
+
+    atomic_store(&work.release_reservation, 1);
+    assert(pthread_join(entrant, NULL) == 0);
+    rs_fabric_definition_admission_test_set_after_active_reservation_hook(NULL, NULL);
+    assert(work.enter_result == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == 0);
+    destroy_thread_state(&closer);
+}
+
+static void close_between_rechecks_keeps_the_reserved_lease_active(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    RsFabricDefinitionAdmissionThreadState closer =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    ReservationRaceWork work = {.admission = &admission, .keep_lease = 1, .enter_result = 99};
+    atomic_init(&work.reservation_paused, 0);
+    atomic_init(&work.release_reservation, 0);
+    atomic_init(&work.lease_entered, 0);
+    atomic_init(&work.release_lease, 0);
+    rs_fabric_definition_admission_test_set_after_close_latch_load_hook(
+            pause_after_close_latch_load, &work);
+
+    pthread_t entrant;
+    assert(pthread_create(&entrant, NULL, reservation_race_entrant_thread, &work) == 0);
+    wait_for_atomic_flag(&work.reservation_paused);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+    assert(rs_fabric_definition_admission_request_close(&admission) == 0);
+
+    /* request_close is latched, but DRAINING has not yet been published. */
+    atomic_store(&work.release_reservation, 1);
+    wait_for_atomic_flag(&work.lease_entered);
+    assert(work.enter_result == 1);
+    assert(rs_fabric_definition_admission_begin_draining(&admission, &closer) == 1);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == -1);
+
+    atomic_store(&work.release_lease, 1);
+    assert(pthread_join(entrant, NULL) == 0);
+    rs_fabric_definition_admission_test_set_after_close_latch_load_hook(NULL, NULL);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == 0);
+    destroy_thread_state(&closer);
 }
 
 static void missing_drain_thread_state_still_closes_admission(void) {
@@ -527,6 +666,64 @@ static void distinct_thread_leases_drain_in_either_release_order(void) {
         assert(rs_fabric_definition_admission_publish_terminal(&admission, &closer) == 0);
         destroy_thread_state(&closer);
     }
+}
+
+static void transferable_shutdown_lease_survives_owner_thread_exit_and_releases_cross_thread(void) {
+    RsFabricDefinitionAdmission admission = RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER;
+    assert(rs_fabric_definition_admission_initialize(&admission) == 0);
+    TransferableLeaseWork owner = {
+        .admission = &admission,
+        .lease = RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER,
+        .result = -99
+    };
+    RsFabricDefinitionAdmissionTransferableLease stale_first =
+            RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER;
+    RsFabricDefinitionAdmissionTransferableLease duplicate_second =
+            RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER;
+    RsFabricDefinitionAdmissionTransferableLease second_lease =
+            RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER;
+    pthread_t owner_thread;
+    assert(pthread_create(&owner_thread, NULL, acquire_transferable_lease_thread, &owner) == 0);
+    assert(pthread_join(owner_thread, NULL) == 0);
+    assert(owner.result == 0);
+    stale_first = owner.lease;
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+    assert(rs_fabric_definition_admission_acquire_transferable_lease(
+            &admission, &second_lease) == -1);
+    assert(rs_fabric_definition_admission_release_transferable_lease(
+            &admission, &owner.lease) == 0);
+    assert(owner.lease.admission == NULL && owner.lease.generation == 0);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+
+    owner.result = -99;
+    assert(pthread_create(&owner_thread, NULL, acquire_transferable_lease_thread, &owner) == 0);
+    assert(pthread_join(owner_thread, NULL) == 0);
+    assert(owner.result == 0);
+    duplicate_second = owner.lease;
+    assert(stale_first.generation != duplicate_second.generation);
+    assert(rs_fabric_definition_admission_release_transferable_lease(
+            &admission, &stale_first) == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+
+    RsFabricDefinitionAdmissionThreadState supervisor =
+            RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER;
+    assert(rs_fabric_definition_admission_request_close(&admission) == 0);
+    assert(rs_fabric_definition_admission_begin_draining(&admission, &supervisor) == 1);
+    assert(rs_fabric_definition_admission_acquire_transferable_lease(
+            &admission, &second_lease) == -1);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &supervisor) == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 1);
+
+    assert(rs_fabric_definition_admission_release_transferable_lease(
+            &admission, &owner.lease) == 0);
+    assert(rs_fabric_definition_admission_release_transferable_lease(
+            &admission, &duplicate_second) == -1);
+    assert(rs_fabric_definition_admission_release_transferable_lease(
+            &admission, &stale_first) == -1);
+    assert(rs_fabric_definition_admission_active(&admission) == 0);
+    assert(rs_fabric_definition_admission_close_and_drain(&admission, &supervisor) == 0);
+    assert(rs_fabric_definition_admission_publish_terminal(&admission, &supervisor) == 0);
+    destroy_thread_state(&supervisor);
 }
 
 static void cross_admission_cross_thread_borrow_is_synchronized_and_rejected(void) {
@@ -934,12 +1131,16 @@ static void caller_deadline_is_capped_to_the_monotonic_wait_bound(void) {
 
 int main(void) {
     initialization_is_single_and_invalid_calls_fail_closed();
+    definition_leases_do_not_wait_for_the_shared_admission_mutex();
+    terminal_publication_waits_for_a_reserved_outer_lease();
+    close_between_rechecks_keeps_the_reserved_lease_active();
     missing_drain_thread_state_still_closes_admission();
     close_waits_for_leases_and_rejects_new_threads();
     draining_rejects_reentry_from_a_thread_with_an_inactive_tls_record();
     reentrant_close_fails_closed_without_deadlock();
     timed_out_close_stays_closed_until_existing_leases_drain();
     distinct_thread_leases_drain_in_either_release_order();
+    transferable_shutdown_lease_survives_owner_thread_exit_and_releases_cross_thread();
     cross_admission_cross_thread_borrow_is_synchronized_and_rejected();
     clock_failure_leaves_admission_closed();
     missing_deadline_never_turns_drain_into_an_unbounded_wait();

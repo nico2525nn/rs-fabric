@@ -3,13 +3,16 @@
 
 #include <pthread.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdatomic.h>
 #include <time.h>
 
 typedef struct RsFabricDefinitionAdmission {
     pthread_mutex_t mutex;
     atomic_size_t active;
-    int phase;
+    uint64_t transferable_lease_generation;
+    uint64_t active_transferable_lease_generation;
+    atomic_int phase;
     clockid_t clock_id;
     int initialized;
     atomic_int close_requested;
@@ -21,14 +24,19 @@ typedef struct RsFabricDefinitionAdmissionThreadState {
     const RsFabricDefinitionAdmission *admission;
     size_t depth;
     int bound;
+    atomic_uint_fast64_t owner_token;
 } RsFabricDefinitionAdmissionThreadState;
+
+typedef struct RsFabricDefinitionAdmissionTransferableLease {
+    const RsFabricDefinitionAdmission *admission;
+    uint64_t generation;
+} RsFabricDefinitionAdmissionTransferableLease;
 
 /*
  * Initialize with this macro, keep the state at a stable address, and never
- * copy it. Its mutex serializes even invalid cross-thread/cross-admission
- * attempts before the owner and lease fields are inspected. The native
- * implementation also verifies the exact address in a private per-thread
- * registry, so copying the fields cannot copy the lease identity.
+ * copy it. The state mutex is acquired without waiting by lease entry/exit,
+ * and the native implementation verifies the exact address in a private
+ * per-thread registry, so copying the fields cannot copy the lease identity.
  * Dynamically allocated states use the initialize function instead. Destroy
  * a clean state before ending its storage lifetime or reinitializing it, and
  * do not race destruction with any other operation on the state.
@@ -38,10 +46,13 @@ typedef struct RsFabricDefinitionAdmissionThreadState {
  */
 #define RS_FABRIC_DEFINITION_ADMISSION_INITIALIZER \
     { .mutex = PTHREAD_MUTEX_INITIALIZER, .active = ATOMIC_VAR_INIT(0), \
+      .transferable_lease_generation = 0, .active_transferable_lease_generation = 0, \
       .phase = RS_FABRIC_DEFINITION_ADMISSION_OPEN, .clock_id = CLOCK_REALTIME, \
       .initialized = 0, .close_requested = ATOMIC_VAR_INIT(0) }
 #define RS_FABRIC_DEFINITION_ADMISSION_THREAD_STATE_INITIALIZER \
-    { .mutex = PTHREAD_MUTEX_INITIALIZER }
+    { .mutex = PTHREAD_MUTEX_INITIALIZER, .owner_token = ATOMIC_VAR_INIT(0) }
+#define RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER \
+    { .admission = NULL, .generation = 0 }
 
 enum {
     RS_FABRIC_DEFINITION_ADMISSION_OPEN = 0,
@@ -58,7 +69,15 @@ int rs_fabric_definition_admission_thread_state_initialize(
 int rs_fabric_definition_admission_thread_state_destroy(
         RsFabricDefinitionAdmissionThreadState *thread_state);
 
-/* Returns 1 for a lease and -1 after closure or on invalid state. */
+/*
+ * Returns 1 for a lease and -1 after closure, contention, or invalid state.
+ * An entry that reserved active state and observed close_requested == 0 before
+ * the close latch may finish as an in-flight lease after request_close returns;
+ * it remains active and blocks drain/terminal publication until leave. An entry
+ * that observes the close latch or DRAINING rolls its reservation back.
+ * Lease entry/exit never wait for the shared admission mutex; active counts
+ * and phase checks are atomic, while state contention fails closed.
+ */
 int rs_fabric_definition_admission_enter(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state);
@@ -75,6 +94,22 @@ int rs_fabric_definition_admission_enter(
 int rs_fabric_definition_admission_leave(
         RsFabricDefinitionAdmission *admission,
         RsFabricDefinitionAdmissionThreadState *thread_state);
+
+/*
+ * A transferable lease keeps admission active across an external lifecycle
+ * boundary. One may be outstanding per admission. Initialize its handle with
+ * RS_FABRIC_DEFINITION_ADMISSION_TRANSFERABLE_LEASE_INITIALIZER. Unlike a
+ * definition lease, it may be released by a supervisor after the owner thread
+ * has terminated. Move or copy the handle between threads only with caller
+ * synchronization. Its generation rejects stale copies after release/reacquire.
+ * Retain it until the lifecycle proof is complete; close/drain counts it active.
+ */
+int rs_fabric_definition_admission_acquire_transferable_lease(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionTransferableLease *lease);
+int rs_fabric_definition_admission_release_transferable_lease(
+        RsFabricDefinitionAdmission *admission,
+        RsFabricDefinitionAdmissionTransferableLease *lease);
 
 /* Latch closure without per-thread state, before any fallible close setup. */
 int rs_fabric_definition_admission_request_close(RsFabricDefinitionAdmission *admission);
@@ -105,7 +140,7 @@ int rs_fabric_definition_admission_close_and_drain(
         RsFabricDefinitionAdmissionThreadState *thread_state);
 
 int rs_fabric_definition_admission_is_closed(RsFabricDefinitionAdmission *admission);
-/* Returns 0/1 for the snapshot or -1 immediately if it cannot be obtained. */
+/* Returns the atomic closure snapshot (or -1 for an invalid/uninitialized admission). */
 int rs_fabric_definition_admission_try_is_closed(RsFabricDefinitionAdmission *admission);
 int rs_fabric_definition_admission_publish_terminal(
         RsFabricDefinitionAdmission *admission,

@@ -1856,8 +1856,16 @@ Phase 8.2はnative definition-admission primitiveを追加する。許可判定�
 class-definition ticketのsinkまたはcancelが
 終わるまで保持する。close後は新規threadのleaseを拒否する一方、既存leaseを持つ同一threadのnested
 definitionはadmission identityと`pthread_t`に束縛したthread stateで本人性を確認し、
-その処理の一部としてdrain完了まで許可する。closeはmonotonic clockでbounded waitし、
+その処理の一部としてdrain完了まで許可する。close latch前にactiveを予約して`close_requested == 0`を観測したentryは
+in-flight leaseとして数え、`request_close`後に処理が戻る場合もdrainまで保持する。close latchまたはDRAININGを観測したentryは
+予約を取り消して拒否する。
+closeはmonotonic clockでbounded waitし、
 timeout・clock・wait failure後も再openせず、全lease解放後にだけterminal stateへ進める。
+これとは別に、runtimeのowner thread終了後もsupervisorが保持・解放できるlifecycle leaseを同一admissionにつき
+最大1つ設ける。このleaseはactive countを維持してdrain/terminal publicationを止めるが、class definitionを許可しない。
+supervisorは外部serverのstop・saveを含むlifecycle proof完了後にだけ解放する。handleのtransferやcopyは呼び出し側が同期し、
+generation付きhandleで古いcopyからの二重解放を拒否する。terminal publicationにはdefinition leaseとlifecycle leaseの
+両方が解放済みであることを要求する。
 この状態機械のunit testは後続の実JVM definition sinkとのrace proofの代用にはしない。
 既知のclass-definition sinkはVMへの定義要求全体を包む。`ClassFileLoadHook` callbackだけでは定義の公開完了まで
 leaseを保持できないため、wrapped sinkを通らないapplication/non-JRT definitionはarm前後とも拒否する。
