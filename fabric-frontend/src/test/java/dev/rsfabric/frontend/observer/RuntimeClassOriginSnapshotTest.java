@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.observer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
@@ -56,6 +58,112 @@ final class RuntimeClassOriginSnapshotTest {
         assertArrayEquals(sha256(archiveBytes), snapshot.classDigest(canonicalArchive, "dev/rsfabric/Probe"));
         assertEquals("frontend", snapshot.modIdsForOrigin(canonicalDirectory).iterator().next());
         assertEquals(1, snapshot.originsForMod("probe").size());
+    }
+
+    @Test
+    void capturesMinecraftGameJarAsASeparateNonModRuntimeOrigin() throws Exception {
+        Path mod = temporaryDirectory.resolve("probe-mod.jar");
+        Path game = temporaryDirectory.resolve("minecraft-game.jar");
+        byte[] modBytes = {3, 2, 1};
+        byte[] gameBytes = {7, 8, 9, 10};
+        writeJar(mod, "probe/Mod.class", modBytes);
+        writeJar(game, "net/minecraft/server/Main.class", gameBytes);
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                        "1.20.1",
+                        game)),
+                limits(4, 8, 8, 32));
+
+        Path canonicalGame = game.toRealPath();
+        assertEquals(1, snapshot.runtimeArtifactCount());
+        assertEquals(
+                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                snapshot.runtimeArtifactForOrigin(canonicalGame).kind());
+        assertEquals("1.20.1", snapshot.runtimeArtifactForOrigin(canonicalGame).version());
+        assertEquals(Set.of(), snapshot.modIdsForOrigin(canonicalGame));
+        assertTrue(snapshot.originsForMod("minecraft").isEmpty());
+        assertEquals(canonicalGame, snapshot.originForLocation(canonicalGame.toUri().toURL()));
+        assertEquals(canonicalGame, snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertArrayEquals(sha256(gameBytes), snapshot.classDigest(canonicalGame, "net/minecraft/server/Main"));
+        assertTrue(snapshot.readyMarker().contains("runtime_artifacts=1"));
+    }
+
+    @Test
+    void capturesProviderRuntimeLibraryBeforeItAppearsOnTheKnotClasspath() throws Exception {
+        Path mod = temporaryDirectory.resolve("probe-mod.jar");
+        Path game = temporaryDirectory.resolve("minecraft-game.jar");
+        Path library = temporaryDirectory.resolve("datafixerupper.jar");
+        byte[] modBytes = {3, 2, 1};
+        byte[] gameBytes = {7, 8, 9};
+        byte[] libraryBytes = {5, 4, 3, 2};
+        writeJar(mod, "probe/Mod.class", modBytes);
+        writeJar(game, "net/minecraft/server/Main.class", gameBytes);
+        writeJar(library, "com/mojang/serialization/DynamicOps.class", libraryBytes);
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(
+                        new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                                "1.20.1",
+                                game),
+                        new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_RUNTIME_LIBRARY,
+                                "1.20.1",
+                                library)),
+                RuntimeClassPathExpansionPlan.empty(),
+                limits(8, 16, 16, 64));
+
+        Path canonicalLibrary = library.toRealPath();
+        assertEquals(2, snapshot.runtimeArtifactCount());
+        assertEquals(
+                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_RUNTIME_LIBRARY,
+                snapshot.runtimeArtifactForOrigin(canonicalLibrary).kind());
+        assertEquals(Set.of(), snapshot.modIdsForOrigin(canonicalLibrary));
+        assertEquals(canonicalLibrary, snapshot.originForLocation(canonicalLibrary.toUri().toURL()));
+        assertEquals(canonicalLibrary, snapshot.uniqueClassOrigin("com/mojang/serialization/DynamicOps"));
+        assertArrayEquals(
+                sha256(libraryBytes),
+                snapshot.classDigest(canonicalLibrary, "com/mojang/serialization/DynamicOps"));
+        assertTrue(snapshot.readyMarker().contains("runtime_artifacts=2"));
+    }
+
+    @Test
+    void refusesMinecraftGameArtifactToBeAttributedAsModOrAmbiguousWithAModClass() throws Exception {
+        Path game = temporaryDirectory.resolve("minecraft-conflicting.jar");
+        Path mod = temporaryDirectory.resolve("mod-conflicting.jar");
+        byte[] bytes = {1, 9, 8};
+        writeJar(game, "shared/RuntimeClass.class", bytes);
+        writeJar(mod, "shared/RuntimeClass.class", bytes);
+        RuntimeClassOriginSnapshot.RuntimeArtifactRoot gameRoot =
+                new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                        "1.20.1",
+                        game);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.capture(
+                        List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", game)),
+                        getClassLoader(),
+                        List.of(game),
+                        List.of(gameRoot),
+                        limits(4, 8, 8, 32)));
+        assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.capture(
+                        List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                        getClassLoader(),
+                        List.of(mod),
+                        List.of(gameRoot),
+                        limits(4, 8, 8, 32)));
     }
 
     @Test
@@ -109,6 +217,65 @@ final class RuntimeClassOriginSnapshotTest {
                                 new RuntimeClassOriginSnapshot.ArtifactRoot("second", second)),
                         getClassLoader(),
                         limits(4, 8, 8, 32)));
+    }
+
+    @Test
+    void hashesModuleDescriptorsWithoutTreatingThemAsLoadableClassOrigins() throws Exception {
+        Path first = temporaryDirectory.resolve("module-first.jar");
+        Path second = temporaryDirectory.resolve("module-second.jar");
+        byte[] firstModule = {1, 2, 3};
+        byte[] secondModule = {4, 5, 6};
+        byte[] firstClass = {7, 8};
+        byte[] secondClass = {9, 10};
+        try (OutputStream output = Files.newOutputStream(first); JarOutputStream jar = new JarOutputStream(output)) {
+            addEntry(jar, "module-info.class", firstModule);
+            addEntry(jar, "sample/First.class", firstClass);
+        }
+        try (OutputStream output = Files.newOutputStream(second); JarOutputStream jar = new JarOutputStream(output)) {
+            addEntry(jar, "module-info.class", secondModule);
+            addEntry(jar, "sample/Second.class", secondClass);
+        }
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(
+                        new RuntimeClassOriginSnapshot.ArtifactRoot("first", first),
+                        new RuntimeClassOriginSnapshot.ArtifactRoot("second", second)),
+                getClassLoader(),
+                limits(4, 16, 16, 64));
+
+        assertEquals(4, snapshot.classEntryCount());
+        assertNull(snapshot.uniqueClassOrigin("module-info"));
+        assertEquals(first.toRealPath(), snapshot.uniqueClassOrigin("sample/First"));
+        assertEquals(second.toRealPath(), snapshot.uniqueClassOrigin("sample/Second"));
+        assertArrayEquals(sha256(firstModule), snapshot.classDigest(first.toRealPath(), "module-info"));
+        assertArrayEquals(sha256(secondModule), snapshot.classDigest(second.toRealPath(), "module-info"));
+    }
+
+    @Test
+    void hashesEveryKnotClasspathOriginWithoutTreatingDuplicateLibraryClassesAsModAmbiguity() throws Exception {
+        Path mod = temporaryDirectory.resolve("mod.jar");
+        Path firstLibrary = temporaryDirectory.resolve("library-one.jar");
+        Path secondLibrary = temporaryDirectory.resolve("library-two.jar");
+        byte[] modBytes = {11, 12};
+        byte[] libraryBytes = {21, 22, 23};
+        writeJar(mod, "mods/Probe.class", modBytes);
+        writeJar(firstLibrary, "shared/LibraryType.class", libraryBytes);
+        writeJar(secondLibrary, "shared/LibraryType.class", libraryBytes);
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod, firstLibrary, secondLibrary),
+                limits(8, 16, 64, 128));
+
+        Path canonicalFirstLibrary = firstLibrary.toRealPath();
+        assertEquals(3, snapshot.origins().size());
+        assertTrue(snapshot.modIdsForOrigin(canonicalFirstLibrary).isEmpty());
+        assertArrayEquals(
+                sha256(libraryBytes), snapshot.classDigest(canonicalFirstLibrary, "shared/LibraryType"));
+        assertTrue(snapshot.matchesClassDigest(
+                canonicalFirstLibrary, "shared/LibraryType", sha256(libraryBytes)));
+        assertEquals(canonicalFirstLibrary, snapshot.originForLocation(firstLibrary.toUri().toURL()));
     }
 
     @Test
@@ -216,6 +383,26 @@ final class RuntimeClassOriginSnapshotTest {
         assertArrayEquals(sha256(bytes), secondRead);
         assertThrows(UnsupportedOperationException.class, () -> snapshot.modIds().add("forged"));
         assertTrue(snapshot.origins().contains(origin));
+    }
+
+    @Test
+    void capturedDigestDoesNotChangeWhenItsSourceFileChanges() throws Exception {
+        Path directory = temporaryDirectory.resolve("changed-after-capture");
+        Path classFile = directory.resolve("sample/Stable.class");
+        byte[] capturedBytes = {4, 2, 4, 2};
+        byte[] changedBytes = {9, 7, 9, 7};
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, capturedBytes);
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("stable", directory)),
+                getClassLoader(),
+                limits(4, 4, 8, 16));
+        Path origin = directory.toRealPath();
+        Files.write(classFile, changedBytes);
+
+        assertArrayEquals(sha256(capturedBytes), snapshot.classDigest(origin, "sample/Stable"));
+        assertArrayEquals(sha256(changedBytes), MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(classFile)));
     }
 
     @Test
