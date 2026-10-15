@@ -5,6 +5,13 @@
 
 #include <stddef.h>
 
+void rs_fabric_definition_admission_test_set_after_active_reservation_hook(
+        void (*hook)(void *),
+        void *context);
+void rs_fabric_definition_admission_test_set_after_close_latch_load_hook(
+        void (*hook)(void *),
+        void *context);
+
 int rs_fabric_definition_admission_test_mutex_trylock_until(
         pthread_mutex_t *mutex,
         const struct timespec *deadline,
