@@ -6,14 +6,19 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.CodeSource;
 import java.security.ProtectionDomain;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 /** Runs the JVMTI definition gate on the pinned Java 17 runtime with a test-only fault injector. */
 public final class RuntimeDefinitionAdmissionGateIntegrationTest {
@@ -67,6 +72,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         byte[] blocked = fixture("GateBlockedFixture");
         byte[] nested = fixture("GateNestedAfterCloseFixture");
         byte[] postTerminal = fixture("GatePostTerminalFixture");
+        SourceAdmissionFixture sourceAdmission = sourceAdmissionFixture();
 
         DefiningLoader warmLoader = new DefiningLoader();
         warmLoader.define(binary("GateWarmArrayFixture"), warmArray);
@@ -93,9 +99,12 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         DefiningLoader transformedLoader = new DefiningLoader();
         DefiningLoader retransformedLoader = new DefiningLoader();
         GateAuthority authority = new GateAuthority(nestedLoader, nested, recursive);
+        RuntimeDefinitionSourceAdmissionAuthority sourceAuthority = new RuntimeDefinitionSourceAdmissionAuthority(
+                authority, sourceAdmission.receipts(), sourceAdmission.snapshot());
         RuntimeDefinitionAdmissionTransformingTestAgent.registerTransformerAfterVerifierPreparation();
         assertRetransformationDeniedBeforeArm(GateArmRaceRetransformFixture.class);
-        assertArmWaitsForUnarmedDefinition(armRace, armRaceRejected, authority);
+        assertArmWaitsForUnarmedDefinition(armRace, armRaceRejected, sourceAuthority);
+        assertRuntimeDefinitionSourceAdmission(sourceAdmission);
         assertTransformerRegistrationFrozen();
         verifyUnwrappedBootstrapDefinitionRejections();
         verifyRuntimeImageFinalAdmission();
@@ -424,10 +433,67 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         return Files.readAllBytes(runtimeImageClassFile);
     }
 
+    private static SourceAdmissionFixture sourceAdmissionFixture() throws Exception {
+        String admittedBinaryName = "dev.rsfabric.frontend.observer.GateSourceReceiptFixture";
+        String deniedBinaryName = "dev.rsfabric.frontend.observer.GateSourceDeniedFixture";
+        String admittedResource = admittedBinaryName.replace('.', '/') + ".class";
+        String deniedResource = deniedBinaryName.replace('.', '/') + ".class";
+        byte[] admittedBytes = fixture("GateSourceReceiptFixture");
+        byte[] deniedBytes = fixture("GateSourceDeniedFixture");
+        Path artifact = Files.createTempFile("rsfabric-definition-source-admission-", ".jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(artifact))) {
+            output.putNextEntry(new JarEntry(admittedResource));
+            output.write(admittedBytes);
+            output.closeEntry();
+            output.putNextEntry(new JarEntry(deniedResource));
+            output.write(deniedBytes);
+            output.closeEntry();
+        }
+        DefiningLoader loader = new DefiningLoader();
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("source-admission-test", artifact)),
+                loader, RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+        URL admittedUrl = new URL("jar:" + artifact.toUri().toURL().toExternalForm() + "!/" + admittedResource);
+        ProtectionDomain protectionDomain = new ProtectionDomain(
+                new CodeSource(artifact.toUri().toURL(), (java.security.cert.Certificate[]) null),
+                null, loader, null);
+        return new SourceAdmissionFixture(
+                admittedBinaryName, admittedBytes, admittedResource, admittedUrl,
+                deniedBinaryName, deniedBytes, loader, protectionDomain,
+                new RuntimeDefinitionSourceReceiptRegistry(), snapshot);
+    }
+
+    private static void assertRuntimeDefinitionSourceAdmission(SourceAdmissionFixture fixture) throws Exception {
+        Object delegate = new Object();
+        Object token = fixture.receipts().begin(delegate, fixture.loader(), fixture.admittedBinaryName());
+        fixture.receipts().captureRaw(
+                delegate, fixture.admittedResource(), fixture.admittedUrl(), fixture.admittedBytes());
+        fixture.receipts().captureDefinitionBytes(
+                delegate, fixture.admittedBinaryName(), fixture.admittedBytes());
+        try {
+            Class<?> admitted = fixture.loader().defineWithProtectionDomain(
+                    fixture.admittedBinaryName(), fixture.admittedBytes(), fixture.protectionDomain());
+            require(admitted.getClassLoader() == fixture.loader(),
+                    "a target-loader class with a matching source receipt was not admitted");
+        } finally {
+            fixture.receipts().finish(token);
+        }
+
+        try {
+            fixture.loader().defineWithProtectionDomain(
+                    fixture.deniedBinaryName(), fixture.deniedBytes(), fixture.protectionDomain());
+            throw new AssertionError("a target-loader class without a source receipt was admitted");
+        } catch (ClassFormatError | SecurityException expected) {
+            // The live native sink rejects a target-loader definition without matching source evidence.
+        }
+        require(!fixture.loader().hasLoaded(fixture.deniedBinaryName()),
+                "a target-loader class without source evidence was published");
+    }
+
     private static void assertArmWaitsForUnarmedDefinition(
             byte[] inFlightBytes,
             byte[] rejectedBytes,
-            RuntimeDefinitionAuthority authority)
+            RuntimeDefinitionSourceAdmissionAuthority authority)
             throws Exception {
         RuntimeDefinitionAdmissionTransformingTestAgent.blockNextArmRaceDefinition();
         java.lang.instrument.Instrumentation instrumentation =
@@ -573,6 +639,18 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         if (!condition) throw new AssertionError(message);
     }
 
+    private record SourceAdmissionFixture(
+            String admittedBinaryName,
+            byte[] admittedBytes,
+            String admittedResource,
+            URL admittedUrl,
+            String deniedBinaryName,
+            byte[] deniedBytes,
+            DefiningLoader loader,
+            ProtectionDomain protectionDomain,
+            RuntimeDefinitionSourceReceiptRegistry receipts,
+            RuntimeClassOriginSnapshot snapshot) {}
+
     private static native Class<?> nativeDefineDirect(
             ClassLoader loader, String internalName, byte[] classBytes);
 
@@ -588,6 +666,10 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
             ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length);
             buffer.put(bytes).flip();
             return defineClass(name, buffer, null);
+        }
+
+        Class<?> defineWithProtectionDomain(String name, byte[] bytes, ProtectionDomain domain) {
+            return defineClass(name, bytes, 0, bytes.length, domain);
         }
 
         boolean hasLoaded(String name) {
@@ -715,6 +797,8 @@ class GateDeniedFixture {}
 class GateBlockedFixture {}
 class GateNestedAfterCloseFixture {}
 class GatePostTerminalFixture {}
+class GateSourceReceiptFixture {}
+class GateSourceDeniedFixture {}
 class GateBootstrapOutOfImageFixture {}
 
 final class UnarmedArmRaceDefinitionTask implements Runnable {
@@ -742,16 +826,16 @@ final class UnarmedArmRaceDefinitionTask implements Runnable {
 }
 
 final class ArmAdmissionTask implements Runnable {
-    private final RuntimeDefinitionAuthority authority;
+    private final RuntimeDefinitionSourceAdmissionAuthority authority;
     private final AtomicReference<Boolean> result;
 
-    ArmAdmissionTask(RuntimeDefinitionAuthority authority, AtomicReference<Boolean> result) {
+    ArmAdmissionTask(RuntimeDefinitionSourceAdmissionAuthority authority, AtomicReference<Boolean> result) {
         this.authority = authority;
         this.result = result;
     }
 
     @Override
     public void run() {
-        result.set(RuntimeClassDefinitionGate.arm(authority));
+        result.set(RuntimeClassDefinitionGate.armWithSourceAdmission(authority));
     }
 }

@@ -751,6 +751,23 @@ public final class PostMixinObserverAgent {
         return RUNTIME_ORIGIN_SNAPSHOTS.snapshot();
     }
 
+    /**
+     * Builds the admission authority used by RuntimeClassDefinitionGate. The runtime gate must
+     * not arm from source observation unless Fabric's immutable origin snapshot is published.
+     */
+    static RuntimeDefinitionSourceAdmissionAuthority runtimeDefinitionSourceAdmissionAuthority(
+            RuntimeDefinitionAuthority delegate) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            throw new IllegalStateException("runtime definition admission requires Knot source observation");
+        }
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (snapshot == null) {
+            throw new IllegalStateException("runtime definition admission requires a published class-origin snapshot");
+        }
+        return new RuntimeDefinitionSourceAdmissionAuthority(
+                delegate, RUNTIME_DEFINITION_SOURCE_RECEIPTS, snapshot);
+    }
+
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
         if (runtimeOriginSnapshotCaptureEnabled) {

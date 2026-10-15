@@ -22,6 +22,11 @@ final class RuntimeClassDefinitionGate {
     }
 
     static boolean arm(RuntimeDefinitionAuthority authority) {
+        if (authority == null) return false;
+        return armWithSourceAdmission(PostMixinObserverAgent.runtimeDefinitionSourceAdmissionAuthority(authority));
+    }
+
+    static boolean armWithSourceAdmission(RuntimeDefinitionSourceAdmissionAuthority authority) {
         Instrumentation instrumentation = preparedInstrumentation;
         ClassFileTransformer transformer = preparedFinalDefinitionTransformer;
         if (authority == null || instrumentation == null || transformer == null) {
