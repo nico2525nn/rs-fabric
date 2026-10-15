@@ -336,6 +336,34 @@ def run_smoke(capture_runtime_origins=False):
         if status != 0:
             raise RuntimeError(f"Gradle runServer exited with status {status}")
         reader.join(timeout=5)
+        if reader.is_alive():
+            raise TimeoutError("Gradle runServer output reader did not finish after process exit")
+        while True:
+            try:
+                seen_lines.append(lines.get_nowait())
+            except queue.Empty:
+                break
+
+        if capture_runtime_origins:
+            source_capture_lines = [
+                line for line in seen_lines
+                if "RS_FABRIC_RUNTIME_CLASS_DEFINITION_SOURCE_OBSERVED" in line
+            ]
+            if len(source_capture_lines) != 1:
+                raise AssertionError(
+                    f"expected one Knot definition-source capture summary, got {source_capture_lines}"
+                )
+            source_capture_line = source_capture_lines[0]
+            for field in ("raw_sources", "post_mixin_outputs", "source_pairs"):
+                value = re.search(rf"\b{field}=(\d+)", source_capture_line)
+                if not value or int(value.group(1)) < 1:
+                    raise AssertionError(
+                        f"Knot did not capture a matched raw and post-Mixin source: {source_capture_line}"
+                    )
+            if "authorization=inactive" not in source_capture_line:
+                raise AssertionError(
+                    f"source observation was reported as definition authorization: {source_capture_line}"
+                )
 
         if not report_path.is_file():
             raise FileNotFoundError(f"post-Mixin observation report was not written: {report_path}")

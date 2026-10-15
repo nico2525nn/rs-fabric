@@ -38,13 +38,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             knotBytes = input.readAllBytes();
         }
 
-        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/launch/knot/Knot",
-                null,
-                null,
-                knotBytes);
+        byte[] transformed = transform("net/fabricmc/loader/impl/launch/knot/Knot", knotBytes);
         assertNotNull(transformed);
 
         List<String> events = new ArrayList<>();
@@ -108,6 +102,22 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
     }
 
     @Test
+    void rejectsPinnedFabricBytesChangedByAnEarlierTransformer() throws Exception {
+        byte[] original;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/net/fabricmc/loader/impl/launch/knot/Knot.class")) {
+            assertNotNull(input);
+            original = input.readAllBytes();
+        }
+        byte[] changed = original.clone();
+        changed[changed.length - 1] ^= 1;
+
+        byte[] replacement = transform("net/fabricmc/loader/impl/launch/knot/Knot", changed);
+
+        assertArrayEquals(new byte[] {0}, replacement);
+    }
+
+    @Test
     void serializesAndGuardsEveryPinnedKnotClassPathPolicyMutation() throws Exception {
         byte[] delegateBytes;
         try (InputStream input = getClass().getResourceAsStream(
@@ -116,13 +126,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             delegateBytes = input.readAllBytes();
         }
 
-        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/launch/knot/KnotClassDelegate",
-                null,
-                null,
-                delegateBytes);
+        byte[] transformed = transform("net/fabricmc/loader/impl/launch/knot/KnotClassDelegate", delegateBytes);
         assertNotNull(transformed);
         List<String> guardedMutators = new ArrayList<>();
         List<String> firstInstructions = new ArrayList<>();
@@ -176,13 +180,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             assertNotNull(input, "pinned Fabric Loader implementation class is on the test classpath");
             loaderBytes = input.readAllBytes();
         }
-        byte[] transformedLoader = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/FabricLoaderImpl",
-                null,
-                null,
-                loaderBytes);
+        byte[] transformedLoader = transform("net/fabricmc/loader/impl/FabricLoaderImpl", loaderBytes);
         assertNotNull(transformedLoader);
         byte[] urlLoaderBytes;
         try (InputStream input = getClass().getResourceAsStream(
@@ -190,13 +188,8 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             assertNotNull(input, "pinned Fabric Loader DynamicURLClassLoader class is on the test classpath");
             urlLoaderBytes = input.readAllBytes();
         }
-        byte[] transformedUrlLoader = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader",
-                null,
-                null,
-                urlLoaderBytes);
+        byte[] transformedUrlLoader = transform(
+                "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader", urlLoaderBytes);
         assertNotNull(transformedUrlLoader);
         assertTrue(FabricRuntimeOriginSnapshotTransformer.classPathMutationGateInstalled());
         List<String> candidateAssociationOrder = new ArrayList<>();
@@ -262,9 +255,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             assertNotNull(input);
             knotBytes = input.readAllBytes();
         }
-        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null, ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/launch/knot/Knot", null, null, knotBytes);
+        byte[] transformed = transform("net/fabricmc/loader/impl/launch/knot/Knot", knotBytes);
         assertNotNull(transformed);
 
         List<String> synchronizedMutationOrder = new ArrayList<>();
@@ -313,13 +304,8 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             urlLoaderBytes = input.readAllBytes();
         }
 
-        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader",
-                null,
-                null,
-                urlLoaderBytes);
+        byte[] transformed = transform(
+                "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader", urlLoaderBytes);
         assertNotNull(transformed);
 
         List<String> urlMutationOrder = new ArrayList<>();
@@ -400,13 +386,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
             assertNotNull(input, "pinned Fabric Loader ModCandidateImpl class is on the test classpath");
             candidateBytes = input.readAllBytes();
         }
-        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer().transform(
-                null,
-                ClassLoader.getSystemClassLoader(),
-                "net/fabricmc/loader/impl/discovery/ModCandidateImpl",
-                null,
-                null,
-                candidateBytes);
+        byte[] transformed = transform("net/fabricmc/loader/impl/discovery/ModCandidateImpl", candidateBytes);
         assertNotNull(transformed);
         assertTrue(FabricRuntimeOriginSnapshotTransformer.nestedCandidateSourceHookInstalled());
 
@@ -485,5 +465,91 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
         assertEquals(materializationHooks[0], materializationReturns[0]);
         assertTrue(!sourceCapturePending[0]);
         assertTrue(!materializationPending[0]);
+    }
+
+    @Test
+    void bindsKnotLoadFramesToRawAndPostMixinDefinitionBoundaries() throws Exception {
+        byte[] delegateBytes;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/net/fabricmc/loader/impl/launch/knot/KnotClassDelegate.class")) {
+            assertNotNull(input, "pinned Fabric Loader KnotClassDelegate class is on the test classpath");
+            delegateBytes = input.readAllBytes();
+        }
+
+        byte[] transformed = transform("net/fabricmc/loader/impl/launch/knot/KnotClassDelegate", delegateBytes);
+        assertNotNull(transformed);
+
+        List<String> sourceHooks = new ArrayList<>();
+        List<String> classLoadHooks = new ArrayList<>();
+        int[] classLoadTryCatchCount = {0};
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (name.equals("tryLoadClass")
+                        && descriptor.equals("(Ljava/lang/String;Z)Ljava/lang/Class;")) {
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode, String owner, String methodName, String methodDescriptor,
+                                boolean isInterface) {
+                            if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")) {
+                                classLoadHooks.add(methodName + methodDescriptor);
+                            }
+                        }
+
+                        @Override
+                        public void visitTryCatchBlock(
+                                org.objectweb.asm.Label start, org.objectweb.asm.Label end,
+                                org.objectweb.asm.Label handler, String type) {
+                            classLoadTryCatchCount[0]++;
+                        }
+                    };
+                }
+                if ((name.equals("getRawClassByteArray") || name.equals("getPostMixinClassByteArray"))
+                        && descriptor.equals("(Ljava/lang/String;Z)[B")) {
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode, String owner, String methodName, String methodDescriptor,
+                                boolean isInterface) {
+                            if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")) {
+                                sourceHooks.add(name + "=" + methodName + methodDescriptor);
+                            }
+                        }
+                    };
+                }
+                return null;
+            }
+        }, 0);
+
+        assertEquals(1, classLoadHooks.stream()
+                .filter(hook -> hook.startsWith("beginRuntimeClassDefinitionSourceFromKnot"))
+                .count());
+        assertEquals(4, classLoadHooks.stream()
+                .filter(hook -> hook.equals("finishRuntimeClassDefinitionSourceFromKnot(Ljava/lang/Object;)V"))
+                .count());
+        assertEquals(1, classLoadHooks.stream()
+                .filter(hook -> hook.equals("abortRuntimeClassDefinitionSourceFromKnot(Ljava/lang/Object;)V"))
+                .count());
+        assertEquals(2, classLoadTryCatchCount[0]);
+        assertEquals(3, sourceHooks.stream()
+                .filter(hook -> hook.startsWith("getRawClassByteArray=captureRuntimeRawClassDefinitionSourceFromKnot"))
+                .count());
+        assertEquals(2, sourceHooks.stream()
+                .filter(hook -> hook.startsWith(
+                        "getPostMixinClassByteArray=captureRuntimePostMixinClassDefinitionSourceFromKnot"))
+                .count());
+        assertTrue(sourceHooks.stream().allMatch(hook -> hook.endsWith("V")));
+    }
+
+    private byte[] transform(String internalName, byte[] classBytes) {
+        return new FabricRuntimeOriginSnapshotTransformer().transform(
+                null,
+                ClassLoader.getSystemClassLoader(),
+                internalName,
+                null,
+                null,
+                classBytes);
     }
 }
