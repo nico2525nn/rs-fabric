@@ -37,6 +37,13 @@ public final class RuntimeClassOriginSnapshot {
 
     record ArtifactRoot(String modId, Path path) {}
 
+    enum RuntimeArtifactKind {
+        MINECRAFT_GAME,
+        MINECRAFT_RUNTIME_LIBRARY
+    }
+
+    record RuntimeArtifactRoot(RuntimeArtifactKind kind, String version, Path path) {}
+
     record Limits(
             int maximumOrigins,
             int maximumOriginEntries,
@@ -86,9 +93,14 @@ public final class RuntimeClassOriginSnapshot {
 
     private final ClassLoader targetClassLoader;
     private final List<Path> targetClassPath;
+    private final Set<Path> targetClassPathSet;
     private final Map<Path, OriginInventory> origins;
+    private final Map<Path, Path> lexicalOriginAliases;
+    private final Map<Path, RuntimeArtifactRoot> runtimeArtifacts;
+    private final RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan;
     private final Set<String> modIds;
     private final Map<String, Path> uniqueClassOrigins;
+    private final long maximumClassNameBytes;
     private final int classEntryCount;
     private final long classByteCount;
 
@@ -96,17 +108,26 @@ public final class RuntimeClassOriginSnapshot {
             ClassLoader targetClassLoader,
             List<Path> targetClassPath,
             Map<Path, OriginInventory> origins,
+            Map<Path, Path> lexicalOriginAliases,
+            Map<Path, RuntimeArtifactRoot> runtimeArtifacts,
+            RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
             Set<String> modIds,
             Map<String, Path> uniqueClassOrigins,
+            long maximumClassNameBytes,
             int classEntryCount,
             long classByteCount) {
         this.targetClassLoader = targetClassLoader;
         this.targetClassPath = List.copyOf(targetClassPath);
+        this.targetClassPathSet = Set.copyOf(targetClassPath);
         Map<Path, OriginInventory> frozenOrigins = new HashMap<>(origins.size());
         origins.forEach((path, inventory) -> frozenOrigins.put(path, inventory.copy()));
         this.origins = Map.copyOf(frozenOrigins);
+        this.lexicalOriginAliases = Map.copyOf(lexicalOriginAliases);
+        this.runtimeArtifacts = Map.copyOf(runtimeArtifacts);
+        this.runtimeClassPathExpansionPlan = runtimeClassPathExpansionPlan;
         this.modIds = Set.copyOf(modIds);
         this.uniqueClassOrigins = Map.copyOf(uniqueClassOrigins);
+        this.maximumClassNameBytes = maximumClassNameBytes;
         this.classEntryCount = classEntryCount;
         this.classByteCount = classByteCount;
     }
@@ -132,11 +153,36 @@ public final class RuntimeClassOriginSnapshot {
                 throw new IllegalStateException("Fabric target class path exceeded its bounded entry capacity");
             }
         }
-        return capture(artifactRoots, targetClassLoader, List.copyOf(classPath), limits);
+        return capture(artifactRoots, targetClassLoader, List.copyOf(classPath), List.of(), limits);
     }
 
     static RuntimeClassOriginSnapshot capture(
             List<ArtifactRoot> artifactRoots, ClassLoader targetClassLoader, List<Path> targetClassPath, Limits limits) {
+        return capture(artifactRoots, targetClassLoader, targetClassPath, List.of(), limits);
+    }
+
+    static RuntimeClassOriginSnapshot capture(
+            List<ArtifactRoot> artifactRoots,
+            ClassLoader targetClassLoader,
+            List<Path> targetClassPath,
+            List<RuntimeArtifactRoot> runtimeArtifactRoots,
+            Limits limits) {
+        return capture(
+                artifactRoots,
+                targetClassLoader,
+                targetClassPath,
+                runtimeArtifactRoots,
+                RuntimeClassPathExpansionPlan.empty(),
+                limits);
+    }
+
+    static RuntimeClassOriginSnapshot capture(
+            List<ArtifactRoot> artifactRoots,
+            ClassLoader targetClassLoader,
+            List<Path> targetClassPath,
+            List<RuntimeArtifactRoot> runtimeArtifactRoots,
+            RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
+            Limits limits) {
         if (artifactRoots == null || artifactRoots.isEmpty()) {
             throw new IllegalStateException("Fabric returned an empty class-origin inventory");
         }
@@ -155,18 +201,64 @@ public final class RuntimeClassOriginSnapshot {
         if (targetClassPath.size() > limits.maximumTargetClassPathEntries()) {
             throw new IllegalStateException("Fabric target class path exceeded its bounded entry capacity");
         }
+        if (runtimeArtifactRoots == null || runtimeArtifactRoots.size() > limits.maximumOrigins()
+                || runtimeClassPathExpansionPlan == null
+                || !runtimeClassPathExpansionPlan.canCaptureSnapshot()) {
+            throw new IllegalStateException(
+                    "runtime artifact origin inventory or classpath expansion plan is invalid or exceeded its bound");
+        }
 
         List<Path> normalizedTargetClassPath = new java.util.ArrayList<>(targetClassPath.size());
         Set<Path> targetClassPathSet = new HashSet<>();
+        Map<Path, Path> lexicalOriginAliases = new HashMap<>();
         for (Path path : targetClassPath) {
             Path normalized = normalizeOrigin(path);
             if (!targetClassPathSet.add(normalized)) {
                 throw new IllegalStateException("Fabric target class path contains a duplicate source: " + normalized);
             }
             normalizedTargetClassPath.add(normalized);
+            lexicalOriginAliases.put(path.toAbsolutePath().normalize(), normalized);
+            lexicalOriginAliases.put(normalized, normalized);
+        }
+
+        Map<Path, RuntimeArtifactRoot> runtimeArtifacts = new HashMap<>();
+        for (RuntimeArtifactRoot runtimeArtifact : runtimeArtifactRoots) {
+            if (runtimeArtifact == null
+                    || (runtimeArtifact.kind() != RuntimeArtifactKind.MINECRAFT_GAME
+                            && runtimeArtifact.kind() != RuntimeArtifactKind.MINECRAFT_RUNTIME_LIBRARY)
+                    || runtimeArtifact.version() == null
+                    || runtimeArtifact.version().isBlank()
+                    || runtimeArtifact.version().length() > 128
+                    || runtimeArtifact.version().indexOf('\n') >= 0
+                    || runtimeArtifact.version().indexOf('\r') >= 0
+                    || runtimeArtifact.version().indexOf('\0') >= 0) {
+                throw new IllegalStateException("Fabric returned an incomplete runtime artifact origin");
+            }
+            if (runtimeArtifact.path() == null) {
+                throw new IllegalStateException("Fabric returned a runtime artifact without a path");
+            }
+            Path origin = normalizeOrigin(runtimeArtifact.path());
+            if (!Files.isRegularFile(origin, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isDirectory(origin, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException("Minecraft runtime artifact is not a regular path: " + origin);
+            }
+            if (!targetClassPathSet.contains(origin) && !runtimeClassPathExpansionPlan.willAddUrl(origin)) {
+                throw new IllegalStateException(
+                        "Minecraft runtime artifact is not on or scheduled for the target class path: " + origin);
+            }
+            RuntimeArtifactRoot normalizedArtifact =
+                    new RuntimeArtifactRoot(runtimeArtifact.kind(), runtimeArtifact.version(), origin);
+            if (runtimeArtifacts.putIfAbsent(origin, normalizedArtifact) != null) {
+                throw new IllegalStateException("runtime artifact origins contain a duplicate source: " + origin);
+            }
+            lexicalOriginAliases.put(runtimeArtifact.path().toAbsolutePath().normalize(), origin);
+            lexicalOriginAliases.put(origin, origin);
         }
 
         Map<Path, MutableOriginInventory> mutableOrigins = new HashMap<>();
+        for (Path origin : runtimeArtifacts.keySet()) {
+            mutableOrigins.put(origin, new MutableOriginInventory());
+        }
         Map<Path, String> modIdByOrigin = new HashMap<>();
         Set<String> modIds = new HashSet<>();
         for (ArtifactRoot artifact : artifactRoots) {
@@ -181,19 +273,19 @@ public final class RuntimeClassOriginSnapshot {
                         "one class origin is ambiguously attributed to multiple Mods: "
                                 + origin + " (" + previousModId + ", " + artifact.modId() + ")");
             }
+            if (runtimeArtifacts.containsKey(origin)) {
+                throw new IllegalStateException("Minecraft runtime origin is also attributed to a Mod: " + origin);
+            }
             if (!targetClassPathSet.contains(origin)) {
                 throw new IllegalStateException(
                         "Mod class origin is not present in the target class path: " + artifact.modId() + " " + origin);
             }
-            MutableOriginInventory inventory = mutableOrigins.get(origin);
-            if (inventory == null) {
-                if (mutableOrigins.size() >= limits.maximumOrigins()) {
-                    throw new IllegalStateException("runtime class-origin inventory exceeded its bounded capacity");
-                }
-                inventory = new MutableOriginInventory();
-                mutableOrigins.put(origin, inventory);
-            }
+            MutableOriginInventory inventory = mutableOrigins.computeIfAbsent(
+                    origin, ignored -> new MutableOriginInventory());
             inventory.modIds.add(artifact.modId());
+        }
+        if (mutableOrigins.size() > limits.maximumOrigins()) {
+            throw new IllegalStateException("runtime class-origin inventory exceeded its bounded capacity");
         }
 
         Map<Path, OriginInventory> frozenOrigins = new HashMap<>(mutableOrigins.size());
@@ -203,14 +295,19 @@ public final class RuntimeClassOriginSnapshot {
             frozenOrigins.put(origin, new OriginInventory(inventory.modIds, classDigests));
         });
         Map<String, Path> uniqueClassOrigins = new HashMap<>();
-        frozenOrigins.forEach((origin, inventory) -> inventory.classDigests().keySet().forEach(classEntry -> {
-            String internalName = classEntry.substring(0, classEntry.length() - ".class".length());
-            Path previous = uniqueClassOrigins.putIfAbsent(internalName, origin);
-            if (previous != null && !previous.equals(origin)) {
-                throw new IllegalStateException(
-                        "runtime class origin is ambiguous for " + internalName + ": " + previous + " and " + origin);
-            }
-        }));
+        frozenOrigins.forEach((origin, inventory) -> {
+            if (inventory.modIds().isEmpty() && !runtimeArtifacts.containsKey(origin)) return;
+            inventory.classDigests().keySet().forEach(classEntry -> {
+                String internalName = classEntry.substring(0, classEntry.length() - ".class".length());
+                // A module descriptor is hashed with its archive, not indexed as a class/interface definition origin.
+                if (internalName.equals("module-info")) return;
+                Path previous = uniqueClassOrigins.putIfAbsent(internalName, origin);
+                if (previous != null && !previous.equals(origin)) {
+                    throw new IllegalStateException(
+                            "runtime class origin is ambiguous for " + internalName + ": " + previous + " and " + origin);
+                }
+            });
+        });
         if (modIds.isEmpty() || budget.classEntryCount == 0 || budget.totalBytes == 0) {
             throw new IllegalStateException("Fabric class-origin snapshot is incomplete or empty");
         }
@@ -218,8 +315,12 @@ public final class RuntimeClassOriginSnapshot {
                 targetClassLoader,
                 normalizedTargetClassPath,
                 frozenOrigins,
+                lexicalOriginAliases,
+                runtimeArtifacts,
+                runtimeClassPathExpansionPlan,
                 modIds,
                 uniqueClassOrigins,
+                limits.maximumClassNameBytes(),
                 budget.classEntryCount,
                 budget.totalBytes);
     }
@@ -258,24 +359,90 @@ public final class RuntimeClassOriginSnapshot {
         return inventory == null ? Set.of() : inventory.modIds();
     }
 
+    RuntimeArtifactRoot runtimeArtifactForOrigin(Path origin) {
+        return isOriginAvailable(origin) ? runtimeArtifacts.get(origin) : null;
+    }
+
+    int runtimeArtifactCount() {
+        return runtimeArtifacts.size();
+    }
+
+    RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan() {
+        return runtimeClassPathExpansionPlan;
+    }
+
+    Path originForLocation(java.net.URL location) {
+        if (location == null || !"file".equalsIgnoreCase(location.getProtocol())) return null;
+        try {
+            URI uri = location.toURI();
+            if (uri.getAuthority() != null || uri.getQuery() != null || uri.getFragment() != null) return null;
+            Path lexical = Path.of(uri).toAbsolutePath().normalize();
+            Path origin = lexicalOriginAliases.get(lexical);
+            return origins.containsKey(origin) && isOriginAvailable(origin) ? origin : null;
+        } catch (Exception invalidLocation) {
+            return null;
+        }
+    }
+
+    boolean matchesClassDigest(Path origin, String internalClassName, byte[] actualDigest) {
+        if (origin == null || !isDefinitionClassName(internalClassName)
+                || actualDigest == null || actualDigest.length != 32 || !isOriginAvailable(origin)) return false;
+        OriginInventory inventory = origins.get(origin);
+        byte[] expected = inventory == null ? null : inventory.classDigests().get(classEntryName(internalClassName));
+        return expected != null && MessageDigest.isEqual(expected, actualDigest);
+    }
+
+    static String classEntryName(String internalClassName) {
+        StringBuilder entryName = new StringBuilder(internalClassName.length() + 6);
+        entryName.append(internalClassName);
+        entryName.append(".class");
+        return entryName.toString();
+    }
+
+    static boolean isValidInternalClassName(String internalClassName, long maximumClassEntryNameBytes) {
+        long maximumInternalNameBytes = maximumClassEntryNameBytes - ".class".length();
+        if (internalClassName == null || maximumInternalNameBytes < 1
+                || internalClassName.length() > maximumInternalNameBytes
+                || internalClassName.isBlank()
+                || internalClassName.indexOf('.') >= 0
+                || internalClassName.indexOf(';') >= 0
+                || internalClassName.indexOf('[') >= 0
+                || internalClassName.startsWith("/")
+                || internalClassName.endsWith("/")
+                || internalClassName.contains("//")) {
+            return false;
+        }
+        return internalClassName.getBytes(StandardCharsets.UTF_8).length <= maximumInternalNameBytes;
+    }
+
     public byte[] classDigest(Path origin, String internalClassName) {
-        if (origin == null || internalClassName == null || internalClassName.isBlank()
-                || internalClassName.indexOf('.') >= 0) {
+        if (origin == null || !isBoundedInternalClassName(internalClassName) || !isOriginAvailable(origin)) {
             return null;
         }
         OriginInventory inventory = origins.get(origin);
         if (inventory == null) {
             return null;
         }
-        byte[] digest = inventory.classDigests().get(internalClassName + ".class");
+        byte[] digest = inventory.classDigests().get(classEntryName(internalClassName));
         return digest == null ? null : digest.clone();
     }
 
     public Path uniqueClassOrigin(String internalClassName) {
-        if (internalClassName == null || internalClassName.isBlank() || internalClassName.indexOf('.') >= 0) {
-            return null;
-        }
-        return uniqueClassOrigins.get(internalClassName);
+        if (!isBoundedInternalClassName(internalClassName)) return null;
+        Path origin = uniqueClassOrigins.get(internalClassName);
+        return isOriginAvailable(origin) ? origin : null;
+    }
+
+    private boolean isBoundedInternalClassName(String internalClassName) {
+        return isValidInternalClassName(internalClassName, maximumClassNameBytes);
+    }
+
+    private boolean isDefinitionClassName(String internalClassName) {
+        return !"module-info".equals(internalClassName) && isBoundedInternalClassName(internalClassName);
+    }
+
+    private boolean isOriginAvailable(Path origin) {
+        return origin != null && (targetClassPathSet.contains(origin) || runtimeClassPathExpansionPlan.isUrlAdded(origin));
     }
 
     public int classEntryCount() {
@@ -293,11 +460,12 @@ public final class RuntimeClassOriginSnapshot {
                 + " class_entries=" + classEntryCount
                 + " class_bytes=" + classByteCount
                 + " classpath_entries=" + targetClassPath.size()
+                + " runtime_artifacts=" + runtimeArtifacts.size()
                 + " target_loader=" + targetClassLoader.getClass().getName()
                 + " frontend_mod=" + modIds.contains("rs_fabric_frontend_probe");
     }
 
-    private static Map<String, byte[]> snapshotClassEntries(Path origin, Budget budget) {
+    static Map<String, byte[]> snapshotClassEntries(Path origin, Budget budget) {
         Map<String, byte[]> entries = new HashMap<>();
         if (Files.isDirectory(origin, LinkOption.NOFOLLOW_LINKS)) {
             try (Stream<Path> paths = Files.walk(origin)) {
@@ -317,6 +485,11 @@ public final class RuntimeClassOriginSnapshot {
                     String entryName = origin.relativize(path).toString()
                             .replace(path.getFileSystem().getSeparator(), "/");
                     if (!entryName.endsWith(".class")) {
+                        continue;
+                    }
+                    budget.checkClassName(entryName);
+                    String internalName = entryName.substring(0, entryName.length() - ".class".length());
+                    if (!isValidInternalClassName(internalName, budget.limits.maximumClassNameBytes())) {
                         continue;
                     }
                     budget.accountClassName(entryName);
@@ -356,6 +529,11 @@ public final class RuntimeClassOriginSnapshot {
                     continue;
                 }
                 budget.checkClassName(runtimeEntry.logicalName());
+                String internalName = runtimeEntry.logicalName().substring(
+                        0, runtimeEntry.logicalName().length() - ".class".length());
+                if (!isValidInternalClassName(internalName, budget.limits.maximumClassNameBytes())) {
+                    continue;
+                }
                 boolean firstLogicalEntry = !logicalClassEntries.contains(runtimeEntry.logicalName());
                 if (firstLogicalEntry) {
                     budget.accountClassName(runtimeEntry.logicalName());
@@ -442,8 +620,9 @@ public final class RuntimeClassOriginSnapshot {
             throw new IllegalStateException("Fabric returned a null class origin");
         }
         Path nativePath = source;
-        if ("jar".equals(source.getFileSystem().provider().getScheme())) {
-            String location = source.toUri().getRawSchemeSpecificPart();
+        URI sourceUri = source.toUri();
+        if ("jar".equals(sourceUri.getScheme())) {
+            String location = sourceUri.getRawSchemeSpecificPart();
             int boundary = location.indexOf("!/");
             if (boundary < 0) {
                 throw new IllegalStateException("Fabric returned an invalid archive class origin: " + source);
@@ -460,6 +639,8 @@ public final class RuntimeClassOriginSnapshot {
                 throw new IllegalStateException("Fabric returned a non-file archive class origin: " + source);
             }
             nativePath = Path.of(archiveUri.getPath());
+        } else if (!"file".equals(sourceUri.getScheme())) {
+            throw new IllegalStateException("Fabric returned a non-file class origin: " + source);
         }
         Path absolute = nativePath.toAbsolutePath().normalize();
         requireNoSymbolicLinks(absolute);
@@ -488,15 +669,23 @@ public final class RuntimeClassOriginSnapshot {
         }
     }
 
-    private static final class Budget {
+    static final class Budget {
         private final Limits limits;
         private int originEntryCount;
         private int classEntryCount;
         private long totalBytes;
         private long totalClassNameBytes;
 
-        private Budget(Limits limits) {
+        Budget(Limits limits) {
             this.limits = limits;
+        }
+
+        int classEntryCount() {
+            return classEntryCount;
+        }
+
+        long totalBytes() {
+            return totalBytes;
         }
 
         private void account(int bytes, long currentClassBytes) {

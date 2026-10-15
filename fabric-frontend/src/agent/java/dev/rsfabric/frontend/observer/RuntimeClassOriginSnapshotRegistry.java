@@ -23,6 +23,10 @@ final class RuntimeClassOriginSnapshotRegistry {
         return current;
     }
 
+    RuntimeClassOriginSnapshot snapshotIfPublished() {
+        return snapshot.get();
+    }
+
     boolean isPublished() {
         return snapshot.get() != null;
     }
