@@ -75,7 +75,8 @@ public final class PostMixinObserverAgent {
     }
 
     /** Called at guarded Fabric Loader classpath mutation entries while the delegate monitor is held. */
-    public static void assertRuntimeClassPathMutationAllowedFromKnotClassDelegate() {
+    public static void assertRuntimeClassPathMutationAllowedFromKnotClassDelegate(
+            Path path, String[] prefixes, int mutation) {
         if (!runtimeOriginSnapshotCaptureEnabled) {
             return;
         }
@@ -85,13 +86,63 @@ public final class PostMixinObserverAgent {
                 || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")
                 || !(caller.getMethodName().equals("addCodeSource")
                         && caller.getDescriptor().equals("(Ljava/nio/file/Path;)V")
+                        && mutation == 2 && prefixes == null
                         || caller.getMethodName().equals("setAllowedPrefixes")
                         && caller.getDescriptor().equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                        && mutation == 1
                         || caller.getMethodName().equals("setValidParentClassPath")
                         && caller.getDescriptor().equals("(Ljava/util/Collection;)V"))) {
             throw new IllegalStateException("runtime classpath guard was not called from a trusted KnotClassDelegate mutator");
         }
-        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.DELEGATE);
+        if (caller.getMethodName().equals("setValidParentClassPath")) {
+            throw new SecurityException("Minecraft provider may not change Knot parent classpath policy after capture");
+        }
+        RuntimeClassPathExpansionPlan.Mutation expectedMutation = mutation == 1
+                ? RuntimeClassPathExpansionPlan.Mutation.ALLOWED_PREFIXES
+                : RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE;
+        RuntimeClassPathExpansionPlan.Invocation invocation =
+                mutation == 1 && isDirectProviderAllowedPrefixesCall()
+                        ? RuntimeClassPathExpansionPlan.Invocation.DIRECT_PROVIDER_PREFIX
+                        : RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH;
+        assertRuntimeClassPathMutationAllowed(
+                RUNTIME_ORIGIN_SNAPSHOTS,
+                MutationEntry.DELEGATE,
+                path,
+                prefixes,
+                expectedMutation,
+                invocation,
+                null);
+    }
+
+    private static boolean isDirectProviderAllowedPrefixesCall() {
+        List<StackWalker.StackFrame> frames = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                stream -> stream.skip(2).limit(4).toList());
+        return isTrustedFrame(frames, 0,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate", "setAllowedPrefixes",
+                        "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                && isTrustedFrame(frames, 1,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "setAllowedPrefixes",
+                        "(Ljava/nio/file/Path;[Ljava/lang/String;)V")
+                && isTrustedFrame(frames, 2,
+                        "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider", "unlockClassPath",
+                        "(Lnet/fabricmc/loader/impl/launch/FabricLauncher;)V")
+                && isTrustedFrame(frames, 3,
+                        "net.fabricmc.loader.impl.launch.knot.Knot", "init",
+                        "([Ljava/lang/String;)Ljava/lang/ClassLoader;");
+    }
+
+    /** Parent delegation is fixed at startup and cannot change after publishing the origin snapshot. */
+    public static void assertRuntimeParentClassPathMutationAllowedFromKnotClassDelegate() {
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")
+                || !caller.getMethodName().equals("setValidParentClassPath")
+                || !caller.getDescriptor().equals("(Ljava/util/Collection;)V")) {
+            throw new IllegalStateException("parent classpath guard was not called from the pinned Knot delegate");
+        }
+        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.PARENT_POLICY);
     }
 
     /** Returns the actual delegate monitor for an atomic Knot.addToClassPath operation. */
@@ -121,7 +172,7 @@ public final class PostMixinObserverAgent {
     }
 
     /** Called before Knot.addToClassPath changes either prefixes or code sources. */
-    public static void assertRuntimeClassPathMutationAllowedFromKnot() {
+    public static void assertRuntimeClassPathMutationAllowedFromKnot(Path path, String[] prefixes) {
         if (!runtimeOriginSnapshotCaptureEnabled) {
             return;
         }
@@ -133,7 +184,14 @@ public final class PostMixinObserverAgent {
                 || !caller.getDescriptor().equals("(Ljava/nio/file/Path;[Ljava/lang/String;)V")) {
             throw new IllegalStateException("runtime classpath guard was not called from Knot.addToClassPath");
         }
-        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.KNOT);
+        assertRuntimeClassPathMutationAllowed(
+                RUNTIME_ORIGIN_SNAPSHOTS,
+                MutationEntry.KNOT,
+                path,
+                prefixes,
+                RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
+                RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH,
+                null);
     }
 
     /** Returns the delegate monitor used by Knot for the nested URLClassLoader mutation sink. */
@@ -180,7 +238,26 @@ public final class PostMixinObserverAgent {
                 || url == null) {
             throw new IllegalStateException("URL classpath guard was not called from the trusted Knot sink");
         }
-        assertRuntimeClassPathMutationAllowed(RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.DYNAMIC_URL_LOADER);
+        assertRuntimeClassPathMutationAllowed(
+                RUNTIME_ORIGIN_SNAPSHOTS, MutationEntry.DYNAMIC_URL_LOADER, null, null, null, null, url);
+    }
+
+    /** Commits a planned origin only after the pinned URLClassLoader sink returned normally. */
+    public static void completeRuntimeClassPathAdditionFromDynamicUrlLoader(URL url) {
+        if (!runtimeOriginSnapshotCaptureEnabled || !RUNTIME_ORIGIN_SNAPSHOTS.isPublished()) return;
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassLoader$DynamicURLClassLoader")
+                || !caller.getMethodName().equals("addURL")
+                || !caller.getDescriptor().equals("(Ljava/net/URL;)V")
+                || url == null) {
+            throw new SecurityException("runtime classpath completion was not called by the trusted URL sink");
+        }
+        if (!RUNTIME_ORIGIN_SNAPSHOTS.snapshot().runtimeClassPathExpansionPlan().completeDynamicUrl(url)) {
+            throw new SecurityException("Knot URL addition did not complete its authorized provider artifact");
+        }
     }
 
     /** Opens a same-thread, one-callsite window for MinecraftGameProvider's pinned classpath unlock. */
@@ -192,6 +269,7 @@ public final class PostMixinObserverAgent {
         if (Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
             throw new IllegalStateException("trusted game classpath expansion is already active");
         }
+        RUNTIME_ORIGIN_SNAPSHOTS.snapshot().runtimeClassPathExpansionPlan().open();
         TRUSTED_GAME_CLASSPATH_EXPANSION.set(Boolean.TRUE);
     }
 
@@ -201,7 +279,24 @@ public final class PostMixinObserverAgent {
         if (!Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
             throw new IllegalStateException("trusted game classpath expansion is not active");
         }
-        TRUSTED_GAME_CLASSPATH_EXPANSION.remove();
+        try {
+            RUNTIME_ORIGIN_SNAPSHOTS.snapshot().runtimeClassPathExpansionPlan().close();
+        } finally {
+            TRUSTED_GAME_CLASSPATH_EXPANSION.remove();
+        }
+    }
+
+    /** Closes a failed provider call without replacing its original exception with a completion error. */
+    public static void abortTrustedGameClassPathExpansionFromKnot() {
+        requireDirectKnotInitCaller("abort the game classpath expansion window");
+        if (!Boolean.TRUE.equals(TRUSTED_GAME_CLASSPATH_EXPANSION.get())) {
+            throw new IllegalStateException("trusted game classpath expansion is not active");
+        }
+        try {
+            RUNTIME_ORIGIN_SNAPSHOTS.snapshot().runtimeClassPathExpansionPlan().abort();
+        } finally {
+            TRUSTED_GAME_CLASSPATH_EXPANSION.remove();
+        }
     }
 
     /** Captures the nested Mod payload Fabric stores after parsing its parent archive entry. */
@@ -449,13 +544,35 @@ public final class PostMixinObserverAgent {
 
     static void assertRuntimeClassPathMutationAllowed(
             RuntimeClassOriginSnapshotRegistry registry, MutationEntry mutationEntry) {
+        assertRuntimeClassPathMutationAllowed(registry, mutationEntry, null, null, null, null, null);
+    }
+
+    private static void assertRuntimeClassPathMutationAllowed(
+            RuntimeClassOriginSnapshotRegistry registry,
+            MutationEntry mutationEntry,
+            Path path,
+            String[] prefixes,
+            RuntimeClassPathExpansionPlan.Mutation operation,
+            RuntimeClassPathExpansionPlan.Invocation invocation,
+            URL url) {
         if (registry.isPublished()) {
-            if (trustedGameClassPathExpansionAllowed(mutationEntry)) {
-                return;
+            if (!trustedGameClassPathExpansionAllowed(mutationEntry)) {
+                String marker = "RS_FABRIC_RUNTIME_CLASS_PATH_ADDITION_DENIED reason=origin_snapshot_sealed";
+                System.err.println(marker);
+                throw new IllegalStateException(marker);
             }
-            String marker = "RS_FABRIC_RUNTIME_CLASS_PATH_ADDITION_DENIED reason=origin_snapshot_sealed";
-            System.err.println(marker);
-            throw new IllegalStateException(marker);
+            RuntimeClassPathExpansionPlan expansionPlan = registry.snapshot().runtimeClassPathExpansionPlan();
+            switch (mutationEntry) {
+                case KNOT -> expansionPlan.requireKnotAddToClassPath(path, prefixes);
+                case DELEGATE -> expansionPlan.authorizeDelegateMutation(path, prefixes, operation, invocation);
+                case DYNAMIC_URL_LOADER -> {
+                    if (!expansionPlan.authorizeDynamicUrl(url)) {
+                        throw new SecurityException("Knot URL addition did not match an authorized provider artifact");
+                    }
+                }
+                case PARENT_POLICY -> throw new SecurityException(
+                        "Minecraft provider may not change Knot parent classpath policy after origin capture");
+            }
         }
     }
 
@@ -469,6 +586,7 @@ public final class PostMixinObserverAgent {
             case KNOT -> isTrustedGameUnlockFrames(frames, 0);
             case DELEGATE -> isTrustedDelegateMutationFrames(frames);
             case DYNAMIC_URL_LOADER -> isTrustedDynamicUrlMutationFrames(frames);
+            case PARENT_POLICY -> false;
         };
     }
 
@@ -566,7 +684,8 @@ public final class PostMixinObserverAgent {
     enum MutationEntry {
         KNOT,
         DELEGATE,
-        DYNAMIC_URL_LOADER
+        DYNAMIC_URL_LOADER,
+        PARENT_POLICY
     }
 
     /** Returns the single startup snapshot, failing if Fabric has not published it yet. */

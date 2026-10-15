@@ -94,6 +94,7 @@ public final class RuntimeClassOriginSnapshot {
     private final ClassLoader targetClassLoader;
     private final List<Path> targetClassPath;
     private final Set<Path> targetClassPathSet;
+    private final List<Path> parentClassPath;
     private final Map<Path, OriginInventory> origins;
     private final Map<Path, Path> lexicalOriginAliases;
     private final Map<Path, RuntimeArtifactRoot> runtimeArtifacts;
@@ -107,6 +108,7 @@ public final class RuntimeClassOriginSnapshot {
     private RuntimeClassOriginSnapshot(
             ClassLoader targetClassLoader,
             List<Path> targetClassPath,
+            List<Path> parentClassPath,
             Map<Path, OriginInventory> origins,
             Map<Path, Path> lexicalOriginAliases,
             Map<Path, RuntimeArtifactRoot> runtimeArtifacts,
@@ -119,6 +121,7 @@ public final class RuntimeClassOriginSnapshot {
         this.targetClassLoader = targetClassLoader;
         this.targetClassPath = List.copyOf(targetClassPath);
         this.targetClassPathSet = Set.copyOf(targetClassPath);
+        this.parentClassPath = List.copyOf(parentClassPath);
         Map<Path, OriginInventory> frozenOrigins = new HashMap<>(origins.size());
         origins.forEach((path, inventory) -> frozenOrigins.put(path, inventory.copy()));
         this.origins = Map.copyOf(frozenOrigins);
@@ -153,12 +156,14 @@ public final class RuntimeClassOriginSnapshot {
                 throw new IllegalStateException("Fabric target class path exceeded its bounded entry capacity");
             }
         }
-        return capture(artifactRoots, targetClassLoader, List.copyOf(classPath), List.of(), limits);
+        return capture(artifactRoots, targetClassLoader, List.copyOf(classPath), List.of(),
+                RuntimeClassPathExpansionPlan.empty(), List.of(), limits);
     }
 
     static RuntimeClassOriginSnapshot capture(
             List<ArtifactRoot> artifactRoots, ClassLoader targetClassLoader, List<Path> targetClassPath, Limits limits) {
-        return capture(artifactRoots, targetClassLoader, targetClassPath, List.of(), limits);
+        return capture(artifactRoots, targetClassLoader, targetClassPath, List.of(),
+                RuntimeClassPathExpansionPlan.empty(), List.of(), limits);
     }
 
     static RuntimeClassOriginSnapshot capture(
@@ -167,13 +172,8 @@ public final class RuntimeClassOriginSnapshot {
             List<Path> targetClassPath,
             List<RuntimeArtifactRoot> runtimeArtifactRoots,
             Limits limits) {
-        return capture(
-                artifactRoots,
-                targetClassLoader,
-                targetClassPath,
-                runtimeArtifactRoots,
-                RuntimeClassPathExpansionPlan.empty(),
-                limits);
+        return capture(artifactRoots, targetClassLoader, targetClassPath, runtimeArtifactRoots,
+                RuntimeClassPathExpansionPlan.empty(), List.of(), limits);
     }
 
     static RuntimeClassOriginSnapshot capture(
@@ -182,6 +182,18 @@ public final class RuntimeClassOriginSnapshot {
             List<Path> targetClassPath,
             List<RuntimeArtifactRoot> runtimeArtifactRoots,
             RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
+            Limits limits) {
+        return capture(artifactRoots, targetClassLoader, targetClassPath, runtimeArtifactRoots,
+                runtimeClassPathExpansionPlan, List.of(), limits);
+    }
+
+    static RuntimeClassOriginSnapshot capture(
+            List<ArtifactRoot> artifactRoots,
+            ClassLoader targetClassLoader,
+            List<Path> targetClassPath,
+            List<RuntimeArtifactRoot> runtimeArtifactRoots,
+            RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
+            List<Path> parentClassPath,
             Limits limits) {
         if (artifactRoots == null || artifactRoots.isEmpty()) {
             throw new IllegalStateException("Fabric returned an empty class-origin inventory");
@@ -203,9 +215,10 @@ public final class RuntimeClassOriginSnapshot {
         }
         if (runtimeArtifactRoots == null || runtimeArtifactRoots.size() > limits.maximumOrigins()
                 || runtimeClassPathExpansionPlan == null
-                || !runtimeClassPathExpansionPlan.canCaptureSnapshot()) {
+                || !runtimeClassPathExpansionPlan.canCaptureSnapshot()
+                || parentClassPath == null || parentClassPath.size() > limits.maximumTargetClassPathEntries()) {
             throw new IllegalStateException(
-                    "runtime artifact origin inventory or classpath expansion plan is invalid or exceeded its bound");
+                    "runtime artifact origin inventory, parent classpath, or expansion plan is invalid or exceeded its bound");
         }
 
         List<Path> normalizedTargetClassPath = new java.util.ArrayList<>(targetClassPath.size());
@@ -219,6 +232,15 @@ public final class RuntimeClassOriginSnapshot {
             normalizedTargetClassPath.add(normalized);
             lexicalOriginAliases.put(path.toAbsolutePath().normalize(), normalized);
             lexicalOriginAliases.put(normalized, normalized);
+        }
+        List<Path> normalizedParentClassPath = new java.util.ArrayList<>(parentClassPath.size());
+        Set<Path> parentClassPathSet = new HashSet<>();
+        for (Path path : parentClassPath) {
+            Path normalized = normalizeOrigin(path);
+            if (!parentClassPathSet.add(normalized)) {
+                throw new IllegalStateException("Fabric parent class path contains a duplicate source: " + normalized);
+            }
+            normalizedParentClassPath.add(normalized);
         }
 
         Map<Path, RuntimeArtifactRoot> runtimeArtifacts = new HashMap<>();
@@ -314,6 +336,7 @@ public final class RuntimeClassOriginSnapshot {
         return new RuntimeClassOriginSnapshot(
                 targetClassLoader,
                 normalizedTargetClassPath,
+                normalizedParentClassPath,
                 frozenOrigins,
                 lexicalOriginAliases,
                 runtimeArtifacts,
@@ -335,6 +358,10 @@ public final class RuntimeClassOriginSnapshot {
 
     public List<Path> targetClassPath() {
         return targetClassPath;
+    }
+
+    public List<Path> parentClassPath() {
+        return parentClassPath;
     }
 
     public Set<Path> origins() {
@@ -460,6 +487,7 @@ public final class RuntimeClassOriginSnapshot {
                 + " class_entries=" + classEntryCount
                 + " class_bytes=" + classByteCount
                 + " classpath_entries=" + targetClassPath.size()
+                + " parent_classpath_entries=" + parentClassPath.size()
                 + " runtime_artifacts=" + runtimeArtifacts.size()
                 + " target_loader=" + targetClassLoader.getClass().getName()
                 + " frontend_mod=" + modIds.contains("rs_fabric_frontend_probe");

@@ -45,6 +45,8 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final String CAPTURE_METHOD = "captureRuntimeClassOriginSnapshotFromKnotInit";
     private static final String CLASS_PATH_GATE_METHOD =
             "assertRuntimeClassPathMutationAllowedFromKnotClassDelegate";
+    private static final String PARENT_CLASS_PATH_GATE_METHOD =
+            "assertRuntimeParentClassPathMutationAllowedFromKnotClassDelegate";
     private static final AtomicBoolean CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean URL_CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED = new AtomicBoolean();
@@ -214,7 +216,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                         super.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
                                 "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
-                                "endTrustedGameClassPathExpansionFromKnot",
+                                "abortTrustedGameClassPathExpansionFromKnot",
                                 "()V",
                                 false);
                         super.visitInsn(Opcodes.ATHROW);
@@ -278,11 +280,25 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                     @Override
                     public void visitCode() {
                         super.visitCode();
+                        String observer = "dev/rsfabric/frontend/observer/PostMixinObserverAgent";
+                        if (name.equals(SET_VALID_PARENT_CLASS_PATH)) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC, observer, PARENT_CLASS_PATH_GATE_METHOD, "()V", false);
+                            return;
+                        }
+                        super.visitVarInsn(Opcodes.ALOAD, 1);
+                        if (name.equals(SET_ALLOWED_PREFIXES)) {
+                            super.visitVarInsn(Opcodes.ALOAD, 2);
+                            super.visitInsn(Opcodes.ICONST_1);
+                        } else {
+                            super.visitInsn(Opcodes.ACONST_NULL);
+                            super.visitInsn(Opcodes.ICONST_2);
+                        }
                         super.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
-                                "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                                observer,
                                 CLASS_PATH_GATE_METHOD,
-                                "()V",
+                                "(Ljava/nio/file/Path;[Ljava/lang/String;I)V",
                                 false);
                     }
                 };
@@ -440,6 +456,10 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         method.visitVarInsn(Opcodes.ALOAD, 1);
         method.visitMethodInsn(
                 Opcodes.INVOKESPECIAL, "java/net/URLClassLoader", "addURL", DYNAMIC_URL_ADD, false);
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC, owner, "completeRuntimeClassPathAdditionFromDynamicUrlLoader",
+                "(Ljava/net/URL;)V", false);
         method.visitLabel(end);
         method.visitVarInsn(Opcodes.ALOAD, 2);
         method.visitInsn(Opcodes.MONITOREXIT);
@@ -648,8 +668,14 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         method.visitVarInsn(Opcodes.ASTORE, 3);
         method.visitInsn(Opcodes.MONITORENTER);
         method.visitLabel(start);
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitVarInsn(Opcodes.ALOAD, 2);
         method.visitMethodInsn(
-                Opcodes.INVOKESTATIC, owner, "assertRuntimeClassPathMutationAllowedFromKnot", "()V", false);
+                Opcodes.INVOKESTATIC,
+                owner,
+                "assertRuntimeClassPathMutationAllowedFromKnot",
+                "(Ljava/nio/file/Path;[Ljava/lang/String;)V",
+                false);
         method.visitVarInsn(Opcodes.ALOAD, 0);
         method.visitVarInsn(Opcodes.ALOAD, 1);
         method.visitVarInsn(Opcodes.ALOAD, 2);

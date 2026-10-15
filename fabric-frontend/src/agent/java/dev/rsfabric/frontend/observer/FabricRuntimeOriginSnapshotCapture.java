@@ -42,6 +42,8 @@ final class FabricRuntimeOriginSnapshotCapture {
     private static final String KNOT_CLASS_LOADER = "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
     private static final String KNOT_CLASS_DELEGATE = "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate";
     private static final String KNOT = "net.fabricmc.loader.impl.launch.knot.Knot";
+    private static final String MINECRAFT_GAME_PROVIDER =
+            "net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider";
     private static final String FABRIC_LOADER_MOD_ID = "fabricloader";
     private static final String RUNTIME_ORIGIN_PROBE_PROPERTY = "rsfabric.observer.runtimeOriginSnapshotProbe";
     private static final int MAX_MODS = RuntimeClassOriginSnapshot.DEFAULT_LIMITS.maximumOrigins();
@@ -238,8 +240,25 @@ final class FabricRuntimeOriginSnapshotCapture {
                 throw new IllegalStateException("Fabric returned an empty Mod inventory");
             }
 
-            List<Path> targetClassPath = targetClassPath(
+            KnotClassPath knotClassPath = targetClassPath(
                     targetLoader, delegate, targetType, delegateType);
+            List<Path> targetClassPath = knotClassPath.targetPaths();
+            Class<?> minecraftGameProviderType = trustedClass(MINECRAFT_GAME_PROVIDER, authenticatedKnotClass);
+            Object gameProvider = invoke(fabricLoaderImplementation.getMethod("getGameProvider"), fabricLoader);
+            if (gameProvider == null || gameProvider.getClass() != minecraftGameProviderType) {
+                throw new IllegalStateException("Fabric selected an unexpected Minecraft game provider");
+            }
+            Object gameId = invoke(minecraftGameProviderType.getMethod("getGameId"), gameProvider);
+            Object gameVersion = invoke(minecraftGameProviderType.getMethod("getNormalizedGameVersion"), gameProvider);
+            if (!(gameId instanceof String exactGameId) || !exactGameId.equals("minecraft")
+                    || !(gameVersion instanceof String normalizedGameVersion) || normalizedGameVersion.isBlank()) {
+                throw new IllegalStateException("Fabric Minecraft game provider returned an incomplete runtime identity");
+            }
+            MinecraftGameProviderRuntimeArtifacts.Capture providerArtifacts =
+                    MinecraftGameProviderRuntimeArtifacts.capture(
+                            minecraftGameProviderType, gameProvider, normalizedGameVersion, targetClassPath);
+            MinecraftGameProviderRuntimeArtifacts.requireParentClassPathMatch(
+                    providerArtifacts.validParentClassPath(), knotClassPath.parentPaths());
             Set<Path> targetClassPathSet = Set.copyOf(targetClassPath);
             List<RuntimeClassOriginSnapshot.ArtifactRoot> roots = new ArrayList<>();
             Set<OriginAssociation> associations = new LinkedHashSet<>();
@@ -286,8 +305,16 @@ final class FabricRuntimeOriginSnapshotCapture {
             if (roots.isEmpty()) {
                 throw new IllegalStateException("Fabric Mod inventory has no target classpath sources");
             }
+            Set<Path> modOrigins = new HashSet<>();
+            for (RuntimeClassOriginSnapshot.ArtifactRoot root : roots) modOrigins.add(root.path());
             RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
-                    roots, targetLoader, targetClassPath, RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+                    roots,
+                    targetLoader,
+                    targetClassPath,
+                    providerArtifacts.runtimeRootsForSnapshot(modOrigins),
+                    providerArtifacts.expansionPlan(),
+                    knotClassPath.parentPaths(),
+                    RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
             for (Map.Entry<Path, byte[]> nestedOutput : nestedOutputDigests.entrySet()) {
                 byte[] afterSnapshot = sha256Artifact(nestedOutput.getKey(), nestedBudget);
                 if (!Arrays.equals(nestedOutput.getValue(), afterSnapshot)) {
@@ -465,7 +492,7 @@ final class FabricRuntimeOriginSnapshotCapture {
         return delegate;
     }
 
-    private static List<Path> targetClassPath(
+    private static KnotClassPath targetClassPath(
             ClassLoader targetLoader, Object delegate, Class<?> targetType, Class<?> delegateType)
             throws ReflectiveOperationException {
         if (targetLoader.getClass() != targetType || delegate == null || delegate.getClass() != delegateType) {
@@ -511,7 +538,29 @@ final class FabricRuntimeOriginSnapshotCapture {
         if (!delegatePathSet.equals(orderedPathSet)) {
             throw new IllegalStateException("Knot delegate and URL classpath source paths do not match");
         }
-        return List.copyOf(orderedPaths);
+        Field parentSourcesField = delegate.getClass().getDeclaredField("validParentCodeSources");
+        if (parentSourcesField.getType() != Set.class || !parentSourcesField.trySetAccessible()) {
+            throw new IllegalStateException("pinned Knot delegate parent classpath field changed");
+        }
+        Object rawParentSources = parentSourcesField.get(delegate);
+        if (!(rawParentSources instanceof Set<?> parentSources)
+                || parentSources.size() > MAX_TARGET_CLASS_PATH_ENTRIES) {
+            throw new IllegalStateException("Knot delegate has an invalid parent classpath inventory");
+        }
+        List<Path> parentPaths = new ArrayList<>(parentSources.size());
+        Set<Path> parentPathSet = new HashSet<>();
+        for (Object source : parentSources) {
+            if (!(source instanceof Path path)) {
+                throw new IllegalStateException("Knot delegate parent classpath contains a non-path source");
+            }
+            Path normalized = RuntimeClassOriginSnapshot.normalizeOrigin(path);
+            if (!parentPathSet.add(normalized)) {
+                throw new IllegalStateException("Knot delegate parent classpath contains a duplicate source");
+            }
+            parentPaths.add(normalized);
+        }
+        parentPaths.sort(java.util.Comparator.comparing(Path::toString));
+        return new KnotClassPath(orderedPaths, parentPaths);
     }
 
     private static Path pathFromFileUrl(URL url) throws ReflectiveOperationException {
@@ -744,6 +793,13 @@ final class FabricRuntimeOriginSnapshotCapture {
             List<Path> candidateOriginPaths,
             Object parentCandidate,
             FabricNestedModLineage.SourceFingerprint nestedSourceFingerprint) {}
+
+    private record KnotClassPath(List<Path> targetPaths, List<Path> parentPaths) {
+        private KnotClassPath {
+            targetPaths = List.copyOf(targetPaths);
+            parentPaths = List.copyOf(parentPaths);
+        }
+    }
 
     private record OriginAssociation(String modId, Path path) {}
 
