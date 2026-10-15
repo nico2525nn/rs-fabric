@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -16,9 +17,11 @@ final class MinecraftGameProviderRuntimeArtifacts {
 
     record Capture(
             Path gameJar,
+            List<Path> validParentClassPath,
             List<RuntimeClassOriginSnapshot.RuntimeArtifactRoot> runtimeRoots,
             RuntimeClassPathExpansionPlan expansionPlan) {
         Capture {
+            validParentClassPath = List.copyOf(validParentClassPath);
             runtimeRoots = List.copyOf(runtimeRoots);
         }
 
@@ -62,6 +65,7 @@ final class MinecraftGameProviderRuntimeArtifacts {
             }
             Path gameJar = RuntimeClassOriginSnapshot.normalizeOrigin(suppliedGameJar);
             List<Path> gameJars = readPathList(providerType, provider, "gameJars");
+            List<Path> validParentClassPath = readPathCollection(providerType, provider, "validParentClassPath");
             Path realmsJar = readOptionalPath(providerType, provider, "realmsJar");
             List<Path> logJarList = readPathSet(providerType, provider, "logJars");
             List<Path> miscGameLibraries = readPathList(providerType, provider, "miscGameLibraries");
@@ -119,9 +123,18 @@ final class MinecraftGameProviderRuntimeArtifacts {
                                     + "nor scheduled for URL addition: " + root.path().getFileName());
                 }
             }
-            return new Capture(gameJar, roots, new RuntimeClassPathExpansionPlan(operations));
+            return new Capture(gameJar, validParentClassPath, roots, new RuntimeClassPathExpansionPlan(operations));
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("could not read the pinned MinecraftGameProvider artifact inventory", error);
+        }
+    }
+
+    static void requireParentClassPathMatch(List<Path> providerPaths, List<Path> delegatePaths) {
+        if (providerPaths == null || delegatePaths == null
+                || providerPaths.size() != delegatePaths.size()
+                || !new HashSet<>(providerPaths).equals(new HashSet<>(delegatePaths))) {
+            throw new IllegalStateException(
+                    "Knot parent classpath differs from the selected MinecraftGameProvider policy");
         }
     }
 
@@ -182,6 +195,28 @@ final class MinecraftGameProviderRuntimeArtifacts {
         Object raw = readField(providerType, provider, name, Set.class);
         if (!(raw instanceof Set<?> paths) || paths.size() > MAX_PROVIDER_PATHS) {
             throw new IllegalStateException("MinecraftGameProvider has an invalid " + name + " set");
+        }
+        List<Path> normalized = new ArrayList<>(paths.size());
+        Set<Path> unique = new HashSet<>();
+        for (Object value : paths) {
+            if (!(value instanceof Path path)) {
+                throw new IllegalStateException("MinecraftGameProvider has a non-path in " + name);
+            }
+            Path origin = RuntimeClassOriginSnapshot.normalizeOrigin(path);
+            if (!unique.add(origin)) {
+                throw new IllegalStateException("MinecraftGameProvider repeated an origin in " + name);
+            }
+            normalized.add(origin);
+        }
+        normalized.sort(Comparator.comparing(Path::toString));
+        return List.copyOf(normalized);
+    }
+
+    private static List<Path> readPathCollection(Class<?> providerType, Object provider, String name)
+            throws ReflectiveOperationException {
+        Object raw = readField(providerType, provider, name, Collection.class);
+        if (!(raw instanceof Collection<?> paths) || paths.size() > MAX_PROVIDER_PATHS) {
+            throw new IllegalStateException("MinecraftGameProvider has an invalid " + name + " collection");
         }
         List<Path> normalized = new ArrayList<>(paths.size());
         Set<Path> unique = new HashSet<>();

@@ -85,6 +85,11 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                                 && methodName.equals("endTrustedGameClassPathExpansionFromKnot")) {
                             events.add("unlock-end");
                         }
+                        if (opcode == Opcodes.INVOKESTATIC
+                                && owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && methodName.equals("abortTrustedGameClassPathExpansionFromKnot")) {
+                            events.add("unlock-abort");
+                        }
                         if (opcode == Opcodes.INVOKEVIRTUAL
                                 && owner.equals("net/fabricmc/loader/impl/FabricLoaderImpl")
                                 && methodName.equals("invokeEntrypoints")
@@ -98,7 +103,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
         }, 0);
 
         assertEquals(
-                List.of("snapshot", "mixin-bootstrap", "unlock-begin", "unlock", "unlock-end", "dispatch", "unlock-end"),
+                List.of("snapshot", "mixin-bootstrap", "unlock-begin", "unlock", "unlock-end", "dispatch", "unlock-abort"),
                 events);
     }
 
@@ -148,9 +153,15 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                             assertEquals(Opcodes.INVOKESTATIC, opcode);
                             assertEquals(
                                     "dev/rsfabric/frontend/observer/PostMixinObserverAgent", owner);
-                            assertEquals(
-                                    "assertRuntimeClassPathMutationAllowedFromKnotClassDelegate", methodName);
-                            assertEquals("()V", methodDescriptor);
+                            if (name.equals("setValidParentClassPath")) {
+                                assertEquals(
+                                        "assertRuntimeParentClassPathMutationAllowedFromKnotClassDelegate", methodName);
+                                assertEquals("()V", methodDescriptor);
+                            } else {
+                                assertEquals(
+                                        "assertRuntimeClassPathMutationAllowedFromKnotClassDelegate", methodName);
+                                assertEquals("(Ljava/nio/file/Path;[Ljava/lang/String;I)V", methodDescriptor);
+                            }
                             firstInstructions.add(name);
                         }
                     }
@@ -280,6 +291,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                             synchronizedMutationOrder.add("lock");
                         } else if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
                                 && methodName.equals("assertRuntimeClassPathMutationAllowedFromKnot")) {
+                            assertEquals("(Ljava/nio/file/Path;[Ljava/lang/String;)V", methodDescriptor);
                             synchronizedMutationOrder.add("gate");
                         } else if (methodName.equals("$rsfabric$addToClassPath")) {
                             synchronizedMutationOrder.add("mutate");
@@ -342,6 +354,10 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                                 && methodName.equals("addURL")
                                 && methodDescriptor.equals("(Ljava/net/URL;)V")) {
                             urlMutationOrder.add("mutate");
+                        } else if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && methodName.equals("completeRuntimeClassPathAdditionFromDynamicUrlLoader")
+                                && methodDescriptor.equals("(Ljava/net/URL;)V")) {
+                            urlMutationOrder.add("publish");
                         }
                     }
 
@@ -357,7 +373,7 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
         assertTrue(!retainedRawSinkMethod[0], "no reflectively callable ungated URL append method remains");
         assertTrue(guardedSinkIsPublic[0]);
         assertEquals(1, guardedSinkMethodCount[0], "replacement preserves exactly one addURL method");
-        assertEquals(List.of("lock", "monitor-enter", "gate", "mutate", "monitor-exit", "monitor-exit"),
+        assertEquals(List.of("lock", "monitor-enter", "gate", "mutate", "publish", "monitor-exit", "monitor-exit"),
                 urlMutationOrder);
         class VerificationLoader extends ClassLoader {
             VerificationLoader() {

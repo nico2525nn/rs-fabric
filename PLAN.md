@@ -1840,6 +1840,18 @@ zero-initialized ownership contractを持ち、Mod class membershipはsort/final
 runtime deoptimizationの完了証拠には数えない。実admission経路のfocused live proofとPhase 8
 regression matrixが揃うまでPhase 8を完了としない。
 
+Phase 8.1では、Fabricの`Knot.init`からMixin plugin・Mod entrypoint dispatchより前に、実際に選ばれた
+`MinecraftGameProvider`のgame JARとruntime libraryも含めたorigin inventoryを固定する。Mod originと
+provider artifactが同じpathを指す場合はMod identityを優先し、provider artifactを別Modとして扱わない。
+`MinecraftGameProvider.unlockClassPath`が行う起動時の一度の拡張は、その時点でcapturedした順序付きplanの
+path・prefix・mutation・URLと照合する。URL originは、認証済みURL sinkが正常終了した後だけavailableにする。
+snapshot公開前に、選択済みMinecraftGameProviderの`validParentClassPath`とKnot delegateの実値
+`validParentCodeSources`を同一monitor下で正規化・完全一致照合し、不変snapshotへ記録する。
+snapshot公開後のparent-classpath policy変更は拒否する。公開前のFabric初期classpath構築は、その確定後のtarget URL群と
+parent allowlistをsnapshotへ封じる。
+このcaptureとclasspath封印はclass definitionを許可するpolicyではなく、後続のdefinition-admission gateが
+判定するorigin証拠を固定する段階である。
+
 Phase 8.2はnative definition-admission primitiveを追加する。許可判定前にleaseを取得し、
 class-definition ticketのsinkまたはcancelが
 終わるまで保持する。close後は新規threadのleaseを拒否する一方、既存leaseを持つ同一threadのnested
