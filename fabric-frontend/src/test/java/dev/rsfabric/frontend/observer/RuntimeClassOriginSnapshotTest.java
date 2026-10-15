@@ -70,6 +70,29 @@ final class RuntimeClassOriginSnapshotTest {
     }
 
     @Test
+    void freezesTheValidatedParentClasspathIndependentlyOfTheTargetClasspath() throws Exception {
+        Path mod = temporaryDirectory.resolve("parent-policy-mod.jar");
+        Path parentSource = temporaryDirectory.resolve("parent-policy-source.jar");
+        writeJar(mod, "probe/Mod.class", new byte[] {1, 2, 3});
+        writeJar(parentSource, "parent/Loader.class", new byte[] {4, 5, 6});
+        List<Path> mutableParentClassPath = new java.util.ArrayList<>(List.of(parentSource));
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(),
+                RuntimeClassPathExpansionPlan.empty(),
+                mutableParentClassPath,
+                limits(4, 8, 8, 32));
+        mutableParentClassPath.clear();
+
+        assertEquals(List.of(parentSource.toRealPath()), snapshot.parentClassPath());
+        assertTrue(snapshot.readyMarker().contains("parent_classpath_entries=1"));
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.parentClassPath().clear());
+    }
+
+    @Test
     void rejectsBlankAndMalformedInternalNamesAcrossAllOriginLookups() throws Exception {
         Path archive = temporaryDirectory.resolve("malformed-class-names.jar");
         byte[] classBytes = {1, 2, 3};

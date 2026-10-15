@@ -211,6 +211,8 @@ def run_smoke(capture_runtime_origins=False):
                 "class_entries=",
                 "class_bytes=",
                 "classpath_entries=",
+                "parent_classpath_entries=",
+                "runtime_artifacts=",
                 "frontend_mod=true",
                 "target_loader=",
             ):
@@ -218,7 +220,15 @@ def run_smoke(capture_runtime_origins=False):
                     raise AssertionError(f"runtime-origin snapshot omitted {marker}: {snapshot_line}")
             if "Knot" not in snapshot_line:
                 raise AssertionError(f"snapshot is not bound to the Fabric target loader: {snapshot_line}")
-            for field in ("mods", "origins", "class_entries", "class_bytes", "classpath_entries"):
+            for field in (
+                "mods",
+                "origins",
+                "class_entries",
+                "class_bytes",
+                "classpath_entries",
+                "parent_classpath_entries",
+                "runtime_artifacts",
+            ):
                 value = re.search(rf"{field}=(\d+)", snapshot_line)
                 if not value or int(value.group(1)) < 1:
                     raise AssertionError(f"snapshot has no {field}: {snapshot_line}")
@@ -273,6 +283,7 @@ def run_smoke(capture_runtime_origins=False):
                 "direct_prefix_denied=true",
                 "parent_policy_denied=true",
                 "policy_unchanged=true",
+                "parent_snapshot_matches_delegate=true",
                 "direct_url_forward_denied=true",
                 "direct_url_sink_denied=true",
                 "reflective_raw_sink_absent=true",
