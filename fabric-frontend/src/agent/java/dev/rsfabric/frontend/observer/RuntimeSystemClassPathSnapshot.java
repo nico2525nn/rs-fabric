@@ -25,14 +25,16 @@ final class RuntimeSystemClassPathSnapshot {
     static final String SYSTEM_AGENT_PATH_PROPERTY = "rsfabric.phase8.systemAgentPath";
 
     private static final int MAX_CLASSPATH_ENTRIES = 8192;
+    private static final int MAX_CLASS_ORIGIN_ENTRIES = 262_144;
+    private static final int MAX_CLASS_ENTRIES = 262_144;
     private static final RuntimeClassOriginSnapshot.Limits CLASSPATH_LIMITS =
             new RuntimeClassOriginSnapshot.Limits(
                     MAX_CLASSPATH_ENTRIES,
-                    1_000_000,
-                    1_000_000,
+                    MAX_CLASS_ORIGIN_ENTRIES,
+                    MAX_CLASS_ENTRIES,
                     64L * 1024 * 1024,
-                    4L * 1024 * 1024 * 1024,
-                    8L * 1024 * 1024 * 1024,
+                    1024L * 1024 * 1024,
+                    256L * 1024 * 1024,
                     65_535,
                     64L * 1024 * 1024,
                     MAX_CLASSPATH_ENTRIES,
@@ -78,8 +80,34 @@ final class RuntimeSystemClassPathSnapshot {
             String expectedClassPathDigest,
             String systemAgentPath,
             ProtectionDomain loadedAgentProtectionDomain) {
+        return capture(
+                classPath,
+                expectedClassPathDigest,
+                systemAgentPath,
+                loadedAgentProtectionDomain,
+                CLASSPATH_LIMITS);
+    }
+
+    static RuntimeSystemClassPathSnapshot captureForTesting(
+            String classPath,
+            String expectedClassPathDigest,
+            String systemAgentPath,
+            ProtectionDomain loadedAgentProtectionDomain,
+            RuntimeClassOriginSnapshot.Limits limits) {
+        return capture(classPath, expectedClassPathDigest, systemAgentPath, loadedAgentProtectionDomain, limits);
+    }
+
+    private static RuntimeSystemClassPathSnapshot capture(
+            String classPath,
+            String expectedClassPathDigest,
+            String systemAgentPath,
+            ProtectionDomain loadedAgentProtectionDomain,
+            RuntimeClassOriginSnapshot.Limits limits) {
         if (classPath == null || classPath.isEmpty()) {
             throw new IllegalStateException("Phase 8 system classpath is missing");
+        }
+        if (limits == null) {
+            throw new IllegalArgumentException("Phase 8 system classpath limits are required");
         }
         if (!isLowercaseSha256(expectedClassPathDigest)
                 || !MessageDigest.isEqual(
@@ -132,8 +160,7 @@ final class RuntimeSystemClassPathSnapshot {
         if (origins.size() > MAX_CLASSPATH_ENTRIES) {
             throw new IllegalStateException("Phase 8 system classpath exceeded its bounded entry capacity");
         }
-        RuntimeClassOriginSnapshot.Budget budget =
-                new RuntimeClassOriginSnapshot.Budget(CLASSPATH_LIMITS);
+        RuntimeClassOriginSnapshot.Budget budget = new RuntimeClassOriginSnapshot.Budget(limits);
         Map<Path, Map<String, byte[]>> digests = new HashMap<>();
         for (Path origin : origins) {
             digests.put(origin, RuntimeClassOriginSnapshot.snapshotClassEntries(origin, budget));
@@ -163,12 +190,8 @@ final class RuntimeSystemClassPathSnapshot {
             ProtectionDomain protectionDomain,
             Path expectedOrigin) {
         if (exactClassBytes == null
-                || internalName == null
-                || internalName.isBlank()
-                || internalName.indexOf('.') >= 0
-                || internalName.startsWith("/")
-                || internalName.contains("//")
-                || internalName.contains("../")
+                || exactClassBytes.length > CLASSPATH_LIMITS.maximumClassBytes()
+                || !isDefinitionClassName(internalName)
                 || expectedOrigin == null
                 || !expectedOrigin.equals(sourceOrigin(protectionDomain))) {
             return false;
@@ -200,13 +223,7 @@ final class RuntimeSystemClassPathSnapshot {
 
     boolean containsClass(
             ClassLoader definingLoader, String internalName, ProtectionDomain protectionDomain) {
-        if (definingLoader != ClassLoader.getSystemClassLoader()
-                || internalName == null
-                || internalName.isBlank()
-                || internalName.indexOf('.') >= 0
-                || internalName.startsWith("/")
-                || internalName.contains("//")
-                || internalName.contains("../")) {
+        if (definingLoader != ClassLoader.getSystemClassLoader() || !isDefinitionClassName(internalName)) {
             return false;
         }
         Path origin = sourceOrigin(protectionDomain);
@@ -217,14 +234,7 @@ final class RuntimeSystemClassPathSnapshot {
     }
 
     Path exactClassOrigin(String internalName, ProtectionDomain protectionDomain) {
-        if (internalName == null
-                || internalName.isBlank()
-                || internalName.indexOf('.') >= 0
-                || internalName.startsWith("/")
-                || internalName.contains("//")
-                || internalName.contains("../")) {
-            return null;
-        }
+        if (!isDefinitionClassName(internalName)) return null;
         Path origin = sourceOrigin(protectionDomain);
         Map<String, byte[]> originDigests = origin == null ? null : classDigestsByOrigin.get(origin);
         return originDigests != null
@@ -304,6 +314,12 @@ final class RuntimeSystemClassPathSnapshot {
         } catch (Exception invalidLocation) {
             return null;
         }
+    }
+
+    private static boolean isDefinitionClassName(String internalName) {
+        return !"module-info".equals(internalName)
+                && RuntimeClassOriginSnapshot.isValidInternalClassName(
+                        internalName, CLASSPATH_LIMITS.maximumClassNameBytes());
     }
 
     private static boolean isLowercaseSha256(String value) {
