@@ -28,6 +28,8 @@ public final class PostMixinObserverAgent {
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final RuntimeClassOriginSnapshotRegistry RUNTIME_ORIGIN_SNAPSHOTS =
             new RuntimeClassOriginSnapshotRegistry();
+    private static final RuntimeDefinitionSourceReceiptRegistry RUNTIME_DEFINITION_SOURCE_RECEIPTS =
+            new RuntimeDefinitionSourceReceiptRegistry();
     private static final Map<Object, Object> MOD_CANDIDATES_BY_CONTAINER = new IdentityHashMap<>();
     private static final Map<Object, FabricNestedModLineage.SourceFingerprint> NESTED_SOURCE_FINGERPRINTS_BY_CANDIDATE =
             new IdentityHashMap<>();
@@ -681,6 +683,62 @@ public final class PostMixinObserverAgent {
         }
     }
 
+    private static void requireDirectKnotDelegateCaller(
+            String methodName, String descriptor, String operation) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(2).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller,
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")
+                || !caller.getMethodName().equals(methodName)
+                || !caller.getDescriptor().equals(descriptor)) {
+            throw new SecurityException(operation + " was not called by the pinned Knot class delegate");
+        }
+    }
+
+    /** Opens a one-shot source receipt for the exact target-loader request in Knot.tryLoadClass. */
+    public static Object beginRuntimeClassDefinitionSourceFromKnot(
+            Object delegate, ClassLoader loader, String binaryName) {
+        requireDirectKnotDelegateCaller(
+                "tryLoadClass", "(Ljava/lang/String;Z)Ljava/lang/Class;", "begin a class-definition receipt");
+        if (!runtimeOriginSnapshotCaptureEnabled) return null;
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (snapshot == null || loader != snapshot.targetClassLoader()) return null;
+        return RUNTIME_DEFINITION_SOURCE_RECEIPTS.begin(delegate, loader, binaryName);
+    }
+
+    /** Captures the exact resource and bytes returned by Knot's pinned raw class lookup. */
+    public static void captureRuntimeRawClassDefinitionSourceFromKnot(
+            Object delegate, String resourceName, URL resource, byte[] bytes) {
+        requireDirectKnotDelegateCaller(
+                "getRawClassByteArray", "(Ljava/lang/String;Z)[B", "capture raw class-definition bytes");
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureRaw(delegate, resourceName, resource, bytes);
+    }
+
+    /** Captures the exact bytes returned by Knot after its Fabric and Mixin transforms. */
+    public static void captureRuntimePostMixinClassDefinitionSourceFromKnot(
+            Object delegate, String binaryName, byte[] bytes) {
+        requireDirectKnotDelegateCaller(
+                "getPostMixinClassByteArray", "(Ljava/lang/String;Z)[B", "capture post-Mixin class bytes");
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureDefinitionBytes(delegate, binaryName, bytes);
+    }
+
+    /** Closes a successful Knot.tryLoadClass receipt frame after its definition sink returned. */
+    public static void finishRuntimeClassDefinitionSourceFromKnot(Object token) {
+        requireDirectKnotDelegateCaller(
+                "tryLoadClass", "(Ljava/lang/String;Z)Ljava/lang/Class;", "finish a class-definition receipt");
+        if (token != null) RUNTIME_DEFINITION_SOURCE_RECEIPTS.finish(token);
+    }
+
+    /** Discards a failed Knot.tryLoadClass receipt frame while preserving the original loader failure. */
+    public static void abortRuntimeClassDefinitionSourceFromKnot(Object token) {
+        requireDirectKnotDelegateCaller(
+                "tryLoadClass", "(Ljava/lang/String;Z)Ljava/lang/Class;", "abort a class-definition receipt");
+        if (token != null) RUNTIME_DEFINITION_SOURCE_RECEIPTS.abort(token);
+    }
+
     enum MutationEntry {
         KNOT,
         DELEGATE,
@@ -742,7 +800,10 @@ public final class PostMixinObserverAgent {
             instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
         }
         Runtime.getRuntime().addShutdownHook(new Thread(
-                () -> writeReport(output, transformer.reportJson()),
+                () -> {
+                    writeReport(output, transformer.reportJson());
+                    reportRuntimeDefinitionSourceCaptureMetrics();
+                },
                 "rs-fabric-post-mixin-report"));
         System.err.printf("RS Fabric class observer active prefixes=%s probe=%s max=%d%n",
                 includePrefixes, probeClass, maximumClasses);
@@ -797,5 +858,13 @@ public final class PostMixinObserverAgent {
                 error.addSuppressed(cleanupError);
             }
         }
+    }
+
+    private static void reportRuntimeDefinitionSourceCaptureMetrics() {
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        RuntimeDefinitionSourceReceiptRegistry.Metrics metrics = RUNTIME_DEFINITION_SOURCE_RECEIPTS.metrics();
+        System.err.printf(
+                "RS_FABRIC_RUNTIME_CLASS_DEFINITION_SOURCE_OBSERVED raw_sources=%d post_mixin_outputs=%d source_pairs=%d authorization=inactive%n",
+                metrics.rawSourceCaptureCount(), metrics.postMixinCaptureCount(), metrics.sourcePairCount());
     }
 }

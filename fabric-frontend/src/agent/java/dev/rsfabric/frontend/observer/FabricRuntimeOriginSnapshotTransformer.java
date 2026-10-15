@@ -1,7 +1,10 @@
 package dev.rsfabric.frontend.observer;
 
 import java.lang.instrument.ClassFileTransformer;
+import java.security.MessageDigest;
 import java.security.ProtectionDomain;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -15,6 +18,8 @@ import org.objectweb.asm.Opcodes;
 final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransformer {
     private static final String KNOT_CLASS = "net/fabricmc/loader/impl/launch/knot/Knot";
     private static final String KNOT_DELEGATE_CLASS = "net/fabricmc/loader/impl/launch/knot/KnotClassDelegate";
+    private static final String KNOT_TRY_LOAD_CLASS_DESCRIPTOR = "(Ljava/lang/String;Z)Ljava/lang/Class;";
+    private static final String KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR = "(Ljava/lang/String;Z)[B";
     private static final String KNOT_URL_LOADER_CLASS =
             "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader";
     private static final String MOD_CANDIDATE = "net/fabricmc/loader/impl/discovery/ModCandidateImpl";
@@ -51,6 +56,20 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final AtomicBoolean URL_CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
+    private static final int MAXIMUM_PINNED_CLASS_BYTES = 16 * 1024 * 1024;
+    // Bind hook installation to the exact Fabric Loader 0.19.5 bytecode pinned in gradle.properties.
+    // Updating Loader requires reviewing its new bytecode and changing these hashes deliberately.
+    private static final Map<String, byte[]> PINNED_FABRIC_CLASS_SHA256 = Map.of(
+            KNOT_CLASS,
+            HexFormat.of().parseHex("6e218771664bbddbebed69fc0eb933d69a4e72b6e734ed65d74bb69e5ab4b6a7"),
+            KNOT_DELEGATE_CLASS,
+            HexFormat.of().parseHex("da0f061a7c052a2183a9526f638dde014b1f119170045df746a54c09fbdcd02f"),
+            KNOT_URL_LOADER_CLASS,
+            HexFormat.of().parseHex("e5736efe5508f7ffc09d068a95e7b3cdb6d474dbbab9a7625a6b4ec83854f9e5"),
+            LOADER_CLASS,
+            HexFormat.of().parseHex("090950f79be7e7c9b5eb3e16e5e96bbc9405c2056e59d23c860974f0d8a5f941"),
+            MOD_CANDIDATE,
+            HexFormat.of().parseHex("91758f9ae5f094afca0288e0264aca692f56226e01e59e66242e96d4a55fa957"));
 
     static boolean classPathMutationGateInstalled() {
         return CLASS_PATH_MUTATION_GATE_INSTALLED.get()
@@ -83,6 +102,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             if (loader != ClassLoader.getSystemClassLoader() || classBeingRedefined != null) {
                 throw new IllegalStateException("Fabric Knot classpath code was not loaded by the expected system loader");
             }
+            requirePinnedArtifactBytes(className, classfileBuffer);
             if (KNOT_CLASS.equals(className)) {
                 return instrumentKnot(classfileBuffer);
             }
@@ -113,6 +133,24 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     }
 
     private static final byte[] FAIL_CLOSED_BYTES = {0};
+
+    /** Authenticate exact transformer input without reopening a racy CodeSource pathname. */
+    private static void requirePinnedArtifactBytes(String internalName, byte[] classfileBuffer) {
+        byte[] expectedDigest = PINNED_FABRIC_CLASS_SHA256.get(internalName);
+        if (classfileBuffer == null || classfileBuffer.length == 0
+                || classfileBuffer.length > MAXIMUM_PINNED_CLASS_BYTES || expectedDigest == null
+                || !MessageDigest.isEqual(expectedDigest, sha256(classfileBuffer))) {
+            throw new SecurityException("pinned Fabric class input differs from the reviewed artifact bytecode");
+        }
+    }
+
+    private static byte[] sha256(byte[] bytes) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("JDK has no SHA-256 implementation", impossible);
+        }
+    }
 
     private static byte[] instrumentKnot(byte[] classfileBuffer) {
         ClassReader reader = new ClassReader(classfileBuffer);
@@ -255,8 +293,19 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         if (!KNOT_DELEGATE_CLASS.equals(reader.getClassName())) {
             throw new IllegalStateException("Knot delegate transformer received unexpected class bytes");
         }
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        int tryLoadLocals = originalMaxLocals(reader, "tryLoadClass", KNOT_TRY_LOAD_CLASS_DESCRIPTOR);
+        int rawClassLocals = originalMaxLocals(
+                reader, "getRawClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
+        int postMixinLocals = originalMaxLocals(
+                reader, "getPostMixinClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
+        if (tryLoadLocals < 3 || rawClassLocals < 4 || postMixinLocals < 3) {
+            throw new IllegalStateException("pinned Knot class-definition source method locals changed");
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         AtomicInteger guardedMethods = new AtomicInteger();
+        AtomicInteger tryLoadMethods = new AtomicInteger();
+        AtomicInteger rawClassMethods = new AtomicInteger();
+        AtomicInteger postMixinMethods = new AtomicInteger();
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(
@@ -268,6 +317,23 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                         || name.equals(SET_VALID_PARENT_CLASS_PATH)
                                 && descriptor.equals(SET_VALID_PARENT_CLASS_PATH_DESCRIPTOR);
                 if (!guardedMutation) {
+                    if (name.equals("tryLoadClass") && descriptor.equals(KNOT_TRY_LOAD_CLASS_DESCRIPTOR)) {
+                        requireUniqueConcreteMethod(access, tryLoadMethods, "Knot.tryLoadClass");
+                        return instrumentKnotClassLoad(
+                                super.visitMethod(access, name, descriptor, signature, exceptions), tryLoadLocals);
+                    }
+                    if (name.equals("getRawClassByteArray")
+                            && descriptor.equals(KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR)) {
+                        requireUniqueConcreteMethod(access, rawClassMethods, "Knot raw class-byte lookup");
+                        return instrumentKnotRawClassBytes(
+                                super.visitMethod(access, name, descriptor, signature, exceptions), rawClassLocals);
+                    }
+                    if (name.equals("getPostMixinClassByteArray")
+                            && descriptor.equals(KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR)) {
+                        requireUniqueConcreteMethod(access, postMixinMethods, "Knot post-Mixin class-byte lookup");
+                        return instrumentKnotPostMixinBytes(
+                                super.visitMethod(access, name, descriptor, signature, exceptions), postMixinLocals);
+                    }
                     return super.visitMethod(access, name, descriptor, signature, exceptions);
                 }
                 if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
@@ -306,13 +372,152 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
 
             @Override
             public void visitEnd() {
-                if (guardedMethods.get() != 3) {
-                    throw new IllegalStateException("pinned KnotClassDelegate classpath mutators changed");
+                if (guardedMethods.get() != 3 || tryLoadMethods.get() != 1
+                        || rawClassMethods.get() != 1 || postMixinMethods.get() != 1) {
+                    throw new IllegalStateException(
+                            "pinned KnotClassDelegate classpath or definition-source methods changed");
                 }
                 super.visitEnd();
             }
         }, 0);
         return writer.toByteArray();
+    }
+
+    private static void requireUniqueConcreteMethod(int access, AtomicInteger methodCount, String methodName) {
+        if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                || methodCount.incrementAndGet() != 1) {
+            throw new IllegalStateException(methodName + " is not unique and concrete");
+        }
+    }
+
+    private static int originalMaxLocals(ClassReader reader, String targetName, String targetDescriptor) {
+        int[] maxLocals = {-1};
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals(targetName) || !descriptor.equals(targetDescriptor)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMaxs(int maxStack, int observedMaxLocals) {
+                        maxLocals[0] = observedMaxLocals;
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES);
+        if (maxLocals[0] < 0) {
+            throw new IllegalStateException("pinned Knot class-definition method is missing: " + targetName);
+        }
+        return maxLocals[0];
+    }
+
+    private static MethodVisitor instrumentKnotClassLoad(MethodVisitor method, int originalMaxLocals) {
+        int tokenLocal = originalMaxLocals;
+        int resultLocal = originalMaxLocals + 1;
+        int throwableLocal = originalMaxLocals + 2;
+        org.objectweb.asm.Label start = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
+        return new MethodVisitor(Opcodes.ASM9, method) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitFieldInsn(
+                        Opcodes.GETFIELD, KNOT_DELEGATE_CLASS, "classLoader", "Ljava/lang/ClassLoader;");
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                super.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                        "beginRuntimeClassDefinitionSourceFromKnot",
+                        "(Ljava/lang/Object;Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/Object;",
+                        false);
+                super.visitVarInsn(Opcodes.ASTORE, tokenLocal);
+                super.visitLabel(start);
+            }
+
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, tokenLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "finishRuntimeClassDefinitionSourceFromKnot",
+                            "(Ljava/lang/Object;)V",
+                            false);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                }
+                super.visitInsn(opcode);
+            }
+
+            @Override
+            public void visitMaxs(int maxStack, int maxLocals) {
+                super.visitLabel(end);
+                super.visitTryCatchBlock(start, end, handler, null);
+                super.visitLabel(handler);
+                super.visitVarInsn(Opcodes.ASTORE, throwableLocal);
+                super.visitVarInsn(Opcodes.ALOAD, tokenLocal);
+                super.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                        "abortRuntimeClassDefinitionSourceFromKnot",
+                        "(Ljava/lang/Object;)V",
+                        false);
+                super.visitVarInsn(Opcodes.ALOAD, throwableLocal);
+                super.visitInsn(Opcodes.ATHROW);
+                super.visitMaxs(maxStack, Math.max(maxLocals, throwableLocal + 1));
+            }
+        };
+    }
+
+    private static MethodVisitor instrumentKnotRawClassBytes(MethodVisitor method, int originalMaxLocals) {
+        int resultLocal = originalMaxLocals;
+        return new MethodVisitor(Opcodes.ASM9, method) {
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, 3);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "captureRuntimeRawClassDefinitionSourceFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/String;Ljava/net/URL;[B)V",
+                            false);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                }
+                super.visitInsn(opcode);
+            }
+        };
+    }
+
+    private static MethodVisitor instrumentKnotPostMixinBytes(MethodVisitor method, int originalMaxLocals) {
+        int resultLocal = originalMaxLocals;
+        return new MethodVisitor(Opcodes.ASM9, method) {
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "captureRuntimePostMixinClassDefinitionSourceFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/String;[B)V",
+                            false);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                }
+                super.visitInsn(opcode);
+            }
+        };
     }
 
     private static byte[] instrumentUrlClassPathSink(byte[] classfileBuffer) {
