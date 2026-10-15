@@ -1184,8 +1184,18 @@ impl JavaCallbackRuntime {
         while !remaining.is_empty() {
             // SAFETY: the descriptor was validated as an inherited write pipe,
             // and the byte slice remains valid for the duration of this call.
+            let write_count = remaining.len().min(libc::c_uint::MAX as usize);
+            #[cfg(windows)]
+            let written = unsafe {
+                libc::write(
+                    descriptor,
+                    remaining.as_ptr().cast(),
+                    write_count as libc::c_uint,
+                )
+            };
+            #[cfg(not(windows))]
             let written =
-                unsafe { libc::write(descriptor, remaining.as_ptr().cast(), remaining.len()) };
+                unsafe { libc::write(descriptor, remaining.as_ptr().cast(), write_count) };
             if written > 0 {
                 remaining = &remaining[written as usize..];
                 continue;
