@@ -65,10 +65,12 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
             Method originsForModMethod = snapshot.getClass().getMethod("originsForMod", String.class);
             Method classDigestMethod = snapshot.getClass().getMethod("classDigest", Path.class, String.class);
             Method targetClassPathMethod = snapshot.getClass().getMethod("targetClassPath");
+            Method parentClassPathMethod = snapshot.getClass().getMethod("parentClassPath");
             Method targetLoaderMethod = snapshot.getClass().getMethod("targetClassLoader");
             Object rawModIds = modIdsMethod.invoke(snapshot);
             Object rawNoopOrigins = originsForModMethod.invoke(snapshot, "rs_fabric_noop_mod");
             Object rawTargetClassPath = targetClassPathMethod.invoke(snapshot);
+            Object rawParentClassPath = parentClassPathMethod.invoke(snapshot);
             Object rawTargetLoader = targetLoaderMethod.invoke(snapshot);
             if (!(rawModIds instanceof Set<?> modIds)
                     || !modIds.contains("rs_fabric_noop_mod")) {
@@ -123,6 +125,11 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
             Map<?, ?> allowedPrefixesBefore = new HashMap<>((Map<?, ?>) allowedPrefixesField.get(delegate));
             Set<?> validParentsBefore = new HashSet<>((Set<?>) validParentField.get(delegate));
             Set<?> codeSourcesBefore = new HashSet<>((Set<?>) codeSourcesField.get(delegate));
+            if (!(rawParentClassPath instanceof List<?> parentClassPath)
+                    || !validParentsBefore.equals(new HashSet<>(parentClassPath))) {
+                throw new IllegalStateException(
+                        "the immutable origin snapshot differs from Knot's actual parent classpath allowlist");
+            }
             URL[] targetUrlsBefore = targetUrls.getURLs();
             boolean lateClassPathDenied = false;
             try {
@@ -223,6 +230,7 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
                     "RS_FABRIC_RUNTIME_ORIGIN_SNAPSHOT_PRELAUNCH_CONTROL_OK"
                             + " noop_mod=true noop_source=true late_classpath_denied=true"
                             + " direct_prefix_denied=true parent_policy_denied=true policy_unchanged=true"
+                            + " parent_snapshot_matches_delegate=true"
                             + " direct_url_forward_denied=true direct_url_sink_denied=true"
                             + " reflective_raw_sink_absent=true late_url_class_unloadable=true"
                             + " snapshot_before_mixin_plugin=true other_mod_file_mutated_after_capture=true"

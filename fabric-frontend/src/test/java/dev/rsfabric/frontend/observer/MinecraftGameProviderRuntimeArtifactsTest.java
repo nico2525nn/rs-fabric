@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -64,6 +65,39 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
         appendAddPath(plan, realmsJar);
         appendAddPath(plan, libraryJar);
         plan.close();
+    }
+
+    @Test
+    void capturesTheProviderParentAllowlistAndRequiresTheDelegateToMatchIt() throws Exception {
+        Path gameJar = file("minecraft-parent-policy.jar");
+        Path firstParentSource = file("parent-first.jar");
+        Path otherParentSource = file("parent-other.jar");
+        Path secondParentSource = directory("parent-second");
+        ProviderFixture provider = new ProviderFixture(
+                List.of(gameJar), null, Set.of(), List.of(), gameJar,
+                List.of(secondParentSource, firstParentSource));
+
+        MinecraftGameProviderRuntimeArtifacts.Capture capture =
+                MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, provider, "1.20.1", List.of(gameJar.toRealPath()));
+
+        assertEquals(
+                List.of(firstParentSource.toRealPath(), secondParentSource.toRealPath()),
+                capture.validParentClassPath());
+        MinecraftGameProviderRuntimeArtifacts.requireParentClassPathMatch(
+                capture.validParentClassPath(), List.of(secondParentSource.toRealPath(), firstParentSource.toRealPath()));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> MinecraftGameProviderRuntimeArtifacts.requireParentClassPathMatch(
+                        capture.validParentClassPath(), List.of(firstParentSource.toRealPath())));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> MinecraftGameProviderRuntimeArtifacts.requireParentClassPathMatch(
+                        List.of(firstParentSource.toRealPath(), secondParentSource.toRealPath()),
+                        List.of(firstParentSource.toRealPath(), otherParentSource.toRealPath())));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                UnsupportedOperationException.class,
+                () -> capture.validParentClassPath().add(gameJar));
     }
 
     @Test
@@ -248,15 +282,23 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
         private final Set<Path> logJars;
         private final List<Path> miscGameLibraries;
         private final Path selectedGameJar;
+        private final Collection<Path> validParentClassPath;
 
         private ProviderFixture(
                 List<Path> gameJars, Path realmsJar, Set<Path> logJars,
                 List<Path> miscGameLibraries, Path selectedGameJar) {
+            this(gameJars, realmsJar, logJars, miscGameLibraries, selectedGameJar, List.of());
+        }
+
+        private ProviderFixture(
+                List<Path> gameJars, Path realmsJar, Set<Path> logJars,
+                List<Path> miscGameLibraries, Path selectedGameJar, Collection<Path> validParentClassPath) {
             this.gameJars = gameJars;
             this.realmsJar = realmsJar;
             this.logJars = logJars;
             this.miscGameLibraries = miscGameLibraries;
             this.selectedGameJar = selectedGameJar;
+            this.validParentClassPath = validParentClassPath;
         }
 
         public Path getGameJar() {
