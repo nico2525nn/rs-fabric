@@ -71,6 +71,10 @@ int rs_fabric_definition_admission_thread_state_destroy(
 
 /*
  * Returns 1 for a lease and -1 after closure, contention, or invalid state.
+ * An entry that reserved active state and observed close_requested == 0 before
+ * the close latch may finish as an in-flight lease after request_close returns;
+ * it remains active and blocks drain/terminal publication until leave. An entry
+ * that observes the close latch or DRAINING rolls its reservation back.
  * Lease entry/exit never wait for the shared admission mutex; active counts
  * and phase checks are atomic, while state contention fails closed.
  */
