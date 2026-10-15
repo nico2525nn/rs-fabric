@@ -2,6 +2,7 @@ package dev.rsfabric.frontend.observer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,12 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URL;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
@@ -56,8 +60,90 @@ final class RuntimeClassOriginSnapshotTest {
         assertEquals(directoryBytes.length + archiveBytes.length, snapshot.classByteCount());
         assertArrayEquals(sha256(directoryBytes), snapshot.classDigest(canonicalDirectory, "dev/rsfabric/Frontend"));
         assertArrayEquals(sha256(archiveBytes), snapshot.classDigest(canonicalArchive, "dev/rsfabric/Probe"));
+        String oversizedInternalName = "A".repeat(65_530);
+        assertNull(snapshot.uniqueClassOrigin(oversizedInternalName));
+        assertNull(snapshot.classDigest(canonicalDirectory, oversizedInternalName));
+        assertFalse(snapshot.matchesClassDigest(canonicalDirectory, oversizedInternalName, new byte[32]));
+        assertFalse(snapshot.matchesClassDigest(canonicalDirectory, "dev/rsfabric/Frontend", new byte[33]));
         assertEquals("frontend", snapshot.modIdsForOrigin(canonicalDirectory).iterator().next());
         assertEquals(1, snapshot.originsForMod("probe").size());
+    }
+
+    @Test
+    void rejectsBlankAndMalformedInternalNamesAcrossAllOriginLookups() throws Exception {
+        Path archive = temporaryDirectory.resolve("malformed-class-names.jar");
+        byte[] classBytes = {1, 2, 3};
+        List<String> invalidEntries = List.of(
+                ".class",
+                " .class",
+                "/Absolute.class",
+                "sample//DoubleSeparator.class",
+                "../ParentTraversal.class",
+                "sample/Trailing/.class",
+                "sample/Dotted.Name.class",
+                "sample/Bad;Name.class",
+                "sample/Bad[Name.class");
+        try (OutputStream output = Files.newOutputStream(archive);
+                JarOutputStream jar = new JarOutputStream(output)) {
+            addEntry(jar, "probe/Mod.class", classBytes);
+            for (String invalidEntry : invalidEntries) addEntry(jar, invalidEntry, classBytes);
+            addEntry(jar, "module-info.class", classBytes);
+        }
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", archive)),
+                getClassLoader(),
+                limits(4, 16, 16, 64));
+        Path origin = archive.toRealPath();
+        byte[] digest = sha256(classBytes);
+        assertEquals(2, snapshot.classEntryCount(), "malformed names are excluded while module descriptors remain inventoried");
+        assertFalse(snapshot.matchesClassDigest(origin, "module-info", digest));
+
+        for (String invalidEntry : invalidEntries) {
+            String internalName = invalidEntry.substring(0, invalidEntry.length() - ".class".length());
+            assertNull(snapshot.uniqueClassOrigin(internalName), invalidEntry);
+            assertNull(snapshot.classDigest(origin, internalName), invalidEntry);
+            assertFalse(snapshot.matchesClassDigest(origin, internalName, digest), invalidEntry);
+        }
+    }
+
+    @Test
+    void committedRuntimeOriginLookupsUseFrozenInventoryWithoutFilesystemOrPlanLock() throws Exception {
+        Path mod = temporaryDirectory.resolve("probe-mod.jar");
+        Path game = temporaryDirectory.resolve("minecraft-game.jar");
+        byte[] gameBytes = {7, 8, 9};
+        writeJar(mod, "probe/Mod.class", new byte[] {1, 2, 3});
+        writeJar(game, "net/minecraft/server/Main.class", gameBytes);
+        Path canonicalGame = game.toRealPath();
+        RuntimeClassPathExpansionPlan plan = expansionPlanForTesting(canonicalGame);
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME, "1.20.1", game)),
+                plan,
+                limits(4, 8, 8, 32));
+
+        plan.open();
+        addExpectedOperationsBeforeUrl(plan, game);
+        URL gameUrl = canonicalGame.toUri().toURL();
+        assertTrue(plan.authorizeDynamicUrl(gameUrl));
+        assertTrue(plan.completeDynamicUrl(gameUrl));
+        plan.close();
+        Files.delete(game);
+
+        FutureTask<Path> lookup = new FutureTask<>(() -> snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        Thread lookupThread = new Thread(lookup, "runtime-origin-lock-free-lookup");
+        lookupThread.setDaemon(true);
+        synchronized (plan) {
+            lookupThread.start();
+            assertEquals(canonicalGame, lookup.get(2, TimeUnit.SECONDS));
+        }
+        assertEquals(
+                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                snapshot.runtimeArtifactForOrigin(canonicalGame).kind());
+        assertArrayEquals(sha256(gameBytes), snapshot.classDigest(canonicalGame, "net/minecraft/server/Main"));
+        assertEquals(canonicalGame, snapshot.originForLocation(gameUrl));
     }
 
     @Test
@@ -77,6 +163,7 @@ final class RuntimeClassOriginSnapshotTest {
                         RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
                         "1.20.1",
                         game)),
+                expansionPlanFor(game),
                 limits(4, 8, 8, 32));
 
         Path canonicalGame = game.toRealPath();
@@ -118,7 +205,7 @@ final class RuntimeClassOriginSnapshotTest {
                                 RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_RUNTIME_LIBRARY,
                                 "1.20.1",
                                 library)),
-                RuntimeClassPathExpansionPlan.empty(),
+                expansionPlanFor(game, library),
                 limits(8, 16, 16, 64));
 
         Path canonicalLibrary = library.toRealPath();
@@ -133,6 +220,101 @@ final class RuntimeClassOriginSnapshotTest {
                 sha256(libraryBytes),
                 snapshot.classDigest(canonicalLibrary, "com/mojang/serialization/DynamicOps"));
         assertTrue(snapshot.readyMarker().contains("runtime_artifacts=2"));
+    }
+
+    @Test
+    void hidesPlannedRuntimeOriginUntilUrlAdditionCompletesAndAfterPlanFailure() throws Exception {
+        Path mod = temporaryDirectory.resolve("probe-mod.jar");
+        Path game = temporaryDirectory.resolve("minecraft-game.jar");
+        Path wrong = temporaryDirectory.resolve("other-runtime.jar");
+        byte[] gameBytes = {7, 8, 9};
+        writeJar(mod, "probe/Mod.class", new byte[] {3, 2, 1});
+        writeJar(game, "net/minecraft/server/Main.class", gameBytes);
+        writeJar(wrong, "other/RuntimeType.class", new byte[] {1, 1, 1});
+        Path canonicalGame = game.toRealPath();
+
+        RuntimeClassPathExpansionPlan plan = expansionPlanForTesting(canonicalGame);
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME, "1.20.1", game)),
+                plan,
+                limits(4, 8, 8, 32));
+
+        assertNull(snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertNull(snapshot.classDigest(canonicalGame, "net/minecraft/server/Main"));
+        assertNull(snapshot.originForLocation(canonicalGame.toUri().toURL()));
+
+        plan.open();
+        addExpectedOperationsBeforeUrl(plan, game);
+        assertNull(snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        URL gameUrl = canonicalGame.toUri().toURL();
+        assertTrue(plan.authorizeDynamicUrl(gameUrl));
+        assertNull(snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertTrue(plan.completeDynamicUrl(gameUrl));
+        assertEquals(canonicalGame, snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertArrayEquals(sha256(gameBytes), snapshot.classDigest(canonicalGame, "net/minecraft/server/Main"));
+        plan.close();
+
+        RuntimeClassPathExpansionPlan failedPlan = expansionPlanForTesting(canonicalGame);
+        RuntimeClassOriginSnapshot failedSnapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME, "1.20.1", game)),
+                failedPlan,
+                limits(4, 8, 8, 32));
+        failedPlan.open();
+        addExpectedOperationsBeforeUrl(failedPlan, game);
+        assertFalse(failedPlan.authorizeDynamicUrl(wrong.toUri().toURL()));
+        assertNull(failedSnapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertFalse(failedPlan.canCaptureSnapshot());
+        assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.capture(
+                        List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                        getClassLoader(),
+                        List.of(mod),
+                        List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                                "1.20.1",
+                                game)),
+                        failedPlan,
+                        limits(4, 8, 8, 32)));
+
+        RuntimeClassPathExpansionPlan abortedPlan = expansionPlanForTesting(canonicalGame);
+        RuntimeClassOriginSnapshot abortedSnapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME, "1.20.1", game)),
+                abortedPlan,
+                limits(4, 8, 8, 32));
+        abortedPlan.open();
+        addExpectedOperationsBeforeUrl(abortedPlan, game);
+        assertTrue(abortedPlan.authorizeDynamicUrl(canonicalGame.toUri().toURL()));
+        abortedPlan.abort();
+        assertNull(abortedSnapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertFalse(abortedPlan.canCaptureSnapshot());
+
+        RuntimeClassPathExpansionPlan missingUrlPlan = expansionPlanForTesting(canonicalGame);
+        RuntimeClassOriginSnapshot missingUrlSnapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                getClassLoader(),
+                List.of(mod),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME, "1.20.1", game)),
+                missingUrlPlan,
+                limits(4, 8, 8, 32));
+        missingUrlPlan.open();
+        addExpectedOperationsBeforeUrl(missingUrlPlan, game);
+        assertThrows(SecurityException.class, missingUrlPlan::close);
+        assertNull(missingUrlSnapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertFalse(missingUrlPlan.canCaptureSnapshot());
     }
 
     @Test
@@ -163,6 +345,28 @@ final class RuntimeClassOriginSnapshotTest {
                         getClassLoader(),
                         List.of(mod),
                         List.of(gameRoot),
+                        expansionPlanFor(game),
+                        limits(4, 8, 8, 32)));
+    }
+
+    @Test
+    void rejectsRuntimeArtifactsThatAreNeitherOnNorScheduledForTheTargetClasspath() throws Exception {
+        Path mod = temporaryDirectory.resolve("probe-mod.jar");
+        Path game = temporaryDirectory.resolve("minecraft-game.jar");
+        writeJar(mod, "probe/Mod.class", new byte[] {3, 2, 1});
+        writeJar(game, "net/minecraft/server/Main.class", new byte[] {7, 8, 9});
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeClassOriginSnapshot.capture(
+                        List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", mod)),
+                        getClassLoader(),
+                        List.of(mod),
+                        List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                                RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_GAME,
+                                "1.20.1",
+                                game)),
+                        RuntimeClassPathExpansionPlan.empty(),
                         limits(4, 8, 8, 32)));
     }
 
@@ -252,7 +456,7 @@ final class RuntimeClassOriginSnapshotTest {
     }
 
     @Test
-    void hashesEveryKnotClasspathOriginWithoutTreatingDuplicateLibraryClassesAsModAmbiguity() throws Exception {
+    void keepsUnclassifiedKnotClasspathDependenciesOutOfTheModOriginInventory() throws Exception {
         Path mod = temporaryDirectory.resolve("mod.jar");
         Path firstLibrary = temporaryDirectory.resolve("library-one.jar");
         Path secondLibrary = temporaryDirectory.resolve("library-two.jar");
@@ -268,14 +472,13 @@ final class RuntimeClassOriginSnapshotTest {
                 List.of(mod, firstLibrary, secondLibrary),
                 limits(8, 16, 64, 128));
 
-        Path canonicalFirstLibrary = firstLibrary.toRealPath();
-        assertEquals(3, snapshot.origins().size());
-        assertTrue(snapshot.modIdsForOrigin(canonicalFirstLibrary).isEmpty());
-        assertArrayEquals(
-                sha256(libraryBytes), snapshot.classDigest(canonicalFirstLibrary, "shared/LibraryType"));
-        assertTrue(snapshot.matchesClassDigest(
-                canonicalFirstLibrary, "shared/LibraryType", sha256(libraryBytes)));
-        assertEquals(canonicalFirstLibrary, snapshot.originForLocation(firstLibrary.toUri().toURL()));
+        Path canonicalMod = mod.toRealPath();
+        assertEquals(Set.of(canonicalMod), snapshot.origins());
+        assertEquals(1, snapshot.classEntryCount());
+        assertNull(snapshot.classDigest(firstLibrary.toRealPath(), "shared/LibraryType"));
+        assertFalse(snapshot.matchesClassDigest(
+                firstLibrary.toRealPath(), "shared/LibraryType", sha256(libraryBytes)));
+        assertNull(snapshot.originForLocation(firstLibrary.toUri().toURL()));
     }
 
     @Test
@@ -556,6 +759,66 @@ final class RuntimeClassOriginSnapshotTest {
                 maximumClassBytes,
                 maximumTotalBytes,
                 256L * 1024 * 1024);
+    }
+
+    private static RuntimeClassPathExpansionPlan expansionPlanFor(Path... paths) throws Exception {
+        java.util.ArrayList<RuntimeClassPathExpansionPlan.Operation> operations = new java.util.ArrayList<>();
+        for (Path path : paths) {
+            Path origin = path.toRealPath();
+            operations.add(new RuntimeClassPathExpansionPlan.Operation(
+                    origin,
+                    RuntimeClassPathExpansionPlan.Mutation.ALLOWED_PREFIXES,
+                    RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH,
+                    false));
+            operations.add(new RuntimeClassPathExpansionPlan.Operation(
+                    origin,
+                    RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
+                    RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH,
+                    true));
+        }
+        RuntimeClassPathExpansionPlan plan = new RuntimeClassPathExpansionPlan(operations);
+        plan.open();
+        for (Path path : paths) {
+            addUrl(plan, path);
+        }
+        plan.close();
+        return plan;
+    }
+
+    private static RuntimeClassPathExpansionPlan expansionPlanForTesting(Path path) {
+        return new RuntimeClassPathExpansionPlan(List.of(
+                new RuntimeClassPathExpansionPlan.Operation(
+                        path,
+                        RuntimeClassPathExpansionPlan.Mutation.ALLOWED_PREFIXES,
+                        RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH,
+                        false),
+                new RuntimeClassPathExpansionPlan.Operation(
+                        path,
+                        RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
+                        RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH,
+                        true)));
+    }
+
+    private static void addUrl(RuntimeClassPathExpansionPlan plan, Path path) throws Exception {
+        addExpectedOperationsBeforeUrl(plan, path);
+        URL url = path.toRealPath().toUri().toURL();
+        assertTrue(plan.authorizeDynamicUrl(url));
+        assertTrue(plan.completeDynamicUrl(url));
+    }
+
+    private static void addExpectedOperationsBeforeUrl(RuntimeClassPathExpansionPlan plan, Path path) throws Exception {
+        Path origin = path.toRealPath();
+        plan.requireKnotAddToClassPath(origin, new String[0]);
+        plan.authorizeDelegateMutation(
+                origin,
+                new String[0],
+                RuntimeClassPathExpansionPlan.Mutation.ALLOWED_PREFIXES,
+                RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH);
+        plan.authorizeDelegateMutation(
+                origin,
+                null,
+                RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
+                RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH);
     }
 
     private static byte[] sha256(byte[] bytes) throws Exception {

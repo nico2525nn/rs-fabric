@@ -4,6 +4,8 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** One-shot receipt for the exact classpath mutations requested by MinecraftGameProvider.unlockClassPath. */
 final class RuntimeClassPathExpansionPlan {
@@ -32,7 +34,10 @@ final class RuntimeClassPathExpansionPlan {
     private int nextOperation;
     private boolean opened;
     private boolean closed;
+    private volatile boolean failed;
     private Path pendingUrlOrigin;
+    private Path authorizedUrlOrigin;
+    private final Set<Path> completedUrlOrigins = ConcurrentHashMap.newKeySet();
 
     RuntimeClassPathExpansionPlan(List<Operation> operations) {
         if (operations == null || operations.size() > RuntimeClassOriginSnapshot.DEFAULT_LIMITS.maximumTargetClassPathEntries() * 2) {
@@ -68,7 +73,10 @@ final class RuntimeClassPathExpansionPlan {
             Path path, String[] prefixes, Mutation mutation, Invocation invocation) {
         requireActive();
         Path normalized = normalize(path);
-        pendingUrlOrigin = null;
+        if (pendingUrlOrigin != null || authorizedUrlOrigin != null) {
+            failed = true;
+            throw new SecurityException("MinecraftGameProvider started another mutation before adding the planned URL");
+        }
         if (mutation == Mutation.ALLOWED_PREFIXES && (prefixes == null || prefixes.length != 0)) {
             throw new SecurityException("Minecraft provider changed the captured classpath prefix policy");
         }
@@ -86,26 +94,51 @@ final class RuntimeClassPathExpansionPlan {
         }
     }
 
+    /** Preflights the URL at the trusted Knot sink; this does not make the origin available yet. */
     synchronized boolean authorizeDynamicUrl(URL url) {
         requireActive();
-        if (pendingUrlOrigin == null || url == null || !"file".equalsIgnoreCase(url.getProtocol())) return false;
-        try {
-            URI uri = url.toURI();
-            if (uri.getAuthority() != null || uri.getQuery() != null || uri.getFragment() != null) return false;
-            Path actual = normalize(Path.of(uri));
-            if (!pendingUrlOrigin.equals(actual)) return false;
-            pendingUrlOrigin = null;
-            return true;
-        } catch (Exception invalidUrl) {
+        Path actual = pathFromFileUrl(url);
+        if (pendingUrlOrigin == null || authorizedUrlOrigin != null || actual == null
+                || !pendingUrlOrigin.equals(actual)) {
+            failed = true;
             return false;
         }
+        pendingUrlOrigin = null;
+        authorizedUrlOrigin = actual;
+        return true;
+    }
+
+    /** Commits the exact URL only after Knot's addURL call returns normally. */
+    synchronized boolean completeDynamicUrl(URL url) {
+        requireActive();
+        Path actual = pathFromFileUrl(url);
+        if (authorizedUrlOrigin == null || actual == null || !authorizedUrlOrigin.equals(actual)) {
+            failed = true;
+            return false;
+        }
+        if (!completedUrlOrigins.add(actual)) {
+            failed = true;
+            authorizedUrlOrigin = null;
+            return false;
+        }
+        authorizedUrlOrigin = null;
+        return true;
     }
 
     synchronized void close() {
-        requireActive();
+        requireOpen();
         closed = true;
-        pendingUrlOrigin = null;
+        if (failed) {
+            throw new SecurityException("Minecraft runtime classpath expansion failed closed");
+        }
+        if (pendingUrlOrigin != null || authorizedUrlOrigin != null) {
+            Path origin = pendingUrlOrigin != null ? pendingUrlOrigin : authorizedUrlOrigin;
+            failed = true;
+            throw new SecurityException("MinecraftGameProvider classpath URL was not added: " + describe(
+                    origin, Mutation.CODE_SOURCE, Invocation.KNOT_ADD_TO_CLASS_PATH));
+        }
         if (nextOperation != operations.size()) {
+            failed = true;
             Operation expected = operations.get(nextOperation);
             String originName = expected.origin().getFileName() == null
                     ? "<root>" : expected.origin().getFileName().toString();
@@ -117,13 +150,33 @@ final class RuntimeClassPathExpansionPlan {
     }
 
     synchronized void abort() {
-        requireActive();
+        requireOpen();
         closed = true;
         pendingUrlOrigin = null;
+        authorizedUrlOrigin = null;
+        failed = true;
     }
 
     synchronized int remainingOperations() {
         return operations.size() - nextOperation;
+    }
+
+    synchronized boolean willAddUrl(Path origin) {
+        Path normalized = normalize(origin);
+        return operations.stream().anyMatch(operation -> operation.addsUrl()
+                && operation.mutation() == Mutation.CODE_SOURCE
+                && operation.origin().equals(normalized));
+    }
+
+    /** Lock-free lookup for an origin already canonicalized at capture and URL completion boundaries. */
+    boolean isUrlAdded(Path canonicalOrigin) {
+        if (canonicalOrigin == null || failed) return false;
+        boolean completed = completedUrlOrigins.contains(canonicalOrigin);
+        return completed && !failed;
+    }
+
+    synchronized boolean canCaptureSnapshot() {
+        return !failed && (!opened || closed);
     }
 
     private boolean isNext(Path origin, Mutation mutation, Invocation invocation) {
@@ -148,10 +201,26 @@ final class RuntimeClassPathExpansionPlan {
     }
 
     private void requireActive() {
+        requireOpen();
+        if (failed) throw new SecurityException("Minecraft runtime classpath expansion has failed");
+    }
+
+    private void requireOpen() {
         if (!opened || closed) throw new SecurityException("Minecraft runtime classpath expansion is not active");
     }
 
     private static Path normalize(Path path) {
         return RuntimeClassOriginSnapshot.normalizeOrigin(path);
+    }
+
+    private static Path pathFromFileUrl(URL url) {
+        if (url == null || !"file".equalsIgnoreCase(url.getProtocol())) return null;
+        try {
+            URI uri = url.toURI();
+            if (uri.getAuthority() != null || uri.getQuery() != null || uri.getFragment() != null) return null;
+            return normalize(Path.of(uri));
+        } catch (Exception invalidUrl) {
+            return null;
+        }
     }
 }

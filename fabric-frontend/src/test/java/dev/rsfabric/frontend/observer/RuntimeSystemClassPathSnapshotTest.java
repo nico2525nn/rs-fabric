@@ -1,6 +1,8 @@
 package dev.rsfabric.frontend.observer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +14,7 @@ import java.security.CodeSource;
 import java.security.MessageDigest;
 import java.security.ProtectionDomain;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -59,6 +62,14 @@ final class RuntimeSystemClassPathSnapshotTest {
                 internalName,
                 originalBytes,
                 protectionDomain(systemAgent)));
+        Path classesOrigin = snapshot.exactClassOrigin(internalName, protectionDomain(classesDirectory));
+        assertFalse(snapshot.authorizesClassBytesAtOrigin(
+                "A".repeat(65_536), originalBytes, protectionDomain(classesDirectory), classesOrigin));
+        assertFalse(snapshot.authorizesClassBytesAtOrigin(
+                internalName,
+                new byte[64 * 1024 * 1024 + 1],
+                protectionDomain(classesDirectory),
+                classesOrigin));
         assertFalse(snapshot.authorizes(
                 new ClassLoader() {}, internalName, originalBytes, protectionDomain(classesDirectory)));
         assertFalse(snapshot.containsClass(
@@ -106,6 +117,103 @@ final class RuntimeSystemClassPathSnapshotTest {
                 IllegalStateException.class,
                 () -> RuntimeSystemClassPathSnapshot.capture(
                         classPath, wrongDigest, systemAgent.toString(), protectionDomain(systemAgent)));
+    }
+
+    @Test
+    void rejectsMalformedAndJvmForbiddenClassNamesAcrossSystemOriginLookups() throws Exception {
+        Path classesArchive = temporaryDirectory.resolve("malformed-classes.jar");
+        Path systemAgent = temporaryDirectory.resolve("observer-agent.jar");
+        List<String> invalidEntries = List.of(
+                ".class",
+                " .class",
+                "/Absolute.class",
+                "sample//DoubleSeparator.class",
+                "../ParentTraversal.class",
+                "sample/Trailing/.class",
+                "sample/Dotted.Name.class",
+                "sample/Bad;Name.class",
+                "sample/Bad[Name.class");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(classesArchive))) {
+            jar.putNextEntry(new JarEntry("sample/Valid.class"));
+            jar.write(new byte[] {4, 5, 6});
+            jar.closeEntry();
+            jar.putNextEntry(new JarEntry("module-info.class"));
+            jar.write(new byte[] {7, 8, 9});
+            jar.closeEntry();
+            for (String entry : invalidEntries) {
+                jar.putNextEntry(new JarEntry(entry));
+                jar.write(new byte[] {1, 2, 3});
+                jar.closeEntry();
+            }
+        }
+        try (JarOutputStream ignored = new JarOutputStream(Files.newOutputStream(systemAgent))) {
+            // An empty agent archive is enough to bind the loaded-agent origin.
+        }
+
+        String classPath = classesArchive.toString();
+        RuntimeSystemClassPathSnapshot snapshot = RuntimeSystemClassPathSnapshot.capture(
+                classPath,
+                sha256Hex(classPath),
+                systemAgent.toString(),
+                protectionDomain(systemAgent));
+        ProtectionDomain classesDomain = protectionDomain(classesArchive);
+        assertEquals(2, snapshot.classEntryCount(), "malformed paths are excluded while module descriptors remain inventoried");
+        assertTrue(snapshot.authorizes(
+                ClassLoader.getSystemClassLoader(), "sample/Valid", new byte[] {4, 5, 6}, classesDomain));
+        assertFalse(snapshot.authorizes(
+                ClassLoader.getSystemClassLoader(), "module-info", new byte[] {7, 8, 9}, classesDomain));
+        assertFalse(snapshot.containsClass(ClassLoader.getSystemClassLoader(), "module-info", classesDomain));
+        assertNull(snapshot.exactClassOrigin("module-info", classesDomain));
+        assertNull(snapshot.exactClassDigest("module-info", classesDomain));
+        for (String invalidEntry : invalidEntries) {
+            String internalName = invalidEntry.substring(0, invalidEntry.length() - ".class".length());
+            assertFalse(snapshot.authorizes(
+                    ClassLoader.getSystemClassLoader(), internalName, new byte[] {1, 2, 3}, classesDomain),
+                    invalidEntry);
+            assertFalse(snapshot.containsClass(ClassLoader.getSystemClassLoader(), internalName, classesDomain),
+                    invalidEntry);
+            assertTrue(snapshot.exactClassOrigin(internalName, classesDomain) == null, invalidEntry);
+            assertTrue(snapshot.exactClassDigest(internalName, classesDomain) == null, invalidEntry);
+        }
+    }
+
+    @Test
+    void enforcesAggregateClassNameAndEntryBudgetsBeforeRetainingSystemOrigins() throws Exception {
+        Path systemAgent = temporaryDirectory.resolve("observer-agent.jar");
+        try (JarOutputStream ignored = new JarOutputStream(Files.newOutputStream(systemAgent))) {
+            // An empty archive is enough to bind the loaded-agent origin.
+        }
+
+        Path nameLimitedClasses = Files.createDirectories(temporaryDirectory.resolve("name-limited-classes"));
+        Files.write(nameLimitedClasses.resolve("A.class"), new byte[] {1});
+        String nameLimitedClassPath = nameLimitedClasses.toString();
+        RuntimeClassOriginSnapshot.Limits nameLimits = new RuntimeClassOriginSnapshot.Limits(
+                8, 16, 8, 32, 64, 64, 64, 6, 8, 8);
+        IllegalStateException nameLimitFailure = assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeSystemClassPathSnapshot.captureForTesting(
+                        nameLimitedClassPath,
+                        sha256Hex(nameLimitedClassPath),
+                        systemAgent.toString(),
+                        protectionDomain(systemAgent),
+                        nameLimits));
+        assertTrue(nameLimitFailure.getMessage().contains("total class-name budget"));
+
+        Path entryLimitedClasses = Files.createDirectories(temporaryDirectory.resolve("entry-limited-classes"));
+        Files.write(entryLimitedClasses.resolve("A.class"), new byte[] {1});
+        Files.write(entryLimitedClasses.resolve("B.class"), new byte[] {2});
+        String entryLimitedClassPath = entryLimitedClasses.toString();
+        RuntimeClassOriginSnapshot.Limits entryLimits = new RuntimeClassOriginSnapshot.Limits(
+                8, 16, 1, 32, 64, 64, 64, 64, 8, 8);
+        IllegalStateException entryLimitFailure = assertThrows(
+                IllegalStateException.class,
+                () -> RuntimeSystemClassPathSnapshot.captureForTesting(
+                        entryLimitedClassPath,
+                        sha256Hex(entryLimitedClassPath),
+                        systemAgent.toString(),
+                        protectionDomain(systemAgent),
+                        entryLimits));
+        assertTrue(entryLimitFailure.getMessage().contains("class-entry budget"));
     }
 
     private static byte[] classBytes(String internalName) throws Exception {

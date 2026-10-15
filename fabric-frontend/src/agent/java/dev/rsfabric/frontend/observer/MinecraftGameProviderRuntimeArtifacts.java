@@ -41,10 +41,6 @@ final class MinecraftGameProviderRuntimeArtifacts {
 
     private MinecraftGameProviderRuntimeArtifacts() {}
 
-    static Capture capture(Class<?> providerType, Object provider, String gameVersion) {
-        return capture(providerType, provider, gameVersion, List.of());
-    }
-
     static Capture capture(
             Class<?> providerType, Object provider, String gameVersion, List<Path> initialTargetClassPath) {
         if (providerType == null || provider == null || provider.getClass() != providerType
@@ -111,6 +107,17 @@ final class MinecraftGameProviderRuntimeArtifacts {
             }
             for (Path library : miscGameLibraries) {
                 appendProviderExpansion(operations, library, initialTargetPaths.contains(library));
+            }
+            Set<Path> scheduledUrlOrigins = new HashSet<>();
+            for (RuntimeClassPathExpansionPlan.Operation operation : operations) {
+                if (operation.addsUrl()) scheduledUrlOrigins.add(operation.origin());
+            }
+            for (RuntimeClassOriginSnapshot.RuntimeArtifactRoot root : roots) {
+                if (!initialTargetPaths.contains(root.path()) && !scheduledUrlOrigins.contains(root.path())) {
+                    throw new IllegalStateException(
+                            "MinecraftGameProvider runtime artifact is neither on Knot's initial classpath "
+                                    + "nor scheduled for URL addition: " + root.path().getFileName());
+                }
             }
             return new Capture(gameJar, roots, new RuntimeClassPathExpansionPlan(operations));
         } catch (ReflectiveOperationException error) {

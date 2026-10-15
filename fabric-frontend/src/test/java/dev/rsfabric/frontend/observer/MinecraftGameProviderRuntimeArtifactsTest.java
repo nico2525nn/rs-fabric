@@ -1,6 +1,9 @@
 package dev.rsfabric.frontend.observer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +28,8 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
                 List.of(gameJar, commonGameJar), realmsJar, Set.of(loggingJar), List.of(libraryJar), gameJar);
 
         MinecraftGameProviderRuntimeArtifacts.Capture capture =
-                MinecraftGameProviderRuntimeArtifacts.capture(ProviderFixture.class, provider, "1.20.1");
+                MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, provider, "1.20.1", List.of(loggingJar.toRealPath()));
 
         assertEquals(gameJar.toRealPath(), capture.gameJar());
         assertEquals(5, capture.runtimeRoots().size());
@@ -73,16 +77,25 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class,
-                () -> MinecraftGameProviderRuntimeArtifacts.capture(ProviderFixture.class, repeated, "1.20.1"));
+                () -> MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, repeated, "1.20.1", List.of()));
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class,
-                () -> MinecraftGameProviderRuntimeArtifacts.capture(ProviderFixture.class, missingGame, "1.20.1"));
+                () -> MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, missingGame, "1.20.1", List.of()));
 
+        ProviderFixture standaloneLoggingJar =
+                new ProviderFixture(List.of(first), null, Set.of(second), List.of(), first);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, standaloneLoggingJar, "1.20.1", List.of()));
         MinecraftGameProviderRuntimeArtifacts.Capture capture =
                 MinecraftGameProviderRuntimeArtifacts.capture(
                         ProviderFixture.class,
-                        new ProviderFixture(List.of(first), null, Set.of(second), List.of(), first),
-                        "1.20.1");
+                        standaloneLoggingJar,
+                        "1.20.1",
+                        List.of(second));
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class,
                 () -> capture.runtimeRootsForSnapshot(Set.of(first.toRealPath())));
@@ -96,7 +109,8 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
                 List.of(gameJar, loggingGameJar), null, Set.of(loggingGameJar), List.of(), gameJar);
 
         MinecraftGameProviderRuntimeArtifacts.Capture capture =
-                MinecraftGameProviderRuntimeArtifacts.capture(ProviderFixture.class, provider, "1.20.1");
+                MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class, provider, "1.20.1", List.of(loggingGameJar.toRealPath()));
 
         assertEquals(2, capture.runtimeRoots().size());
         assertEquals(
@@ -113,6 +127,47 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
                 loggingGameJar.toRealPath(), new String[0], RuntimeClassPathExpansionPlan.Mutation.ALLOWED_PREFIXES,
                 RuntimeClassPathExpansionPlan.Invocation.DIRECT_PROVIDER_PREFIX);
         plan.close();
+    }
+
+    @Test
+    void composesUnfilteredProviderRootsWithTheActualTargetClasspathAndExpansionPlan() throws Exception {
+        Path modOrigin = directory("mod-origin");
+        Path gameJar = directory("minecraft-game");
+        Path loggingJar = directory("log4j-api");
+        writeClass(modOrigin, "probe/Mod.class", new byte[] {1, 2, 3});
+        writeClass(gameJar, "net/minecraft/server/Main.class", new byte[] {4, 5, 6});
+        writeClass(loggingJar, "org/apache/logging/log4j/Logger.class", new byte[] {7, 8, 9});
+
+        ProviderFixture provider = new ProviderFixture(List.of(gameJar), null, Set.of(loggingJar), List.of(), gameJar);
+        MinecraftGameProviderRuntimeArtifacts.Capture providerCapture =
+                MinecraftGameProviderRuntimeArtifacts.capture(
+                        ProviderFixture.class,
+                        provider,
+                        "1.20.1",
+                        List.of(modOrigin.toRealPath(), loggingJar.toRealPath()));
+        List<RuntimeClassOriginSnapshot.RuntimeArtifactRoot> providerRoots =
+                providerCapture.runtimeRootsForSnapshot(Set.of(modOrigin.toRealPath()));
+
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("probe", modOrigin)),
+                getClass().getClassLoader(),
+                List.of(modOrigin, loggingJar),
+                providerRoots,
+                providerCapture.expansionPlan(),
+                RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+
+        assertNull(snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
+        assertNull(snapshot.classDigest(gameJar.toRealPath(), "net/minecraft/server/Main"));
+        assertEquals(loggingJar.toRealPath(), snapshot.uniqueClassOrigin("org/apache/logging/log4j/Logger"));
+        assertTrue(snapshot.modIdsForOrigin(loggingJar.toRealPath()).isEmpty());
+        assertTrue(providerCapture.expansionPlan().willAddUrl(gameJar));
+        assertFalse(providerCapture.expansionPlan().willAddUrl(loggingJar));
+
+        RuntimeClassPathExpansionPlan plan = providerCapture.expansionPlan();
+        plan.open();
+        appendAddPath(plan, gameJar);
+        plan.close();
+        assertEquals(gameJar.toRealPath(), snapshot.uniqueClassOrigin("net/minecraft/server/Main"));
     }
 
     @Test
@@ -145,6 +200,16 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
         return Files.write(temporaryDirectory.resolve(name), new byte[] {1, 2, 3});
     }
 
+    private Path directory(String name) throws Exception {
+        return Files.createDirectories(temporaryDirectory.resolve(name));
+    }
+
+    private static void writeClass(Path root, String internalName, byte[] bytes) throws Exception {
+        Path classFile = root.resolve(internalName);
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, bytes);
+    }
+
     private static RuntimeClassOriginSnapshot.RuntimeArtifactRoot root(
             MinecraftGameProviderRuntimeArtifacts.Capture capture, Path path) throws Exception {
         Path canonical = path.toRealPath();
@@ -162,7 +227,9 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
         plan.authorizeDelegateMutation(
                 path, null, RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
                 RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH);
-        org.junit.jupiter.api.Assertions.assertTrue(plan.authorizeDynamicUrl(path.toRealPath().toUri().toURL()));
+        java.net.URL url = path.toRealPath().toUri().toURL();
+        org.junit.jupiter.api.Assertions.assertTrue(plan.authorizeDynamicUrl(url));
+        org.junit.jupiter.api.Assertions.assertTrue(plan.completeDynamicUrl(url));
     }
 
     private static void appendExistingPath(RuntimeClassPathExpansionPlan plan, Path path) throws Exception {
@@ -173,7 +240,6 @@ final class MinecraftGameProviderRuntimeArtifactsTest {
         plan.authorizeDelegateMutation(
                 path, null, RuntimeClassPathExpansionPlan.Mutation.CODE_SOURCE,
                 RuntimeClassPathExpansionPlan.Invocation.KNOT_ADD_TO_CLASS_PATH);
-        org.junit.jupiter.api.Assertions.assertFalse(plan.authorizeDynamicUrl(path.toRealPath().toUri().toURL()));
     }
 
     private static final class ProviderFixture {
