@@ -666,12 +666,18 @@ impl JavaCallbackRuntime {
         phase6_probe: bool,
         phase7_probe: bool,
         phase8_world_state_probe: bool,
+        phase8_runtime_requirement_probe: bool,
     ) -> Result<Self, String> {
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
         if phase8_world_state_probe && !tick_probe {
             return Err("Phase 8 world-state probe requires guarded Fabric tick dispatch".into());
+        }
+        if phase8_runtime_requirement_probe && !tick_probe {
+            return Err(
+                "Phase 8 runtime-requirement probe requires guarded Fabric tick dispatch".into(),
+            );
         }
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
@@ -758,6 +764,10 @@ impl JavaCallbackRuntime {
         }
         if phase8_world_state_probe {
             jvm_options.push("-Drsfabric.phase8.worldStateProbe=true".into());
+        }
+        if phase8_runtime_requirement_probe {
+            jvm_options.push("-Drsfabric.observer.runtimeGuard=true".into());
+            jvm_options.push("-Drsfabric.phase8.sourceRequirementProbe=true".into());
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -910,25 +920,6 @@ impl JavaCallbackRuntime {
 
     pub fn is_fabric_server(&self) -> bool {
         self.embedded_fabric
-    }
-
-    /// Exercises the Phase 8 invalidation JNI path from the live smoke fixture.
-    pub fn trigger_phase8_runtime_requirement_probe(&self) -> Result<(), String> {
-        self.require_jni_owner_thread("report a Phase 8 runtime requirement")?;
-        let bridge_class = self.require_bridge_class()?;
-        self.java_vm
-            .attach_current_thread(|environment| -> jni::errors::Result<()> {
-                let kind = environment.new_string("unplanned-class-definition")?;
-                let subject = environment.new_string("phase8-runtime-guard-smoke")?;
-                environment.call_static_method(
-                    bridge_class,
-                    jni_str!("reportRuntimeRequirement"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
-                    &[JValue::Object(&kind), JValue::Object(&subject)],
-                )?;
-                Ok(())
-            })
-            .map_err(|error| format!("cannot report Phase 8 runtime requirement: {error}"))
     }
 
     pub fn request_fabric_server_stop(&self) -> Result<(), String> {

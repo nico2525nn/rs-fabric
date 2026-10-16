@@ -29,6 +29,11 @@ public final class PostMixinObserverAgent {
     private static final String MARKER_PROPERTY = "rsfabric.observer.marker";
     private static final String MAXIMUM_PROPERTY = "rsfabric.observer.maxClasses";
     private static final String RUNTIME_ORIGIN_CAPTURE_PROPERTY = "rsfabric.observer.runtimeGuard";
+    private static final String PHASE8_SOURCE_REQUIREMENT_PROPERTY = "rsfabric.phase8.sourceRequirementProbe";
+    private static final String PHASE8_LOCAL_BOOLEAN_REF_INTERNAL_NAME =
+            "com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl";
+    private static final String PHASE8_GENERATED_CLASS_REQUIREMENT_BRIDGE =
+            "dev.rsfabric.bridge.Phase8GeneratedClassRequirementBridge";
     private static final String WORLD_AUTHORITY_FD_PROPERTY = "rsfabric.worldAuthority.fd";
     private static final String MIXINEXTRAS_RECEIPT_BRIDGE =
             "dev.rsfabric.noop.RuntimeDefinitionSourceReceiptBridge";
@@ -71,6 +76,7 @@ public final class PostMixinObserverAgent {
     private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
     private static volatile Instrumentation runtimeOriginCaptureInstrumentation;
+    private static volatile Object phase8SourceRequirementCapability;
     private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
@@ -891,8 +897,54 @@ public final class PostMixinObserverAgent {
 
     public static void completeMixinExtrasGeneratedClassFromPinnedGenerator() {
         requireDirectMixinExtrasClassGeneratorCaller("complete");
-        RUNTIME_DEFINITION_SOURCE_RECEIPTS.completeMixinExtrasGeneratedClass(
-                RuntimeClassDefinitionGate.isArmed());
+        RuntimeDefinitionSourceReceiptRegistry.MixinExtrasGeneratedClassCompletion completion =
+                RUNTIME_DEFINITION_SOURCE_RECEIPTS.completeMixinExtrasGeneratedClass(
+                        RuntimeClassDefinitionGate.isArmed());
+        if (Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY)
+                && PHASE8_LOCAL_BOOLEAN_REF_INTERNAL_NAME.equals(completion.internalName())) {
+            if (!completion.consumed()) {
+                throw new SecurityException("Phase 8 LocalBooleanRef definition completed without consuming its source receipt");
+            }
+            reportPhase8GeneratedClassRequirement(completion);
+        }
+    }
+
+    private static Object registerPhase8SourceRequirementCapability() {
+        try {
+            Class<?> bridge = Class.forName(
+                    PHASE8_GENERATED_CLASS_REQUIREMENT_BRIDGE, true, ClassLoader.getSystemClassLoader());
+            return bridge.getMethod("registerPhase8SourceRequirementCapability").invoke(null);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("could not register the Phase 8 source-receipt capability", failure);
+        }
+    }
+
+    private static void reportPhase8GeneratedClassRequirement(
+            RuntimeDefinitionSourceReceiptRegistry.MixinExtrasGeneratedClassCompletion completion) {
+        Object capability = phase8SourceRequirementCapability;
+        if (capability == null) {
+            throw new SecurityException("Phase 8 LocalBooleanRef receipt has no opaque bridge capability");
+        }
+        try {
+            Class<?> bridge = Class.forName(
+                    PHASE8_GENERATED_CLASS_REQUIREMENT_BRIDGE, true, ClassLoader.getSystemClassLoader());
+            Object sequence = bridge.getMethod(
+                            "reportPhase8GeneratedClassRequirement", Object.class, String.class, String.class)
+                    .invoke(null, capability, completion.internalName(), completion.definitionSha256());
+            if (!(sequence instanceof Long observedSequence) || observedSequence < 41) {
+                throw new SecurityException("Phase 8 LocalBooleanRef receipt was not attached to a live Rust dispatch");
+            }
+            System.err.printf(
+                    "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_SOURCE class=%s rust_sequence=%d sha256=%s receipt_consumed=true%n",
+                    completion.internalName(), observedSequence, completion.definitionSha256());
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+            if (cause instanceof Error error) throw error;
+            throw new IllegalStateException("Phase 8 source-receipt invalidation callback failed", cause);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("could not report the Phase 8 generated-class receipt", failure);
+        }
     }
 
     public static void abortMixinExtrasGeneratedClassFromPinnedGenerator() {
@@ -1081,9 +1133,33 @@ public final class PostMixinObserverAgent {
                 RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished());
     }
 
+    static void consumeOrVerifyPhase8GeneratedClassDefinitionReceipt(
+            ClassLoader loader,
+            String className,
+            Class<?> classBeingRedefined,
+            ProtectionDomain protectionDomain,
+            byte[] classfileBuffer) {
+        if (!Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY)
+                || !PHASE8_LOCAL_BOOLEAN_REF_INTERNAL_NAME.equals(className)) {
+            return;
+        }
+        if (classBeingRedefined != null) {
+            throw new SecurityException("Phase 8 generated LocalBooleanRef was redefined instead of initially defined");
+        }
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.consumeOrVerifyMixinExtrasGeneratedClassDefinition(
+                loader, className, classfileBuffer, protectionDomain, snapshot);
+    }
+
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
+        if (Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY) && !runtimeOriginSnapshotCaptureEnabled) {
+            throw new IllegalStateException("Phase 8 source-receipt proof requires runtime-origin capture");
+        }
         if (runtimeOriginSnapshotCaptureEnabled) {
+            if (Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY)) {
+                phase8SourceRequirementCapability = registerPhase8SourceRequirementCapability();
+            }
             RUNTIME_DEFINITION_SOURCE_RECEIPTS.prepareForDefinitionAdmission();
             runtimeOriginCaptureInstrumentation = instrumentation;
             instrumentation.addTransformer(new RuntimeDefinitionSourceReceiptTransformer(), false);
