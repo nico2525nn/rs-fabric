@@ -16,7 +16,9 @@
   "entrypoints": {
     "preLaunch": [
       "dev.rsfabric.noop.RuntimeOriginSnapshotPreLaunchProbe",
-      "dev.rsfabric.noop.WorldAuthorityExecInheritanceProbe"
+      "dev.rsfabric.noop.WorldAuthorityExecInheritanceProbe",
+      "dev.rsfabric.noop.Phase8ReadinessSpoofPreLaunchProbe",
+      "dev.rsfabric.noop.Phase8PropertiesStartupRaceProbe"
     ],
     "main": [
       "dev.rsfabric.noop.NoopFabricMod"

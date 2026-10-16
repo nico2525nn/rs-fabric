@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import select
 import shutil
 import signal
@@ -461,9 +462,28 @@ def wait_for_log(process, reader, lines, all_lines, predicate, timeout, descript
         try:
             line = lines.get(timeout=0.25)
         except queue.Empty:
-            if process.poll() is not None and not reader.is_alive():
+            if process.poll() is not None:
+                # Process exit can race the stdout reader: the pipe may already
+                # contain the requested receipt even though its queue item has
+                # not been consumed yet. Let the reader publish its final lines,
+                # then inspect both the queue and its complete capture before
+                # reporting an early exit.
+                reader.join(timeout=1.0)
+                while True:
+                    try:
+                        pending = lines.get_nowait()
+                    except queue.Empty:
+                        break
+                    if predicate(pending):
+                        return pending.rstrip()
+                    if "runtime launch selection failed:" in pending:
+                        raise RuntimeError(pending.rstrip())
+                for captured in reversed(all_lines):
+                    if predicate(captured):
+                        return captured.rstrip()
                 raise RuntimeError(
-                    f"FULL_JAVA process exited before {description} with status {process.returncode}"
+                    f"FULL_JAVA process exited before {description} with status {process.returncode}; "
+                    f"last output: {all_lines[-20:]}"
                 )
             continue
         if predicate(line):
@@ -475,12 +495,12 @@ def wait_for_log(process, reader, lines, all_lines, predicate, timeout, descript
         for line in all_lines
         if "READINESS_OBSERVED" in line
         or "SESSION_HOOK" in line
-        or "SESSION_REDIRECTED" in line
+        or "SESSION_PATH_VALIDATED" in line
         or "FULL_JAVA_SERVER_READY" in line
     ]
     raise TimeoutError(
         f"timed out waiting for {description}; captured {len(all_lines)} log lines; "
-        f"readiness diagnostics: {relevant_lines[-12:]}"
+        f"readiness diagnostics: {relevant_lines[-12:]}; last output: {all_lines[-20:]}"
     )
 
 
@@ -543,20 +563,30 @@ def run_smoke():
         )
     )
     environment = prepare_environment(cache_root, jdk17, gradle_jdk)
+    capture_runtime_origin_snapshot = os.environ.get(
+        "RS_FABRIC_CAPTURE_RUNTIME_ORIGIN_SNAPSHOT", ""
+    ).lower() in ("1", "true", "yes")
     run_id = uuid.uuid4().hex
     phase4_run_directory_name = f"phase8-smoke-{run_id[:12]}"
 
+    gradle_arguments = [
+        "./gradlew",
+        "--no-daemon",
+        f"-Dorg.gradle.java.home={gradle_jdk}",
+        f"-Dorg.gradle.java.installations.paths={jdk17}",
+        f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
+        "-Prsfabric.readinessMarkerSpoofProbe=true",
+        "-Prsfabric.readinessCallbackSpoofProbe=true",
+    ]
+    if capture_runtime_origin_snapshot:
+        gradle_arguments.append("-Prsfabric.captureRuntimeOriginSnapshot=true")
+    gradle_arguments.extend([
+        "writeEmbeddedRuntimeConfig",
+        "compileWorldAuthorityExecProbe",
+        "compileFullJavaLoaderEnvironmentProbe",
+    ])
     subprocess.run(
-        [
-            "./gradlew",
-            "--no-daemon",
-            f"-Dorg.gradle.java.home={gradle_jdk}",
-            f"-Dorg.gradle.java.installations.paths={jdk17}",
-            f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
-            "-Prsfabric.readinessMarkerSpoofProbe=true",
-            "writeEmbeddedRuntimeConfig",
-            "compileWorldAuthorityExecProbe",
-        ],
+        gradle_arguments,
         cwd=FRONTEND,
         env=environment,
         check=True,
@@ -590,8 +620,19 @@ def run_smoke():
     native_exec_probe = FRONTEND / "build" / "native-tests" / "librs-fabric-world-authority-exec-probe.so"
     descendant_pid_file = directory / "native-exec-descendant.pid"
     server_environment = child_environment.copy()
+    server_environment.pop("TMPDIR", None)
     server_environment["RS_FABRIC_SMOKE_EXEC_DESCENDANT_PID_FILE"] = str(descendant_pid_file)
     server_environment["RS_FABRIC_SMOKE_EXEC_PROBE_LIBRARY"] = str(native_exec_probe)
+    dynamic_loader_probe = FRONTEND / "build" / "native-tests" / "librs-fabric-full-java-loader-environment-probe.so"
+    dynamic_loader_probe_marker = directory / "dynamic-loader-probe.marker"
+    server_environment["LD_PRELOAD"] = str(dynamic_loader_probe)
+    server_environment["LD_AUDIT"] = str(dynamic_loader_probe)
+    server_environment["LD_LIBRARY_PATH"] = str(dynamic_loader_probe.parent)
+    server_environment["JDK_JAVA_OPTIONS"] = "-Drsfabric.smoke.injectedJdkJavaOptions=true"
+    server_environment["JAVA_TOOL_OPTIONS"] = "-Drsfabric.smoke.injectedJavaToolOptions=true"
+    server_environment["_JAVA_OPTIONS"] = "-Drsfabric.smoke.injectedUnderscoreOptions=true"
+    server_environment["RS_FABRIC_LD_PROBE_MARKER"] = str(dynamic_loader_probe_marker)
+    server_environment["RS_FABRIC_SMOKE_REQUIRE_CLEAN_JVM_INJECTION_ENV"] = "1"
 
     process = subprocess.Popen(
         command,
@@ -641,6 +682,30 @@ def run_smoke():
         java_pidfd = open_expected_java_pidfd(java_pid, process.pid, server_environment)
         if java_pidfd is None:
             raise RuntimeError("FULL_JAVA child exited before its process handle was captured")
+        expected_tmp = (directory / ".rs-fabric-tmp").resolve()
+        process_environment = Path(f"/proc/{java_pid}/environ").read_bytes().split(b"\0")
+        expected_tmp_environment = b"TMPDIR=" + os.fsencode(expected_tmp)
+        if expected_tmp_environment not in process_environment:
+            raise RuntimeError(
+                "Rust did not restore TMPDIR to the game-directory persistent fallback for Java"
+            )
+        for variable in (
+            b"JDK_JAVA_OPTIONS",
+            b"JAVA_TOOL_OPTIONS",
+            b"_JAVA_OPTIONS",
+            b"LD_PRELOAD",
+            b"LD_AUDIT",
+            b"LD_LIBRARY_PATH",
+        ):
+            if any(entry.startswith(variable + b"=") for entry in process_environment):
+                raise RuntimeError(
+                    f"FULL_JAVA Java child inherited JVM injection variable {variable.decode()}"
+                )
+        if dynamic_loader_probe_marker.exists():
+            raise RuntimeError("the dynamic-loader preload probe executed inside the Java child")
+        java_arguments = Path(f"/proc/{java_pid}/cmdline").read_bytes().split(b"\0")
+        if b"-Djava.io.tmpdir=" + os.fsencode(expected_tmp) not in java_arguments:
+            raise RuntimeError("Java's java.io.tmpdir does not use the persistent fallback directory")
         assert_pidfd_rejects_unexpected_parent(java_pid, process.pid, child_environment)
         assert all_lines.index(selected + "\n") < all_lines.index(started + "\n")
         assert "mod_files=1" in selected, selected
@@ -678,6 +743,14 @@ def run_smoke():
             900,
             "authenticated private Fabric server-ready record",
         )
+        if capture_runtime_origin_snapshot and not any(
+            "RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY" in line for line in all_lines
+        ):
+            raise RuntimeError("runtime-origin capture was enabled but Knot did not publish its snapshot")
+        if "RS_FABRIC_PHASE8_JVM_INJECTION_ENVIRONMENT_CLEAN" not in "".join(all_lines):
+            raise RuntimeError("the live Fabric Mod did not confirm that JVM injection variables were removed")
+        if dynamic_loader_probe_marker.exists():
+            raise RuntimeError("the dynamic-loader preload probe executed inside the Java child")
         supervisor_ready_line = wait_for_log(
             process,
             reader,
@@ -695,6 +768,16 @@ def run_smoke():
         redirect_record_index = next(
             (index for index, line in enumerate(all_lines)
              if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in line),
+            None,
+        )
+        redirect_helper_probe_begin_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_BEGIN" in line),
+            None,
+        )
+        redirect_helper_probe_end_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT" in line),
             None,
         )
         properties_record_index = next(
@@ -729,7 +812,10 @@ def run_smoke():
             or not spoof_done_indices
             or not spoof_ready_indices
             or not spoof_redirect_indices
+            or redirect_helper_probe_begin_index is None
+            or redirect_helper_probe_end_index is None
             or spoof_redirect_indices[0] >= redirect_record_index
+            or redirect_record_index <= redirect_helper_probe_end_index
             or hook_record_index >= redirect_record_index
             or redirect_record_index >= properties_record_index
             or properties_record_index >= server_ready_record_index
@@ -796,6 +882,7 @@ def run_smoke():
                 and f"fd={authority_fd}" in line
                 and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
                 and "loader_identity=verified_knot" in line
+                and "source=knot-post-mixin" in line
             ),
             None,
         )
@@ -803,7 +890,7 @@ def run_smoke():
             (
                 line
                 for line in all_lines
-                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED" in line
+                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED" in line
                 and f"fd={authority_fd}" in line
                 and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
                 and "loader_verified=true" in line
@@ -870,6 +957,39 @@ def run_smoke():
         if "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in duplicate_output:
             raise RuntimeError("a second FULL_JAVA server launched for the same world")
 
+        process.stdin.write("setidletimeout 1\n")
+        process.stdin.flush()
+        properties_after_admin_command = directory / "server.properties"
+        admin_command_deadline = time.monotonic() + 15
+        while time.monotonic() < admin_command_deadline:
+            if process.poll() is not None:
+                raise RuntimeError(
+                    "FULL_JAVA supervisor stopped after a normal post-ready properties save; "
+                    f"output={''.join(all_lines[-40:])}"
+                )
+            try:
+                saved_properties = properties_after_admin_command.read_bytes()
+            except FileNotFoundError:
+                saved_properties = b""
+            if b"player-idle-timeout=1" in saved_properties:
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError(
+                "Minecraft's setidletimeout command did not persist player-idle-timeout=1"
+            )
+        time.sleep(0.5)
+        if process.poll() is not None or pidfd_process_exited(java_pidfd):
+            raise RuntimeError(
+                "FULL_JAVA child did not stay alive after its normal post-ready properties save"
+            )
+        status_after_properties_save = query_status(java_port)
+        if status_after_properties_save.get("version", {}).get("name") != "1.20.1":
+            raise RuntimeError(
+                f"Minecraft status failed after a normal properties save: {status_after_properties_save}"
+            )
+        player_reconnection_after_properties_save = verify_player_login(java_port)
+
         process.stdin.write("stop\n")
         process.stdin.flush()
         exit_code = process.wait(timeout=180)
@@ -919,9 +1039,15 @@ def run_smoke():
             "statusPing": "passed",
             "playerLogin": player_login,
             "normalShutdown": True,
+            "persistentTempFallbackUsedWithParentTMPDIRUnset": True,
+            "jvmInjectionEnvironmentRemoved": True,
+            "dynamicLoaderPreloadProbeNotExecutedInJava": True,
             "readinessSpoofMarkersRejected": True,
             "privateReadinessRecords": ["HOOK", "REDIRECT", "PROPERTIES", "SERVER_READY"],
             "readyAfterVerifiedPropertiesAndServerRecords": True,
+            "postReadyAdminPropertiesSave": "setidletimeout 1",
+            "serverStayedAliveAfterPropertiesSave": True,
+            "playerReconnectedAfterPropertiesSave": player_reconnection_after_properties_save,
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
             "nativeExecDescendantDidNotInheritReadinessPipe": True,
@@ -939,6 +1065,233 @@ def run_smoke():
             mod_jar,
         )
         report["sessionPathReplacement"] = session_path_race
+        callback_probe = next(
+            (line for line in all_lines if "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected" in line),
+            None,
+        )
+        if callback_probe is None:
+            raise RuntimeError("the live no-op Mod did not prove direct readiness callback invocations are rejected")
+        report["readinessCallbackSpoofAttemptsRejected"] = True
+        report["directRedirectHelperDidNotIssueReceipt"] = True
+
+        attack_run_directory_name = f"phase8-attack-{run_id[:12]}"
+        subprocess.run(
+            [
+                "./gradlew",
+                "--no-daemon",
+                f"-Dorg.gradle.java.home={gradle_jdk}",
+                f"-Dorg.gradle.java.installations.paths={jdk17}",
+                f"-Prsfabric.phase4RunDirectoryName={attack_run_directory_name}",
+                "-Prsfabric.readinessCallbackSpoofProbe=true",
+                "-Prsfabric.earlyReadinessOverwriteProbe=true",
+                "writeEmbeddedRuntimeConfig",
+            ],
+            cwd=FRONTEND,
+            env=environment,
+            check=True,
+        )
+        report["earlyReadinessOverwriteRejected"] = verify_early_readiness_overwrite_rejected(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-shutdown-chain-attack-{run_id[:12]}",
+            ["-Prsfabric.shutdownChainOverwriteProbe=true"],
+        )
+        report["shutdownChainOverwriteRejectedBeforeWorldLoad"] = (
+            verify_shutdown_chain_overwrite_rejected(command, child_environment, cache_root, mod_jar)
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-shutdown-hook-attack-{run_id[:12]}",
+            ["-Prsfabric.shutdownHookOverwriteProbe=true"],
+        )
+        report["shutdownHookOverwriteRejectedBeforeServerThread"] = (
+            verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_root, mod_jar, "run")
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-shutdown-hook-registration-attack-{run_id[:12]}",
+            ["-Prsfabric.shutdownHookRegistrationOverwriteProbe=true"],
+        )
+        report["shutdownHookRegistrationOverwriteRejectedBeforeServerThread"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "registration"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-start-attack-{run_id[:12]}",
+            ["-Prsfabric.minecraftServerStartOverwriteProbe=true"],
+        )
+        report["minecraftServerStartOverwriteRejectedBeforeServerThread"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "startServer"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-session-constructor-attack-{run_id[:12]}",
+            ["-Prsfabric.sessionConstructorOverwriteProbe=true"],
+        )
+        report["sessionConstructorOverwriteRejectedBeforeSessionIo"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "sessionConstructor"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-readiness-load-world-attack-{run_id[:12]}",
+            ["-Prsfabric.readinessLoadWorldOverwriteProbe=true"],
+        )
+        report["readinessLoadWorldOverwriteRejectedBeforeWorldLoad"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "loadWorld"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-network-bind-attack-{run_id[:12]}",
+            ["-Prsfabric.serverNetworkBindOverwriteProbe=true"],
+        )
+        report["serverNetworkBindOverwriteRejectedBeforeServerReady"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "serverNetworkBind"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-dedicated-load-world-override-attack-{run_id[:12]}",
+            ["-Prsfabric.dedicatedServerLoadWorldOverrideProbe=true"],
+        )
+        report["dedicatedServerLoadWorldOverrideRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "loadWorldOverride"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-network-io-subclass-attack-{run_id[:12]}",
+            ["-Prsfabric.serverNetworkIoSubclassProbe=true"],
+        )
+        report["serverNetworkIoSubclassRejectedBeforeBind"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "networkIoSubclass"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-properties-handler-tamper-{run_id[:12]}",
+            ["-Prsfabric.serverPropertiesHandlerTamperProbe=true"],
+        )
+        report["serverPropertiesDerivedSettingTamperRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "propertiesHandlerTamper"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-ip-getter-tamper-{run_id[:12]}",
+            ["-Prsfabric.serverIpGetterOverwriteProbe=true"],
+        )
+        report["serverBindAddressMismatchRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "serverIpGetter"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-port-getter-tamper-{run_id[:12]}",
+            ["-Prsfabric.serverPortGetterOverwriteProbe=true"],
+        )
+        report["serverBindPortMismatchRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "serverPortGetter"
+        )
+        default_run_name = f"phase8-default-properties-{run_id[:12]}"
+        rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, default_run_name, [])
+        report["missingServerPropertiesStartup"] = verify_missing_server_properties_startup(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+
+        post_load_race_run_name = f"phase8-post-load-properties-race-{run_id[:12]}"
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            post_load_race_run_name,
+            [],
+        )
+        report["postLoadPropertiesRaceGracefulShutdown"] = verify_post_load_properties_race_graceful_shutdown(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+        recovery_run_name = f"phase8-post-load-properties-recovery-{run_id[:12]}"
+        rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, recovery_run_name, [])
+        report["postLoadPropertiesRecovery"] = verify_post_load_properties_recovery(
+            command,
+            child_environment,
+            report["postLoadPropertiesRaceGracefulShutdown"]["runDirectory"],
+        )
+
+        race_run_name = f"phase8-properties-race-{run_id[:12]}"
+        rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, race_run_name,
+                                      ["-Prsfabric.phase8PropertiesRaceProbe=true"])
+        report["serverPropertiesStartupRace"] = verify_server_properties_startup_race_rejected(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+
+        malformed_run_name = f"phase8-malformed-pipe-{run_id[:12]}"
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            malformed_run_name,
+            ["-Prsfabric.phase8MalformedReadinessProbe=true"],
+        )
+        report["malformedReadinessPipeChildReaped"] = verify_malformed_readiness_pipe_reaped(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-final-{run_id[:12]}",
+            [
+                "-Prsfabric.readinessMarkerSpoofProbe=true",
+                "-Prsfabric.readinessCallbackSpoofProbe=true",
+            ],
+        )
         report_path = directory / "phase8-full-java-report.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"PHASE8_FULL_JAVA_OK report={report_path}")
@@ -1371,23 +1724,41 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
         reader.join(timeout=5)
         output = "".join(all_lines)
         expected_failure = "resolved Minecraft world path does not match inherited authority inode"
+        expected_rejection = (
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_REJECTED detail=" + expected_failure
+        )
         if (
             exit_code == 0
-            or expected_failure not in output
+            or expected_rejection not in output
             or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" not in output
         ):
             raise RuntimeError(
-                "Minecraft did not fail closed before opening the replaced world path; "
+                "Minecraft did not report the exact path-rejection event and fail closed before "
+                "opening the replaced world path; "
                 f"exit={exit_code} output={output}"
             )
-        if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" not in output:
-            raise RuntimeError("world-path-race did not install the Minecraft Session hook")
+        if (
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_TRANSFORM_ERROR" in output
+            or "was presented by a non-Knot defining loader" in output
+        ):
+            raise RuntimeError(
+                "world-path-race failed in the class-loader/transform guard before reaching "
+                "the intended path-rejection branch"
+            )
+        if not any(
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" in line
+            and "source=knot-post-mixin" in line
+            for line in output.splitlines()
+        ):
+            raise RuntimeError("world-path-race did not install the Session hook from Knot's post-Mixin bytes")
+        if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH" in output:
+            raise RuntimeError("world-path-race observed a Minecraft pin mismatch before the path-race guard")
         if "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output:
             raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
         if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output:
             raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
         if any(
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED fd=" in line
             and "loader_verified=true" in line
             and f"world={world_root}" in line
             for line in output.splitlines()
@@ -1426,6 +1797,845 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
                 os.close(java_pidfd)
             if process.stdin:
                 process.stdin.close()
+
+
+def rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, run_name, extra_properties):
+    subprocess.run(
+        [
+            "./gradlew",
+            "--no-daemon",
+            f"-Dorg.gradle.java.home={gradle_jdk}",
+            f"-Dorg.gradle.java.installations.paths={jdk17}",
+            f"-Prsfabric.phase4RunDirectoryName={run_name}",
+            *extra_properties,
+            "writeEmbeddedRuntimeConfig",
+        ],
+        cwd=FRONTEND,
+        env=environment,
+        check=True,
+    )
+
+
+def verify_missing_server_properties_startup(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"missing-properties-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    server_port = 25565
+    if connectable("127.0.0.1", server_port):
+        raise RuntimeError("cannot verify default server.properties startup because TCP 25565 is occupied")
+    rust_probe_port = free_port()
+    while rust_probe_port == server_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, server_port)
+    (directory / "server.properties").unlink()
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30, "missing-properties FULL_JAVA selection",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300, "missing-properties FULL_JAVA launch",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_KNOT_CLASSPATH_RESTORED" in line,
+            10, "isolated system-loader and complete Knot classpaths",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            900, "missing-properties authenticated server-ready record",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
+            10, "missing-properties supervisor readiness confirmation",
+        )
+        status = query_status(server_port)
+        if status.get("version", {}).get("name") != "1.20.1":
+            raise RuntimeError(f"fresh default-properties server reported an unexpected status: {status}")
+        process.stdin.write("stop\n")
+        process.stdin.flush()
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        if exit_code != 0:
+            raise RuntimeError(f"fresh default-properties server exited with {exit_code}")
+        world_root = directory / "world"
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("fresh default-properties server retained world authority after shutdown")
+        return {
+            "server.propertiesAbsentAtRustPreflight": True,
+            "minecraftDefaultsReachedAuthenticatedReadiness": True,
+            "statusProtocolVersion": status["version"]["name"],
+            "normalShutdown": True,
+            "authorityReleased": True,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_post_load_properties_race_graceful_shutdown(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"post-load-properties-race-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30, "post-load-properties race FULL_JAVA selection",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300, "post-load-properties race child launch",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "Preparing start region for dimension minecraft:overworld" in line,
+            900, "post-world-load server.properties mutation",
+        )
+        properties_path = directory / "server.properties"
+        with properties_path.open("a", encoding="utf-8") as properties_file:
+            properties_file.write("\n# Phase 8 post-world-load raw properties race probe\n")
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED" in line,
+            900, "post-load server.properties mismatch handling",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED" in line,
+            30, "private graceful startup-stop receipt",
+        )
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        if (
+            exit_code == 0
+            or "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED" not in output
+            or "RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED" not in output
+            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 private_server_ready_record=false" not in output
+            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output
+        ):
+            raise RuntimeError(
+                "post-load properties change did not withhold readiness and exit through Minecraft shutdown; "
+                f"exit={exit_code} output={output}"
+            )
+        for required_shutdown_log in ("Stopping server", "Saving players", "Saving worlds"):
+            if required_shutdown_log not in output:
+                raise RuntimeError(
+                    f"post-load properties rejection skipped normal Minecraft shutdown log {required_shutdown_log!r}"
+                )
+        world_root = directory / "phase8 custom-world-雪"
+        _, checkpoint_metadata, checkpoint_nbt = read_level_checkpoint(world_root / "level.dat")
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("post-load properties rejection retained world authority after graceful shutdown")
+        if connectable("127.0.0.1", java_port):
+            raise RuntimeError("post-load properties rejection left the Minecraft server port open")
+        return {
+            "mutationOccurredAfterSetupServerWorldLoad": True,
+            "privateAndSupervisorReadinessWithheld": True,
+            "minecraftNormalShutdownAndWorldSaveCompleted": True,
+            "worldCheckpointSizeBytes": checkpoint_metadata.st_size,
+            "worldCheckpointNbt": checkpoint_nbt,
+            "authorityReleased": True,
+            "runDirectory": str(directory),
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_post_load_properties_recovery(command, child_environment, directory_name):
+    directory = Path(directory_name)
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    properties_path = directory / "server.properties"
+    properties = properties_path.read_text(encoding="utf-8")
+    properties = re.sub(r"(?m)^server-port=.*$", f"server-port={java_port}", properties)
+    properties_path.write_text(properties, encoding="utf-8")
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            900, "post-load properties recovery server readiness",
+        )
+        status = query_status(java_port)
+        if status.get("version", {}).get("name") != "1.20.1":
+            raise RuntimeError(f"recovered world reported unexpected status: {status}")
+        process.stdin.write("stop\n")
+        process.stdin.flush()
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        if exit_code != 0 or "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0" not in output:
+            raise RuntimeError(
+                f"world did not restart and stop cleanly after late-properties rejection: {output}"
+            )
+        world_root = directory / "phase8 custom-world-雪"
+        _, checkpoint_metadata, checkpoint_nbt = read_level_checkpoint(world_root / "level.dat")
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("recovered world retained authority after normal shutdown")
+        return {
+            "sameWorldRestartedAndPassedStatus": True,
+            "normalShutdown": True,
+            "worldCheckpointSizeBytes": checkpoint_metadata.st_size,
+            "worldCheckpointNbt": checkpoint_nbt,
+            "authorityReleased": True,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_server_properties_startup_race_case(
+    command,
+    child_environment,
+    cache_root,
+    mod_jar,
+    case_name,
+    expected_property_line,
+    replacement_property_line,
+    extra_property_lines=(),
+):
+    directory = cache_root / "phase8-full-java" / f"properties-race-{case_name}-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    properties_path = directory / "server.properties"
+    if extra_property_lines:
+        with properties_path.open("a", encoding="utf-8") as properties_file:
+            properties_file.write("\n".join(extra_property_lines) + "\n")
+    gate_path = directory / "properties-race-gate"
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    environment["RS_FABRIC_SMOKE_PROPERTIES_RACE_GATE"] = str(gate_path)
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30, "server-properties race FULL_JAVA selection",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300, "server-properties race FULL_JAVA launch",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_PHASE8_PROPERTIES_RACE_GATE waiting" in line,
+            60, "Mod preLaunch server-properties race gate",
+        )
+        properties = properties_path.read_text(encoding="utf-8")
+        if expected_property_line is None:
+            if any(line.startswith("announce-player-achievements=") for line in properties.splitlines()):
+                raise RuntimeError("deprecated achievement race fixture unexpectedly set its initial property")
+            properties = properties.rstrip("\n") + "\n" + replacement_property_line + "\n"
+        else:
+            if expected_property_line not in properties.splitlines():
+                raise RuntimeError(
+                    f"server-properties race fixture did not contain {expected_property_line!r}"
+                )
+            properties = properties.replace(expected_property_line, replacement_property_line, 1)
+        properties_path.write_text(properties, encoding="utf-8")
+        gate_path.touch()
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        rejection_markers = (
+            "Minecraft loaded server.properties differs from the immutable Rust preflight map",
+            "RS_FABRIC_PHASE8_SERVER_PROPERTIES_REJECTED reason=",
+        )
+        observed_rejections = [marker for marker in rejection_markers if marker in output]
+        if exit_code == 0 or not observed_rejections:
+            raise RuntimeError(
+                "Minecraft did not reject server.properties changed after Rust preflight; "
+                f"exit={exit_code} output={output}"
+            )
+        if "Starting minecraft server version 1.20.1" in output:
+            raise RuntimeError("server-properties race reached setupServer after the settings mismatch")
+        if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output:
+            raise RuntimeError("server-properties race published private server readiness")
+        if "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output:
+            raise RuntimeError("server-properties race published supervisor readiness before property revalidation")
+        if connectable("127.0.0.1", java_port):
+            raise RuntimeError("server-properties race opened the configured Minecraft port")
+        if world_authority_lock_busy(directory / "phase8 custom-world-雪"):
+            raise RuntimeError("server-properties race retained world authority after child failure")
+        return {
+            "case": case_name,
+            "preflightFileChangedWhileModPreLaunchWasPaused": True,
+            "nativeConstructorReceiptRejectedChangedSettings": True,
+            "setupServerAndPortBindWereNotReached": True,
+            "serverReadyWasNeverPublished": True,
+            "authorityReleasedAfterFailure": True,
+            "observedRejectionMarker": observed_rejections[0],
+            "exitCode": exit_code,
+        }
+    finally:
+        gate_path.touch(exist_ok=True)
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_server_properties_startup_race_rejected(command, child_environment, cache_root, mod_jar):
+    cases = [
+        (
+            "motd",
+            "motd=RS Fabric Phase E FULL_JAVA selection",
+            "motd=phase8-mutated-after-rust-preflight",
+            (),
+        ),
+        (
+            "announce-achievements-absent-to-true",
+            None,
+            "announce-player-achievements=true",
+            (),
+        ),
+        (
+            "announce-achievements-absent-to-false",
+            None,
+            "announce-player-achievements=false",
+            (),
+        ),
+        (
+            "resource-pack-hash-fallback",
+            "resource-pack-hash=legacy-hash-before-rust-preflight-race",
+            "resource-pack-hash=legacy-hash-after-rust-preflight-race",
+            (
+                "resource-pack=https://example.test/phase8-pack.zip",
+                "resource-pack-hash=legacy-hash-before-rust-preflight-race",
+            ),
+        ),
+    ]
+    return {
+        name: verify_server_properties_startup_race_case(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+            name,
+            original,
+            replacement,
+            extra_properties,
+        )
+        for name, original, replacement, extra_properties in cases
+    }
+def verify_malformed_readiness_pipe_reaped(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"malformed-pipe-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    java_pid = None
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30, "malformed-readiness FULL_JAVA selection",
+        )
+        launch = wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300, "malformed-readiness child launch",
+        )
+        java_pid = int(launch.split("pid=", 1)[1].strip())
+        exit_code = process.wait(timeout=60)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        if (
+            exit_code == 0
+            or "RS_FABRIC_PHASE8_TEST_MALFORMED_READINESS_WRITTEN" not in output
+            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY " not in output
+            or "reason=FULL_JAVA private readiness pipe emitted malformed or out-of-order data" not in output
+        ):
+            raise RuntimeError(
+                "malformed private readiness did not promptly kill and reap its child; "
+                f"exit={exit_code} output={output}"
+            )
+        if Path(f"/proc/{java_pid}").exists():
+            raise RuntimeError("FULL_JAVA child process remained after malformed-readiness rejection")
+        if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output:
+            raise RuntimeError("malformed readiness pipe reached private server readiness")
+        if world_authority_lock_busy(directory / "phase8 custom-world-雪"):
+            raise RuntimeError("malformed-readiness rejection retained world authority")
+        return {
+            "compiledMalformedPipeRecordObserved": True,
+            "childKilledAndReapedPromptly": True,
+            "authorityReleased": True,
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_early_readiness_overwrite_rejected(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"early-done-{uuid.uuid4().hex}"
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(
+        target=drain_output,
+        args=(process.stdout, lines, all_lines),
+        daemon=True,
+    )
+    reader.start()
+    try:
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30,
+            "early-D overwrite attack mode selection",
+        )
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300,
+            "early-D overwrite attack launch",
+        )
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        mismatch = "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        if (
+            exit_code == 0
+            or mismatch not in output
+            or "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output
+            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or "RS_FABRIC_EARLY_READINESS_OVERWRITE_MARKER" in output
+        ):
+            raise RuntimeError(
+                "the early-D @Overwrite did not fail closed before publishing readiness; "
+                f"exit={exit_code} output={output}"
+            )
+        if "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected" not in output:
+            raise RuntimeError("the attack child did not reject direct Mod readiness callback invocations")
+        helper_end = output.find("RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT")
+        redirect_record = output.find("RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT")
+        if helper_end < 0 or (redirect_record >= 0 and redirect_record < helper_end):
+            raise RuntimeError("a reflective call to the private path helper issued R before a Session existed")
+        return {
+            "mixinOverwriteDetectedAfterMixin": True,
+            "failedClosedBeforeServerReady": True,
+            "directModCallbackAttemptsRejected": True,
+            "directHelperAttemptDidNotIssueRedirectReceipt": True,
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_shutdown_chain_overwrite_rejected(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"shutdown-chain-overwrite-{uuid.uuid4().hex}"
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(
+        target=drain_output,
+        args=(process.stdout, lines, all_lines),
+        daemon=True,
+    )
+    reader.start()
+    try:
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30,
+            "shutdown-chain overwrite FULL_JAVA selection",
+        )
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300,
+            "shutdown-chain overwrite Java launch",
+        )
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        mismatch = "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        world_root = directory / "phase8 custom-world-雪"
+        if (
+            exit_code == 0
+            or mismatch not in output
+            or "RS_FABRIC_PHASE8_SHUTDOWN_CHAIN_OVERWRITE_MARKER" in output
+            or "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output
+            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or "Starting minecraft server version 1.20.1" in output
+            or "Preparing start region for dimension minecraft:overworld" in output
+            or (world_root / "level.dat").exists()
+        ):
+            raise RuntimeError(
+                "the shutdown-chain @Overwrite was not rejected before Minecraft opened or loaded the world; "
+                f"exit={exit_code} output={output}"
+            )
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("shutdown-chain pin rejection retained world authority after child exit")
+        if connectable("127.0.0.1", java_port):
+            raise RuntimeError("shutdown-chain pin rejection left a Minecraft port open")
+        return {
+            "shutdownChainOverwriteRejectedByPostMixinPin": True,
+            "rejectedBeforeSessionRedirectOrWorldLoad": True,
+            "noWorldCheckpointCreated": True,
+            "authorityReleased": True,
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_root, mod_jar, change):
+    if change == "run":
+        probe_label = "shutdown-hook-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Minecraft shutdown-hook implementation differs from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SHUTDOWN_HOOK_OVERWRITE_MARKER"
+    elif change == "registration":
+        probe_label = "shutdown-hook-registration-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Minecraft main/shutdown-hook registration differs from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SHUTDOWN_HOOK_REGISTRATION_OVERWRITE_MARKER"
+    elif change == "startServer":
+        probe_label = "minecraft-server-start-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SERVER_START_OVERWRITE_MARKER"
+    elif change == "sessionConstructor":
+        probe_label = "session-constructor-overwrite"
+        expected_pin_failure = (
+            "post-Mixin LevelStorage.Session constructor/accessor differs from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SESSION_CONSTRUCTOR_OVERWRITE_MARKER"
+    elif change == "loadWorld":
+        probe_label = "readiness-load-world-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_READINESS_LOAD_WORLD_OVERWRITE_MARKER"
+    elif change == "serverNetworkBind":
+        probe_label = "server-network-bind-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SERVER_NETWORK_BIND_OVERWRITE_MARKER"
+    elif change == "loadWorldOverride":
+        probe_label = "dedicated-load-world-override"
+        expected_pin_failure = (
+            "post-Mixin MinecraftDedicatedServer declares a virtual loadWorld override"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_DEDICATED_LOAD_WORLD_OVERRIDE_MARKER"
+    elif change == "networkIoSubclass":
+        probe_label = "server-network-io-subclass"
+        expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_NETWORK_IO_REJECTED"
+        overwrite_marker = "RS_FABRIC_PHASE8_NETWORK_IO_SUBCLASS_BIND_MARKER"
+    elif change == "propertiesHandlerTamper":
+        probe_label = "server-properties-handler-tamper"
+        expected_pin_failure = (
+            "post-Mixin Minecraft server.properties handler implementation differs from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_SERVER_PROPERTIES_HANDLER_TAMPER_MARKER"
+    elif change == "serverIpGetter":
+        probe_label = "server-ip-getter-overwrite"
+        expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED"
+        overwrite_marker = "RS_FABRIC_PHASE8_SERVER_IP_GETTER_OVERWRITE_MARKER"
+    elif change == "serverPortGetter":
+        probe_label = "server-port-getter-overwrite"
+        expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED"
+        overwrite_marker = "RS_FABRIC_PHASE8_SERVER_PORT_GETTER_OVERWRITE_MARKER"
+    else:
+        raise ValueError(f"unsupported shutdown hook mutation: {change}")
+    directory = cache_root / "phase8-full-java" / f"{probe_label}-{uuid.uuid4().hex}"
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    decoy_path = directory / "session-constructor-path-decoy"
+    if change == "sessionConstructor":
+        environment["RS_FABRIC_SESSION_PATH_DECOY"] = str(decoy_path)
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(
+        target=drain_output,
+        args=(process.stdout, lines, all_lines),
+        daemon=True,
+    )
+    reader.start()
+    try:
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            30,
+            f"{probe_label} FULL_JAVA selection",
+        )
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            300,
+            f"{probe_label} Java launch",
+        )
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        world_root = directory / "phase8 custom-world-雪"
+        generated_world_data = list(world_root.rglob("*.mca")) + list((world_root / "playerdata").glob("*.dat"))
+        getter_overwrite_ran = change in ("serverIpGetter", "serverPortGetter")
+        if (
+            exit_code != 86
+            or expected_pin_failure not in output
+            or (getter_overwrite_ran and overwrite_marker not in output)
+            or (not getter_overwrite_ran and overwrite_marker in output)
+            or (change not in ("loadWorldOverride", "networkIoSubclass", "propertiesHandlerTamper",
+                               "serverIpGetter", "serverPortGetter")
+                and "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output)
+            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or (change not in ("networkIoSubclass", "serverIpGetter", "serverPortGetter")
+                and "Starting minecraft server version 1.20.1" in output)
+            or "Preparing start region for dimension minecraft:overworld" in output
+            or ((change not in ("loadWorldOverride", "networkIoSubclass", "propertiesHandlerTamper",
+                                "serverIpGetter", "serverPortGetter"))
+                and (world_root / "level.dat").exists())
+            or generated_world_data
+            or (change == "sessionConstructor" and decoy_path.exists())
+        ):
+            raise RuntimeError(
+                f"the {probe_label} mutation was not rejected before Minecraft started; "
+                f"exit={exit_code} output={output}"
+            )
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("shutdown-hook pin rejection retained world authority after child exit")
+        if connectable("127.0.0.1", java_port):
+            raise RuntimeError("shutdown-hook pin rejection left a Minecraft port open")
+        result = {
+            "rejectedBeforeServerThread": True,
+            "rejectedBeforeWorldLoad": True,
+            "authorityReleased": True,
+            "exitCode": exit_code,
+        }
+        if change in ("loadWorldOverride", "networkIoSubclass"):
+            result["sessionMayCreateLevelMetadataButNoChunkOrPlayerCheckpointWasWritten"] = True
+        else:
+            result["noWorldCheckpointCreated"] = True
+        if change in ("run", "registration"):
+            result["shutdownHookOverwriteRejectedByPostMixinPin"] = True
+        if change == "startServer":
+            result["minecraftServerStartOverwriteRejectedByPostMixinPin"] = True
+        if change == "sessionConstructor":
+            result["sessionConstructorOverwriteRejectedByWholeClassPin"] = True
+        if change == "loadWorld":
+            result["worldLoadOverwriteRejectedByReadinessClosurePin"] = True
+        if change == "serverNetworkBind":
+            result["listeningSocketOverwriteRejectedByReadinessClosurePin"] = True
+        if change == "loadWorldOverride":
+            result["dedicatedServerVirtualLoadWorldOverrideRejected"] = True
+        if change == "networkIoSubclass":
+            result["unverifiedServerNetworkIoReceiverRejectedBeforeBind"] = True
+        if change == "propertiesHandlerTamper":
+            result["derivedPropertyMutationRejectedByWholeClassPin"] = True
+        if change in ("serverIpGetter", "serverPortGetter"):
+            result["actualMinecraftBindEndpointRejectedBeforeBind"] = True
+        return result
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
 
 
 def connectable(host, port):

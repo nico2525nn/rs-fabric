@@ -7,8 +7,7 @@
     "MinecraftServerProbeMixin",
     "BlockEntityOwnershipProbeMixin",
     "Phase8RuntimeRequirementLocalRefMixin",
-    "Phase8DedicatedServerPropertiesLoaderAccessor",
-    "Phase8PropertiesHandlerAccessor"
+    "Phase8LevelStorageSessionAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

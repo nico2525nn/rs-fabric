@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +16,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.util.CheckClassAdapter;
 
 final class FabricRuntimeOriginSnapshotTransformerTest {
     @Test
@@ -27,6 +30,102 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                 new byte[] {0});
 
         assertArrayEquals(new byte[] {0}, failedClosed);
+    }
+
+    @Test
+    void installsWorldAuthorityAtThePinnedKnotPostMixinReturnBoundary() throws Exception {
+        byte[] original;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/net/fabricmc/loader/impl/launch/knot/KnotClassDelegate.class")) {
+            assertNotNull(input, "pinned Fabric Loader KnotClassDelegate class is on the test classpath");
+            original = input.readAllBytes();
+        }
+
+        byte[] transformed = FabricRuntimeOriginSnapshotTransformer
+                .instrumentWorldAuthorityKnotPostMixinHook(original);
+        int[] callbackCalls = {0};
+        int[] returnCalls = {0};
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("getPostMixinClassByteArray")
+                        || !descriptor.equals("(Ljava/lang/String;Z)[B")) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    private boolean callbackImmediatelyPrecedesReturn;
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor,
+                            boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESTATIC
+                                && owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && methodName.equals("transformWorldAuthorityClassBytesFromKnot")
+                                && methodDescriptor.equals("(Ljava/lang/Object;Ljava/lang/String;[B)[B")) {
+                            callbackCalls[0]++;
+                            callbackImmediatelyPrecedesReturn = true;
+                        } else {
+                            callbackImmediatelyPrecedesReturn = false;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ARETURN) {
+                            returnCalls[0]++;
+                            assertTrue(callbackImmediatelyPrecedesReturn,
+                                    "each post-Mixin byte return must pass through the authority callback");
+                        }
+                        callbackImmediatelyPrecedesReturn = false;
+                    }
+                };
+            }
+        }, 0);
+        assertTrue(returnCalls[0] > 0);
+        assertEquals(returnCalls[0], callbackCalls[0]);
+
+        StringWriter diagnostics = new StringWriter();
+        CheckClassAdapter.verify(
+                new ClassReader(transformed), getClass().getClassLoader(), false, new PrintWriter(diagnostics));
+        assertTrue(diagnostics.toString().isBlank(), diagnostics.toString());
+
+        byte[] originCaptureTransformed = transform(
+                "net/fabricmc/loader/impl/launch/knot/KnotClassDelegate", original);
+        int[] combinedHookCalls = {0};
+        int[] combinedReturnCalls = {0};
+        new ClassReader(originCaptureTransformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("getPostMixinClassByteArray")
+                        || !descriptor.equals("(Ljava/lang/String;Z)[B")) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor,
+                            boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESTATIC
+                                && owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && List.of(
+                                        "captureRuntimePostMixinClassDefinitionSourceFromKnot",
+                                        "transformWorldAuthorityClassBytesFromKnot").contains(methodName)) {
+                            combinedHookCalls[0]++;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ARETURN) combinedReturnCalls[0]++;
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(combinedReturnCalls[0] * 2, combinedHookCalls[0],
+                "runtime-origin capture and world authority must share every pinned post-Mixin return");
     }
 
     @Test
@@ -708,7 +807,11 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                 .filter(hook -> hook.startsWith(
                         "getPostMixinClassByteArray=captureRuntimePostMixinClassDefinitionSourceFromKnot"))
                 .count());
-        assertTrue(sourceHooks.stream().allMatch(hook -> hook.endsWith("V")));
+        assertEquals(2, sourceHooks.stream()
+                .filter(hook -> hook.startsWith(
+                        "getPostMixinClassByteArray=transformWorldAuthorityClassBytesFromKnot"))
+                .count());
+        assertTrue(sourceHooks.stream().allMatch(hook -> hook.endsWith("V") || hook.endsWith(")[B")));
     }
 
     private byte[] transform(String internalName, byte[] classBytes) {
