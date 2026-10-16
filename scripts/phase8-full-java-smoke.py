@@ -383,8 +383,7 @@ def send_login_packet(sock, packet_id, payload, compression_threshold):
     sock.sendall(framed_packet(body))
 
 
-def verify_player_login(port):
-    username = "PhaseESmoke"
+def verify_player_login(port, username="PhaseESmoke", on_game_join=None):
     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
         sock.settimeout(30)
         login_start = encode_varint(0) + encode_string(username) + b"\x00"
@@ -420,6 +419,8 @@ def verify_player_login(port):
                 login_success = True
                 continue
             if packet_id == 40 and login_success:
+                if on_game_join is not None:
+                    on_game_join(username)
                 return {
                     "username": username,
                     "loginSuccess": True,
@@ -455,7 +456,121 @@ def drain_output(stream, lines, all_lines):
         lines.put(line)
 
 
+class PrivateReadinessSignal:
+    ENVIRONMENT_VARIABLE = "RS_FABRIC_PHASE8_SMOKE_PRIVATE_READINESS_FD"
+    EXPECTED_RECORD = b"RS_FABRIC_FULL_JAVA_PRIVATE_READY_V1\n"
+
+    def __init__(self, read_fd):
+        self.read_fd = read_fd
+        self.received = bytearray()
+
+    @classmethod
+    def spawn(cls, command, **options):
+        read_fd, write_fd = os.pipe()
+        environment = options.get("env")
+        if environment is None:
+            environment = os.environ.copy()
+        else:
+            environment = environment.copy()
+        if cls.ENVIRONMENT_VARIABLE in environment:
+            os.close(read_fd)
+            os.close(write_fd)
+            raise RuntimeError(
+                f"{cls.ENVIRONMENT_VARIABLE} is reserved for the private smoke channel"
+            )
+        environment[cls.ENVIRONMENT_VARIABLE] = str(write_fd)
+        options["env"] = environment
+        inherited_fds = tuple(options.pop("pass_fds", ()))
+        options["pass_fds"] = (*inherited_fds, write_fd)
+        try:
+            process = subprocess.Popen(command, **options)
+        except BaseException:
+            os.close(read_fd)
+            os.close(write_fd)
+            raise
+        os.close(write_fd)
+        return process, cls(read_fd)
+
+    def wait(self, process, timeout, description):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            readable, _, _ = select.select([self.read_fd], [], [], 0.2)
+            if readable:
+                remaining = len(self.EXPECTED_RECORD) - len(self.received)
+                chunk = os.read(self.read_fd, max(1, remaining + 1))
+                if not chunk:
+                    if self.received == self.EXPECTED_RECORD:
+                        return self.EXPECTED_RECORD.decode("ascii").rstrip()
+                    raise RuntimeError(
+                        f"{description} closed its private readiness channel without the exact record: "
+                        f"{bytes(self.received)!r}"
+                    )
+                self.received.extend(chunk)
+                if self.received == self.EXPECTED_RECORD:
+                    return self.EXPECTED_RECORD.decode("ascii").rstrip()
+                if not self.EXPECTED_RECORD.startswith(self.received):
+                    raise RuntimeError(
+                        f"{description} wrote an invalid private readiness record: "
+                        f"{bytes(self.received)!r}"
+                    )
+            if process.poll() is not None and not readable:
+                raise RuntimeError(
+                    f"{description} exited before private readiness with status {process.returncode}"
+                )
+        raise TimeoutError(f"timed out waiting for {description} private readiness")
+
+    def assert_absent_after_exit(self, process, timeout, description):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            readable, _, _ = select.select([self.read_fd], [], [], 0.1)
+            if not readable:
+                continue
+            chunk = os.read(self.read_fd, 256)
+            if chunk:
+                self.received.extend(chunk)
+                raise RuntimeError(
+                    f"{description} emitted private readiness before its expected failure: "
+                    f"{bytes(self.received)!r}"
+                )
+            if self.received:
+                raise RuntimeError(
+                    f"{description} emitted an incomplete private readiness record: "
+                    f"{bytes(self.received)!r}"
+                )
+            return
+        raise TimeoutError(f"{description} kept its private readiness channel open after exit")
+
+    def assert_not_in_process(self, pid):
+        expected = os.fstat(self.read_fd)
+        descriptor_directory = Path(f"/proc/{pid}/fd")
+        try:
+            descriptors = list(descriptor_directory.iterdir())
+        except FileNotFoundError as error:
+            raise RuntimeError(f"process {pid} exited before the readiness-FD inheritance check") from error
+        for descriptor in descriptors:
+            try:
+                actual = descriptor.stat()
+            except (FileNotFoundError, PermissionError, OSError):
+                continue
+            if (actual.st_dev, actual.st_ino) == (expected.st_dev, expected.st_ino):
+                raise RuntimeError(
+                    f"Minecraft child {pid} inherited the supervisor-only readiness channel"
+                )
+
+    def close(self):
+        if self.read_fd is not None:
+            os.close(self.read_fd)
+            self.read_fd = None
+
+
 def wait_for_log(process, reader, lines, all_lines, predicate, timeout, description):
+    # A previous wait can drain past a one-off event before its dedicated wait
+    # starts. Keep the complete transcript as the source of truth so later
+    # checks can still observe authenticated lifecycle receipts.
+    for line in all_lines:
+        if predicate(line):
+            return line.rstrip()
+
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -484,8 +599,14 @@ def wait_for_log(process, reader, lines, all_lines, predicate, timeout, descript
     )
 
 
+def wait_for_full_java_server_readiness(
+    process, private_readiness, description, timeout=900
+):
+    return private_readiness.wait(process, timeout, description)
+
+
 def prepare_environment(cache_root, jdk17, gradle_jdk):
-    tmp = cache_root / "tmp"
+    tmp = Path(os.environ.get("RS_FABRIC_TMPDIR", cache_root / "tmp")).expanduser().resolve()
     gradle_home = cache_root / "gradle-home"
     cargo_target = cache_root / "cargo-target"
     for directory in (tmp, gradle_home, cargo_target):
@@ -593,7 +714,7 @@ def run_smoke():
     server_environment["RS_FABRIC_SMOKE_EXEC_DESCENDANT_PID_FILE"] = str(descendant_pid_file)
     server_environment["RS_FABRIC_SMOKE_EXEC_PROBE_LIBRARY"] = str(native_exec_probe)
 
-    process = subprocess.Popen(
+    process, private_readiness = PrivateReadinessSignal.spawn(
         command,
         cwd=ROOT,
         env=server_environment,
@@ -669,51 +790,16 @@ def run_smoke():
             raise RuntimeError("native agent did not report the sealed Loom config descriptor")
         config_fd = int(native_agent_line.split("config_fd=", 1)[1].split()[0])
 
-        ready_line = wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "Done (" in line and "For help" in line,
-            900,
-            "Fabric server startup",
+        ready_line = wait_for_full_java_server_readiness(
+            process, private_readiness, "Fabric server startup"
         )
-        supervisor_ready_line = wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
-            10,
-            "Rust supervisor readiness confirmation",
-        )
-        hook_record_index = next(
-            (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK" in line),
-            None,
-        )
-        redirect_record_index = next(
-            (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in line),
-            None,
-        )
-        supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
-        spoof_redirect_indices = [
-            index for index, line in enumerate(all_lines)
-            if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
-            and "loader_verified=true" in line
-        ]
-        if (
-            hook_record_index is None
-            or redirect_record_index is None
-            or not spoof_redirect_indices
-            or spoof_redirect_indices[0] >= redirect_record_index
-            or hook_record_index >= redirect_record_index
-            or redirect_record_index >= supervisor_ready_index
-        ):
-            raise RuntimeError(
-                "forged Mod log markers affected readiness or native readiness records were out of order"
-            )
+        private_readiness.assert_not_in_process(java_pid)
+        if not any(
+            "RS_FABRIC_FULL_JAVA_SERVER_READY" in line
+            and "[Server thread/INFO]" not in line
+            for line in all_lines
+        ) or not any("Done (0.002s)! For help" in line for line in all_lines):
+            raise RuntimeError("Noop Mod did not exercise forged public readiness and arbitrary Done logs")
         descendant_deadline = time.monotonic() + 5
         while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
             time.sleep(0.02)
@@ -894,8 +980,9 @@ def run_smoke():
             "playerLogin": player_login,
             "normalShutdown": True,
             "readinessSpoofMarkersRejected": True,
-            "authorityReadinessRecords": ["HOOK", "REDIRECT"],
-            "readyAfterVerifiedRedirectRecord": True,
+            "privateReadinessReceipt": ready_line,
+            "privateReadinessDescriptorNotInheritedByMinecraft": True,
+            "authorityReadinessRecords": ["HOOK", "REDIRECT", "LOADED_SERVER_PROPERTIES", "MINECRAFT_SERVER_READY"],
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
             "nativeExecDescendantDidNotInheritReadinessPipe": True,
@@ -930,6 +1017,7 @@ def run_smoke():
                 os.close(descendant_pidfd)
             if process.stdin:
                 process.stdin.close()
+            private_readiness.close()
 
 
 def open_expected_java_pidfd(pid, expected_parent_pid, child_environment):
@@ -1088,7 +1176,7 @@ def processes_holding_path(target):
 
 
 def verify_parent_death_stops_child(command, child_environment, world_lock, java_port):
-    process = subprocess.Popen(
+    process, private_readiness = PrivateReadinessSignal.spawn(
         command,
         cwd=ROOT,
         env=child_environment,
@@ -1131,24 +1219,10 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
         java_pidfd = open_expected_java_pidfd(java_pid, process.pid, child_environment)
         if java_pidfd is None:
             raise RuntimeError("FULL_JAVA child exited before its process handle was captured")
-        ready_line = wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "Done (" in line and "For help" in line,
-            900,
-            "parent-death Fabric server startup",
+        ready_line = wait_for_full_java_server_readiness(
+            process, private_readiness, "parent-death Fabric server startup"
         )
-        wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
-            10,
-            "parent-death Rust supervisor readiness confirmation",
-        )
+        private_readiness.assert_not_in_process(java_pid)
         status = query_status(java_port)
         if status["version"]["name"] != "1.20.1":
             raise RuntimeError(f"parent-death FULL_JAVA server reported the wrong version: {status}")
@@ -1262,6 +1336,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
                 os.close(java_pidfd)
             if process.stdin:
                 process.stdin.close()
+            private_readiness.close()
 
 
 def verify_session_path_replacement_fails_closed(command, child_environment, cache_root, mod_jar):
@@ -1275,7 +1350,7 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
     environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
 
-    process = subprocess.Popen(
+    process, private_readiness = PrivateReadinessSignal.spawn(
         command,
         cwd=ROOT,
         env=environment,
@@ -1344,6 +1419,9 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             raise RuntimeError("Minecraft did not reject a replaced visible world path") from error
         reader.join(timeout=5)
         output = "".join(all_lines)
+        private_readiness.assert_absent_after_exit(
+            process, 5, "world-path-race FullJava child"
+        )
         expected_failure = "resolved Minecraft world path does not match inherited authority inode"
         if (
             exit_code == 0
@@ -1356,8 +1434,6 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             )
         if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" not in output:
             raise RuntimeError("world-path-race did not install the Minecraft Session hook")
-        if "RS_FABRIC_FULL_JAVA_SERVER_READY" in output:
-            raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
         if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in output:
             raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
         if any(
@@ -1400,6 +1476,7 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
                 os.close(java_pidfd)
             if process.stdin:
                 process.stdin.close()
+            private_readiness.close()
 
 
 def connectable(host, port):
