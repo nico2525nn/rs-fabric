@@ -10,6 +10,38 @@ def frontendVersion = version.toString()
 def hostIsLinux = System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('linux')
 def readinessMarkerSpoofProbeEnabled = providers.gradleProperty('rsfabric.readinessMarkerSpoofProbe')
         .map { it.toBoolean() }.getOrElse(false)
+def readinessCallbackSpoofProbeEnabled = providers.gradleProperty('rsfabric.readinessCallbackSpoofProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def earlyReadinessOverwriteProbeEnabled = providers.gradleProperty('rsfabric.earlyReadinessOverwriteProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def shutdownChainOverwriteProbeEnabled = providers.gradleProperty('rsfabric.shutdownChainOverwriteProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def shutdownHookOverwriteProbeEnabled = providers.gradleProperty('rsfabric.shutdownHookOverwriteProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def shutdownHookRegistrationOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.shutdownHookRegistrationOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def minecraftServerStartOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.minecraftServerStartOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def sessionConstructorOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.sessionConstructorOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def readinessLoadWorldOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.readinessLoadWorldOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def serverNetworkBindOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.serverNetworkBindOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def dedicatedServerLoadWorldOverrideProbeEnabled = providers.gradleProperty(
+        'rsfabric.dedicatedServerLoadWorldOverrideProbe').map { it.toBoolean() }.getOrElse(false)
+def serverNetworkIoSubclassProbeEnabled = providers.gradleProperty(
+        'rsfabric.serverNetworkIoSubclassProbe').map { it.toBoolean() }.getOrElse(false)
+def serverPropertiesHandlerTamperProbeEnabled = providers.gradleProperty(
+        'rsfabric.serverPropertiesHandlerTamperProbe').map { it.toBoolean() }.getOrElse(false)
+def serverIpGetterOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.serverIpGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def serverPortGetterOverwriteProbeEnabled = providers.gradleProperty(
+        'rsfabric.serverPortGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def phase8PropertiesRaceProbeEnabled = providers.gradleProperty('rsfabric.phase8PropertiesRaceProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def phase8MalformedReadinessProbeEnabled = providers.gradleProperty('rsfabric.phase8MalformedReadinessProbe')
+        .map { it.toBoolean() }.getOrElse(false)
 def phase2RunDirectoryName = providers.gradleProperty('rsfabric.phase2RunDirectoryName').getOrElse('phase2-run')
 def phase4RunDirectoryName = providers.gradleProperty('rsfabric.phase4RunDirectoryName').getOrElse('phase4-run')
 def captureRuntimeOriginSnapshot = providers.gradleProperty('rsfabric.captureRuntimeOriginSnapshot')
@@ -25,6 +57,7 @@ def phase4RunDirectory = layout.buildDirectory.dir("phase4-runs/${phase4RunDirec
 def observationReport = layout.buildDirectory.file('phase2-observations.json')
 def embeddedLaunchConfig = layout.buildDirectory.file('phase4/embedded-runtime.json')
 def embeddedLaunchAttestation = layout.buildDirectory.file('phase4/embedded-runtime.attestation.json')
+def remappedFrontendJar = tasks.named('remapJar')
 def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/native/runtime_origin_snapshot.h')
 def nativeRuntimeOriginSnapshotTestSource = layout.projectDirectory.file('src/test/native/runtime_origin_snapshot_test.c')
 def nativeRuntimeOriginSnapshotTestExecutable = layout.buildDirectory.file('native-tests/runtime_origin_snapshot_test')
@@ -57,6 +90,10 @@ def worldAuthorityFdNativeAgentSource = layout.projectDirectory.file('src/agent/
 def worldAuthorityFdNativeAgentLibrary = layout.buildDirectory.file('libs/librs-fabric-world-authority.so')
 def worldAuthorityExecProbeSource = layout.projectDirectory.file('src/test/native/world_authority_fd_exec_probe.c')
 def worldAuthorityExecProbeLibrary = layout.buildDirectory.file('native-tests/librs-fabric-world-authority-exec-probe.so')
+def fullJavaLoaderEnvironmentProbeSource = layout.projectDirectory.file(
+        'src/test/native/full_java_loader_environment_probe.c')
+def fullJavaLoaderEnvironmentProbeLibrary = layout.buildDirectory.file(
+        'native-tests/librs-fabric-full-java-loader-environment-probe.so')
 def worldAuthorityExecLauncherSource = layout.projectDirectory.file('src/test/native/world_authority_fd_exec_launcher.c')
 def worldAuthorityExecLauncher = layout.buildDirectory.file('native-tests/world-authority-fd-exec-launcher')
 def worldAuthorityFdTestDirectory = layout.buildDirectory.dir('native-tests/world-authority-fd-root')
@@ -201,6 +238,7 @@ java {
 
 dependencies {
     testImplementation 'org.ow2.asm:asm:9.10.1'
+    testImplementation 'org.ow2.asm:asm-util:9.10.1'
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -247,6 +285,7 @@ sourceSets {
 
 dependencies {
     agentCompileOnly 'org.ow2.asm:asm:9.10.1'
+    agentCompileOnly 'org.ow2.asm:asm-tree:9.10.1'
 }
 
 tasks.register('bridgeJar', Jar) {
@@ -320,7 +359,9 @@ tasks.register('validatePhase4RunDirectory') {
 }
 
 tasks.register('writeEmbeddedRuntimeConfig') {
-    dependsOn tasks.named('configureLaunch'), tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
+    dependsOn tasks.named('configureLaunch'), tasks.named('classes'), remappedFrontendJar,
+            tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'),
+            tasks.named('validatePhase4RunDirectory')
     inputs.property('embeddedMainClass', providers.provider { runServerTask.get().mainClass.get() })
     // Read the configured launch task's classpath as values. A provider mapped
     // from runServerTask itself would make Gradle execute the server task here.
@@ -333,6 +374,7 @@ tasks.register('writeEmbeddedRuntimeConfig') {
     inputs.property('embeddedMinecraftVersion', providers.provider { minecraft_version })
     inputs.property('embeddedFabricLoaderVersion', providers.provider { loader_version })
     inputs.property('embeddedFabricApiVersion', providers.provider { fabric_api_version })
+    inputs.file(remappedFrontendJar.flatMap { it.archiveFile }).withPropertyName('embeddedFrontendModJar')
     inputs.property('embeddedDliLaunchConfigSha256', providers.provider {
         def argument = runServerTask.get().allJvmArgs.find { it.startsWith('-Dfabric.dli.config=') }
         if (argument == null) {
@@ -347,6 +389,60 @@ tasks.register('writeEmbeddedRuntimeConfig') {
     outputs.dir(phase4RunDirectory)
     doLast {
         def embeddedInputs = inputs.properties
+        def completeClasspath = embeddedInputs.embeddedClasspathOrder.toString()
+        def classpathEntries = completeClasspath.split(
+                java.util.regex.Pattern.quote(File.pathSeparator), -1).toList()
+        def guardedMinecraftClassEntries = [
+            'net/minecraft/server/Main.class',
+            'net/minecraft/server/Main$1.class',
+            'net/minecraft/server/MinecraftServer.class',
+            'net/minecraft/server/ServerNetworkIo.class',
+            'net/minecraft/server/MinecraftServer$ServerResourcePackProperties.class',
+            'net/minecraft/server/dedicated/AbstractPropertiesHandler.class',
+            'net/minecraft/server/dedicated/ServerPropertiesHandler.class',
+            'net/minecraft/server/dedicated/ServerPropertiesHandler$WorldGenProperties.class',
+            'net/minecraft/server/dedicated/ServerPropertiesLoader.class',
+            'net/minecraft/server/dedicated/AbstractPropertiesHandler$PropertyAccessor.class',
+            'net/minecraft/resource/DataPackSettings.class',
+            'net/minecraft/world/gen/GeneratorOptions.class',
+            'net/minecraft/server/dedicated/MinecraftDedicatedServer.class',
+            'net/minecraft/world/level/storage/LevelStorage.class',
+            'net/minecraft/world/level/storage/LevelStorage$Session.class',
+            'net/minecraft/world/level/storage/LevelStorage$LevelSave.class',
+            'net/minecraft/world/level/storage/SessionLock.class'
+        ]
+        def minecraftClasspathEntries = classpathEntries.findAll { entry ->
+            def artifact = new File(entry)
+            if (artifact.isDirectory()) {
+                return guardedMinecraftClassEntries.any {
+                    new File(artifact, it).isFile()
+                }
+            }
+            if (!artifact.isFile()) {
+                return false
+            }
+            java.util.zip.ZipFile archive = null
+            try {
+                archive = new java.util.zip.ZipFile(artifact)
+                return guardedMinecraftClassEntries.any { archive.getEntry(it) != null }
+            } catch (java.util.zip.ZipException notAnArchive) {
+                return false
+            } finally {
+                archive?.close()
+            }
+        }
+        def minecraftGameClasspathEntry = minecraftClasspathEntries.size() == 1
+                ? minecraftClasspathEntries[0]
+                : null
+        if (minecraftGameClasspathEntry == null
+                || !new File(minecraftGameClasspathEntry).name.startsWith('minecraft-merged-')) {
+            throw new GradleException(
+                "expected one Loom Minecraft game artifact in the launch classpath, found ${minecraftClasspathEntries}"
+            )
+        }
+        def systemClasspath = classpathEntries
+                .findAll { it != minecraftGameClasspathEntry }
+                .join(File.pathSeparator)
         def runDirectory = phase4RunDirectory.get().asFile
         def modArchive = tasks.named('noopModJar').get().archiveFile.get().asFile
         prepareHarnessDirectory(
@@ -358,7 +454,8 @@ tasks.register('writeEmbeddedRuntimeConfig') {
         )
         def launchConfig = [
             mainClass: embeddedInputs.embeddedMainClass,
-            classpath: embeddedInputs.embeddedClasspathOrder,
+            classpath: completeClasspath,
+            systemClasspath: systemClasspath,
             jvmArgs: embeddedInputs.embeddedJvmArguments,
             programArgs: embeddedInputs.embeddedProgramArguments,
             workingDirectory: runDirectory.absolutePath,
@@ -383,7 +480,8 @@ tasks.register('writeEmbeddedRuntimeConfig') {
         }
         def attestation = [
             embeddedRuntimeConfigSha256: sha256Hex(output.bytes),
-            classpathSha256: sha256Hex(embeddedInputs.embeddedClasspathOrder.toString().getBytes('UTF-8')),
+            classpathSha256: sha256Hex(completeClasspath.getBytes('UTF-8')),
+            systemClasspathSha256: sha256Hex(systemClasspath.getBytes('UTF-8')),
             dliLaunchConfigPath: dliLaunchConfig.absolutePath,
             dliLaunchConfigSha256: sha256Hex(dliLaunchConfig.bytes)
         ]
@@ -1297,6 +1395,7 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
     enabled = hostIsLinux
     inputs.file(worldAuthorityFdNativeAgentSource)
     inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+    inputs.property('phase8MalformedReadinessProbe', phase8MalformedReadinessProbeEnabled)
     outputs.file(worldAuthorityFdNativeAgentLibrary)
     doFirst {
         def javaHome = jdk17HomeForTasks()
@@ -1309,7 +1408,7 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
             throw new GradleException("detected Java 17 toolchain is incomplete: ${javaHome}")
         }
         output.parentFile.mkdirs()
-        commandLine(
+        def arguments = [
             'cc',
             '-std=c11',
             '-Wall',
@@ -1322,7 +1421,11 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
             worldAuthorityFdNativeAgentSource.asFile.absolutePath,
             '-o',
             output.absolutePath
-        )
+        ]
+        if (phase8MalformedReadinessProbeEnabled) {
+            arguments.add(1, '-DRS_FABRIC_PHASE8_TEST_MALFORMED_READINESS')
+        }
+        commandLine(arguments)
     }
 }
 
@@ -1357,6 +1460,28 @@ tasks.register('compileWorldAuthorityExecProbe', Exec) {
             "-I${include.absolutePath}",
             "-I${platformInclude.absolutePath}",
             worldAuthorityExecProbeSource.asFile.absolutePath,
+            '-o',
+            output.absolutePath
+        )
+    }
+}
+
+tasks.register('compileFullJavaLoaderEnvironmentProbe', Exec) {
+    enabled = hostIsLinux
+    inputs.file(fullJavaLoaderEnvironmentProbeSource)
+    outputs.file(fullJavaLoaderEnvironmentProbeLibrary)
+    doFirst {
+        def output = fullJavaLoaderEnvironmentProbeLibrary.get().asFile
+        output.parentFile.mkdirs()
+        commandLine(
+            'cc',
+            '-std=c11',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            '-fPIC',
+            '-shared',
+            fullJavaLoaderEnvironmentProbeSource.asFile.absolutePath,
             '-o',
             output.absolutePath
         )
@@ -1560,6 +1685,51 @@ loom {
             systemProperties.put('rsfabric.observer.marker', 'rs-fabric-phase2-post-mixin-v1')
             if (readinessMarkerSpoofProbeEnabled) {
                 systemProperties.put('rsfabric.test.readinessMarkerSpoof', 'true')
+            }
+            if (readinessCallbackSpoofProbeEnabled) {
+                systemProperties.put('rsfabric.test.readinessCallbackSpoofProbe', 'true')
+            }
+            if (earlyReadinessOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.earlyReadinessOverwriteProbe', 'true')
+            }
+            if (shutdownChainOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.shutdownChainOverwriteProbe', 'true')
+            }
+            if (shutdownHookOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.shutdownHookOverwriteProbe', 'true')
+            }
+            if (shutdownHookRegistrationOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.shutdownHookRegistrationOverwriteProbe', 'true')
+            }
+            if (minecraftServerStartOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.minecraftServerStartOverwriteProbe', 'true')
+            }
+            if (sessionConstructorOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.sessionConstructorOverwriteProbe', 'true')
+            }
+            if (readinessLoadWorldOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.readinessLoadWorldOverwriteProbe', 'true')
+            }
+            if (serverNetworkBindOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.serverNetworkBindOverwriteProbe', 'true')
+            }
+            if (dedicatedServerLoadWorldOverrideProbeEnabled) {
+                systemProperties.put('rsfabric.test.dedicatedServerLoadWorldOverrideProbe', 'true')
+            }
+            if (serverNetworkIoSubclassProbeEnabled) {
+                systemProperties.put('rsfabric.test.serverNetworkIoSubclassProbe', 'true')
+            }
+            if (serverPropertiesHandlerTamperProbeEnabled) {
+                systemProperties.put('rsfabric.test.serverPropertiesHandlerTamperProbe', 'true')
+            }
+            if (serverIpGetterOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.serverIpGetterOverwriteProbe', 'true')
+            }
+            if (serverPortGetterOverwriteProbeEnabled) {
+                systemProperties.put('rsfabric.test.serverPortGetterOverwriteProbe', 'true')
+            }
+            if (phase8PropertiesRaceProbeEnabled) {
+                systemProperties.put('rsfabric.test.propertiesStartupRaceProbe', 'true')
             }
             if (captureRuntimeOriginSnapshot) {
                 systemProperties.put('rsfabric.observer.runtimeGuard', 'true')

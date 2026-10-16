@@ -697,6 +697,15 @@ impl JavaCallbackRuntime {
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| "embedded Fabric launch config has no classpath".to_string())?
             .to_owned();
+        let system_classpath = config
+            .get("systemClasspath")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "embedded Fabric launch config has no systemClasspath".to_string())?
+            .to_owned();
+        crate::execution_profile::validate_system_classpath_projection(
+            &classpath,
+            &system_classpath,
+        )?;
         let default_game_directory = config
             .get("workingDirectory")
             .and_then(serde_json::Value::as_str)
@@ -743,6 +752,10 @@ impl JavaCallbackRuntime {
                     .ok_or_else(|| "Fabric JVM argument is not a string".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
+        jvm_options.push(format!(
+            "-Drsfabric.observer.systemClasspath={system_classpath}"
+        ));
+        jvm_options.push(format!("-Drsfabric.observer.knotClasspath={classpath}"));
         jvm_options.push(format!("-Duser.dir={}", game_directory.display()));
         if let Some(temp_directory) = std::env::var_os("TMPDIR") {
             jvm_options.push(format!(
@@ -772,7 +785,7 @@ impl JavaCallbackRuntime {
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
-        let java_vm = create_java_vm(classpath, jvm_options, true)?;
+        let java_vm = create_java_vm(system_classpath, jvm_options, true)?;
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
         let (world_name, _) =
             resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;

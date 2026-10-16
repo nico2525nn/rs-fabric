@@ -20,7 +20,10 @@ static int hook_record_sent;
 static int redirect_record_sent;
 static int properties_record_sent;
 static int server_ready_record_sent;
+static int startup_stop_record_sent;
 static jclass trusted_phase8_server_readiness_bridge;
+static jobject trusted_knot_class_loader;
+static char expected_properties_digest[65];
 
 static jint fail_agent_load(const char *reason, int error_number) {
     if (error_number == 0) {
@@ -50,6 +53,36 @@ static int parse_descriptor(const char *value, int *descriptor) {
     }
     *descriptor = (int)parsed;
     return 0;
+}
+
+static int is_lowercase_sha256(const char *value) {
+    if (value == NULL || strlen(value) != 64) {
+        return 0;
+    }
+    for (size_t index = 0; index < 64; index++) {
+        unsigned char character = (unsigned char)value[index];
+        if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f'))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int readiness_property_matches(JNIEnv *environment, jstring value, const char *expected) {
+    if (value == NULL || expected == NULL) {
+        return 0;
+    }
+    jsize length = (*environment)->GetStringUTFLength(environment, value);
+    if (length != 64) {
+        return 0;
+    }
+    const char *actual = (*environment)->GetStringUTFChars(environment, value, NULL);
+    if (actual == NULL) {
+        return 0;
+    }
+    int matches = memcmp(actual, expected, 64) == 0;
+    (*environment)->ReleaseStringUTFChars(environment, value, actual);
+    return matches;
 }
 
 static int set_close_on_exec(int descriptor, const char *label) {
@@ -272,6 +305,51 @@ static int require_authenticated_readiness_caller(
     return (*environment)->ExceptionCheck(environment) ? -1 : 0;
 }
 
+static int pin_knot_class_loader(JNIEnv *environment, jobject loader) {
+    if (loader == NULL) {
+        return 0;
+    }
+    jobject pinned = __atomic_load_n(&trusted_knot_class_loader, __ATOMIC_ACQUIRE);
+    if (pinned != NULL) {
+        return (*environment)->IsSameObject(environment, pinned, loader);
+    }
+    jobject global = (*environment)->NewGlobalRef(environment, loader);
+    if (global == NULL) {
+        return 0;
+    }
+    jobject expected = NULL;
+    if (!__atomic_compare_exchange_n(
+                &trusted_knot_class_loader,
+                &expected,
+                global,
+                0,
+                __ATOMIC_RELEASE,
+                __ATOMIC_ACQUIRE)) {
+        (*environment)->DeleteGlobalRef(environment, global);
+        pinned = expected;
+    } else {
+        pinned = global;
+    }
+    return (*environment)->IsSameObject(environment, pinned, loader);
+}
+
+static int prepared_class_uses_pinned_knot_loader(
+        jvmtiEnv *jvmti, JNIEnv *environment, jclass prepared_class) {
+    jobject pinned = __atomic_load_n(&trusted_knot_class_loader, __ATOMIC_ACQUIRE);
+    if (pinned == NULL) {
+        return 0;
+    }
+    jobject defining_loader = NULL;
+    jvmtiError status = (*jvmti)->GetClassLoader(jvmti, prepared_class, &defining_loader);
+    if (status != JVMTI_ERROR_NONE || defining_loader == NULL) {
+        if (defining_loader != NULL) (*environment)->DeleteLocalRef(environment, defining_loader);
+        return 0;
+    }
+    int matches = (*environment)->IsSameObject(environment, pinned, defining_loader);
+    (*environment)->DeleteLocalRef(environment, defining_loader);
+    return matches;
+}
+
 static void JNICALL report_server_properties_loaded(
         JNIEnv *environment, jclass owner, jstring loaded_digest, jstring raw_digest) {
     if (require_authenticated_readiness_caller(
@@ -284,29 +362,91 @@ static void JNICALL report_server_properties_loaded(
             != 0) {
         return;
     }
+    if (__atomic_load_n(&hook_record_sent, __ATOMIC_ACQUIRE) != 1
+            || __atomic_load_n(&redirect_record_sent, __ATOMIC_ACQUIRE) != 1) {
+        throw_io_failure(environment, "Minecraft properties were loaded before its authenticated world Session");
+        return;
+    }
+    if (!readiness_property_matches(environment, loaded_digest, expected_properties_digest)) {
+        throw_io_failure(environment, "Minecraft loaded server.properties differs from the immutable Rust preflight map");
+        return;
+    }
     write_server_properties_record(environment, loaded_digest, raw_digest);
 }
 
 static void JNICALL report_server_ready(JNIEnv *environment, jclass owner) {
     if (require_authenticated_readiness_caller(
-                environment, owner, "onServerReady", "()V", "reportServerDone", "(Ljava/lang/Object;)V")
+                environment,
+                owner,
+                "onServerReady",
+                "()V",
+                "reportServerDoneAndStopOnFailure",
+                "()V")
             != 0) {
         return;
     }
-    if (__atomic_load_n(&properties_record_sent, __ATOMIC_ACQUIRE) != 2) {
-        throw_io_failure(environment, "Minecraft server became ready before its properties receipt");
+    if (__atomic_load_n(&hook_record_sent, __ATOMIC_ACQUIRE) != 1
+            || __atomic_load_n(&redirect_record_sent, __ATOMIC_ACQUIRE) != 1
+            || __atomic_load_n(&properties_record_sent, __ATOMIC_ACQUIRE) != 2
+            || __atomic_load_n(&startup_stop_record_sent, __ATOMIC_ACQUIRE) != 0) {
+        throw_io_failure(environment, "Minecraft server became ready before its authenticated startup receipts");
         return;
     }
     write_readiness_record(environment, 'D', &server_ready_record_sent);
 }
 
-static void JNICALL report_verified_hook_ready(JNIEnv *environment, jclass owner) {
-    (void)owner;
-    write_readiness_record(environment, 'H', &hook_record_sent);
+static void JNICALL report_server_startup_rejected(JNIEnv *environment, jclass owner) {
+    if (require_authenticated_readiness_caller(
+                environment,
+                owner,
+                "onServerStartupRejected",
+                "()V",
+                "reportServerDoneAndStopOnFailure",
+                "()V")
+            != 0) {
+        return;
+    }
+    if (__atomic_load_n(&hook_record_sent, __ATOMIC_ACQUIRE) != 1
+            || __atomic_load_n(&redirect_record_sent, __ATOMIC_ACQUIRE) != 1
+            || __atomic_load_n(&properties_record_sent, __ATOMIC_ACQUIRE) != 2
+            || __atomic_load_n(&server_ready_record_sent, __ATOMIC_ACQUIRE) != 0) {
+        throw_io_failure(environment, "Minecraft rejected startup before its authenticated properties receipt");
+        return;
+    }
+    write_readiness_record(environment, 'S', &startup_stop_record_sent);
+}
+
+static void JNICALL report_verified_knot_loader(JNIEnv *environment, jclass owner, jobject loader) {
+    if (require_authenticated_readiness_caller(
+                environment,
+                owner,
+                "onVerifiedKnotLoader",
+                "(Ljava/lang/ClassLoader;)V",
+                "registerVerifiedKnotLoader",
+                "(Ljava/lang/ClassLoader;)V")
+            != 0) {
+        return;
+    }
+    if (!pin_knot_class_loader(environment, loader)) {
+        throw_io_failure(environment, "Phase 8 attempted to change the verified Knot ClassLoader identity");
+    }
 }
 
 static void JNICALL report_verified_redirect_ready(JNIEnv *environment, jclass owner) {
-    (void)owner;
+    if (require_authenticated_readiness_caller(
+                environment,
+                owner,
+                "onSessionRedirected",
+                "()V",
+                "reportVerifiedRedirectReady",
+                "(Ljava/lang/Object;)V")
+            != 0) {
+        return;
+    }
+    if (__atomic_load_n(&hook_record_sent, __ATOMIC_ACQUIRE) != 1) {
+        throw_io_failure(environment, "Minecraft created its Session before the authenticated ClassPrepare hook");
+        return;
+    }
     write_readiness_record(environment, 'R', &redirect_record_sent);
 }
 
@@ -324,17 +464,17 @@ static void JNICALL on_class_prepare(
         return;
     }
 
-    JNINativeMethod hook_method = {
-        .name = "signalVerifiedHookReady",
-        .signature = "()V",
-        .fnPtr = (void *)report_verified_hook_ready,
-    };
-    JNINativeMethod redirect_method = {
-        .name = "$rsfabric$signalVerifiedRedirectReady$8_3",
-        .signature = "()V",
-        .fnPtr = (void *)report_verified_redirect_ready,
-    };
     JNINativeMethod readiness_methods[] = {
+        {
+            .name = "onVerifiedKnotLoader",
+            .signature = "(Ljava/lang/ClassLoader;)V",
+            .fnPtr = (void *)report_verified_knot_loader,
+        },
+        {
+            .name = "onSessionRedirected",
+            .signature = "()V",
+            .fnPtr = (void *)report_verified_redirect_ready,
+        },
         {
             .name = "onServerPropertiesLoaded",
             .signature = "(Ljava/lang/String;Ljava/lang/String;)V",
@@ -345,12 +485,13 @@ static void JNICALL on_class_prepare(
             .signature = "()V",
             .fnPtr = (void *)report_server_ready,
         },
+        {
+            .name = "onServerStartupRejected",
+            .signature = "()V",
+            .fnPtr = (void *)report_server_startup_rejected,
+        },
     };
-    if (strcmp(signature, "Ldev/rsfabric/frontend/observer/WorldAuthoritySessionTransformer;") == 0) {
-        (void)(*environment)->RegisterNatives(environment, prepared_class, &hook_method, 1);
-    } else if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
-        (void)(*environment)->RegisterNatives(environment, prepared_class, &redirect_method, 1);
-    } else if (strcmp(signature, "Ldev/rsfabric/bridge/Phase8ServerReadinessBridge;") == 0
+    if (strcmp(signature, "Ldev/rsfabric/bridge/Phase8ServerReadinessBridge;") == 0
             && class_is_defined_by_system_loader(environment, prepared_class)
             && pin_readiness_bridge(environment, prepared_class) != NULL) {
         (void)register_readiness_natives(
@@ -358,6 +499,9 @@ static void JNICALL on_class_prepare(
                 prepared_class,
                 readiness_methods,
                 (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0])));
+    } else if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0
+            && prepared_class_uses_pinned_knot_loader(jvmti, environment, prepared_class)) {
+        write_readiness_record(environment, 'H', &hook_record_sent);
     }
 
     if (signature != NULL) {
@@ -375,11 +519,15 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
     char *first_separator = strchr(options, ',');
     char *second_separator = first_separator == NULL ? NULL : strchr(first_separator + 1, ',');
-    if (first_separator == NULL || second_separator == NULL || strchr(second_separator + 1, ',') != NULL) {
-        return fail_agent_load("expected authority_fd,readiness_fd,config_fd descriptor tuple", 0);
+    char *third_separator = second_separator == NULL ? NULL : strchr(second_separator + 1, ',');
+    if (first_separator == NULL || second_separator == NULL || third_separator == NULL
+            || strchr(third_separator + 1, ',') != NULL) {
+        return fail_agent_load(
+                "expected authority_fd,readiness_fd,config_fd,properties_digest tuple", 0);
     }
     *first_separator = '\0';
     *second_separator = '\0';
+    *third_separator = '\0';
     int authority_descriptor;
     int parsed_readiness_descriptor;
     int parsed_config_descriptor;
@@ -388,6 +536,11 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             || parse_descriptor(second_separator + 1, &parsed_config_descriptor) != 0) {
         return fail_agent_load("descriptor tuple must contain unsigned decimal values", 0);
     }
+    const char *parsed_expected_properties_digest = third_separator + 1;
+    if (!is_lowercase_sha256(parsed_expected_properties_digest)) {
+        return fail_agent_load("server.properties effective-settings digest is invalid", 0);
+    }
+    memcpy(expected_properties_digest, parsed_expected_properties_digest, 65);
     if (authority_descriptor == parsed_readiness_descriptor
             || authority_descriptor == parsed_config_descriptor
             || parsed_readiness_descriptor == parsed_config_descriptor) {
@@ -458,6 +611,17 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             authority_descriptor,
             parsed_readiness_descriptor,
             config_descriptor);
+#ifdef RS_FABRIC_PHASE8_TEST_MALFORMED_READINESS
+    const char malformed_readiness = 'X';
+    ssize_t malformed_written;
+    do {
+        malformed_written = write(readiness_descriptor, &malformed_readiness, 1);
+    } while (malformed_written == -1 && errno == EINTR);
+    if (malformed_written != 1) {
+        return fail_agent_load("cannot emit the compiled malformed-readiness smoke record", errno);
+    }
+    fprintf(stderr, "RS_FABRIC_PHASE8_TEST_MALFORMED_READINESS_WRITTEN\n");
+#endif
     return JNI_OK;
 }
 
@@ -470,5 +634,9 @@ JNIEXPORT void JNICALL Agent_OnUnload(JavaVM *vm) {
             &trusted_phase8_server_readiness_bridge, NULL, __ATOMIC_ACQ_REL);
     if (bridge != NULL) {
         (*environment)->DeleteGlobalRef(environment, bridge);
+    }
+    jobject loader = __atomic_exchange_n(&trusted_knot_class_loader, NULL, __ATOMIC_ACQ_REL);
+    if (loader != NULL) {
+        (*environment)->DeleteGlobalRef(environment, loader);
     }
 }

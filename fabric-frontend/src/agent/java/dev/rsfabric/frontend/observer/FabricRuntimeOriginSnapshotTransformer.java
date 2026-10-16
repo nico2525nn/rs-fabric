@@ -203,6 +203,41 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         }
     }
 
+    /** Pins and instruments Knot's exact post-Mixin return boundary without enabling origin capture. */
+    static byte[] instrumentWorldAuthorityKnotPostMixinHook(byte[] classfileBuffer) {
+        requirePinnedArtifactBytes(KNOT_DELEGATE_CLASS, classfileBuffer);
+        ClassReader reader = new ClassReader(classfileBuffer);
+        if (!KNOT_DELEGATE_CLASS.equals(reader.getClassName())) {
+            throw new IllegalStateException("Knot post-Mixin hook received unexpected class bytes");
+        }
+        int originalLocals = originalMaxLocals(
+                reader, "getPostMixinClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        AtomicInteger methodMatches = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals("getPostMixinClassByteArray")
+                        || !descriptor.equals(KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR)) {
+                    return method;
+                }
+                requireUniqueConcreteMethod(access, methodMatches, "Knot post-Mixin class-byte lookup");
+                return instrumentWorldAuthorityPostMixinBytes(method, originalLocals);
+            }
+
+            @Override
+            public void visitEnd() {
+                if (methodMatches.get() != 1) {
+                    throw new IllegalStateException("Knot post-Mixin class-byte lookup is not unique");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
     private static byte[] sha256(byte[] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
@@ -759,6 +794,38 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                             "(Ljava/lang/Object;Ljava/lang/String;[B)V",
                             false);
                     super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "transformWorldAuthorityClassBytesFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/String;[B)[B",
+                            false);
+                }
+                super.visitInsn(opcode);
+            }
+        };
+    }
+
+    private static MethodVisitor instrumentWorldAuthorityPostMixinBytes(
+            MethodVisitor method, int originalMaxLocals) {
+        int resultLocal = originalMaxLocals;
+        return new MethodVisitor(Opcodes.ASM9, method) {
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "transformWorldAuthorityClassBytesFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/String;[B)[B",
+                            false);
                 }
                 super.visitInsn(opcode);
             }
