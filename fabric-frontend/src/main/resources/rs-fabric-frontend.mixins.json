@@ -5,7 +5,10 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "MinecraftServerProbeMixin",
-    "BlockEntityOwnershipProbeMixin"
+    "BlockEntityOwnershipProbeMixin",
+    "Phase8PromotionLateLocalRefMixin",
+    "Phase8DedicatedServerPropertiesLoaderAccessor",
+    "Phase8PropertiesHandlerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

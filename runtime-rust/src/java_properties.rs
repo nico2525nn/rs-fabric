@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use sha2::{Digest, Sha256};
+
 use crate::bounded_io::read_regular_file;
 
 const MAX_PROPERTIES_BYTES: u64 = 1024 * 1024;
@@ -7,6 +9,7 @@ const MAX_PROPERTIES_BYTES: u64 = 1024 * 1024;
 /// Java's properties strings are UTF-16 code-unit sequences, which can include
 /// unpaired surrogates. Preserve those values until a caller asks for a Rust
 /// string, so an unrelated property cannot prevent reading `level-name`.
+#[derive(Clone)]
 pub struct JavaProperties {
     values: HashMap<Vec<u16>, Vec<u16>>,
 }
@@ -20,6 +23,49 @@ impl JavaProperties {
                     .map_err(|_| format!("property {key:?} contains an unpaired UTF-16 surrogate"))
             })
             .transpose()
+    }
+
+    /// Returns whether a later server.properties snapshot still contains every
+    /// setting that was present in the launch input. Minecraft
+    /// writes its default values back during startup, so additional entries are
+    /// expected while the original user supplied settings must stay fixed.
+    pub fn preserves(&self, original: &Self) -> bool {
+        original
+            .values
+            .iter()
+            .all(|(key, value)| self.values.get(key) == Some(value))
+    }
+
+    /// Returns a stable digest of the complete Java properties map. Keys and
+    /// values are sorted and encoded as UTF-16 code units so the result matches
+    /// the Minecraft JVM's loaded properties even when a value contains an
+    /// escaped surrogate pair.
+    pub fn canonical_digest(&self) -> String {
+        let mut entries = self.values.iter().collect::<Vec<_>>();
+        entries.sort_by(|(left, _), (right, _)| left.cmp(right));
+
+        let mut hasher = Sha256::new();
+        hasher.update(b"rs-fabric-phase8-loaded-server-properties-v1\0");
+        hasher.update((entries.len() as u64).to_le_bytes());
+        for (key, value) in entries {
+            hash_utf16_field(&mut hasher, key);
+            hash_utf16_field(&mut hasher, value);
+        }
+
+        let digest = hasher.finalize();
+        let mut encoded = String::with_capacity(digest.len() * 2);
+        for byte in digest {
+            use std::fmt::Write as _;
+            write!(encoded, "{byte:02x}").expect("writing to a String cannot fail");
+        }
+        encoded
+    }
+}
+
+fn hash_utf16_field(hasher: &mut Sha256, value: &[u16]) {
+    hasher.update((value.len() as u64).to_le_bytes());
+    for unit in value {
+        hasher.update(unit.to_le_bytes());
     }
 }
 
@@ -281,5 +327,27 @@ mod tests {
         assert!(properties.get("motd").is_err());
         let malformed_world = parse_properties(b"level-name=\\uD800\n").unwrap();
         assert!(malformed_world.get("level-name").is_err());
+    }
+
+    #[test]
+    fn minecraft_startup_defaults_may_be_added_but_original_settings_must_remain() {
+        let original = parse_properties(b"online-mode=false\nlevel-name=world\n").unwrap();
+        let normalized =
+            parse_properties(b"online-mode=false\nlevel-name=world\nview-distance=10\n").unwrap();
+        let changed =
+            parse_properties(b"online-mode=true\nlevel-name=world\nview-distance=10\n").unwrap();
+
+        assert!(normalized.preserves(&original));
+        assert!(!changed.preserves(&original));
+    }
+
+    #[test]
+    fn canonical_digest_sorts_keys_and_includes_utf16_values() {
+        let first = parse_properties(b"z=last\na=phase8\\u96ea\n").unwrap();
+        let reordered = parse_properties(b"a=phase8\\u96ea\nz=last\n").unwrap();
+        let changed = parse_properties(b"a=phase8\\u96ea\nz=changed\n").unwrap();
+
+        assert_eq!(first.canonical_digest(), reordered.canonical_digest());
+        assert_ne!(first.canonical_digest(), changed.canonical_digest());
     }
 }

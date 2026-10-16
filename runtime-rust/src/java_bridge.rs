@@ -56,6 +56,8 @@ struct PromotionWorkerConfig {
     token: String,
     player_uuid: String,
     expected_diamonds: i32,
+    server_properties_input_raw_sha256: String,
+    server_properties_read_gate_arguments: Vec<String>,
 }
 
 #[cfg(target_os = "linux")]
@@ -154,6 +156,22 @@ impl PromotionWorkerConfig {
         let player_uuid = Uuid::parse_str(&required("RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID")?)
             .map_err(|error| format!("invalid promotion player UUID: {error}"))?
             .to_string();
+        let server_properties_input_raw_sha256 =
+            required("RS_FABRIC_PHASE8_SERVER_PROPERTIES_INPUT_RAW_SHA256")?;
+        if server_properties_input_raw_sha256.len() != 64
+            || !server_properties_input_raw_sha256
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err(
+                "Phase 8 server.properties input SHA-256 must be lowercase hexadecimal".into(),
+            );
+        }
+        let server_properties_read_gate_arguments =
+            crate::execution_profile::phase8_server_properties_read_gate_jvm_arguments(
+                "hybrid",
+                "before-snapshot",
+            )?;
         let native_agent = PathBuf::from(required("RS_FABRIC_WORLD_AUTHORITY_AGENT")?)
             .canonicalize()
             .map_err(|error| {
@@ -177,6 +195,8 @@ impl PromotionWorkerConfig {
             token,
             player_uuid,
             expected_diamonds: 3,
+            server_properties_input_raw_sha256,
+            server_properties_read_gate_arguments,
         })
     }
 }
@@ -993,6 +1013,10 @@ impl JavaCallbackRuntime {
                 format!("-Drsfabric.worldAuthority.fd={}", worker.authority_fd),
                 "-Drsfabric.phase8.promotionProbe=true".into(),
                 "-Drsfabric.phase8.promotionWorker=true".into(),
+                format!(
+                    "-Drsfabric.phase8.expectedServerPropertiesInputRawSha256={}",
+                    worker.server_properties_input_raw_sha256
+                ),
                 format!("-Drsfabric.phase8.promotionToken={}", worker.token),
                 format!(
                     "-Drsfabric.phase8.promotionExpectedPlayerUuid={}",
@@ -1003,6 +1027,7 @@ impl JavaCallbackRuntime {
                     worker.expected_diamonds
                 ),
             ]);
+            jvm_options.extend(worker.server_properties_read_gate_arguments.iter().cloned());
             if std::env::var("RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE").as_deref() == Ok("1")
             {
                 jvm_options.push("-Drsfabric.phase8.promotionForceSaveProofFailure=true".into());
@@ -1029,6 +1054,8 @@ impl JavaCallbackRuntime {
         }
         if phase8_world_state_probe {
             jvm_options.push("-Drsfabric.phase8.worldStateProbe=true".into());
+            jvm_options.push("-Drsfabric.observer.runtimeGuard=true".into());
+            jvm_options.push("-Drsfabric.phase8.sourceRequirementProbe=true".into());
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -1260,25 +1287,6 @@ impl JavaCallbackRuntime {
 
     pub fn is_fabric_server(&self) -> bool {
         self.embedded_fabric
-    }
-
-    /// Exercises the Phase 8 invalidation JNI path from the live smoke fixture.
-    pub fn trigger_phase8_runtime_requirement_probe(&self) -> Result<(), String> {
-        self.require_jni_owner_thread("report a Phase 8 runtime requirement")?;
-        let bridge_class = self.require_bridge_class()?;
-        self.java_vm
-            .attach_current_thread(|environment| -> jni::errors::Result<()> {
-                let kind = environment.new_string("unplanned-class-definition")?;
-                let subject = environment.new_string("phase8-runtime-guard-smoke")?;
-                environment.call_static_method(
-                    bridge_class,
-                    jni_str!("reportRuntimeRequirement"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
-                    &[JValue::Object(&kind), JValue::Object(&subject)],
-                )?;
-                Ok(())
-            })
-            .map_err(|error| format!("cannot report Phase 8 runtime requirement: {error}"))
     }
 
     pub fn request_fabric_server_stop(&self) -> Result<(), String> {
@@ -2260,7 +2268,7 @@ extern "system" fn phase7_validate_contamination_checkpoint<'local>(
 
 extern "system" fn phase8_promotion_saved_state<'local>(
     mut unowned_env: EnvUnowned<'local>,
-    _bridge: JClass<'local>,
+    bridge: JClass<'local>,
     sequence: jlong,
     mod_state: JString<'local>,
     player_uuid: JString<'local>,
@@ -2268,6 +2276,14 @@ extern "system" fn phase8_promotion_saved_state<'local>(
 ) {
     unowned_env
         .with_env(|environment| -> jni::errors::Result<()> {
+            authenticate_phase8_native_callback(
+                environment,
+                &bridge,
+                "onPhase8PromotionSavedState",
+                "(JLjava/lang/String;Ljava/lang/String;I)V",
+                "phase8PromotionSavedStateVerified",
+                "(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;I)V",
+            )?;
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 environment.throw_new(
                     jni_str!("java/lang/IllegalStateException"),
@@ -2305,11 +2321,19 @@ extern "system" fn phase8_promotion_saved_state<'local>(
 
 extern "system" fn phase8_promotion_save_failed<'local>(
     mut unowned_env: EnvUnowned<'local>,
-    _bridge: JClass<'local>,
+    bridge: JClass<'local>,
     message: JString<'local>,
 ) {
     unowned_env
         .with_env(|environment| -> jni::errors::Result<()> {
+            authenticate_phase8_native_callback(
+                environment,
+                &bridge,
+                "onPhase8PromotionSaveFailed",
+                "(Ljava/lang/String;)V",
+                "phase8PromotionSaveFailed",
+                "(Ljava/lang/Object;Ljava/lang/String;)V",
+            )?;
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return Ok(());
             };
@@ -2327,6 +2351,32 @@ extern "system" fn phase8_promotion_save_failed<'local>(
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+fn authenticate_phase8_native_callback(
+    environment: &mut jni::Env<'_>,
+    bridge: &JClass<'_>,
+    native_method: &str,
+    native_descriptor: &str,
+    wrapper_method: &str,
+    wrapper_descriptor: &str,
+) -> jni::errors::Result<()> {
+    let native_method = environment.new_string(native_method)?;
+    let native_descriptor = environment.new_string(native_descriptor)?;
+    let wrapper_method = environment.new_string(wrapper_method)?;
+    let wrapper_descriptor = environment.new_string(wrapper_descriptor)?;
+    environment.call_static_method(
+        bridge,
+        jni_str!("requireAuthenticatedNativeCallback"),
+        jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
+        &[
+            JValue::Object(&native_method),
+            JValue::Object(&native_descriptor),
+            JValue::Object(&wrapper_method),
+            JValue::Object(&wrapper_descriptor),
+        ],
+    )?;
+    Ok(())
 }
 
 fn jstring_to_rust(

@@ -457,6 +457,13 @@ def drain_output(stream, lines, all_lines):
 
 
 def wait_for_log(process, reader, lines, all_lines, predicate, timeout, description):
+    # A previous wait can drain past a one-off event before its dedicated wait
+    # starts. Keep the complete transcript as the source of truth so later
+    # checks can still observe authenticated lifecycle receipts.
+    for line in all_lines:
+        if predicate(line):
+            return line.rstrip()
+
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -485,8 +492,37 @@ def wait_for_log(process, reader, lines, all_lines, predicate, timeout, descript
     )
 
 
+def wait_for_full_java_server_readiness(process, reader, lines, all_lines, description):
+    supervisor_ready_line = wait_for_log(
+        process,
+        reader,
+        lines,
+        all_lines,
+        lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
+        900,
+        f"{description} private readiness confirmation",
+    )
+    supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
+    minecraft_done_line = next(
+        (
+            line.rstrip()
+            for line in all_lines[:supervisor_ready_index]
+            if "Done (" in line
+            and "For help" in line
+            and "Done (0.001s)! For help" not in line
+        ),
+        None,
+    )
+    if minecraft_done_line is None:
+        raise RuntimeError(
+            f"{description} reached private readiness without a genuine Minecraft Done log; "
+            "the forged 0.001s fixture line is diagnostic only"
+        )
+    return minecraft_done_line, supervisor_ready_line
+
+
 def prepare_environment(cache_root, jdk17, gradle_jdk):
-    tmp = cache_root / "tmp"
+    tmp = Path(os.environ.get("RS_FABRIC_TMPDIR", cache_root / "tmp")).expanduser().resolve()
     gradle_home = cache_root / "gradle-home"
     cargo_target = cache_root / "cargo-target"
     for directory in (tmp, gradle_home, cargo_target):
@@ -670,23 +706,12 @@ def run_smoke():
             raise RuntimeError("native agent did not report the sealed Loom config descriptor")
         config_fd = int(native_agent_line.split("config_fd=", 1)[1].split()[0])
 
-        ready_line = wait_for_log(
+        ready_line, supervisor_ready_line = wait_for_full_java_server_readiness(
             process,
             reader,
             lines,
             all_lines,
-            lambda line: "Done (" in line and "For help" in line,
-            900,
             "Fabric server startup",
-        )
-        supervisor_ready_line = wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
-            10,
-            "Rust supervisor readiness confirmation",
         )
         hook_record_index = next(
             (index for index, line in enumerate(all_lines)
@@ -1132,23 +1157,12 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
         java_pidfd = open_expected_java_pidfd(java_pid, process.pid, child_environment)
         if java_pidfd is None:
             raise RuntimeError("FULL_JAVA child exited before its process handle was captured")
-        ready_line = wait_for_log(
+        ready_line, _ = wait_for_full_java_server_readiness(
             process,
             reader,
             lines,
             all_lines,
-            lambda line: "Done (" in line and "For help" in line,
-            900,
             "parent-death Fabric server startup",
-        )
-        wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
-            10,
-            "parent-death Rust supervisor readiness confirmation",
         )
         status = query_status(java_port)
         if status["version"]["name"] != "1.20.1":
