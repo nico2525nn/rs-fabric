@@ -1951,10 +1951,10 @@ mod tests {
     use super::{
         clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
         increment_directory_entry_count, java_major_version, select_startup_mode,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
-        validate_system_classpath_projection,
+        validate_generated_launch_config, validate_launch_config,
+        validate_system_classpath_projection, FabricLaunchConfig, GeneratedLaunchAttestation,
+        ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     use sha2::{Digest, Sha256};
@@ -2050,11 +2050,10 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     use super::{
-        clear_java_launcher_injection_environment, jvm_arguments_with_dli_snapshot,
-        kill_and_reap_child_after_reader_setup_failure, prepare_full_java_startup_inputs,
-        relay_full_java_child_output, sha256_hex, verify_properties_before_server_ready,
-        ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
-        MISSING_SERVER_PROPERTIES_SHA256,
+        jvm_arguments_with_dli_snapshot, kill_and_reap_child_after_reader_setup_failure,
+        prepare_full_java_startup_inputs, relay_full_java_child_output, sha256_hex,
+        verify_properties_before_server_ready, ChildOutputChunk, ChildOutputStream,
+        DliLaunchConfigSnapshot, FullJavaReadinessDetector, MISSING_SERVER_PROPERTIES_SHA256,
     };
 
     #[cfg(target_os = "linux")]
