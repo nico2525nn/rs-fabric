@@ -13,15 +13,34 @@ import java.nio.file.Path;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.List;
+import java.util.function.Function;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /** Runs the JVMTI definition gate on the pinned Java 17 runtime with a test-only fault injector. */
 public final class RuntimeDefinitionAdmissionGateIntegrationTest {
+    public interface GateProxyInterface {
+        String value();
+    }
+
+    public interface GateObjectFunctionInterface {
+        Object apply(Object value);
+    }
+
+    private record GateRecordBootstrapFixture(int value) {}
+
+    private record GateRecordBootstrapPairFixture(String value, int number) {}
+
     private static final String PACKAGE = "dev.rsfabric.frontend.observer.";
     private static final String INTERNAL_PACKAGE = PACKAGE.replace('.', '/');
     private static Path runtimeImageClassFile;
@@ -33,9 +52,15 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 
     private static native int nativeJniInstallWaitObservedForTest();
 
+    private static native boolean nativeLockJimageForTest();
+
+    private static native boolean nativeUnlockJimageForTest();
+
+    private static native boolean nativeVerifyBootstrapBytesForTest(String internalName, byte[] classBytes);
+
     private RuntimeDefinitionAdmissionGateIntegrationTest() {}
 
-    public static void main(String[] arguments) throws Exception {
+    public static void main(String[] arguments) throws Throwable {
         if (arguments.length != 5) {
             throw new AssertionError(
                     "expected agent, JNI helper, java.home override, runtime class, and decoy class paths");
@@ -73,6 +98,10 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         byte[] nested = fixture("GateNestedAfterCloseFixture");
         byte[] postTerminal = fixture("GatePostTerminalFixture");
         SourceAdmissionFixture sourceAdmission = sourceAdmissionFixture();
+        GateRecordBootstrapFixture recordEqualsLeft = new GateRecordBootstrapFixture(17);
+        GateRecordBootstrapFixture recordEqualsRight = new GateRecordBootstrapFixture(17);
+        GateRecordBootstrapPairFixture recordPairLeft = new GateRecordBootstrapPairFixture("pair", 23);
+        GateRecordBootstrapPairFixture recordPairRight = new GateRecordBootstrapPairFixture("pair", 23);
 
         DefiningLoader warmLoader = new DefiningLoader();
         warmLoader.define(binary("GateWarmArrayFixture"), warmArray);
@@ -88,7 +117,10 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
                 RuntimeDefinitionAdmissionGateIntegrationTest.class.getClassLoader(),
                 binary("GateClassLoaderZeroBeforeArmFixture"),
                 fixture("GateClassLoaderZeroBeforeArmFixture"));
+        verifyUnarmedBootstrapJdkDynamicProxyDefinition();
         verifyDelayedRuntimeImageBootstrapDefinition();
+        verifyBoundedJimageContention();
+        verifyBoundedJimageContention();
 
         DefiningLoader directLoader = new DefiningLoader();
         DefiningLoader bufferLoader = new DefiningLoader();
@@ -104,7 +136,16 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         RuntimeDefinitionAdmissionTransformingTestAgent.registerTransformerAfterVerifierPreparation();
         assertRetransformationDeniedBeforeArm(GateArmRaceRetransformFixture.class);
         assertArmWaitsForUnarmedDefinition(armRace, armRaceRejected, sourceAuthority);
-        assertRuntimeDefinitionSourceAdmission(sourceAdmission);
+        assertRuntimeDefinitionSourceAdmission(sourceAdmission, authority);
+        verifyJdkLambdaFormAdmission(authority);
+        verifyJdkLambdaFormMethodHandleProxiesAdapterAdmission(authority);
+        verifyJdkLambdaFormCallSiteAdmission(authority);
+        verifyJdkLambdaFormMethodHandleLinkerAdmission(authority);
+        verifyJdkLambdaFormMutableCallSiteAdmission(authority);
+        verifyJdkLambdaFormRecordObjectMethodsEqualsAdmission(
+                authority, recordEqualsLeft, recordEqualsRight, recordPairLeft, recordPairRight);
+        verifyUnverifiedLambdaFormLookalikeDenied();
+        verifyJdkDynamicProxyAdmission(authority);
         assertTransformerRegistrationFrozen();
         verifyUnwrappedBootstrapDefinitionRejections();
         verifyRuntimeImageFinalAdmission();
@@ -154,9 +195,9 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
             MethodHandles.lookup().defineHiddenClass(hidden, false).lookupClass();
             throw new AssertionError("the authority's explicit denial of a hidden class was ignored");
         } catch (ClassFormatError | SecurityException expected) {
-            // The native definition sink must present the hidden class to the authority.
+            // Unverified Lookup#hidden definitions fail closed before the delegated policy.
         }
-        require(authority.hiddenClassDenied.get(), "hidden-class definition bypassed the admission authority");
+        require(!authority.hiddenClassDenied.get(), "an unverified hidden-class request reached the delegated policy");
         authority.recursiveAdmissionCallbacks = true;
         try {
             new DefiningLoader().define(
@@ -249,6 +290,180 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         }
     }
 
+    private static void verifyJdkLambdaFormAdmission(GateAuthority authority) throws Exception {
+        int before = authority.jdkLambdaFormDirectHandleAdmissions.get();
+        Class.forName("java.lang.SecurityManager", true, null);
+        require(authority.jdkLambdaFormDirectHandleAdmissions.get() > before,
+                "JDK 17 direct MethodHandle LambdaForm generation did not reach its exact authenticated route");
+    }
+
+    private static void verifyJdkLambdaFormMethodHandleProxiesAdapterAdmission(GateAuthority authority)
+            throws Throwable {
+        int before = authority.jdkLambdaFormMethodHandleProxiesAdapterAdmissions.get();
+        java.lang.invoke.MethodHandle target = MethodHandles.lookup().findStatic(
+                RuntimeDefinitionAdmissionGateIntegrationTest.class,
+                "adaptedProxyValue",
+                java.lang.invoke.MethodType.methodType(String.class, String.class));
+        GateObjectFunctionInterface proxy = (GateObjectFunctionInterface)
+                java.lang.invoke.MethodHandleProxies.asInterfaceInstance(GateObjectFunctionInterface.class, target);
+        require("proxy-adapter-ok".equals(proxy.apply("ok")),
+                "MethodHandleProxies did not preserve its adapted interface result");
+        require(authority.jdkLambdaFormMethodHandleProxiesAdapterAdmissions.get() > before,
+                "MethodHandleProxies did not use the exact JDK LambdaForm adapter route");
+    }
+
+    private static String adaptedProxyValue(String value) {
+        return "proxy-adapter-" + value;
+    }
+
+    private static void verifyJdkLambdaFormCallSiteAdmission(GateAuthority authority) throws Exception {
+        int before = authority.jdkLambdaFormIndyBootstrapAdmissions.get();
+        DefiningLoader loader = new DefiningLoader();
+        Class<?> fixture = loader.define(binary("GateCallSiteFixture"), callSiteFixture());
+        Object result = fixture.getMethod("invoke").invoke(null);
+        require("call-site-ok".equals(result), "the admitted invokedynamic call site returned the wrong value");
+        require(authority.jdkLambdaFormIndyBootstrapAdmissions.get() > before,
+                "the invokedynamic fixture did not exercise the exact JDK bootstrap LambdaForm route");
+    }
+
+    private static void verifyJdkLambdaFormMutableCallSiteAdmission(GateAuthority authority) throws Exception {
+        int before = authority.jdkLambdaFormCallSiteAdmissions.get();
+        DefiningLoader loader = new DefiningLoader();
+        Class<?> fixture = loader.define(
+                binary("GateMutableCallSiteFixture"), mutableCallSiteFixture());
+        Object result = fixture.getMethod("invoke").invoke(null);
+        require("mutable-call-site-ok".equals(result), "the mutable invokedynamic call site returned the wrong value");
+        require(authority.jdkLambdaFormCallSiteAdmissions.get() > before,
+                "the mutable invokedynamic fixture did not exercise its exact CallSite LambdaForm route");
+    }
+
+    private static void verifyJdkLambdaFormRecordObjectMethodsEqualsAdmission(
+            GateAuthority authority,
+            GateRecordBootstrapFixture left,
+            GateRecordBootstrapFixture right,
+            GateRecordBootstrapPairFixture pairLeft,
+            GateRecordBootstrapPairFixture pairRight) {
+        int varargsBefore = authority.jdkLambdaFormBootstrapVarargsAdapterAdmissions.get();
+        int bootstrapAdapterBefore = authority.jdkLambdaFormIndyBootstrapAdapterAdmissions.get();
+        require(left.equals(right), "the JDK record equals bootstrap returned the wrong value");
+        require(authority.jdkLambdaFormBootstrapVarargsAdapterAdmissions.get() > varargsBefore,
+                "the ObjectMethods bootstrap did not use its exact JDK varargs-adapter LambdaForm route");
+        require(authority.jdkLambdaFormIndyBootstrapAdapterAdmissions.get() > bootstrapAdapterBefore,
+                "the invokedynamic bootstrap did not use its exact JDK adapter LambdaForm route");
+        int methodHandleConstantBefore = authority.jdkLambdaFormMethodHandleConstantLinkAdmissions.get();
+        require(pairLeft.equals(pairRight), "the JDK multi-field record equals bootstrap returned the wrong value");
+        require(authority.jdkLambdaFormMethodHandleConstantLinkAdmissions.get() > methodHandleConstantBefore,
+                "record component method handles did not use the exact JDK method-handle constant route");
+    }
+
+    private static void verifyJdkLambdaFormMethodHandleLinkerAdmission(GateAuthority authority) throws Throwable {
+        int before = authority.jdkLambdaFormMethodHandleLinkerAdmissions.get();
+        int concatBefore = authority.jdkLambdaFormStringConcatAdmissions.get();
+        require("javac-concat-ok".equals(concatenate("ok")),
+                "the javac string-concat fixture returned the wrong value");
+        java.lang.invoke.CallSite callSite = java.lang.invoke.StringConcatFactory.makeConcatWithConstants(
+                MethodHandles.lookup(),
+                "runtimeDefinitionAdmissionStringConcat",
+                java.lang.invoke.MethodType.methodType(String.class, String.class, long.class, Object.class),
+                "concat-\u0001-\u0001-\u0001");
+        String result = (String) callSite.getTarget().invokeExact("ok", 7L, (Object) "value");
+        require("concat-ok-7-value".equals(result), "the string-concat fixture returned the wrong value");
+        require(authority.jdkLambdaFormMethodHandleLinkerAdmissions.get() > before,
+                "the invokeExact fixture did not exercise its exact JDK MethodHandle linker route");
+        require(authority.jdkLambdaFormStringConcatAdmissions.get() > concatBefore,
+                "the StringConcatFactory fixture did not exercise its exact LambdaForm route");
+    }
+
+    private static String concatenate(String value) {
+        return "javac-concat-" + value;
+    }
+
+    private static void verifyUnverifiedLambdaFormLookalikeDenied() throws Exception {
+        byte[] lookalike = hiddenClassFixture(INTERNAL_PACKAGE + "LambdaForm$Spoof");
+        try {
+            MethodHandles.lookup().defineHiddenClass(lookalike, false, MethodHandles.Lookup.ClassOption.NESTMATE);
+            throw new AssertionError("a lookalike LambdaForm hidden class was admitted without a JDK generation route");
+        } catch (SecurityException expected) {
+            // A matching suffix cannot stand in for an authenticated JDK package and stack route.
+        }
+    }
+
+    public static java.lang.invoke.CallSite bootstrapCallSite(
+            java.lang.invoke.MethodHandles.Lookup lookup,
+            String name,
+            java.lang.invoke.MethodType type) {
+        if (!"()Ljava/lang/String;".equals(type.toMethodDescriptorString())) {
+            throw new IllegalArgumentException("unexpected test call-site type: " + type);
+        }
+        return new java.lang.invoke.ConstantCallSite(
+                java.lang.invoke.MethodHandles.constant(String.class, "call-site-ok"));
+    }
+
+    public static java.lang.invoke.CallSite bootstrapMutableCallSite(
+            java.lang.invoke.MethodHandles.Lookup lookup,
+            String name,
+            java.lang.invoke.MethodType type) {
+        if (!"()Ljava/lang/String;".equals(type.toMethodDescriptorString())) {
+            throw new IllegalArgumentException("unexpected mutable call-site type: " + type);
+        }
+        java.lang.invoke.MutableCallSite callSite = new java.lang.invoke.MutableCallSite(type);
+        callSite.setTarget(java.lang.invoke.MethodHandles.constant(String.class, "mutable-call-site-ok"));
+        return callSite;
+    }
+
+    private static byte[] callSiteFixture() {
+        return callSiteFixture("GateCallSiteFixture", "bootstrapCallSite");
+    }
+
+    private static byte[] mutableCallSiteFixture() {
+        return callSiteFixture("GateMutableCallSiteFixture", "bootstrapMutableCallSite");
+    }
+
+    private static byte[] callSiteFixture(String fixtureName, String bootstrapMethodName) {
+        String owner = INTERNAL_PACKAGE + "RuntimeDefinitionAdmissionGateIntegrationTest";
+        String bootstrapDescriptor = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+                + "Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
+                INTERNAL_PACKAGE + fixtureName, null, "java/lang/Object", null);
+        MethodVisitor method = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "invoke", "()Ljava/lang/String;", null, null);
+        method.visitCode();
+        method.visitInvokeDynamicInsn("testCallSite", "()Ljava/lang/String;",
+                new Handle(Opcodes.H_INVOKESTATIC, owner, bootstrapMethodName, bootstrapDescriptor, false));
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(1, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] hiddenClassFixture(String internalName) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
+                internalName, null, "java/lang/Object", null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void verifyJdkDynamicProxyAdmission(GateAuthority authority) {
+        int before = authority.jdkDynamicProxyAdmissions.get();
+        GateProxyInterface proxy = (GateProxyInterface) java.lang.reflect.Proxy.newProxyInstance(
+                RuntimeDefinitionAdmissionGateIntegrationTest.class.getClassLoader(),
+                new Class<?>[] {GateProxyInterface.class},
+                new GateProxyHandler());
+        require("proxy-ok".equals(proxy.value()), "the admitted JDK proxy did not delegate its interface method");
+        require(authority.jdkDynamicProxyAdmissions.get() > before,
+                "JDK 17 ProxyBuilder output did not reach its exact named-class admission route");
+    }
+
+    private static final class GateProxyHandler implements java.lang.reflect.InvocationHandler {
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] arguments) {
+            return "proxy-ok";
+        }
+    }
+
     private static void assertUnsafeDefinitionRejected(String name, byte[] bytes) throws Exception {
         Object unsafe = unsafeSingleton();
         Method defineClass0 = unsafe.getClass().getDeclaredMethod(
@@ -306,6 +521,31 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         } catch (ClassNotFoundException expected) {
             // The native hook rejected the definition before the bootstrap loader published it.
         }
+    }
+
+    private static void verifyUnarmedBootstrapJdkDynamicProxyDefinition() {
+        long rejectedHooksBefore = RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount();
+        Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                null,
+                new Class<?>[] {Runnable.class, Cloneable.class, java.io.Serializable.class},
+                new GateProxyHandler());
+        Class<?> proxyClass = proxy.getClass();
+        require(proxyClass.getClassLoader() == null,
+                "the bootstrap-only JDK proxy fixture did not use the bootstrap loader");
+        require(proxyClass.getName().startsWith("jdk.proxy1.$Proxy"),
+                "the bootstrap-only JDK proxy fixture has an unexpected generated name");
+        require(RuntimeClassDefinitionGate.nativeRejectedClassFileHookCount() == rejectedHooksBefore,
+                "the exact unarmed JDK ProxyBuilder route was rejected by the native class hook");
+
+        String counterfeitInternalName = "jdk/proxy1/$Proxy8191";
+        assertUnwrappedDefinitionRejected(
+                null,
+                counterfeitInternalName.replace('/', '.'),
+                hiddenClassFixture(counterfeitInternalName),
+                "a proxy-shaped bootstrap class without the JDK ProxyBuilder route was admitted");
+        System.out.printf(
+                "RS_FABRIC_UNARMED_BOOTSTRAP_PROXY_OK loader=null class=%s counterfeit_rejected=true%n",
+                proxyClass.getName());
     }
 
     private static void assertTransformerRegistrationFrozen() throws Exception {
@@ -407,6 +647,23 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
                 "the first delayed bootstrap definition did not pass the native exact-JRT hook");
     }
 
+    private static void verifyBoundedJimageContention() throws Exception {
+        String internalName = "java/time/format/DateTimeFormatterBuilder";
+        byte[] exactBytes = runtimeImageClassBytes(internalName);
+        require(nativeLockJimageForTest(), "could not acquire the test JImage mutex");
+        long start = System.nanoTime();
+        boolean accepted;
+        try {
+            accepted = nativeVerifyBootstrapBytesForTest(internalName, exactBytes);
+        } finally {
+            require(nativeUnlockJimageForTest(), "could not release the test JImage mutex");
+        }
+        long elapsed = System.nanoTime() - start;
+        require(!accepted, "JImage verification passed while its lookup mutex was held by another operation");
+        require(elapsed < TimeUnit.MILLISECONDS.toNanos(500),
+                "JImage mutex contention exceeded its bounded fail-closed deadline: " + elapsed + " ns");
+    }
+
     private static void verifyRuntimeImageFinalAdmission() throws Exception {
         String internalName = "java/time/format/DateTimeFormatterBuilder";
         byte[] exactRuntimeBytes = runtimeImageClassBytes(internalName);
@@ -438,7 +695,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         String deniedBinaryName = "dev.rsfabric.frontend.observer.GateSourceDeniedFixture";
         String admittedResource = admittedBinaryName.replace('.', '/') + ".class";
         String deniedResource = deniedBinaryName.replace('.', '/') + ".class";
-        byte[] admittedBytes = fixture("GateSourceReceiptFixture");
+        byte[] admittedBytes = sourceLambdaFixture();
         byte[] deniedBytes = fixture("GateSourceDeniedFixture");
         Path artifact = Files.createTempFile("rsfabric-definition-source-admission-", ".jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(artifact))) {
@@ -463,21 +720,93 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
                 new RuntimeDefinitionSourceReceiptRegistry(), snapshot);
     }
 
-    private static void assertRuntimeDefinitionSourceAdmission(SourceAdmissionFixture fixture) throws Exception {
+    private static byte[] sourceLambdaFixture() {
+        String owner = INTERNAL_PACKAGE + "GateSourceReceiptFixture";
+        String functionDescriptor = "Ljava/util/function/Function;";
+        String implementationDescriptor = "(IILjava/util/function/Function;Ljava/lang/Object;)Ljava/lang/Object;";
+        String bootstrapDescriptor = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                + "Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
+                owner, null, "java/lang/Object", null);
+
+        MethodVisitor adapt = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "adapt",
+                "(II" + functionDescriptor + ")" + functionDescriptor,
+                null,
+                null);
+        adapt.visitCode();
+        adapt.visitVarInsn(Opcodes.ILOAD, 0);
+        adapt.visitVarInsn(Opcodes.ILOAD, 1);
+        adapt.visitVarInsn(Opcodes.ALOAD, 2);
+        adapt.visitInvokeDynamicInsn(
+                "apply",
+                "(II" + functionDescriptor + ")" + functionDescriptor,
+                new Handle(Opcodes.H_INVOKESTATIC,
+                        "java/lang/invoke/LambdaMetafactory", "metafactory", bootstrapDescriptor, false),
+                Type.getMethodType("(Ljava/lang/Object;)Ljava/lang/Object;"),
+                new Handle(Opcodes.H_INVOKESTATIC, owner, "lambda$adapt$0", implementationDescriptor, false),
+                Type.getMethodType("(Ljava/lang/Object;)Ljava/lang/Object;"));
+        adapt.visitInsn(Opcodes.ARETURN);
+        adapt.visitMaxs(3, 3);
+        adapt.visitEnd();
+
+        MethodVisitor implementation = writer.visitMethod(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                "lambda$adapt$0",
+                implementationDescriptor,
+                null,
+                null);
+        implementation.visitCode();
+        implementation.visitVarInsn(Opcodes.ALOAD, 2);
+        implementation.visitVarInsn(Opcodes.ALOAD, 3);
+        implementation.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                "java/util/function/Function",
+                "apply",
+                "(Ljava/lang/Object;)Ljava/lang/Object;",
+                true);
+        implementation.visitInsn(Opcodes.ARETURN);
+        implementation.visitMaxs(2, 4);
+        implementation.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void assertRuntimeDefinitionSourceAdmission(
+            SourceAdmissionFixture fixture, GateAuthority authority) throws Exception {
         Object delegate = new Object();
         Object token = fixture.receipts().begin(delegate, fixture.loader(), fixture.admittedBinaryName());
         fixture.receipts().captureRaw(
                 delegate, fixture.admittedResource(), fixture.admittedUrl(), fixture.admittedBytes());
+        fixture.receipts().capturePreMixinBytes(
+                delegate, fixture.admittedBinaryName(), fixture.admittedBytes());
         fixture.receipts().captureDefinitionBytes(
                 delegate, fixture.admittedBinaryName(), fixture.admittedBytes());
+        Class<?> admitted = null;
         try {
-            Class<?> admitted = fixture.loader().defineWithProtectionDomain(
+            admitted = fixture.loader().defineWithProtectionDomain(
                     fixture.admittedBinaryName(), fixture.admittedBytes(), fixture.protectionDomain());
             require(admitted.getClassLoader() == fixture.loader(),
                     "a target-loader class with a matching source receipt was not admitted");
         } finally {
-            fixture.receipts().finish(token);
+            fixture.receipts().finish(token, admitted, fixture.snapshot());
         }
+
+        Function<Object, Object> identity = Function.identity();
+        int targetMethodAdmissionsBefore = authority.jdkLambdaFormIndyTargetMethodAdmissions.get();
+        @SuppressWarnings("unchecked")
+        Function<Object, Object> receiptBackedLambda = (Function<Object, Object>) admitted
+                .getMethod("adapt", int.class, int.class, Function.class)
+                .invoke(null, 1, 10, identity);
+        Object lambdaResult = receiptBackedLambda.apply("receipt-backed-lambda");
+        require("receipt-backed-lambda".equals(lambdaResult),
+                "the source-receipt-backed invokedynamic lambda returned the wrong value");
+        require(authority.jdkLambdaFormIndyTargetMethodAdmissions.get() > targetMethodAdmissionsBefore,
+                "the receipt-backed invokedynamic lambda did not use the exact JDK target-method LambdaForm route");
 
         try {
             fixture.loader().defineWithProtectionDomain(
@@ -699,7 +1028,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         }
     }
 
-    private static final class GateAuthority implements RuntimeDefinitionAuthority {
+    private static final class GateAuthority implements RuntimeDefinitionPolicy {
         private final DefiningLoader nestedLoader;
         private final byte[] nestedBytes;
         private final byte[] recursiveBytes;
@@ -708,6 +1037,19 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
         private final AtomicReference<Class<?>> nestedResult = new AtomicReference<>();
         private final AtomicReference<Throwable> recursiveAdmissionFailure = new AtomicReference<>();
         private final AtomicBoolean hiddenClassDenied = new AtomicBoolean();
+        private final AtomicInteger jdkLambdaFormDirectHandleAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormCallSiteAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormIndyBootstrapAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormStringConcatAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormMethodHandleLinkerAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormIndyTargetMethodAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormRecordObjectMethodsEqualsAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormBootstrapVarargsAdapterAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormIndyBootstrapAdapterAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormMethodHandleConstantLinkAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormIndyCustomizeAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkLambdaFormMethodHandleProxiesAdapterAdmissions = new AtomicInteger();
+        private final AtomicInteger jdkDynamicProxyAdmissions = new AtomicInteger();
         private volatile boolean recursiveAdmissionCallbacks;
         private volatile boolean drainClosed;
 
@@ -719,8 +1061,48 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 
         @Override
         public boolean authorize(long admissionIdentity, ClassLoader definingLoader, Class<?> lookupClass,
-                String internalName, byte[] exactClassBytes, ProtectionDomain protectionDomain) {
+                String internalName, byte[] exactClassBytes, ProtectionDomain protectionDomain,
+                RuntimeDefinitionEvidence evidence) {
             if ("dev/rsfabric/frontend/observer/GateDeniedFixture".equals(internalName)) return false;
+            if (evidence.verifiedJdkRuntimeRoute() == RuntimeDefinitionRoute.JDK_DYNAMIC_PROXY) {
+                if (evidence.hiddenClass() || evidence.definitionFlags() != 0
+                        || evidence.sourceOrigin() != null || !evidence.sourceModIds().isEmpty()
+                        || evidence.definitionReceiptBacked() || evidence.lookupHostReceiptBacked()
+                        || evidence.trustedRuntimeArtifact() || evidence.trustedJdkRuntimeHost()) {
+                    throw new IllegalStateException("JDK proxy route carried unrelated source or hidden-class evidence");
+                }
+                jdkDynamicProxyAdmissions.incrementAndGet();
+            }
+            if (evidence.verifiedJdkRuntimeRoute().isLambdaFormCodegen()) {
+                if (definingLoader != null || lookupClass == null
+                        || !lookupClass.getName().equals("java.lang.invoke.LambdaForm")
+                        || !internalName.startsWith("java/lang/invoke/LambdaForm$")
+                        || evidence.definitionFlags() != 0xa || !evidence.trustedJdkRuntimeHost()) {
+                    return false;
+                }
+                switch (evidence.verifiedJdkRuntimeRoute()) {
+                    case LAMBDA_FORM_DIRECT_HANDLE -> jdkLambdaFormDirectHandleAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_CALLSITE -> jdkLambdaFormCallSiteAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_INDY_BOOTSTRAP -> jdkLambdaFormIndyBootstrapAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_STRING_CONCAT -> jdkLambdaFormStringConcatAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_METHOD_HANDLE_LINKER -> jdkLambdaFormMethodHandleLinkerAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_INDY_TARGET_METHOD ->
+                            jdkLambdaFormIndyTargetMethodAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_RECORD_OBJECT_METHODS_EQUALS ->
+                            jdkLambdaFormRecordObjectMethodsEqualsAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_BOOTSTRAP_VARARGS_ADAPTER ->
+                            jdkLambdaFormBootstrapVarargsAdapterAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_INDY_BOOTSTRAP_ADAPTER ->
+                            jdkLambdaFormIndyBootstrapAdapterAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_METHOD_HANDLE_CONSTANT_LINK ->
+                            jdkLambdaFormMethodHandleConstantLinkAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_INDY_CUSTOMIZE ->
+                            jdkLambdaFormIndyCustomizeAdmissions.incrementAndGet();
+                    case LAMBDA_FORM_METHOD_HANDLE_PROXIES_ADAPTER ->
+                            jdkLambdaFormMethodHandleProxiesAdapterAdmissions.incrementAndGet();
+                    default -> throw new IllegalStateException("unexpected LambdaForm route counter");
+                }
+            }
             if ("dev/rsfabric/frontend/observer/GateHiddenFixture".equals(internalName)) {
                 hiddenClassDenied.set(true);
                 return false;
@@ -761,6 +1143,7 @@ public final class RuntimeDefinitionAdmissionGateIntegrationTest {
 class GateWarmArrayFixture {}
 class GateWarmBufferFixture {}
 class GateWarmLookupFixture {}
+class GateCallSiteFixture {}
 class GateArrayFixture {}
 class GateDirectBufferFixture {}
 class GateLookupFixture {}

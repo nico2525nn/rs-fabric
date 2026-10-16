@@ -14,6 +14,8 @@ final class RuntimeClassDefinitionGate {
     private static final byte[] REJECTED_CLASSFILE = {0};
     private static volatile Instrumentation preparedInstrumentation;
     private static volatile ClassFileTransformer preparedFinalDefinitionTransformer;
+    private static volatile boolean admissionArmed;
+    private static volatile RuntimeDefinitionSourceAdmissionAuthority activeAuthority;
 
     private RuntimeClassDefinitionGate() {}
 
@@ -21,7 +23,7 @@ final class RuntimeClassDefinitionGate {
         return nativeAvailable();
     }
 
-    static boolean arm(RuntimeDefinitionAuthority authority) {
+    static boolean arm(RuntimeDefinitionPolicy authority) {
         if (authority == null) return false;
         return armWithSourceAdmission(PostMixinObserverAgent.runtimeDefinitionSourceAdmissionAuthority(authority));
     }
@@ -32,7 +34,83 @@ final class RuntimeClassDefinitionGate {
         if (authority == null || instrumentation == null || transformer == null) {
             return false;
         }
-        return nativeArm(authority, instrumentation, transformer);
+        RuntimeDefinitionEvidence.prepareForDefinitionAdmission();
+        RuntimeDefinitionSourceReceiptRegistry.prepareForDefinitionAdmission();
+        activeAuthority = authority;
+        boolean armed = nativeArm(authority, instrumentation, transformer);
+        if (armed) admissionArmed = true;
+        else activeAuthority = null;
+        return armed;
+    }
+
+    static int lastRejectionCode() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? RuntimeDefinitionSourceAdmissionAuthority.REJECTION_NONE
+                : authority.lastRejectionCode();
+    }
+
+    static int lastRejectedInternalNameHash() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedInternalNameHash();
+    }
+
+    static Class<?> lastRejectedLookupClass() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? null : authority.lastRejectedLookupClass();
+    }
+
+    static ClassLoader lastRejectedDefiningLoader() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? null : authority.lastRejectedDefiningLoader();
+    }
+
+    static int lastRejectedDefinitionFlags() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedDefinitionFlags();
+    }
+
+    static int lastRejectedRouteCode() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedRouteCode();
+    }
+
+    static int lastRejectedSourceReceiptCode() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedSourceReceiptCode();
+    }
+
+    static int lastRejectedSourceReceiptEvidenceFlags() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedSourceReceiptEvidenceFlags();
+    }
+
+    static int lastUnboundClassReceiptInternalNameHash() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastUnboundClassReceiptInternalNameHash();
+    }
+
+    static int lastUnboundClassReceiptReason() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastUnboundClassReceiptReason();
+    }
+
+    static int lastRejectedLookupReceiptFailureReason() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedLookupReceiptFailureReason();
+    }
+
+    static int lastRejectedLookupReceiptOutcome() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedLookupReceiptOutcome();
+    }
+
+    static int lastRejectedHiddenNameShapeCode() {
+        RuntimeDefinitionSourceAdmissionAuthority authority = activeAuthority;
+        return authority == null ? 0 : authority.lastRejectedHiddenNameShapeCode();
+    }
+
+    static boolean isArmed() {
+        return admissionArmed;
     }
 
     static boolean isArming() {
@@ -127,6 +205,10 @@ final class RuntimeClassDefinitionGate {
                 byte[] classfileBuffer) {
             try {
                 if (nativeVerifyFinalDefinition(loader, className, classBeingRedefined, classfileBuffer)) {
+                    if (classBeingRedefined == null) {
+                        PostMixinObserverAgent.captureParentRuntimeClassDefinition(
+                                loader, className, protectionDomain, classfileBuffer);
+                    }
                     return null;
                 }
             } catch (Throwable verifierFailure) {

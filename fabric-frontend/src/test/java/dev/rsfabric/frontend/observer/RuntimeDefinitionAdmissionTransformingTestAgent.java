@@ -27,6 +27,9 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
     private RuntimeDefinitionAdmissionTransformingTestAgent() {}
 
     public static void premain(String arguments, Instrumentation value) {
+        if ("phase8-lambdaform-preload-probe".equals(arguments)) {
+            runLambdaFormPreloadProbe(value);
+        }
         registerUnwrappedDefinitionProbe();
         runStartupJniDefinitionProbe();
         if ("phase8-premain-probe".equals(arguments)) {
@@ -35,6 +38,47 @@ public final class RuntimeDefinitionAdmissionTransformingTestAgent {
         instrumentation = value;
         value.addTransformer(new MutatingTransformer(), true);
         finalDefinitionTransformer = RuntimeClassDefinitionGate.prepareFinalDefinitionTransformer(value);
+    }
+
+    private static void runLambdaFormPreloadProbe(Instrumentation value) {
+        System.err.println("RS_FABRIC_LAMBDAFORM_PREMAIN_PROBE_RAN");
+        value.addTransformer(new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    ClassLoader loader,
+                    String className,
+                    Class<?> classBeingRedefined,
+                    ProtectionDomain protectionDomain,
+                    byte[] classfileBuffer) {
+                if (!"java/lang/invoke/LambdaForm".equals(className) || classBeingRedefined != null) return null;
+                byte[] original = "LambdaForm.java".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                byte[] changed = "LambdaForm.jaxx".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                byte[] transformed = classfileBuffer.clone();
+                int matches = 0;
+                for (int offset = 0; offset <= transformed.length - original.length; offset++) {
+                    boolean match = true;
+                    for (int index = 0; index < original.length; index++) {
+                        if (transformed[offset + index] != original[index]) {
+                            match = false;
+                            break;
+                        }
+                    }
+                    if (!match) continue;
+                    System.arraycopy(changed, 0, transformed, offset, changed.length);
+                    ++matches;
+                    offset += original.length - 1;
+                }
+                if (matches != 1) {
+                    throw new IllegalStateException("expected one LambdaForm SourceFile attribute, found " + matches);
+                }
+                return transformed;
+            }
+        }, false);
+        try {
+            Class.forName("java.lang.invoke.LambdaForm", true, null);
+        } catch (ClassNotFoundException error) {
+            throw new IllegalStateException("could not preload the LambdaForm trust host", error);
+        }
     }
 
     private static void registerUnwrappedDefinitionProbe() {

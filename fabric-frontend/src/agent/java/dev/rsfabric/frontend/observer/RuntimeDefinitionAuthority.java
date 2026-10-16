@@ -14,6 +14,8 @@ public interface RuntimeDefinitionAuthority {
             long admissionIdentity,
             ClassLoader definingLoader,
             Class<?> lookupClass,
+            int definitionFlags,
+            int verifiedJdkRuntimeRoute,
             String internalName,
             byte[] exactClassBytes,
             ProtectionDomain protectionDomain);

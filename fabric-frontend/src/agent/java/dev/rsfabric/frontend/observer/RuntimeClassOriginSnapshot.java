@@ -92,9 +92,14 @@ public final class RuntimeClassOriginSnapshot {
     }
 
     private final ClassLoader targetClassLoader;
+    private final ClassLoader parentClassLoader;
     private final List<Path> targetClassPath;
     private final Set<Path> targetClassPathSet;
     private final List<Path> parentClassPath;
+    private final Set<Path> parentClassPathSet;
+    private final Map<Path, Map<String, byte[]>> parentClassOrigins;
+    private final Map<Path, Path> parentLexicalOriginAliases;
+    private final Map<String, Path> uniqueParentClassOrigins;
     private final Map<Path, OriginInventory> origins;
     private final Map<Path, Path> lexicalOriginAliases;
     private final Map<Path, RuntimeArtifactRoot> runtimeArtifacts;
@@ -104,11 +109,16 @@ public final class RuntimeClassOriginSnapshot {
     private final long maximumClassNameBytes;
     private final int classEntryCount;
     private final long classByteCount;
+    private final int parentClassEntryCount;
 
     private RuntimeClassOriginSnapshot(
             ClassLoader targetClassLoader,
+            ClassLoader parentClassLoader,
             List<Path> targetClassPath,
             List<Path> parentClassPath,
+            Map<Path, Map<String, byte[]>> parentClassOrigins,
+            Map<Path, Path> parentLexicalOriginAliases,
+            Map<String, Path> uniqueParentClassOrigins,
             Map<Path, OriginInventory> origins,
             Map<Path, Path> lexicalOriginAliases,
             Map<Path, RuntimeArtifactRoot> runtimeArtifacts,
@@ -117,11 +127,23 @@ public final class RuntimeClassOriginSnapshot {
             Map<String, Path> uniqueClassOrigins,
             long maximumClassNameBytes,
             int classEntryCount,
-            long classByteCount) {
+            long classByteCount,
+            int parentClassEntryCount) {
         this.targetClassLoader = targetClassLoader;
+        this.parentClassLoader = parentClassLoader;
         this.targetClassPath = List.copyOf(targetClassPath);
         this.targetClassPathSet = Set.copyOf(targetClassPath);
         this.parentClassPath = List.copyOf(parentClassPath);
+        this.parentClassPathSet = Set.copyOf(parentClassPath);
+        Map<Path, Map<String, byte[]>> frozenParentClassOrigins = new HashMap<>(parentClassOrigins.size());
+        parentClassOrigins.forEach((path, classDigests) -> {
+            Map<String, byte[]> frozenDigests = new HashMap<>(classDigests.size());
+            classDigests.forEach((name, digest) -> frozenDigests.put(name, digest.clone()));
+            frozenParentClassOrigins.put(path, Map.copyOf(frozenDigests));
+        });
+        this.parentClassOrigins = Map.copyOf(frozenParentClassOrigins);
+        this.parentLexicalOriginAliases = Map.copyOf(parentLexicalOriginAliases);
+        this.uniqueParentClassOrigins = Map.copyOf(uniqueParentClassOrigins);
         Map<Path, OriginInventory> frozenOrigins = new HashMap<>(origins.size());
         origins.forEach((path, inventory) -> frozenOrigins.put(path, inventory.copy()));
         this.origins = Map.copyOf(frozenOrigins);
@@ -133,6 +155,7 @@ public final class RuntimeClassOriginSnapshot {
         this.maximumClassNameBytes = maximumClassNameBytes;
         this.classEntryCount = classEntryCount;
         this.classByteCount = classByteCount;
+        this.parentClassEntryCount = parentClassEntryCount;
     }
 
     static RuntimeClassOriginSnapshot captureForTesting(
@@ -195,11 +218,28 @@ public final class RuntimeClassOriginSnapshot {
             RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
             List<Path> parentClassPath,
             Limits limits) {
+        return capture(artifactRoots, targetClassLoader, targetClassPath, runtimeArtifactRoots,
+                runtimeClassPathExpansionPlan, parentClassPath,
+                targetClassLoader == null ? null : targetClassLoader.getParent(), limits);
+    }
+
+    static RuntimeClassOriginSnapshot capture(
+            List<ArtifactRoot> artifactRoots,
+            ClassLoader targetClassLoader,
+            List<Path> targetClassPath,
+            List<RuntimeArtifactRoot> runtimeArtifactRoots,
+            RuntimeClassPathExpansionPlan runtimeClassPathExpansionPlan,
+            List<Path> parentClassPath,
+            ClassLoader parentClassLoader,
+            Limits limits) {
         if (artifactRoots == null || artifactRoots.isEmpty()) {
             throw new IllegalStateException("Fabric returned an empty class-origin inventory");
         }
         if (targetClassLoader == null) {
             throw new IllegalStateException("Fabric Launcher returned no target ClassLoader");
+        }
+        if (parentClassLoader == null) {
+            throw new IllegalStateException("Fabric returned no authenticated parent runtime ClassLoader");
         }
         if (limits == null) {
             throw new IllegalArgumentException("runtime class-origin snapshot limits are required");
@@ -235,12 +275,15 @@ public final class RuntimeClassOriginSnapshot {
         }
         List<Path> normalizedParentClassPath = new java.util.ArrayList<>(parentClassPath.size());
         Set<Path> parentClassPathSet = new HashSet<>();
+        Map<Path, Path> parentLexicalOriginAliases = new HashMap<>();
         for (Path path : parentClassPath) {
             Path normalized = normalizeOrigin(path);
             if (!parentClassPathSet.add(normalized)) {
                 throw new IllegalStateException("Fabric parent class path contains a duplicate source: " + normalized);
             }
             normalizedParentClassPath.add(normalized);
+            parentLexicalOriginAliases.put(path.toAbsolutePath().normalize(), normalized);
+            parentLexicalOriginAliases.put(normalized, normalized);
         }
 
         Map<Path, RuntimeArtifactRoot> runtimeArtifacts = new HashMap<>();
@@ -316,6 +359,34 @@ public final class RuntimeClassOriginSnapshot {
             Map<String, byte[]> classDigests = snapshotClassEntries(origin, budget);
             frozenOrigins.put(origin, new OriginInventory(inventory.modIds, classDigests));
         });
+        int classEntryCount = budget.classEntryCount();
+        long classByteCount = budget.totalBytes();
+        Map<Path, Map<String, byte[]>> parentClassOrigins = new HashMap<>();
+        for (Path parentOrigin : normalizedParentClassPath) {
+            // A Mod source always keeps its Mod identity, even if Fabric also places it on the parent path.
+            if (modIdByOrigin.containsKey(parentOrigin)) continue;
+            OriginInventory existingOrigin = frozenOrigins.get(parentOrigin);
+            Map<String, byte[]> classDigests = existingOrigin == null
+                    ? snapshotClassEntries(parentOrigin, budget)
+                    : existingOrigin.classDigests();
+            parentClassOrigins.put(parentOrigin, classDigests);
+        }
+        Set<Path> allOrigins = new HashSet<>(mutableOrigins.keySet());
+        allOrigins.addAll(parentClassOrigins.keySet());
+        if (allOrigins.size() > limits.maximumOrigins()) {
+            throw new IllegalStateException("combined target and parent class origins exceeded their bounded capacity");
+        }
+        Map<String, Path> uniqueParentClassOrigins = new HashMap<>();
+        Set<String> ambiguousParentClassNames = new HashSet<>();
+        parentClassOrigins.forEach((origin, classDigests) -> classDigests.keySet().forEach(classEntry -> {
+            String internalName = classEntry.substring(0, classEntry.length() - ".class".length());
+            if (internalName.equals("module-info") || ambiguousParentClassNames.contains(internalName)) return;
+            Path previous = uniqueParentClassOrigins.putIfAbsent(internalName, origin);
+            if (previous != null && !previous.equals(origin)) {
+                uniqueParentClassOrigins.remove(internalName);
+                ambiguousParentClassNames.add(internalName);
+            }
+        }));
         Map<String, Path> uniqueClassOrigins = new HashMap<>();
         frozenOrigins.forEach((origin, inventory) -> {
             if (inventory.modIds().isEmpty() && !runtimeArtifacts.containsKey(origin)) return;
@@ -333,10 +404,18 @@ public final class RuntimeClassOriginSnapshot {
         if (modIds.isEmpty() || budget.classEntryCount == 0 || budget.totalBytes == 0) {
             throw new IllegalStateException("Fabric class-origin snapshot is incomplete or empty");
         }
+        int parentClassEntryCount = 0;
+        for (Map<String, byte[]> parentClassDigests : parentClassOrigins.values()) {
+            parentClassEntryCount = Math.addExact(parentClassEntryCount, parentClassDigests.size());
+        }
         return new RuntimeClassOriginSnapshot(
                 targetClassLoader,
+                parentClassLoader,
                 normalizedTargetClassPath,
                 normalizedParentClassPath,
+                parentClassOrigins,
+                parentLexicalOriginAliases,
+                uniqueParentClassOrigins,
                 frozenOrigins,
                 lexicalOriginAliases,
                 runtimeArtifacts,
@@ -344,12 +423,17 @@ public final class RuntimeClassOriginSnapshot {
                 modIds,
                 uniqueClassOrigins,
                 limits.maximumClassNameBytes(),
-                budget.classEntryCount,
-                budget.totalBytes);
+                classEntryCount,
+                classByteCount,
+                parentClassEntryCount);
     }
 
     public ClassLoader targetClassLoader() {
         return targetClassLoader;
+    }
+
+    ClassLoader parentClassLoader() {
+        return parentClassLoader;
     }
 
     public Set<String> modIds() {
@@ -411,6 +495,32 @@ public final class RuntimeClassOriginSnapshot {
         }
     }
 
+    Path parentOriginForLocation(java.net.URL location) {
+        if (location == null || !"file".equalsIgnoreCase(location.getProtocol())) return null;
+        try {
+            URI uri = location.toURI();
+            if (uri.getAuthority() != null || uri.getQuery() != null || uri.getFragment() != null) return null;
+            Path lexical = Path.of(uri).toAbsolutePath().normalize();
+            Path origin = parentLexicalOriginAliases.get(lexical);
+            return parentClassPathSet.contains(origin) && parentClassOrigins.containsKey(origin) ? origin : null;
+        } catch (Exception invalidLocation) {
+            return null;
+        }
+    }
+
+    boolean isParentRuntimeArtifact(Path origin) {
+        return origin != null && parentClassOrigins.containsKey(origin);
+    }
+
+    boolean matchesParentClassDigest(Path origin, String internalClassName, byte[] actualDigest) {
+        if (origin == null || !parentClassOrigins.containsKey(origin)
+                || !isDefinitionClassName(internalClassName)
+                || actualDigest == null || actualDigest.length != 32) return false;
+        Map<String, byte[]> classDigests = parentClassOrigins.get(origin);
+        byte[] expected = classDigests == null ? null : classDigests.get(classEntryName(internalClassName));
+        return expected != null && MessageDigest.isEqual(expected, actualDigest);
+    }
+
     boolean matchesClassDigest(Path origin, String internalClassName, byte[] actualDigest) {
         if (origin == null || !isDefinitionClassName(internalClassName)
                 || actualDigest == null || actualDigest.length != 32 || !isOriginAvailable(origin)) return false;
@@ -460,6 +570,11 @@ public final class RuntimeClassOriginSnapshot {
         return isOriginAvailable(origin) ? origin : null;
     }
 
+    Path uniqueParentClassOrigin(String internalClassName) {
+        if (!isBoundedInternalClassName(internalClassName)) return null;
+        return uniqueParentClassOrigins.get(internalClassName);
+    }
+
     private boolean isBoundedInternalClassName(String internalClassName) {
         return isValidInternalClassName(internalClassName, maximumClassNameBytes);
     }
@@ -488,6 +603,7 @@ public final class RuntimeClassOriginSnapshot {
                 + " class_bytes=" + classByteCount
                 + " classpath_entries=" + targetClassPath.size()
                 + " parent_classpath_entries=" + parentClassPath.size()
+                + " parent_class_entries=" + parentClassEntryCount
                 + " runtime_artifacts=" + runtimeArtifacts.size()
                 + " target_loader=" + targetClassLoader.getClass().getName()
                 + " frontend_mod=" + modIds.contains("rs_fabric_frontend_probe");
