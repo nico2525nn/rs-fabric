@@ -5,6 +5,7 @@ import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -16,6 +17,18 @@ import org.objectweb.asm.Opcodes;
 final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final byte[] REJECTED_CLASSFILE = {0, 0, 0, 0};
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
+    private static final String MINECRAFT_DEDICATED_SERVER_CLASS =
+            "net/minecraft/server/dedicated/MinecraftDedicatedServer";
+    private static final String SERVER_PROPERTIES_CONSTRUCTOR_DESCRIPTOR =
+            "(Ljava/lang/Thread;Lnet/minecraft/world/level/storage/LevelStorage$Session;"
+                    + "Lnet/minecraft/resource/ResourcePackManager;Lnet/minecraft/server/SaveLoader;"
+                    + "Lnet/minecraft/server/dedicated/ServerPropertiesLoader;Lcom/mojang/datafixers/DataFixer;"
+                    + "Lnet/minecraft/util/ApiServices;"
+                    + "Lnet/minecraft/server/WorldGenerationProgressListenerFactory;)V";
+    private static final String SLF4J_LOGGER_CLASS = "org/slf4j/Logger";
+    private static final String SERVER_DONE_LOG_MESSAGE = "Done ({})! For help, type \"help\"";
+    private static final String SERVER_READINESS_BRIDGE_CLASS =
+            "dev.rsfabric.bridge.Phase8ServerReadinessBridge";
     private static final String KNOT_CLASS_LOADER_CLASS =
             "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
     private static final String CREATE_SESSION_METHOD = "createSession";
@@ -54,15 +67,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
-        if (!LEVEL_STORAGE_CLASS.equals(className)) {
+        boolean levelStorage = LEVEL_STORAGE_CLASS.equals(className);
+        boolean dedicatedServer = MINECRAFT_DEDICATED_SERVER_CLASS.equals(className);
+        if (!levelStorage && !dedicatedServer) {
             return null;
         }
         try {
             if (loader == null) {
-                return failClosed("Minecraft LevelStorage was presented by the bootstrap class loader");
+                return failClosed("Minecraft server class was presented by the bootstrap class loader");
             }
             if (classBeingRedefined != null) {
-                return failClosed("LevelStorage was redefined after initial definition");
+                return failClosed("Minecraft server class was redefined after initial definition");
             }
 
             // Every LevelStorage definition is transformed so an alternate
@@ -70,18 +85,24 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             // definition whose loader is the system-resolved Fabric Knot class
             // counts as the expected Minecraft/Fabric execution path.
             boolean trustedKnotLoader = isTrustedKnotLoader(loader);
-            byte[] transformed = transformLevelStorage(classfileBuffer, worldDirectoryFd, trustedKnotLoader);
-            if (trustedKnotLoader) {
+            byte[] transformed = levelStorage
+                    ? transformLevelStorage(classfileBuffer, worldDirectoryFd, trustedKnotLoader)
+                    : transformDedicatedServerStartup(classfileBuffer);
+            if (levelStorage && trustedKnotLoader) {
+                registerVerifiedKnotLoader(loader);
                 signalVerifiedHookReady();
             }
             System.err.printf(
-                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=%s%n",
+                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=%s class=%s%n",
                     worldDirectoryFd,
                     loader.getClass().getName(),
-                    trustedKnotLoader ? "verified_knot" : "other");
+                    trustedKnotLoader ? "verified_knot" : "other",
+                    className);
             return transformed;
         } catch (Throwable error) {
-            return failClosed("Minecraft LevelStorage could not be safely transformed");
+            return failClosed(dedicatedServer
+                    ? "MinecraftDedicatedServer startup hooks could not be safely transformed"
+                    : "Minecraft LevelStorage could not be safely transformed");
         }
     }
 
@@ -89,6 +110,217 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
         Class<?> knotClass = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
         return knotClass.getClassLoader() == systemLoader && loader.getClass() == knotClass;
+    }
+
+    private static void registerVerifiedKnotLoader(ClassLoader loader) throws ReflectiveOperationException {
+        ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+        Class<?> bridge = Class.forName(SERVER_READINESS_BRIDGE_CLASS, true, systemLoader);
+        bridge.getMethod("registerVerifiedKnotLoader", ClassLoader.class).invoke(null, loader);
+    }
+
+    static byte[] transformDedicatedServerStartup(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("MinecraftDedicatedServer classfile is empty");
+        }
+        try {
+            ClassReader reader = new ClassReader(classfileBuffer);
+            if (!MINECRAFT_DEDICATED_SERVER_CLASS.equals(reader.getClassName())) {
+                throw new IllegalClassFormatException(
+                        "MinecraftDedicatedServer startup hook received unexpected bytes");
+            }
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            AtomicInteger setupMatches = new AtomicInteger();
+            AtomicInteger doneLogMatches = new AtomicInteger();
+            AtomicInteger constructorMatches = new AtomicInteger();
+            AtomicInteger constructorReturnMatches = new AtomicInteger();
+            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                    if ("<init>".equals(name)
+                            && SERVER_PROPERTIES_CONSTRUCTOR_DESCRIPTOR.equals(descriptor)) {
+                        if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                                || constructorMatches.incrementAndGet() != 1) {
+                            throw new IllegalStateException(
+                                    "MinecraftDedicatedServer property constructor is not unique and concrete");
+                        }
+                        return new MethodVisitor(Opcodes.ASM9, method) {
+                            @Override
+                            public void visitInsn(int opcode) {
+                                if (opcode == Opcodes.RETURN) {
+                                    constructorReturnMatches.incrementAndGet();
+                                    invokeSystemBridgeObjectReporter(this.mv, "reportPropertiesLoaded");
+                                }
+                                super.visitInsn(opcode);
+                            }
+                        };
+                    }
+                    if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) {
+                        return method;
+                    }
+                    if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                            || setupMatches.incrementAndGet() != 1) {
+                        throw new IllegalStateException("MinecraftDedicatedServer.setupServer()Z is not unique");
+                    }
+                    return new MethodVisitor(Opcodes.ASM9, method) {
+                        private int doneLogPattern;
+
+                        @Override
+                        public void visitCode() {
+                            super.visitCode();
+                            invokeSystemBridgeObjectReporter(this.mv, "reportServerStartup");
+                        }
+
+                        @Override
+                        public void visitFieldInsn(
+                                int opcode, String owner, String fieldName, String fieldDescriptor) {
+                            doneLogPattern = opcode == Opcodes.GETSTATIC
+                                    && MINECRAFT_DEDICATED_SERVER_CLASS.equals(owner)
+                                    && "LOGGER".equals(fieldName)
+                                    && ("L" + SLF4J_LOGGER_CLASS + ";").equals(fieldDescriptor)
+                                    ? 1
+                                    : 0;
+                            super.visitFieldInsn(opcode, owner, fieldName, fieldDescriptor);
+                        }
+
+                        @Override
+                        public void visitLdcInsn(Object value) {
+                            doneLogPattern = doneLogPattern == 1 && SERVER_DONE_LOG_MESSAGE.equals(value) ? 2 : 0;
+                            super.visitLdcInsn(value);
+                        }
+
+                        @Override
+                        public void visitVarInsn(int opcode, int variable) {
+                            doneLogPattern = doneLogPattern == 2 && opcode == Opcodes.ALOAD && variable == 8
+                                    ? 3
+                                    : 0;
+                            super.visitVarInsn(opcode, variable);
+                        }
+
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode,
+                                String owner,
+                                String calledName,
+                                String calledDescriptor,
+                                boolean isInterface) {
+                            boolean authenticDoneLog = doneLogPattern == 3
+                                    && opcode == Opcodes.INVOKEINTERFACE
+                                    && SLF4J_LOGGER_CLASS.equals(owner)
+                                    && "info".equals(calledName)
+                                    && "(Ljava/lang/String;Ljava/lang/Object;)V".equals(calledDescriptor)
+                                    && isInterface;
+                            super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            if (authenticDoneLog) {
+                                doneLogMatches.incrementAndGet();
+                                invokeSystemBridgeObjectReporter(this.mv, "reportServerDone");
+                            }
+                            doneLogPattern = 0;
+                        }
+
+                        @Override public void visitInsn(int opcode) {
+                            doneLogPattern = 0;
+                            super.visitInsn(opcode);
+                        }
+                        @Override public void visitIntInsn(int opcode, int operand) {
+                            doneLogPattern = 0;
+                            super.visitIntInsn(opcode, operand);
+                        }
+                        @Override public void visitTypeInsn(int opcode, String type) {
+                            doneLogPattern = 0;
+                            super.visitTypeInsn(opcode, type);
+                        }
+                        @Override public void visitJumpInsn(int opcode, org.objectweb.asm.Label label) {
+                            doneLogPattern = 0;
+                            super.visitJumpInsn(opcode, label);
+                        }
+                        @Override public void visitIincInsn(int variable, int increment) {
+                            doneLogPattern = 0;
+                            super.visitIincInsn(variable, increment);
+                        }
+                        @Override public void visitInvokeDynamicInsn(
+                                String name,
+                                String descriptor,
+                                org.objectweb.asm.Handle bootstrapMethodHandle,
+                                Object... bootstrapMethodArguments) {
+                            doneLogPattern = 0;
+                            super.visitInvokeDynamicInsn(
+                                    name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments);
+                        }
+                        @Override public void visitMultiANewArrayInsn(String descriptor, int dimensions) {
+                            doneLogPattern = 0;
+                            super.visitMultiANewArrayInsn(descriptor, dimensions);
+                        }
+                    };
+                }
+
+                @Override
+                public void visitEnd() {
+                    if (constructorMatches.get() != 1
+                            || constructorReturnMatches.get() != 1
+                            || setupMatches.get() != 1
+                            || doneLogMatches.get() != 1) {
+                        throw new IllegalStateException(
+                                "pinned MinecraftDedicatedServer constructor/setupServer/Done shape changed");
+                    }
+                    super.visitEnd();
+                }
+            }, 0);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            IllegalClassFormatException wrapped = new IllegalClassFormatException(
+                    "MinecraftDedicatedServer startup bytecode shape is ambiguous");
+            wrapped.initCause(failure);
+            throw wrapped;
+        }
+    }
+
+    private static void invokeSystemBridgeObjectReporter(MethodVisitor method, String reporterName) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn(reporterName);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitVarInsn(Opcodes.ALOAD, 0);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitInsn(Opcodes.POP);
     }
 
     static byte[] transformLevelStorage(byte[] classfileBuffer, int worldDirectoryFd)

@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Write as _};
+
+use sha2::{Digest, Sha256};
 
 use crate::bounded_io::read_regular_file;
 
@@ -7,6 +9,7 @@ const MAX_PROPERTIES_BYTES: u64 = 1024 * 1024;
 /// Java's properties strings are UTF-16 code-unit sequences, which can include
 /// unpaired surrogates. Preserve those values until a caller asks for a Rust
 /// string, so an unrelated property cannot prevent reading `level-name`.
+#[derive(Clone, Default)]
 pub struct JavaProperties {
     values: HashMap<Vec<u16>, Vec<u16>>,
 }
@@ -20,6 +23,43 @@ impl JavaProperties {
                     .map_err(|_| format!("property {key:?} contains an unpaired UTF-16 surrogate"))
             })
             .transpose()
+    }
+
+    /// Accepts Minecraft's startup defaults while requiring every launch-time
+    /// property to keep its original value.
+    pub fn preserves(&self, original: &Self) -> bool {
+        original
+            .values
+            .iter()
+            .all(|(key, value)| self.values.get(key) == Some(value))
+    }
+
+    /// Hashes the effective Properties map with a stable UTF-16 representation
+    /// shared with the Java readiness bridge.
+    pub fn canonical_digest(&self) -> String {
+        let mut entries = self.values.iter().collect::<Vec<_>>();
+        entries.sort_by(|(left, _), (right, _)| left.cmp(right));
+
+        let mut hasher = Sha256::new();
+        hasher.update(b"rs-fabric-phase8-loaded-server-properties-v1\0");
+        hasher.update((entries.len() as u64).to_le_bytes());
+        for (key, value) in entries {
+            hash_utf16_field(&mut hasher, key);
+            hash_utf16_field(&mut hasher, value);
+        }
+
+        let mut encoded = String::with_capacity(64);
+        for byte in hasher.finalize() {
+            write!(encoded, "{byte:02x}").expect("writing to a String cannot fail");
+        }
+        encoded
+    }
+}
+
+fn hash_utf16_field(hasher: &mut Sha256, value: &[u16]) {
+    hasher.update((value.len() as u64).to_le_bytes());
+    for unit in value {
+        hasher.update(unit.to_le_bytes());
     }
 }
 
@@ -281,5 +321,31 @@ mod tests {
         assert!(properties.get("motd").is_err());
         let malformed_world = parse_properties(b"level-name=\\uD800\n").unwrap();
         assert!(malformed_world.get("level-name").is_err());
+    }
+
+    #[test]
+    fn startup_defaults_are_allowed_but_original_settings_are_immutable() {
+        let original = parse_properties(b"online-mode=false\nlevel-name=world\n").unwrap();
+        let normalized =
+            parse_properties(b"online-mode=false\nlevel-name=world\nview-distance=10\n").unwrap();
+        let changed =
+            parse_properties(b"online-mode=true\nlevel-name=world\nview-distance=10\n").unwrap();
+
+        assert!(normalized.preserves(&original));
+        assert!(!changed.preserves(&original));
+    }
+
+    #[test]
+    fn canonical_digest_is_order_independent_and_preserves_utf16_values() {
+        let first = parse_properties(b"z=last\na=phase8\\u96ea\n").unwrap();
+        let reordered = parse_properties(b"a=phase8\\u96ea\nz=last\n").unwrap();
+        let changed = parse_properties(b"a=phase8\\u96ea\nz=changed\n").unwrap();
+
+        assert_eq!(
+            first.canonical_digest(),
+            "b3d9b5012d65e2e0dce16ed19cad4832f507c76530ce1f7a6373c9133d5a7a27"
+        );
+        assert_eq!(first.canonical_digest(), reordered.canonical_digest());
+        assert_ne!(first.canonical_digest(), changed.canonical_digest());
     }
 }
