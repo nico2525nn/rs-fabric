@@ -1,0 +1,448 @@
+package dev.rsfabric.frontend.observer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.CodeSource;
+import java.security.ProtectionDomain;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class RuntimeDefinitionSourceAdmissionAuthorityTest {
+    private static final int HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK = 0x7;
+    private static final int STRONG_LOADER_LINK = 0x4;
+    private static final int BOOTSTRAP_HIDDEN_CLASS_WITH_VM_ANNOTATIONS = 0xf;
+    private static final int BOOTSTRAP_LAMBDA_FORM_FLAGS = 0xa;
+
+    @TempDir
+    Path temporaryDirectory;
+
+    @Test
+    void targetLoaderRequiresOneMatchingReceiptAndBindsItToTheReturnedClassIdentity() throws Exception {
+        Fixture fixture = fixture();
+        RuntimeDefinitionSourceReceiptRegistry receipts = new RuntimeDefinitionSourceReceiptRegistry();
+        AtomicInteger policyCalls = new AtomicInteger();
+        AtomicReference<RuntimeDefinitionEvidence> lastEvidence = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    policyCalls.incrementAndGet();
+                    lastEvidence.set(evidence);
+                    return true;
+                },
+                receipts,
+                fixture.snapshot());
+
+        assertFalse(authorize(authority, 1, fixture, null,
+                STRONG_LOADER_LINK, false, fixture.internalName(), fixture.classBytes(), fixture.protectionDomain()),
+                "a target-loader definition without an active source frame must be rejected");
+        assertEquals(0, policyCalls.get(), "the policy must not see a definition without source evidence");
+
+        Object delegate = new Object();
+        Object token = receipts.begin(delegate, fixture.loader(), fixture.binaryName());
+        try {
+            receipts.captureRaw(delegate, fixture.resourceName(), fixture.resource(), fixture.classBytes());
+            receipts.capturePreMixinBytes(delegate, fixture.binaryName(), fixture.classBytes());
+            receipts.captureDefinitionBytes(delegate, fixture.binaryName(), fixture.classBytes());
+            assertTrue(authorize(authority, 2, fixture, null, 0, false, fixture.internalName(),
+                    fixture.classBytes(), fixture.protectionDomain()));
+            assertFalse(authorize(authority, 3, fixture, null, 0, false, fixture.internalName(),
+                    fixture.classBytes(), fixture.protectionDomain()),
+                    "a source receipt cannot authorize a second definition");
+            assertEquals(1, policyCalls.get(), "the policy must run exactly once for the consumed receipt");
+            RuntimeDefinitionEvidence evidence = lastEvidence.get();
+            assertNotNull(evidence);
+            assertTrue(evidence.definitionReceiptBacked());
+            assertEquals(fixture.artifact(), evidence.sourceOrigin());
+            assertEquals(java.util.Set.of("source-fixture"), evidence.sourceModIds());
+            assertFalse(evidence.trustedRuntimeArtifact());
+        } finally {
+            receipts.finish(token, fixture.lookupClass(), fixture.snapshot());
+        }
+
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt classReceipt = receipts.receiptForClass(fixture.lookupClass());
+        assertNotNull(classReceipt, "the consumed receipt must bind to the exact class returned by Knot");
+        assertTrue(authority.authorize(
+                4, fixture.loader(), fixture.lookupClass(), HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode(),
+                "dev/rsfabric/frontend/observer/GeneratedLambdaFixture",
+                classBytes("dev/rsfabric/frontend/observer/GeneratedLambdaFixture"), fixture.protectionDomain()),
+                "a verified JDK lambda route may delegate with its exact Mod host provenance");
+        RuntimeDefinitionEvidence hiddenEvidence = lastEvidence.get();
+        assertTrue(hiddenEvidence.hiddenClass());
+        assertFalse(hiddenEvidence.definitionReceiptBacked());
+        assertTrue(hiddenEvidence.lookupHostReceiptBacked());
+        assertEquals(java.util.Set.of("source-fixture"), hiddenEvidence.sourceModIds(),
+                "the generated bytes must retain their authenticated Mod origin");
+        assertFalse(hiddenEvidence.trustedRuntimeArtifact(),
+                "a Mod-hosted lambda must never be labeled as trusted runtime code");
+    }
+
+    @Test
+    void receiptlessNamedLookupAndUnverifiedOrMisboundHiddenDefinitionsAreDenied() throws Exception {
+        Fixture fixture = fixture();
+        RuntimeDefinitionSourceReceiptRegistry receipts = new RuntimeDefinitionSourceReceiptRegistry();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> true,
+                receipts, fixture.snapshot());
+        registerHostReceipt(receipts, fixture);
+        String generatedName = "dev/rsfabric/frontend/observer/GeneratedLambdaFixture";
+        byte[] generatedBytes = classBytes(generatedName);
+
+        assertFalse(authorize(authority, 10, fixture, fixture.lookupClass(), STRONG_LOADER_LINK,
+                false, generatedName, generatedBytes, fixture.protectionDomain()),
+                "same-package Lookup#defineClass remains receipt-gated");
+        assertFalse(authorize(authority, 11, fixture, fixture.lookupClass(), 0,
+                false, generatedName, generatedBytes, fixture.protectionDomain()),
+                "ordinary ClassLoader#defineClass remains receipt-gated");
+        assertFalse(authorize(authority, 12, fixture, fixture.lookupClass(), HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                false, generatedName, generatedBytes, fixture.protectionDomain()),
+                "the hidden flag without native JDK generator evidence must be rejected");
+        assertFalse(authorize(authority, 13, fixture, fixture.lookupClass(), 0x17,
+                true, generatedName, generatedBytes, fixture.protectionDomain()),
+                "unknown hidden-definition flag bits must be rejected");
+        assertFalse(authorize(authority, 17, fixture, fixture.lookupClass(),
+                BOOTSTRAP_HIDDEN_CLASS_WITH_VM_ANNOTATIONS, true, generatedName, generatedBytes,
+                fixture.protectionDomain()),
+                "JDK-only VM annotation access must not be accepted for a Knot Mod loader");
+        assertFalse(authorize(authority, 14, fixture, fixture.lookupClass(), HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                true, "other/GeneratedLambdaFixture", classBytes("other/GeneratedLambdaFixture"),
+                fixture.protectionDomain()),
+                "a lookup host cannot define outside its JVM package");
+        assertFalse(authorize(authority, 15, fixture, fixture.lookupClass(), HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                true, generatedName, generatedBytes,
+                new ProtectionDomain(fixture.protectionDomain().getCodeSource(), null, fixture.loader(), null)),
+                "hidden provenance must carry the owning Class's exact ProtectionDomain");
+        ClassLoader otherLoader = new FixtureClassLoader(fixture.loader());
+        Class<?> wrongLoaderLookup = ((FixtureClassLoader) otherLoader).defineFixture(
+                fixture.binaryName(), fixture.classBytes(), fixture.protectionDomain());
+        assertFalse(authority.authorize(
+                16, fixture.loader(), wrongLoaderLookup, HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode(),
+                generatedName, generatedBytes, fixture.protectionDomain()),
+                "a receipt from a different defining loader cannot authenticate the lookup host");
+    }
+
+    @Test
+    void exactPreArmKnotObservationAuthenticatesHiddenHostButCannotAuthorizeAnotherDefinition() throws Exception {
+        Fixture fixture = fixture();
+        RuntimeDefinitionSourceReceiptRegistry receipts = new RuntimeDefinitionSourceReceiptRegistry();
+        AtomicInteger policyCalls = new AtomicInteger();
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    policyCalls.incrementAndGet();
+                    observed.set(evidence);
+                    return true;
+                }, receipts, fixture.snapshot());
+        Object delegate = new Object();
+        Object token = receipts.begin(delegate, fixture.loader(), fixture.binaryName());
+        receipts.captureRaw(delegate, fixture.resourceName(), fixture.resource(), fixture.classBytes());
+        receipts.capturePreMixinBytes(delegate, fixture.binaryName(), fixture.classBytes());
+        receipts.captureDefinitionBytes(delegate, fixture.binaryName(), fixture.classBytes());
+        receipts.finish(token, fixture.lookupClass(), fixture.snapshot());
+
+        String generatedName = "dev/rsfabric/frontend/observer/GeneratedPreArmLambdaFixture";
+        assertTrue(authorize(authority, 30, fixture, fixture.lookupClass(),
+                HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK, true, generatedName,
+                classBytes(generatedName), fixture.protectionDomain()),
+                "a JDK lambda may use the exact Class identity returned by the completed Knot observation");
+        assertTrue(observed.get().lookupHostReceiptBacked());
+        assertFalse(observed.get().definitionReceiptBacked());
+        assertFalse(receipts.receiptForClass(fixture.lookupClass()).admissionTicketConsumed());
+        assertFalse(authorize(authority, 31, fixture, fixture.lookupClass(), STRONG_LOADER_LINK,
+                false, generatedName, classBytes(generatedName), fixture.protectionDomain()),
+                "the host source observation cannot be replayed as a new named-definition ticket");
+        assertEquals(1, policyCalls.get(), "receiptless named definitions must remain outside policy");
+    }
+
+    @Test
+    void ModOriginLambdaEvidenceCanBeRejectedByTheDelegatedRuntimePolicy() throws Exception {
+        Fixture fixture = fixture();
+        RuntimeDefinitionSourceReceiptRegistry receipts = new RuntimeDefinitionSourceReceiptRegistry();
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    observed.set(evidence);
+                    return evidence.sourceModIds().isEmpty() && evidence.trustedRuntimeArtifact();
+                }, receipts, fixture.snapshot());
+        registerHostReceipt(receipts, fixture);
+
+        assertFalse(authorize(authority, 20, fixture, fixture.lookupClass(), HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                true, "dev/rsfabric/frontend/observer/GeneratedModLambdaFixture",
+                classBytes("dev/rsfabric/frontend/observer/GeneratedModLambdaFixture"), fixture.protectionDomain()),
+                "a runtime policy may fail closed for a Mod-origin hidden class");
+        assertEquals(java.util.Set.of("source-fixture"), observed.get().sourceModIds());
+        assertFalse(observed.get().trustedRuntimeArtifact());
+    }
+
+    @Test
+    void bootstrapJdkLambdaMayCarryTheJdkOnlyVmAnnotationFlag() throws Exception {
+        Fixture fixture = fixture();
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    observed.set(evidence);
+                    return evidence.trustedJdkRuntimeHost();
+                }, new RuntimeDefinitionSourceReceiptRegistry(), fixture.snapshot());
+        String generatedName = "java/lang/GeneratedBootstrapLambdaFixture";
+
+        assertTrue(authority.authorize(
+                21, null, String.class, BOOTSTRAP_HIDDEN_CLASS_WITH_VM_ANNOTATIONS,
+                RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode(),
+                generatedName, classBytes(generatedName), null),
+                "a real boot-layer JDK host may use JDK 17 ACCESS_VM_ANNOTATIONS on its lambda");
+        assertEquals(RuntimeDefinitionRoute.LAMBDA_METAFAC, observed.get().verifiedJdkRuntimeRoute());
+        assertTrue(observed.get().trustedJdkRuntimeHost());
+        assertFalse(observed.get().lookupHostReceiptBacked());
+        assertFalse(observed.get().trustedRuntimeArtifact(),
+                "bootstrap module identity is distinct from a path-backed runtime artifact receipt");
+    }
+
+    @Test
+    void pinnedParentRuntimeArtifactClassCanAuthenticateItsExactHiddenLambdaHost() throws Exception {
+        Fixture fixture = fixture();
+        Class<?> runtimeHost = RuntimeDefinitionSourceAdmissionAuthorityTest.class;
+        String runtimeHostName = runtimeHost.getName().replace('.', '/');
+        byte[] runtimeHostBytes;
+        try (var input = runtimeHost.getResourceAsStream("/" + runtimeHostName + ".class")) {
+            if (input == null) throw new AssertionError("parent runtime host fixture is missing");
+            runtimeHostBytes = input.readAllBytes();
+        }
+        Path runtimeOrigin = Path.of(runtimeHost.getProtectionDomain().getCodeSource().getLocation().toURI())
+                .toRealPath();
+        Path unrelatedModOrigin = temporaryDirectory.resolve("parent-runtime-unrelated-mod.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(unrelatedModOrigin))) {
+            output.putNextEntry(new JarEntry("sample/mod/UnrelatedMarker.class"));
+            output.write(classBytes("sample/mod/UnrelatedMarker"));
+            output.closeEntry();
+        }
+        RuntimeClassOriginSnapshot parentSnapshot = RuntimeClassOriginSnapshot.capture(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("source-fixture", unrelatedModOrigin)),
+                fixture.loader(),
+                List.of(unrelatedModOrigin, runtimeOrigin),
+                List.of(new RuntimeClassOriginSnapshot.RuntimeArtifactRoot(
+                        RuntimeClassOriginSnapshot.RuntimeArtifactKind.MINECRAFT_RUNTIME_LIBRARY,
+                        "test-runtime",
+                        runtimeOrigin)),
+                RuntimeClassPathExpansionPlan.empty(),
+                List.of(runtimeOrigin),
+                RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+        RuntimeDefinitionSourceReceiptRegistry receipts = new RuntimeDefinitionSourceReceiptRegistry();
+        receipts.captureParentClassDefinition(runtimeHost.getClassLoader(), runtimeHostName,
+                runtimeHost.getProtectionDomain(), runtimeHostBytes, parentSnapshot);
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    observed.set(evidence);
+                    return true;
+                }, receipts, parentSnapshot);
+        String generatedName = "dev/rsfabric/frontend/observer/GeneratedParentRuntimeLambdaFixture";
+
+        assertTrue(authority.authorize(
+                50, runtimeHost.getClassLoader(), runtimeHost,
+                HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode(),
+                generatedName, classBytes(generatedName), runtimeHost.getProtectionDomain()));
+        assertTrue(observed.get().hiddenClass());
+        assertTrue(observed.get().lookupHostReceiptBacked());
+        assertTrue(observed.get().trustedRuntimeArtifact());
+        assertFalse(observed.get().trustedJdkRuntimeHost());
+        assertEquals(runtimeOrigin, observed.get().sourceOrigin());
+        assertTrue(observed.get().sourceModIds().isEmpty());
+
+        RuntimeDefinitionSourceReceiptRegistry changedBytes = new RuntimeDefinitionSourceReceiptRegistry();
+        byte[] alteredHostBytes = runtimeHostBytes.clone();
+        alteredHostBytes[alteredHostBytes.length - 1] ^= 1;
+        changedBytes.captureParentClassDefinition(runtimeHost.getClassLoader(), runtimeHostName,
+                runtimeHost.getProtectionDomain(), alteredHostBytes, parentSnapshot);
+        RuntimeDefinitionSourceAdmissionAuthority alteredAuthority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> true,
+                changedBytes, parentSnapshot);
+        assertFalse(alteredAuthority.authorize(
+                51, runtimeHost.getClassLoader(), runtimeHost,
+                HIDDEN_CLASS_WITH_NESTMATE_AND_STRONG_LINK,
+                RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode(),
+                generatedName, classBytes(generatedName), runtimeHost.getProtectionDomain()),
+                "parent host bytes must match the exact runtime artifact class digest");
+    }
+
+    @Test
+    void bootstrapJdkLambdaFormRequiresTheExactRuntimeHostPackageAndFlags() throws Exception {
+        Fixture fixture = fixture();
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    observed.set(evidence);
+                    return evidence.trustedJdkRuntimeHost();
+                }, new RuntimeDefinitionSourceReceiptRegistry(), fixture.snapshot());
+        Class<?> lambdaForm = Class.forName("java.lang.invoke.LambdaForm");
+        String generatedName = "java/lang/invoke/LambdaForm$DMH";
+        byte[] generatedBytes = classBytes(generatedName);
+
+        assertTrue(authority.authorize(
+                40, null, lambdaForm, BOOTSTRAP_LAMBDA_FORM_FLAGS,
+                RuntimeDefinitionRoute.LAMBDA_FORM_DIRECT_HANDLE.nativeCode(),
+                generatedName, generatedBytes, null));
+        assertEquals(RuntimeDefinitionRoute.LAMBDA_FORM_DIRECT_HANDLE, observed.get().verifiedJdkRuntimeRoute());
+        assertTrue(observed.get().trustedJdkRuntimeHost());
+        assertFalse(observed.get().lookupHostReceiptBacked());
+
+        for (RuntimeDefinitionRoute route : List.of(
+                RuntimeDefinitionRoute.LAMBDA_FORM_CALLSITE,
+                RuntimeDefinitionRoute.LAMBDA_FORM_INDY_BOOTSTRAP,
+                RuntimeDefinitionRoute.LAMBDA_FORM_STRING_CONCAT,
+                RuntimeDefinitionRoute.LAMBDA_FORM_METHOD_HANDLE_LINKER,
+                RuntimeDefinitionRoute.LAMBDA_FORM_INDY_TARGET_METHOD,
+                RuntimeDefinitionRoute.LAMBDA_FORM_RECORD_OBJECT_METHODS_EQUALS,
+                RuntimeDefinitionRoute.LAMBDA_FORM_BOOTSTRAP_VARARGS_ADAPTER,
+                RuntimeDefinitionRoute.LAMBDA_FORM_INDY_BOOTSTRAP_ADAPTER,
+                RuntimeDefinitionRoute.LAMBDA_FORM_METHOD_HANDLE_CONSTANT_LINK,
+                RuntimeDefinitionRoute.LAMBDA_FORM_INDY_CUSTOMIZE)) {
+            assertTrue(authority.authorize(
+                    44 + route.nativeCode(), null, lambdaForm, BOOTSTRAP_LAMBDA_FORM_FLAGS,
+                    route.nativeCode(), generatedName, generatedBytes, null),
+                    "the exact LambdaForm host, name, and flags must apply to each verified JDK route");
+            assertEquals(route, observed.get().verifiedJdkRuntimeRoute());
+        }
+
+        assertFalse(authority.authorize(
+                41, null, String.class, BOOTSTRAP_LAMBDA_FORM_FLAGS,
+                RuntimeDefinitionRoute.LAMBDA_FORM_DIRECT_HANDLE.nativeCode(),
+                generatedName, generatedBytes, null),
+                "another bootstrap package cannot claim the LambdaForm generator route");
+        assertFalse(authority.authorize(
+                42, null, lambdaForm, BOOTSTRAP_LAMBDA_FORM_FLAGS,
+                RuntimeDefinitionRoute.LAMBDA_FORM_DIRECT_HANDLE.nativeCode(),
+                "java/lang/invoke/UnrelatedHiddenClass", generatedBytes, null),
+                "the LambdaForm generator route only admits generated LambdaForm names");
+        assertFalse(authority.authorize(
+                43, null, lambdaForm, BOOTSTRAP_HIDDEN_CLASS_WITH_VM_ANNOTATIONS,
+                RuntimeDefinitionRoute.LAMBDA_FORM_DIRECT_HANDLE.nativeCode(),
+                generatedName, generatedBytes, null),
+                "LambdaForm code generation must use the exact JDK 17 hidden-class flags");
+    }
+
+    @Test
+    void jdkDynamicProxyRouteRequiresAProxyClassGeneratedByThePinnedJdk() throws Exception {
+        Fixture fixture = fixture();
+        AtomicReference<RuntimeDefinitionEvidence> observed = new AtomicReference<>();
+        RuntimeDefinitionSourceAdmissionAuthority authority = new RuntimeDefinitionSourceAdmissionAuthority(
+                (identity, loader, lookup, name, bytes, domain, evidence) -> {
+                    observed.set(evidence);
+                    return true;
+                }, new RuntimeDefinitionSourceReceiptRegistry(), fixture.snapshot());
+        String proxyName = "jdk/proxy1/$Proxy0";
+
+        assertFalse(authority.authorize(
+                90, fixture.loader(), null, 0,
+                RuntimeDefinitionRoute.JDK_DYNAMIC_PROXY.nativeCode(),
+                proxyName, classBytes(proxyName), null),
+                "a proxy-looking class that does not extend Proxy and implement interfaces is not JDK proxy output");
+        assertNull(observed.get(), "structurally invalid proxy bytes must not reach the delegated policy");
+    }
+
+    private static boolean authorize(
+            RuntimeDefinitionSourceAdmissionAuthority authority,
+            long identity,
+            Fixture fixture,
+            Class<?> lookupClass,
+            int flags,
+            boolean lambdaRoute,
+            String internalName,
+            byte[] bytes,
+            ProtectionDomain protectionDomain) {
+        int route = lambdaRoute
+                ? RuntimeDefinitionRoute.LAMBDA_METAFAC.nativeCode()
+                : RuntimeDefinitionRoute.NONE.nativeCode();
+        return authority.authorize(identity, fixture.loader(), lookupClass, flags, route,
+                internalName, bytes, protectionDomain);
+    }
+
+    private static void registerHostReceipt(
+            RuntimeDefinitionSourceReceiptRegistry receipts, Fixture fixture) throws Exception {
+        Object delegate = new Object();
+        Object token = receipts.begin(delegate, fixture.loader(), fixture.binaryName());
+        receipts.captureRaw(delegate, fixture.resourceName(), fixture.resource(), fixture.classBytes());
+        receipts.capturePreMixinBytes(delegate, fixture.binaryName(), fixture.classBytes());
+        receipts.captureDefinitionBytes(delegate, fixture.binaryName(), fixture.classBytes());
+        assertNotNull(receipts.consume(
+                fixture.loader(), fixture.internalName(), fixture.classBytes(),
+                fixture.protectionDomain(), fixture.snapshot()));
+        receipts.finish(token, fixture.lookupClass(), fixture.snapshot());
+    }
+
+    private Fixture fixture() throws Exception {
+        byte[] classBytes;
+        String binaryName = FixtureClass.class.getName();
+        String internalName = binaryName.replace('.', '/');
+        String resourceName = internalName + ".class";
+        try (var input = FixtureClass.class.getResourceAsStream("/" + resourceName)) {
+            if (input == null) throw new AssertionError("source-admission test fixture is missing");
+            classBytes = input.readAllBytes();
+        }
+
+        Path artifact = temporaryDirectory.resolve("runtime-source-fixture.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(artifact))) {
+            output.putNextEntry(new JarEntry(resourceName));
+            output.write(classBytes);
+            output.closeEntry();
+        }
+        URL artifactUrl = artifact.toUri().toURL();
+        FixtureClassLoader loader = new FixtureClassLoader(getClass().getClassLoader());
+        ProtectionDomain protectionDomain = new ProtectionDomain(
+                new CodeSource(artifactUrl, (java.security.cert.Certificate[]) null), null, loader, null);
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("source-fixture", artifact)),
+                loader, RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+        Class<?> lookupClass = loader.defineFixture(binaryName, classBytes, protectionDomain);
+        URL resource = new URL("jar:" + artifactUrl.toExternalForm() + "!/" + resourceName);
+        return new Fixture(binaryName, internalName, resourceName, classBytes, loader,
+                lookupClass, resource, protectionDomain, artifact.toRealPath(), snapshot);
+    }
+
+    private static byte[] classBytes(String internalName) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER,
+                internalName, null, "java/lang/Object", null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private record Fixture(
+            String binaryName,
+            String internalName,
+            String resourceName,
+            byte[] classBytes,
+            ClassLoader loader,
+            Class<?> lookupClass,
+            URL resource,
+            ProtectionDomain protectionDomain,
+            Path artifact,
+            RuntimeClassOriginSnapshot snapshot) {}
+
+    private static final class FixtureClassLoader extends ClassLoader {
+        FixtureClassLoader(ClassLoader parent) {
+            super(parent);
+        }
+
+        Class<?> defineFixture(String binaryName, byte[] bytes, ProtectionDomain protectionDomain) {
+            return defineClass(binaryName, bytes, 0, bytes.length, protectionDomain);
+        }
+    }
+
+    static final class FixtureClass {}
+}

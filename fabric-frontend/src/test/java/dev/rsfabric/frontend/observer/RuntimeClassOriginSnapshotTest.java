@@ -88,7 +88,15 @@ final class RuntimeClassOriginSnapshotTest {
         mutableParentClassPath.clear();
 
         assertEquals(List.of(parentSource.toRealPath()), snapshot.parentClassPath());
+        assertEquals(parentSource.toRealPath(), snapshot.parentOriginForLocation(parentSource.toUri().toURL()));
+        assertEquals(parentSource.toRealPath(), snapshot.uniqueParentClassOrigin("parent/Loader"));
+        assertTrue(snapshot.isParentRuntimeArtifact(parentSource.toRealPath()));
+        assertTrue(snapshot.matchesParentClassDigest(
+                parentSource.toRealPath(), "parent/Loader", sha256(new byte[] {4, 5, 6})));
+        assertNull(snapshot.uniqueClassOrigin("parent/Loader"),
+                "parent source identity remains separate from Knot target-loader source identity");
         assertTrue(snapshot.readyMarker().contains("parent_classpath_entries=1"));
+        assertTrue(snapshot.readyMarker().contains("parent_class_entries=1"));
         assertThrows(UnsupportedOperationException.class, () -> snapshot.parentClassPath().clear());
     }
 

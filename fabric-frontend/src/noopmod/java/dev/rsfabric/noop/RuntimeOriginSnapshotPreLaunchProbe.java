@@ -226,6 +226,7 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
                             RuntimeOriginSnapshotPreLaunchProbe.class.getClassLoader())
                     .getMethod("restoreContextClassLoaderAfterProbe")
                     .invoke(null);
+            armDefinitionAdmissionProbe(targetLoader);
             System.out.println(
                     "RS_FABRIC_RUNTIME_ORIGIN_SNAPSHOT_PRELAUNCH_CONTROL_OK"
                             + " noop_mod=true noop_source=true late_classpath_denied=true"
@@ -257,6 +258,31 @@ public final class RuntimeOriginSnapshotPreLaunchProbe implements PreLaunchEntry
             return jar;
         } finally {
             if (!complete) Files.deleteIfExists(jar);
+        }
+    }
+
+    private static void armDefinitionAdmissionProbe(ClassLoader targetLoader) {
+        if (!Boolean.getBoolean("rsfabric.definitionAdmission.fabricLiveProbe")) return;
+        try {
+            Class<?> agent = Class.forName(
+                    "dev.rsfabric.frontend.observer.RuntimeDefinitionAdmissionFabricSmokeTestAgent",
+                    true,
+                    ClassLoader.getSystemClassLoader());
+            agent.getMethod("arm", ClassLoader.class, String.class, String.class).invoke(
+                    null,
+                    targetLoader,
+                    "dev.rsfabric.noop.RuntimeDefinitionAdmissionReceiptBackedProbe",
+                    "dev.rsfabric.noop.RuntimeDefinitionAdmissionReceiptlessProbe");
+            System.out.printf(
+                    "RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_ARMED transformer_registration_closed=true target_loader=%s%n",
+                    targetLoader.getClass().getName());
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            if (cause instanceof Error fatal) throw fatal;
+            throw new IllegalStateException("could not arm the Fabric live definition gate", cause);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Fabric live definition test agent is unavailable", failure);
         }
     }
 

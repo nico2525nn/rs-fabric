@@ -2,6 +2,10 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "runtime_definition_admission.h"
+#ifdef RS_FABRIC_BUNDLED_JAVA_AGENT_ALLOWLIST
+#include "runtime_definition_admission_trusted_agents.h"
+#endif
+#include "runtime_origin_snapshot.h"
 
 #include <jni.h>
 #include <jvmti.h>
@@ -17,6 +21,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -48,6 +53,8 @@ typedef struct DefinitionTicket {
     char *internal_name;
     unsigned char *bytes;
     jint byte_count;
+    jint definition_flags;
+    jint verified_jdk_runtime_route;
     uint64_t identity;
     pthread_t owner;
     struct DefinitionTicket *parent;
@@ -75,6 +82,36 @@ typedef struct EarlyNativeBinding {
 #define MAX_CLASSFILE_BYTES (16 * 1024 * 1024)
 #define MAX_INTERNAL_NAME_BYTES 4096
 #define MAX_PROCESS_COMMAND_LINE_BYTES (4u * 1024u * 1024u)
+#define MAX_JAVA_AGENT_BYTES (64u * 1024u * 1024u)
+#define MAX_ALLOWED_JAVA_AGENTS 8u
+#define JIMAGE_LOCK_WAIT_NANOSECONDS 100000000L
+#define JVM17_HIDDEN_CLASS_FLAG 0x2
+/* JDK 17 adds ACCESS_VM_ANNOTATIONS (0x8) for bootstrap/platform lambda classes. */
+#define JVM17_ACCESS_VM_ANNOTATIONS_FLAG 0x8
+#define JVM17_HIDDEN_CLASS_KNOWN_FLAGS 0xf
+#define MAX_HIDDEN_DEFINITION_STACK_DEPTH 64
+#define VERIFIED_JDK_RUNTIME_ROUTE_NONE 0
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_METAFAC 1
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_DIRECT_HANDLE 2
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_CALLSITE 3
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_BOOTSTRAP 4
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_STRING_CONCAT 5
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_LINKER 6
+#define VERIFIED_JDK_RUNTIME_ROUTE_JDK_DYNAMIC_PROXY 7
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_TARGET_METHOD 8
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_RECORD_OBJECT_METHODS_EQUALS 9
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_BOOTSTRAP_VARARGS_ADAPTER 10
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_BOOTSTRAP_ADAPTER 11
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_CONSTANT_LINK 12
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_CUSTOMIZE 13
+#define VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_PROXIES_ADAPTER 14
+
+typedef struct JavaAgentAllowlist {
+    unsigned char digests[MAX_ALLOWED_JAVA_AGENTS][32];
+    size_t count;
+} JavaAgentAllowlist;
+
+static JavaAgentAllowlist g_java_agent_allowlist;
 
 #define UNARMED_DEFINITION_REJECTED 0
 #define UNARMED_DEFINITION_TRACKED 1
@@ -91,7 +128,7 @@ static const char *const DEFINE_CLASS2_SIGNATURE =
 static const char *const UNSAFE_DEFINE_CLASS0_SIGNATURE =
         "(Ljava/lang/String;[BIILjava/lang/ClassLoader;Ljava/security/ProtectionDomain;)Ljava/lang/Class;";
 static const char *const AUTHORITY_SIGNATURE =
-        "(JLjava/lang/ClassLoader;Ljava/lang/Class;Ljava/lang/String;[BLjava/security/ProtectionDomain;)Z";
+        "(JLjava/lang/ClassLoader;Ljava/lang/Class;IILjava/lang/String;[BLjava/security/ProtectionDomain;)Z";
 static const char *const INSTRUMENTATION_IMPL_SIGNATURE = "Lsun/instrument/InstrumentationImpl;";
 static const char *const ADD_TRANSFORMER_SIGNATURE = "(Ljava/lang/instrument/ClassFileTransformer;)V";
 static const char *const ADD_RETRANSFORMABLE_TRANSFORMER_SIGNATURE =
@@ -110,6 +147,136 @@ static jclass g_security_exception;
 static jclass g_class_format_error;
 
 JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserved);
+
+static int hexadecimal_value(unsigned char character) {
+    if (character >= '0' && character <= '9') return character - '0';
+    if (character >= 'a' && character <= 'f') return character - 'a' + 10;
+    if (character >= 'A' && character <= 'F') return character - 'A' + 10;
+    return -1;
+}
+
+static int parse_sha256_hex(const char *hex, unsigned char digest[32]) {
+    if (hex == NULL || strnlen(hex, 65) != 64) return 0;
+    for (size_t index = 0; index < 32; ++index) {
+        int high = hexadecimal_value((unsigned char) hex[index * 2]);
+        int low = hexadecimal_value((unsigned char) hex[index * 2 + 1]);
+        if (high < 0 || low < 0) return 0;
+        digest[index] = (unsigned char) ((high << 4) | low);
+    }
+    return 1;
+}
+
+static int parse_java_agent_allowlist(const char *options) {
+    memset(&g_java_agent_allowlist, 0, sizeof(g_java_agent_allowlist));
+    if (options == NULL || options[0] == '\0') return 1;
+    static const char prefix[] = "javaagent-sha256=";
+    if (strncmp(options, prefix, sizeof(prefix) - 1) != 0) return 0;
+    const char *cursor = options + sizeof(prefix) - 1;
+    if (strcmp(cursor, "bundled") == 0) {
+#ifdef RS_FABRIC_BUNDLED_JAVA_AGENT_ALLOWLIST
+        if (RS_FABRIC_BUNDLED_JAVA_AGENT_COUNT == 0
+                || RS_FABRIC_BUNDLED_JAVA_AGENT_COUNT > MAX_ALLOWED_JAVA_AGENTS) return 0;
+        g_java_agent_allowlist.count = RS_FABRIC_BUNDLED_JAVA_AGENT_COUNT;
+        memcpy(g_java_agent_allowlist.digests, RS_FABRIC_BUNDLED_JAVA_AGENT_DIGESTS,
+                sizeof(RS_FABRIC_BUNDLED_JAVA_AGENT_DIGESTS));
+        return 1;
+#else
+        return 0;
+#endif
+    }
+    while (*cursor != '\0') {
+        const char *separator = strchr(cursor, ',');
+        size_t token_length = separator == NULL ? strlen(cursor) : (size_t) (separator - cursor);
+        if (token_length != 64 || g_java_agent_allowlist.count >= MAX_ALLOWED_JAVA_AGENTS) return 0;
+        char token[65];
+        unsigned char digest[32];
+        memcpy(token, cursor, token_length);
+        token[token_length] = '\0';
+        if (!parse_sha256_hex(token, digest)) return 0;
+        for (size_t index = 0; index < g_java_agent_allowlist.count; ++index) {
+            if (memcmp(digest, g_java_agent_allowlist.digests[index], sizeof(digest)) == 0) return 0;
+        }
+        memcpy(g_java_agent_allowlist.digests[g_java_agent_allowlist.count], digest, sizeof(digest));
+        ++g_java_agent_allowlist.count;
+        if (separator == NULL) break;
+        cursor = separator + 1;
+        if (*cursor == '\0') return 0;
+    }
+    return g_java_agent_allowlist.count > 0;
+}
+
+static int java_agent_file_sha256(const char *path, unsigned char digest[32]) {
+    if (path == NULL || path[0] == '\0' || strnlen(path, PATH_MAX) >= PATH_MAX) return 0;
+    int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptor < 0) return 0;
+    struct stat metadata;
+    int valid = fstat(descriptor, &metadata) == 0 && S_ISREG(metadata.st_mode)
+            && metadata.st_size > 0 && (uint64_t) metadata.st_size <= MAX_JAVA_AGENT_BYTES;
+    unsigned char *contents = NULL;
+    if (valid) {
+        contents = malloc((size_t) metadata.st_size);
+        valid = contents != NULL;
+    }
+    size_t offset = 0;
+    while (valid && offset < (size_t) metadata.st_size) {
+        ssize_t count = read(descriptor, contents + offset, (size_t) metadata.st_size - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            valid = 0;
+            break;
+        }
+        offset += (size_t) count;
+    }
+    if (valid) {
+        unsigned char extra;
+        ssize_t trailing = read(descriptor, &extra, 1);
+        valid = trailing == 0;
+    }
+    if (valid) rs_fabric_sha256(contents, offset, digest);
+    free(contents);
+    if (close(descriptor) != 0) valid = 0;
+    return valid;
+}
+
+static int command_line_java_agent_is_allowed(const char *argument, unsigned char consumed[]) {
+    static const char prefix[] = "-javaagent:";
+    int diagnostic = getenv("RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC") != NULL;
+    if (argument == NULL || strncmp(argument, prefix, sizeof(prefix) - 1) != 0) return 0;
+    const char *path_start = argument + sizeof(prefix) - 1;
+    const char *options = strchr(path_start, '=');
+    /* Agent arguments are code-adjacent input: every admitted agent must use
+     * its fixed, audited startup configuration. */
+    if (options != NULL) {
+        if (diagnostic) (void) fprintf(stderr,
+                "RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC javaagent has_options=true\n");
+        return 0;
+    }
+    size_t path_length = options == NULL ? strlen(path_start) : (size_t) (options - path_start);
+    if (path_length == 0 || path_length >= PATH_MAX) return 0;
+    char path[PATH_MAX];
+    memcpy(path, path_start, path_length);
+    path[path_length] = '\0';
+    unsigned char digest[32];
+    if (!java_agent_file_sha256(path, digest)) {
+        if (diagnostic) (void) fprintf(stderr,
+                "RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC javaagent file_unreadable=true path=%s\n", path);
+        return 0;
+    }
+    for (size_t index = 0; index < g_java_agent_allowlist.count; ++index) {
+        if (consumed[index] == 0
+                && memcmp(digest, g_java_agent_allowlist.digests[index], sizeof(digest)) == 0) {
+            consumed[index] = 1;
+            if (diagnostic) (void) fprintf(stderr,
+                    "RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC javaagent matched_allowlist_index=%zu path=%s\n",
+                    index, path);
+            return 1;
+        }
+    }
+    if (diagnostic) (void) fprintf(stderr,
+            "RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC javaagent digest_unmatched=true path=%s count=%zu\n",
+            path, g_java_agent_allowlist.count);
+    return 0;
+}
 
 static int is_native_agent_argument(const char *argument) {
     return strncmp(argument, "-agentpath:", sizeof("-agentpath:") - 1) == 0
@@ -140,6 +307,12 @@ static int is_java_launcher_option_with_value(const char *argument) {
         if (strcmp(argument, options[index]) == 0) return 1;
     }
     return 0;
+}
+
+static int is_patch_module_option(const char *argument) {
+    return argument != NULL
+            && (strcmp(argument, "--patch-module") == 0
+                    || strncmp(argument, "--patch-module=", sizeof("--patch-module=") - 1) == 0);
 }
 
 static int process_argument_matches_agent_path(const char *argument, const char *agent_path) {
@@ -195,6 +368,7 @@ static int jvm_option_environment_can_change_agent_order(void) {
         int token_started = 0;
         unsigned char quote_character = '\0';
         int unsafe_option = 0;
+        int patch_module_option = 0;
         for (size_t cursor = 0; cursor <= environment_options_length; ++cursor) {
             unsigned char character = (unsigned char) environment_options[cursor];
             if (character == '\'' || character == '"') {
@@ -215,6 +389,10 @@ static int jvm_option_environment_can_change_agent_order(void) {
                         unsafe_option = 1;
                         break;
                     }
+                    if (is_patch_module_option(token)) {
+                        patch_module_option = 1;
+                        break;
+                    }
                     token_length = 0;
                     token_started = 0;
                 }
@@ -233,6 +411,12 @@ static int jvm_option_environment_can_change_agent_order(void) {
         if (unsafe_option) {
             (void) fprintf(stderr,
                     "rs-fabric definition gate: %s cannot inject agent, attach, or argument-file options\n",
+                    names[index]);
+            return 1;
+        }
+        if (patch_module_option) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: %s cannot use --patch-module with the runtime definition gate\n",
                     names[index]);
             return 1;
         }
@@ -300,6 +484,8 @@ static int verify_native_agent_startup_order(void) {
     int gate_duplicated = 0;
     int later_native_agent = 0;
     int attach_disabled = 0;
+    unsigned char consumed_java_agents[MAX_ALLOWED_JAVA_AGENTS] = {0};
+    size_t java_agent_count = 0;
     size_t offset = 0;
     size_t executable_length = strnlen(arguments, argument_bytes);
     if (executable_length == argument_bytes) {
@@ -318,6 +504,28 @@ static int verify_native_agent_startup_order(void) {
         if (argument[0] == '@') {
             read_success = 0;
             break;
+        }
+        if (is_patch_module_option(argument)) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: --patch-module is incompatible with JDK runtime host authentication\n");
+            free(arguments);
+            return 0;
+        }
+        if (strncmp(argument, "-javaagent:", sizeof("-javaagent:") - 1) == 0) {
+            if (getenv("RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC") != NULL) {
+                (void) fprintf(stderr,
+                        "RS_FABRIC_RUNTIME_ADMISSION_DIAGNOSTIC gate_seen=%d javaagent_argument=true\n",
+                        gate_seen);
+            }
+            if (!gate_seen || !command_line_java_agent_is_allowed(argument, consumed_java_agents)) {
+                (void) fprintf(stderr,
+                        "rs-fabric definition gate: command-line Java agent is not an authenticated runtime artifact\n");
+                free(arguments);
+                return 0;
+            }
+            ++java_agent_count;
+            offset += length + 1;
+            continue;
         }
         if (argument[0] != '-') break;
         if (is_java_launcher_option_with_value(argument)) {
@@ -362,6 +570,18 @@ static int verify_native_agent_startup_order(void) {
     }
     free(arguments);
 
+    if (java_agent_count != g_java_agent_allowlist.count) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: command-line Java agent set does not match its authenticated allowlist\n");
+        return 0;
+    }
+    for (size_t index = 0; index < g_java_agent_allowlist.count; ++index) {
+        if (consumed_java_agents[index] == 0) {
+            (void) fprintf(stderr,
+                    "rs-fabric definition gate: an authenticated Java agent is absent from the command line\n");
+            return 0;
+        }
+    }
     if (!read_success || !gate_seen || gate_duplicated || later_native_agent || !attach_disabled) {
         (void) fprintf(stderr,
                 "rs-fabric definition gate: require one final -agentpath entry and "
@@ -1064,11 +1284,1202 @@ static int acquire_scope(DefinitionScope *scope) {
     return 1;
 }
 
+static int is_bootstrap_class(JNIEnv *jni_env, jclass type, int *bootstrap_out, char **signature_out) {
+    *bootstrap_out = 0;
+    *signature_out = NULL;
+    if (type == NULL || (*g_jvmti)->GetClassSignature(g_jvmti, type, signature_out, NULL)
+                    != JVMTI_ERROR_NONE
+            || *signature_out == NULL) return 0;
+    jobject loader = NULL;
+    if ((*g_jvmti)->GetClassLoader(g_jvmti, type, &loader) != JVMTI_ERROR_NONE) {
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) *signature_out);
+        *signature_out = NULL;
+        return 0;
+    }
+    *bootstrap_out = loader == NULL;
+    if (loader != NULL) (*jni_env)->DeleteLocalRef(jni_env, loader);
+    return 1;
+}
+
+/*
+ * A hidden flag alone is not evidence of JDK-generated code. Accept only the bounded JDK 17
+ * LambdaMetafactory/LambdaForm routes observed in the pinned runtime. Named definitions are
+ * considered only for the exact ProxyBuilder -> System$2 -> ClassLoader.defineClass1 path.
+ */
+static int is_generated_proxy_internal_name(const char *internal_name) {
+    if (internal_name == NULL) return 0;
+    const char *leaf = strrchr(internal_name, '/');
+    leaf = leaf == NULL ? internal_name : leaf + 1;
+    const char *prefix = "$Proxy";
+    if (strncmp(leaf, prefix, strlen(prefix)) != 0 || leaf[strlen(prefix)] == '\0') return 0;
+    for (const char *digit = leaf + strlen(prefix); *digit != '\0'; ++digit) {
+        if (*digit < '0' || *digit > '9') return 0;
+    }
+    return 1;
+}
+
+static int frame_interval_is_bootstrap_invoke(
+        const unsigned char frame_is_bootstrap_invoke[MAX_HIDDEN_DEFINITION_STACK_DEPTH],
+        jint frame_count,
+        jint first,
+        jint last) {
+    if (first < 0 || last < first || last >= frame_count) return 0;
+    for (jint index = first; index <= last; ++index) {
+        if (frame_is_bootstrap_invoke[index] == 0) return 0;
+    }
+    return 1;
+}
+
+static int frame_interval_is_bootstrap_class(
+        const unsigned char frame_is_bootstrap_class[MAX_HIDDEN_DEFINITION_STACK_DEPTH],
+        jint frame_count,
+        jint first,
+        jint last) {
+    if (first < 0 || last < first || last >= frame_count) return 0;
+    for (jint index = first; index <= last; ++index) {
+        if (frame_is_bootstrap_class[index] == 0) return 0;
+    }
+    return 1;
+}
+
+static int frame_interval_contains_non_bootstrap_invoke(
+        const unsigned char frame_is_bootstrap_invoke[MAX_HIDDEN_DEFINITION_STACK_DEPTH],
+        jint frame_count,
+        jint first,
+        jint last) {
+    if (first < 0 || last < first || last >= frame_count || last - first > 16) return 0;
+    for (jint index = first; index <= last; ++index) {
+        if (frame_is_bootstrap_invoke[index] == 0) return 1;
+    }
+    return 0;
+}
+
+static jint classify_jdk17_runtime_definition_route(
+        JNIEnv *jni_env, jclass lookup_class, jint definition_flags, const char *internal_name) {
+    int hidden_definition = (definition_flags & JVM17_HIDDEN_CLASS_FLAG) != 0;
+    if (g_jvmti == NULL || (hidden_definition
+                    ? ((definition_flags & ~JVM17_HIDDEN_CLASS_KNOWN_FLAGS) != 0 || lookup_class == NULL)
+                    : (definition_flags != 0 || !is_generated_proxy_internal_name(internal_name)))) {
+        return VERIFIED_JDK_RUNTIME_ROUTE_NONE;
+    }
+    jthread current_thread = NULL;
+    if ((*g_jvmti)->GetCurrentThread(g_jvmti, &current_thread) != JVMTI_ERROR_NONE
+            || current_thread == NULL) {
+        return VERIFIED_JDK_RUNTIME_ROUTE_NONE;
+    }
+    jvmtiFrameInfo frames[MAX_HIDDEN_DEFINITION_STACK_DEPTH];
+    jint frame_count = 0;
+    jvmtiError stack_status = (*g_jvmti)->GetStackTrace(
+            g_jvmti, current_thread, 0, MAX_HIDDEN_DEFINITION_STACK_DEPTH, frames, &frame_count);
+    (*jni_env)->DeleteLocalRef(jni_env, current_thread);
+    if (stack_status != JVMTI_ERROR_NONE || frame_count <= 0) {
+        return VERIFIED_JDK_RUNTIME_ROUTE_NONE;
+    }
+
+    jint class_definer_index = -1;
+    jint class_definer_count = 0;
+    jint lambda_generator_index = -1;
+    jint lambda_metafactory_index = -1;
+    jint bootstrap_invoker_index = -1;
+    jint bootstrap_invoker_count = 0;
+    jint object_methods_bootstrap_invoker_index = -1;
+    jint object_methods_bootstrap_invoker_count = 0;
+    jint lambdaform_load_index = -1;
+    jint lambdaform_load_count = 0;
+    jint lambdaform_customized_index = -1;
+    jint lambdaform_customized_count = 0;
+    jint lambdaform_compile_index = -1;
+    jint lambdaform_compile_count = 0;
+    jint lambdaform_prepare_index = -1;
+    jint lambdaform_prepare_count = 0;
+    jint lambdaform_customize_index = -1;
+    jint lambdaform_customize_count = 0;
+    jint method_handle_constructor_index = -1;
+    jint method_handle_constructor_count = 0;
+    jint bound_method_handle_constructor_index = -1;
+    jint bound_method_handle_constructor_count = 0;
+    jint simple_method_handle_constructor_index = -1;
+    jint simple_method_handle_constructor_count = 0;
+    jint simple_method_handle_make_index = -1;
+    jint simple_method_handle_make_count = 0;
+    jint simple_method_handle_copy_with_index = -1;
+    jint simple_method_handle_copy_with_count = 0;
+    jint bound_method_handle_species_l_constructor_index = -1;
+    jint bound_method_handle_species_l_constructor_count = 0;
+    jint bound_method_handle_species_l_make_index = -1;
+    jint bound_method_handle_species_l_make_count = 0;
+    jint bound_method_handle_species_ll_constructor_index = -1;
+    jint bound_method_handle_species_ll_constructor_count = 0;
+    jint bound_method_handle_species_ll_make_index = -1;
+    jint bound_method_handle_species_ll_make_count = 0;
+    jint bound_method_handle_species_l_copy_with_extend_l_index = -1;
+    jint bound_method_handle_species_l_copy_with_extend_l_count = 0;
+    jint method_handle_proxies_as_interface_instance_index = -1;
+    jint method_handle_proxies_as_interface_instance_count = 0;
+    jint method_handle_impl_make_collector_index = -1;
+    jint method_handle_impl_make_collector_count = 0;
+    jint method_handle_impl_varargs_array_class_index = -1;
+    jint method_handle_impl_varargs_array_class_count = 0;
+    jint method_handle_as_collector_first_index = -1;
+    jint method_handle_as_collector_last_index = -1;
+    jint method_handle_as_collector_count = 0;
+    jint method_handle_as_collector_at_index = -1;
+    jint method_handle_as_collector_at_count = 0;
+    jint method_handle_impl_as_varargs_collector_as_type_uncached_index = -1;
+    jint method_handle_impl_as_varargs_collector_as_type_uncached_count = 0;
+    jint method_handle_as_type_index = -1;
+    jint method_handle_as_type_count = 0;
+    jint invokers_check_generic_type_index = -1;
+    jint invokers_check_generic_type_count = 0;
+    jint method_handle_update_form_index = -1;
+    jint method_handle_update_form_count = 0;
+    jint method_handle_customize_index = -1;
+    jint method_handle_customize_count = 0;
+    jint method_handle_maybe_customize_index = -1;
+    jint method_handle_maybe_customize_count = 0;
+    jint method_handle_class_apply_lambda_form_index = -1;
+    jint method_handle_class_apply_lambda_form_count = 0;
+    jint method_handle_class_apply_object_index = -1;
+    jint method_handle_class_apply_object_count = 0;
+    jint invokers_maybe_customize_index = -1;
+    jint invokers_maybe_customize_count = 0;
+    jint invokers_check_customized_index = -1;
+    jint invokers_check_customized_count = 0;
+    jint invokers_holder_invoke_exact_mt_index = -1;
+    jint invokers_holder_invoke_exact_mt_count = 0;
+    jint method_handles_drop_arguments0_index = -1;
+    jint method_handles_drop_arguments0_count = 0;
+    jint method_handles_drop_arguments_index = -1;
+    jint method_handles_drop_arguments_count = 0;
+    jint object_methods_make_equals_index = -1;
+    jint object_methods_make_equals_count = 0;
+    jint object_methods_bootstrap_index = -1;
+    jint object_methods_bootstrap_count = 0;
+    jint direct_method_handle_holder_invoke_static_index = -1;
+    jint direct_method_handle_holder_invoke_static_count = 0;
+    jint direct_method_handle_holder_varargs_invoke_static_index = -1;
+    jint direct_method_handle_holder_varargs_invoke_static_count = 0;
+    jint direct_method_handle_holder_varargs5_invoke_static_index = -1;
+    jint direct_method_handle_holder_varargs5_invoke_static_count = 0;
+    jint invokers_holder_invoke_mt_index = -1;
+    jint invokers_holder_invoke_mt_count = 0;
+    jint lambda_form_generated_invoke_index = -1;
+    jint lambda_form_generated_invoke_count = 0;
+    jint lambda_form_generated_invoke_mt_index = -1;
+    jint lambda_form_generated_invoke_mt_count = 0;
+    jint direct_method_handle_make_prepared_index = -1;
+    jint direct_method_handle_make_prepared_count = 0;
+    jint direct_method_handle_prepared_type_index = -1;
+    jint direct_method_handle_prepared_type_count = 0;
+    jint direct_method_handle_prepared_member_flag_index = -1;
+    jint direct_method_handle_prepared_member_flag_count = 0;
+    jint string_concat_generate_index = -1;
+    jint string_concat_generate_count = 0;
+    jint call_site_make_uninitialized_call_site_index = -1;
+    jint call_site_make_uninitialized_call_site_count = 0;
+    jint call_site_constructor_index = -1;
+    jint call_site_constructor_count = 0;
+    jint mutable_call_site_constructor_index = -1;
+    jint mutable_call_site_constructor_count = 0;
+    jint invokers_invoke_handle_form_index = -1;
+    jint invokers_invoke_handle_form_count = 0;
+    jint invokers_call_site_form_index = -1;
+    jint invokers_call_site_form_count = 0;
+    jint invokers_link_to_target_method_index = -1;
+    jint invokers_link_to_target_method_count = 0;
+    jint invokers_method_handle_invoke_linker_method_index = -1;
+    jint invokers_method_handle_invoke_linker_method_count = 0;
+    jint method_handle_natives_link_method_impl_index = -1;
+    jint method_handle_natives_link_method_impl_count = 0;
+    jint method_handle_natives_link_method_index = -1;
+    jint method_handle_natives_link_method_count = 0;
+    jint method_handle_natives_link_method_handle_constant_index = -1;
+    jint method_handle_natives_link_method_handle_constant_count = 0;
+    jint method_handle_natives_link_call_site_impl_index = -1;
+    jint method_handle_natives_link_call_site_impl_count = 0;
+    jint method_handle_natives_link_call_site_index = -1;
+    jint method_handle_natives_link_call_site_count = 0;
+    jint call_site_make_site_index = -1;
+    jint call_site_make_site_count = 0;
+    jint class_loader_define_class1_index = -1;
+    jint system_class_library_access_define_class_index = -1;
+    jint proxy_builder_define_proxy_class_index = -1;
+    jint proxy_builder_build_index = -1;
+    jint proxy_lambda_get_proxy_constructor_index = -1;
+    jint proxy_lambda_get_proxy_constructor_count = 0;
+    jint abstract_class_loader_value_memoizer_get_index = -1;
+    jint abstract_class_loader_value_compute_if_absent_index = -1;
+    jint proxy_get_proxy_constructor_index = -1;
+    jint proxy_new_proxy_instance_index = -1;
+    jint string_concat_factory_index = -1;
+    jint string_concat_factory_count = 0;
+    jclass call_site_class = NULL;
+    unsigned char frame_is_bootstrap_class[MAX_HIDDEN_DEFINITION_STACK_DEPTH] = {0};
+    unsigned char frame_is_bootstrap_invoke[MAX_HIDDEN_DEFINITION_STACK_DEPTH] = {0};
+    unsigned char frame_is_bootstrap_object_methods[MAX_HIDDEN_DEFINITION_STACK_DEPTH] = {0};
+    for (jint index = 0; index < frame_count; ++index) {
+        char *method_name = NULL;
+        char *method_signature = NULL;
+        jclass declaring_class = NULL;
+        char *class_signature = NULL;
+        int bootstrap_class = 0;
+        int frame_ok = (*g_jvmti)->GetMethodName(
+                               g_jvmti, frames[index].method, &method_name, &method_signature, NULL)
+                        == JVMTI_ERROR_NONE
+                && (*g_jvmti)->GetMethodDeclaringClass(
+                               g_jvmti, frames[index].method, &declaring_class)
+                        == JVMTI_ERROR_NONE
+                && is_bootstrap_class(jni_env, declaring_class, &bootstrap_class, &class_signature);
+        if (!frame_ok) {
+            if (method_name != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_name);
+            if (method_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_signature);
+            if (class_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) class_signature);
+            if (declaring_class != NULL) (*jni_env)->DeleteLocalRef(jni_env, declaring_class);
+            continue;
+        }
+        frame_is_bootstrap_class[index] = bootstrap_class;
+        frame_is_bootstrap_invoke[index] = bootstrap_class
+                && strncmp(class_signature, "Ljava/lang/invoke/", 18) == 0;
+        frame_is_bootstrap_object_methods[index] = bootstrap_class
+                && strcmp(class_signature, "Ljava/lang/runtime/ObjectMethods;") == 0;
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/MethodHandles$Lookup$ClassDefiner;") == 0
+                && strcmp(method_name, "defineClass") == 0
+                && strcmp(method_signature, "(ZLjava/lang/Object;)Ljava/lang/Class;") == 0) {
+            class_definer_index = index;
+            ++class_definer_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/ClassLoader;") == 0
+                && strcmp(method_name, "defineClass1") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;"
+                        "Ljava/lang/String;)Ljava/lang/Class;") == 0) {
+            class_loader_define_class1_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/System$2;") == 0
+                && strcmp(method_name, "defineClass") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/ClassLoader;Ljava/lang/String;[BLjava/security/ProtectionDomain;"
+                        "Ljava/lang/String;)Ljava/lang/Class;") == 0) {
+            system_class_library_access_define_class_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/reflect/Proxy$ProxyBuilder;") == 0
+                && strcmp(method_name, "defineProxyClass") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Module;Ljava/util/List;)Ljava/lang/Class;") == 0) {
+            proxy_builder_define_proxy_class_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/reflect/Proxy$ProxyBuilder;") == 0
+                && strcmp(method_name, "build") == 0
+                && strcmp(method_signature, "()Ljava/lang/reflect/Constructor;") == 0) {
+            proxy_builder_build_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/reflect/Proxy;") == 0
+                && (strcmp(method_name, "lambda$getProxyConstructor$0") == 0
+                        || strcmp(method_name, "lambda$getProxyConstructor$1") == 0)
+                && strcmp(method_signature,
+                        "(Ljava/lang/ClassLoader;Ljdk/internal/loader/AbstractClassLoaderValue$Sub;)"
+                        "Ljava/lang/reflect/Constructor;") == 0) {
+            proxy_lambda_get_proxy_constructor_index = index;
+            ++proxy_lambda_get_proxy_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljdk/internal/loader/AbstractClassLoaderValue$Memoizer;") == 0
+                && strcmp(method_name, "get") == 0
+                && strcmp(method_signature,
+                        "()Ljava/lang/Object;") == 0) {
+            abstract_class_loader_value_memoizer_get_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljdk/internal/loader/AbstractClassLoaderValue;") == 0
+                && strcmp(method_name, "computeIfAbsent") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/ClassLoader;Ljava/util/function/BiFunction;)Ljava/lang/Object;") == 0) {
+            abstract_class_loader_value_compute_if_absent_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/reflect/Proxy;") == 0
+                && strcmp(method_name, "getProxyConstructor") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;Ljava/lang/ClassLoader;[Ljava/lang/Class;)"
+                        "Ljava/lang/reflect/Constructor;") == 0) {
+            proxy_get_proxy_constructor_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/reflect/Proxy;") == 0
+                && strcmp(method_name, "newProxyInstance") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)"
+                        "Ljava/lang/Object;") == 0) {
+            proxy_new_proxy_instance_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/InnerClassLambdaMetafactory;") == 0
+                && strcmp(method_name, "generateInnerClass") == 0
+                && strcmp(method_signature, "()Ljava/lang/Class;") == 0) {
+            lambda_generator_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/LambdaMetafactory;") == 0
+                && (strcmp(method_name, "metafactory") == 0
+                        || strcmp(method_name, "altMetafactory") == 0)) {
+            lambda_metafactory_index = index;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BootstrapMethodInvoker;") == 0
+                && strcmp(method_name, "invoke") == 0) {
+            bootstrap_invoker_index = index;
+            ++bootstrap_invoker_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BootstrapMethodInvoker;") == 0
+                && strcmp(method_name, "invoke") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;Ljava/lang/String;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;)Ljava/lang/Object;") == 0) {
+            object_methods_bootstrap_invoker_index = index;
+            ++object_methods_bootstrap_invoker_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/InvokerBytecodeGenerator;") == 0
+                && strcmp(method_name, "loadMethod") == 0
+                && strcmp(method_signature, "([B)Ljava/lang/invoke/MemberName;") == 0) {
+            lambdaform_load_index = index;
+            ++lambdaform_load_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/InvokerBytecodeGenerator;") == 0
+                && strcmp(method_name, "generateCustomizedCode") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/LambdaForm;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MemberName;") == 0) {
+            lambdaform_customized_index = index;
+            ++lambdaform_customized_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/LambdaForm;") == 0
+                && strcmp(method_name, "compileToBytecode") == 0
+                && strcmp(method_signature, "()V") == 0) {
+            lambdaform_compile_index = index;
+            ++lambdaform_compile_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/LambdaForm;") == 0
+                && strcmp(method_name, "prepare") == 0 && strcmp(method_signature, "()V") == 0) {
+            lambdaform_prepare_index = index;
+            ++lambdaform_prepare_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/LambdaForm;") == 0
+                && strcmp(method_name, "customize") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandle;)Ljava/lang/invoke/LambdaForm;") == 0) {
+            lambdaform_customize_index = index;
+            ++lambdaform_customize_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;)V") == 0) {
+            method_handle_constructor_index = index;
+            ++method_handle_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/BoundMethodHandle;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;)V") == 0) {
+            bound_method_handle_constructor_index = index;
+            ++bound_method_handle_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/SimpleMethodHandle;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;)V") == 0) {
+            simple_method_handle_constructor_index = index;
+            ++simple_method_handle_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/SimpleMethodHandle;") == 0
+                && strcmp(method_name, "make") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;)Ljava/lang/invoke/BoundMethodHandle;") == 0) {
+            simple_method_handle_make_index = index;
+            ++simple_method_handle_make_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/SimpleMethodHandle;") == 0
+                && strcmp(method_name, "copyWith") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;)Ljava/lang/invoke/BoundMethodHandle;") == 0) {
+            simple_method_handle_copy_with_index = index;
+            ++simple_method_handle_copy_with_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BoundMethodHandle$Species_L;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;Ljava/lang/Object;)V") == 0) {
+            bound_method_handle_species_l_constructor_index = index;
+            ++bound_method_handle_species_l_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BoundMethodHandle$Species_L;") == 0
+                && strcmp(method_name, "make") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;Ljava/lang/Object;)"
+                        "Ljava/lang/invoke/BoundMethodHandle;") == 0) {
+            bound_method_handle_species_l_make_index = index;
+            ++bound_method_handle_species_l_make_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BoundMethodHandle$Species_LL;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;"
+                        "Ljava/lang/Object;Ljava/lang/Object;)V") == 0) {
+            bound_method_handle_species_ll_constructor_index = index;
+            ++bound_method_handle_species_ll_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BoundMethodHandle$Species_LL;") == 0
+                && strcmp(method_name, "make") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;"
+                        "Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/invoke/BoundMethodHandle;") == 0) {
+            bound_method_handle_species_ll_make_index = index;
+            ++bound_method_handle_species_ll_make_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/BoundMethodHandle$Species_L;") == 0
+                && strcmp(method_name, "copyWithExtendL") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/lang/invoke/LambdaForm;Ljava/lang/Object;)"
+                        "Ljava/lang/invoke/BoundMethodHandle;") == 0) {
+            bound_method_handle_species_l_copy_with_extend_l_index = index;
+            ++bound_method_handle_species_l_copy_with_extend_l_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleProxies;") == 0
+                && strcmp(method_name, "asInterfaceInstance") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;)Ljava/lang/Object;") == 0) {
+            method_handle_proxies_as_interface_instance_index = index;
+            ++method_handle_proxies_as_interface_instance_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleImpl;") == 0
+                && strcmp(method_name, "makeCollector") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;I)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_impl_make_collector_index = index;
+            ++method_handle_impl_make_collector_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleImpl;") == 0
+                && strcmp(method_name, "varargsArray") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;I)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_impl_varargs_array_class_index = index;
+            ++method_handle_impl_varargs_array_class_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "asCollector") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;I)Ljava/lang/invoke/MethodHandle;") == 0) {
+            if (method_handle_as_collector_count == 0) method_handle_as_collector_first_index = index;
+            method_handle_as_collector_last_index = index;
+            ++method_handle_as_collector_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "asCollector") == 0
+                && strcmp(method_signature,
+                        "(ILjava/lang/Class;I)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_as_collector_at_index = index;
+            ++method_handle_as_collector_at_count;
+        }
+        if (bootstrap_class && strcmp(class_signature,
+                    "Ljava/lang/invoke/MethodHandleImpl$AsVarargsCollector;") == 0
+                && strcmp(method_name, "asTypeUncached") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_impl_as_varargs_collector_as_type_uncached_index = index;
+            ++method_handle_impl_as_varargs_collector_as_type_uncached_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "asType") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_as_type_index = index;
+            ++method_handle_as_type_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "checkGenericType") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            invokers_check_generic_type_index = index;
+            ++invokers_check_generic_type_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle$1;") == 0
+                && strcmp(method_name, "apply") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/LambdaForm;)Ljava/lang/invoke/LambdaForm;") == 0) {
+            method_handle_class_apply_lambda_form_index = index;
+            ++method_handle_class_apply_lambda_form_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle$1;") == 0
+                && strcmp(method_name, "apply") == 0
+                && strcmp(method_signature, "(Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            method_handle_class_apply_object_index = index;
+            ++method_handle_class_apply_object_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "updateForm") == 0
+                && strcmp(method_signature, "(Ljava/util/function/Function;)V") == 0) {
+            method_handle_update_form_index = index;
+            ++method_handle_update_form_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "customize") == 0
+                && strcmp(method_signature, "()V") == 0) {
+            method_handle_customize_index = index;
+            ++method_handle_customize_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandle;") == 0
+                && strcmp(method_name, "maybeCustomize") == 0
+                && strcmp(method_signature, "()V") == 0) {
+            method_handle_maybe_customize_index = index;
+            ++method_handle_maybe_customize_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "maybeCustomize") == 0
+                && strcmp(method_signature, "(Ljava/lang/invoke/MethodHandle;)V") == 0) {
+            invokers_maybe_customize_index = index;
+            ++invokers_maybe_customize_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "checkCustomized") == 0
+                && strcmp(method_signature, "(Ljava/lang/invoke/MethodHandle;)V") == 0) {
+            invokers_check_customized_index = index;
+            ++invokers_check_customized_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandles;") == 0
+                && strcmp(method_name, "dropArguments0") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandle;ILjava/util/List;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handles_drop_arguments0_index = index;
+            ++method_handles_drop_arguments0_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandles;") == 0
+                && strcmp(method_name, "dropArguments") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandle;I[Ljava/lang/Class;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handles_drop_arguments_index = index;
+            ++method_handles_drop_arguments_count;
+        }
+        if (frame_is_bootstrap_object_methods[index]
+                && strcmp(method_name, "makeEquals") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;Ljava/util/List;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            object_methods_make_equals_index = index;
+            ++object_methods_make_equals_count;
+        }
+        if (frame_is_bootstrap_object_methods[index]
+                && strcmp(method_name, "bootstrap") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+                        "Ljava/lang/invoke/TypeDescriptor;Ljava/lang/Class;Ljava/lang/String;"
+                        "[Ljava/lang/invoke/MethodHandle;)Ljava/lang/Object;") == 0) {
+            object_methods_bootstrap_index = index;
+            ++object_methods_bootstrap_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle$Holder;") == 0
+                && strcmp(method_name, "invokeStatic") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            direct_method_handle_holder_invoke_static_index = index;
+            ++direct_method_handle_holder_invoke_static_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle$Holder;") == 0
+                && strcmp(method_name, "invokeStatic") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)"
+                        "Ljava/lang/Object;") == 0) {
+            direct_method_handle_holder_varargs_invoke_static_index = index;
+            ++direct_method_handle_holder_varargs_invoke_static_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle$Holder;") == 0
+                && strcmp(method_name, "invokeStatic") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            direct_method_handle_holder_varargs5_invoke_static_index = index;
+            ++direct_method_handle_holder_varargs5_invoke_static_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers$Holder;") == 0
+                && strcmp(method_name, "invoke_MT") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)"
+                        "Ljava/lang/Object;") == 0) {
+            invokers_holder_invoke_mt_index = index;
+            ++invokers_holder_invoke_mt_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers$Holder;") == 0
+                && strcmp(method_name, "invokeExact_MT") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            invokers_holder_invoke_exact_mt_index = index;
+            ++invokers_holder_invoke_exact_mt_count;
+        }
+        if (bootstrap_class && strncmp(class_signature, "Ljava/lang/invoke/LambdaForm$MH.",
+                        sizeof("Ljava/lang/invoke/LambdaForm$MH.") - 1) == 0
+                && strcmp(method_name, "invoke") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            lambda_form_generated_invoke_index = index;
+            ++lambda_form_generated_invoke_count;
+        }
+        if (bootstrap_class && strncmp(class_signature, "Ljava/lang/invoke/LambdaForm$MH.",
+                        sizeof("Ljava/lang/invoke/LambdaForm$MH.") - 1) == 0
+                && strcmp(method_name, "invoke_MT") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;)Ljava/lang/Object;") == 0) {
+            lambda_form_generated_invoke_mt_index = index;
+            ++lambda_form_generated_invoke_mt_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle;") == 0
+                && strcmp(method_name, "makePreparedLambdaForm") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;I)Ljava/lang/invoke/LambdaForm;") == 0) {
+            direct_method_handle_make_prepared_index = index;
+            ++direct_method_handle_make_prepared_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle;") == 0
+                && strcmp(method_name, "preparedLambdaForm") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;I)Ljava/lang/invoke/LambdaForm;") == 0) {
+            direct_method_handle_prepared_type_index = index;
+            ++direct_method_handle_prepared_type_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/DirectMethodHandle;") == 0
+                && strcmp(method_name, "preparedLambdaForm") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MemberName;Z)Ljava/lang/invoke/LambdaForm;") == 0) {
+            direct_method_handle_prepared_member_flag_index = index;
+            ++direct_method_handle_prepared_member_flag_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "invokeHandleForm") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;ZI)Ljava/lang/invoke/LambdaForm;") == 0) {
+            invokers_invoke_handle_form_index = index;
+            ++invokers_invoke_handle_form_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "callSiteForm") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Z)Ljava/lang/invoke/LambdaForm;") == 0) {
+            invokers_call_site_form_index = index;
+            ++invokers_call_site_form_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "linkToTargetMethod") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MemberName;") == 0) {
+            invokers_link_to_target_method_index = index;
+            ++invokers_link_to_target_method_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/Invokers;") == 0
+                && strcmp(method_name, "methodHandleInvokeLinkerMethod") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)"
+                        "Ljava/lang/invoke/MemberName;") == 0) {
+            invokers_method_handle_invoke_linker_method_index = index;
+            ++invokers_method_handle_invoke_linker_method_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleNatives;") == 0
+                && strcmp(method_name, "linkMethodImpl") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;ILjava/lang/Class;Ljava/lang/String;Ljava/lang/Object;"
+                        "[Ljava/lang/Object;)Ljava/lang/invoke/MemberName;") == 0) {
+            method_handle_natives_link_method_impl_index = index;
+            ++method_handle_natives_link_method_impl_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleNatives;") == 0
+                && strcmp(method_name, "linkMethod") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;ILjava/lang/Class;Ljava/lang/String;Ljava/lang/Object;"
+                        "[Ljava/lang/Object;)Ljava/lang/invoke/MemberName;") == 0) {
+            method_handle_natives_link_method_index = index;
+            ++method_handle_natives_link_method_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleNatives;") == 0
+                && strcmp(method_name, "linkMethodHandleConstant") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;ILjava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)"
+                        "Ljava/lang/invoke/MethodHandle;") == 0) {
+            method_handle_natives_link_method_handle_constant_index = index;
+            ++method_handle_natives_link_method_handle_constant_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleNatives;") == 0
+                && strcmp(method_name, "linkCallSiteImpl") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;Ljava/lang/String;"
+                        "Ljava/lang/invoke/MethodType;Ljava/lang/Object;[Ljava/lang/Object;)"
+                        "Ljava/lang/invoke/MemberName;") == 0) {
+            method_handle_natives_link_call_site_impl_index = index;
+            ++method_handle_natives_link_call_site_impl_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MethodHandleNatives;") == 0
+                && strcmp(method_name, "linkCallSite") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/Object;ILjava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
+                        "Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/invoke/MemberName;") == 0) {
+            method_handle_natives_link_call_site_index = index;
+            ++method_handle_natives_link_call_site_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/CallSite;") == 0
+                && strcmp(method_name, "makeSite") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodHandle;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                        "Ljava/lang/Object;Ljava/lang/Class;)Ljava/lang/invoke/CallSite;") == 0) {
+            call_site_make_site_index = index;
+            ++call_site_make_site_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/CallSite;") == 0
+                && strcmp(method_name, "makeUninitializedCallSite") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            call_site_make_uninitialized_call_site_index = index;
+            ++call_site_make_uninitialized_call_site_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/CallSite;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature, "(Ljava/lang/invoke/MethodType;)V") == 0) {
+            call_site_constructor_index = index;
+            ++call_site_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/MutableCallSite;") == 0
+                && strcmp(method_name, "<init>") == 0
+                && strcmp(method_signature, "(Ljava/lang/invoke/MethodType;)V") == 0) {
+            mutable_call_site_constructor_index = index;
+            ++mutable_call_site_constructor_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/StringConcatFactory;") == 0
+                && (strcmp(method_name, "makeConcatWithConstants") == 0
+                        || strcmp(method_name, "makeConcat") == 0)) {
+            string_concat_factory_index = index;
+            ++string_concat_factory_count;
+        }
+        if (bootstrap_class && strcmp(class_signature, "Ljava/lang/invoke/StringConcatFactory;") == 0
+                && strcmp(method_name, "generateMHInlineCopy") == 0
+                && strcmp(method_signature,
+                        "(Ljava/lang/invoke/MethodType;Ljava/util/List;)Ljava/lang/invoke/MethodHandle;") == 0) {
+            string_concat_generate_index = index;
+            ++string_concat_generate_count;
+        }
+        if (bootstrap_invoker_index >= 0 && index > bootstrap_invoker_index
+                && call_site_class == NULL) {
+            int lambda_adapter = bootstrap_class
+                    && (strncmp(class_signature, "Ljava/lang/invoke/", 18) == 0
+                            || strncmp(class_signature, "Ljdk/internal/reflect/", 22) == 0);
+            if (!lambda_adapter) call_site_class = (jclass) (*jni_env)->NewLocalRef(jni_env, declaring_class);
+        }
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_name);
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_signature);
+        (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) class_signature);
+        (*jni_env)->DeleteLocalRef(jni_env, declaring_class);
+    }
+
+    int lambda_metafactory_route = class_definer_index >= 0 && lambda_generator_index > class_definer_index
+            && lambda_metafactory_index > lambda_generator_index
+            && bootstrap_invoker_index > lambda_metafactory_index
+            && call_site_class != NULL && (*jni_env)->IsSameObject(jni_env, call_site_class, lookup_class);
+    int lambda_form_generated_name = internal_name != NULL
+            && strncmp(internal_name, "java/lang/invoke/LambdaForm$",
+                    sizeof("java/lang/invoke/LambdaForm$") - 1) == 0
+            && internal_name[sizeof("java/lang/invoke/LambdaForm$") - 1] != '\0';
+    int lambda_form_generator_route = lambda_form_generated_name
+            && class_definer_count == 1 && class_definer_index == 2
+            && lambdaform_load_count == 1 && lambdaform_load_index == 3
+            && lambdaform_customized_count == 1 && lambdaform_customized_index == 4
+            && lambdaform_compile_count == 1 && lambdaform_compile_index == 5
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count, class_definer_index, lambdaform_compile_index);
+    int lambda_form_concat_direct_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && string_concat_generate_count == 1
+            && string_concat_generate_index > lambdaform_prepare_index
+            && string_concat_factory_count == 1
+            && string_concat_factory_index == string_concat_generate_index + 1
+            && bootstrap_invoker_count == 0 && call_site_make_site_count == 0
+            && method_handle_natives_link_call_site_impl_count == 0
+            && method_handle_natives_link_call_site_count == 0
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, string_concat_factory_index);
+    int lambda_form_concat_bootstrap_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && string_concat_generate_count == 1
+            && string_concat_factory_count == 1
+            && string_concat_factory_index == string_concat_generate_index + 1
+            && bootstrap_invoker_count == 1
+            && bootstrap_invoker_index > string_concat_factory_index
+            && call_site_make_site_count == 1 && call_site_make_site_index > bootstrap_invoker_index
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index > call_site_make_site_index
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index > method_handle_natives_link_call_site_impl_index
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    int lambda_form_concat_route = lambda_form_concat_direct_route
+            || lambda_form_concat_bootstrap_route;
+    int lambda_form_direct_handle_route = lambda_form_generator_route
+            && direct_method_handle_make_prepared_count == 1
+            && direct_method_handle_make_prepared_index == 6
+            && direct_method_handle_prepared_type_count == 1
+            && direct_method_handle_prepared_type_index == 7
+            && direct_method_handle_prepared_member_flag_count == 1
+            && direct_method_handle_prepared_member_flag_index == 8
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count, class_definer_index,
+                    direct_method_handle_prepared_member_flag_index);
+    int lambda_form_method_handle_linker_route = lambda_form_generator_route
+            && invokers_invoke_handle_form_count == 1
+            && invokers_invoke_handle_form_index == 6
+            && invokers_method_handle_invoke_linker_method_count == 1
+            && invokers_method_handle_invoke_linker_method_index == 7
+            && method_handle_natives_link_method_impl_count == 1
+            && method_handle_natives_link_method_impl_index == 8
+            && method_handle_natives_link_method_count == 1
+            && method_handle_natives_link_method_index == 9
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count, class_definer_index,
+                    method_handle_natives_link_method_index);
+    int lambda_form_call_site_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && call_site_make_uninitialized_call_site_count == 1
+            && call_site_make_uninitialized_call_site_index > lambdaform_prepare_index
+            && call_site_constructor_count == 1
+            && call_site_constructor_index == call_site_make_uninitialized_call_site_index + 1
+            && mutable_call_site_constructor_count == 1
+            && mutable_call_site_constructor_index == call_site_constructor_index + 1
+            && bootstrap_invoker_count == 1
+            && bootstrap_invoker_index > mutable_call_site_constructor_index
+            && frame_interval_contains_non_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    mutable_call_site_constructor_index + 1, bootstrap_invoker_index - 1)
+            && call_site_make_site_count == 1
+            && call_site_make_site_index == bootstrap_invoker_index + 1
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == call_site_make_site_index + 1
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index
+                    == method_handle_natives_link_call_site_impl_index + 1
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, mutable_call_site_constructor_index)
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count, bootstrap_invoker_index,
+                    method_handle_natives_link_call_site_index);
+    int lambda_form_indy_bootstrap_route = lambda_form_generator_route
+            && invokers_invoke_handle_form_count == 1
+            && invokers_invoke_handle_form_index > lambdaform_compile_index
+            && invokers_method_handle_invoke_linker_method_count == 1
+            && invokers_method_handle_invoke_linker_method_index > invokers_invoke_handle_form_index
+            && method_handle_natives_link_method_impl_count == 1
+            && method_handle_natives_link_method_impl_index > invokers_method_handle_invoke_linker_method_index
+            && method_handle_natives_link_method_count == 1
+            && method_handle_natives_link_method_index > method_handle_natives_link_method_impl_index
+            && bootstrap_invoker_count == 1
+            && bootstrap_invoker_index > method_handle_natives_link_method_index
+            && call_site_make_site_count == 1
+            && call_site_make_site_index > bootstrap_invoker_index
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index > call_site_make_site_index
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index > method_handle_natives_link_call_site_impl_index;
+    /* JDK 17 links some invokedynamic LambdaForm targets through callSiteForm/linkToTargetMethod. */
+    int lambda_form_indy_target_method_route = lambda_form_generator_route
+            && invokers_call_site_form_count == 1 && invokers_call_site_form_index == 6
+            && invokers_link_to_target_method_count == 1 && invokers_link_to_target_method_index == 7
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == 8
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index == 9
+            && bootstrap_invoker_count == 0
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    /* JDK 17 record equals bootstraps generate a LambdaForm through ObjectMethods.makeEquals. */
+    int lambda_form_record_object_methods_equals_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && method_handle_constructor_count == 1 && method_handle_constructor_index == 7
+            && bound_method_handle_constructor_count == 1 && bound_method_handle_constructor_index == 8
+            && simple_method_handle_constructor_count == 1 && simple_method_handle_constructor_index == 9
+            && simple_method_handle_make_count == 1 && simple_method_handle_make_index == 10
+            && simple_method_handle_copy_with_count == 1 && simple_method_handle_copy_with_index == 11
+            && method_handles_drop_arguments0_count == 1 && method_handles_drop_arguments0_index == 12
+            && method_handles_drop_arguments_count == 1 && method_handles_drop_arguments_index == 13
+            && object_methods_make_equals_count == 1 && object_methods_make_equals_index == 14
+            && object_methods_bootstrap_count == 1 && object_methods_bootstrap_index == 15
+            && direct_method_handle_holder_invoke_static_count == 1
+            && direct_method_handle_holder_invoke_static_index == 16
+            && lambda_form_generated_invoke_count == 1 && lambda_form_generated_invoke_index == 17
+            && lambda_form_generated_invoke_mt_count == 1 && lambda_form_generated_invoke_mt_index == 18
+            && object_methods_bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_index == 19
+            && call_site_make_site_count == 1 && call_site_make_site_index == 20
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == 21
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index == 22
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handles_drop_arguments_index)
+            && frame_is_bootstrap_object_methods[object_methods_make_equals_index]
+            && frame_is_bootstrap_object_methods[object_methods_bootstrap_index]
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    direct_method_handle_holder_invoke_static_index,
+                    method_handle_natives_link_call_site_index);
+    /* ObjectMethods' varargs bootstrap first adapts Object[] to MethodHandle[]. */
+    int lambda_form_bootstrap_varargs_adapter_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && method_handle_constructor_count == 1 && method_handle_constructor_index == 7
+            && bound_method_handle_constructor_count == 1 && bound_method_handle_constructor_index == 8
+            && bound_method_handle_species_l_constructor_count == 1
+            && bound_method_handle_species_l_constructor_index == 9
+            && bound_method_handle_species_l_make_count == 1
+            && bound_method_handle_species_l_make_index == 10
+            && direct_method_handle_holder_varargs_invoke_static_count == 1
+            && direct_method_handle_holder_varargs_invoke_static_index == 11
+            && method_handle_impl_make_collector_count == 1
+            && method_handle_impl_make_collector_index == 12
+            && method_handle_impl_varargs_array_class_count == 1
+            && method_handle_impl_varargs_array_class_index == 13
+            && method_handle_as_collector_at_count == 1
+            && method_handle_as_collector_at_index == 14
+            && method_handle_as_collector_count == 1
+            && method_handle_as_collector_first_index == 15
+            && method_handle_as_collector_last_index == 15
+            && method_handle_impl_as_varargs_collector_as_type_uncached_count == 1
+            && method_handle_impl_as_varargs_collector_as_type_uncached_index == 16
+            && method_handle_as_type_count == 1 && method_handle_as_type_index == 17
+            && invokers_check_generic_type_count == 1 && invokers_check_generic_type_index == 18
+            && invokers_holder_invoke_mt_count == 1 && invokers_holder_invoke_mt_index == 19
+            && object_methods_bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_index == 20
+            && call_site_make_site_count == 1 && call_site_make_site_index == 21
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == 22
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index == 23
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    int lambda_form_bootstrap_varargs_adapter_species_ll_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && method_handle_constructor_count == 1 && method_handle_constructor_index == 7
+            && bound_method_handle_constructor_count == 1 && bound_method_handle_constructor_index == 8
+            && bound_method_handle_species_ll_constructor_count == 1
+            && bound_method_handle_species_ll_constructor_index == 9
+            && bound_method_handle_species_ll_make_count == 1
+            && bound_method_handle_species_ll_make_index == 10
+            && direct_method_handle_holder_varargs5_invoke_static_count == 1
+            && direct_method_handle_holder_varargs5_invoke_static_index == 11
+            && bound_method_handle_species_l_copy_with_extend_l_count == 1
+            && bound_method_handle_species_l_copy_with_extend_l_index == 12
+            && method_handle_as_collector_at_count == 1
+            && method_handle_as_collector_at_index == 13
+            && method_handle_as_collector_count == 1
+            && method_handle_as_collector_first_index == 14
+            && method_handle_as_collector_last_index == 14
+            && method_handle_impl_as_varargs_collector_as_type_uncached_count == 1
+            && method_handle_impl_as_varargs_collector_as_type_uncached_index == 15
+            && method_handle_as_type_count == 1 && method_handle_as_type_index == 16
+            && invokers_check_generic_type_count == 1 && invokers_check_generic_type_index == 17
+            && invokers_holder_invoke_mt_count == 1 && invokers_holder_invoke_mt_index == 18
+            && object_methods_bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_index == 19
+            && call_site_make_site_count == 1 && call_site_make_site_index == 20
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == 21
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index == 22
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    /* Authenticate bootstrap-only LambdaForm adapters created during invokedynamic linkage. */
+    int lambda_form_indy_bootstrap_adapter_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_index == bootstrap_invoker_index
+            && call_site_make_site_count == 1
+            && call_site_make_site_index == bootstrap_invoker_index + 1
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == call_site_make_site_index + 1
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index
+                    == method_handle_natives_link_call_site_impl_index + 1
+            && frame_interval_is_bootstrap_class(
+                    frame_is_bootstrap_class, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    int lambda_form_method_handle_constant_link_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1 && lambdaform_prepare_index == 6
+            && method_handle_natives_link_method_handle_constant_count == 1
+            && method_handle_natives_link_method_handle_constant_index > lambdaform_prepare_index
+            && method_handle_natives_link_method_handle_constant_index + 1 < frame_count
+            && !frame_is_bootstrap_class[method_handle_natives_link_method_handle_constant_index + 1]
+            && frame_interval_is_bootstrap_class(
+                    frame_is_bootstrap_class, frame_count, class_definer_index,
+                    method_handle_natives_link_method_handle_constant_index);
+    int lambda_form_indy_customize_route = lambda_form_generator_route
+            && lambdaform_customize_count == 1 && lambdaform_customize_index == 6
+            && method_handle_class_apply_lambda_form_count == 1
+            && method_handle_class_apply_lambda_form_index == 7
+            && method_handle_class_apply_object_count == 1
+            && method_handle_class_apply_object_index == 8
+            && method_handle_update_form_count == 1 && method_handle_update_form_index == 9
+            && method_handle_customize_count == 1 && method_handle_customize_index == 10
+            && method_handle_maybe_customize_count == 1 && method_handle_maybe_customize_index == 11
+            && invokers_maybe_customize_count == 1 && invokers_maybe_customize_index == 12
+            && invokers_check_customized_count == 1 && invokers_check_customized_index == 13
+            && invokers_holder_invoke_exact_mt_count == 1
+            && invokers_holder_invoke_exact_mt_index == 14
+            && bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_count == 1
+            && object_methods_bootstrap_invoker_index == bootstrap_invoker_index
+            && bootstrap_invoker_index == 15
+            && call_site_make_site_count == 1 && call_site_make_site_index == 16
+            && method_handle_natives_link_call_site_impl_count == 1
+            && method_handle_natives_link_call_site_impl_index == 17
+            && method_handle_natives_link_call_site_count == 1
+            && method_handle_natives_link_call_site_index == 18
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_natives_link_call_site_index);
+    /*
+     * MethodHandleProxies can request several Java 17 LambdaForm shapes while adapting a Mod's
+     * entrypoint. The authenticated generator prefix and exact java.base-only path to its adapter
+     * are the stable boundary; pinning each internal MethodHandle species would reject equivalent
+     * JDK-generated forms without improving the code-origin guarantee.
+     */
+    int lambda_form_method_handle_proxies_adapter_route = lambda_form_generator_route
+            && lambdaform_prepare_count == 1
+            && lambdaform_prepare_index == lambdaform_compile_index + 1
+            && method_handle_proxies_as_interface_instance_count == 1
+            && method_handle_proxies_as_interface_instance_index > lambdaform_prepare_index
+            && frame_interval_is_bootstrap_invoke(
+                    frame_is_bootstrap_invoke, frame_count,
+                    class_definer_index, method_handle_proxies_as_interface_instance_index);
+    int jdk_dynamic_proxy_route = !hidden_definition && definition_flags == 0
+            && is_generated_proxy_internal_name(internal_name)
+            && class_loader_define_class1_index >= 0
+            && system_class_library_access_define_class_index == class_loader_define_class1_index + 1
+            && proxy_builder_define_proxy_class_index == system_class_library_access_define_class_index + 1
+            && proxy_builder_build_index > proxy_builder_define_proxy_class_index
+            && proxy_lambda_get_proxy_constructor_count == 1
+            && proxy_lambda_get_proxy_constructor_index > proxy_builder_build_index
+            && abstract_class_loader_value_memoizer_get_index > proxy_lambda_get_proxy_constructor_index
+            && abstract_class_loader_value_compute_if_absent_index
+                    > abstract_class_loader_value_memoizer_get_index
+            && proxy_get_proxy_constructor_index > abstract_class_loader_value_compute_if_absent_index
+            && proxy_new_proxy_instance_index > proxy_get_proxy_constructor_index;
+    if (lambda_metafactory_route) {
+        for (jint index = lambda_metafactory_index + 1; index < bootstrap_invoker_index; ++index) {
+            char *method_name = NULL;
+            char *method_signature = NULL;
+            jclass declaring_class = NULL;
+            char *class_signature = NULL;
+            int bootstrap_class = 0;
+            int frame_ok = (*g_jvmti)->GetMethodName(
+                                   g_jvmti, frames[index].method, &method_name, &method_signature, NULL)
+                            == JVMTI_ERROR_NONE
+                    && (*g_jvmti)->GetMethodDeclaringClass(
+                                   g_jvmti, frames[index].method, &declaring_class)
+                            == JVMTI_ERROR_NONE
+                    && is_bootstrap_class(jni_env, declaring_class, &bootstrap_class, &class_signature);
+            int lambda_adapter = frame_ok && bootstrap_class
+                    && (strncmp(class_signature, "Ljava/lang/invoke/", 18) == 0
+                            || strncmp(class_signature, "Ljdk/internal/reflect/", 22) == 0);
+            if (method_name != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_name);
+            if (method_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_signature);
+            if (class_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) class_signature);
+            if (declaring_class != NULL) (*jni_env)->DeleteLocalRef(jni_env, declaring_class);
+            if (!lambda_adapter) {
+                lambda_metafactory_route = 0;
+                break;
+            }
+        }
+    }
+    jint route = VERIFIED_JDK_RUNTIME_ROUTE_NONE;
+    if (!hidden_definition && jdk_dynamic_proxy_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_JDK_DYNAMIC_PROXY;
+    } else if (lambda_metafactory_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_METAFAC;
+    } else if (lambda_form_concat_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_STRING_CONCAT;
+    } else if (lambda_form_call_site_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_CALLSITE;
+    } else if (lambda_form_indy_bootstrap_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_BOOTSTRAP;
+    } else if (lambda_form_indy_target_method_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_TARGET_METHOD;
+    } else if (lambda_form_record_object_methods_equals_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_RECORD_OBJECT_METHODS_EQUALS;
+    } else if (lambda_form_bootstrap_varargs_adapter_route
+            || lambda_form_bootstrap_varargs_adapter_species_ll_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_BOOTSTRAP_VARARGS_ADAPTER;
+    } else if (lambda_form_indy_bootstrap_adapter_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_BOOTSTRAP_ADAPTER;
+    } else if (lambda_form_method_handle_constant_link_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_CONSTANT_LINK;
+    } else if (lambda_form_indy_customize_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_INDY_CUSTOMIZE;
+    } else if (lambda_form_method_handle_proxies_adapter_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_PROXIES_ADAPTER;
+    } else if (lambda_form_method_handle_linker_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_METHOD_HANDLE_LINKER;
+    } else if (lambda_form_direct_handle_route) {
+        route = VERIFIED_JDK_RUNTIME_ROUTE_LAMBDA_FORM_DIRECT_HANDLE;
+    }
+    if (route == VERIFIED_JDK_RUNTIME_ROUTE_NONE && hidden_definition && internal_name != NULL
+            && strncmp(internal_name, "java/lang/invoke/LambdaForm$",
+                    sizeof("java/lang/invoke/LambdaForm$") - 1) == 0
+            && getenv("RS_FABRIC_RUNTIME_ROUTE_DIAGNOSTIC") != NULL) {
+        (void) fprintf(stderr, "RS_FABRIC_RUNTIME_ROUTE_DIAGNOSTIC class=%s flags=0x%x frames=%d\n",
+                internal_name, definition_flags, frame_count);
+        for (jint index = 0; index < frame_count; ++index) {
+            char *method_name = NULL;
+            char *method_signature = NULL;
+            jclass declaring_class = NULL;
+            char *class_signature = NULL;
+            int bootstrap_class = 0;
+            int frame_ok = (*g_jvmti)->GetMethodName(
+                                   g_jvmti, frames[index].method, &method_name, &method_signature, NULL)
+                            == JVMTI_ERROR_NONE
+                    && (*g_jvmti)->GetMethodDeclaringClass(
+                                   g_jvmti, frames[index].method, &declaring_class)
+                            == JVMTI_ERROR_NONE
+                    && is_bootstrap_class(jni_env, declaring_class, &bootstrap_class, &class_signature);
+            (void) fprintf(stderr, "RS_FABRIC_RUNTIME_ROUTE_FRAME index=%d bootstrap=%d invoke=%d %s.%s%s\n",
+                    index, bootstrap_class, frame_is_bootstrap_invoke[index],
+                    frame_ok ? class_signature : "<unavailable>",
+                    frame_ok ? method_name : "<unavailable>",
+                    frame_ok ? method_signature : "");
+            if (method_name != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_name);
+            if (method_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) method_signature);
+            if (class_signature != NULL) (*g_jvmti)->Deallocate(g_jvmti, (unsigned char *) class_signature);
+            if (declaring_class != NULL) (*jni_env)->DeleteLocalRef(jni_env, declaring_class);
+        }
+    }
+    if (call_site_class != NULL) (*jni_env)->DeleteLocalRef(jni_env, call_site_class);
+    return route;
+}
+
 static int authorize_scope(
         DefinitionScope *scope,
         JNIEnv *jni_env,
         jobject loader,
         jclass lookup_class,
+        jint definition_flags,
         jstring name,
         jobject protection_domain,
         jbyteArray stable_bytes,
@@ -1078,8 +2489,11 @@ static int authorize_scope(
     scope->stable_bytes = stable_bytes;
     scope->ticket.loader = loader;
     scope->ticket.lookup_class = lookup_class;
+    scope->ticket.definition_flags = definition_flags;
     if (native_bytes == NULL || byte_count <= 0 || byte_count > MAX_CLASSFILE_BYTES
             || !classfile_internal_name(native_bytes, byte_count, &scope->ticket.internal_name)) return 0;
+    scope->ticket.verified_jdk_runtime_route = classify_jdk17_runtime_definition_route(
+            jni_env, lookup_class, definition_flags, scope->ticket.internal_name);
     char *requested_name = normalize_internal_name(jni_env, name);
     if (name != NULL && requested_name == NULL) return 0;
     if (requested_name != NULL && strcmp(scope->ticket.internal_name, requested_name) != 0) {
@@ -1112,6 +2526,8 @@ static int authorize_scope(
             (jlong) scope->ticket.identity,
             loader,
             lookup_class,
+            (jint) scope->ticket.definition_flags,
+            scope->ticket.verified_jdk_runtime_route,
             internal_name,
             stable_bytes,
             protection_domain);
@@ -1131,6 +2547,7 @@ static int prepare_array_scope(
         JNIEnv *jni_env,
         jobject loader,
         jclass lookup_class,
+        jint definition_flags,
         jstring name,
         jbyteArray bytes,
         jint offset,
@@ -1145,7 +2562,8 @@ static int prepare_array_scope(
         return 0;
     }
     int authorized = authorize_scope(
-            scope, jni_env, loader, lookup_class, name, protection_domain, stable, copy, length);
+            scope, jni_env, loader, lookup_class, definition_flags, name,
+            protection_domain, stable, copy, length);
     free(copy);
     return authorized;
 }
@@ -1172,7 +2590,7 @@ static int prepare_direct_buffer_scope(
     scope->stable_buffer = stable_buffer;
     scope->stable_buffer_bytes = copy;
     int authorized = authorize_scope(
-            scope, jni_env, loader, NULL, name, protection_domain, stable, copy, length);
+            scope, jni_env, loader, NULL, 0, name, protection_domain, stable, copy, length);
     return authorized;
 }
 
@@ -1200,7 +2618,7 @@ static int prepare_jni_scope(
         return 0;
     }
     int authorized = authorize_scope(
-            scope, jni_env, loader, NULL, jni_name, NULL, stable, copy, byte_count);
+            scope, jni_env, loader, NULL, 0, jni_name, NULL, stable, copy, byte_count);
     free(copy);
     if (jni_name != NULL) (*jni_env)->DeleteLocalRef(jni_env, jni_name);
     return authorized;
@@ -1627,7 +3045,9 @@ static void reject_class_file_load(
         jint *new_class_data_len,
         unsigned char **new_class_data,
         const char *message) {
-    (void) message;
+    if (message != NULL) {
+        (void) fprintf(stderr, "rs-fabric definition gate: class load rejected: %s\n", message);
+    }
     atomic_fetch_add_explicit(&g_rejected_definitions, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_rejected_class_file_hooks, 1, memory_order_release);
     unsigned char *invalid = NULL;
@@ -1691,6 +3111,32 @@ static int safe_class_resource_name(const char *name, size_t *length_out) {
     return 1;
 }
 
+static int lock_jimage_with_deadline(void) {
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) return 0;
+    deadline.tv_nsec += JIMAGE_LOCK_WAIT_NANOSECONDS;
+    if (deadline.tv_nsec >= 1000000000L) {
+        ++deadline.tv_sec;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    for (;;) {
+        int lock_result = pthread_mutex_trylock(&g_jimage_mutex);
+        if (lock_result == 0) return 1;
+        if (lock_result != EBUSY) return 0;
+
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0
+                || now.tv_sec > deadline.tv_sec
+                || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec)) {
+            return 0;
+        }
+        struct timespec pause = { .tv_sec = 0, .tv_nsec = 1000000L };
+        while (nanosleep(&pause, &pause) != 0) {
+            if (errno != EINTR) return 0;
+        }
+    }
+}
+
 static int verify_exact_bootstrap_image_bytes(
         const char *name, jint byte_count, const unsigned char *bytes) {
     size_t name_length = 0;
@@ -1713,7 +3159,7 @@ static int verify_exact_bootstrap_image_bytes(
     memcpy(resource_name + name_length, ".class", sizeof(".class"));
 
     int matches = 0;
-    if (pthread_mutex_lock(&g_jimage_mutex) != 0) {
+    if (!lock_jimage_with_deadline()) {
         free(package_name);
         free(resource_name);
         return 0;
@@ -1768,13 +3214,26 @@ static void JNICALL on_class_file_load(
         /* A wrapped sink accounts for the full VM call. This callback alone
          * cannot lease an unwrapped definition through installation, so reject
          * every such definition except exact bootstrap image bytes. */
-        if (g_unarmed_definition_depth != 0) return;
-        if (loader == NULL && verify_exact_bootstrap_image_bytes(
-                    name, class_data_len, class_data)) {
-            atomic_fetch_add_explicit(&g_trusted_bootstrap_definitions, 1, memory_order_relaxed);
-            atomic_fetch_add_explicit(&g_trusted_bootstrap_class_file_hooks, 1, memory_order_release);
+        if (loader == NULL) {
+            if (verify_exact_bootstrap_image_bytes(name, class_data_len, class_data)) {
+                atomic_fetch_add_explicit(&g_trusted_bootstrap_definitions, 1, memory_order_relaxed);
+                atomic_fetch_add_explicit(&g_trusted_bootstrap_class_file_hooks, 1, memory_order_release);
+                return;
+            }
+            char *classfile_name = NULL;
+            int valid_proxy_definition = name != NULL
+                    && classfile_internal_name(class_data, class_data_len, &classfile_name)
+                    && strcmp(name, classfile_name) == 0
+                    && classify_jdk17_runtime_definition_route(
+                            jni_env, NULL, 0, classfile_name) == VERIFIED_JDK_RUNTIME_ROUTE_JDK_DYNAMIC_PROXY;
+            free(classfile_name);
+            if (valid_proxy_definition) return;
+            reject_class_file_load(
+                    jvmti_env, jni_env, new_class_data_len, new_class_data,
+                    "unarmed bootstrap definition does not match the running JDK image");
             return;
         }
+        if (g_unarmed_definition_depth != 0) return;
         reject_class_file_load(
                 jvmti_env, jni_env, new_class_data_len, new_class_data,
                 "unwrapped class definition lacks a full-sink admission lease");
@@ -1819,7 +3278,7 @@ static jclass JNICALL guarded_define_class0(
     jclass result = NULL;
     pthread_cleanup_push(cleanup_scope, &scope);
     if (acquire_scope(&scope)
-            && prepare_array_scope(&scope, jni_env, loader, lookup_class, name, bytes, offset,
+            && prepare_array_scope(&scope, jni_env, loader, lookup_class, flags, name, bytes, offset,
                     length, protection_domain)) {
         result = original(jni_env, class_loader_class, loader, lookup_class, name,
                 scope.stable_bytes, 0, length, protection_domain, initialize, flags, class_data);
@@ -1852,7 +3311,7 @@ static jclass JNICALL guarded_define_class1(
     jclass result = NULL;
     pthread_cleanup_push(cleanup_scope, &scope);
     if (acquire_scope(&scope)
-            && prepare_array_scope(&scope, jni_env, loader, NULL, name, bytes, offset,
+            && prepare_array_scope(&scope, jni_env, loader, NULL, 0, name, bytes, offset,
                     length, protection_domain)) {
         result = original(jni_env, class_loader_class, loader, name,
                 scope.stable_bytes, 0, length, protection_domain, source);
@@ -1917,7 +3376,7 @@ static jclass JNICALL guarded_unsafe_define_class0(
     jclass result = NULL;
     pthread_cleanup_push(cleanup_scope, &scope);
     if (acquire_scope(&scope)
-            && prepare_array_scope(&scope, jni_env, loader, NULL, name, bytes, offset,
+            && prepare_array_scope(&scope, jni_env, loader, NULL, 0, name, bytes, offset,
                     length, protection_domain)) {
         result = original(jni_env, unsafe, name, scope.stable_bytes, 0,
                 length, loader, protection_domain);
@@ -1955,8 +3414,12 @@ static jclass JNICALL guarded_jni_define_class(
 }
 
 JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *java_vm, char *options, void *reserved) {
-    (void) options;
     (void) reserved;
+    if (!parse_java_agent_allowlist(options)) {
+        (void) fprintf(stderr,
+                "rs-fabric definition gate: malformed authenticated Java-agent digest allowlist\n");
+        return JNI_ERR;
+    }
     if (!verify_native_agent_startup_order()) return JNI_ERR;
     if (rs_fabric_definition_admission_initialize(&g_admission) != 0) {
         (void) fprintf(stderr, "rs-fabric definition gate: admission initialization failed\n");
@@ -2249,6 +3712,42 @@ Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTes
     (void) jni_env;
     (void) gate_class;
     return atomic_load_explicit(&g_jni_install_wait_observed_for_test, memory_order_acquire);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeLockJimageForTest(
+        JNIEnv *jni_env, jclass test_class) {
+    (void) jni_env;
+    (void) test_class;
+    return pthread_mutex_lock(&g_jimage_mutex) == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeUnlockJimageForTest(
+        JNIEnv *jni_env, jclass test_class) {
+    (void) jni_env;
+    (void) test_class;
+    return pthread_mutex_unlock(&g_jimage_mutex) == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_rsfabric_frontend_observer_RuntimeDefinitionAdmissionGateIntegrationTest_nativeVerifyBootstrapBytesForTest(
+        JNIEnv *jni_env, jclass test_class, jstring internal_name, jbyteArray class_bytes) {
+    (void) test_class;
+    if (internal_name == NULL || class_bytes == NULL) return JNI_FALSE;
+    const char *name = (*jni_env)->GetStringUTFChars(jni_env, internal_name, NULL);
+    if (name == NULL || (*jni_env)->ExceptionCheck(jni_env)) return JNI_FALSE;
+    jsize byte_count = (*jni_env)->GetArrayLength(jni_env, class_bytes);
+    jbyte *bytes = (*jni_env)->GetByteArrayElements(jni_env, class_bytes, NULL);
+    if (bytes == NULL || (*jni_env)->ExceptionCheck(jni_env)) {
+        (*jni_env)->ReleaseStringUTFChars(jni_env, internal_name, name);
+        return JNI_FALSE;
+    }
+    int matches = verify_exact_bootstrap_image_bytes(
+            name, byte_count, (const unsigned char *) bytes);
+    (*jni_env)->ReleaseByteArrayElements(jni_env, class_bytes, bytes, JNI_ABORT);
+    (*jni_env)->ReleaseStringUTFChars(jni_env, internal_name, name);
+    return matches ? JNI_TRUE : JNI_FALSE;
 }
 #endif
 

@@ -1,6 +1,9 @@
 package dev.rsfabric.frontend.observer;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -12,8 +15,11 @@ import java.util.List;
 import java.lang.StackWalker;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.security.ProtectionDomain;
 
 /** Captures metadata for class-definition bytes without modifying them. */
 public final class PostMixinObserverAgent {
@@ -24,8 +30,31 @@ public final class PostMixinObserverAgent {
     private static final String MAXIMUM_PROPERTY = "rsfabric.observer.maxClasses";
     private static final String RUNTIME_ORIGIN_CAPTURE_PROPERTY = "rsfabric.observer.runtimeGuard";
     private static final String WORLD_AUTHORITY_FD_PROPERTY = "rsfabric.worldAuthority.fd";
+    private static final String MIXINEXTRAS_RECEIPT_BRIDGE =
+            "dev.rsfabric.noop.RuntimeDefinitionSourceReceiptBridge";
     private static final StackWalker RUNTIME_ORIGIN_CALLER_WALKER =
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    private static final Function<Stream<StackWalker.StackFrame>, StackWalker.StackFrame>
+            FIRST_RUNTIME_ORIGIN_CALLER = new Function<>() {
+                @Override
+                public StackWalker.StackFrame apply(Stream<StackWalker.StackFrame> frames) {
+                    return frames.skip(1).findFirst().orElse(null);
+                }
+            };
+    private static final Function<Stream<StackWalker.StackFrame>, List<StackWalker.StackFrame>>
+            MIXINEXTRAS_RUNTIME_ORIGIN_CALLERS = new Function<>() {
+                @Override
+                public List<StackWalker.StackFrame> apply(Stream<StackWalker.StackFrame> frames) {
+                    return frames.skip(1).limit(4).toList();
+                }
+            };
+    private static final Function<Stream<StackWalker.StackFrame>, List<StackWalker.StackFrame>>
+            MIXINEXTRAS_BRIDGE_RUNTIME_ORIGIN_CALLERS = new Function<>() {
+                @Override
+                public List<StackWalker.StackFrame> apply(Stream<StackWalker.StackFrame> frames) {
+                    return frames.skip(2).limit(4).toList();
+                }
+            };
     private static final RuntimeClassOriginSnapshotRegistry RUNTIME_ORIGIN_SNAPSHOTS =
             new RuntimeClassOriginSnapshotRegistry();
     private static final RuntimeDefinitionSourceReceiptRegistry RUNTIME_DEFINITION_SOURCE_RECEIPTS =
@@ -41,6 +70,8 @@ public final class PostMixinObserverAgent {
             new FabricNestedModLineage.Budget();
     private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
+    private static volatile Instrumentation runtimeOriginCaptureInstrumentation;
+    private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
 
@@ -52,8 +83,7 @@ public final class PostMixinObserverAgent {
         if (!FabricRuntimeOriginSnapshotTransformer.runtimeOriginCaptureHooksInstalled()) {
             throw new IllegalStateException("Knot classpath and candidate-source hooks were not installed before Mod dispatch");
         }
-        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
-                frames -> frames.skip(1).findFirst().orElse(null));
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(FIRST_RUNTIME_ORIGIN_CALLER);
         if (caller == null
                 || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.launch.knot.Knot")
                 || !caller.getMethodName().equals("init")
@@ -696,15 +726,60 @@ public final class PostMixinObserverAgent {
         }
     }
 
+    /** Captures the exact GameTransformer input while preserving the bytes parsed by its ClassReader. */
+    public static InputStream captureGameTransformerClassSourceFromPinnedGameTransformer(
+            InputStream source, Path origin, String binaryName) throws IOException {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(1).findFirst().orElse(null));
+        if (caller == null
+                || !isTrustedFabricClass(caller, "net.fabricmc.loader.impl.game.patch.GameTransformer")
+                || !caller.getMethodName().equals("readClassNode")
+                || !caller.getDescriptor().equals(FabricRuntimeOriginSnapshotTransformer
+                        .GAME_TRANSFORMER_READ_CLASS_DESCRIPTOR)) {
+            throw new SecurityException("game class source capture was not called by pinned GameTransformer");
+        }
+        if (!runtimeOriginSnapshotCaptureEnabled) return source;
+        if (source == null || origin == null) {
+            throw new IOException("pinned GameTransformer returned an incomplete class source");
+        }
+        byte[] exactBytes;
+        try (InputStream input = source; ByteArrayOutputStream output = new ByteArrayOutputStream(8192)) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) >= 0) {
+                if (count == 0) continue;
+                total += count;
+                if (total > MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES) {
+                    throw new IOException("pinned GameTransformer source exceeds its capture bound");
+                }
+                output.write(buffer, 0, count);
+            }
+            exactBytes = output.toByteArray();
+        }
+        if (exactBytes.length == 0) {
+            throw new IOException("pinned GameTransformer returned an empty class source");
+        }
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureGameTransformerSource(origin, binaryName, exactBytes);
+        return new ByteArrayInputStream(exactBytes);
+    }
+
     /** Opens a one-shot source receipt for the exact target-loader request in Knot.tryLoadClass. */
     public static Object beginRuntimeClassDefinitionSourceFromKnot(
             Object delegate, ClassLoader loader, String binaryName) {
         requireDirectKnotDelegateCaller(
                 "tryLoadClass", "(Ljava/lang/String;Z)Ljava/lang/Class;", "begin a class-definition receipt");
         if (!runtimeOriginSnapshotCaptureEnabled) return null;
-        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
-        if (snapshot == null || loader != snapshot.targetClassLoader()) return null;
         return RUNTIME_DEFINITION_SOURCE_RECEIPTS.begin(delegate, loader, binaryName);
+    }
+
+    /** Captures the exact pre-Mixin bytes sent into Mixin for the active Knot class-load frame. */
+    public static void captureRuntimePreMixinClassDefinitionSourceFromKnot(
+            Object delegate, String binaryName, byte[] bytes) {
+        requireDirectKnotDelegateCaller(
+                "getPreMixinClassByteArray", "(Ljava/lang/String;Z)[B", "capture pre-Mixin class bytes");
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.capturePreMixinBytes(delegate, binaryName, bytes);
     }
 
     /** Captures the exact resource and bytes returned by Knot's pinned raw class lookup. */
@@ -725,11 +800,186 @@ public final class PostMixinObserverAgent {
         RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureDefinitionBytes(delegate, binaryName, bytes);
     }
 
+    /** Captures a Mixin-generated mapped inner class from the exact pinned Mixin callback. */
+    public static void captureMixinGeneratedClassSourceFromPinnedMixinInnerClassInfo(
+            String generatedInternalName,
+            String sourceInternalName,
+            String targetInternalName,
+            String mixinInternalName) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(FIRST_RUNTIME_ORIGIN_CALLER);
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (caller == null || snapshot == null
+                || !caller.getClassName().equals(
+                        "org.spongepowered.asm.mixin.transformer.InnerClassGenerator$InnerClassInfo")
+                || !caller.getMethodName().equals("accept")
+                || !caller.getDescriptor().equals("(Lorg/objectweb/asm/ClassVisitor;)V")
+                || caller.getDeclaringClass().getClassLoader() != ClassLoader.getSystemClassLoader()
+                || !FabricRuntimeOriginSnapshotTransformer.mixinGeneratedSourceHookInstalled()) {
+            throw new IllegalStateException(
+                    "Mixin generated-class source capture was not called from the pinned Mixin hook");
+        }
+        if (!runtimeOriginSnapshotCaptureEnabled) return;
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureMixinGeneratedSource(
+                generatedInternalName, sourceInternalName, targetInternalName, mixinInternalName, snapshot);
+    }
+
+    /** Opens a one-use source receipt at MixinExtras 0.5.5's exact final-byte definition sink. */
+    public static void captureMixinExtrasGeneratedClassFromPinnedGenerator(
+            String generatedBinaryName, byte[] exactDefinitionBytes,
+            java.lang.invoke.MethodHandles.Lookup lookup) {
+        List<StackWalker.StackFrame> frames = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                MIXINEXTRAS_RUNTIME_ORIGIN_CALLERS);
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (snapshot == null || frames.size() != 4 || lookup == null
+                || !FabricRuntimeOriginSnapshotTransformer.mixinExtrasGeneratedSourceHookInstalled()) {
+            throw new SecurityException("MixinExtras generated-class source capture is not armed");
+        }
+        StackWalker.StackFrame bridgeInvokerFrame = frames.get(0);
+        StackWalker.StackFrame bridgeFrame = frames.get(1);
+        StackWalker.StackFrame classGeneratorFrame = frames.get(2);
+        StackWalker.StackFrame localRefGeneratorFrame = frames.get(3);
+        Class<?> bridge = bridgeFrame.getDeclaringClass();
+        Class<?> classGenerator = classGeneratorFrame.getDeclaringClass();
+        Class<?> localRefGenerator = localRefGeneratorFrame.getDeclaringClass();
+        Class<?> lookupHost = lookup.lookupClass();
+        if (!bridgeInvokerFrame.getClassName().equals(MIXINEXTRAS_RECEIPT_BRIDGE)
+                || !bridgeInvokerFrame.getMethodName().equals("invoke")
+                || !bridgeInvokerFrame.getDescriptor().equals(
+                        "(Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)V")
+                || !bridgeFrame.getClassName().equals(MIXINEXTRAS_RECEIPT_BRIDGE)
+                || !bridgeFrame.getMethodName().equals("captureMixinExtrasGeneratedClass")
+                || !bridgeFrame.getDescriptor().equals(
+                        "(Ljava/lang/String;[BLjava/lang/invoke/MethodHandles$Lookup;)V")
+                || !classGeneratorFrame.getClassName().equals("com.llamalad7.mixinextras.utils.ClassGenUtils")
+                || !classGeneratorFrame.getMethodName().equals("defineClass")
+                || !classGeneratorFrame.getDescriptor().equals(
+                        "(Lorg/objectweb/asm/tree/ClassNode;Ljava/lang/invoke/MethodHandles$Lookup;)V")
+                || !localRefGeneratorFrame.getClassName().equals(
+                        "com.llamalad7.mixinextras.sugar.impl.ref.LocalRefClassGenerator")
+                || !localRefGeneratorFrame.getMethodName().equals("getForType")
+                || !localRefGeneratorFrame.getDescriptor().equals("(Lorg/objectweb/asm/Type;)Ljava/lang/String;")
+                || !lookupHost.getName().equals(
+                        "com.llamalad7.mixinextras.sugar.impl.ref.generated.GeneratedImplDummy")
+                || bridge.getClassLoader() != snapshot.targetClassLoader()
+                || classGenerator.getClassLoader() != snapshot.targetClassLoader()
+                || localRefGenerator.getClassLoader() != snapshot.targetClassLoader()
+                || lookupHost.getClassLoader() != snapshot.targetClassLoader()) {
+            throw new SecurityException("MixinExtras generated-class source capture used an unexpected call path");
+        }
+        authenticateMixinExtrasReceiptBridge(bridge, snapshot);
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt classGeneratorReceipt =
+                authenticateMixinExtrasGeneratorClass(classGenerator, snapshot);
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt localRefGeneratorReceipt =
+                authenticateMixinExtrasGeneratorClass(localRefGenerator, snapshot);
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt lookupHostReceipt =
+                authenticateMixinExtrasGeneratorClass(lookupHost, snapshot);
+        if (!classGeneratorReceipt.origin().equals(localRefGeneratorReceipt.origin())
+                || !classGeneratorReceipt.origin().equals(lookupHostReceipt.origin())
+                || !classGeneratorReceipt.origin().equals(
+                        snapshot.uniqueClassOrigin(classGenerator.getName().replace('.', '/')))
+                || !generatedBinaryName.startsWith(
+                        "com.llamalad7.mixinextras.sugar.impl.ref.generated.")
+                || !generatedBinaryName.endsWith("RefImpl")) {
+            throw new SecurityException("MixinExtras generated-class source does not share its pinned Mod origin");
+        }
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            throw new SecurityException("MixinExtras generated-class source capture is disabled");
+        }
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureMixinExtrasGeneratedClass(
+                generatedBinaryName.replace('.', '/'), exactDefinitionBytes, snapshot);
+    }
+
+    public static void completeMixinExtrasGeneratedClassFromPinnedGenerator() {
+        requireDirectMixinExtrasClassGeneratorCaller("complete");
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.completeMixinExtrasGeneratedClass(
+                RuntimeClassDefinitionGate.isArmed());
+    }
+
+    public static void abortMixinExtrasGeneratedClassFromPinnedGenerator() {
+        requireDirectMixinExtrasClassGeneratorCaller("abort");
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.abortMixinExtrasGeneratedClass();
+    }
+
+    private static void requireDirectMixinExtrasClassGeneratorCaller(String operation) {
+        List<StackWalker.StackFrame> frames = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                MIXINEXTRAS_BRIDGE_RUNTIME_ORIGIN_CALLERS);
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (snapshot == null || frames.size() != 4
+                || !FabricRuntimeOriginSnapshotTransformer.mixinExtrasGeneratedSourceHookInstalled()) {
+            throw new SecurityException("MixinExtras generated-class receipt " + operation
+                    + " was not called through its pinned Mod bridge");
+        }
+        StackWalker.StackFrame bridgeInvokerFrame = frames.get(0);
+        StackWalker.StackFrame bridgeFrame = frames.get(1);
+        StackWalker.StackFrame classGeneratorFrame = frames.get(2);
+        StackWalker.StackFrame localRefGeneratorFrame = frames.get(3);
+        Class<?> bridge = bridgeFrame.getDeclaringClass();
+        if (!bridgeInvokerFrame.getClassName().equals(MIXINEXTRAS_RECEIPT_BRIDGE)
+                || !bridgeInvokerFrame.getMethodName().equals("invoke")
+                || !bridgeInvokerFrame.getDescriptor().equals(
+                        "(Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)V")
+                || !bridgeFrame.getClassName().equals(MIXINEXTRAS_RECEIPT_BRIDGE)
+                || !bridgeFrame.getMethodName().equals(operation.equals("complete")
+                        ? "completeMixinExtrasGeneratedClass" : "abortMixinExtrasGeneratedClass")
+                || !bridgeFrame.getDescriptor().equals("()V")
+                || !classGeneratorFrame.getClassName().equals("com.llamalad7.mixinextras.utils.ClassGenUtils")
+                || !classGeneratorFrame.getMethodName().equals("defineClass")
+                || !classGeneratorFrame.getDescriptor().equals(
+                        "(Lorg/objectweb/asm/tree/ClassNode;Ljava/lang/invoke/MethodHandles$Lookup;)V")
+                || !localRefGeneratorFrame.getClassName().equals(
+                        "com.llamalad7.mixinextras.sugar.impl.ref.LocalRefClassGenerator")
+                || !localRefGeneratorFrame.getMethodName().equals("getForType")
+                || bridge.getClassLoader() != snapshot.targetClassLoader()
+                || classGeneratorFrame.getDeclaringClass().getClassLoader() != snapshot.targetClassLoader()
+                || localRefGeneratorFrame.getDeclaringClass().getClassLoader() != snapshot.targetClassLoader()) {
+            throw new SecurityException("MixinExtras generated-class receipt " + operation
+                    + " used an unexpected pinned generator call path: "
+                    + frames);
+        }
+        authenticateMixinExtrasReceiptBridge(bridge, snapshot);
+    }
+
+    private static void authenticateMixinExtrasReceiptBridge(
+            Class<?> bridge, RuntimeClassOriginSnapshot snapshot) {
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt receipt =
+                authenticateMixinExtrasGeneratorClass(bridge, snapshot);
+        if (!bridge.getName().equals(MIXINEXTRAS_RECEIPT_BRIDGE)
+                || bridge.getClassLoader() != snapshot.targetClassLoader()
+                || !receipt.modIds().contains("rs_fabric_noop_mod")) {
+            throw new SecurityException("MixinExtras receipt bridge has no authenticated no-op Mod origin");
+        }
+    }
+
+    private static RuntimeDefinitionSourceReceiptRegistry.ClassReceipt authenticateMixinExtrasGeneratorClass(
+            Class<?> type, RuntimeClassOriginSnapshot snapshot) {
+        RuntimeDefinitionSourceReceiptRegistry.ClassReceipt receipt =
+                RUNTIME_DEFINITION_SOURCE_RECEIPTS.receiptForClass(type, snapshot);
+        String internalName = type.getName().replace('.', '/');
+        if (receipt == null || !receipt.internalName().equals(internalName)
+                || receipt.origin() == null
+                || !receipt.origin().equals(snapshot.uniqueClassOrigin(internalName))
+                || !snapshot.modIdsForOrigin(receipt.origin()).equals(receipt.modIds())
+                || receipt.modIds().isEmpty()
+                || !snapshot.matchesClassDigest(receipt.origin(), internalName, receipt.rawClassDigest())) {
+            throw new SecurityException("MixinExtras generator class has no exact snapshot-backed Mod receipt");
+        }
+        return receipt;
+    }
+
+    static boolean isRuntimeTargetClassLoader(ClassLoader loader) {
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        return runtimeOriginSnapshotCaptureEnabled && snapshot != null
+                && snapshot.targetClassLoader() == loader;
+    }
+
     /** Closes a successful Knot.tryLoadClass receipt frame after its definition sink returned. */
-    public static void finishRuntimeClassDefinitionSourceFromKnot(Object token) {
+    public static void finishRuntimeClassDefinitionSourceFromKnot(Object token, Class<?> definedClass) {
         requireDirectKnotDelegateCaller(
                 "tryLoadClass", "(Ljava/lang/String;Z)Ljava/lang/Class;", "finish a class-definition receipt");
-        if (token != null) RUNTIME_DEFINITION_SOURCE_RECEIPTS.finish(token);
+        if (token != null) {
+            RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+            RUNTIME_DEFINITION_SOURCE_RECEIPTS.finish(token, definedClass, snapshot);
+        }
     }
 
     /** Discards a failed Knot.tryLoadClass receipt frame while preserving the original loader failure. */
@@ -751,9 +1001,92 @@ public final class PostMixinObserverAgent {
         return RUNTIME_ORIGIN_SNAPSHOTS.snapshot();
     }
 
+    /**
+     * Builds the admission authority used by RuntimeClassDefinitionGate. The runtime gate must
+     * not arm from source observation unless Fabric's immutable origin snapshot is published.
+     */
+    static RuntimeDefinitionSourceAdmissionAuthority runtimeDefinitionSourceAdmissionAuthority(
+            RuntimeDefinitionPolicy delegate) {
+        if (!runtimeOriginSnapshotCaptureEnabled) {
+            throw new IllegalStateException("runtime definition admission requires Knot source observation");
+        }
+        RuntimeClassOriginSnapshot snapshot = RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished();
+        if (snapshot == null) {
+            throw new IllegalStateException("runtime definition admission requires a published class-origin snapshot");
+        }
+        if (!runtimeMixinGeneratedSourceCaptureAvailable(snapshot)) {
+            throw new IllegalStateException("runtime definition admission requires the pinned Mixin source hook");
+        }
+        if (!runtimeMixinExtrasGeneratedSourceCaptureAvailable(snapshot)) {
+            throw new IllegalStateException("runtime definition admission requires the pinned MixinExtras source hook");
+        }
+        prepareMixinExtrasGeneratorBeforeAdmission(snapshot);
+        return new RuntimeDefinitionSourceAdmissionAuthority(
+                delegate, RUNTIME_DEFINITION_SOURCE_RECEIPTS, snapshot);
+    }
+
+    private static void prepareMixinExtrasGeneratorBeforeAdmission(RuntimeClassOriginSnapshot snapshot) {
+        final Class<?> classGenerator;
+        try {
+            classGenerator = Class.forName(
+                    "com.llamalad7.mixinextras.utils.ClassGenUtils", false, snapshot.targetClassLoader());
+        } catch (ClassNotFoundException missingPinnedGenerator) {
+            throw new IllegalStateException("pinned MixinExtras class generator is absent from the frozen Mod path",
+                    missingPinnedGenerator);
+        }
+        if (classGenerator.getClassLoader() != snapshot.targetClassLoader()
+                || !FabricRuntimeOriginSnapshotTransformer.mixinExtrasGeneratedSourceHookInstalled()) {
+            throw new IllegalStateException("pinned MixinExtras generator did not load through the capture hook");
+        }
+        authenticateMixinExtrasGeneratorClass(classGenerator, snapshot);
+    }
+
+    private static boolean runtimeMixinGeneratedSourceCaptureAvailable(RuntimeClassOriginSnapshot snapshot) {
+        Instrumentation instrumentation = runtimeOriginCaptureInstrumentation;
+        if (instrumentation == null) return false;
+        for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+            if (loaded.getClassLoader() == ClassLoader.getSystemClassLoader()
+                    && loaded.getName().equals(
+                            "org.spongepowered.asm.mixin.transformer.InnerClassGenerator$InnerClassInfo")) {
+                return FabricRuntimeOriginSnapshotTransformer.mixinGeneratedSourceHookInstalled();
+            }
+        }
+        return true;
+    }
+
+    private static boolean runtimeMixinExtrasGeneratedSourceCaptureAvailable(RuntimeClassOriginSnapshot snapshot) {
+        Instrumentation instrumentation = runtimeOriginCaptureInstrumentation;
+        if (instrumentation == null) return false;
+        for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
+            if (loaded.getClassLoader() == snapshot.targetClassLoader()
+                    && loaded.getName().equals("com.llamalad7.mixinextras.utils.ClassGenUtils")) {
+                return FabricRuntimeOriginSnapshotTransformer.mixinExtrasGeneratedSourceHookInstalled();
+            }
+        }
+        return true;
+    }
+
+    static RuntimeDefinitionSourceReceiptRegistry.ClassReceipt runtimeDefinitionSourceReceipt(Class<?> type) {
+        return RUNTIME_DEFINITION_SOURCE_RECEIPTS.receiptForClass(type);
+    }
+
+    static void captureParentRuntimeClassDefinition(
+            ClassLoader loader, String className, ProtectionDomain protectionDomain, byte[] classfileBuffer) {
+        if (!runtimeOriginSnapshotCaptureEnabled || className == null) return;
+        RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureParentClassDefinition(
+                loader,
+                className,
+                protectionDomain,
+                classfileBuffer,
+                RUNTIME_ORIGIN_SNAPSHOTS.snapshotIfPublished());
+    }
+
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
         if (runtimeOriginSnapshotCaptureEnabled) {
+            RUNTIME_DEFINITION_SOURCE_RECEIPTS.prepareForDefinitionAdmission();
+            runtimeOriginCaptureInstrumentation = instrumentation;
+            instrumentation.addTransformer(new RuntimeDefinitionSourceReceiptTransformer(), false);
             instrumentation.addTransformer(new FabricRuntimeOriginSnapshotTransformer(), false);
         }
         String outputSetting = System.getProperty(OUTPUT_PROPERTY);
@@ -864,7 +1197,8 @@ public final class PostMixinObserverAgent {
         if (!runtimeOriginSnapshotCaptureEnabled) return;
         RuntimeDefinitionSourceReceiptRegistry.Metrics metrics = RUNTIME_DEFINITION_SOURCE_RECEIPTS.metrics();
         System.err.printf(
-                "RS_FABRIC_RUNTIME_CLASS_DEFINITION_SOURCE_OBSERVED raw_sources=%d post_mixin_outputs=%d source_pairs=%d authorization=inactive%n",
-                metrics.rawSourceCaptureCount(), metrics.postMixinCaptureCount(), metrics.sourcePairCount());
+                "RS_FABRIC_RUNTIME_CLASS_DEFINITION_SOURCE_OBSERVED raw_sources=%d post_mixin_outputs=%d source_pairs=%d authorization=%s%n",
+                metrics.rawSourceCaptureCount(), metrics.postMixinCaptureCount(), metrics.sourcePairCount(),
+                RuntimeClassDefinitionGate.isArmed() ? "active" : "inactive");
     }
 }
