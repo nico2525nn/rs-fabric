@@ -1381,6 +1381,41 @@ fn clear_java_launcher_injection_environment(command: &mut Command) {
         .env_remove("JDK_JAVA_OPTIONS")
         .env_remove("JAVA_TOOL_OPTIONS")
         .env_remove("_JAVA_OPTIONS");
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        #[cfg(target_os = "linux")]
+        let dynamic_loader_prefix = "LD_";
+        #[cfg(target_os = "macos")]
+        let dynamic_loader_prefix = "DYLD_";
+        #[cfg(target_os = "linux")]
+        command
+            .env_remove("LD_PRELOAD")
+            .env_remove("LD_AUDIT")
+            .env_remove("LD_LIBRARY_PATH");
+        #[cfg(target_os = "macos")]
+        command
+            .env_remove("DYLD_INSERT_LIBRARIES")
+            .env_remove("DYLD_LIBRARY_PATH");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with(dynamic_loader_prefix) {
+                command.env_remove(name);
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // Windows includes PATH directories in the standard DLL search order.
+        // The Java executable is absolute, and its required JDK DLLs are next
+        // to it; do not pass untrusted search directories into the JVM.
+        command.env_remove("PATH");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().eq_ignore_ascii_case("PATH") {
+                command.env_remove(name);
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -1450,13 +1485,60 @@ mod tests {
     #[cfg(unix)]
     use super::java17_executable;
     use super::{
-        encode_hex, fingerprint_modpack, increment_directory_entry_count, java_major_version,
-        select_startup_mode, validate_generated_launch_config, validate_launch_config,
-        FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint, StartupMode,
-        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
+        increment_directory_entry_count, java_major_version, select_startup_mode,
+        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        GeneratedLaunchAttestation, ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN,
+        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn java_child_environment_removes_launcher_and_platform_loader_injection_variables() {
+        let mut command = std::process::Command::new("java");
+        command
+            .env("JDK_JAVA_OPTIONS", "-Drsfabric.hostile.jdkJavaOptions=true")
+            .env(
+                "JAVA_TOOL_OPTIONS",
+                "-Drsfabric.hostile.javaToolOptions=true",
+            )
+            .env("_JAVA_OPTIONS", "-Drsfabric.hostile.underscoreOptions=true");
+        #[cfg(target_os = "linux")]
+        command
+            .env("LD_PRELOAD", "/untrusted/hostile.so")
+            .env("LD_AUDIT", "/untrusted/hostile-audit.so")
+            .env("LD_LIBRARY_PATH", "/untrusted/hostile-libs");
+        #[cfg(target_os = "macos")]
+        command
+            .env("DYLD_INSERT_LIBRARIES", "/untrusted/hostile.dylib")
+            .env("DYLD_LIBRARY_PATH", "/untrusted/hostile-libs");
+        #[cfg(target_os = "windows")]
+        command.env("PATH", "C:\\untrusted");
+        clear_java_launcher_injection_environment(&mut command);
+
+        for name in ["JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"] {
+            assert!(command
+                .get_envs()
+                .any(|(key, value)| key == std::ffi::OsStr::new(name) && value.is_none()));
+        }
+        #[cfg(target_os = "linux")]
+        for name in ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH"] {
+            assert!(command
+                .get_envs()
+                .any(|(key, value)| key == std::ffi::OsStr::new(name) && value.is_none()));
+        }
+        #[cfg(target_os = "macos")]
+        for name in ["DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH"] {
+            assert!(command
+                .get_envs()
+                .any(|(key, value)| key == std::ffi::OsStr::new(name) && value.is_none()));
+        }
+        #[cfg(target_os = "windows")]
+        assert!(command.get_envs().any(|(key, value)| {
+            key.to_string_lossy().eq_ignore_ascii_case("PATH") && value.is_none()
+        }));
+    }
 
     #[cfg(target_os = "linux")]
     use super::{
