@@ -26,6 +26,7 @@ public final class Phase4NativeEventBridge {
             new AtomicReference<>();
     private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
             new RuntimeDispatchAdmission();
+    private static final ThreadLocal<Long> ACTIVE_RUST_DISPATCH_SEQUENCE = new ThreadLocal<>();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
     private static volatile boolean serverStopped;
@@ -235,6 +236,11 @@ public final class Phase4NativeEventBridge {
 
         CompletableFuture<Long> dispatched = new CompletableFuture<>();
         Runnable invoke = () -> {
+            if (ACTIVE_RUST_DISPATCH_SEQUENCE.get() != null) {
+                dispatched.completeExceptionally(new IllegalStateException("nested Rust dispatch is unsupported"));
+                return;
+            }
+            ACTIVE_RUST_DISPATCH_SEQUENCE.set(sequence);
             try {
                 Object result = dispatcher.invoke(null, server, sequence);
                 if (!(result instanceof Long observed) || observed.longValue() != sequence) {
@@ -246,6 +252,8 @@ public final class Phase4NativeEventBridge {
                 dispatched.completeExceptionally(error.getCause());
             } catch (Throwable error) {
                 dispatched.completeExceptionally(error);
+            } finally {
+                ACTIVE_RUST_DISPATCH_SEQUENCE.remove();
             }
         };
 
@@ -276,6 +284,22 @@ public final class Phase4NativeEventBridge {
             throw new IllegalStateException("could not dispatch Rust tick on the Fabric server thread", error);
         } catch (java.util.concurrent.ExecutionException error) {
             throw new IllegalStateException("Fabric tick event failed", error.getCause());
+        }
+    }
+
+    static Long activeRustDispatchSequence() {
+        return ACTIVE_RUST_DISPATCH_SEQUENCE.get();
+    }
+
+    static void reportGeneratedClassRuntimeRequirement(String subject) {
+        Long sequence = ACTIVE_RUST_DISPATCH_SEQUENCE.get();
+        if (sequence == null || subject == null || subject.isEmpty()
+                || subject.length() > MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS) {
+            throw new SecurityException("generated-class runtime requirement has no active bounded Rust dispatch");
+        }
+        if (!RUNTIME_DISPATCH_ADMISSION.invalidate(
+                () -> onRuntimeRequirement("unplanned-class-definition", subject))) {
+            throw new SecurityException("generated-class runtime requirement could not close Rust dispatch");
         }
     }
 
