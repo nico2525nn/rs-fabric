@@ -18,6 +18,9 @@ static int readiness_descriptor = -1;
 static int config_descriptor = -1;
 static int hook_record_sent;
 static int redirect_record_sent;
+static int properties_record_sent;
+static int server_ready_record_sent;
+static jclass trusted_phase8_server_readiness_bridge;
 
 static jint fail_agent_load(const char *reason, int error_number) {
     if (error_number == 0) {
@@ -92,6 +95,211 @@ static void write_readiness_record(JNIEnv *environment, char record, int *alread
     }
 }
 
+static void write_server_properties_record(
+        JNIEnv *environment, jstring loaded_properties_digest, jstring raw_sha256) {
+    int expected = 0;
+    if (!__atomic_compare_exchange_n(
+                &properties_record_sent, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        throw_io_failure(environment, "Minecraft server.properties readiness receipt was duplicated");
+        return;
+    }
+    if (loaded_properties_digest == NULL
+            || raw_sha256 == NULL
+            || (*environment)->GetStringUTFLength(environment, loaded_properties_digest) != 64
+            || (*environment)->GetStringUTFLength(environment, raw_sha256) != 64) {
+        __atomic_store_n(&properties_record_sent, 0, __ATOMIC_RELEASE);
+        throw_io_failure(environment, "Minecraft server.properties readiness digest has an invalid length");
+        return;
+    }
+    const char *loaded = (*environment)->GetStringUTFChars(environment, loaded_properties_digest, NULL);
+    const char *raw = (*environment)->GetStringUTFChars(environment, raw_sha256, NULL);
+    if (loaded == NULL || raw == NULL) {
+        if (loaded != NULL) {
+            (*environment)->ReleaseStringUTFChars(environment, loaded_properties_digest, loaded);
+        }
+        if (raw != NULL) {
+            (*environment)->ReleaseStringUTFChars(environment, raw_sha256, raw);
+        }
+        __atomic_store_n(&properties_record_sent, 0, __ATOMIC_RELEASE);
+        return;
+    }
+
+    char frame[129];
+    frame[0] = 'C';
+    for (size_t index = 0; index < 64; index++) {
+        unsigned char loaded_character = (unsigned char)loaded[index];
+        unsigned char raw_character = (unsigned char)raw[index];
+        int loaded_hex = (loaded_character >= '0' && loaded_character <= '9')
+                || (loaded_character >= 'a' && loaded_character <= 'f');
+        int raw_hex = (raw_character >= '0' && raw_character <= '9')
+                || (raw_character >= 'a' && raw_character <= 'f');
+        if (!loaded_hex || !raw_hex) {
+            (*environment)->ReleaseStringUTFChars(environment, raw_sha256, raw);
+            (*environment)->ReleaseStringUTFChars(environment, loaded_properties_digest, loaded);
+            __atomic_store_n(&properties_record_sent, 0, __ATOMIC_RELEASE);
+            throw_io_failure(environment, "Minecraft server.properties readiness digest is not lowercase SHA-256");
+            return;
+        }
+        frame[index + 1] = (char)loaded_character;
+        frame[index + 65] = (char)raw_character;
+    }
+    (*environment)->ReleaseStringUTFChars(environment, raw_sha256, raw);
+    (*environment)->ReleaseStringUTFChars(environment, loaded_properties_digest, loaded);
+
+    ssize_t written;
+    do {
+        written = write(readiness_descriptor, frame, sizeof(frame));
+    } while (written == -1 && errno == EINTR);
+    if (written != (ssize_t)sizeof(frame)) {
+        __atomic_store_n(&properties_record_sent, 0, __ATOMIC_RELEASE);
+        throw_io_failure(environment, "cannot report loaded server.properties to the supervisor");
+        return;
+    }
+    __atomic_store_n(&properties_record_sent, 2, __ATOMIC_RELEASE);
+}
+
+static jobject system_class_loader(JNIEnv *environment) {
+    jclass class_loader = (*environment)->FindClass(environment, "java/lang/ClassLoader");
+    if (class_loader == NULL) {
+        return NULL;
+    }
+    jmethodID method = (*environment)->GetStaticMethodID(
+            environment, class_loader, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject loader = method == NULL
+            ? NULL
+            : (*environment)->CallStaticObjectMethod(environment, class_loader, method);
+    (*environment)->DeleteLocalRef(environment, class_loader);
+    if ((*environment)->ExceptionCheck(environment)) {
+        (*environment)->ExceptionClear(environment);
+        return NULL;
+    }
+    return loader;
+}
+
+static int class_is_defined_by_system_loader(JNIEnv *environment, jclass type) {
+    jclass class_class = (*environment)->FindClass(environment, "java/lang/Class");
+    if (class_class == NULL) {
+        (*environment)->ExceptionClear(environment);
+        return 0;
+    }
+    jmethodID get_class_loader = (*environment)->GetMethodID(
+            environment, class_class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject defining_loader = get_class_loader == NULL
+            ? NULL
+            : (*environment)->CallObjectMethod(environment, type, get_class_loader);
+    jobject expected_loader = system_class_loader(environment);
+    int matches = defining_loader != NULL
+            && expected_loader != NULL
+            && (*environment)->IsSameObject(environment, defining_loader, expected_loader);
+    if ((*environment)->ExceptionCheck(environment)) {
+        (*environment)->ExceptionClear(environment);
+        matches = 0;
+    }
+    if (defining_loader != NULL) (*environment)->DeleteLocalRef(environment, defining_loader);
+    if (expected_loader != NULL) (*environment)->DeleteLocalRef(environment, expected_loader);
+    (*environment)->DeleteLocalRef(environment, class_class);
+    return matches;
+}
+
+static jclass pin_readiness_bridge(JNIEnv *environment, jclass type) {
+    jclass pinned = __atomic_load_n(&trusted_phase8_server_readiness_bridge, __ATOMIC_ACQUIRE);
+    if (pinned != NULL) {
+        return (*environment)->IsSameObject(environment, pinned, type) ? pinned : NULL;
+    }
+    jclass global = (jclass)(*environment)->NewGlobalRef(environment, type);
+    if (global == NULL) {
+        return NULL;
+    }
+    jclass expected = NULL;
+    if (!__atomic_compare_exchange_n(
+                &trusted_phase8_server_readiness_bridge,
+                &expected,
+                global,
+                0,
+                __ATOMIC_RELEASE,
+                __ATOMIC_ACQUIRE)) {
+        (*environment)->DeleteGlobalRef(environment, global);
+        pinned = expected;
+    } else {
+        pinned = global;
+    }
+    return (*environment)->IsSameObject(environment, pinned, type) ? pinned : NULL;
+}
+
+static jint register_readiness_natives(
+        JNIEnv *environment, jclass type, const JNINativeMethod *methods, jint count) {
+    jint result = (*environment)->RegisterNatives(environment, type, (JNINativeMethod *)methods, count);
+    if (result != JNI_OK || (*environment)->ExceptionCheck(environment)) {
+        fprintf(stderr, "RS_FABRIC_PHASE8_READINESS_NATIVE_REGISTRATION_FAILED result=%d\n", (int)result);
+        if ((*environment)->ExceptionCheck(environment)) (*environment)->ExceptionClear(environment);
+        return JNI_ERR;
+    }
+    return JNI_OK;
+}
+
+static int require_authenticated_readiness_caller(
+        JNIEnv *environment,
+        jclass owner,
+        const char *native_method,
+        const char *native_descriptor,
+        const char *wrapper_method,
+        const char *wrapper_descriptor) {
+    jclass pinned = __atomic_load_n(&trusted_phase8_server_readiness_bridge, __ATOMIC_ACQUIRE);
+    if (pinned == NULL || !(*environment)->IsSameObject(environment, pinned, owner)) {
+        throw_io_failure(environment, "Phase 8 readiness callback owner is not the pinned system bridge");
+        return -1;
+    }
+    jmethodID authenticate = (*environment)->GetStaticMethodID(
+            environment,
+            pinned,
+            "requireAuthenticatedNativeCallback",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (authenticate == NULL) {
+        if (!(*environment)->ExceptionCheck(environment)) {
+            throw_io_failure(environment, "Phase 8 readiness callback authenticator is unavailable");
+        }
+        return -1;
+    }
+    jstring native_name = (*environment)->NewStringUTF(environment, native_method);
+    jstring native_signature = (*environment)->NewStringUTF(environment, native_descriptor);
+    jstring wrapper_name = (*environment)->NewStringUTF(environment, wrapper_method);
+    jstring wrapper_signature = (*environment)->NewStringUTF(environment, wrapper_descriptor);
+    if (native_name == NULL || native_signature == NULL || wrapper_name == NULL || wrapper_signature == NULL) {
+        return -1;
+    }
+    (*environment)->CallStaticVoidMethod(
+            environment, pinned, authenticate, native_name, native_signature, wrapper_name, wrapper_signature);
+    return (*environment)->ExceptionCheck(environment) ? -1 : 0;
+}
+
+static void JNICALL report_server_properties_loaded(
+        JNIEnv *environment, jclass owner, jstring loaded_digest, jstring raw_digest) {
+    if (require_authenticated_readiness_caller(
+                environment,
+                owner,
+                "onServerPropertiesLoaded",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                "reportPropertiesLoaded",
+                "(Ljava/lang/Object;)V")
+            != 0) {
+        return;
+    }
+    write_server_properties_record(environment, loaded_digest, raw_digest);
+}
+
+static void JNICALL report_server_ready(JNIEnv *environment, jclass owner) {
+    if (require_authenticated_readiness_caller(
+                environment, owner, "onServerReady", "()V", "reportServerDone", "(Ljava/lang/Object;)V")
+            != 0) {
+        return;
+    }
+    if (__atomic_load_n(&properties_record_sent, __ATOMIC_ACQUIRE) != 2) {
+        throw_io_failure(environment, "Minecraft server became ready before its properties receipt");
+        return;
+    }
+    write_readiness_record(environment, 'D', &server_ready_record_sent);
+}
+
 static void JNICALL report_verified_hook_ready(JNIEnv *environment, jclass owner) {
     (void)owner;
     write_readiness_record(environment, 'H', &hook_record_sent);
@@ -126,10 +334,30 @@ static void JNICALL on_class_prepare(
         .signature = "()V",
         .fnPtr = (void *)report_verified_redirect_ready,
     };
+    JNINativeMethod readiness_methods[] = {
+        {
+            .name = "onServerPropertiesLoaded",
+            .signature = "(Ljava/lang/String;Ljava/lang/String;)V",
+            .fnPtr = (void *)report_server_properties_loaded,
+        },
+        {
+            .name = "onServerReady",
+            .signature = "()V",
+            .fnPtr = (void *)report_server_ready,
+        },
+    };
     if (strcmp(signature, "Ldev/rsfabric/frontend/observer/WorldAuthoritySessionTransformer;") == 0) {
         (void)(*environment)->RegisterNatives(environment, prepared_class, &hook_method, 1);
     } else if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
         (void)(*environment)->RegisterNatives(environment, prepared_class, &redirect_method, 1);
+    } else if (strcmp(signature, "Ldev/rsfabric/bridge/Phase8ServerReadinessBridge;") == 0
+            && class_is_defined_by_system_loader(environment, prepared_class)
+            && pin_readiness_bridge(environment, prepared_class) != NULL) {
+        (void)register_readiness_natives(
+                environment,
+                prepared_class,
+                readiness_methods,
+                (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0])));
     }
 
     if (signature != NULL) {
@@ -231,4 +459,16 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             parsed_readiness_descriptor,
             config_descriptor);
     return JNI_OK;
+}
+
+JNIEXPORT void JNICALL Agent_OnUnload(JavaVM *vm) {
+    JNIEnv *environment = NULL;
+    if ((*vm)->GetEnv(vm, (void **)&environment, JNI_VERSION_1_6) != JNI_OK || environment == NULL) {
+        return;
+    }
+    jclass bridge = __atomic_exchange_n(
+            &trusted_phase8_server_readiness_bridge, NULL, __ATOMIC_ACQ_REL);
+    if (bridge != NULL) {
+        (*environment)->DeleteGlobalRef(environment, bridge);
+    }
 }

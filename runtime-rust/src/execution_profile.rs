@@ -26,10 +26,13 @@ use sha2::{Digest, Sha256};
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
-    java_properties::load_properties_file,
+    java_properties::{load_properties_file, JavaProperties},
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
 };
+
+#[cfg(target_os = "linux")]
+use crate::java_properties::parse_properties;
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
@@ -70,6 +73,11 @@ struct FullJavaReadinessDetector {
     minecraft_ready: bool,
     authority_records_seen: usize,
     authority_records_valid: bool,
+    reading_properties_payload: bool,
+    properties_payload: Vec<u8>,
+    loaded_properties_digest: Option<String>,
+    raw_properties_sha256: Option<String>,
+    properties_snapshot_checked: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -81,6 +89,11 @@ impl FullJavaReadinessDetector {
             minecraft_ready: false,
             authority_records_seen: 0,
             authority_records_valid: true,
+            reading_properties_payload: false,
+            properties_payload: Vec::with_capacity(128),
+            loaded_properties_digest: None,
+            raw_properties_sha256: None,
+            properties_snapshot_checked: false,
         }
     }
 
@@ -116,25 +129,121 @@ impl FullJavaReadinessDetector {
     }
 
     fn is_ready(&self) -> bool {
-        self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+        self.minecraft_ready
+            && self.authority_records_valid
+            && !self.reading_properties_payload
+            && self.authority_records_seen == 4
+            && self.loaded_properties_digest.is_some()
+            && self.raw_properties_sha256.is_some()
+            && self.properties_snapshot_checked
     }
 
     fn observe_authority_readiness(&mut self, bytes: &[u8]) -> Vec<&'static str> {
-        const EXPECTED_RECORDS: [u8; 2] = [b'H', b'R'];
         let mut observed = Vec::new();
         for byte in bytes {
             if !self.authority_records_valid {
                 continue;
             }
-            if EXPECTED_RECORDS.get(self.authority_records_seen) == Some(byte) {
-                observed.push(if *byte == b'H' { "HOOK" } else { "REDIRECT" });
-                self.authority_records_seen += 1;
-            } else {
+            if self.reading_properties_payload {
+                if !byte.is_ascii_hexdigit() || byte.is_ascii_uppercase() {
+                    self.authority_records_valid = false;
+                    continue;
+                }
+                self.properties_payload.push(*byte);
+                if self.properties_payload.len() == 128 {
+                    let loaded = std::str::from_utf8(&self.properties_payload[..64])
+                        .expect("validated readiness digest is ASCII");
+                    let raw = std::str::from_utf8(&self.properties_payload[64..])
+                        .expect("validated readiness digest is ASCII");
+                    self.loaded_properties_digest = Some(loaded.to_owned());
+                    self.raw_properties_sha256 = Some(raw.to_owned());
+                    self.reading_properties_payload = false;
+                    self.authority_records_seen = 3;
+                    observed.push("PROPERTIES");
+                }
+                continue;
+            }
+
+            let expected = match self.authority_records_seen {
+                0 => b'H',
+                1 => b'R',
+                2 => b'C',
+                3 => b'D',
+                _ => {
+                    self.authority_records_valid = false;
+                    continue;
+                }
+            };
+            if *byte != expected {
                 self.authority_records_valid = false;
+                continue;
+            }
+            match expected {
+                b'H' => {
+                    self.authority_records_seen = 1;
+                    observed.push("HOOK");
+                }
+                b'R' => {
+                    self.authority_records_seen = 2;
+                    observed.push("REDIRECT");
+                }
+                b'C' => {
+                    self.reading_properties_payload = true;
+                    self.properties_payload.clear();
+                }
+                b'D' => {
+                    self.authority_records_seen = 4;
+                    observed.push("SERVER_READY");
+                }
+                _ => unreachable!(),
             }
         }
         observed
     }
+
+    fn verify_properties_snapshot(
+        &mut self,
+        game_directory: &Path,
+        original_properties: &JavaProperties,
+    ) -> Result<(), String> {
+        if self.properties_snapshot_checked || self.loaded_properties_digest.is_none() {
+            return Ok(());
+        }
+        let path = game_directory.join("server.properties");
+        let bytes = read_regular_file(&path, 1024 * 1024, "FULL_JAVA server properties")?;
+        let raw_digest = sha256_hex(&bytes);
+        if Some(raw_digest.as_str()) != self.raw_properties_sha256.as_deref() {
+            return Err(
+                "FULL_JAVA server.properties changed while its private readiness receipt was in transit"
+                    .into(),
+            );
+        }
+        let current_properties = parse_properties(&bytes)?;
+        if Some(current_properties.canonical_digest().as_str())
+            != self.loaded_properties_digest.as_deref()
+        {
+            return Err(
+                "Minecraft's loaded server.properties map does not match the file snapshot".into(),
+            );
+        }
+        if !current_properties.preserves(original_properties) {
+            return Err(
+                "Minecraft startup changed or removed an original server.properties setting".into(),
+            );
+        }
+        self.properties_snapshot_checked = true;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut encoded = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        use std::fmt::Write as _;
+        write!(encoded, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    encoded
 }
 
 #[cfg(target_os = "linux")]
@@ -156,6 +265,8 @@ const LOOM_SERVER_LAUNCHER: &str = "net.fabricmc.devlaunchinjector.Main";
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
 const PHASE4_RUN_MARKER: &str = ".rs-fabric-phase4-generated";
 const PHASE4_RUN_MARKER_CONTENT: &str = "generated by writeEmbeddedRuntimeConfig";
+#[cfg(target_os = "linux")]
+const FULL_JAVA_STARTUP_TIMEOUT: Duration = Duration::from_secs(900);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StartupMode {
@@ -235,6 +346,7 @@ struct ResolvedLaunch {
     config: FabricLaunchConfig,
     game_directory: PathBuf,
     world_name: String,
+    original_server_properties: JavaProperties,
     dli_launch_config_bytes: Vec<u8>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
@@ -342,11 +454,9 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
-    let world_name = match fs::symlink_metadata(&properties_path) {
-        Ok(_) => load_properties_file(&properties_path)?
-            .get("level-name")?
-            .unwrap_or_else(|| "world".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => "world".into(),
+    let original_server_properties = match fs::symlink_metadata(&properties_path) {
+        Ok(_) => load_properties_file(&properties_path)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => JavaProperties::default(),
         Err(error) => {
             return Err(format!(
                 "cannot inspect server properties {}: {error}",
@@ -354,11 +464,15 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
             ));
         }
     };
+    let world_name = original_server_properties
+        .get("level-name")?
+        .unwrap_or_else(|| "world".into());
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
         config,
         game_directory,
         world_name,
+        original_server_properties,
         dli_launch_config_bytes,
         fingerprint,
         fingerprint_failure,
@@ -1141,17 +1255,49 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
     let mut readiness = FullJavaReadinessDetector::new();
+    let startup_deadline = Instant::now() + FULL_JAVA_STARTUP_TIMEOUT;
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
+            Ok(chunk) => {
+                let was_ready = server_ready;
+                relay_full_java_child_output(
+                    chunk,
+                    &mut stdout,
+                    &mut stderr,
+                    &mut readiness,
+                    &mut server_ready,
+                );
+                if was_ready && !readiness.is_ready() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    readiness_reader_running.store(false, Ordering::Release);
+                    return Err(
+                        "FULL_JAVA private readiness pipe emitted data after its terminal record"
+                            .into(),
+                    );
+                }
+                if let Err(error) = readiness.verify_properties_snapshot(
+                    &resolved.game_directory,
+                    &resolved.original_server_properties,
+                ) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    readiness_reader_running.store(false, Ordering::Release);
+                    return Err(error);
+                }
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
+        }
+        if !server_ready && Instant::now() >= startup_deadline {
+            let _ = child.kill();
+            let status = child.wait().map_err(|error| {
+                format!("cannot reap FULL_JAVA child after startup timeout: {error}")
+            })?;
+            readiness_reader_running.store(false, Ordering::Release);
+            return Err(format!(
+                "FULL_JAVA child did not provide private readiness before the 900-second deadline (status={status})"
+            ));
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -1176,14 +1322,31 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     while Instant::now() < output_drain_deadline {
         let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
         match log_receiver.recv_timeout(remaining) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
+            Ok(chunk) => {
+                let was_ready = server_ready;
+                relay_full_java_child_output(
+                    chunk,
+                    &mut stdout,
+                    &mut stderr,
+                    &mut readiness,
+                    &mut server_ready,
+                );
+                if was_ready && !readiness.is_ready() {
+                    readiness_reader_running.store(false, Ordering::Release);
+                    return Err(
+                        "FULL_JAVA private readiness pipe emitted data after its terminal record"
+                            .into(),
+                    );
+                }
+            }
             Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        if let Err(error) = readiness.verify_properties_snapshot(
+            &resolved.game_directory,
+            &resolved.original_server_properties,
+        ) {
+            readiness_reader_running.store(false, Ordering::Release);
+            return Err(error);
         }
     }
     drop(log_receiver);
@@ -1267,10 +1430,7 @@ fn relay_full_java_child_output(
         }
         ChildOutputStream::AuthorityReadiness => {
             for record in readiness.observe_authority_readiness(&chunk.bytes) {
-                let _ = writeln!(
-                    stdout,
-                    "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record={record}"
-                );
+                let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_READINESS record={record}");
                 let _ = stdout.flush();
             }
         }
@@ -1281,7 +1441,10 @@ fn relay_full_java_child_output(
     let is_ready = readiness.is_ready();
     if !*server_ready && is_ready {
         *server_ready = true;
-        let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_SERVER_READY");
+        let _ = writeln!(
+            stdout,
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"
+        );
         let _ = stdout.flush();
     }
 }
@@ -1586,7 +1749,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     use super::{
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, ChildOutputStream, DliLaunchConfigSnapshot,
+        prepare_full_java_startup_inputs, sha256_hex, ChildOutputStream, DliLaunchConfigSnapshot,
         FullJavaReadinessDetector,
     };
 
@@ -1620,14 +1783,89 @@ mod tests {
         );
         detector.observe(
             ChildOutputStream::Stdout,
-            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
+            b"[Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"\nRS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log\n",
         );
         assert!(!detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn private_readiness_requires_ordered_properties_and_server_receipts() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let bytes = b"online-mode=false\nlevel-name=world\n";
+        fs::write(game_directory.join("server.properties"), bytes).unwrap();
+        let original_properties = crate::java_properties::parse_properties(bytes).unwrap();
+        let loaded_digest = original_properties.canonical_digest();
+        let raw_digest = sha256_hex(bytes);
+        let mut detector = FullJavaReadinessDetector::new();
+        detector.observe(
+            ChildOutputStream::Stdout,
+            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
+        );
 
         assert_eq!(detector.observe_authority_readiness(b"H"), vec!["HOOK"]);
         assert!(!detector.is_ready());
         assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(loaded_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert!(detector
+            .observe_authority_readiness(&properties_record[..17])
+            .is_empty());
+        assert!(!detector.is_ready());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record[17..]),
+            vec!["PROPERTIES"]
+        );
+        assert!(!detector.is_ready());
+        assert_eq!(
+            detector.observe_authority_readiness(b"D"),
+            vec!["SERVER_READY"]
+        );
+        assert!(
+            !detector.is_ready(),
+            "the file snapshot must be checked before ready"
+        );
+        detector
+            .verify_properties_snapshot(&game_directory, &original_properties)
+            .unwrap();
         assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn properties_change_or_invalid_private_record_fails_closed() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let original_bytes = b"online-mode=false\nlevel-name=world\n";
+        fs::write(game_directory.join("server.properties"), original_bytes).unwrap();
+        let original_properties = crate::java_properties::parse_properties(original_bytes).unwrap();
+        let loaded_digest = original_properties.canonical_digest();
+        let raw_digest = sha256_hex(original_bytes);
+        let mut detector = FullJavaReadinessDetector::new();
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(loaded_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        detector.observe_authority_readiness(&properties_record);
+        fs::write(
+            game_directory.join("server.properties"),
+            b"online-mode=true\nlevel-name=world\n",
+        )
+        .unwrap();
+        assert!(detector
+            .verify_properties_snapshot(&game_directory, &original_properties)
+            .is_err());
+        assert!(detector.observe_authority_readiness(b"X").is_empty());
+        assert!(!detector.authority_records_valid);
     }
 
     #[cfg(target_os = "linux")]

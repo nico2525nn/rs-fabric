@@ -20,6 +20,8 @@ import org.objectweb.asm.Opcodes;
 
 final class WorldAuthoritySessionTransformerTest {
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
+    private static final String MINECRAFT_DEDICATED_SERVER_CLASS =
+            "net/minecraft/server/dedicated/MinecraftDedicatedServer";
     private static final String CREATE_SESSION_DESCRIPTOR =
             "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
     private static final String SESSION_CLASS = "net/minecraft/world/level/storage/LevelStorage$Session";
@@ -179,6 +181,20 @@ final class WorldAuthoritySessionTransformerTest {
             assertNotNull(classBytes, "pinned Minecraft 1.20.1 LevelStorage class must be on the test classpath");
             byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(classBytes.readAllBytes(), 197);
             assertNotNull(rewritten);
+        }
+    }
+
+    @Test
+    void pinnedMinecraft1201DedicatedServerMatchesThePrivateReadinessHooks() throws Exception {
+        try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
+                "net/minecraft/server/dedicated/MinecraftDedicatedServer.class")) {
+            assertNotNull(classBytes,
+                    "pinned Minecraft 1.20.1 MinecraftDedicatedServer class must be on the test classpath");
+            byte[] original = classBytes.readAllBytes();
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformDedicatedServerStartup(original);
+            assertNotNull(rewritten);
+            assertTrue(rewritten.length > original.length,
+                    "the pinned class must contain constructor, setup, and Done readiness injections");
         }
     }
 

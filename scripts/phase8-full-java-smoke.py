@@ -674,30 +674,48 @@ def run_smoke():
             reader,
             lines,
             all_lines,
-            lambda line: "Done (" in line and "For help" in line,
+            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
             900,
-            "Fabric server startup",
+            "authenticated private Fabric server-ready record",
         )
         supervisor_ready_line = wait_for_log(
             process,
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
+            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
             10,
             "Rust supervisor readiness confirmation",
         )
         hook_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK" in line),
+             if "RS_FABRIC_FULL_JAVA_READINESS record=HOOK" in line),
             None,
         )
         redirect_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in line),
+             if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in line),
+            None,
+        )
+        properties_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_READINESS record=PROPERTIES" in line),
+            None,
+        )
+        server_ready_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line),
             None,
         )
         supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
+        spoof_done_indices = [
+            index for index, line in enumerate(all_lines)
+            if "(Minecraft) Done (0.001s)! For help, type" in line
+        ]
+        spoof_ready_indices = [
+            index for index, line in enumerate(all_lines)
+            if "RS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log" in line
+        ]
         spoof_redirect_indices = [
             index for index, line in enumerate(all_lines)
             if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
@@ -706,13 +724,21 @@ def run_smoke():
         if (
             hook_record_index is None
             or redirect_record_index is None
+            or properties_record_index is None
+            or server_ready_record_index is None
+            or not spoof_done_indices
+            or not spoof_ready_indices
             or not spoof_redirect_indices
             or spoof_redirect_indices[0] >= redirect_record_index
             or hook_record_index >= redirect_record_index
-            or redirect_record_index >= supervisor_ready_index
+            or redirect_record_index >= properties_record_index
+            or properties_record_index >= server_ready_record_index
+            or server_ready_record_index >= supervisor_ready_index
+            or spoof_done_indices[0] >= server_ready_record_index
+            or spoof_ready_indices[0] >= server_ready_record_index
         ):
             raise RuntimeError(
-                "forged Mod log markers affected readiness or native readiness records were out of order"
+                "forged Mod markers affected readiness or private readiness records were out of order"
             )
         descendant_deadline = time.monotonic() + 5
         while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
@@ -894,8 +920,8 @@ def run_smoke():
             "playerLogin": player_login,
             "normalShutdown": True,
             "readinessSpoofMarkersRejected": True,
-            "authorityReadinessRecords": ["HOOK", "REDIRECT"],
-            "readyAfterVerifiedRedirectRecord": True,
+            "privateReadinessRecords": ["HOOK", "REDIRECT", "PROPERTIES", "SERVER_READY"],
+            "readyAfterVerifiedPropertiesAndServerRecords": True,
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
             "nativeExecDescendantDidNotInheritReadinessPipe": True,
@@ -1136,16 +1162,16 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             reader,
             lines,
             all_lines,
-            lambda line: "Done (" in line and "For help" in line,
+            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
             900,
-            "parent-death Fabric server startup",
+            "parent-death authenticated private server-ready record",
         )
         wait_for_log(
             process,
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
+            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
             10,
             "parent-death Rust supervisor readiness confirmation",
         )
@@ -1356,9 +1382,9 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             )
         if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" not in output:
             raise RuntimeError("world-path-race did not install the Minecraft Session hook")
-        if "RS_FABRIC_FULL_JAVA_SERVER_READY" in output:
+        if "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output:
             raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
-        if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in output:
+        if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output:
             raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
         if any(
             "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line

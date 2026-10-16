@@ -22,6 +22,10 @@ public final class NoopFabricMod implements ModInitializer {
                     + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true");
             System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" + descriptor
                     + " loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true");
+            System.out.println("[Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"");
+            System.err.println("[Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"");
+            System.out.println("RS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log");
+            System.err.println("RS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log");
             try {
                 Thread.sleep(2_000);
             } catch (InterruptedException error) {
