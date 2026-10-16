@@ -12,6 +12,8 @@ final class RuntimeDefinitionSourceReceiptTransformer implements ClassFileTransf
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
+        PostMixinObserverAgent.consumeOrVerifyPhase8GeneratedClassDefinitionReceipt(
+                loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
         PostMixinObserverAgent.captureParentRuntimeClassDefinition(
                 loader, className, protectionDomain, classfileBuffer);
         return null;
