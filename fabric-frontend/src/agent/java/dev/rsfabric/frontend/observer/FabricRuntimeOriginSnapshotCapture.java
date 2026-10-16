@@ -314,7 +314,15 @@ final class FabricRuntimeOriginSnapshotCapture {
                     providerArtifacts.runtimeRootsForSnapshot(modOrigins),
                     providerArtifacts.expansionPlan(),
                     knotClassPath.parentPaths(),
+                    authenticatedKnotClass.getClassLoader(),
                     RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+            URL knotCodeSource = authenticatedKnotClass.getProtectionDomain() == null
+                    || authenticatedKnotClass.getProtectionDomain().getCodeSource() == null
+                    ? null
+                    : authenticatedKnotClass.getProtectionDomain().getCodeSource().getLocation();
+            if (snapshot.parentOriginForLocation(knotCodeSource) == null) {
+                throw new IllegalStateException("authenticated Knot class is outside the captured parent class path");
+            }
             for (Map.Entry<Path, byte[]> nestedOutput : nestedOutputDigests.entrySet()) {
                 byte[] afterSnapshot = sha256Artifact(nestedOutput.getKey(), nestedBudget);
                 if (!Arrays.equals(nestedOutput.getValue(), afterSnapshot)) {

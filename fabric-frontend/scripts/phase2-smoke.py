@@ -74,6 +74,15 @@ def read_output(process, lines):
         lines.put(line)
 
 
+def is_expected_receiptless_rejection_marker(line):
+    expected = (
+        "RS_FABRIC_RUNTIME_DEFINITION_RECEIPTLESS_REJECTED",
+        "RS_FABRIC_RUNTIME_DEFINITION_NAMED_LOOKUP_REJECTED",
+        "RS_FABRIC_RUNTIME_DEFINITION_BORROWED_LOOKUP_REJECTED",
+    )
+    return "cause=SecurityException" in line and any(marker in line for marker in expected)
+
+
 def stop_process_group(process, signum):
     if process.poll() is not None:
         return
@@ -122,7 +131,8 @@ def validate_report(report_path):
     return probe[0]
 
 
-def run_smoke(capture_runtime_origins=False):
+def run_smoke(capture_runtime_origins=False, definition_admission_live_test=False):
+    capture_runtime_origins = capture_runtime_origins or definition_admission_live_test
     project = Path(__file__).resolve().parents[1]
     gradlew = project / "gradlew"
     report_path = project / "build" / "phase2-observations.json"
@@ -143,6 +153,8 @@ def run_smoke(capture_runtime_origins=False):
     command.append(f"-Prsfabric.phase2RunDirectoryName={run_name}")
     if capture_runtime_origins:
         command.append("-Prsfabric.captureRuntimeOriginSnapshot=true")
+    if definition_admission_live_test:
+        command.append("-Prsfabric.definitionAdmission.fabricLiveProbe=true")
     jdk17_home = environment.get("RS_FABRIC_JDK17_HOME")
     if jdk17_home:
         command.append(f"-Dorg.gradle.java.installations.paths={jdk17_home}")
@@ -167,6 +179,7 @@ def run_smoke(capture_runtime_origins=False):
     deadline = time.monotonic() + 600
     ready_line = None
     done_line = None
+    definition_admission_probe_complete = not definition_admission_live_test
 
     try:
         while time.monotonic() < deadline:
@@ -177,14 +190,16 @@ def run_smoke(capture_runtime_origins=False):
             except queue.Empty:
                 continue
             seen_lines.append(line)
-            if "ERROR" in line or "Exception" in line:
+            if ("ERROR" in line or "Exception" in line) and not is_expected_receiptless_rejection_marker(line):
                 raise RuntimeError(f"server startup reported an error: {line.rstrip()}")
             if READY_MARKER in line:
                 ready_line = line.rstrip()
             if "Done (" in line:
                 done_line = line.rstrip()
-                if ready_line is not None:
-                    break
+            if definition_admission_live_test and "RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_LIVE_OK" in line:
+                definition_admission_probe_complete = True
+            if ready_line is not None and done_line is not None and definition_admission_probe_complete:
+                break
 
         if ready_line is None or done_line is None:
             raise TimeoutError("Fabric server did not finish startup with the Mixin probe within 600 seconds")
@@ -344,6 +359,14 @@ def run_smoke(capture_runtime_origins=False):
             except queue.Empty:
                 break
 
+        post_start_failures = [
+            line for line in seen_lines
+            if ("ERROR" in line or "Exception" in line)
+            and not is_expected_receiptless_rejection_marker(line)
+        ]
+        if post_start_failures:
+            raise AssertionError(f"Fabric reported runtime/shutdown errors: {post_start_failures}")
+
         if capture_runtime_origins:
             source_capture_lines = [
                 line for line in seen_lines
@@ -360,10 +383,46 @@ def run_smoke(capture_runtime_origins=False):
                     raise AssertionError(
                         f"Knot did not capture a matched raw and post-Mixin source: {source_capture_line}"
                     )
-            if "authorization=inactive" not in source_capture_line:
+            expected_authorization = "authorization=active" if definition_admission_live_test else "authorization=inactive"
+            if expected_authorization not in source_capture_line:
                 raise AssertionError(
-                    f"source observation was reported as definition authorization: {source_capture_line}"
+                    f"unexpected definition authorization state: {source_capture_line}"
                 )
+
+        if definition_admission_live_test:
+            required_live_markers = {
+                "RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_ARMED": "transformer_registration_closed=true",
+                "RS_FABRIC_RUNTIME_DEFINITION_DELEGATE_AUDIT": "count=1 loader_match=true name_match=true protection_domain=true code_source=true sha256=",
+                "RS_FABRIC_RUNTIME_DEFINITION_ADMITTED": "source=instrumented-knot target_loader=true",
+                "RS_FABRIC_RUNTIME_DEFINITION_MOD_LAMBDA_AUDIT": "mod_id=rs_fabric_noop_mod host_receipt=true jdk_lambda_route=true trusted_runtime=false",
+                "RS_FABRIC_RUNTIME_DEFINITION_PARENT_RUNTIME_LAMBDA_AUDIT": "host_receipt=true runtime_artifact=true jdk_lambda_route=true",
+                "RS_FABRIC_RUNTIME_DEFINITION_RECEIPTLESS_REJECTED": "cause=SecurityException",
+                "RS_FABRIC_RUNTIME_DEFINITION_NAMED_LOOKUP_REJECTED": "cause=SecurityException",
+                "RS_FABRIC_RUNTIME_DEFINITION_BORROWED_LOOKUP_REJECTED": "cause=SecurityException delegated=false",
+                "RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_LIVE_OK": "server_thread=true target_loader_identity=",
+            }
+            marker_indexes = {}
+            for prefix, detail in required_live_markers.items():
+                matching = [
+                    (index, line)
+                    for index, line in enumerate(seen_lines)
+                    if prefix in line
+                ]
+                if len(matching) != 1 or detail not in matching[0][1]:
+                    raise AssertionError(f"expected one validated live admission marker for {prefix}: {matching}")
+                marker_indexes[prefix] = matching[0][0]
+            if not (
+                marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_ARMED"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_DELEGATE_AUDIT"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_ADMITTED"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_MOD_LAMBDA_AUDIT"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_PARENT_RUNTIME_LAMBDA_AUDIT"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_RECEIPTLESS_REJECTED"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_NAMED_LOOKUP_REJECTED"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_BORROWED_LOOKUP_REJECTED"]
+                < marker_indexes["RS_FABRIC_RUNTIME_DEFINITION_ADMISSION_LIVE_OK"]
+            ):
+                raise AssertionError(f"live definition admission markers were out of order: {marker_indexes}")
 
         if not report_path.is_file():
             raise FileNotFoundError(f"post-Mixin observation report was not written: {report_path}")
@@ -400,5 +459,13 @@ if __name__ == "__main__":
         action="store_true",
         help="enable and verify the Phase 8 Fabric class-origin snapshot during preLaunch",
     )
+    parser.add_argument(
+        "--definition-admission-live-test",
+        action="store_true",
+        help="arm the test-only Phase 8 gate in pinned Fabric and verify receipt-backed and receiptless definitions",
+    )
     arguments = parser.parse_args()
-    run_smoke(capture_runtime_origins=arguments.runtime_origin_snapshot)
+    run_smoke(
+        capture_runtime_origins=arguments.runtime_origin_snapshot,
+        definition_admission_live_test=arguments.definition_admission_live_test,
+    )
