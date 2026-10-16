@@ -15,6 +15,7 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.HexFormat;
 import java.security.CodeSource;
 import java.security.CodeSigner;
 import java.security.ProtectionDomain;
@@ -249,9 +250,41 @@ final class RuntimeDefinitionSourceReceiptRegistryTest {
         assertEquals("com/llamalad7/mixinextras/sugar/impl/ref/LocalRefClassGenerator",
                 receipt.sourceInternalName());
         assertArrayEquals(sha256(definitionBytes), receipt.definitionDigest());
+        registry.consumeOrVerifyMixinExtrasGeneratedClassDefinition(
+                loader, generatedName, definitionBytes, protectionDomain, snapshot);
         registry.completeMixinExtrasGeneratedClass(true);
         assertNull(registry.consume(loader, generatedName, definitionBytes, protectionDomain, snapshot),
                 "the completed generator source receipt cannot be replayed");
+    }
+
+    @Test
+    void definitionObserverConsumesPendingMixinExtrasReceiptWhenAdmissionIsInactive() throws Exception {
+        Path modOrigin = Files.createDirectory(temporaryDirectory.resolve("mixinextras-observer-consume-mod"));
+        writeClasspathClass(modOrigin, "com/llamalad7/mixinextras/utils/ClassGenUtils");
+        writeClasspathClass(modOrigin,
+                "com/llamalad7/mixinextras/sugar/impl/ref/LocalRefClassGenerator");
+        writeClasspathClass(modOrigin,
+                "com/llamalad7/mixinextras/sugar/impl/ref/generated/GeneratedImplDummy");
+        DefiningLoader loader = new DefiningLoader(Fixture.class.getClassLoader());
+        RuntimeClassOriginSnapshot snapshot = RuntimeClassOriginSnapshot.captureForTesting(
+                List.of(new RuntimeClassOriginSnapshot.ArtifactRoot("mixinextras_observer_consume", modOrigin)),
+                loader,
+                RuntimeClassOriginSnapshot.DEFAULT_LIMITS);
+        String generatedName = "com/llamalad7/mixinextras/sugar/impl/ref/generated/BooleanRefImpl";
+        byte[] definitionBytes = emptyClass(generatedName);
+        ProtectionDomain protectionDomain = new ProtectionDomain(
+                new CodeSource(null, (CodeSigner[]) null), null, loader, null);
+        RuntimeDefinitionSourceReceiptRegistry registry = new RuntimeDefinitionSourceReceiptRegistry();
+
+        registry.captureMixinExtrasGeneratedClass(generatedName, definitionBytes, snapshot);
+        registry.consumeOrVerifyMixinExtrasGeneratedClassDefinition(
+                loader, generatedName, definitionBytes, protectionDomain, snapshot);
+
+        RuntimeDefinitionSourceReceiptRegistry.MixinExtrasGeneratedClassCompletion completion =
+                registry.completeMixinExtrasGeneratedClass(false);
+        assertTrue(completion.consumed());
+        assertEquals(generatedName, completion.internalName());
+        assertEquals(HexFormat.of().formatHex(sha256(definitionBytes)), completion.definitionSha256());
     }
 
     @Test
@@ -347,6 +380,10 @@ final class RuntimeDefinitionSourceReceiptRegistryTest {
 
         registry.captureMixinExtrasGeneratedClass(generatedName, definitionBytes, snapshot);
 
+        assertThrows(SecurityException.class, () -> registry.verifyConsumedMixinExtrasGeneratedClass(
+                loader, generatedName, definitionBytes,
+                new ProtectionDomain(new CodeSource(null, (CodeSigner[]) null), null, loader, null), snapshot),
+                "a definition observer cannot claim that admission consumed an open receipt");
         assertThrows(SecurityException.class, () -> registry.completeMixinExtrasGeneratedClass(true),
                 "an armed admission path must still reject an unconsumed generated-class receipt");
         assertThrows(SecurityException.class, () -> registry.completeMixinExtrasGeneratedClass(false),

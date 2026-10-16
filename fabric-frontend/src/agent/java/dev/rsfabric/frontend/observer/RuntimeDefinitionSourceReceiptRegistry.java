@@ -12,6 +12,7 @@ import java.lang.ref.ReferenceQueue;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.Set;
@@ -273,6 +274,9 @@ final class RuntimeDefinitionSourceReceiptRegistry {
         }
     }
 
+    record MixinExtrasGeneratedClassCompletion(
+            String internalName, String definitionSha256, boolean consumed) {}
+
     private final ThreadLocal<ArrayDeque<LoadFrame>> loadFrames = new ThreadLocal<>();
     private final ThreadLocal<MixinExtrasGeneratedClassSource> mixinExtrasGeneratedClassSources = new ThreadLocal<>();
     private final Map<Class<?>, ClassReceipt> classReceipts = Collections.synchronizedMap(new WeakHashMap<>());
@@ -514,12 +518,14 @@ final class RuntimeDefinitionSourceReceiptRegistry {
                 localRefClassGeneratorDigest, generatedImplDummyDigest, definitionDigest));
     }
 
-    void completeMixinExtrasGeneratedClass(boolean definitionAdmissionRequired) {
+    MixinExtrasGeneratedClassCompletion completeMixinExtrasGeneratedClass(boolean definitionAdmissionRequired) {
         MixinExtrasGeneratedClassSource source = mixinExtrasGeneratedClassSources.get();
         mixinExtrasGeneratedClassSources.remove();
         if (source == null || (definitionAdmissionRequired && !source.consumed)) {
             throw new SecurityException("MixinExtras generated-class definition did not consume its source receipt");
         }
+        return new MixinExtrasGeneratedClassCompletion(
+                source.internalName, HexFormat.of().formatHex(source.definitionDigest), source.consumed);
     }
 
     void abortMixinExtrasGeneratedClass() {
@@ -717,6 +723,66 @@ final class RuntimeDefinitionSourceReceiptRegistry {
         lastConsumeEvidenceFlags = 0;
         return new Receipt(source.origin, source.localRefClassGeneratorDigest,
                 source.definitionDigest, MIXINEXTRAS_LOCAL_REF_CLASS_GENERATOR, null);
+    }
+
+    void verifyConsumedMixinExtrasGeneratedClass(
+            ClassLoader definingLoader,
+            String internalName,
+            byte[] exactClassBytes,
+            ProtectionDomain protectionDomain,
+            RuntimeClassOriginSnapshot snapshot) {
+        MixinExtrasGeneratedClassSource source = mixinExtrasGeneratedClassSources.get();
+        if (source == null || !source.consumed) {
+            throw new SecurityException("MixinExtras generated-class source receipt was not consumed");
+        }
+        if (snapshot == null || definingLoader != snapshot.targetClassLoader()
+                || !source.internalName.equals(internalName)) {
+            throw new SecurityException("consumed MixinExtras generated-class receipt identity changed");
+        }
+        byte[] exactDigest = boundedDigest(exactClassBytes);
+        CodeSource codeSource = protectionDomain == null ? null : protectionDomain.getCodeSource();
+        URL location = codeSource == null ? null : codeSource.getLocation();
+        Path definitionOrigin = snapshot.originForLocation(location);
+        if (exactDigest == null || !MessageDigest.isEqual(source.definitionDigest, exactDigest)) {
+            throw new SecurityException("consumed MixinExtras generated-class bytes changed");
+        }
+        if (!source.origin.equals(snapshot.uniqueClassOrigin(MIXINEXTRAS_CLASS_GEN_UTILS))
+                || !source.origin.equals(snapshot.uniqueClassOrigin(MIXINEXTRAS_LOCAL_REF_CLASS_GENERATOR))
+                || !source.origin.equals(snapshot.uniqueClassOrigin(MIXINEXTRAS_GENERATED_IMPL_DUMMY))
+                || snapshot.modIdsForOrigin(source.origin).isEmpty()
+                || !snapshot.matchesClassDigest(
+                        source.origin, MIXINEXTRAS_CLASS_GEN_UTILS, source.classGenUtilsDigest)
+                || !snapshot.matchesClassDigest(source.origin, MIXINEXTRAS_LOCAL_REF_CLASS_GENERATOR,
+                        source.localRefClassGeneratorDigest)
+                || !snapshot.matchesClassDigest(source.origin, MIXINEXTRAS_GENERATED_IMPL_DUMMY,
+                        source.generatedImplDummyDigest)
+                || (location != null && !source.origin.equals(definitionOrigin))) {
+            throw new SecurityException("consumed MixinExtras generated-class origin changed");
+        }
+    }
+
+    void consumeOrVerifyMixinExtrasGeneratedClassDefinition(
+            ClassLoader definingLoader,
+            String internalName,
+            byte[] exactClassBytes,
+            ProtectionDomain protectionDomain,
+            RuntimeClassOriginSnapshot snapshot) {
+        MixinExtrasGeneratedClassSource source = mixinExtrasGeneratedClassSources.get();
+        if (source != null && source.consumed) {
+            verifyConsumedMixinExtrasGeneratedClass(
+                    definingLoader, internalName, exactClassBytes, protectionDomain, snapshot);
+            return;
+        }
+
+        Receipt receipt = consume(definingLoader, internalName, exactClassBytes, protectionDomain, snapshot);
+        if (receipt == null
+                || !MIXINEXTRAS_LOCAL_REF_CLASS_GENERATOR.equals(receipt.sourceInternalName())
+                || receipt.mixinGeneratedSource() != null) {
+            throw new SecurityException(
+                    "MixinExtras generated-class definition did not consume its exact generator source receipt");
+        }
+        verifyConsumedMixinExtrasGeneratedClass(
+                definingLoader, internalName, exactClassBytes, protectionDomain, snapshot);
     }
 
     private SourceIdentity sourceIdentity(LoadFrame frame, RuntimeClassOriginSnapshot snapshot) {

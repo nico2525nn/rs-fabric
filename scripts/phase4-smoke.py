@@ -616,8 +616,31 @@ def launch_scenario(
             latch_line = next(
                 (line for line in seen if "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED" in line), None
             )
-            if callback_line is None or state_line is None or latch_line is None:
-                raise AssertionError("the Phase 8 live callback, state, or invalidation proof was absent")
+            source_receipt_line = next(
+                (line for line in seen if "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_SOURCE" in line), None
+            )
+            if callback_line is None or state_line is None or latch_line is None or source_receipt_line is None:
+                raise AssertionError("the Phase 8 callback, state, source receipt, or invalidation proof was absent")
+            expected_generated_class = (
+                "com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl"
+            )
+            source_sha = re.search(r"sha256=([0-9a-f]{64})", source_receipt_line)
+            source_sequence = re.search(r"rust_sequence=(\d+)", source_receipt_line)
+            latched_subject = re.search(r"subject=(\S+)", latch_line)
+            if (
+                f"class={expected_generated_class}" not in source_receipt_line
+                or "receipt_consumed=true" not in source_receipt_line
+                or not source_sha
+                or not source_sequence
+                or not latched_subject
+                or source_sequence.group(1) != latched_subject.group(1).split("@rust-sequence=")[-1].split("#")[0]
+                or source_sha.group(1) not in latched_subject.group(1)
+                or not latched_subject.group(1).startswith(f"{expected_generated_class}@rust-sequence=")
+            ):
+                raise AssertionError(
+                    "the Phase 8 invalidation did not carry the consumed LocalBooleanRef definition receipt: "
+                    f"{source_receipt_line} / {latch_line}"
+                )
             callback_identity = re.search(r"identity=(-?\d+)", callback_line)
             rust_identity = re.search(r"identity=(-?\d+)", completion)
             state_identity = re.search(r"identity=(-?\d+)", state_line)
@@ -646,18 +669,13 @@ def launch_scenario(
                 or not latched_dispatches
                 or not final_dispatches
                 or not java_calls
-                or len(
-                    {
-                        ready_dispatches.group(1),
-                        latched_dispatches.group(1),
-                        final_dispatches.group(1),
-                        java_calls.group(1),
-                    }
-                )
-                != 1
+                or int(latched_dispatches.group(1))
+                != int(ready_dispatches.group(1)) + 1
+                or final_dispatches.group(1) != latched_dispatches.group(1)
+                or java_calls.group(1) != latched_dispatches.group(1)
             ):
                 raise AssertionError(
-                    "Fabric event dispatch changed after invalidation or disagreed with JNI calls: "
+                    "the scoped runtime requirement must latch on the next Rust dispatch and stop further JNI calls: "
                     f"{ready} / {latch_line} / {completion}"
                 )
             if "value=40" not in state_line:
