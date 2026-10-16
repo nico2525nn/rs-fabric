@@ -36,14 +36,24 @@ public final class Phase4EventProbeMod implements ModInitializer {
             "rsfabric.phase8.promotionExpectedDiamonds";
     private static final String PROMOTION_FORCE_SAVE_FAILURE_PROPERTY =
             "rsfabric.phase8.promotionForceSaveProofFailure";
+    private static final String PHASE8_SOURCE_REQUIREMENT_PROPERTY =
+            "rsfabric.phase8.sourceRequirementProbe";
+    private static final long PHASE8_SOURCE_RECEIPT_SEQUENCE = 41;
     private static final ThreadLocal<Long> RUST_DISPATCH_TICK = new ThreadLocal<>();
     private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
 
     @Override
     public void onInitialize() {
         if (Boolean.getBoolean(PROMOTION_PROBE_PROPERTY)) {
+            verifyPhase8TemporaryDirectory();
+            if (Boolean.getBoolean(PROMOTION_WORKER_PROPERTY)) {
+                verifyPhase8PrivateNativeCallbackCallerGuards();
+            }
             if (!Boolean.getBoolean(PROMOTION_WORKER_PROPERTY)) {
-                ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::verifyPromotedWorldState);
+                ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+                    verifyPromotedWorldState(server);
+                    verifyPhase8FullJavaLocalRefFixture();
+                });
             }
             if (!Boolean.getBoolean(PROMOTION_WORKER_PROPERTY)
                     && System.getProperty(PROMOTION_EXPECTED_PLAYER_UUID_PROPERTY) != null) {
@@ -76,6 +86,89 @@ public final class Phase4EventProbeMod implements ModInitializer {
             throw new IllegalStateException("Rust Fabric event dispatcher method is unavailable", error);
         }
         System.out.println("RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED");
+    }
+
+    private static void verifyPhase8TemporaryDirectory() {
+        String environmentDirectory = System.getenv("TMPDIR");
+        String javaDirectory = System.getProperty("java.io.tmpdir");
+        if (environmentDirectory == null || javaDirectory == null) {
+            throw new IllegalStateException("Phase 8 child did not receive its resolved temporary directory");
+        }
+        Path environmentPath = Path.of(environmentDirectory).toAbsolutePath().normalize();
+        Path javaPath = Path.of(javaDirectory).toAbsolutePath().normalize();
+        if (!environmentPath.equals(javaPath) || environmentPath.startsWith(Path.of("/tmp"))) {
+            throw new IllegalStateException(
+                    "Phase 8 child temporary directory was missing, inconsistent, or under /tmp: "
+                            + environmentPath + " vs " + javaPath);
+        }
+        String role = Boolean.getBoolean(PROMOTION_WORKER_PROPERTY) ? "hybrid" : "full_java";
+        System.err.printf(
+                "RS_FABRIC_PHASE8_TEMP_DIRECTORY_VALID role=%s path=%s%n",
+                role,
+                environmentPath);
+    }
+
+    private static void verifyPhase8PrivateNativeCallbackCallerGuards() {
+        try {
+            ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+            Class<?> bridge = systemLoader.loadClass(BRIDGE_CLASS);
+            assertPrivateNativeCallbackRejected(
+                    bridge,
+                    "onPhase8PromotionSavedState",
+                    new Class<?>[] {long.class, String.class, String.class, int.class},
+                    1L,
+                    "forged-state",
+                    "00000000-0000-0000-0000-000000000000",
+                    1);
+            assertPrivateNativeCallbackRejected(
+                    bridge,
+                    "onPhase8PromotionSaveFailed",
+                    new Class<?>[] {String.class},
+                    "forged save failure");
+            assertPrivateNativeCallbackRejected(
+                    bridge, "onPhase8PromotionWorldStateRestored", new Class<?>[0]);
+            assertPrivateNativeCallbackRejected(
+                    bridge, "onPhase8PromotionPlayerRestored", new Class<?>[0]);
+            assertPrivateNativeCallbackRejected(
+                    bridge,
+                    "onMinecraftServerPropertiesLoaded",
+                    new Class<?>[] {String.class, String.class},
+                    "0".repeat(64),
+                    "0".repeat(64));
+            assertPrivateNativeCallbackRejected(bridge, "onMinecraftServerReady", new Class<?>[0]);
+            Class<?> sessionTransformer = systemLoader.loadClass(
+                    "dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformer");
+            assertPrivateNativeCallbackRejected(
+                    sessionTransformer, "signalVerifiedHookReady", new Class<?>[0]);
+            Class<?> levelStorage = Class.forName(
+                    "net.minecraft.world.level.storage.LevelStorage",
+                    false,
+                    Phase4EventProbeMod.class.getClassLoader());
+            assertPrivateNativeCallbackRejected(
+                    levelStorage, "$rsfabric$signalVerifiedRedirectReady$8_3", new Class<?>[0]);
+            System.err.println("RS_FABRIC_PHASE8_PRIVATE_NATIVE_CALLER_GUARDS_OK");
+            System.err.println("RS_FABRIC_PHASE8_WORLD_AUTHORITY_NATIVE_CALLER_GUARDS_OK");
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Phase 8 JNI callback authentication probe is unavailable", error);
+        }
+    }
+
+    private static void assertPrivateNativeCallbackRejected(
+            Class<?> bridge, String methodName, Class<?>[] parameterTypes, Object... arguments)
+            throws ReflectiveOperationException {
+        Method method = bridge.getDeclaredMethod(methodName, parameterTypes);
+        method.setAccessible(true);
+        try {
+            method.invoke(null, arguments);
+        } catch (InvocationTargetException failure) {
+            if (failure.getCause() instanceof SecurityException) {
+                return;
+            }
+            throw new IllegalStateException(
+                    "private Phase 8 callback " + methodName + " failed for a reason other than caller authentication",
+                    failure.getCause());
+        }
+        throw new IllegalStateException("private Phase 8 callback accepted a reflective direct call: " + methodName);
     }
 
     private static void captureServer(MinecraftServer server) {
@@ -237,6 +330,21 @@ public final class Phase4EventProbeMod implements ModInitializer {
         try {
             boolean worldStateProbe = Boolean.getBoolean(WORLD_STATE_PROBE_PROPERTY);
             ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(server);
+            if (rustTick == PHASE8_SOURCE_RECEIPT_SEQUENCE
+                    && Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY)) {
+                Object sourceRequirementScope = invokeBridge(
+                        "beginPhase8GeneratedClassRequirementScope",
+                        new Class<?>[] {long.class},
+                        rustTick);
+                try {
+                    verifyPhase8LateLocalRefFixture();
+                } finally {
+                    invokeBridge(
+                            "endPhase8GeneratedClassRequirementScope",
+                            new Class<?>[] {Object.class},
+                            sourceRequirementScope);
+                }
+            }
             long delivered = DELIVERED_RUST_EVENTS.get();
             if (delivered != rustTick) {
                 throw new IllegalStateException(
@@ -284,6 +392,42 @@ public final class Phase4EventProbeMod implements ModInitializer {
             return worldStateProbe ? observedWorldState : observed;
         } finally {
             RUST_DISPATCH_TICK.remove();
+        }
+    }
+
+    private static void verifyPhase8LateLocalRefFixture() {
+        boolean result = runPhase8LateLocalRefFixture();
+        if (result) {
+            throw new IllegalStateException("Phase 8 late LocalBooleanRef mixin did not change the target result");
+        }
+        ClassLoader targetLoader = Phase8PromotionLateLocalRefTarget.class.getClassLoader();
+        System.err.printf(
+                "RS_FABRIC_PHASE8_MIXINEXTRAS_LATE_LOCAL_REF_FIXTURE_PASSED rust_sequence=%d result=false target_loader=%s%n",
+                PHASE8_SOURCE_RECEIPT_SEQUENCE,
+                targetLoader.getClass().getName());
+    }
+
+    private static void verifyPhase8FullJavaLocalRefFixture() {
+        boolean result = runPhase8LateLocalRefFixture();
+        if (result) {
+            throw new IllegalStateException("Phase 8 FullJava LocalBooleanRef mixin did not change the target result");
+        }
+        System.err.println(
+                "RS_FABRIC_PHASE8_FULL_JAVA_LOCAL_REF_FIXTURE_PASSED rust_dispatch=absent result=false");
+    }
+
+    private static boolean runPhase8LateLocalRefFixture() {
+        try {
+            Class<?> target = Class.forName(
+                    "dev.rsfabric.frontend.Phase8PromotionLateLocalRefTarget",
+                    true,
+                    Phase4EventProbeMod.class.getClassLoader());
+            return (boolean) target.getMethod("compute").invoke(null);
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            throw new IllegalStateException("Phase 8 late LocalBooleanRef fixture failed", cause);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Phase 8 late LocalBooleanRef fixture is unavailable", failure);
         }
     }
 

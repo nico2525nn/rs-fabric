@@ -381,6 +381,10 @@ fn update_guarded_event_dispatch(
             && harness.protocol_gate.is_some()
             && harness.protocol_ready_at_tick.is_some()
             && harness.runtime_requirement_probe_at_tick.is_none()
+            && harness
+                .protocol_gate
+                .as_ref()
+                .is_some_and(|gate| !gate.is_file())
     }) {
         dispatcher.advance_to(current_tick);
         return;
@@ -508,32 +512,41 @@ fn drive_phase4_harness(
                                     return;
                                 }
                             }
+                            let wait_started_at =
+                                *harness.protocol_ready_at_tick.get_or_insert(clock.tick());
                             println!(
                                 "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY runtime_tick={} rust_event_dispatches={} hybrid_ticks={}",
                                 clock.tick(),
                                 dispatches,
                                 dispatcher.hybrid_ticks()
                             );
-                            runtime
-                                .trigger_phase8_runtime_requirement_probe()
-                                .unwrap_or_else(|error| phase4_smoke_failure(error));
-                            let requirement = runtime.phase8_runtime_requirement();
-                            if requirement.as_ref().is_none_or(|requirement| {
-                                requirement.kind
-                                    != rs_fabric_runtime::runtime_guard::RuntimeRequirementKind::UnplannedClassDefinition
-                                    || requirement.subject
-                                        != "phase8-runtime-guard-smoke"
-                            }) || runtime.phase4_dispatch_enabled()
+                            let Some(requirement) = runtime.phase8_runtime_requirement() else {
+                                if clock.tick().saturating_sub(wait_started_at) > 1_200 {
+                                    phase4_smoke_failure(
+                                        "Phase 8 did not observe the generated LocalBooleanRef receipt within 60 seconds"
+                                            .into(),
+                                    );
+                                }
+                                return;
+                            };
+                            if requirement.kind
+                                != rs_fabric_runtime::runtime_guard::RuntimeRequirementKind::UnplannedClassDefinition
+                                || !phase8_source_requirement_subject_matches(
+                                    &requirement.subject,
+                                    dispatches,
+                                )
+                                || runtime.phase4_dispatch_enabled()
                             {
                                 phase4_smoke_failure(format!(
-                                    "Phase 8 runtime requirement did not latch and close dispatch: requirement={requirement:?}, dispatch_enabled={}",
+                                    "Phase 8 runtime requirement did not match the completed generated-class receipt and active Rust sequence: requirement={requirement:?}, dispatches={dispatches}, dispatch_enabled={}",
                                     runtime.phase4_dispatch_enabled()
                                 ));
                             }
                             harness.runtime_requirement_probe_at_tick = Some(clock.tick());
                             harness.runtime_requirement_probe_dispatches = Some(dispatches);
                             println!(
-                                "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject=phase8-runtime-guard-smoke rust_event_dispatches={dispatches}"
+                                "RS_FABRIC_PHASE8_RUNTIME_REQUIREMENT_LATCHED kind=unplanned-class-definition subject={} rust_event_dispatches={dispatches}",
+                                requirement.subject
                             );
                         }
                         Some(invalidated_at_tick)
@@ -884,7 +897,10 @@ fn drive_phase4_harness(
                 || requirement.as_ref().is_none_or(|requirement| {
                     requirement.kind
                         != rs_fabric_runtime::runtime_guard::RuntimeRequirementKind::UnplannedClassDefinition
-                        || requirement.subject != "phase8-runtime-guard-smoke"
+                        || !phase8_source_requirement_subject_matches(
+                            &requirement.subject,
+                            dispatches_at_invalidation,
+                        )
                 })
                 || dispatcher.mode() != DispatchMode::Hybrid
                 || dispatcher.generation() != 1
@@ -924,8 +940,9 @@ fn drive_phase4_harness(
                 }
             }
             println!(
-                "PHASE8_RUNTIME_GUARD_OK mode=hybrid generation={} kind=unplanned-class-definition subject=phase8-runtime-guard-smoke rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={} dispatch_closed_for_ticks=20 server_stopped=true",
+                "PHASE8_RUNTIME_GUARD_OK mode=hybrid generation={} kind=unplanned-class-definition subject={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={} dispatch_closed_for_ticks=20 server_stopped=true",
                 dispatcher.generation(),
+                requirement.as_ref().map_or("missing", |requirement| requirement.subject.as_str()),
                 dispatches_at_invalidation,
                 dispatches_at_invalidation,
                 runtime.phase4_server_identity().unwrap_or_default(),
@@ -950,6 +967,22 @@ fn embedded_fabric_server_stop_timed_out(current_tick: u64, stop_tick: u64) -> b
 #[cfg(feature = "jvm-callback")]
 fn phase8_promotion_worker_enabled() -> bool {
     env::var("RS_FABRIC_PHASE8_PROMOTION_WORKER").as_deref() == Ok("1")
+}
+
+#[cfg(feature = "jvm-callback")]
+fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u64) -> bool {
+    const EXPECTED_CLASS: &str =
+        "com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl";
+    let Some((generated_class, sequence_and_digest)) = subject.split_once("@rust-sequence=") else {
+        return false;
+    };
+    let Some((sequence, digest)) = sequence_and_digest.split_once("#sha256=") else {
+        return false;
+    };
+    generated_class == EXPECTED_CLASS
+        && sequence.parse::<u64>().ok() == Some(expected_sequence)
+        && digest.len() == 64
+        && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[cfg(feature = "jvm-callback")]
