@@ -1,11 +1,16 @@
 package dev.rsfabric.noop;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 /** A deliberately empty third-party Mod used to exercise the native fast path. */
 public final class NoopFabricMod implements ModInitializer {
     @Override
     public void onInitialize() {
+        if (Boolean.getBoolean("rsfabric.definitionAdmission.fabricLiveProbe")) {
+            ServerTickEvents.END_SERVER_TICK.register(RuntimeDefinitionAdmissionFabricLiveProbe::run);
+        }
+
         // The Phase 4 baseline Mod intentionally registers no listeners or hooks.
         if (Boolean.getBoolean("rsfabric.test.readinessMarkerSpoof")) {
             String descriptor = System.getProperty("rsfabric.worldAuthority.fd", "-1");

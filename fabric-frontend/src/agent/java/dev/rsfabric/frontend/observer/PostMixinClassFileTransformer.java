@@ -17,6 +17,16 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             MAXIMUM_CLASS_OBSERVATION_JSON_UTF8_BYTES + 16L * 1024;
     private static final long MAXIMUM_OBSERVED_MIXIN_METHODS = 65536;
     private static final int MAXIMUM_REPORT_CONFIGURATION_FIELD_LENGTH = 1024;
+    private static final Comparator<ClassObservation> OBSERVATION_ORDER = new Comparator<>() {
+        @Override
+        public int compare(ClassObservation left, ClassObservation right) {
+            int internalNameOrder = left.internalName().compareTo(right.internalName());
+            if (internalNameOrder != 0) return internalNameOrder;
+            int loaderClassOrder = left.loaderClass().compareTo(right.loaderClass());
+            if (loaderClassOrder != 0) return loaderClassOrder;
+            return left.loaderId().compareTo(right.loaderId());
+        }
+    };
 
     private final List<String> includePrefixes;
     private final String probeClass;
@@ -285,16 +295,16 @@ final class PostMixinClassFileTransformer implements ClassFileTransformer {
             oversizedClasses = oversizedClassFileCount;
             processingBudgetExceeded = classFileProcessingBudgetExceededCount;
         }
-        sorted.sort(Comparator
-                .comparing(ClassObservation::internalName)
-                .thenComparing(ClassObservation::loaderClass)
-                .thenComparing(ClassObservation::loaderId));
+        sorted.sort(OBSERVATION_ORDER);
 
-        boolean probeMarkerObserved = sorted.stream().anyMatch(observation ->
-                observation.internalName().equals(probeClass) && observation.probeMarkerPresent());
-        long observedMixinMethods = sorted.stream()
-                .mapToLong(observation -> observation.observedMixinMethods().size())
-                .sum();
+        boolean probeMarkerObserved = false;
+        long observedMixinMethods = 0;
+        for (ClassObservation observation : sorted) {
+            if (observation.internalName().equals(probeClass) && observation.probeMarkerPresent()) {
+                probeMarkerObserved = true;
+            }
+            observedMixinMethods += observation.observedMixinMethods().size();
+        }
         boolean mixinMethodObservationsComplete = inFlightCount == 0
                 && droppedClasses == 0
                 && droppedMixinMethods == 0

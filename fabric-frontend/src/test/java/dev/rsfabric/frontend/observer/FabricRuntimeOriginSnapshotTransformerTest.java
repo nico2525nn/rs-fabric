@@ -30,6 +30,121 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
     }
 
     @Test
+    void capturesExactPinnedMixinGeneratedInnerClassIdentityAfterItsBytesAreWritten() throws Exception {
+        String internalName =
+                "org/spongepowered/asm/mixin/transformer/InnerClassGenerator$InnerClassInfo";
+        byte[] original;
+        try (InputStream input = getClass().getResourceAsStream("/" + internalName + ".class")) {
+            assertNotNull(input, "pinned Sponge Mixin InnerClassInfo class is on the test classpath");
+            original = input.readAllBytes();
+        }
+        assertEquals("50e5e407e9e9b7e65f33bd3fa17ed6bde3496d2dccc8ccd3d9ad79fb6cce78e5",
+                java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(original)));
+
+        byte[] transformed = FabricRuntimeOriginSnapshotTransformer
+                .instrumentMixinGeneratedSourceCapture(original);
+        List<String> hookEvents = new ArrayList<>();
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("accept") || !descriptor.equals("(Lorg/objectweb/asm/ClassVisitor;)V")) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor,
+                            boolean isInterface) {
+                        if (owner.equals(internalName) && List.of(
+                                "getName", "getOriginalName", "getTargetName", "getMixin").contains(methodName)
+                                || owner.equals("org/spongepowered/asm/mixin/extensibility/IMixinInfo")
+                                        && methodName.equals("getClassRef")) {
+                            hookEvents.add(methodName);
+                        }
+                        if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && methodName.equals(
+                                        "captureMixinGeneratedClassSourceFromPinnedMixinInnerClassInfo")) {
+                            hookEvents.add("capture");
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.RETURN) hookEvents.add("return");
+                    }
+                };
+            }
+        }, 0);
+
+        assertEquals(List.of(
+                "getName", "getOriginalName", "getTargetName", "getMixin", "getClassRef", "capture", "return"),
+                hookEvents);
+    }
+
+    @Test
+    void capturesMixinExtrasFinalGeneratedBytesAroundItsPinnedDefinitionSink() throws Exception {
+        String internalName = "com/llamalad7/mixinextras/utils/ClassGenUtils";
+        byte[] original;
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(internalName + ".class")) {
+            assertNotNull(input, "pinned MixinExtras 0.5.5 ClassGenUtils is on the test classpath");
+            original = input.readAllBytes();
+        }
+        assertEquals("dcb95243deb993d2e5dcf6f9431135e0c6ce508e29bbd5768009471b3f1fb76d",
+                java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(original)));
+
+        byte[] transformed = FabricRuntimeOriginSnapshotTransformer
+                .instrumentMixinExtrasGeneratedClassCapture(original);
+        class IsolatedClassLoader extends ClassLoader {
+            IsolatedClassLoader() {
+                super(FabricRuntimeOriginSnapshotTransformerTest.class.getClassLoader());
+            }
+
+            Class<?> definePinnedGenerator(byte[] bytes) {
+                Class<?> generated = defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+                resolveClass(generated);
+                return generated;
+            }
+        }
+        assertEquals(internalName.replace('/', '.'),
+                new IsolatedClassLoader().definePinnedGenerator(transformed).getName(),
+                "injected exception cleanup must keep the pinned generator's stack maps valid");
+        List<String> hookEvents = new ArrayList<>();
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("defineClass")
+                        || !descriptor.equals(
+                                "(Lorg/objectweb/asm/tree/ClassNode;Ljava/lang/invoke/MethodHandles$Lookup;)V")) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor,
+                            boolean isInterface) {
+                        if (owner.equals("dev/rsfabric/noop/RuntimeDefinitionSourceReceiptBridge")) {
+                            hookEvents.add(methodName);
+                        } else if (owner.equals("com/llamalad7/mixinextras/utils/ClassGenUtils$Definer")
+                                && methodName.equals("define")) {
+                            hookEvents.add("definition-sink");
+                        }
+                    }
+                };
+            }
+        }, 0);
+
+        assertEquals(List.of(
+                "captureMixinExtrasGeneratedClass",
+                "definition-sink",
+                "completeMixinExtrasGeneratedClass",
+                "abortMixinExtrasGeneratedClass"), hookEvents);
+    }
+
+    @Test
     void capturesAtThePinnedKnotBoundaryBeforeAnyModPrelaunchDispatch() throws Exception {
         byte[] knotBytes;
         try (InputStream input = getClass().getResourceAsStream(
@@ -468,6 +583,53 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
     }
 
     @Test
+    void capturesTheExactPinnedGameTransformerInputBeforeEntrypointPatching() throws Exception {
+        byte[] transformerBytes;
+        try (InputStream input = getClass().getResourceAsStream(
+                "/net/fabricmc/loader/impl/game/patch/GameTransformer.class")) {
+            assertNotNull(input, "pinned Fabric Loader GameTransformer class is on the test classpath");
+            transformerBytes = input.readAllBytes();
+        }
+
+        byte[] transformed = transform(
+                "net/fabricmc/loader/impl/game/patch/GameTransformer", transformerBytes);
+
+        assertNotNull(transformed);
+        assertTrue(FabricRuntimeOriginSnapshotTransformer.gameTransformerSourceHookInstalled());
+        List<String> captureCalls = new ArrayList<>();
+        int[] sourceReads = {0};
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!name.equals("readClassNode")
+                        || !descriptor.equals(FabricRuntimeOriginSnapshotTransformer
+                                .GAME_TRANSFORMER_READ_CLASS_DESCRIPTOR)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String methodName, String methodDescriptor,
+                            boolean isInterface) {
+                        if (owner.equals("net/fabricmc/loader/impl/util/SimpleClassPath$CpEntry")
+                                && methodName.equals("getInputStream")) {
+                            sourceReads[0]++;
+                        }
+                        if (owner.equals("dev/rsfabric/frontend/observer/PostMixinObserverAgent")
+                                && methodName.equals(
+                                        "captureGameTransformerClassSourceFromPinnedGameTransformer")) {
+                            captureCalls.add(methodDescriptor);
+                        }
+                    }
+                };
+            }
+        }, 0);
+
+        assertEquals(1, sourceReads[0]);
+        assertEquals(List.of(
+                "(Ljava/io/InputStream;Ljava/nio/file/Path;Ljava/lang/String;)Ljava/io/InputStream;"), captureCalls);
+    }
+
+    @Test
     void bindsKnotLoadFramesToRawAndPostMixinDefinitionBoundaries() throws Exception {
         byte[] delegateBytes;
         try (InputStream input = getClass().getResourceAsStream(
@@ -506,7 +668,8 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                         }
                     };
                 }
-                if ((name.equals("getRawClassByteArray") || name.equals("getPostMixinClassByteArray"))
+                if ((name.equals("getRawClassByteArray") || name.equals("getPreMixinClassByteArray")
+                                || name.equals("getPostMixinClassByteArray"))
                         && descriptor.equals("(Ljava/lang/String;Z)[B")) {
                     return new MethodVisitor(Opcodes.ASM9) {
                         @Override
@@ -527,7 +690,8 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                 .filter(hook -> hook.startsWith("beginRuntimeClassDefinitionSourceFromKnot"))
                 .count());
         assertEquals(4, classLoadHooks.stream()
-                .filter(hook -> hook.equals("finishRuntimeClassDefinitionSourceFromKnot(Ljava/lang/Object;)V"))
+                .filter(hook -> hook.equals(
+                        "finishRuntimeClassDefinitionSourceFromKnot(Ljava/lang/Object;Ljava/lang/Class;)V"))
                 .count());
         assertEquals(1, classLoadHooks.stream()
                 .filter(hook -> hook.equals("abortRuntimeClassDefinitionSourceFromKnot(Ljava/lang/Object;)V"))
@@ -536,6 +700,10 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
         assertEquals(3, sourceHooks.stream()
                 .filter(hook -> hook.startsWith("getRawClassByteArray=captureRuntimeRawClassDefinitionSourceFromKnot"))
                 .count());
+        assertTrue(sourceHooks.stream()
+                .filter(hook -> hook.startsWith(
+                        "getPreMixinClassByteArray=captureRuntimePreMixinClassDefinitionSourceFromKnot"))
+                .count() > 0);
         assertEquals(2, sourceHooks.stream()
                 .filter(hook -> hook.startsWith(
                         "getPostMixinClassByteArray=captureRuntimePostMixinClassDefinitionSourceFromKnot"))

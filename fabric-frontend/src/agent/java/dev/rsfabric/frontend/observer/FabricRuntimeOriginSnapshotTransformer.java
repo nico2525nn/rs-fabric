@@ -18,11 +18,25 @@ import org.objectweb.asm.Opcodes;
 final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransformer {
     private static final String KNOT_CLASS = "net/fabricmc/loader/impl/launch/knot/Knot";
     private static final String KNOT_DELEGATE_CLASS = "net/fabricmc/loader/impl/launch/knot/KnotClassDelegate";
+    private static final String GAME_TRANSFORMER_CLASS = "net/fabricmc/loader/impl/game/patch/GameTransformer";
+    static final String GAME_TRANSFORMER_READ_CLASS_DESCRIPTOR =
+            "(Lnet/fabricmc/loader/impl/util/SimpleClassPath;Ljava/lang/String;)Lorg/objectweb/asm/tree/ClassNode;";
     private static final String KNOT_TRY_LOAD_CLASS_DESCRIPTOR = "(Ljava/lang/String;Z)Ljava/lang/Class;";
     private static final String KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR = "(Ljava/lang/String;Z)[B";
     private static final String KNOT_URL_LOADER_CLASS =
             "net/fabricmc/loader/impl/launch/knot/KnotClassLoader$DynamicURLClassLoader";
     private static final String MOD_CANDIDATE = "net/fabricmc/loader/impl/discovery/ModCandidateImpl";
+    private static final String MIXIN_INNER_CLASS_INFO =
+            "org/spongepowered/asm/mixin/transformer/InnerClassGenerator$InnerClassInfo";
+    private static final String MIXIN_INNER_CLASS_INFO_ACCEPT = "(Lorg/objectweb/asm/ClassVisitor;)V";
+    private static final String MIXINEXTRAS_CLASS_GEN_UTILS = "com/llamalad7/mixinextras/utils/ClassGenUtils";
+    private static final String MIXINEXTRAS_CLASS_GEN_UTILS_DEFINE_CLASS =
+            "(Lorg/objectweb/asm/tree/ClassNode;Ljava/lang/invoke/MethodHandles$Lookup;)V";
+    private static final String MIXINEXTRAS_DEFINER = "com/llamalad7/mixinextras/utils/ClassGenUtils$Definer";
+    private static final String MIXINEXTRAS_RECEIPT_BRIDGE =
+            "dev/rsfabric/noop/RuntimeDefinitionSourceReceiptBridge";
+    private static final String MIXINEXTRAS_DEFINER_DEFINE =
+            "(Ljava/lang/String;[BLjava/lang/invoke/MethodHandles$Lookup;)V";
     private static final String MOD_CANDIDATE_SET_DATA = "(Ljava/nio/ByteBuffer;)V";
     private static final String MOD_CANDIDATE_COPY_TO_DIR =
             "(Ljava/nio/file/Path;Z)Ljava/nio/file/Path;";
@@ -56,10 +70,13 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final AtomicBoolean URL_CLASS_PATH_MUTATION_GATE_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
+    private static final AtomicBoolean GAME_TRANSFORMER_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
+    private static final AtomicBoolean MIXIN_GENERATED_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
+    private static final AtomicBoolean MIXINEXTRAS_GENERATED_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
     private static final int MAXIMUM_PINNED_CLASS_BYTES = 16 * 1024 * 1024;
-    // Bind hook installation to the exact Fabric Loader 0.19.5 bytecode pinned in gradle.properties.
-    // Updating Loader requires reviewing its new bytecode and changing these hashes deliberately.
-    private static final Map<String, byte[]> PINNED_FABRIC_CLASS_SHA256 = Map.of(
+    // Bind hooks to the pinned Fabric Loader and Sponge Mixin bytecode in the Gradle dependency lock.
+    // Updating either dependency requires reviewing its new bytecode and changing these hashes deliberately.
+    private static final Map<String, byte[]> PINNED_RUNTIME_CLASS_SHA256 = Map.of(
             KNOT_CLASS,
             HexFormat.of().parseHex("6e218771664bbddbebed69fc0eb933d69a4e72b6e734ed65d74bb69e5ab4b6a7"),
             KNOT_DELEGATE_CLASS,
@@ -69,7 +86,13 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             LOADER_CLASS,
             HexFormat.of().parseHex("090950f79be7e7c9b5eb3e16e5e96bbc9405c2056e59d23c860974f0d8a5f941"),
             MOD_CANDIDATE,
-            HexFormat.of().parseHex("91758f9ae5f094afca0288e0264aca692f56226e01e59e66242e96d4a55fa957"));
+            HexFormat.of().parseHex("91758f9ae5f094afca0288e0264aca692f56226e01e59e66242e96d4a55fa957"),
+            GAME_TRANSFORMER_CLASS,
+            HexFormat.of().parseHex("986c8daa840830274957078e89756cb15222b114ba3c5774993b75b61a035b71"),
+            MIXIN_INNER_CLASS_INFO,
+            HexFormat.of().parseHex("50e5e407e9e9b7e65f33bd3fa17ed6bde3496d2dccc8ccd3d9ad79fb6cce78e5"),
+            MIXINEXTRAS_CLASS_GEN_UTILS,
+            HexFormat.of().parseHex("dcb95243deb993d2e5dcf6f9431135e0c6ce508e29bbd5768009471b3f1fb76d"));
 
     static boolean classPathMutationGateInstalled() {
         return CLASS_PATH_MUTATION_GATE_INSTALLED.get()
@@ -78,11 +101,24 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     }
 
     static boolean runtimeOriginCaptureHooksInstalled() {
-        return classPathMutationGateInstalled() && NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.get();
+        return classPathMutationGateInstalled() && NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.get()
+                && GAME_TRANSFORMER_SOURCE_HOOK_INSTALLED.get();
     }
 
     static boolean nestedCandidateSourceHookInstalled() {
         return NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.get();
+    }
+
+    static boolean gameTransformerSourceHookInstalled() {
+        return GAME_TRANSFORMER_SOURCE_HOOK_INSTALLED.get();
+    }
+
+    static boolean mixinGeneratedSourceHookInstalled() {
+        return MIXIN_GENERATED_SOURCE_HOOK_INSTALLED.get();
+    }
+
+    static boolean mixinExtrasGeneratedSourceHookInstalled() {
+        return MIXINEXTRAS_GENERATED_SOURCE_HOOK_INSTALLED.get();
     }
 
     @Override
@@ -93,16 +129,34 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
+        boolean mixinInnerClassInfo = MIXIN_INNER_CLASS_INFO.equals(className);
+        boolean mixinExtrasClassGenUtils = MIXINEXTRAS_CLASS_GEN_UTILS.equals(className);
         if (!KNOT_CLASS.equals(className) && !KNOT_DELEGATE_CLASS.equals(className)
                 && !KNOT_URL_LOADER_CLASS.equals(className) && !LOADER_CLASS.equals(className)
-                && !MOD_CANDIDATE.equals(className)) {
+                && !MOD_CANDIDATE.equals(className) && !GAME_TRANSFORMER_CLASS.equals(className)
+                && !mixinInnerClassInfo && !mixinExtrasClassGenUtils) {
             return null;
         }
         try {
-            if (loader != ClassLoader.getSystemClassLoader() || classBeingRedefined != null) {
-                throw new IllegalStateException("Fabric Knot classpath code was not loaded by the expected system loader");
+            // Fabric and Sponge Mixin are loaded from the system application class path;
+            // Knot's target loader is separately captured in the immutable origin snapshot.
+            boolean expectedLoader = mixinExtrasClassGenUtils
+                    ? loader != null && loader != ClassLoader.getSystemClassLoader()
+                    : loader == ClassLoader.getSystemClassLoader();
+            if (!expectedLoader || classBeingRedefined != null) {
+                throw new IllegalStateException("pinned runtime hook class was loaded by an unexpected loader");
             }
             requirePinnedArtifactBytes(className, classfileBuffer);
+            if (mixinInnerClassInfo) {
+                byte[] transformed = instrumentMixinGeneratedSourceCapture(classfileBuffer);
+                MIXIN_GENERATED_SOURCE_HOOK_INSTALLED.set(true);
+                return transformed;
+            }
+            if (mixinExtrasClassGenUtils) {
+                byte[] transformed = instrumentMixinExtrasGeneratedClassCapture(classfileBuffer);
+                MIXINEXTRAS_GENERATED_SOURCE_HOOK_INSTALLED.set(true);
+                return transformed;
+            }
             if (KNOT_CLASS.equals(className)) {
                 return instrumentKnot(classfileBuffer);
             }
@@ -121,6 +175,11 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                 NESTED_CANDIDATE_SOURCE_HOOK_INSTALLED.set(true);
                 return transformed;
             }
+            if (GAME_TRANSFORMER_CLASS.equals(className)) {
+                byte[] transformed = instrumentGameTransformerSourceRead(classfileBuffer);
+                GAME_TRANSFORMER_SOURCE_HOOK_INSTALLED.set(true);
+                return transformed;
+            }
             byte[] transformed = instrumentModContainerAssociation(classfileBuffer);
             MOD_CANDIDATE_ASSOCIATION_HOOK_INSTALLED.set(true);
             return transformed;
@@ -136,7 +195,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
 
     /** Authenticate exact transformer input without reopening a racy CodeSource pathname. */
     private static void requirePinnedArtifactBytes(String internalName, byte[] classfileBuffer) {
-        byte[] expectedDigest = PINNED_FABRIC_CLASS_SHA256.get(internalName);
+        byte[] expectedDigest = PINNED_RUNTIME_CLASS_SHA256.get(internalName);
         if (classfileBuffer == null || classfileBuffer.length == 0
                 || classfileBuffer.length > MAXIMUM_PINNED_CLASS_BYTES || expectedDigest == null
                 || !MessageDigest.isEqual(expectedDigest, sha256(classfileBuffer))) {
@@ -150,6 +209,182 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         } catch (java.security.NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("JDK has no SHA-256 implementation", impossible);
         }
+    }
+
+    static byte[] instrumentMixinGeneratedSourceCapture(byte[] classfileBuffer) {
+        ClassReader reader = new ClassReader(classfileBuffer);
+        if (!MIXIN_INNER_CLASS_INFO.equals(reader.getClassName())) {
+            throw new IllegalStateException("pinned Mixin inner-class info transformer received unexpected bytes");
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        AtomicInteger acceptMethods = new AtomicInteger();
+        AtomicInteger acceptReturns = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals("accept") || !descriptor.equals(MIXIN_INNER_CLASS_INFO_ACCEPT)) return method;
+                if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || acceptMethods.incrementAndGet() != 1) {
+                    throw new IllegalStateException("pinned Mixin InnerClassInfo.accept is not unique and concrete");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.RETURN) {
+                            acceptReturns.incrementAndGet();
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                                    MIXIN_INNER_CLASS_INFO, "getName", "()Ljava/lang/String;", false);
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                                    MIXIN_INNER_CLASS_INFO, "getOriginalName", "()Ljava/lang/String;", false);
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                                    MIXIN_INNER_CLASS_INFO, "getTargetName", "()Ljava/lang/String;", false);
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                                    MIXIN_INNER_CLASS_INFO,
+                                    "getMixin",
+                                    "()Lorg/spongepowered/asm/mixin/extensibility/IMixinInfo;",
+                                    false);
+                            super.visitMethodInsn(Opcodes.INVOKEINTERFACE,
+                                    "org/spongepowered/asm/mixin/extensibility/IMixinInfo",
+                                    "getClassRef", "()Ljava/lang/String;", true);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                    "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                                    "captureMixinGeneratedClassSourceFromPinnedMixinInnerClassInfo",
+                                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                    false);
+                        }
+                        super.visitInsn(opcode);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (acceptMethods.get() != 1 || acceptReturns.get() != 1) {
+                    throw new IllegalStateException("pinned Mixin InnerClassInfo.accept shape changed");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    static byte[] instrumentMixinExtrasGeneratedClassCapture(byte[] classfileBuffer) {
+        ClassReader reader = new ClassReader(classfileBuffer);
+        if (!MIXINEXTRAS_CLASS_GEN_UTILS.equals(reader.getClassName())) {
+            throw new IllegalStateException("pinned MixinExtras class generator received unexpected class bytes");
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        AtomicInteger defineClassMethods = new AtomicInteger();
+        AtomicInteger definitionSinks = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals("defineClass") || !descriptor.equals(MIXINEXTRAS_CLASS_GEN_UTILS_DEFINE_CLASS)) {
+                    return method;
+                }
+                if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE))
+                                != Opcodes.ACC_STATIC
+                        || defineClassMethods.incrementAndGet() != 1) {
+                    throw new IllegalStateException("pinned MixinExtras class generator method shape changed");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    private org.objectweb.asm.Label definitionFailureHandler;
+                    private boolean insideDefinitionFailureHandler;
+                    private final AtomicInteger definitionFailureHandlerFrames = new AtomicInteger();
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        boolean definitionSink = opcode == Opcodes.INVOKEINTERFACE
+                                && owner.equals(MIXINEXTRAS_DEFINER)
+                                && calledName.equals("define")
+                                && calledDescriptor.equals(MIXINEXTRAS_DEFINER_DEFINE)
+                                && isInterface;
+                        if (!definitionSink) {
+                            super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            return;
+                        }
+                        if (definitionSinks.incrementAndGet() != 1) {
+                            throw new IllegalStateException("pinned MixinExtras generator has multiple define sinks");
+                        }
+                        // The pinned method stores the exact final ClassWriter bytes and binary name in
+                        // locals 3 and 4 and receives its GeneratedImplDummy Lookup in local 1.
+                        super.visitVarInsn(Opcodes.ALOAD, 4);
+                        super.visitVarInsn(Opcodes.ALOAD, 3);
+                        super.visitVarInsn(Opcodes.ALOAD, 1);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                MIXINEXTRAS_RECEIPT_BRIDGE,
+                                "captureMixinExtrasGeneratedClass",
+                                "(Ljava/lang/String;[BLjava/lang/invoke/MethodHandles$Lookup;)V",
+                                false);
+                        super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                MIXINEXTRAS_RECEIPT_BRIDGE,
+                                "completeMixinExtrasGeneratedClass",
+                                "()V",
+                                false);
+                    }
+
+                    @Override
+                    public void visitTryCatchBlock(
+                            org.objectweb.asm.Label start, org.objectweb.asm.Label end,
+                            org.objectweb.asm.Label handler, String type) {
+                        if ("java/lang/Throwable".equals(type) && definitionFailureHandler == null) {
+                            definitionFailureHandler = handler;
+                        }
+                        super.visitTryCatchBlock(start, end, handler, type);
+                    }
+
+                    @Override
+                    public void visitLabel(org.objectweb.asm.Label label) {
+                        super.visitLabel(label);
+                        if (label == definitionFailureHandler) insideDefinitionFailureHandler = true;
+                    }
+
+                    @Override
+                    public void visitFrame(int type, int numLocal, Object[] local, int numStack, Object[] stack) {
+                        super.visitFrame(type, numLocal, local, numStack, stack);
+                        if (insideDefinitionFailureHandler) {
+                            insideDefinitionFailureHandler = false;
+                            if (definitionFailureHandlerFrames.incrementAndGet() != 1) {
+                                throw new IllegalStateException("pinned MixinExtras failure handler frame is ambiguous");
+                            }
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                    MIXINEXTRAS_RECEIPT_BRIDGE,
+                                    "abortMixinExtrasGeneratedClass",
+                                    "()V",
+                                    false);
+                        }
+                    }
+
+                    @Override
+                    public void visitEnd() {
+                        if (definitionFailureHandler == null || definitionFailureHandlerFrames.get() != 1) {
+                            throw new IllegalStateException("pinned MixinExtras failure handler shape changed");
+                        }
+                        super.visitEnd();
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (defineClassMethods.get() != 1 || definitionSinks.get() != 1) {
+                    throw new IllegalStateException("pinned MixinExtras definition sink shape changed");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
     }
 
     private static byte[] instrumentKnot(byte[] classfileBuffer) {
@@ -296,15 +531,18 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
         int tryLoadLocals = originalMaxLocals(reader, "tryLoadClass", KNOT_TRY_LOAD_CLASS_DESCRIPTOR);
         int rawClassLocals = originalMaxLocals(
                 reader, "getRawClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
+        int preMixinLocals = originalMaxLocals(
+                reader, "getPreMixinClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
         int postMixinLocals = originalMaxLocals(
                 reader, "getPostMixinClassByteArray", KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR);
-        if (tryLoadLocals < 3 || rawClassLocals < 4 || postMixinLocals < 3) {
+        if (tryLoadLocals < 3 || rawClassLocals < 4 || preMixinLocals < 3 || postMixinLocals < 3) {
             throw new IllegalStateException("pinned Knot class-definition source method locals changed");
         }
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         AtomicInteger guardedMethods = new AtomicInteger();
         AtomicInteger tryLoadMethods = new AtomicInteger();
         AtomicInteger rawClassMethods = new AtomicInteger();
+        AtomicInteger preMixinMethods = new AtomicInteger();
         AtomicInteger postMixinMethods = new AtomicInteger();
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
@@ -333,6 +571,12 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                         requireUniqueConcreteMethod(access, postMixinMethods, "Knot post-Mixin class-byte lookup");
                         return instrumentKnotPostMixinBytes(
                                 super.visitMethod(access, name, descriptor, signature, exceptions), postMixinLocals);
+                    }
+                    if (name.equals("getPreMixinClassByteArray")
+                            && descriptor.equals(KNOT_CLASS_BYTE_ARRAY_DESCRIPTOR)) {
+                        requireUniqueConcreteMethod(access, preMixinMethods, "Knot pre-Mixin class-byte lookup");
+                        return instrumentKnotPreMixinClassBytes(
+                                super.visitMethod(access, name, descriptor, signature, exceptions), preMixinLocals);
                     }
                     return super.visitMethod(access, name, descriptor, signature, exceptions);
                 }
@@ -373,7 +617,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             @Override
             public void visitEnd() {
                 if (guardedMethods.get() != 3 || tryLoadMethods.get() != 1
-                        || rawClassMethods.get() != 1 || postMixinMethods.get() != 1) {
+                        || rawClassMethods.get() != 1 || preMixinMethods.get() != 1 || postMixinMethods.get() != 1) {
                     throw new IllegalStateException(
                             "pinned KnotClassDelegate classpath or definition-source methods changed");
                 }
@@ -442,11 +686,12 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                 if (opcode == Opcodes.ARETURN) {
                     super.visitVarInsn(Opcodes.ASTORE, resultLocal);
                     super.visitVarInsn(Opcodes.ALOAD, tokenLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
                     super.visitMethodInsn(
                             Opcodes.INVOKESTATIC,
                             "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
                             "finishRuntimeClassDefinitionSourceFromKnot",
-                            "(Ljava/lang/Object;)V",
+                            "(Ljava/lang/Object;Ljava/lang/Class;)V",
                             false);
                     super.visitVarInsn(Opcodes.ALOAD, resultLocal);
                 }
@@ -511,6 +756,29 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                             Opcodes.INVOKESTATIC,
                             "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
                             "captureRuntimePostMixinClassDefinitionSourceFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/String;[B)V",
+                            false);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                }
+                super.visitInsn(opcode);
+            }
+        };
+    }
+
+    private static MethodVisitor instrumentKnotPreMixinClassBytes(MethodVisitor method, int originalMaxLocals) {
+        int resultLocal = originalMaxLocals;
+        return new MethodVisitor(Opcodes.ASM9, method) {
+            @Override
+            public void visitInsn(int opcode) {
+                if (opcode == Opcodes.ARETURN) {
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "captureRuntimePreMixinClassDefinitionSourceFromKnot",
                             "(Ljava/lang/Object;Ljava/lang/String;[B)V",
                             false);
                     super.visitVarInsn(Opcodes.ALOAD, resultLocal);
@@ -738,6 +1006,71 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                 if (addModMethods.get() != 1 || containerConstructors.get() != 1
                         || candidateAssociations.get() != 1) {
                     throw new IllegalStateException("pinned FabricLoaderImpl.addMod construction site changed");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] instrumentGameTransformerSourceRead(byte[] classfileBuffer) {
+        ClassReader reader = new ClassReader(classfileBuffer);
+        if (!GAME_TRANSFORMER_CLASS.equals(reader.getClassName())) {
+            throw new IllegalStateException("GameTransformer source hook received unexpected class bytes");
+        }
+        int originalMaxLocals = originalMaxLocals(
+                reader, "readClassNode", GAME_TRANSFORMER_READ_CLASS_DESCRIPTOR);
+        if (originalMaxLocals < 6) {
+            throw new IllegalStateException("pinned GameTransformer source method locals changed");
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        AtomicInteger readClassNodeMethods = new AtomicInteger();
+        AtomicInteger sourceStreams = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals("readClassNode") || !descriptor.equals(GAME_TRANSFORMER_READ_CLASS_DESCRIPTOR)) {
+                    return method;
+                }
+                requireUniqueConcreteMethod(access, readClassNodeMethods, "Fabric GameTransformer.readClassNode");
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                        if (opcode == Opcodes.INVOKEVIRTUAL
+                                && owner.equals("net/fabricmc/loader/impl/util/SimpleClassPath$CpEntry")
+                                && calledName.equals("getInputStream")
+                                && calledDescriptor.equals("()Ljava/io/InputStream;")) {
+                            if (sourceStreams.incrementAndGet() != 1) {
+                                throw new IllegalStateException("pinned GameTransformer source stream is ambiguous");
+                            }
+                            super.visitVarInsn(Opcodes.ALOAD, 4);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKEVIRTUAL,
+                                    "net/fabricmc/loader/impl/util/SimpleClassPath$CpEntry",
+                                    "getOrigin",
+                                    "()Ljava/nio/file/Path;",
+                                    false);
+                            super.visitVarInsn(Opcodes.ALOAD, 2);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                                    "captureGameTransformerClassSourceFromPinnedGameTransformer",
+                                    "(Ljava/io/InputStream;Ljava/nio/file/Path;Ljava/lang/String;)Ljava/io/InputStream;",
+                                    false);
+                        }
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (readClassNodeMethods.get() != 1 || sourceStreams.get() != 1) {
+                    throw new IllegalStateException("pinned GameTransformer source read boundary changed");
                 }
                 super.visitEnd();
             }
