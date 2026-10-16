@@ -17,7 +17,8 @@
     "ServerNetworkIoSubclassMixin",
     "ServerPropertiesHandlerTamperMixin",
     "ServerIpGetterOverwriteMixin",
-    "ServerPortGetterOverwriteMixin"
+    "ServerPortGetterOverwriteMixin",
+    "Phase8BenignTickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

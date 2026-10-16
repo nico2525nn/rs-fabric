@@ -105,64 +105,6 @@ final class PinnedMinecraft1201Methods {
             Map.entry("net/minecraft/server/MinecraftServer#shutdown()V", "16d4aa673df977e0a0649b38e1438e04e23568b5af475a9e300bc718519f467a"),
             Map.entry("net/minecraft/server/MinecraftServer#stop(Z)V", "3a834d1a9d7e94cf513abef2a875ce98e61cd27a7ad6808c9249b535ec4e10f3"),
             Map.entry("net/minecraft/server/MinecraftServer#runServer()V", "ccf87f66a7577d8e557ce633c64a3b954fcdc3a20cce7aafb3b874d5627daad8"),
-            Map.entry("net/minecraft/server/MinecraftServer#createCrashReport(Ljava/lang/Throwable;)Lnet/minecraft/util/crash/CrashReport;", "5cd392103b305126b983e748a0787a9b03af19a2db7fa52325db860da0484de3"),
-            Map.entry("net/minecraft/server/MinecraftServer#shouldKeepTicking()Z", "cda74ab4779c5861b5e560fc35228979755af83a39e7c9229f759b4fd33aac43"),
-            Map.entry("net/minecraft/server/MinecraftServer#runTasksTillTickEnd()V", "bf86a1e6fe67a390495f884a2a0b2bfeba636f48a1100cfa1612bb207a504cd5"),
-            Map.entry("net/minecraft/server/MinecraftServer#loadFavicon()Ljava/util/Optional;", "85d31acba6e71d7107881096ec221ae516e02d6d2f6a612a9fae8ed19ef0bacb"),
-            Map.entry("net/minecraft/server/MinecraftServer#getRunDirectory()Ljava/io/File;", "52391eb90260c57ac794806831ef8a0af702a32861ac9fdddd73aa80865b44ac"),
-            Map.entry("net/minecraft/server/MinecraftServer#setCrashReport(Lnet/minecraft/util/crash/CrashReport;)V", "dc9ad9e89165444fdba86f5875a3c3404f43b40dc37db6ce32d0dd13200dd9c0"),
-            Map.entry("net/minecraft/server/MinecraftServer#exit()V", "25cf91558a8e1133a3e691cec10215b62ac8c30c84fd26ebb4ed88739eceb92a"),
-            Map.entry("net/minecraft/server/MinecraftServer#tick(Ljava/util/function/BooleanSupplier;)V", "6ee6f8fcdc13b7f7ffb7ee5a691e49097a49130e3702cb3a937dc2cb5f13151f"),
-            Map.entry("net/minecraft/server/MinecraftServer#createMetadata()Lnet/minecraft/server/ServerMetadata;", "743a7bddefb6fd973926ae24c766657295d0d42a610eab1f793098bb34bb3fb2"),
-            Map.entry("net/minecraft/server/MinecraftServer#createMetadataPlayers()Lnet/minecraft/server/ServerMetadata$Players;", "373f94f1874935408b316a0e4b5c1e0e8a096a1389af145cbb2d26ed9bcf01fb"),
-            Map.entry("net/minecraft/server/MinecraftServer#tickWorlds(Ljava/util/function/BooleanSupplier;)V", "3c01b1c1f336ba408d7649899745c622a093494777c38a929a4fd4c6e14a56bb"),
-            Map.entry("net/minecraft/server/MinecraftServer#sendTimeUpdatePackets(Lnet/minecraft/server/world/ServerWorld;)V", "5e04feb8dda40ca689883d69f7b010870304017bc536295c183f1411a5ac3300"),
-            Map.entry("net/minecraft/server/MinecraftServer#getFile(Ljava/lang/String;)Ljava/io/File;", "549a936f01c67b77da59f5048ec47395d7c222e582fb1e1a29893a9827a6b544"),
-            Map.entry("net/minecraft/server/MinecraftServer#getOverworld()Lnet/minecraft/server/world/ServerWorld;", "2803e3ba662084792391a750453317fab64ffcac709f3ecab2104c3c637f6017"),
-            Map.entry("net/minecraft/server/MinecraftServer#getWorlds()Ljava/lang/Iterable;", "499379cbafe59210d44016f5a40c3074c799444a4ec7425453c019e29cf1b260"),
-            Map.entry("net/minecraft/server/MinecraftServer#getMaxPlayerCount()I", "f45687201c53adadd5c641719cbc53c36c39d4e769e3e8d48ad91e5aeff01b09"),
-            Map.entry("net/minecraft/server/MinecraftServer#addSystemDetails(Lnet/minecraft/util/SystemDetails;)Lnet/minecraft/util/SystemDetails;", "3ba99a5f5d0529020f460587a7971197d594adba202e098e261b2067630ba678"),
-            Map.entry("net/minecraft/server/MinecraftServer#addExtraSystemDetails(Lnet/minecraft/util/SystemDetails;)Lnet/minecraft/util/SystemDetails;", "04331a68a5310fe4121b8c83f7fdc11a6a3605e9d18b9938ab8c569cbc4f70c7"),
-            Map.entry("net/minecraft/server/MinecraftServer#isDedicated()Z", "a59860365fff33939dbcc172798c1f379390796ea43a4e19ea0e306c4964041b"),
-            Map.entry("net/minecraft/server/MinecraftServer#getPlayerManager()Lnet/minecraft/server/PlayerManager;", "647eae8b08cffd33f5e7beec7ec95e8f4cf69544f39632c4451d0e457cf97d11"),
-            Map.entry("net/minecraft/server/MinecraftServer#getNetworkIo()Lnet/minecraft/server/ServerNetworkIo;", "c956cd8ed16c335a0783299a0bd7431f3c3dae4cf21e2aa3b6408aeef36b67f9"),
-            Map.entry("net/minecraft/server/MinecraftServer#hideOnlinePlayers()Z", "53439fcd54d5dcbb66acf9081ce2342ecbb4a025268389ce5b723c380080895b"),
-            Map.entry("net/minecraft/server/MinecraftServer#shouldEnforceSecureProfile()Z", "5062b8247ac0f5a3f6c42818e8360015d7fc8786957a169c6e8524a9d78f2c05"),
-            Map.entry("net/minecraft/server/MinecraftServer#getCommandFunctionManager()Lnet/minecraft/server/function/CommandFunctionManager;", "364d73efb1c3c3916eb975f4bd2e8fb6f6e16328b1d73a2b0fde747ad7045290"),
-            Map.entry("net/minecraft/server/MinecraftServer#getGameRules()Lnet/minecraft/world/GameRules;", "be175b5602156d414e5f79d719d33f41addd5c7c8b14b56e24ea590e273fa0c1"),
-            Map.entry("net/minecraft/server/MinecraftServer#getBossBarManager()Lnet/minecraft/entity/boss/BossBarManager;", "5f1244e9b8b74fe4a38503f6b1ad3d77cdf7c9840e4dd194007914e427e6ce71"),
-            Map.entry("net/minecraft/server/MinecraftServer#getTickTime()F", "f79ddf05d2387de77a8c164c1cfb0dbf77c286e86e1f277ea6ee87f8488e0119"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpProperties(Ljava/nio/file/Path;)V", "de9e788d677caa8bebaca83a3fe7ff8a6f18f58f66d51ac556bc3dd94c619108"),
-            Map.entry("net/minecraft/server/MinecraftServer#dump(Ljava/nio/file/Path;)V", "eba2cae1f7c2729b1ed8ae97c83c58183487cf2b7859a50a2b1b1230db0e2da6"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpStats(Ljava/nio/file/Path;)V", "fe27bb07f13ee768e6200c28d6c51755cfb06345db999247a43248ef385fa1bc"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpGamerules(Ljava/nio/file/Path;)V", "50b6af1a8577071d0dba3de5b081a55326337c59cb7741a2235c8174e6ba87b7"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpClasspath(Ljava/nio/file/Path;)V", "b2014264e6ed1bb65838fd2dfc3a6a60dffdbd5c8123631592f8c51212a5f010"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpThreads(Ljava/nio/file/Path;)V", "f186e1f8763921d2ea8778327a64d55bc7ee362622553cf392b118e4adea28b0"),
-            Map.entry("net/minecraft/server/MinecraftServer#dumpNativeModules(Ljava/nio/file/Path;)V", "0e258ab0d3ce1970ea5731e63f18c9aa86b4e6645378965540051358ef377c12"),
-            Map.entry("net/minecraft/server/MinecraftServer#startTickMetrics()V", "6cc954a4d8fb79b4faefe16b2337828515580c0dd69a9406ad7c6a9d4c01ec78"),
-            Map.entry("net/minecraft/server/MinecraftServer#endTickMetrics()V", "a4eda6d186dbe3b45411f4ee7bdd000e8e3612c416482caa8307e5c04dee1775"),
-            Map.entry("net/minecraft/server/MinecraftServer#forceStopRecorder()V", "ec12a81a7f6fcabf29b99a8cc7de98571d42c987ce77ffcab3417639ea5d182b"),
-            Map.entry("net/minecraft/server/MinecraftServer#getRegistryManager()Lnet/minecraft/registry/DynamicRegistryManager$Immutable;", "acb8ccac8d32f80eb76e46713bddff3e3eb94eb6086771805ed7659fc9c2abf6"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_37370(Ljava/nio/file/Path;)V", "617b0b57770a6089682c8d5c2b9a1c7870f7f7d84d49880672fa5b09208ee2ac"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_37328(Ljava/nio/file/Path;)V", "61b8af84f59fa59e14ce5a2430ac687f79fcd8907e05b97f2e66c84f1fa072b1"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_38580(Lnet/minecraft/util/WinNativeModuleUtil$NativeModule;)Ljava/lang/String;", "e4c3c673fd416694991f4a716b694725cd5bc84d3efc909949a50ff838ba50da"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_37325()Ljava/lang/String;", "e76b60b53bd5ddb1200a528f867e12fb5a57fa8375e3770a59f381c768083842"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_41237()Ljava/lang/String;", "69616e745e3aec6eed96b0aaafb976e0c53982a293065ea135040ddf668c8e50"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_46222()Ljava/lang/String;", "e4c8f89a20c4865961e5629a63213d725414427e6f6acf3e96dbcbe49cc17f5e"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_46223()Ljava/lang/String;", "7e486fbfccaffb4596e41947d83f2dd1366cdf301d1b645aa09b96bdee0734ec"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_46220(Lnet/minecraft/resource/ResourcePackProfile;)Ljava/lang/String;", "9a09c179fdbc1fd5e886721cd2290d47915e3c8c044666a42454b21f9fc1c635"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_37327()Ljava/lang/String;", "a38979fda81aa78d4a377aa573337100d1c24e7d62fedfaf6ae1128edf604985"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_39965()Ljava/lang/String;", "c50cf42061e4cc8005754fa469e638102392f8b2fcb755f7e2d5e5ba5130df5a"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_3733(Lnet/minecraft/server/world/ServerWorld;)Ljava/lang/String;", "44aa8d9c7bf57a2718d5db10e2ba3375b070df4f1de93dfe4138cddc62e5cf34"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_49387(Ljava/nio/file/Path;)Ljava/util/Optional;", "b6f233041d2411eb66ac71d04157a83d66d535de73b220b0dd9886fa440665ce"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_49383()Ljava/util/Optional;", "d1f0f1582efa6841353ba00a0c97ab0fb9c77793bd6d64eddb7eb19c98c4c9bf"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_49388(Ljava/nio/file/Path;)Z", "dcf2c533f5a155b174c13ab4c0294c7cddd69bb7bd40ff7f15504452dbc20d3d"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_49389(Ljava/nio/file/Path;)Z", "4fc81d7e5a5da8ae287cb096169615d299ce4494df590fb90fc67877385ce46e"),
-            Map.entry("net/minecraft/server/MinecraftServer#isMainThread()Z", "ef67f0f152bcaaa674fd8b4c96ed01b6d1eab86aba70cbc19d81147a3fd77bea"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_40055()Z", "00aa39e62b2e6a15646af0cee63c83873c319bb2349eec4fd1ca95d75f1d740d"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_40056(Lnet/minecraft/server/world/ServerWorld;)Z", "039223f7ec00ee26998c14688ca7a9149ae6f33d78f8c3609731bc55f8759a1d"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_3854(Ljava/lang/Thread;Ljava/lang/Throwable;)V", "b171ac6a64c82bb70e001ebb614af3b57b40f50aad549f1257b78e6a35106f8c"),
-            Map.entry("net/minecraft/server/MinecraftServer#method_29739(Ljava/util/concurrent/atomic/AtomicReference;)V", "a162965c6d16c545e69e2642a3c3c162d0b80586bde8ca0a054baa8b84b764a7"),
             Map.entry("net/minecraft/server/MinecraftServer#handler$<mixin>$fabric-gametest-api-v1$tickWorlds(Ljava/util/function/BooleanSupplier;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "8e09ba5c5b31403f0c7c989f3855301821983501c9ac297185dc23803a752b89"),
             Map.entry("net/minecraft/server/MinecraftServer#handler$<mixin>$fabric-lifecycle-events-v1$beforeSetupServer(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "a57ca1b4549718c009667fded52a13b9a17daee474084cde36573aab31717369"),
             Map.entry("net/minecraft/server/MinecraftServer#handler$<mixin>$fabric-lifecycle-events-v1$afterSetupServer(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "62cafe37146652aa00eb7f191c0ee5636ff4b704ae505dc3069f5e277fc68c5f"),
@@ -182,38 +124,6 @@ final class PinnedMinecraft1201Methods {
                     "d3bfc49ff4d261de308df5979e5ceed84e080bdf24e5ce391749b3e11fce2479"),
             Map.entry(key(SERVER_MAIN, "method_29734", MAIN_FACTORY_METHOD_DESCRIPTOR),
                     "180051c3975af185ada506968381daa46f255e13acabf8729fbfe4e61ff5939a"),
-            Map.entry(key(SERVER_MAIN, "method_28126", "()Z"),
-                    "3b71e88cd804091ca58c602567207a5122cf1566ab1f718fbaecdbb506687fe9"),
-            Map.entry(key(SERVER_MAIN,
-                            "method_43612",
-                            "(Lnet/minecraft/server/SaveLoading$ServerConfig;"
-                                    + "Lnet/minecraft/world/level/storage/LevelStorage$Session;Ljoptsimple/OptionSet;"
-                                    + "Ljoptsimple/OptionSpec;Lnet/minecraft/server/dedicated/ServerPropertiesLoader;"
-                                    + "Ljoptsimple/OptionSpec;Ljava/util/concurrent/Executor;)"
-                                    + "Ljava/util/concurrent/CompletableFuture;"),
-                    "fc512cd5b12a59b2ecffdfd7d1c6820203444f15c734d97dd1144dc4974fb357"),
-            Map.entry(key(SERVER_MAIN,
-                            "method_43613",
-                            "(Lnet/minecraft/world/level/storage/LevelStorage$Session;Ljoptsimple/OptionSet;"
-                                    + "Ljoptsimple/OptionSpec;Lnet/minecraft/server/dedicated/ServerPropertiesLoader;"
-                                    + "Ljoptsimple/OptionSpec;Lnet/minecraft/server/SaveLoading$LoadContextSupplierContext;)"
-                                    + "Lnet/minecraft/server/SaveLoading$LoadContext;"),
-                    "507569372176feb131832538335f7bdfa56a3ada29ceb8343b265f740d4591df"),
-            Map.entry(key(SERVER_MAIN, "writePidFile", "(Ljava/nio/file/Path;)V"),
-                    "09ce6ef8b26edd0545b88d1cf082389bb164df17d85a325e5e98973b11f44c13"),
-            Map.entry(key(SERVER_MAIN,
-                            "createServerConfig",
-                            "(Lnet/minecraft/server/dedicated/ServerPropertiesHandler;"
-                                    + "Lnet/minecraft/world/level/storage/LevelStorage$Session;Z"
-                                    + "Lnet/minecraft/resource/ResourcePackManager;)"
-                                    + "Lnet/minecraft/server/SaveLoading$ServerConfig;"),
-                    "75cd939caf25c6fe1f609707e020a2397b4e8cc06e0ca16e8149dce643f42313"),
-            Map.entry(key(SERVER_MAIN,
-                            "forceUpgradeWorld",
-                            "(Lnet/minecraft/world/level/storage/LevelStorage$Session;"
-                                    + "Lcom/mojang/datafixers/DataFixer;ZLjava/util/function/BooleanSupplier;"
-                                    + "Lnet/minecraft/registry/Registry;)V"),
-                    "b0ca827ca865b862e4aabc5a2e51056f58bcdffa158cca397d84eba66a0b4d47"),
             Map.entry(key(SERVER_MAIN,
                             "handler$<mixin>$fabric-data-generation-api-v1$main",
                             "([Ljava/lang/String;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V"),
@@ -266,16 +176,29 @@ final class PinnedMinecraft1201Methods {
     private static final Map<String, String> PINNED_READINESS_METHOD_CLOSURE_FINGERPRINTS = Map.of(
             MINECRAFT_SERVER, "8f1c94a1c29e2a6b6d6d76bdebeeea16d275dd7e74ce9a651d72a84d5fee7fd2",
             SERVER_NETWORK_IO, "b6f7ae1ffbb6c17e7a45ac2d5c6c31f1a8271d7c6b640f974e69b96e7522dee2");
-    private static final Map<String, List<String>> PINNED_CALL_GRAPH_ROOTS = Map.of(
+    // Pin lifecycle/control bodies and the fixed Fabric callbacks they invoke.
+    // Ordinary same-class callees are intentionally not expanded: for example,
+    // server tick methods remain open to normal gameplay Mixins in FullJava.
+    private static final Map<String, Set<String>> PINNED_CONTROL_METHOD_NAMES = Map.of(
             MINECRAFT_SERVER,
-            List.of(
-                    key(MINECRAFT_SERVER, "stop", "(Z)V"),
-                    key(MINECRAFT_SERVER, "runServer", "()V"),
-                    key(MINECRAFT_SERVER, "shutdown", "()V"),
-                    key(MINECRAFT_SERVER, "save", "(ZZZ)Z"),
-                    key(MINECRAFT_SERVER, "startServer", START_SERVER_DESCRIPTOR)),
+            Set.of(
+                    "stop", "runServer", "shutdown", "save", "saveAll", "setupServer", "startServer",
+                    "handler$<mixin>$fabric-gametest-api-v1$tickWorlds",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$beforeSetupServer",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$afterSetupServer",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$beforeShutdownServer",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$afterShutdownServer",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$onStartTick",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$onEndTick",
+                    "handler$<mixin>$fabric-lifecycle-events-v1$onUnloadWorldAtShutdown",
+                    "handler$<mixin>$fabric-registry-sync-v0$beforeSetupServer"),
             SERVER_MAIN,
-            List.of(key(SERVER_MAIN, "main", SERVER_MAIN_DESCRIPTOR)));
+            Set.of(
+                    "main", "method_29734",
+                    "handler$<mixin>$fabric-data-generation-api-v1$main",
+                    "redirect$<mixin>$fabric-gametest-api-v1$isEulaAgreedTo",
+                    "handler$<mixin>$fabric-gametest-api-v1$main",
+                    "handler$<mixin>$fabric-gametest-api-v1$exitOnError"));
 
     private PinnedMinecraft1201Methods() {}
 
@@ -304,8 +227,8 @@ final class PinnedMinecraft1201Methods {
             // Main is pinned after the fixed Fabric Mixin set has transformed it.
             // Those trusted callbacks add early-exit control-flow edges, so checking
             // the vanilla CFG here would reject the exact post-Mixin class we pin.
-            // The complete Main closure (including those callbacks and factory
-            // targets) is compared byte-for-byte through canonical fingerprints.
+            // Main, its dedicated-server factory, and the fixed startup callbacks
+            // are compared byte-for-byte through canonical fingerprints.
             return matchesPinnedClassFingerprints(className, classBytes);
         }
         return matchesPinnedClassFingerprints(className, classBytes);
@@ -320,14 +243,39 @@ final class PinnedMinecraft1201Methods {
         }
     }
 
+    private static List<String> pinnedControlMethodKeys(String className) {
+        Set<String> names = PINNED_CONTROL_METHOD_NAMES.get(className);
+        if (names == null) return null;
+        String prefix = className + "#";
+        List<String> methods = PINNED_FINGERPRINTS.keySet().stream()
+                .filter(methodKey -> methodKey.startsWith(prefix))
+                .filter(methodKey -> {
+                    int descriptorStart = methodKey.indexOf('(', prefix.length());
+                    return descriptorStart > prefix.length()
+                            && names.contains(methodKey.substring(prefix.length(), descriptorStart));
+                })
+                .toList();
+        Set<String> foundNames = methods.stream()
+                .map(methodKey -> methodKey.substring(prefix.length(), methodKey.indexOf('(', prefix.length())))
+                .collect(java.util.stream.Collectors.toSet());
+        if (!foundNames.containsAll(names)) {
+            Set<String> missing = new HashSet<>(names);
+            missing.removeAll(foundNames);
+            throw new IllegalStateException("control methods have no reviewed fingerprint: " + missing);
+        }
+        return methods;
+    }
+
     static Map<String, String> expectedFingerprintsForClass(String className) {
         String pinnedFullClassFingerprint = PINNED_FULL_CLASS_FINGERPRINTS.get(className);
         if (pinnedFullClassFingerprint != null) {
             return Map.of(fullClassKey(className), pinnedFullClassFingerprint);
         }
         Map<String, String> expected = new LinkedHashMap<>();
+        List<String> controlMethods = pinnedControlMethodKeys(className);
         for (Map.Entry<String, String> entry : PINNED_FINGERPRINTS.entrySet()) {
-            if (entry.getKey().startsWith(className + "#")) {
+            if (entry.getKey().startsWith(className + "#")
+                    && (controlMethods == null || controlMethods.contains(entry.getKey()))) {
                 expected.put(entry.getKey(), entry.getValue());
             }
         }
@@ -699,15 +647,19 @@ final class PinnedMinecraft1201Methods {
         if (PINNED_FULL_CLASS_FINGERPRINTS.containsKey(className)) {
             return Map.of(fullClassKey(className), fingerprintWholeClass(className, classBytes));
         }
-        List<String> methods = PINNED_FINGERPRINTS.keySet().stream()
-                .filter(key -> key.startsWith(className + "#"))
-                .toList();
+        List<String> methods = pinnedControlMethodKeys(className);
+        if (methods == null) {
+            methods = PINNED_FINGERPRINTS.keySet().stream()
+                    .filter(key -> key.startsWith(className + "#"))
+                    .toList();
+        }
         if (methods.isEmpty()
                 && !PINNED_READINESS_METHOD_CLOSURE_ROOTS.containsKey(className)) {
             throw new IllegalArgumentException("no pinned readiness methods for " + className);
         }
-        List<String> roots = PINNED_CALL_GRAPH_ROOTS.get(className);
-        if (roots != null) methods = includeMixinHelpersCalledBy(classBytes, className, roots);
+        if (PINNED_CONTROL_METHOD_NAMES.containsKey(className)) {
+            methods = includeDeclaredMethods(classBytes, className, methods);
+        }
         Map<String, String> fingerprints = new LinkedHashMap<>(fingerprintMethods(classBytes, methods));
         List<String> readinessRoots = PINNED_READINESS_METHOD_CLOSURE_ROOTS.get(className);
         if (readinessRoots != null) {
@@ -719,6 +671,23 @@ final class PinnedMinecraft1201Methods {
 
     private static String readinessClosureKey(String className) {
         return className + "#<readiness-closure>()V";
+    }
+
+    private static List<String> includeDeclaredMethods(
+            byte[] classBytes, String className, List<String> pinnedMethods) {
+        ClassNode type = new ClassNode(Opcodes.ASM9);
+        new ClassReader(classBytes).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!className.equals(type.name)) {
+            throw new IllegalArgumentException("server class name does not match its bytes");
+        }
+        Set<String> declared = new HashSet<>();
+        for (MethodNode method : type.methods) {
+            String methodKey = key(className, normalizeMixinMethodName(method.name), method.desc);
+            if (!declared.add(methodKey)) {
+                throw new IllegalArgumentException("Mixin method-name normalization is ambiguous: " + methodKey);
+            }
+        }
+        return pinnedMethods.stream().filter(declared::contains).toList();
     }
 
     private static String fingerprintMethodClosure(byte[] classBytes, List<String> methods) {

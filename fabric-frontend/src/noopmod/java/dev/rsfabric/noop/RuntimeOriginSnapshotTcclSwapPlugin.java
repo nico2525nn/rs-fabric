@@ -238,6 +238,9 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
         if (mixinClassName.endsWith(".ServerPortGetterOverwriteMixin")) {
             return Boolean.getBoolean("rsfabric.test.serverPortGetterOverwriteProbe");
         }
+        if (mixinClassName.endsWith(".Phase8BenignTickMixin")) {
+            return Boolean.getBoolean("rsfabric.test.phase8BenignTickMixin");
+        }
         return true;
     }
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}

@@ -40,6 +40,8 @@ def serverPortGetterOverwriteProbeEnabled = providers.gradleProperty(
         'rsfabric.serverPortGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
 def phase8PropertiesRaceProbeEnabled = providers.gradleProperty('rsfabric.phase8PropertiesRaceProbe')
         .map { it.toBoolean() }.getOrElse(false)
+def phase8BenignTickMixinEnabled = providers.gradleProperty('rsfabric.phase8BenignTickMixin')
+        .map { it.toBoolean() }.getOrElse(false)
 def phase8MalformedReadinessProbeEnabled = providers.gradleProperty('rsfabric.phase8MalformedReadinessProbe')
         .map { it.toBoolean() }.getOrElse(false)
 def phase2RunDirectoryName = providers.gradleProperty('rsfabric.phase2RunDirectoryName').getOrElse('phase2-run')
@@ -1683,6 +1685,9 @@ loom {
             systemProperties.put('rsfabric.observer.includePrefixes', 'net/minecraft/')
             systemProperties.put('rsfabric.observer.probeClass', 'net/minecraft/server/MinecraftServer')
             systemProperties.put('rsfabric.observer.marker', 'rs-fabric-phase2-post-mixin-v1')
+            if (phase8BenignTickMixinEnabled) {
+                systemProperties.put('rsfabric.test.phase8BenignTickMixin', 'true')
+            }
             if (readinessMarkerSpoofProbeEnabled) {
                 systemProperties.put('rsfabric.test.readinessMarkerSpoof', 'true')
             }
