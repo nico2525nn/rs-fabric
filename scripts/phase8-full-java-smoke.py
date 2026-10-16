@@ -577,6 +577,7 @@ def run_smoke():
         f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
         "-Prsfabric.readinessMarkerSpoofProbe=true",
         "-Prsfabric.readinessCallbackSpoofProbe=true",
+        "-Prsfabric.phase8BenignTickMixin=true",
     ]
     if capture_runtime_origin_snapshot:
         gradle_arguments.append("-Prsfabric.captureRuntimeOriginSnapshot=true")
@@ -743,6 +744,16 @@ def run_smoke():
             900,
             "authenticated private Fabric server-ready record",
         )
+        if not any("RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED" in line for line in all_lines):
+            wait_for_log(
+                process,
+                reader,
+                lines,
+                all_lines,
+                lambda line: "RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED" in line,
+                10,
+                "opt-in benign gameplay tick Mixin invocation",
+            )
         if capture_runtime_origin_snapshot and not any(
             "RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY" in line for line in all_lines
         ):
@@ -751,15 +762,23 @@ def run_smoke():
             raise RuntimeError("the live Fabric Mod did not confirm that JVM injection variables were removed")
         if dynamic_loader_probe_marker.exists():
             raise RuntimeError("the dynamic-loader preload probe executed inside the Java child")
-        supervisor_ready_line = wait_for_log(
-            process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
-            10,
-            "Rust supervisor readiness confirmation",
+        supervisor_ready_predicate = lambda line: (
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line
         )
+        supervisor_ready_line = next(
+            (line.rstrip() for line in all_lines if supervisor_ready_predicate(line)),
+            None,
+        )
+        if supervisor_ready_line is None:
+            supervisor_ready_line = wait_for_log(
+                process,
+                reader,
+                lines,
+                all_lines,
+                supervisor_ready_predicate,
+                10,
+                "Rust supervisor readiness confirmation",
+            )
         hook_record_index = next(
             (index for index, line in enumerate(all_lines)
              if "RS_FABRIC_FULL_JAVA_READINESS record=HOOK" in line),
@@ -1043,6 +1062,7 @@ def run_smoke():
             "jvmInjectionEnvironmentRemoved": True,
             "dynamicLoaderPreloadProbeNotExecutedInJava": True,
             "readinessSpoofMarkersRejected": True,
+            "benignGameplayTickMixinApplied": True,
             "privateReadinessRecords": ["HOOK", "REDIRECT", "PROPERTIES", "SERVER_READY"],
             "readyAfterVerifiedPropertiesAndServerRecords": True,
             "postReadyAdminPropertiesSave": "setidletimeout 1",
@@ -1807,6 +1827,7 @@ def rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, run_name, extr
             f"-Dorg.gradle.java.home={gradle_jdk}",
             f"-Dorg.gradle.java.installations.paths={jdk17}",
             f"-Prsfabric.phase4RunDirectoryName={run_name}",
+            "-Prsfabric.phase8BenignTickMixin=true",
             *extra_properties,
             "writeEmbeddedRuntimeConfig",
         ],

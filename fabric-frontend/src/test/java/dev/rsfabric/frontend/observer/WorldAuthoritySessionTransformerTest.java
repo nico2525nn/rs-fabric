@@ -388,10 +388,10 @@ final class WorldAuthoritySessionTransformerTest {
                     PinnedMinecraft1201Methods.expectedFingerprintsForClass(PinnedMinecraft1201Methods.SERVER_MAIN),
                     PinnedMinecraft1201Methods.fingerprintsForClass(
                             PinnedMinecraft1201Methods.SERVER_MAIN, original),
-                    "the runtime pin must describe the exact Fabric post-Mixin Main closure");
-            assertEquals(12, PinnedMinecraft1201Methods.expectedFingerprintsForClass(
+                    "the runtime pin must describe the selected Main control methods and fixed Fabric callbacks");
+            assertEquals(6, PinnedMinecraft1201Methods.expectedFingerprintsForClass(
                     PinnedMinecraft1201Methods.SERVER_MAIN).size(),
-                    "the pinned Fabric frontend includes both GameTest and data-generation Main mixins");
+                    "the selected Main methods include the factory and fixed GameTest/data-generation callbacks");
             assertTrue(PinnedMinecraft1201Methods.hasShutdownHookRegistration(original),
                     "the vanilla Main baseline still proves the hook ordering shape");
             assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
@@ -797,8 +797,8 @@ final class WorldAuthoritySessionTransformerTest {
             byte[] original = classBytes.readAllBytes();
             var originalFingerprints = PinnedMinecraft1201Methods.fingerprintsForClass(
                     PinnedMinecraft1201Methods.MINECRAFT_SERVER, original);
-            assertEquals(66, originalFingerprints.size(),
-                    "the server lifecycle and readiness-critical world-load paths must be pinned");
+            assertEquals(8, originalFingerprints.size(),
+                    "the direct lifecycle methods and readiness-critical world-load path must be pinned");
             for (String[] method : List.of(
                     new String[] {"stop", "(Z)V"},
                     new String[] {"runServer", "()V"},
@@ -899,15 +899,17 @@ final class WorldAuthoritySessionTransformerTest {
     }
 
     @Test
-    void pinnedMinecraftServerNormalizesMixinIdsAndStillPinsCalledHandlerBodies() {
+    void pinnedMinecraftServerNormalizesMixinIdsAndLeavesGameplayCalleesOpen() throws Exception {
         var first = PinnedMinecraft1201Methods.fingerprintsForClass(
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER, mixinNamedServerFixture("abc123", false, false));
         var second = PinnedMinecraft1201Methods.fingerprintsForClass(
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER, mixinNamedServerFixture("def456", false, false));
         assertEquals(first, second,
                 "Mixin IDs must not change pinned behavior hashes when generated method ordinals are stable");
-        assertEquals(12, first.size(),
-                "the server handlers, transitive helpers, generated lambdas, and readiness closure must be pinned");
+        assertEquals(17, first.size(),
+                "the direct control bodies, fixed Fabric callbacks, and readiness closure must be pinned");
+        assertFalse(first.keySet().stream().anyMatch(key -> key.contains("#tick(")),
+                "ordinary server tick methods must stay outside the readiness fingerprint");
         assertTrue(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER,
                 mixinNamedServerFixture("abc123", false, false),
@@ -916,20 +918,38 @@ final class WorldAuthoritySessionTransformerTest {
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER,
                 mixinNamedServerFixture("def456", false, false),
                 first));
-        assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+        assertTrue(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER,
                 mixinNamedServerFixture("def456", true, false),
                 first),
-                "the runtime matcher must reject a changed transitively referenced helper body");
-        assertNotEquals(first, PinnedMinecraft1201Methods.fingerprintsForClass(
+                "ordinary helpers called by a pinned Fabric callback remain under normal Mod/Mixin behavior");
+        assertEquals(first, PinnedMinecraft1201Methods.fingerprintsForClass(
                         PinnedMinecraft1201Methods.MINECRAFT_SERVER,
                         mixinNamedServerFixture("def456", true, false)),
-                "changing a transitively referenced helper body must invalidate the server control pins");
-        assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                "changing a transitive helper body must not expand the lifecycle pin into gameplay code");
+        assertTrue(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
                 PinnedMinecraft1201Methods.MINECRAFT_SERVER,
                 mixinNamedServerFixture("def456", false, true),
                 first),
-                "a direct ordinary helper called by runServer must be included in the root closure");
+                "ordinary helpers called by runServer remain available to normal Mods");
+
+        byte[] fixture = mixinNamedServerFixture("def456", false, false);
+        byte[] changedTick = changeMethodBytecode(
+                fixture, "tick", "(Ljava/util/function/BooleanSupplier;)V");
+        assertEquals(first, PinnedMinecraft1201Methods.fingerprintsForClass(
+                        PinnedMinecraft1201Methods.MINECRAFT_SERVER, changedTick),
+                "a gameplay Mixin changing tick bytecode must not invalidate FullJava readiness");
+        byte[] changedRunServer = changeMethodBytecode(fixture, "runServer", "()V");
+        assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                PinnedMinecraft1201Methods.MINECRAFT_SERVER, changedRunServer, first),
+                "the direct server loop body remains pinned");
+        byte[] changedCallback = changeMethodBytecode(
+                fixture,
+                "handler$def456$fabric-lifecycle-events-v1$afterShutdownServer",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V");
+        assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                PinnedMinecraft1201Methods.MINECRAFT_SERVER, changedCallback, first),
+                "the selected fixed Fabric lifecycle callback remains pinned");
     }
 
     private static byte[] mixinNamedServerFixture(String mixinId, boolean changeHelper) {
@@ -939,15 +959,19 @@ final class WorldAuthoritySessionTransformerTest {
     private static byte[] mixinNamedServerFixture(String mixinId, boolean changeHelper, boolean changeRootHelper) {
         ClassWriter writer = new ClassWriter(0);
         String owner = PinnedMinecraft1201Methods.MINECRAFT_SERVER;
-        String helperName = "handler$" + mixinId + "$phase8-fixture$shutdown";
+        String helperName = "handler$" + mixinId + "$fabric-lifecycle-events-v1$afterShutdownServer";
         String lambdaName = "md" + mixinId + "$lambda$serverWork$0";
         String secondLambdaName = "md" + mixinId + "$lambda$serverWork$1";
         String rootHelperName = "phase8FixtureRootHelper";
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
         writeVoidMethod(writer, owner, "stop", "(Z)V", null, false);
         writeVoidMethod(writer, owner, "runServer", "()V", rootHelperName, false);
-        writeVoidMethod(writer, owner, "shutdown", "()V", helperName, false);
+        writeVoidMethod(writer, owner, "shutdown", "()V", null, false);
+        writeBooleanMethod(writer, owner, "setupServer", "()Z");
         writeVoidMethod(writer, owner, "loadWorld", "()V", null, false);
+        writeVoidMethod(writer, owner, "tick",
+                "(Ljava/util/function/BooleanSupplier;)V", null, false);
+        writeBooleanMethod(writer, owner, "saveAll", "(ZZZ)Z");
         MethodVisitor save = writer.visitMethod(Opcodes.ACC_PUBLIC, "save", "(ZZZ)Z", null, null);
         save.visitCode();
         save.visitInsn(Opcodes.ICONST_1);
@@ -965,8 +989,33 @@ final class WorldAuthoritySessionTransformerTest {
         start.visitInsn(Opcodes.ARETURN);
         start.visitMaxs(1, 1);
         start.visitEnd();
-        MethodVisitor helper = writer.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
-                helperName, "()V", null, null);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-gametest-api-v1$tickWorlds",
+                "(Ljava/util/function/BooleanSupplier;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V",
+                null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-lifecycle-events-v1$beforeSetupServer",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-lifecycle-events-v1$afterSetupServer",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-lifecycle-events-v1$beforeShutdownServer",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-lifecycle-events-v1$onStartTick",
+                "(Ljava/util/function/BooleanSupplier;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V",
+                null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-lifecycle-events-v1$onEndTick",
+                "(Ljava/util/function/BooleanSupplier;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V",
+                null, false);
+        writeVoidMethod(writer, owner,
+                "handler$" + mixinId + "$fabric-lifecycle-events-v1$onUnloadWorldAtShutdown",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;Ljava/util/Iterator;"
+                        + "Lnet/minecraft/server/world/ServerWorld;)V",
+                null, false);
+        writeVoidMethod(writer, owner, "handler$" + mixinId + "$fabric-registry-sync-v0$beforeSetupServer",
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, false);
+        MethodVisitor helper = writer.visitMethod(Opcodes.ACC_PUBLIC,
+                helperName,
+                "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V",
+                null,
+                null);
         helper.visitCode();
         helper.visitMethodInsn(Opcodes.INVOKESTATIC, owner, "phase8FixtureHelperA", "()V", false);
         helper.visitLdcInsn(new Handle(Opcodes.H_INVOKESTATIC, owner, lambdaName, "()V", false));
@@ -974,7 +1023,7 @@ final class WorldAuthoritySessionTransformerTest {
         helper.visitLdcInsn(new Handle(Opcodes.H_INVOKESTATIC, owner, secondLambdaName, "()V", false));
         helper.visitInsn(Opcodes.POP);
         helper.visitInsn(Opcodes.RETURN);
-        helper.visitMaxs(0, 0);
+        helper.visitMaxs(0, 2);
         helper.visitEnd();
         MethodVisitor helperA = writer.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
                 "phase8FixtureHelperA", "()V", null, null);
@@ -1101,7 +1150,16 @@ final class WorldAuthoritySessionTransformerTest {
                     Opcodes.INVOKESTATIC, owner, mixinHelperName, "()V", false);
         }
         method.visitInsn(Opcodes.RETURN);
-        method.visitMaxs(0, 4);
+        method.visitMaxs(0, 64);
+        method.visitEnd();
+    }
+
+    private static void writeBooleanMethod(ClassWriter writer, String owner, String methodName, String descriptor) {
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, methodName, descriptor, null, null);
+        method.visitCode();
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitInsn(Opcodes.IRETURN);
+        method.visitMaxs(1, 4);
         method.visitEnd();
     }
 

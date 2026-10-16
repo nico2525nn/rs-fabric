@@ -1951,10 +1951,17 @@ visible path差し替えを挟んだ別process probeではdecoyへ一切書か�
 FULL_JAVA supervisorは子のstdout/stderrを転送し、Minecraft server-readyログを確認してから
 起動成功と扱う。readyにはMinecraftの`Done`に加えて、子ごとのprivate readiness pipe上で
 native agentが記録するSession hook適用とSession path redirectの順序付きacknowledgementを要求する。
+このpipeはstdout/stderr markerや通常のexec子孫processからreadiness recordを分離するが、
+Java child内の悪意あるMod/native codeが同じprocess内で継承FDへ直接writeする攻撃を認証・防止するものではない。
+そのような同一OS user権限のModはPhase 8.3のsandbox境界外である。
 hook recordは検証済みKnot上のtransform成功後、redirect recordはtransform時に検証したKnot
 Class identity bitがtrueで、解決したpathと継承FDのinode一致を確認した後だけ送る。stdout/stderrの
 markerは診断用としready根拠にしない。偽markerを出すMod fixtureでもready前提が変わらないことを
-実起動で確認する。world session生成前に
+実起動で確認する。readiness pinはstartup・lifecycleのcontrol method本体と固定Fabric callback、
+world load・socket bindのreadiness closureを保護する一方、通常のgameplay methodへ再帰的に広げない。
+追加のno-op tick Mixinを有効にしたFULL_JAVA実起動でready、login、save、reconnectが成功し、
+authority・session・bind・lifecycleのoverwrite fixtureが引き続き拒否されることを確認する。
+world session生成前に
 失敗したchildが誤ってexit code 0を返す場合も、
 server-ready前の終了は失敗として呼出元へ返す。supervisorはpipeのEOFではなくJava child自身の
 終了を監視し、終了後のstdout/stderr回収には上限を設ける。childがexecした孫processがpipeを保持しても、
