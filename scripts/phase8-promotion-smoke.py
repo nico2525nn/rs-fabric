@@ -223,7 +223,7 @@ def start_supervisor(binary, config, game_directory, java_port, rust_port, envir
         child_environment["RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE"] = "1"
     else:
         child_environment.pop("RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE", None)
-    process = subprocess.Popen(
+    process, private_readiness = HELPER.PrivateReadinessSignal.spawn(
         [str(binary), "--phase8-promotion-smoke", str(config)],
         cwd=game_directory,
         env=child_environment,
@@ -243,7 +243,7 @@ def start_supervisor(binary, config, game_directory, java_port, rust_port, envir
         daemon=True,
     )
     reader.start()
-    return process, reader, lines, all_lines, child_environment, gate
+    return process, reader, lines, all_lines, child_environment, gate, private_readiness
 
 
 def wait_for_log(process, reader, lines, all_lines, predicate, timeout, description):
@@ -293,7 +293,7 @@ def run_successful_promotion(
         )
         environment["RS_FABRIC_PHASE8_SERVER_PROPERTIES_READ_GATE_ROLE"] = gate_role
         environment["RS_FABRIC_PHASE8_SERVER_PROPERTIES_READ_GATE_PHASE"] = "after-read"
-    process, reader, lines, all_lines, child_environment, gate = start_supervisor(
+    process, reader, lines, all_lines, child_environment, gate, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, environment
     )
     world_root = game_directory / "phase8 custom-world-雪"
@@ -654,6 +654,9 @@ def run_successful_promotion(
                 raise RuntimeError(
                     "FullJava entered server startup after the post-read properties mutation"
                 )
+            private_readiness.assert_absent_after_exit(
+                process, 5, "post-read-properties-race promotion supervisor"
+            )
             print(
                 "PHASE8_F_FULL_JAVA_POST_READ_PROPERTIES_RACE_FAILS_CLOSED_OK "
                 "full_java_ready=false setup_server_started=false"
@@ -702,6 +705,9 @@ def run_successful_promotion(
                     "FullJava entered setupServer and began port/world startup before rejecting "
                     "the mismatched constructor settings"
                 )
+            private_readiness.assert_absent_after_exit(
+                process, 5, "loaded-properties-race promotion supervisor"
+            )
             print(
                 "PHASE8_F_FULL_JAVA_LOADED_PROPERTIES_RACE_FAILS_CLOSED_OK "
                 "full_java_ready=false comment_only_properties_changed_after_spawn=true"
@@ -727,15 +733,20 @@ def run_successful_promotion(
         if not player_login["gameJoin"]:
             raise RuntimeError("the same player did not reconnect to the FullJava server")
 
-        full_java_ready = wait_for_log(
+        full_java_ready = private_readiness.wait(
             process,
-            reader,
-            lines,
-            all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY" in line,
             900,
-            "FullJava readiness after both saved world state and player reconnection",
+            "FullJava after both saved world state and player reconnection",
         )
+        private_readiness.assert_not_in_process(int(java_pid))
+        if not any(
+            "RS_FABRIC_FULL_JAVA_SERVER_READY" in line
+            and "[Server thread/INFO]" not in line
+            for line in all_lines
+        ) or not any("Done (0.002s)! For help" in line for line in all_lines):
+            raise RuntimeError(
+                "the Noop Mod did not emit both forged public readiness and arbitrary Done markers"
+            )
         full_java_temp_directory = wait_for_log(
             process,
             reader,
@@ -805,6 +816,7 @@ def run_successful_promotion(
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
         if changed_mod_jar is not None and original_mod_jar is not None:
             restore_mod_jar(changed_mod_jar, original_mod_jar)
         if changed_jdk_native_input is not None and original_jdk_native_input is not None:
@@ -824,7 +836,7 @@ def run_missing_modpack_fingerprint_rejection(
     binary, config, game_directory, java_port, rust_port, environment
 ):
     (game_directory / "mods" / "rs-fabric-noop-mod.jar").unlink()
-    process, reader, _, all_lines, _, _ = start_supervisor(
+    process, reader, _, all_lines, _, _, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, environment
     )
     try:
@@ -839,6 +851,9 @@ def run_missing_modpack_fingerprint_rejection(
             raise RuntimeError("the missing-fingerprint launch claimed the world or started a worker")
         if (game_directory / "phase8 custom-world-雪").exists():
             raise RuntimeError("the missing-fingerprint launch created a world before rejecting the profile")
+        private_readiness.assert_absent_after_exit(
+            process, 5, "missing-modpack-fingerprint promotion supervisor"
+        )
         print("PHASE8_F_MISSING_MODPACK_FINGERPRINT_FAILS_CLOSED_OK world_claimed=false")
     finally:
         if process.poll() is None:
@@ -847,6 +862,7 @@ def run_missing_modpack_fingerprint_rejection(
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
 
 
 def run_missing_server_properties_rejection(
@@ -856,7 +872,7 @@ def run_missing_server_properties_rejection(
     original = properties.read_bytes()
     original_mode = properties.stat().st_mode & 0o777
     properties.unlink()
-    process, reader, _, all_lines, _, _ = start_supervisor(
+    process, reader, _, all_lines, _, _, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, environment
     )
     try:
@@ -877,6 +893,9 @@ def run_missing_server_properties_rejection(
             or (game_directory / "phase8 custom-world-雪").exists()
         ):
             raise RuntimeError("a missing server.properties snapshot caused a world or worker side effect")
+        private_readiness.assert_absent_after_exit(
+            process, 5, "missing-server-properties promotion supervisor"
+        )
         print("PHASE8_F_MISSING_SERVER_PROPERTIES_FAILS_CLOSED_OK world_claimed=false worker_started=false")
     finally:
         if process.poll() is None:
@@ -885,6 +904,7 @@ def run_missing_server_properties_rejection(
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
         properties.write_bytes(original)
         os.chmod(properties, original_mode)
 
@@ -892,7 +912,7 @@ def run_missing_server_properties_rejection(
 def run_pre_ready_server_properties_injection_rejection(
     binary, config, game_directory, java_port, rust_port, environment
 ):
-    process, reader, lines, all_lines, _, _ = start_supervisor(
+    process, reader, lines, all_lines, _, _, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, environment
     )
     changed_server_properties = None
@@ -955,6 +975,9 @@ def run_pre_ready_server_properties_injection_rejection(
             pass
         else:
             raise RuntimeError(f"the rejected Hybrid worker was not reaped: pid={worker_pid}")
+        private_readiness.assert_absent_after_exit(
+            process, 5, "pre-ready-properties-race promotion supervisor"
+        )
         print("PHASE8_F_PRE_READY_SERVER_PROPERTIES_CHANGE_FAILS_CLOSED_OK full_java_restarted=false worker_reaped=true")
     finally:
         if process.poll() is None:
@@ -963,6 +986,7 @@ def run_pre_ready_server_properties_injection_rejection(
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
         if changed_server_properties is not None and original_server_properties is not None:
             restore_runtime_file(changed_server_properties, original_server_properties)
 
@@ -978,7 +1002,7 @@ def run_pre_load_server_properties_injection_rejection(
     )
     gated_environment["RS_FABRIC_PHASE8_SERVER_PROPERTIES_READ_GATE_ROLE"] = "hybrid"
     gated_environment["RS_FABRIC_PHASE8_SERVER_PROPERTIES_READ_GATE_PHASE"] = "before-snapshot"
-    process, reader, lines, all_lines, _, _ = start_supervisor(
+    process, reader, lines, all_lines, _, _, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, gated_environment
     )
     changed_server_properties = None
@@ -1021,6 +1045,9 @@ def run_pre_load_server_properties_injection_rejection(
             or "RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING" in output
         ):
             raise RuntimeError("Hybrid or FullJava started after the pre-load properties injection")
+        private_readiness.assert_absent_after_exit(
+            process, 5, "pre-load-properties-race promotion supervisor"
+        )
         print(
             "PHASE8_F_PRE_LOAD_SERVER_PROPERTIES_INJECTION_FAILS_CLOSED_OK "
             "hybrid_ready=false full_java_started=false"
@@ -1032,6 +1059,7 @@ def run_pre_load_server_properties_injection_rejection(
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
         if changed_server_properties is not None and original_server_properties is not None:
             restore_runtime_file(changed_server_properties, original_server_properties)
         for path in read_gate_directory.iterdir():
@@ -1040,7 +1068,7 @@ def run_pre_load_server_properties_injection_rejection(
 
 
 def run_save_rejection(binary, config, game_directory, java_port, rust_port, environment):
-    process, reader, lines, all_lines, child_environment, gate = start_supervisor(
+    process, reader, lines, all_lines, child_environment, gate, private_readiness = start_supervisor(
         binary, config, game_directory, java_port, rust_port, environment, failure=True
     )
     try:
@@ -1063,6 +1091,9 @@ def run_save_rejection(binary, config, game_directory, java_port, rust_port, env
             )
         if "RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING" in output or "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in output:
             raise RuntimeError("FullJava restarted after the Hybrid save proof was rejected")
+        private_readiness.assert_absent_after_exit(
+            process, 5, "save-proof-rejection promotion supervisor"
+        )
         print("PHASE8_F_SAVE_PROOF_REJECTION_FAILS_CLOSED_OK full_java_restarted=false")
     finally:
         if process.poll() is None:
@@ -1071,6 +1102,7 @@ def run_save_rejection(binary, config, game_directory, java_port, rust_port, env
         reader.join(timeout=5)
         if process.stdin is not None:
             process.stdin.close()
+        private_readiness.close()
 
 
 def run_smoke():

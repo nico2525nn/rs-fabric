@@ -1,7 +1,6 @@
 #[cfg(target_os = "linux")]
 use std::{
     ffi::{CStr, CString},
-    fs::File,
     io::Write,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
     os::unix::ffi::OsStrExt,
@@ -14,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 use std::{
-    fs::{self, Metadata},
+    fs::{self, File, Metadata},
     io::Read,
     path::{Path, PathBuf},
     process::Command,
@@ -23,6 +22,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(target_os = "linux")]
 use uuid::Uuid;
 
 #[cfg(not(target_os = "linux"))]
@@ -141,6 +141,48 @@ fn read_phase8_promotion_evidence(
         saved_player_uuid,
         saved_diamond_count,
     })
+}
+
+#[cfg(target_os = "linux")]
+const PHASE8_SMOKE_PRIVATE_READINESS_FD: &str = "RS_FABRIC_PHASE8_SMOKE_PRIVATE_READINESS_FD";
+
+#[cfg(target_os = "linux")]
+const PHASE8_SMOKE_PRIVATE_READINESS_RECORD: &[u8] = b"RS_FABRIC_FULL_JAVA_PRIVATE_READY_V1\n";
+
+#[cfg(target_os = "linux")]
+fn take_phase8_smoke_private_readiness_writer() -> Result<Option<File>, String> {
+    let Some(raw_descriptor) = std::env::var_os(PHASE8_SMOKE_PRIVATE_READINESS_FD) else {
+        return Ok(None);
+    };
+    let descriptor = raw_descriptor
+        .to_str()
+        .ok_or_else(|| format!("{PHASE8_SMOKE_PRIVATE_READINESS_FD} is not valid UTF-8"))?
+        .parse::<i32>()
+        .map_err(|_| format!("{PHASE8_SMOKE_PRIVATE_READINESS_FD} is not a descriptor number"))?;
+    if descriptor < 3 {
+        return Err(format!(
+            "{PHASE8_SMOKE_PRIVATE_READINESS_FD} must identify an open descriptor above stderr"
+        ));
+    }
+    // The Python smoke harness passes this endpoint only to the Rust parent.
+    // Mark it close-on-exec before the Minecraft child is spawned so a Mod
+    // cannot inherit the channel and forge the supervisor's readiness proof.
+    let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFD) };
+    if flags == -1 {
+        return Err(format!(
+            "cannot inspect {PHASE8_SMOKE_PRIVATE_READINESS_FD}: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    if unsafe { libc::fcntl(descriptor, libc::F_SETFD, flags | libc::FD_CLOEXEC) } == -1 {
+        return Err(format!(
+            "cannot isolate {PHASE8_SMOKE_PRIVATE_READINESS_FD} from the Minecraft child: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: the caller transfers this open pipe endpoint to the Rust process
+    // through the named descriptor. This function assumes ownership exactly once.
+    Ok(Some(unsafe { File::from_raw_fd(descriptor) }))
 }
 
 #[cfg(target_os = "linux")]
@@ -622,7 +664,7 @@ pub fn select_and_launch(config_path: &Path) -> Result<LaunchOutcome, String> {
 pub fn run_phase8_promotion_smoke(config_path: &Path) -> Result<LaunchOutcome, String> {
     #[cfg(target_os = "linux")]
     {
-        run_phase8_promotion_smoke_linux(config_path)
+        run_phase8_promotion_smoke_linux(config_path, take_phase8_smoke_private_readiness_writer()?)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -635,7 +677,10 @@ pub fn run_phase8_promotion_smoke(config_path: &Path) -> Result<LaunchOutcome, S
 }
 
 #[cfg(target_os = "linux")]
-fn run_phase8_promotion_smoke_linux(config_path: &Path) -> Result<LaunchOutcome, String> {
+fn run_phase8_promotion_smoke_linux(
+    config_path: &Path,
+    smoke_private_readiness: Option<File>,
+) -> Result<LaunchOutcome, String> {
     let resolved = resolve_launch(config_path)?;
     let token = std::env::var("RS_FABRIC_PHASE8_PROMOTION_TOKEN")
         .map_err(|_| "RS_FABRIC_PHASE8_PROMOTION_TOKEN is required for Phase 8 F".to_string())?;
@@ -766,6 +811,7 @@ fn run_phase8_promotion_smoke_linux(config_path: &Path) -> Result<LaunchOutcome,
         .stderr(Stdio::piped());
     clear_java_launcher_injection_environment(&mut command);
     command.env_remove("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA");
+    command.env_remove(PHASE8_SMOKE_PRIVATE_READINESS_FD);
     let child = world_authority.spawn_child_with_inherited_fds(
         &mut command,
         &handoff,
@@ -846,7 +892,12 @@ fn run_phase8_promotion_smoke_linux(config_path: &Path) -> Result<LaunchOutcome,
     println!(
         "RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_STARTING world_id={world_id} saved_sequence={saved_sequence}"
     );
-    let outcome = run_full_java_linux(resolved, Some(&world_authority), Some(&promotion_probe))?;
+    let outcome = run_full_java_linux(
+        resolved,
+        Some(&world_authority),
+        Some(&promotion_probe),
+        smoke_private_readiness,
+    )?;
     match outcome {
         LaunchOutcome::FullJava { exit_code: 0 } => {
             world_authority.verify_visible_path()?;
@@ -2648,7 +2699,12 @@ fn run_full_java(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
         return Err("FULL_JAVA child lifetime guard currently requires Linux".into());
     }
     #[cfg(target_os = "linux")]
-    run_full_java_linux(resolved, None, None)
+    run_full_java_linux(
+        resolved,
+        None,
+        None,
+        take_phase8_smoke_private_readiness_writer()?,
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -2766,6 +2822,7 @@ fn run_full_java_linux(
     resolved: ResolvedLaunch,
     inherited_authority: Option<&WorldAuthorityLease>,
     promotion_probe: Option<&Phase8PromotionStartupProbe>,
+    mut smoke_private_readiness: Option<File>,
 ) -> Result<LaunchOutcome, String> {
     let fingerprint = resolved.fingerprint.as_ref();
     let reason = if promotion_probe.is_some() {
@@ -2880,7 +2937,8 @@ fn run_full_java_linux(
     command
         .args(arguments)
         .current_dir(&resolved.game_directory)
-        .env("TMPDIR", &startup_inputs.temporary_directory);
+        .env("TMPDIR", &startup_inputs.temporary_directory)
+        .env_remove(PHASE8_SMOKE_PRIVATE_READINESS_FD);
     clear_java_launcher_injection_environment(&mut command);
     if promotion_probe.is_some() {
         command.env("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA", "1");
@@ -2941,6 +2999,7 @@ fn run_full_java_linux(
                 &mut stderr,
                 &mut readiness,
                 &mut server_ready,
+                &mut smoke_private_readiness,
             ),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
@@ -3060,6 +3119,7 @@ fn run_full_java_linux(
                 &mut stderr,
                 &mut readiness,
                 &mut server_ready,
+                &mut smoke_private_readiness,
             ),
             Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
         }
@@ -3154,6 +3214,7 @@ fn relay_full_java_child_output(
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
     server_ready: &mut bool,
+    smoke_private_readiness: &mut Option<File>,
 ) {
     match chunk.stream {
         ChildOutputStream::Stdout => {
@@ -3181,6 +3242,14 @@ fn relay_full_java_child_output(
     let is_ready = readiness.is_ready();
     if !*server_ready && is_ready {
         *server_ready = true;
+        if let Some(mut writer) = smoke_private_readiness.take() {
+            if let Err(error) = writer
+                .write_all(PHASE8_SMOKE_PRIVATE_READINESS_RECORD)
+                .and_then(|()| writer.flush())
+            {
+                eprintln!("RS_FABRIC_PHASE8_SMOKE_PRIVATE_READINESS_FAILED error={error}");
+            }
+        }
         let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_SERVER_READY");
         let _ = stdout.flush();
     }
@@ -3727,7 +3796,7 @@ mod tests {
         let mut detector = FullJavaReadinessDetector::new();
         detector.observe(
             ChildOutputStream::Stdout,
-            b"[03:28:14] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: [Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"\n",
+            b"[03:28:14] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: [Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"\n[03:28:14] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: RS_FABRIC_FULL_JAVA_SERVER_READY\n[03:28:14] [rs-fabric-embedded-server/INFO] (Minecraft) [STDOUT]: [Server thread/INFO] (Minecraft) Done (0.002s)! For help, type \"help\"\n",
         );
         detector.observe(
             ChildOutputStream::Stdout,
@@ -3748,7 +3817,7 @@ mod tests {
         assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
         assert!(
             !detector.is_ready(),
-            "stdout Done text plus session hooks must not satisfy readiness"
+            "forged public readiness and Done text plus session hooks must not satisfy readiness"
         );
         observe_loaded_properties_record(&mut detector);
         assert_eq!(
