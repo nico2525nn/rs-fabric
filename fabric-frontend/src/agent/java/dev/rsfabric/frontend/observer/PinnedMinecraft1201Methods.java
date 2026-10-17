@@ -98,6 +98,8 @@ final class PinnedMinecraft1201Methods {
                     "79e28f9bba88e44e25b7b4158ad46c1943865ea2eafb10f77a47ae7ac3c58856"),
             Map.entry(key(DEDICATED_SERVER, "shutdown", "()V"),
                     "d8bead9317bde895afdc2cd4601671530e178adc15d1fe3099cf93d41fc02118"),
+            Map.entry(key(DEDICATED_SERVER, "exit", "()V"),
+                    "3ef287e82a94b2d5fbabc4a7f20775850c7e20abaa7e379124b77ad5749030a9"),
             Map.entry("net/minecraft/server/MinecraftServer#startServer(Ljava/util/function/Function;)Lnet/minecraft/server/MinecraftServer;", "6b9786e3593ab69251424ee31a74cc41d5fab519b11198d61f671dfdba17ba6d"),
             Map.entry("net/minecraft/server/MinecraftServer#setupServer()Z", "097bd635d462a48f34d92cd60f9d0c7b5a95ef80efe0a9ed19918150694e1b9f"),
             Map.entry("net/minecraft/server/MinecraftServer#save(ZZZ)Z", "77ba9d8d4b99c88200aadc03a42395d2995de94540514d46c2090bcee883c5a5"),
@@ -200,6 +202,16 @@ final class PinnedMinecraft1201Methods {
                     "handler$<mixin>$fabric-gametest-api-v1$main",
                     "handler$<mixin>$fabric-gametest-api-v1$exitOnError"));
 
+    // These inherited methods are invoked virtually on MinecraftDedicatedServer instances
+    // along the trusted start/stop/save path. DedicatedServer does not declare them in vanilla,
+    // so an added post-Mixin declaration would redirect dispatch around the pinned base body.
+    private static final Map<String, String> UNPINNED_DEDICATED_SERVER_LIFECYCLE_METHODS = Map.of(
+            "stop", "(Z)V",
+            "runServer", "()V",
+            "save", "(ZZZ)Z",
+            "saveAll", "(ZZZ)Z",
+            "loadWorld", "()V");
+
     private PinnedMinecraft1201Methods() {}
 
     static boolean isReadinessClass(String className) {
@@ -290,7 +302,7 @@ final class PinnedMinecraft1201Methods {
             String className, byte[] classBytes, Map<String, String> expectedFingerprints) {
         if (expectedFingerprints == null || expectedFingerprints.isEmpty()) return false;
         if (DEDICATED_SERVER.equals(className)
-                && declaresMethod(classBytes, DEDICATED_SERVER, "loadWorld", "()V")) {
+                && unpinnedDedicatedServerLifecycleOverride(classBytes) != null) {
             return false;
         }
         try {
@@ -310,6 +322,22 @@ final class PinnedMinecraft1201Methods {
         }
         if (!expectedClassName.equals(type.name)) return false;
         return type.methods.stream().anyMatch(method -> methodName.equals(method.name) && descriptor.equals(method.desc));
+    }
+
+    static String unpinnedDedicatedServerLifecycleOverride(byte[] classBytes) {
+        if (classBytes == null || classBytes.length == 0) return null;
+        ClassNode type = new ClassNode(Opcodes.ASM9);
+        new ClassReader(classBytes).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!DEDICATED_SERVER.equals(type.name)) return null;
+        for (MethodNode method : type.methods) {
+            String descriptor = UNPINNED_DEDICATED_SERVER_LIFECYCLE_METHODS.get(method.name);
+            if (descriptor != null
+                    && descriptor.equals(method.desc)
+                    && (method.access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC)) == 0) {
+                return method.name + method.desc;
+            }
+        }
+        return null;
     }
 
     static boolean hasShutdownHookRegistration(byte[] classBytes) {

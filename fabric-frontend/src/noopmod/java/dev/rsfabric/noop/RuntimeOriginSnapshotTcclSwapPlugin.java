@@ -226,6 +226,9 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
         if (mixinClassName.endsWith(".DedicatedServerLoadWorldOverrideMixin")) {
             return Boolean.getBoolean("rsfabric.test.dedicatedServerLoadWorldOverrideProbe");
         }
+        if (mixinClassName.endsWith(".DedicatedServerStopOverrideMixin")) {
+            return Boolean.getBoolean("rsfabric.test.dedicatedServerStopOverrideProbe");
+        }
         if (mixinClassName.endsWith(".ServerNetworkIoSubclassMixin")) {
             return Boolean.getBoolean("rsfabric.test.serverNetworkIoSubclassProbe");
         }

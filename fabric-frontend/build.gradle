@@ -30,6 +30,8 @@ def serverNetworkBindOverwriteProbeEnabled = providers.gradleProperty(
         'rsfabric.serverNetworkBindOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
 def dedicatedServerLoadWorldOverrideProbeEnabled = providers.gradleProperty(
         'rsfabric.dedicatedServerLoadWorldOverrideProbe').map { it.toBoolean() }.getOrElse(false)
+def dedicatedServerStopOverrideProbeEnabled = providers.gradleProperty(
+        'rsfabric.dedicatedServerStopOverrideProbe').map { it.toBoolean() }.getOrElse(false)
 def serverNetworkIoSubclassProbeEnabled = providers.gradleProperty(
         'rsfabric.serverNetworkIoSubclassProbe').map { it.toBoolean() }.getOrElse(false)
 def serverPropertiesHandlerTamperProbeEnabled = providers.gradleProperty(
@@ -1720,6 +1722,9 @@ loom {
             }
             if (dedicatedServerLoadWorldOverrideProbeEnabled) {
                 systemProperties.put('rsfabric.test.dedicatedServerLoadWorldOverrideProbe', 'true')
+            }
+            if (dedicatedServerStopOverrideProbeEnabled) {
+                systemProperties.put('rsfabric.test.dedicatedServerStopOverrideProbe', 'true')
             }
             if (serverNetworkIoSubclassProbeEnabled) {
                 systemProperties.put('rsfabric.test.serverNetworkIoSubclassProbe', 'true')
