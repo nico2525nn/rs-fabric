@@ -1948,15 +1948,31 @@ identityが作られることを別processの実行で確認する。leaseのBus
 子の保存先が継承FDと同じinodeであることを実Minecraft 1.20.1 serverで確認し、
 visible path差し替えを挟んだ別process probeではdecoyへ一切書かずfail-closedするか、
 継承FD側だけに保存することを確認する。
-FULL_JAVA supervisorは子のstdout/stderrを転送し、Minecraft server-readyログを確認してから
-起動成功と扱う。readyにはMinecraftの`Done`に加えて、子ごとのprivate readiness pipe上で
-native agentが記録するSession hook適用とSession path redirectの順序付きacknowledgementを要求する。
+FULL_JAVA supervisorは子のstdout/stderrを転送する。Minecraftの`Done`ログはreadiness証拠にせず、
+固定された`MinecraftDedicatedServer.setupServer` bytecode上で、実際の`Done` logger invocationの直後かつ
+唯一の成功return直前に挿入された認証済み`D` receiptを使う。readyにはこのreceiptに加えて、子ごとのprivate
+readiness pipe上でnative agentが記録するSession hook適用とSession path redirectの順序付きacknowledgementを要求する。
+さらにJava側は、固定された`ServerNetworkIo.bind`呼出しが戻った直後に、認証済みMinecraftの実際のbind引数と
+effective `server.properties`を照合し、hostnameはMinecraftが既に解決したaddressを使う。hostnameを
+Java bridgeやLinux supervisorで再解決しない。Nettyのfuture、`isActive()`、`localAddress()`はvirtual dispatchの
+結果を信頼根拠にせず、native agentが記録されたNIO/Epoll server channelから実descriptorを取得する。
+native agentはdescriptorを複製して、TCP stream socketであること、`SO_ACCEPTCONN`、`getsockname`の実address/port、
+socket inodeを同期確認する。JDK17とpinned Netty版のchannel descriptor layoutもreadiness契約に含め、
+クラスやfield構造が異なる場合はbindを証明せずfail-closedにする。成功したときだけ、実endpointとinodeを
+認証済みprivate readiness pipeへ記録する。
+Linux supervisorはreceipt内の同じinodeが`/proc/<child>/fd`で子に所有され、
+`/proc/<child>/net/tcp{,6}`で記録済みaddress/portのLISTEN entryであることをready公開前に確認する。
+空の`server-ip`はwildcard address、数値の`server-ip`はそのaddress、hostnameはMinecraftのbind引数として
+渡された解決済みaddress、`server-port=0`は割当済みの非zero portとして検証する。
+この確認はNettyのMixinが成功futureだけを返す場合や、実socketのないNIO channelのvirtual bind状態を
+成功に見せる場合を拒否する。
 このpipeはstdout/stderr markerや通常のexec子孫processからreadiness recordを分離するが、
 Java child内の悪意あるMod/native codeが同じprocess内で継承FDへ直接writeする攻撃を認証・防止するものではない。
 そのような同一OS user権限のModはPhase 8.3のsandbox境界外である。
 hook recordは検証済みKnot上のtransform成功後、redirect recordはtransform時に検証したKnot
 Class identity bitがtrueで、解決したpathと継承FDのinode一致を確認した後だけ送る。stdout/stderrの
-markerは診断用としready根拠にしない。偽markerを出すMod fixtureでもready前提が変わらないことを
+markerは診断用としready根拠にしない。子の出力はsupervisor出力と行頭で識別できる形に転送し、
+偽markerをFileDescriptorへ直接書くMod fixtureでもready前提が変わらないことを
 実起動で確認する。readiness pinはstartup・lifecycleのcontrol method本体と固定Fabric callback、
 world load・socket bindのreadiness closureを保護する一方、通常のgameplay methodへ再帰的に広げない。
 追加のno-op tick Mixinを有効にしたFULL_JAVA実起動でready、login、save、reconnectが成功し、

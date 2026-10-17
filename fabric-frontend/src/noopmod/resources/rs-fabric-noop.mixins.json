@@ -19,6 +19,8 @@
     "ServerPropertiesHandlerTamperMixin",
     "ServerIpGetterOverwriteMixin",
     "ServerPortGetterOverwriteMixin",
+    "NettySuccessfulBindWithoutSocketMixin",
+    "NettyNioVirtualBindStateSpoofMixin",
     "Phase8BenignTickMixin"
   ],
   "injectors": {

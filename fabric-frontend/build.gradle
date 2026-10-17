@@ -40,6 +40,10 @@ def serverIpGetterOverwriteProbeEnabled = providers.gradleProperty(
         'rsfabric.serverIpGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
 def serverPortGetterOverwriteProbeEnabled = providers.gradleProperty(
         'rsfabric.serverPortGetterOverwriteProbe').map { it.toBoolean() }.getOrElse(false)
+def nettyBindNoopProbeEnabled = providers.gradleProperty('rsfabric.nettyBindNoopProbe')
+        .map { it.toBoolean() }.getOrElse(false)
+def nettyNioVirtualBindSpoofProbeEnabled = providers.gradleProperty('rsfabric.nettyNioVirtualBindSpoofProbe')
+        .map { it.toBoolean() }.getOrElse(false)
 def phase8PropertiesRaceProbeEnabled = providers.gradleProperty('rsfabric.phase8PropertiesRaceProbe')
         .map { it.toBoolean() }.getOrElse(false)
 def phase8BenignTickMixinEnabled = providers.gradleProperty('rsfabric.phase8BenignTickMixin')
@@ -1737,6 +1741,12 @@ loom {
             }
             if (serverPortGetterOverwriteProbeEnabled) {
                 systemProperties.put('rsfabric.test.serverPortGetterOverwriteProbe', 'true')
+            }
+            if (nettyBindNoopProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyBindNoopProbe', 'true')
+            }
+            if (nettyNioVirtualBindSpoofProbeEnabled) {
+                systemProperties.put('rsfabric.test.nettyNioVirtualBindSpoofProbe', 'true')
             }
             if (phase8PropertiesRaceProbeEnabled) {
                 systemProperties.put('rsfabric.test.propertiesStartupRaceProbe', 'true')

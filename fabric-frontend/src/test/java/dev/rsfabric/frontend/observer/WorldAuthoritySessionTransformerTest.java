@@ -407,10 +407,95 @@ final class WorldAuthoritySessionTransformerTest {
                     setupServerIntegerReturnCount(original) - 1,
                     readinessReporters.stream().filter("clearServerStartupState"::equals).count(),
                     "every non-ready return must clear the thread-confined startup context");
+            assertDoneReporterFollowsDoneLogAndPrecedesTheOnlyRemainingReturn(rewritten);
+            assertServerBindIsProvedOnBothSidesOfThePinnedCall(rewritten);
             assertTrue(setupMethodContainsConstant(rewritten, "assertVerifiedServerNetworkBind"),
                     "the actual bind receiver, address, and port must be checked immediately before bind");
+            assertTrue(setupMethodContainsConstant(rewritten, "assertServerNetworkBindCompleted"),
+                    "the actual Netty channel must be checked immediately after bind returns");
             assertVerifiesWithAsm(rewritten);
         }
+    }
+
+    private static void assertServerBindIsProvedOnBothSidesOfThePinnedCall(byte[] classBytes) {
+        List<String> events = new ArrayList<>();
+        new ClassReader(classBytes).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitLdcInsn(Object value) {
+                        if ("assertVerifiedServerNetworkBind".equals(value)) events.add("pre-bind-check");
+                        if ("assertServerNetworkBindCompleted".equals(value)) events.add("post-bind-check");
+                    }
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if ("net/minecraft/server/ServerNetworkIo".equals(owner)
+                                && "bind".equals(calledName)
+                                && "(Ljava/net/InetAddress;I)V".equals(calledDescriptor)) {
+                            events.add("netty-bind-call");
+                        }
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(List.of("pre-bind-check", "netty-bind-call", "post-bind-check"), events,
+                "the preflight must bracket the exact pinned bind call with a completed-channel proof");
+    }
+
+    private static void assertDoneReporterFollowsDoneLogAndPrecedesTheOnlyRemainingReturn(byte[] classBytes) {
+        List<String> events = new ArrayList<>();
+        new ClassReader(classBytes).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    private boolean doneMessageSeen;
+
+                    @Override
+                    public void visitLdcInsn(Object value) {
+                        if ("Done ({})! For help, type \"help\"".equals(value)) {
+                            doneMessageSeen = true;
+                        }
+                        if ("reportServerDoneAndStopOnFailure".equals(value)) {
+                            events.add("done-reporter");
+                        }
+                    }
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if (doneMessageSeen
+                                && "org/slf4j/Logger".equals(owner)
+                                && "info".equals(calledName)
+                                && "(Ljava/lang/String;Ljava/lang/Object;)V".equals(calledDescriptor)) {
+                            events.add("done-log");
+                            doneMessageSeen = false;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.IRETURN) events.add("return");
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+        int doneLog = events.indexOf("done-log");
+        int reporter = events.indexOf("done-reporter");
+        assertTrue(doneLog >= 0 && reporter > doneLog,
+                "the private Done receipt must be injected after Minecraft's actual Done log call");
+        assertEquals(1, events.subList(reporter + 1, events.size()).stream()
+                .filter("return"::equals).count(),
+                "the Done receipt must be adjacent to the sole setupServer return after the Done log");
     }
 
     @Test

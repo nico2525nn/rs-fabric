@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.net.InetAddress;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,31 @@ final class Phase8ServerReadinessBridgeTest {
                 receiver, "dev.rsfabric.bridge.OtherNetworkIo", loader));
         assertFalse(Phase8ServerReadinessBridge.isExactClassFromLoader(
                 receiver, FixtureNetworkIo.class.getName(), null));
+    }
+
+    @Test
+    void configuredHostnameUsesMinecraftResolvedAddressWithoutASecondDnsLookup() throws Exception {
+        InetAddress minecraftResolvedAddress = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+
+        assertTrue(Phase8ServerReadinessBridge.configuredBindAddressMatches(
+                "phase8-unresolvable.invalid", minecraftResolvedAddress));
+        assertFalse(Phase8ServerReadinessBridge.configuredBindAddressMatches(
+                "phase8-unresolvable.invalid", null));
+    }
+
+    @Test
+    void configuredNumericAddressMustMatchMinecraftBindArgumentWithoutDns() throws Exception {
+        InetAddress loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+        InetAddress anotherAddress = InetAddress.getByAddress(new byte[] {127, 0, 0, 2});
+        InetAddress ipv6Loopback = InetAddress.getByName("::1");
+
+        assertTrue(Phase8ServerReadinessBridge.configuredBindAddressMatches("127.0.0.1", loopback));
+        assertTrue(Phase8ServerReadinessBridge.configuredBindAddressMatches("127.1", loopback));
+        assertTrue(Phase8ServerReadinessBridge.configuredBindAddressMatches("::1", ipv6Loopback));
+        assertFalse(Phase8ServerReadinessBridge.configuredBindAddressMatches("127.0.0.1", anotherAddress));
+        assertFalse(Phase8ServerReadinessBridge.configuredBindAddressMatches("127.0.0.999", loopback));
+        assertTrue(Phase8ServerReadinessBridge.configuredBindAddressMatches("", null));
+        assertFalse(Phase8ServerReadinessBridge.configuredBindAddressMatches("", loopback));
     }
 
     @Test

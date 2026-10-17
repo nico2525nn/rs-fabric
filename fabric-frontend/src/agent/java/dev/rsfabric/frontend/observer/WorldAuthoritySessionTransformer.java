@@ -479,6 +479,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             AtomicInteger constructorReturnMatches = new AtomicInteger();
             AtomicInteger successfulSetupReturnMatches = new AtomicInteger();
             AtomicInteger serverBindMatches = new AtomicInteger();
+            AtomicInteger serverBindCompletionMatches = new AtomicInteger();
             AtomicInteger networkIoGetterMatches = new AtomicInteger();
             AtomicInteger worldLoadMatches = new AtomicInteger();
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
@@ -577,7 +578,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                         0,
                                         networkIoReceiverLocal,
                                         serverBindAddressLocal,
-                                        serverBindPortLocal);
+                                        serverBindPortLocal,
+                                        "assertVerifiedServerNetworkBind");
                                 this.mv.visitVarInsn(Opcodes.ALOAD, networkIoReceiverLocal);
                                 this.mv.visitVarInsn(Opcodes.ALOAD, serverBindAddressLocal);
                                 this.mv.visitVarInsn(Opcodes.ILOAD, serverBindPortLocal);
@@ -593,6 +595,16 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                     && "(Ljava/lang/String;Ljava/lang/Object;)V".equals(calledDescriptor)
                                     && isInterface;
                             super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            if (beforeServerBind) {
+                                serverBindCompletionMatches.incrementAndGet();
+                                invokeSystemBridgeServerBindGuard(
+                                        this.mv,
+                                        0,
+                                        networkIoReceiverLocal,
+                                        serverBindAddressLocal,
+                                        serverBindPortLocal,
+                                        "assertServerNetworkBindCompleted");
+                            }
                             if (serverNetworkIoGetter) {
                                 networkIoGetterMatches.incrementAndGet();
                                 this.mv.visitInsn(Opcodes.DUP);
@@ -657,6 +669,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                             || constructorReturnMatches.get() != 1
                             || setupMatches.get() != 1
                             || serverBindMatches.get() != 1
+                            || serverBindCompletionMatches.get() != 1
                             || networkIoGetterMatches.get() != 1
                             || worldLoadMatches.get() != 1
                             || doneLogMatches.get() != 1
@@ -775,7 +788,12 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     }
 
     private static void invokeSystemBridgeServerBindGuard(
-            MethodVisitor method, int serverLocal, int networkIoLocal, int addressLocal, int portLocal) {
+            MethodVisitor method,
+            int serverLocal,
+            int networkIoLocal,
+            int addressLocal,
+            int portLocal,
+            String bridgeMethodName) {
         method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
         method.visitInsn(Opcodes.ICONST_0);
         method.visitMethodInsn(
@@ -790,7 +808,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "forName",
                 "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
                 false);
-        method.visitLdcInsn("assertVerifiedServerNetworkBind");
+        method.visitLdcInsn(bridgeMethodName);
         method.visitInsn(Opcodes.ICONST_4);
         method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
         method.visitInsn(Opcodes.DUP);

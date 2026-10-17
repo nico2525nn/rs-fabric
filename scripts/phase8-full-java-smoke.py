@@ -332,10 +332,10 @@ def send_packet(sock, payload):
     sock.sendall(encode_varint(len(payload)) + payload)
 
 
-def query_status(port):
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+def query_status(port, host="127.0.0.1"):
+    with socket.create_connection((host, port), timeout=2) as sock:
         sock.settimeout(15)
-        sock.sendall(handshake("127.0.0.1", port, 1))
+        sock.sendall(handshake(host, port, 1))
         send_packet(sock, encode_varint(0))
         packet_length = read_varint(sock)
         packet = read_exact(sock, packet_length)
@@ -384,12 +384,12 @@ def send_login_packet(sock, packet_id, payload, compression_threshold):
     sock.sendall(framed_packet(body))
 
 
-def verify_player_login(port):
+def verify_player_login(port, host="127.0.0.1"):
     username = "PhaseESmoke"
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+    with socket.create_connection((host, port), timeout=2) as sock:
         sock.settimeout(30)
         login_start = encode_varint(0) + encode_string(username) + b"\x00"
-        sock.sendall(handshake("127.0.0.1", port, 2) + framed_packet(login_start))
+        sock.sendall(handshake(host, port, 2) + framed_packet(login_start))
 
         compression_threshold = None
         login_success = False
@@ -454,6 +454,23 @@ def drain_output(stream, lines, all_lines):
         sys.stdout.write(line)
         sys.stdout.flush()
         lines.put(line)
+
+
+def has_supervisor_marker(output, marker):
+    lines = output.split("\n") if isinstance(output, str) else output
+    return any(line.startswith(marker) for line in lines)
+
+
+def has_child_marker(line, marker):
+    for stream in ("stdout", "stderr"):
+        prefix = f"[FULL_JAVA child {stream}] "
+        if line.startswith(prefix) and marker in line[len(prefix) :]:
+            return True
+    return False
+
+
+def supervisor_marker_index(lines, marker):
+    return next((index for index, line in enumerate(lines) if line.startswith(marker)), None)
 
 
 def wait_for_log(process, reader, lines, all_lines, predicate, timeout, description):
@@ -524,14 +541,14 @@ def prepare_environment(cache_root, jdk17, gradle_jdk):
     return environment
 
 
-def prepare_scenario(directory, mod_jar, java_port):
+def prepare_scenario(directory, mod_jar, java_port, server_ip="127.0.0.1"):
     directory.mkdir(parents=True)
     (directory / MARKER).write_text(MARKER_CONTENT, encoding="utf-8")
     (directory / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (directory / "server.properties").write_text(
         "\n".join(
             [
-                "server-ip=127.0.0.1",
+                f"server-ip={server_ip}",
                 f"server-port={java_port}",
                 "online-mode=false",
                 "motd=RS Fabric Phase E FULL_JAVA selection",
@@ -610,7 +627,7 @@ def run_smoke():
     rust_probe_port = free_port()
     while rust_probe_port == java_port:
         rust_probe_port = free_port()
-    prepare_scenario(directory, mod_jar, java_port)
+    prepare_scenario(directory, mod_jar, java_port, server_ip="localhost")
 
     rust_binary = Path(environment["CARGO_TARGET_DIR"]) / "debug" / "rs-fabric-runtime"
     command = [str(rust_binary), "--select-launch", str(launch_config)]
@@ -663,7 +680,7 @@ def run_smoke():
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             "FULL_JAVA mode selection",
         )
@@ -672,12 +689,12 @@ def run_smoke():
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             "FULL_JAVA launch",
         )
         launch_line = next(
-            line for line in all_lines if "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line
+            line for line in all_lines if line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED")
         )
         java_pid = int(launch_line.split("pid=", 1)[1].strip())
         java_pidfd = open_expected_java_pidfd(java_pid, process.pid, server_environment)
@@ -711,7 +728,11 @@ def run_smoke():
         assert all_lines.index(selected + "\n") < all_lines.index(started + "\n")
         assert "mod_files=1" in selected, selected
         handoff_line = next(
-            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY" in line),
+            (
+                line
+                for line in all_lines
+                if line.startswith("RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY ")
+            ),
             None,
         )
         if handoff_line is None:
@@ -723,7 +744,7 @@ def run_smoke():
             lines,
             all_lines,
             lambda line: (
-                "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET" in line
+                has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET ")
                 and f"fd={authority_fd}" in line
                 and "readiness_fd=" in line
             ),
@@ -740,22 +761,28 @@ def run_smoke():
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"),
             900,
             "authenticated private Fabric server-ready record",
         )
-        if not any("RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED" in line for line in all_lines):
+        if not any(
+            has_child_marker(line, "RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED")
+            for line in all_lines
+        ):
             wait_for_log(
                 process,
                 reader,
                 lines,
                 all_lines,
-                lambda line: "RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED" in line,
+                lambda line: has_child_marker(
+                    line, "RS_FABRIC_PHASE8_BENIGN_TICK_MIXIN_APPLIED"
+                ),
                 10,
                 "opt-in benign gameplay tick Mixin invocation",
             )
         if capture_runtime_origin_snapshot and not any(
-            "RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY" in line for line in all_lines
+            has_child_marker(line, "RS_FABRIC_RUNTIME_CLASS_ORIGIN_SNAPSHOT_READY")
+            for line in all_lines
         ):
             raise RuntimeError("runtime-origin capture was enabled but Knot did not publish its snapshot")
         if "RS_FABRIC_PHASE8_JVM_INJECTION_ENVIRONMENT_CLEAN" not in "".join(all_lines):
@@ -763,7 +790,7 @@ def run_smoke():
         if dynamic_loader_probe_marker.exists():
             raise RuntimeError("the dynamic-loader preload probe executed inside the Java child")
         supervisor_ready_predicate = lambda line: (
-            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line
+            line.startswith("RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
         )
         supervisor_ready_line = next(
             (line.rstrip() for line in all_lines if supervisor_ready_predicate(line)),
@@ -775,41 +802,55 @@ def run_smoke():
                 reader,
                 lines,
                 all_lines,
-                supervisor_ready_predicate,
+                lambda line: supervisor_ready_predicate(line)
+                or line.startswith("RS_FABRIC_FULL_JAVA_READINESS_REJECTED detail="),
                 10,
-                "Rust supervisor readiness confirmation",
+                "Rust supervisor readiness confirmation or explicit rejection",
             )
+            if not supervisor_ready_predicate(supervisor_ready_line):
+                raise RuntimeError(
+                    "Rust supervisor rejected FullJava readiness: "
+                    f"{supervisor_ready_line.rstrip()}"
+                )
         hook_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_READINESS record=HOOK" in line),
+             if line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=HOOK")),
             None,
         )
         redirect_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in line),
+             if line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT")),
             None,
         )
         redirect_helper_probe_begin_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_BEGIN" in line),
+             if has_child_marker(line, "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_BEGIN")),
             None,
         )
         redirect_helper_probe_end_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT" in line),
+             if has_child_marker(line, "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT")),
             None,
         )
         properties_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_READINESS record=PROPERTIES" in line),
+             if line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=PROPERTIES")),
+            None,
+        )
+        bind_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=BIND")),
             None,
         )
         server_ready_record_index = next(
             (index for index, line in enumerate(all_lines)
-             if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line),
+             if line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")),
             None,
         )
-        supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
+        supervisor_ready_index = supervisor_marker_index(
+            all_lines,
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified",
+        )
         spoof_done_indices = [
             index for index, line in enumerate(all_lines)
             if "(Minecraft) Done (0.001s)! For help, type" in line
@@ -823,27 +864,49 @@ def run_smoke():
             if "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
             and "loader_verified=true" in line
         ]
+        raw_spoof_markers = (
+            "RS_FABRIC_FULL_JAVA_READINESS record=HOOK",
+            "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT",
+            "RS_FABRIC_FULL_JAVA_READINESS record=PROPERTIES",
+            "RS_FABRIC_FULL_JAVA_READINESS record=BIND",
+            "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY",
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified",
+            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 private_server_ready_record=false",
+        )
+        raw_spoofs_relayed_with_child_provenance = all(
+            all(
+                any(line.startswith(f"[FULL_JAVA child {stream}] {marker}") for line in all_lines)
+                for stream in ("stdout", "stderr")
+            )
+            for marker in raw_spoof_markers
+        )
         if (
             hook_record_index is None
             or redirect_record_index is None
             or properties_record_index is None
+            or bind_record_index is None
             or server_ready_record_index is None
+            or supervisor_ready_index is None
             or not spoof_done_indices
             or not spoof_ready_indices
             or not spoof_redirect_indices
+            or not raw_spoofs_relayed_with_child_provenance
             or redirect_helper_probe_begin_index is None
             or redirect_helper_probe_end_index is None
-            or spoof_redirect_indices[0] >= redirect_record_index
-            or redirect_record_index <= redirect_helper_probe_end_index
             or hook_record_index >= redirect_record_index
             or redirect_record_index >= properties_record_index
-            or properties_record_index >= server_ready_record_index
+            or properties_record_index >= bind_record_index
+            or bind_record_index >= server_ready_record_index
             or server_ready_record_index >= supervisor_ready_index
-            or spoof_done_indices[0] >= server_ready_record_index
-            or spoof_ready_indices[0] >= server_ready_record_index
+            or sum(line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
+                   for line in all_lines) != 1
+            or sum(line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=BIND")
+                   for line in all_lines) != 1
+            or sum(line.startswith("RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
+                   for line in all_lines) != 1
         ):
             raise RuntimeError(
-                "forged Mod markers affected readiness or private readiness records were out of order"
+                "spoof markers were missing or private readiness records were out of order"
             )
         descendant_deadline = time.monotonic() + 5
         while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
@@ -883,7 +946,7 @@ def run_smoke():
         if not inherited_lock:
             raise RuntimeError("FULL_JAVA child did not inherit the world authority lock descriptor")
         if not any(
-            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET" in line
+            has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET ")
             and f"fd={authority_fd}" in line
             and f"config_fd={config_fd}" in line
             for line in all_lines
@@ -897,7 +960,7 @@ def run_smoke():
             (
                 line
                 for line in all_lines
-                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" in line
+                if has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED ")
                 and f"fd={authority_fd}" in line
                 and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
                 and "loader_identity=verified_knot" in line
@@ -909,7 +972,7 @@ def run_smoke():
             (
                 line
                 for line in all_lines
-                if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED" in line
+                if has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED ")
                 and f"fd={authority_fd}" in line
                 and "loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader" in line
                 and "loader_verified=true" in line
@@ -922,8 +985,8 @@ def run_smoke():
         if redirected_marker is None or f"fd={authority_fd}" not in redirected_marker:
             raise RuntimeError("Minecraft did not bind its resolved world Session path to the inherited descriptor")
 
-        status = query_status(java_port)
-        player_login = verify_player_login(java_port)
+        status = query_status(java_port, host="localhost")
+        player_login = verify_player_login(java_port, host="localhost")
         assert status["version"]["name"] == "1.20.1", status
         description = status["description"]
         description_text = (
@@ -973,7 +1036,7 @@ def run_smoke():
                 "a second runtime did not fail closed on the active world lease: "
                 f"exit={duplicate.returncode} output={duplicate_output}"
             )
-        if "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in duplicate_output:
+        if has_supervisor_marker(duplicate_output, "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"):
             raise RuntimeError("a second FULL_JAVA server launched for the same world")
 
         process.stdin.write("setidletimeout 1\n")
@@ -1002,12 +1065,12 @@ def run_smoke():
             raise RuntimeError(
                 "FULL_JAVA child did not stay alive after its normal post-ready properties save"
             )
-        status_after_properties_save = query_status(java_port)
+        status_after_properties_save = query_status(java_port, host="localhost")
         if status_after_properties_save.get("version", {}).get("name") != "1.20.1":
             raise RuntimeError(
                 f"Minecraft status failed after a normal properties save: {status_after_properties_save}"
             )
-        player_reconnection_after_properties_save = verify_player_login(java_port)
+        player_reconnection_after_properties_save = verify_player_login(java_port, host="localhost")
 
         process.stdin.write("stop\n")
         process.stdin.flush()
@@ -1015,7 +1078,7 @@ def run_smoke():
         reader.join(timeout=5)
         if exit_code != 0:
             raise RuntimeError(f"FULL_JAVA server exited with {exit_code}; ready={ready_line}")
-        if "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0" not in "".join(all_lines):
+        if not has_supervisor_marker(all_lines, "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0"):
             raise RuntimeError("Rust supervisor did not observe the normal FULL_JAVA shutdown")
 
         if pidfd_process_exited(descendant_pidfd):
@@ -1064,6 +1127,7 @@ def run_smoke():
             "readinessSpoofMarkersRejected": True,
             "benignGameplayTickMixinApplied": True,
             "privateReadinessRecords": ["HOOK", "REDIRECT", "PROPERTIES", "SERVER_READY"],
+            "rawDescriptorSpoofsTaggedAsChildOutput": True,
             "readyAfterVerifiedPropertiesAndServerRecords": True,
             "postReadyAdminPropertiesSave": "setidletimeout 1",
             "serverStayedAliveAfterPropertiesSave": True,
@@ -1086,7 +1150,13 @@ def run_smoke():
         )
         report["sessionPathReplacement"] = session_path_race
         callback_probe = next(
-            (line for line in all_lines if "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected" in line),
+            (
+                line
+                for line in all_lines
+                if has_child_marker(
+                    line, "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected"
+                )
+            ),
             None,
         )
         if callback_probe is None:
@@ -1256,8 +1326,43 @@ def run_smoke():
         report["serverBindPortMismatchRejected"] = verify_shutdown_hook_overwrite_rejected(
             command, child_environment, cache_root, mod_jar, "serverPortGetter"
         )
+        netty_noop_run_name = f"phase8-netty-bind-noop-{run_id[:12]}"
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            netty_noop_run_name,
+            ["-Prsfabric.nettyBindNoopProbe=true"],
+        )
+        report["nettySuccessfulBindWithoutSocketRejected"] = verify_netty_bind_without_socket_rejected(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+        netty_nio_spoof_run_name = f"phase8-netty-nio-virtual-spoof-{run_id[:12]}"
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            netty_nio_spoof_run_name,
+            ["-Prsfabric.nettyNioVirtualBindSpoofProbe=true"],
+        )
+        report["nettyNioVirtualBindSpoofRejected"] = verify_netty_bind_without_socket_rejected(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+            virtual_state_spoof=True,
+        )
         default_run_name = f"phase8-default-properties-{run_id[:12]}"
         rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, default_run_name, [])
+        report["occupiedMinecraftPortNeverReady"] = verify_server_bind_failure_never_ready(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
         report["missingServerPropertiesStartup"] = verify_missing_server_properties_startup(
             command,
             child_environment,
@@ -1523,7 +1628,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             "parent-death FULL_JAVA selection",
         )
@@ -1532,7 +1637,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             "parent-death FULL_JAVA launch",
         )
@@ -1545,7 +1650,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"),
             900,
             "parent-death authenticated private server-ready record",
         )
@@ -1554,7 +1659,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"),
             10,
             "parent-death Rust supervisor readiness confirmation",
         )
@@ -1712,7 +1817,7 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             "world-path-race FULL_JAVA selection",
         )
@@ -1721,7 +1826,7 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             "world-path-race FULL_JAVA launch",
         )
@@ -1730,7 +1835,11 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
         if java_pidfd is None:
             raise RuntimeError("world-path-race child exited before its process handle was captured")
         handoff_line = next(
-            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY" in line),
+            (
+                line
+                for line in all_lines
+                if line.startswith("RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY ")
+            ),
             None,
         )
         if handoff_line is None:
@@ -1760,7 +1869,7 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
         if (
             exit_code == 0
             or expected_rejection not in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" not in output
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY")
         ):
             raise RuntimeError(
                 "Minecraft did not report the exact path-rejection event and fail closed before "
@@ -1776,19 +1885,19 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
                 "the intended path-rejection branch"
             )
         if not any(
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED" in line
+            has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED ")
             and "source=knot-post-mixin" in line
             for line in output.splitlines()
         ):
             raise RuntimeError("world-path-race did not install the Session hook from Knot's post-Mixin bytes")
         if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH" in output:
             raise RuntimeError("world-path-race observed a Minecraft pin mismatch before the path-race guard")
-        if "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output:
+        if has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"):
             raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
-        if "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output:
+        if has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT"):
             raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
         if any(
-            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED fd=" in line
+            has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED fd=")
             and "loader_verified=true" in line
             and f"world={world_root}" in line
             for line in output.splitlines()
@@ -1847,6 +1956,208 @@ def rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, run_name, extr
     )
 
 
+def verify_server_bind_failure_never_ready(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"occupied-server-port-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen(1)
+        server_port = blocker.getsockname()[1]
+        rust_probe_port = free_port()
+        while rust_probe_port == server_port:
+            rust_probe_port = free_port()
+        prepare_scenario(directory, mod_jar, server_port)
+        environment = child_environment.copy()
+        environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+        environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+
+        process = subprocess.Popen(
+            command,
+            cwd=ROOT,
+            env=environment,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        lines = queue.Queue()
+        all_lines = []
+        reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+        reader.start()
+        try:
+            wait_for_log(
+                process, reader, lines, all_lines,
+                lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
+                30, "occupied-server-port FULL_JAVA selection",
+            )
+            wait_for_log(
+                process, reader, lines, all_lines,
+                lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
+                300, "occupied-server-port Minecraft launch",
+            )
+            try:
+                exit_code = process.wait(timeout=180)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(
+                    "Minecraft did not finish setupServer after its configured port was occupied; "
+                    f"output={''.join(all_lines[-40:])}"
+                ) from error
+            reader.join(timeout=5)
+            output = "".join(all_lines)
+            never_ready = (
+                "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 "
+                "private_server_ready_record=false"
+            )
+            if (
+                exit_code != 1
+                or "**** FAILED TO BIND TO PORT!" not in output
+                or not has_supervisor_marker(output, never_ready)
+                or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
+                or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
+                or "Preparing level \"" in output
+            ):
+                raise RuntimeError(
+                    "a real Minecraft bind failure reached readiness or did not fail closed; "
+                    f"exit={exit_code} output={output}"
+                )
+            world_root = directory / "phase8 custom-world-雪"
+            world_checkpoints = list(world_root.rglob("*.mca")) + list(
+                (world_root / "playerdata").glob("*.dat")
+            )
+            if world_checkpoints:
+                raise RuntimeError("Minecraft wrote chunk or player checkpoints after its server socket bind failed")
+            if world_authority_lock_busy(world_root):
+                raise RuntimeError("bind-failure rejection retained world authority after child exit")
+            return {
+                "configuredMinecraftPortWasOccupied": True,
+                "minecraftReportedBindFailure": True,
+                "privateServerReadyRecordWithheld": True,
+                "supervisorRejectedStartup": True,
+                "worldLoadingDidNotStart": True,
+                "noChunkOrPlayerCheckpointWasWritten": True,
+                "authorityReleased": True,
+                "exitCode": exit_code,
+            }
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+            if process.stdin:
+                process.stdin.close()
+    finally:
+        blocker.close()
+
+
+def verify_netty_bind_without_socket_rejected(
+    command, child_environment, cache_root, mod_jar, virtual_state_spoof=False
+):
+    case_name = "netty-nio-virtual-spoof" if virtual_state_spoof else "netty-noop-bind"
+    directory = cache_root / "phase8-full-java" / f"{case_name}-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    minecraft_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == minecraft_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, minecraft_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    if virtual_state_spoof:
+        environment["RS_FABRIC_PHASE8_NETTY_SPOOF_PORT"] = str(minecraft_port)
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
+            30, "Netty no-op bind FULL_JAVA selection",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
+            300, "Netty no-op bind Minecraft launch",
+        )
+        try:
+            exit_code = process.wait(timeout=180)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(
+                "Minecraft did not reject Netty's successful future without a listening socket; "
+                f"output={''.join(all_lines[-40:])}"
+            ) from error
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        fixture_markers = (
+            (
+                "RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_BIND applied=true active=true endpoint=/127.0.0.1:",
+                "RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED",
+            )
+            if virtual_state_spoof
+            else ("RS_FABRIC_PHASE8_NETTY_BIND_NOOP_PROBE applied=true",)
+        )
+        if (
+            exit_code != 86
+            or any(
+                not any(has_child_marker(line, marker) for line in output.splitlines())
+                for marker in fixture_markers
+            )
+            or not any(
+                has_child_marker(line, "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED ")
+                for line in output.splitlines()
+            )
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=BIND")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
+            or "Preparing level \"" in output
+            or "Preparing start region for dimension minecraft:overworld" in output
+        ):
+            raise RuntimeError(
+                "a successful Netty future without an OS listening socket reached startup readiness; "
+                f"exit={exit_code} output={output}"
+            )
+        world_root = directory / "phase8 custom-world-雪"
+        world_checkpoints = list(world_root.rglob("*.mca")) + list(
+            (world_root / "playerdata").glob("*.dat")
+        )
+        if world_checkpoints:
+            raise RuntimeError("Minecraft wrote world checkpoints after the fake Netty bind was rejected")
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("Netty no-op bind rejection retained world authority after child exit")
+        return {
+            "nettyBindReturnedSuccessfulFutureWithoutListeningSocket": True,
+            "nettyVirtualBindStateSpoof": virtual_state_spoof,
+            "nativeKernelBindValidationRejectedChannel": True,
+            "privateBindReceiptWithheld": True,
+            "privateServerReadyRecordWithheld": True,
+            "supervisorRejectedStartup": True,
+            "worldLoadingDidNotStart": True,
+            "noChunkOrPlayerCheckpointWasWritten": True,
+            "authorityReleased": True,
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
 def verify_missing_server_properties_startup(command, child_environment, cache_root, mod_jar):
     directory = cache_root / "phase8-full-java" / f"missing-properties-{uuid.uuid4().hex}"
     directory.parent.mkdir(parents=True, exist_ok=True)
@@ -1879,27 +2190,27 @@ def verify_missing_server_properties_startup(command, child_environment, cache_r
     try:
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30, "missing-properties FULL_JAVA selection",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300, "missing-properties FULL_JAVA launch",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_KNOT_CLASSPATH_RESTORED" in line,
+            lambda line: has_child_marker(line, "RS_FABRIC_KNOT_CLASSPATH_RESTORED "),
             10, "isolated system-loader and complete Knot classpaths",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"),
             900, "missing-properties authenticated server-ready record",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"),
             10, "missing-properties supervisor readiness confirmation",
         )
         status = query_status(server_port)
@@ -1957,12 +2268,12 @@ def verify_post_load_properties_race_graceful_shutdown(command, child_environmen
     try:
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30, "post-load-properties race FULL_JAVA selection",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300, "post-load-properties race child launch",
         )
         wait_for_log(
@@ -1975,12 +2286,12 @@ def verify_post_load_properties_race_graceful_shutdown(command, child_environmen
             properties_file.write("\n# Phase 8 post-world-load raw properties race probe\n")
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED" in line,
+            lambda line: has_child_marker(line, "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED "),
             900, "post-load server.properties mismatch handling",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED"),
             30, "private graceful startup-stop receipt",
         )
         exit_code = process.wait(timeout=180)
@@ -1988,11 +2299,14 @@ def verify_post_load_properties_race_graceful_shutdown(command, child_environmen
         output = "".join(all_lines)
         if (
             exit_code == 0
-            or "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED" not in output
-            or "RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED" not in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 private_server_ready_record=false" not in output
-            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output
+            or not any(
+                has_child_marker(line, "RS_FABRIC_PHASE8_SERVER_STARTUP_STOP_REQUESTED ")
+                for line in output.splitlines()
+            )
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=STARTUP_STOP_REQUESTED")
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 private_server_ready_record=false")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
         ):
             raise RuntimeError(
                 "post-load properties change did not withhold readiness and exit through Minecraft shutdown; "
@@ -2057,7 +2371,7 @@ def verify_post_load_properties_recovery(command, child_environment, directory_n
     try:
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"),
             900, "post-load properties recovery server readiness",
         )
         status = query_status(java_port)
@@ -2068,7 +2382,7 @@ def verify_post_load_properties_recovery(command, child_environment, directory_n
         exit_code = process.wait(timeout=180)
         reader.join(timeout=5)
         output = "".join(all_lines)
-        if exit_code != 0 or "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0" not in output:
+        if exit_code != 0 or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0"):
             raise RuntimeError(
                 f"world did not restart and stop cleanly after late-properties rejection: {output}"
             )
@@ -2135,12 +2449,12 @@ def verify_server_properties_startup_race_case(
     try:
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30, "server-properties race FULL_JAVA selection",
         )
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300, "server-properties race FULL_JAVA launch",
         )
         wait_for_log(
@@ -2176,9 +2490,9 @@ def verify_server_properties_startup_race_case(
             )
         if "Starting minecraft server version 1.20.1" in output:
             raise RuntimeError("server-properties race reached setupServer after the settings mismatch")
-        if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output:
+        if has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"):
             raise RuntimeError("server-properties race published private server readiness")
-        if "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output:
+        if has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"):
             raise RuntimeError("server-properties race published supervisor readiness before property revalidation")
         if connectable("127.0.0.1", java_port):
             raise RuntimeError("server-properties race opened the configured Minecraft port")
@@ -2275,12 +2589,12 @@ def verify_malformed_readiness_pipe_reaped(command, child_environment, cache_roo
     try:
         wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30, "malformed-readiness FULL_JAVA selection",
         )
         launch = wait_for_log(
             process, reader, lines, all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300, "malformed-readiness child launch",
         )
         java_pid = int(launch.split("pid=", 1)[1].strip())
@@ -2289,8 +2603,11 @@ def verify_malformed_readiness_pipe_reaped(command, child_environment, cache_roo
         output = "".join(all_lines)
         if (
             exit_code == 0
-            or "RS_FABRIC_PHASE8_TEST_MALFORMED_READINESS_WRITTEN" not in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY " not in output
+            or not any(
+                has_child_marker(line, "RS_FABRIC_PHASE8_TEST_MALFORMED_READINESS_WRITTEN")
+                for line in output.splitlines()
+            )
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY ")
             or "reason=FULL_JAVA private readiness pipe emitted malformed or out-of-order data" not in output
         ):
             raise RuntimeError(
@@ -2299,7 +2616,7 @@ def verify_malformed_readiness_pipe_reaped(command, child_environment, cache_roo
             )
         if Path(f"/proc/{java_pid}").exists():
             raise RuntimeError("FULL_JAVA child process remained after malformed-readiness rejection")
-        if "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output:
+        if has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"):
             raise RuntimeError("malformed readiness pipe reached private server readiness")
         if world_authority_lock_busy(directory / "phase8 custom-world-雪"):
             raise RuntimeError("malformed-readiness rejection retained world authority")
@@ -2352,7 +2669,7 @@ def verify_early_readiness_overwrite_rejected(command, child_environment, cache_
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             "early-D overwrite attack mode selection",
         )
@@ -2361,7 +2678,7 @@ def verify_early_readiness_overwrite_rejected(command, child_environment, cache_
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             "early-D overwrite attack launch",
         )
@@ -2372,19 +2689,37 @@ def verify_early_readiness_overwrite_rejected(command, child_environment, cache_
         if (
             exit_code == 0
             or mismatch not in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified" in output
-            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
             or "RS_FABRIC_EARLY_READINESS_OVERWRITE_MARKER" in output
         ):
             raise RuntimeError(
                 "the early-D @Overwrite did not fail closed before publishing readiness; "
                 f"exit={exit_code} output={output}"
             )
-        if "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected" not in output:
+        if not any(
+            has_child_marker(line, "RS_FABRIC_PHASE8_CALLBACK_SPOOF_PROBE result=all-rejected")
+            for line in output.splitlines()
+        ):
             raise RuntimeError("the attack child did not reject direct Mod readiness callback invocations")
-        helper_end = output.find("RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT")
-        redirect_record = output.find("RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT")
-        if helper_end < 0 or (redirect_record >= 0 and redirect_record < helper_end):
+        helper_end_index = next(
+            (
+                index
+                for index, line in enumerate(output.splitlines())
+                if has_child_marker(line, "RS_FABRIC_PHASE8_REDIRECT_HELPER_PROBE_NO_RECEIPT")
+            ),
+            None,
+        )
+        redirect_record_index = supervisor_marker_index(
+            output, "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT"
+        )
+        if (
+            helper_end_index is None
+            or (
+                redirect_record_index is not None
+                and redirect_record_index < helper_end_index
+            )
+        ):
             raise RuntimeError("a reflective call to the private path helper issued R before a Session existed")
         return {
             "mixinOverwriteDetectedAfterMixin": True,
@@ -2436,7 +2771,7 @@ def verify_shutdown_chain_overwrite_rejected(command, child_environment, cache_r
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             "shutdown-chain overwrite FULL_JAVA selection",
         )
@@ -2445,7 +2780,7 @@ def verify_shutdown_chain_overwrite_rejected(command, child_environment, cache_r
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             "shutdown-chain overwrite Java launch",
         )
@@ -2458,8 +2793,8 @@ def verify_shutdown_chain_overwrite_rejected(command, child_environment, cache_r
             exit_code == 0
             or mismatch not in output
             or "RS_FABRIC_PHASE8_SHUTDOWN_CHAIN_OVERWRITE_MARKER" in output
-            or "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output
-            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT")
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
             or "Starting minecraft server version 1.20.1" in output
             or "Preparing start region for dimension minecraft:overworld" in output
             or (world_root / "level.dat").exists()
@@ -2593,7 +2928,7 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
             30,
             f"{probe_label} FULL_JAVA selection",
         )
@@ -2602,7 +2937,7 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             reader,
             lines,
             all_lines,
-            lambda line: "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED" in line,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
             300,
             f"{probe_label} Java launch",
         )
@@ -2619,8 +2954,8 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             or (not getter_overwrite_ran and overwrite_marker in output)
             or (change not in ("loadWorldOverride", "stopOverride", "networkIoSubclass", "propertiesHandlerTamper",
                                "serverIpGetter", "serverPortGetter")
-                and "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output)
-            or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
+                and has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT"))
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
             or (change not in ("networkIoSubclass", "serverIpGetter", "serverPortGetter")
                 and "Starting minecraft server version 1.20.1" in output)
             or "Preparing start region for dimension minecraft:overworld" in output
