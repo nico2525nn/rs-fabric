@@ -20,9 +20,11 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
@@ -117,7 +119,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     }
 
     static boolean isLoaderGuardTarget(String className) {
-        return LEVEL_STORAGE_CLASS.equals(className)
+        return PinnedNetty4182Classes.isPinnedClass(className)
+                || LEVEL_STORAGE_CLASS.equals(className)
                 || PinnedMinecraft1201Methods.LEVEL_STORAGE_SESSION.equals(className)
                 || PinnedMinecraft1201Methods.LEVEL_STORAGE_LEVEL_SAVE.equals(className)
                 || PinnedMinecraft1201Methods.SESSION_LOCK.equals(className)
@@ -156,9 +159,10 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         boolean dedicatedServer = MINECRAFT_DEDICATED_SERVER_CLASS.equals(className);
         boolean serverMain = SERVER_MAIN_CLASS.equals(className);
         boolean shutdownHook = SERVER_SHUTDOWN_HOOK_CLASS.equals(className);
+        boolean pinnedNettyClass = PinnedNetty4182Classes.isPinnedClass(className);
         if (!levelStorage && !levelStorageSession && !levelSave && !sessionLock
                 && !minecraftServer && !serverNetworkIo && !serverPropertiesClass
-                && !dedicatedServer && !serverMain && !shutdownHook) {
+                && !dedicatedServer && !serverMain && !shutdownHook && !pinnedNettyClass) {
             return postMixinBytes;
         }
         try {
@@ -167,6 +171,27 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             }
             if (postMixinBytes == null || postMixinBytes.length == 0) {
                 return failClosed("Knot returned empty post-Mixin bytes for " + className);
+            }
+            if (pinnedNettyClass) {
+                if (!PinnedNetty4182Classes.matches(className, postMixinBytes)) {
+                    logDiagnostic(
+                            "RS_FABRIC_PHASE8_NETTY_BIND_PIN_MISMATCH source=knot-post-mixin class=%s expected=%s actual=%s%n",
+                            className,
+                            PinnedNetty4182Classes.expectedFingerprint(className),
+                            PinnedNetty4182Classes.fingerprint(className, postMixinBytes));
+                    return failClosed(
+                            "post-Mixin Netty 4.1.82.Final bind class differs from its pinned bytecode: " + className);
+                }
+                logDiagnostic(
+                        "RS_FABRIC_PHASE8_NETTY_BIND_PIN_INSTALLED source=knot-post-mixin class=%s loader_identity=verified_knot%n",
+                        className);
+                if (PinnedNetty4182Classes.ABSTRACT_BOOTSTRAP.equals(className)) {
+                    return transformAbstractBootstrapRegistration(postMixinBytes);
+                }
+                if (PinnedNetty4182Classes.ABSTRACT_CHANNEL_UNSAFE.equals(className)) {
+                    return transformAbstractChannelRegistration(postMixinBytes);
+                }
+                return postMixinBytes;
             }
             String dedicatedServerOverride = dedicatedServer
                     ? PinnedMinecraft1201Methods.unpinnedDedicatedServerLifecycleOverride(postMixinBytes)
@@ -184,12 +209,23 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                             PinnedMinecraft1201Methods.expectedFingerprintsForClass(className);
                     Map<String, String> actual =
                             PinnedMinecraft1201Methods.fingerprintsForClass(className, postMixinBytes);
-                    logDiagnostic(
-                            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s shutdown_hook_registration=%s expected=%s actual=%s%n",
-                            className,
-                            serverMain && PinnedMinecraft1201Methods.hasShutdownHookRegistration(postMixinBytes),
-                            expected,
-                            actual);
+                    if (serverNetworkIo) {
+                        logDiagnostic(
+                                "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s expected=%s actual=%s readiness_fields=%s readiness_closure_methods=%s%n",
+                                className,
+                                expected,
+                                actual,
+                                PinnedMinecraft1201Methods.readinessFieldDeclarations(className, postMixinBytes),
+                                PinnedMinecraft1201Methods.readinessClosureMethodFingerprints(
+                                        className, postMixinBytes));
+                    } else {
+                        logDiagnostic(
+                                "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s shutdown_hook_registration=%s expected=%s actual=%s%n",
+                                className,
+                                serverMain && PinnedMinecraft1201Methods.hasShutdownHookRegistration(postMixinBytes),
+                                expected,
+                                actual);
+                    }
                 } catch (RuntimeException fingerprintError) {
                     logDiagnostic(
                             "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s fingerprint_error=%s message=%s%n",
@@ -216,6 +252,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             }
             byte[] transformed = levelStorage
                     ? transformLevelStorage(postMixinBytes, worldDirectoryFd, true)
+                    : serverNetworkIo ? transformServerNetworkIoBind(postMixinBytes)
                     : dedicatedServer
                             ? transformDedicatedServerStartup(postMixinBytes)
                             : serverMain ? transformServerMainStartup(postMixinBytes, loader) : postMixinBytes;
@@ -232,6 +269,539 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             logTransformError(className, error);
             return failClosed("pinned post-Mixin Minecraft classes could not be safely transformed");
         }
+    }
+
+    static byte[] transformServerNetworkIoBind(byte[] classfileBuffer) throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("Minecraft ServerNetworkIo classfile is empty");
+        }
+        try {
+            ClassReader reader = new ClassReader(classfileBuffer);
+            if (!SERVER_NETWORK_IO_CLASS.equals(reader.getClassName())) {
+                throw new IllegalClassFormatException("ServerNetworkIo bind hook received unexpected bytes");
+            }
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            int bootstrapLocal = findMethodMaxLocals(
+                    classfileBuffer, "bind", SERVER_NETWORK_BIND_DESCRIPTOR);
+            AtomicInteger bindMethodMatches = new AtomicInteger();
+            AtomicInteger bindCallMatches = new AtomicInteger();
+            AtomicInteger syncCallMatches = new AtomicInteger();
+            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                    if (!"bind".equals(name) || !SERVER_NETWORK_BIND_DESCRIPTOR.equals(descriptor)) {
+                        return method;
+                    }
+                    if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                            || bindMethodMatches.incrementAndGet() != 1) {
+                        throw new IllegalStateException("ServerNetworkIo.bind is not unique and concrete");
+                    }
+                    return new MethodVisitor(Opcodes.ASM9, method) {
+                        private boolean awaitingSync;
+
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode,
+                                String owner,
+                                String calledName,
+                                String calledDescriptor,
+                                boolean isInterface) {
+                            boolean serverBootstrapBind = opcode == Opcodes.INVOKEVIRTUAL
+                                    && "io/netty/bootstrap/ServerBootstrap".equals(owner)
+                                    && "bind".equals(calledName)
+                                    && "()Lio/netty/channel/ChannelFuture;".equals(calledDescriptor);
+                            boolean completedSync = opcode == Opcodes.INVOKEINTERFACE
+                                    && "io/netty/channel/ChannelFuture".equals(owner)
+                                    && "syncUninterruptibly".equals(calledName)
+                                    && "()Lio/netty/channel/ChannelFuture;".equals(calledDescriptor)
+                                    && isInterface;
+                            if (serverBootstrapBind) {
+                                if (awaitingSync || bindCallMatches.incrementAndGet() != 1) {
+                                    throw new IllegalStateException(
+                                            "ServerNetworkIo.bind contains an ambiguous Netty bind call");
+                                }
+                                awaitingSync = true;
+                            } else if (completedSync) {
+                                if (!awaitingSync || syncCallMatches.incrementAndGet() != 1) {
+                                    throw new IllegalStateException(
+                                            "Netty bind future is not synchronized through the pinned call site");
+                                }
+                                awaitingSync = false;
+                            }
+                            if (serverBootstrapBind) {
+                                // Run the exact bind through a bridge-owned try/finally scope. It
+                                // returns the original ChannelFuture and always clears registration
+                                // state if Netty throws before the pinned call site can continue.
+                                this.mv.visitVarInsn(Opcodes.ASTORE, bootstrapLocal);
+                                invokeSystemBridgeServerNetworkBindAndSync(this.mv, bootstrapLocal);
+                            } else if (completedSync) {
+                                // The bridge performs the pinned wait before retaining the receipt so
+                                // an exceptional sync cannot leave a stale capture on this thread.
+                            } else {
+                                super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            }
+                        }
+
+                        @Override
+                        public void visitEnd() {
+                            if (awaitingSync) {
+                                throw new IllegalStateException(
+                                        "ServerNetworkIo bind future is not followed by the pinned sync call");
+                            }
+                            super.visitEnd();
+                        }
+                    };
+                }
+
+                @Override
+                public void visitEnd() {
+                    if (bindMethodMatches.get() != 1
+                            || bindCallMatches.get() != 1
+                            || syncCallMatches.get() != 1) {
+                        throw new IllegalStateException(
+                                "ServerNetworkIo.bind does not contain one pinned Netty bind/sync chain");
+                    }
+                    super.visitEnd();
+                }
+            }, 0);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException malformed) {
+            throw malformed;
+        } catch (RuntimeException malformed) {
+            IllegalClassFormatException failure = new IllegalClassFormatException(
+                    "ServerNetworkIo bind future capture does not match pinned Minecraft 1.20.1 bytecode");
+            failure.initCause(malformed);
+            throw failure;
+        }
+    }
+
+    static byte[] transformAbstractBootstrapRegistration(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("Netty AbstractBootstrap classfile is empty");
+        }
+        try {
+            ClassNode type = new ClassNode(Opcodes.ASM9);
+            new ClassReader(classfileBuffer).accept(type, 0);
+            if (!PinnedNetty4182Classes.ABSTRACT_BOOTSTRAP.equals(type.name)) {
+                throw new IllegalClassFormatException("registration guard received unexpected Netty bytes");
+            }
+            int methodMatches = 0;
+            int bindProducerMethodMatches = 0;
+            int registerCalls = 0;
+            for (MethodNode method : type.methods) {
+                if ("doBind0".equals(method.name)
+                        && ("(Lio/netty/channel/ChannelFuture;Lio/netty/channel/Channel;Ljava/net/SocketAddress;"
+                                + "Lio/netty/channel/ChannelPromise;)V").equals(method.desc)) {
+                    if ((method.access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC
+                            | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE))
+                                    != (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC)
+                            || bindProducerMethodMatches++ != 0) {
+                        throw new IllegalStateException("AbstractBootstrap.doBind0 is not unique and private static");
+                    }
+                    InsnList preBindGuard = new InsnList();
+                    appendSystemBridgePreBindRegistrationGuard(preBindGuard);
+                    method.instructions.insert(preBindGuard);
+                    continue;
+                }
+                if (!"initAndRegister".equals(method.name)
+                        || !"()Lio/netty/channel/ChannelFuture;".equals(method.desc)) {
+                    continue;
+                }
+                if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || methodMatches++ != 0) {
+                    throw new IllegalStateException("AbstractBootstrap.initAndRegister is not unique and concrete");
+                }
+                int factoryCalls = 0;
+                for (AbstractInsnNode instruction = method.instructions.getFirst(); instruction != null;
+                        instruction = instruction.getNext()) {
+                    if (instruction instanceof MethodInsnNode call
+                            && call.getOpcode() == Opcodes.INVOKEINTERFACE
+                            && "io/netty/bootstrap/ChannelFactory".equals(call.owner)
+                            && "newChannel".equals(call.name)
+                            && "()Lio/netty/channel/Channel;".equals(call.desc)
+                            && call.itf) {
+                        factoryCalls++;
+                    }
+                }
+                if (factoryCalls != 1) {
+                    throw new IllegalStateException("AbstractBootstrap does not create one factory channel");
+                }
+                int factoryChannelLocal = 1;
+                int registrationFutureLocal = method.maxLocals++;
+                for (AbstractInsnNode instruction = method.instructions.getFirst(); instruction != null;) {
+                    AbstractInsnNode next = instruction.getNext();
+                    if (instruction instanceof MethodInsnNode call
+                            && call.getOpcode() == Opcodes.INVOKEINTERFACE
+                            && "io/netty/channel/EventLoopGroup".equals(call.owner)
+                            && "register".equals(call.name)
+                            && "(Lio/netty/channel/Channel;)Lio/netty/channel/ChannelFuture;".equals(call.desc)
+                            && call.itf) {
+                        if (++registerCalls != 1) {
+                            throw new IllegalStateException("AbstractBootstrap has ambiguous event-loop registrations");
+                        }
+                        InsnList begin = new InsnList();
+                        appendSystemBridgeBeginServerBindRegistration(begin, 0, factoryChannelLocal);
+                        method.instructions.insertBefore(instruction, begin);
+                        InsnList guard = new InsnList();
+                        guard.add(new InsnNode(Opcodes.DUP));
+                        guard.add(new VarInsnNode(Opcodes.ASTORE, registrationFutureLocal));
+                        appendSystemBridgeRegistrationGuard(
+                                guard, factoryChannelLocal, registrationFutureLocal);
+                        method.instructions.insert(instruction, guard);
+                    }
+                    instruction = next;
+                }
+                if (registerCalls != 1) {
+                    throw new IllegalStateException("AbstractBootstrap has no unique event-loop registration call");
+                }
+            }
+            if (methodMatches != 1 || bindProducerMethodMatches != 1) {
+                throw new IllegalStateException(
+                        "AbstractBootstrap registration or pre-bind producer is missing or ambiguous");
+            }
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            type.accept(writer);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException malformed) {
+            throw malformed;
+        } catch (RuntimeException malformed) {
+            IllegalClassFormatException failure = new IllegalClassFormatException(
+                    "Netty registration channel guard does not match pinned 4.1.82.Final bytecode");
+            failure.initCause(malformed);
+            throw failure;
+        }
+    }
+
+    static byte[] transformAbstractChannelRegistration(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("Netty AbstractUnsafe class is empty");
+        }
+        try {
+            ClassNode type = new ClassNode(Opcodes.ASM9);
+            new ClassReader(classfileBuffer).accept(type, 0);
+            if (!PinnedNetty4182Classes.ABSTRACT_CHANNEL_UNSAFE.equals(type.name)) {
+                throw new IllegalClassFormatException("registration receipt received unexpected Netty bytes");
+            }
+            int methodMatches = 0;
+            int successCalls = 0;
+            for (MethodNode method : type.methods) {
+                if (!"register0".equals(method.name)
+                        || !"(Lio/netty/channel/ChannelPromise;)V".equals(method.desc)) {
+                    continue;
+                }
+                if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || methodMatches++ != 0) {
+                    throw new IllegalStateException("AbstractUnsafe.register0 is not unique and concrete");
+                }
+                for (AbstractInsnNode instruction = method.instructions.getFirst(); instruction != null;
+                        instruction = instruction.getNext()) {
+                    if (!(instruction instanceof MethodInsnNode call)
+                            || call.getOpcode() != Opcodes.INVOKEVIRTUAL
+                            || !PinnedNetty4182Classes.ABSTRACT_CHANNEL_UNSAFE.equals(call.owner)
+                            || !"safeSetSuccess".equals(call.name)
+                            || !"(Lio/netty/channel/ChannelPromise;)V".equals(call.desc)) {
+                        continue;
+                    }
+                    if (++successCalls != 1) {
+                        throw new IllegalStateException("AbstractUnsafe.register0 has ambiguous success paths");
+                    }
+                    InsnList receipt = new InsnList();
+                    int channelLocal = method.maxLocals++;
+                    receipt.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    receipt.add(new FieldInsnNode(
+                            Opcodes.GETFIELD,
+                            PinnedNetty4182Classes.ABSTRACT_CHANNEL_UNSAFE,
+                            "this$0",
+                            "Lio/netty/channel/AbstractChannel;"));
+                    receipt.add(new VarInsnNode(Opcodes.ASTORE, channelLocal));
+                    appendSystemBridgeChannelRegistrationReceipt(receipt, channelLocal);
+                    method.instructions.insertBefore(instruction, receipt);
+                }
+            }
+            if (methodMatches != 1 || successCalls != 1) {
+                throw new IllegalStateException("AbstractUnsafe.register0 lacks one pinned success path");
+            }
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            type.accept(writer);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException malformed) {
+            throw malformed;
+        } catch (RuntimeException malformed) {
+            IllegalClassFormatException failure = new IllegalClassFormatException(
+                    "Netty registration success receipt does not match pinned 4.1.82.Final bytecode");
+            failure.initCause(malformed);
+            throw failure;
+        }
+    }
+
+    private static void appendSystemBridgeChannelRegistrationReceipt(InsnList instructions, int channelLocal) {
+        instructions.add(new LdcInsnNode(SERVER_READINESS_BRIDGE_CLASS));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false));
+        instructions.add(new LdcInsnNode("recordServerChannelRegistration"));
+        instructions.add(new InsnNode(Opcodes.ICONST_1));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Class"));
+        instructions.add(new InsnNode(Opcodes.DUP));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new LdcInsnNode(org.objectweb.asm.Type.getType(Object.class)));
+        instructions.add(new InsnNode(Opcodes.AASTORE));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false));
+        instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+        instructions.add(new InsnNode(Opcodes.ICONST_1));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Object"));
+        instructions.add(new InsnNode(Opcodes.DUP));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new VarInsnNode(Opcodes.ALOAD, channelLocal));
+        instructions.add(new InsnNode(Opcodes.AASTORE));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false));
+        instructions.add(new InsnNode(Opcodes.POP));
+    }
+
+    private static void appendSystemBridgeBeginServerBindRegistration(
+            InsnList instructions, int bootstrapLocal, int factoryChannelLocal) {
+        instructions.add(new LdcInsnNode("dev.rsfabric.bridge.Phase8ServerReadinessBridge"));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false));
+        instructions.add(new LdcInsnNode("beginServerBindRegistration"));
+        instructions.add(new InsnNode(Opcodes.ICONST_2));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Class"));
+        for (int index = 0; index < 2; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+            instructions.add(new LdcInsnNode(org.objectweb.asm.Type.getType(Object.class)));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false));
+        instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+        instructions.add(new InsnNode(Opcodes.ICONST_2));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Object"));
+        int[] slots = {bootstrapLocal, factoryChannelLocal};
+        for (int index = 0; index < slots.length; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, slots[index]));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false));
+        instructions.add(new InsnNode(Opcodes.POP));
+    }
+
+    private static void appendSystemBridgeRegistrationGuard(
+            InsnList instructions, int factoryChannelLocal, int registrationFutureLocal) {
+        instructions.add(new LdcInsnNode("dev.rsfabric.bridge.Phase8ServerReadinessBridge"));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false));
+        instructions.add(new LdcInsnNode("assertRegisteredServerChannelMatchesFactory"));
+        instructions.add(new InsnNode(Opcodes.ICONST_3));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Class"));
+        for (int index = 0; index < 3; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : index == 1 ? Opcodes.ICONST_1 : Opcodes.ICONST_2));
+            instructions.add(new LdcInsnNode(org.objectweb.asm.Type.getType(Object.class)));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false));
+        instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+        instructions.add(new InsnNode(Opcodes.ICONST_3));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Object"));
+        int[] slots = {0, factoryChannelLocal, registrationFutureLocal};
+        for (int index = 0; index < slots.length; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : index == 1 ? Opcodes.ICONST_1 : Opcodes.ICONST_2));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, slots[index]));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false));
+        instructions.add(new InsnNode(Opcodes.POP));
+    }
+
+    private static void appendSystemBridgePreBindRegistrationGuard(InsnList instructions) {
+        instructions.add(new LdcInsnNode("dev.rsfabric.bridge.Phase8ServerReadinessBridge"));
+        instructions.add(new InsnNode(Opcodes.ICONST_0));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false));
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false));
+        instructions.add(new LdcInsnNode("assertServerChannelRegisteredBeforeBootstrapBind"));
+        instructions.add(new InsnNode(Opcodes.ICONST_2));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Class"));
+        for (int index = 0; index < 2; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+            instructions.add(new LdcInsnNode(org.objectweb.asm.Type.getType(Object.class)));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false));
+        instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+        instructions.add(new InsnNode(Opcodes.ICONST_2));
+        instructions.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/Object"));
+        for (int index = 0; index < 2; index++) {
+            instructions.add(new InsnNode(Opcodes.DUP));
+            instructions.add(new InsnNode(index == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+            instructions.add(new VarInsnNode(Opcodes.ALOAD, index));
+            instructions.add(new InsnNode(Opcodes.AASTORE));
+        }
+        instructions.add(new MethodInsnNode(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false));
+        instructions.add(new InsnNode(Opcodes.POP));
+    }
+
+    private static void invokeSystemBridgeServerNetworkBindAndSync(MethodVisitor method, int bootstrapLocal) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn("bindServerNetworkIoAndSync");
+        method.visitInsn(Opcodes.ICONST_4);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(java.net.InetAddress.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_3);
+        method.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Integer", "TYPE", "Ljava/lang/Class;");
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_4);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitVarInsn(Opcodes.ALOAD, bootstrapLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitVarInsn(Opcodes.ALOAD, 0);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_3);
+        method.visitVarInsn(Opcodes.ILOAD, 2);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Integer",
+                "valueOf",
+                "(I)Ljava/lang/Integer;",
+                false);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitTypeInsn(Opcodes.CHECKCAST, "io/netty/channel/ChannelFuture");
     }
 
     static void logTransformError(String className, Throwable error) {

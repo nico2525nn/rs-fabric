@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -105,6 +106,8 @@ final class PinnedMinecraft1201Methods {
             Map.entry("net/minecraft/server/MinecraftServer#save(ZZZ)Z", "77ba9d8d4b99c88200aadc03a42395d2995de94540514d46c2090bcee883c5a5"),
             Map.entry("net/minecraft/server/MinecraftServer#saveAll(ZZZ)Z", "91a5de66c7bcb19342acc45a76c66502164e51353f05ce656467f6b6b8d11c8a"),
             Map.entry("net/minecraft/server/MinecraftServer#shutdown()V", "16d4aa673df977e0a0649b38e1438e04e23568b5af475a9e300bc718519f467a"),
+            Map.entry("net/minecraft/server/MinecraftServer#getNetworkIo()Lnet/minecraft/server/ServerNetworkIo;", "c956cd8ed16c335a0783299a0bd7431f3c3dae4cf21e2aa3b6408aeef36b67f9"),
+            Map.entry("net/minecraft/server/MinecraftServer#getWorlds()Ljava/lang/Iterable;", "499379cbafe59210d44016f5a40c3074c799444a4ec7425453c019e29cf1b260"),
             Map.entry("net/minecraft/server/MinecraftServer#stop(Z)V", "3a834d1a9d7e94cf513abef2a875ce98e61cd27a7ad6808c9249b535ec4e10f3"),
             Map.entry("net/minecraft/server/MinecraftServer#runServer()V", "ccf87f66a7577d8e557ce633c64a3b954fcdc3a20cce7aafb3b874d5627daad8"),
             Map.entry("net/minecraft/server/MinecraftServer#handler$<mixin>$fabric-gametest-api-v1$tickWorlds(Ljava/util/function/BooleanSupplier;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "8e09ba5c5b31403f0c7c989f3855301821983501c9ac297185dc23803a752b89"),
@@ -172,19 +175,30 @@ final class PinnedMinecraft1201Methods {
             Map.entry(SESSION_LOCK, "bc86a1d8a7e2901d9e2a751c3aa3511da4647a49c64aae70aebd5b48ba39a96f"));
     private static final Map<String, List<String>> PINNED_READINESS_METHOD_CLOSURE_ROOTS = Map.of(
             MINECRAFT_SERVER, List.of(key(MINECRAFT_SERVER, "loadWorld", "()V")),
-            SERVER_NETWORK_IO, List.of(key(SERVER_NETWORK_IO, "bind", "(Ljava/net/InetAddress;I)V")));
+            SERVER_NETWORK_IO, List.of(
+                    key(SERVER_NETWORK_IO, "<init>", "(Lnet/minecraft/server/MinecraftServer;)V"),
+                    key(SERVER_NETWORK_IO, "<clinit>", "()V"),
+                    key(SERVER_NETWORK_IO, "bind", "(Ljava/net/InetAddress;I)V"),
+                    key(SERVER_NETWORK_IO, "stop", "()V")));
     // These hashes cover each root and every same-class method reachable from it after Mixin.
+    // ServerNetworkIo reflects the supported Fabric access-widener/runtime profile, not raw Loom bytes.
     // Updating the pinned Minecraft/loader profile requires reviewing the resulting closure.
     private static final Map<String, String> PINNED_READINESS_METHOD_CLOSURE_FINGERPRINTS = Map.of(
             MINECRAFT_SERVER, "8f1c94a1c29e2a6b6d6d76bdebeeea16d275dd7e74ce9a651d72a84d5fee7fd2",
-            SERVER_NETWORK_IO, "b6f7ae1ffbb6c17e7a45ac2d5c6c31f1a8271d7c6b640f974e69b96e7522dee2");
+            SERVER_NETWORK_IO, "74ebe6cc186371e5411e97983ffcdab0a9beac451bf603ecb6877046cedabb08");
+    private static final Map<String, Set<String>> PINNED_READINESS_FIELD_NAMES = Map.of(
+            SERVER_NETWORK_IO, Set.of(
+                    "server", "active", "channels", "connections", "DEFAULT_CHANNEL", "EPOLL_CHANNEL"));
+    private static final Map<String, String> PINNED_READINESS_FIELD_FINGERPRINTS = Map.of(
+            SERVER_NETWORK_IO, "76c98a2ceca7f8e36317e509d32e59f5dea7a926ae7c205a16bdfdc1994f26d2");
     // Pin lifecycle/control bodies and the fixed Fabric callbacks they invoke.
     // Ordinary same-class callees are intentionally not expanded: for example,
     // server tick methods remain open to normal gameplay Mixins in FullJava.
     private static final Map<String, Set<String>> PINNED_CONTROL_METHOD_NAMES = Map.of(
             MINECRAFT_SERVER,
             Set.of(
-                    "stop", "runServer", "shutdown", "save", "saveAll", "setupServer", "startServer",
+                    "stop", "runServer", "shutdown", "save", "saveAll", "getNetworkIo", "getWorlds",
+                    "setupServer", "startServer",
                     "handler$<mixin>$fabric-gametest-api-v1$tickWorlds",
                     "handler$<mixin>$fabric-lifecycle-events-v1$beforeSetupServer",
                     "handler$<mixin>$fabric-lifecycle-events-v1$afterSetupServer",
@@ -210,12 +224,15 @@ final class PinnedMinecraft1201Methods {
             "runServer", "()V",
             "save", "(ZZZ)Z",
             "saveAll", "(ZZZ)Z",
+            "getNetworkIo", "()Lnet/minecraft/server/ServerNetworkIo;",
+            "getWorlds", "()Ljava/lang/Iterable;",
             "loadWorld", "()V");
 
     private PinnedMinecraft1201Methods() {}
 
     static boolean isReadinessClass(String className) {
-        return LEVEL_STORAGE.equals(className)
+        return PinnedNetty4182Classes.isPinnedClass(className)
+                || LEVEL_STORAGE.equals(className)
                 || LEVEL_STORAGE_SESSION.equals(className)
                 || LEVEL_STORAGE_LEVEL_SAVE.equals(className)
                 || SESSION_LOCK.equals(className)
@@ -290,6 +307,9 @@ final class PinnedMinecraft1201Methods {
                     && (controlMethods == null || controlMethods.contains(entry.getKey()))) {
                 expected.put(entry.getKey(), entry.getValue());
             }
+        }
+        if (PINNED_READINESS_FIELD_NAMES.containsKey(className)) {
+            expected.put(readinessFieldKey(className), PINNED_READINESS_FIELD_FINGERPRINTS.get(className));
         }
         String closureFingerprint = PINNED_READINESS_METHOD_CLOSURE_FINGERPRINTS.get(className);
         if (closureFingerprint != null) {
@@ -689,16 +709,63 @@ final class PinnedMinecraft1201Methods {
             methods = includeDeclaredMethods(classBytes, className, methods);
         }
         Map<String, String> fingerprints = new LinkedHashMap<>(fingerprintMethods(classBytes, methods));
+        Set<String> readinessFields = PINNED_READINESS_FIELD_NAMES.get(className);
+        if (readinessFields != null) {
+            fingerprints.put(readinessFieldKey(className),
+                    fingerprintReadinessFields(readinessFieldDeclarations(className, classBytes, readinessFields)));
+        }
         List<String> readinessRoots = PINNED_READINESS_METHOD_CLOSURE_ROOTS.get(className);
         if (readinessRoots != null) {
-            List<String> readinessMethods = includeMixinHelpersCalledBy(classBytes, className, readinessRoots);
-            fingerprints.put(readinessClosureKey(className), fingerprintMethodClosure(classBytes, readinessMethods));
+            fingerprints.put(readinessClosureKey(className), fingerprintMethodClosure(
+                    readinessClosureMethodFingerprints(className, classBytes, readinessRoots)));
         }
         return fingerprints;
     }
 
     private static String readinessClosureKey(String className) {
         return className + "#<readiness-closure>()V";
+    }
+
+    private static String readinessFieldKey(String className) {
+        return className + "#<readiness-fields>()V";
+    }
+
+    static Map<String, String> readinessFieldDeclarations(String className, byte[] classBytes) {
+        Set<String> expectedNames = PINNED_READINESS_FIELD_NAMES.get(className);
+        if (expectedNames == null) return Map.of();
+        return readinessFieldDeclarations(className, classBytes, expectedNames);
+    }
+
+    private static Map<String, String> readinessFieldDeclarations(
+            String className, byte[] classBytes, Set<String> expectedNames) {
+        ClassNode type = new ClassNode(Opcodes.ASM9);
+        new ClassReader(classBytes).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!className.equals(type.name)) {
+            throw new IllegalArgumentException("readiness field class name does not match its bytes");
+        }
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (FieldNode field : type.fields) {
+            if (!expectedNames.contains(field.name)) continue;
+            if (fields.put(field.name, canonicalField(field)) != null) {
+                throw new IllegalArgumentException("readiness field declaration is ambiguous: " + field.name);
+            }
+        }
+        if (!fields.keySet().equals(expectedNames)) {
+            throw new IllegalArgumentException("readiness field declaration set changed: " + fields.keySet());
+        }
+        Map<String, String> sorted = new LinkedHashMap<>();
+        fields.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> sorted.put(entry.getKey(), entry.getValue()));
+        return Collections.unmodifiableMap(sorted);
+    }
+
+    private static String fingerprintReadinessFields(Map<String, String> fields) {
+        StringBuilder canonical = new StringBuilder();
+        fields.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+            appendCanonicalPart(canonical, entry.getKey());
+            appendCanonicalPart(canonical, entry.getValue());
+        });
+        return digest(canonical.toString());
     }
 
     private static List<String> includeDeclaredMethods(
@@ -718,8 +785,19 @@ final class PinnedMinecraft1201Methods {
         return pinnedMethods.stream().filter(declared::contains).toList();
     }
 
-    private static String fingerprintMethodClosure(byte[] classBytes, List<String> methods) {
-        Map<String, String> fingerprints = fingerprintMethods(classBytes, methods);
+    static Map<String, String> readinessClosureMethodFingerprints(String className, byte[] classBytes) {
+        List<String> roots = PINNED_READINESS_METHOD_CLOSURE_ROOTS.get(className);
+        if (roots == null) return Map.of();
+        return readinessClosureMethodFingerprints(className, classBytes, roots);
+    }
+
+    private static Map<String, String> readinessClosureMethodFingerprints(
+            String className, byte[] classBytes, List<String> roots) {
+        List<String> methods = includeMixinHelpersCalledBy(classBytes, className, roots);
+        return fingerprintMethods(classBytes, methods);
+    }
+
+    private static String fingerprintMethodClosure(Map<String, String> fingerprints) {
         StringBuilder canonical = new StringBuilder();
         fingerprints.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             appendCanonicalPart(canonical, entry.getKey());
@@ -728,7 +806,7 @@ final class PinnedMinecraft1201Methods {
         return digest(canonical.toString());
     }
 
-    private static String fingerprintWholeClass(String expectedClassName, byte[] classBytes) {
+    static String fingerprintWholeClass(String expectedClassName, byte[] classBytes) {
         if (classBytes == null || classBytes.length == 0) {
             throw new IllegalArgumentException("class bytes are empty");
         }
@@ -736,7 +814,7 @@ final class PinnedMinecraft1201Methods {
         ClassNode type = new ClassNode(Opcodes.ASM9);
         reader.accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         if (!expectedClassName.equals(type.name)) {
-            throw new IllegalArgumentException("pinned Minecraft class name does not match its bytes");
+            throw new IllegalArgumentException("pinned class name does not match its bytes");
         }
 
         List<String> methodKeys = new ArrayList<>(type.methods.size());
@@ -749,7 +827,7 @@ final class PinnedMinecraft1201Methods {
             methodKeys.add(methodKey);
         }
         if (methodKeys.isEmpty()) {
-            throw new IllegalArgumentException("world path class has no methods");
+            throw new IllegalArgumentException("pinned class has no methods");
         }
 
         List<String> canonicalFields = type.fields.stream()

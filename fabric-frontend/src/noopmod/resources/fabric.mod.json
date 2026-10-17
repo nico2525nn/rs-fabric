@@ -15,6 +15,7 @@
   ],
   "entrypoints": {
     "preLaunch": [
+      "dev.rsfabric.noop.EarlyLocalNettyBootstrapPreLaunchProbe",
       "dev.rsfabric.noop.RuntimeOriginSnapshotPreLaunchProbe",
       "dev.rsfabric.noop.WorldAuthorityExecInheritanceProbe",
       "dev.rsfabric.noop.Phase8ReadinessSpoofPreLaunchProbe",

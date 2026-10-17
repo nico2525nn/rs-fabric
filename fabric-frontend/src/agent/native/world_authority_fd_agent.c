@@ -334,8 +334,10 @@ static int verify_kernel_server_channel(
         jobject channel,
         jobject requested_address,
         jint requested_port,
-        unsigned char *frame) {
+        unsigned char *frame,
+        const char **failure_detail) {
     if (requested_port < 0 || requested_port > 65535) {
+        *failure_detail = "requested port is outside the TCP range";
         return -1;
     }
     unsigned char requested_bytes[16] = {0};
@@ -352,28 +354,33 @@ static int verify_kernel_server_channel(
             if (address_class != NULL) {
                 (*environment)->DeleteLocalRef(environment, address_class);
             }
+            *failure_detail = "could not read Minecraft's requested InetAddress";
             return -1;
         }
         requested_length = (*environment)->GetArrayLength(environment, bytes);
         if (requested_length != 4 && requested_length != 16) {
             (*environment)->DeleteLocalRef(environment, bytes);
             (*environment)->DeleteLocalRef(environment, address_class);
+            *failure_detail = "Minecraft's requested InetAddress has an unsupported address length";
             return -1;
         }
         (*environment)->GetByteArrayRegion(environment, bytes, 0, requested_length, (jbyte *)requested_bytes);
         (*environment)->DeleteLocalRef(environment, bytes);
         (*environment)->DeleteLocalRef(environment, address_class);
         if ((*environment)->ExceptionCheck(environment)) {
+            *failure_detail = "could not copy Minecraft's requested InetAddress bytes";
             return -1;
         }
     }
 
     int channel_descriptor = netty_server_channel_descriptor(environment, channel);
     if (channel_descriptor < 0) {
+        *failure_detail = "pinned Netty channel descriptor fields were unavailable";
         return -1;
     }
     int descriptor = fcntl(channel_descriptor, F_DUPFD_CLOEXEC, 3);
     if (descriptor == -1) {
+        *failure_detail = "could not duplicate the Netty channel descriptor";
         return -1;
     }
 
@@ -382,17 +389,34 @@ static int verify_kernel_server_channel(
     int accepting_connections = 0;
     socklen_t accepting_length = sizeof(accepting_connections);
     struct stat socket_status;
-    struct sockaddr_storage local_address;
+    struct sockaddr_storage local_address = {0};
     socklen_t local_address_length = sizeof(local_address);
-    int verified = fstat(descriptor, &socket_status) == 0
-            && S_ISSOCK(socket_status.st_mode)
-            && socket_status.st_ino != 0
-            && getsockopt(descriptor, SOL_SOCKET, SO_TYPE, &socket_type, &socket_type_length) == 0
-            && socket_type == SOCK_STREAM
-            && getsockopt(
-                    descriptor, SOL_SOCKET, SO_ACCEPTCONN, &accepting_connections, &accepting_length) == 0
-            && accepting_connections == 1
-            && getsockname(descriptor, (struct sockaddr *)&local_address, &local_address_length) == 0;
+    int verified = fstat(descriptor, &socket_status) == 0;
+    if (!verified) {
+        *failure_detail = "fstat failed for the Netty channel descriptor";
+    } else if (!S_ISSOCK(socket_status.st_mode) || socket_status.st_ino == 0) {
+        verified = 0;
+        *failure_detail = "Netty channel descriptor is not an inode-backed socket";
+    }
+    if (verified && getsockopt(descriptor, SOL_SOCKET, SO_TYPE, &socket_type, &socket_type_length) != 0) {
+        verified = 0;
+        *failure_detail = "SO_TYPE failed for the Netty channel descriptor";
+    } else if (verified && socket_type != SOCK_STREAM) {
+        verified = 0;
+        *failure_detail = "Netty channel descriptor is not a TCP stream socket";
+    }
+    if (verified && getsockopt(
+                    descriptor, SOL_SOCKET, SO_ACCEPTCONN, &accepting_connections, &accepting_length) != 0) {
+        verified = 0;
+        *failure_detail = "SO_ACCEPTCONN failed for the Netty channel descriptor";
+    } else if (verified && accepting_connections != 1) {
+        verified = 0;
+        *failure_detail = "Netty channel descriptor is not listening";
+    }
+    if (verified && getsockname(descriptor, (struct sockaddr *)&local_address, &local_address_length) != 0) {
+        verified = 0;
+        *failure_detail = "getsockname failed for the Netty channel descriptor";
+    }
     if (verified && local_address.ss_family == AF_INET
             && local_address_length >= sizeof(struct sockaddr_in)) {
         const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)&local_address;
@@ -408,6 +432,8 @@ static int verify_kernel_server_channel(
             frame[2] = (unsigned char)(actual_port >> 8);
             frame[3] = (unsigned char)actual_port;
             memcpy(&frame[4], actual_bytes, 4);
+        } else {
+            *failure_detail = "listening IPv4 socket endpoint differs from Minecraft's requested endpoint";
         }
     } else if (verified && local_address.ss_family == AF_INET6
             && local_address_length >= sizeof(struct sockaddr_in6)) {
@@ -415,19 +441,42 @@ static int verify_kernel_server_channel(
         const unsigned char *actual_bytes = ipv6->sin6_addr.s6_addr;
         unsigned int actual_port = ntohs(ipv6->sin6_port);
         unsigned char unspecified[16] = {0};
+        static const unsigned char ipv4_mapped_prefix[12] = {
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff,
+        };
+        int exact_ipv6_endpoint = requested_length == 16
+                && memcmp(requested_bytes, actual_bytes, 16) == 0;
+        int exact_ipv4_mapped_endpoint = requested_length == 4
+                && memcmp(actual_bytes, ipv4_mapped_prefix, sizeof(ipv4_mapped_prefix)) == 0
+                && memcmp(requested_bytes, actual_bytes + sizeof(ipv4_mapped_prefix), 4) == 0;
+        if (exact_ipv4_mapped_endpoint) {
+            int ipv6_only = 1;
+            socklen_t ipv6_only_length = (socklen_t)sizeof(ipv6_only);
+            if (getsockopt(descriptor, IPPROTO_IPV6, IPV6_V6ONLY, &ipv6_only, &ipv6_only_length) != 0) {
+                verified = 0;
+                *failure_detail = "IPV6_V6ONLY failed for the IPv4-mapped Netty listener";
+            } else if (ipv6_only != 0) {
+                verified = 0;
+                *failure_detail = "IPv4-mapped Netty listener is IPv6-only";
+            }
+        }
         verified = actual_port > 0
+                && verified
                 && (requested_port == 0 || actual_port == (unsigned int)requested_port)
                 && (requested_length == 0
                     ? memcmp(actual_bytes, unspecified, sizeof(unspecified)) == 0
-                    : requested_length == 16 && memcmp(requested_bytes, actual_bytes, 16) == 0);
+                    : exact_ipv6_endpoint || exact_ipv4_mapped_endpoint);
         if (verified) {
             frame[1] = 6;
             frame[2] = (unsigned char)(actual_port >> 8);
             frame[3] = (unsigned char)actual_port;
             memcpy(&frame[4], actual_bytes, 16);
+        } else {
+            *failure_detail = "listening IPv6 socket endpoint differs from Minecraft's requested endpoint";
         }
-    } else {
+    } else if (verified) {
         verified = 0;
+        *failure_detail = "Netty listener uses an unsupported or inconsistent socket address family";
     }
     if (verified) {
         uint64_t inode = (uint64_t)socket_status.st_ino;
@@ -438,6 +487,24 @@ static int verify_kernel_server_channel(
     int saved_error = errno;
     (void)close(descriptor);
     errno = saved_error;
+    if (!verified) {
+        fprintf(stderr,
+                "RS_FABRIC_PHASE8_BIND_KERNEL_REJECTED detail=%s requested_family=%d requested_port=%d "
+                "actual_family=%d actual_port=%u socket_type=%d accepting=%d errno=%d\n",
+                *failure_detail == NULL ? "unknown" : *failure_detail,
+                requested_length == 4 ? 4 : requested_length == 16 ? 6 : 0,
+                (int)requested_port,
+                (int)local_address.ss_family,
+                local_address.ss_family == AF_INET && local_address_length >= sizeof(struct sockaddr_in)
+                        ? (unsigned int)ntohs(((struct sockaddr_in *)&local_address)->sin_port)
+                        : local_address.ss_family == AF_INET6
+                                        && local_address_length >= sizeof(struct sockaddr_in6)
+                                ? (unsigned int)ntohs(((struct sockaddr_in6 *)&local_address)->sin6_port)
+                                : 0,
+                socket_type,
+                accepting_connections,
+                errno);
+    }
     return verified ? 0 : -1;
 }
 
@@ -461,6 +528,7 @@ static void JNICALL report_server_network_bind_completed(
     }
     /* B frame: family, network-order port, 16-byte address, and network-order socket inode. */
     unsigned char frame[28] = {0};
+    const char *failure_detail = "unknown kernel bind validation failure";
     frame[0] = 'B';
     if ((*environment)->ExceptionCheck(environment)) {
         (*environment)->ExceptionClear(environment);
@@ -468,13 +536,13 @@ static void JNICALL report_server_network_bind_completed(
         return;
     }
     if (verify_kernel_server_channel(
-                environment, channel, requested_address, requested_port, frame) != 0) {
+                environment, channel, requested_address, requested_port, frame, &failure_detail) != 0) {
         if ((*environment)->ExceptionCheck(environment)) {
             (*environment)->ExceptionClear(environment);
         }
         throw_io_failure(
                 environment,
-                "Minecraft Netty channel does not own a listening TCP socket at its requested bind endpoint");
+                failure_detail);
         return;
     }
     int expected = 0;

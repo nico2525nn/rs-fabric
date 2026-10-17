@@ -232,6 +232,12 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
         if (mixinClassName.endsWith(".ServerNetworkIoSubclassMixin")) {
             return Boolean.getBoolean("rsfabric.test.serverNetworkIoSubclassProbe");
         }
+        if (mixinClassName.endsWith(".MinecraftServerNetworkIoGetterOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.minecraftServerNetworkIoGetterOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".MinecraftServerWorldsGetterOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.minecraftServerWorldsGetterOverwriteProbe");
+        }
         if (mixinClassName.endsWith(".ServerPropertiesHandlerTamperMixin")) {
             return Boolean.getBoolean("rsfabric.test.serverPropertiesHandlerTamperProbe");
         }
@@ -242,8 +248,23 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
             return Boolean.getBoolean("rsfabric.test.serverPortGetterOverwriteProbe");
         }
         if (mixinClassName.endsWith(".NettySuccessfulBindWithoutSocketMixin")) {
-            return Boolean.getBoolean("rsfabric.test.nettyBindNoopProbe")
-                    || Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
+            return Boolean.getBoolean("rsfabric.test.nettyBindNoopProbe");
+        }
+        if (mixinClassName.endsWith(".NettyDecoyListenerBindMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyDecoyListenerBindProbe");
+        }
+        if (mixinClassName.endsWith(".NettyDefaultChannelPromiseChannelOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyPromiseChannelOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".NettyEventLoopRegistrationDecoyMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyEventLoopRegistrationDecoyProbe")
+                    || Boolean.getBoolean("rsfabric.test.nettyEventLoopRegistrationFakeSuccessProbe");
+        }
+        if (mixinClassName.endsWith(".NettyDefaultPromiseEarlyReturnMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyPromiseEarlyReturnProbe");
+        }
+        if (mixinClassName.endsWith(".NettyFileDescriptorValueSpoofMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyFileDescriptorValueSpoofProbe");
         }
         if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
             return Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
@@ -257,8 +278,35 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     @Override public List<String> getMixins() { return List.of(); }
     @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
     @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (mixinClassName.endsWith(".NettySuccessfulBindWithoutSocketMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_NOOP_BIND_MIXIN_APPLIED target=" + targetClassName);
+        }
         if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
             System.out.println("RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".MinecraftServerNetworkIoGetterOverwriteMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETWORK_IO_GETTER_OVERWRITE_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".MinecraftServerWorldsGetterOverwriteMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_WORLDS_GETTER_OVERWRITE_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".NettyDecoyListenerBindMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_DECOY_LISTENER_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".NettyDefaultChannelPromiseChannelOverwriteMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_PROMISE_CHANNEL_OVERWRITE_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".NettyEventLoopRegistrationDecoyMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_REGISTRATION_DECOY_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".NettyDefaultPromiseEarlyReturnMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_PROMISE_EARLY_RETURN_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".NettyFileDescriptorValueSpoofMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_FD_VALUE_SPOOF_MIXIN_APPLIED target=" + targetClassName);
+        }
+        if (mixinClassName.endsWith(".ServerNetworkIoSubclassMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETWORK_IO_SUBCLASS_MIXIN_APPLIED target=" + targetClassName);
         }
     }
 }

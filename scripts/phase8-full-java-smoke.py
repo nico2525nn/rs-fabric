@@ -635,6 +635,29 @@ def run_smoke():
     child_environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
     child_environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
     child_environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
+    rebuild_phase8_runtime_config(
+        environment,
+        gradle_jdk,
+        jdk17,
+        f"phase8-early-local-bootstrap-{run_id[:12]}",
+        ["-Prsfabric.nettyEarlyLocalBootstrapProbe=true"],
+    )
+    early_netty_probe = verify_netty_local_server_bootstrap_supported(
+        command, child_environment, cache_root, mod_jar, pre_level_storage_probe=True
+    )
+    baseline_properties = [
+        "-Prsfabric.readinessMarkerSpoofProbe=true",
+        "-Prsfabric.readinessCallbackSpoofProbe=true",
+    ]
+    if capture_runtime_origin_snapshot:
+        baseline_properties.append("-Prsfabric.captureRuntimeOriginSnapshot=true")
+    rebuild_phase8_runtime_config(
+        environment,
+        gradle_jdk,
+        jdk17,
+        phase4_run_directory_name,
+        baseline_properties,
+    )
     native_exec_probe = FRONTEND / "build" / "native-tests" / "librs-fabric-world-authority-exec-probe.so"
     descendant_pid_file = directory / "native-exec-descendant.pid"
     server_environment = child_environment.copy()
@@ -1126,6 +1149,7 @@ def run_smoke():
             "dynamicLoaderPreloadProbeNotExecutedInJava": True,
             "readinessSpoofMarkersRejected": True,
             "benignGameplayTickMixinApplied": True,
+            "nettyModBootstrapBeforeLevelStorage": early_netty_probe,
             "privateReadinessRecords": ["HOOK", "REDIRECT", "PROPERTIES", "SERVER_READY"],
             "rawDescriptorSpoofsTaggedAsChildOutput": True,
             "readyAfterVerifiedPropertiesAndServerRecords": True,
@@ -1300,6 +1324,26 @@ def run_smoke():
             environment,
             gradle_jdk,
             jdk17,
+            f"phase8-server-network-io-getter-attack-{run_id[:12]}",
+            ["-Prsfabric.minecraftServerNetworkIoGetterOverwriteProbe=true"],
+        )
+        report["minecraftServerNetworkIoGetterOverwriteRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "networkIoGetter"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-server-worlds-getter-attack-{run_id[:12]}",
+            ["-Prsfabric.minecraftServerWorldsGetterOverwriteProbe=true"],
+        )
+        report["minecraftServerWorldsGetterOverwriteRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "worldsGetter"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
             f"phase8-server-properties-handler-tamper-{run_id[:12]}",
             ["-Prsfabric.serverPropertiesHandlerTamperProbe=true"],
         )
@@ -1334,7 +1378,7 @@ def run_smoke():
             netty_noop_run_name,
             ["-Prsfabric.nettyBindNoopProbe=true"],
         )
-        report["nettySuccessfulBindWithoutSocketRejected"] = verify_netty_bind_without_socket_rejected(
+        report["nettyBindProducerMutationRejectedBeforeInvocation"] = verify_netty_bind_without_socket_rejected(
             command,
             child_environment,
             cache_root,
@@ -1346,14 +1390,93 @@ def run_smoke():
             gradle_jdk,
             jdk17,
             netty_nio_spoof_run_name,
-            ["-Prsfabric.nettyNioVirtualBindSpoofProbe=true"],
+            [
+                "-Prsfabric.nettyNioVirtualBindSpoofProbe=true",
+                "-Prsfabric.nettyForceNioProbe=true",
+            ],
         )
-        report["nettyNioVirtualBindSpoofRejected"] = verify_netty_bind_without_socket_rejected(
+        report["nettyNioBindStateMutationRejectedBeforeInvocation"] = verify_netty_bind_without_socket_rejected(
             command,
             child_environment,
             cache_root,
             mod_jar,
             virtual_state_spoof=True,
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-real-decoy-listener-{run_id[:12]}",
+            ["-Prsfabric.nettyDecoyListenerBindProbe=true"],
+        )
+        report["nettyRealDecoyListenerPromiseRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "nettyDecoyListener"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-registration-decoy-{run_id[:12]}",
+            ["-Prsfabric.nettyEventLoopRegistrationDecoyProbe=true"],
+        )
+        report["nettyEventLoopRegistrationChannelSubstitutionRejected"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "nettyEventLoopRegistration"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-registration-fake-success-{run_id[:12]}",
+            ["-Prsfabric.nettyEventLoopRegistrationFakeSuccessProbe=true"],
+        )
+        report["nettyExactChannelSuccessfulPromiseWithoutRegister0RejectedBeforeBind"] = (
+            verify_shutdown_hook_overwrite_rejected(
+                command, child_environment, cache_root, mod_jar, "nettyEventLoopRegistrationFakeSuccess"
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-local-positive-{run_id[:12]}",
+            ["-Prsfabric.nettyLocalBootstrapPositiveProbe=true"],
+        )
+        report["nettyLocalServerBootstrapRegistrationPreserved"] = (
+            verify_netty_local_server_bootstrap_supported(
+                command, child_environment, cache_root, mod_jar
+            )
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-promise-channel-overwrite-{run_id[:12]}",
+            ["-Prsfabric.nettyPromiseChannelOverwriteProbe=true"],
+        )
+        report["nettyPromiseChannelAccessorOverwriteRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "nettyPromiseChannel"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-promise-early-return-{run_id[:12]}",
+            ["-Prsfabric.nettyPromiseEarlyReturnProbe=true"],
+        )
+        report["nettyDefaultPromiseEarlyReturnRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "nettyPromiseEarlyReturn"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
+            f"phase8-netty-file-descriptor-spoof-{run_id[:12]}",
+            ["-Prsfabric.nettyFileDescriptorValueSpoofProbe=true"],
+        )
+        report["nettyFileDescriptorValueSpoofRejected"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "nettyFileDescriptorValueSpoof"
         )
         default_run_name = f"phase8-default-properties-{run_id[:12]}"
         rebuild_phase8_runtime_config(environment, gradle_jdk, jdk17, default_run_name, [])
@@ -1562,6 +1685,19 @@ def world_authority_lock_busy(world_root):
         return False
     finally:
         os.close(descriptor)
+
+
+def find_saved_world_root(game_directory):
+    default_world = game_directory / "world"
+    if (default_world / "level.dat").is_file():
+        return default_world
+    candidates = sorted(path.parent for path in game_directory.glob("*/level.dat"))
+    if len(candidates) != 1:
+        raise RuntimeError(
+            "expected exactly one saved Minecraft world under "
+            f"{game_directory}, found {len(candidates)}"
+        )
+    return candidates[0]
 
 
 def process_holds_world_inode(pid, world_root):
@@ -2010,9 +2146,14 @@ def verify_server_bind_failure_never_ready(command, child_environment, cache_roo
                 "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code=0 "
                 "private_server_ready_record=false"
             )
+            minecraft_bind_failure = (
+                "Encountered an unexpected exception" in output
+                and "ServerNetworkIo.bind" in output
+                and "Address already in use" in output
+            )
             if (
                 exit_code != 1
-                or "**** FAILED TO BIND TO PORT!" not in output
+                or not minecraft_bind_failure
                 or not has_supervisor_marker(output, never_ready)
                 or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
                 or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified")
@@ -2101,24 +2242,25 @@ def verify_netty_bind_without_socket_rejected(
             ) from error
         reader.join(timeout=5)
         output = "".join(all_lines)
-        fixture_markers = (
-            (
-                "RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_BIND applied=true active=true endpoint=/127.0.0.1:",
-                "RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED",
-            )
+        expected_pin_class = (
+            "io/netty/channel/socket/nio/NioServerSocketChannel"
             if virtual_state_spoof
-            else ("RS_FABRIC_PHASE8_NETTY_BIND_NOOP_PROBE applied=true",)
+            else "io/netty/bootstrap/AbstractBootstrap"
+        )
+        expected_pin_failure = (
+            "RS_FABRIC_PHASE8_NETTY_BIND_PIN_MISMATCH source=knot-post-mixin "
+            f"class={expected_pin_class}"
+        )
+        applied_marker = (
+            "RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED"
+            if virtual_state_spoof
+            else "RS_FABRIC_PHASE8_NETTY_NOOP_BIND_MIXIN_APPLIED"
         )
         if (
             exit_code != 86
-            or any(
-                not any(has_child_marker(line, marker) for line in output.splitlines())
-                for marker in fixture_markers
-            )
-            or not any(
-                has_child_marker(line, "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED ")
-                for line in output.splitlines()
-            )
+            or expected_pin_failure not in output
+            or applied_marker not in output
+            or "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_FAILED detail=post-Mixin Netty" not in output
             or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY")
             or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=BIND")
             or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
@@ -2139,15 +2281,141 @@ def verify_netty_bind_without_socket_rejected(
         if world_authority_lock_busy(world_root):
             raise RuntimeError("Netty no-op bind rejection retained world authority after child exit")
         return {
-            "nettyBindReturnedSuccessfulFutureWithoutListeningSocket": True,
-            "nettyVirtualBindStateSpoof": virtual_state_spoof,
-            "nativeKernelBindValidationRejectedChannel": True,
+            "postMixinBindProducerMutationRejectedBeforeInvocation": True,
+            "nettyNioBindStateMutationProbe": virtual_state_spoof,
+            "classPinRejectedBeforeSocketBind": True,
             "privateBindReceiptWithheld": True,
             "privateServerReadyRecordWithheld": True,
             "supervisorRejectedStartup": True,
             "worldLoadingDidNotStart": True,
             "noChunkOrPlayerCheckpointWasWritten": True,
             "authorityReleased": True,
+            "exitCode": exit_code,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
+
+
+def verify_netty_local_server_bootstrap_supported(
+    command, child_environment, cache_root, mod_jar, pre_level_storage_probe=False
+):
+    scenario = "netty-early-local-positive" if pre_level_storage_probe else "netty-local-positive"
+    directory = cache_root / "phase8-full-java" / f"{scenario}-{uuid.uuid4().hex}"
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(target=drain_output, args=(process.stdout, lines, all_lines), daemon=True)
+    reader.start()
+    try:
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: line.startswith("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA"),
+            30, "LocalServerChannel FULL_JAVA selection",
+        )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED"),
+            300, "LocalServerChannel Minecraft launch",
+        )
+        if pre_level_storage_probe:
+            wait_for_log(
+                process, reader, lines, all_lines,
+                lambda line: has_child_marker(
+                    line, "RS_FABRIC_PHASE8_EARLY_NETTY_LOCAL_BOOTSTRAP_OK"
+                ),
+                30, "successful Mod LocalServerChannel bind before LevelStorage verification",
+            )
+        wait_for_log(
+            process, reader, lines, all_lines,
+            lambda line: line.startswith("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"),
+            900, "LocalServerChannel scenario readiness",
+        )
+        if not pre_level_storage_probe:
+            wait_for_log(
+                process, reader, lines, all_lines,
+                lambda line: has_child_marker(line, "RS_FABRIC_PHASE8_NETTY_LOCAL_SERVER_BOOTSTRAP_OK"),
+                30, "successful Minecraft LocalServerChannel registration",
+            )
+        else:
+            output_before_stop = "".join(all_lines)
+            observed_lines = output_before_stop.splitlines()
+            early_probe_index = next(
+                (
+                    index for index, line in enumerate(observed_lines)
+                    if has_child_marker(line, "RS_FABRIC_PHASE8_EARLY_NETTY_LOCAL_BOOTSTRAP_OK")
+                ),
+                -1,
+            )
+            level_storage_hook_index = next(
+                (
+                    index for index, line in enumerate(observed_lines)
+                    if has_child_marker(line, "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED")
+                    and "class=net/minecraft/world/level/storage/LevelStorage" in line
+                ),
+                -1,
+            )
+            if (
+                early_probe_index < 0
+                or level_storage_hook_index < 0
+                or early_probe_index > level_storage_hook_index
+            ):
+                raise RuntimeError(
+                    "the Mod LocalServerChannel bind did not complete before LevelStorage verification; "
+                    f"output={output_before_stop}"
+                )
+        status = query_status(java_port)
+        if status.get("version", {}).get("name") != "1.20.1":
+            raise RuntimeError(f"LocalServerChannel scenario reported unexpected status: {status}")
+        process.stdin.write("stop\n")
+        process.stdin.flush()
+        exit_code = process.wait(timeout=180)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        if (
+            exit_code != 0
+            or not has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code=0")
+            or not has_supervisor_marker(
+                output, "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"
+            )
+            or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS_REJECTED ")
+            or connectable("127.0.0.1", java_port)
+        ):
+            raise RuntimeError(
+                "the authenticated ServerBootstrap guard broke Minecraft's local server path; "
+                f"exit={exit_code} output={output}"
+            )
+        world_root = find_saved_world_root(directory)
+        if not (world_root / "level.dat").is_file():
+            raise RuntimeError("LocalServerChannel scenario did not save its world after clean shutdown")
+        if world_authority_lock_busy(world_root):
+            raise RuntimeError("LocalServerChannel scenario retained world authority after clean shutdown")
+        return {
+            "localServerChannelRegistrationPassedTheIdentityGuard": True,
+            "modBootstrapPrecededLevelStorageVerification": pre_level_storage_probe,
+            "fullJavaServerReachedReadiness": True,
+            "normalShutdownSavedWorldAndReleasedAuthority": True,
             "exitCode": exit_code,
         }
     finally:
@@ -2873,8 +3141,23 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
         overwrite_marker = "RS_FABRIC_PHASE8_DEDICATED_STOP_OVERRIDE_MARKER"
     elif change == "networkIoSubclass":
         probe_label = "server-network-io-subclass"
-        expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_NETWORK_IO_REJECTED"
-        overwrite_marker = "RS_FABRIC_PHASE8_NETWORK_IO_SUBCLASS_BIND_MARKER"
+        expected_pin_failure = (
+            "post-Mixin MinecraftDedicatedServer declares an unauthenticated virtual lifecycle override: "
+            "getNetworkIo()Lnet/minecraft/server/ServerNetworkIo;"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETWORK_IO_SUBCLASS_MIXIN_APPLIED"
+    elif change == "networkIoGetter":
+        probe_label = "minecraft-server-network-io-getter"
+        expected_pin_failure = (
+            "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETWORK_IO_GETTER_OVERWRITE_MIXIN_APPLIED"
+    elif change == "worldsGetter":
+        probe_label = "minecraft-server-worlds-getter"
+        expected_pin_failure = (
+            "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_WORLDS_GETTER_OVERWRITE_MIXIN_APPLIED"
     elif change == "propertiesHandlerTamper":
         probe_label = "server-properties-handler-tamper"
         expected_pin_failure = (
@@ -2889,6 +3172,45 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
         probe_label = "server-port-getter-overwrite"
         expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED"
         overwrite_marker = "RS_FABRIC_PHASE8_SERVER_PORT_GETTER_OVERWRITE_MARKER"
+    elif change == "nettyDecoyListener":
+        probe_label = "netty-real-decoy-listener"
+        expected_pin_failure = (
+            "post-Mixin Netty 4.1.82.Final bind class differs from its pinned bytecode: "
+            "io/netty/bootstrap/AbstractBootstrap"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_DECOY_LISTENER_MIXIN_APPLIED"
+    elif change == "nettyEventLoopRegistration":
+        probe_label = "netty-event-loop-registration-decoy"
+        expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED"
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_REGISTRATION_DECOY_MIXIN_APPLIED"
+    elif change == "nettyEventLoopRegistrationFakeSuccess":
+        probe_label = "netty-event-loop-registration-fake-success"
+        expected_pin_failure = (
+            "RS_FABRIC_PHASE8_SERVER_BIND_REJECTED reason=Netty attempted to bind before "
+            "successful pinned event-loop registration"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_REGISTRATION_DECOY_MIXIN_APPLIED"
+    elif change == "nettyPromiseChannel":
+        probe_label = "netty-promise-channel-overwrite"
+        expected_pin_failure = (
+            "post-Mixin Netty 4.1.82.Final bind class differs from its pinned bytecode: "
+            "io/netty/channel/DefaultChannelPromise"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_PROMISE_CHANNEL_OVERWRITE_MIXIN_APPLIED"
+    elif change == "nettyPromiseEarlyReturn":
+        probe_label = "netty-default-promise-early-return"
+        expected_pin_failure = (
+            "post-Mixin Netty 4.1.82.Final bind class differs from its pinned bytecode: "
+            "io/netty/util/concurrent/DefaultPromise"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_PROMISE_EARLY_RETURN_MIXIN_APPLIED"
+    elif change == "nettyFileDescriptorValueSpoof":
+        probe_label = "netty-file-descriptor-value-spoof"
+        expected_pin_failure = (
+            "post-Mixin Netty 4.1.82.Final bind class differs from its pinned bytecode: "
+            "io/netty/channel/unix/FileDescriptor"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_NETTY_FD_VALUE_SPOOF_MIXIN_APPLIED"
     else:
         raise ValueError(f"unsupported shutdown hook mutation: {change}")
     directory = cache_root / "phase8-full-java" / f"{probe_label}-{uuid.uuid4().hex}"
@@ -2903,6 +3225,8 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
     decoy_path = directory / "session-constructor-path-decoy"
     if change == "sessionConstructor":
         environment["RS_FABRIC_SESSION_PATH_DECOY"] = str(decoy_path)
+    if change == "nettyDecoyListener":
+        environment["RS_FABRIC_PHASE8_NETTY_SPOOF_PORT"] = str(java_port)
 
     process = subprocess.Popen(
         command,
@@ -2946,26 +3270,61 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
         output = "".join(all_lines)
         world_root = directory / "phase8 custom-world-雪"
         generated_world_data = list(world_root.rglob("*.mca")) + list((world_root / "playerdata").glob("*.dat"))
-        getter_overwrite_ran = change in ("serverIpGetter", "serverPortGetter")
+        fixture_application_marker_expected = change in (
+            "networkIoSubclass",
+            "networkIoGetter",
+            "worldsGetter",
+            "nettyDecoyListener",
+            "nettyEventLoopRegistration",
+            "nettyEventLoopRegistrationFakeSuccess",
+            "nettyPromiseChannel",
+            "nettyPromiseEarlyReturn",
+            "nettyFileDescriptorValueSpoof",
+        )
+        overwrite_ran = change in ("serverIpGetter", "serverPortGetter")
         if (
             exit_code != 86
             or expected_pin_failure not in output
-            or (getter_overwrite_ran and overwrite_marker not in output)
-            or (not getter_overwrite_ran and overwrite_marker in output)
+            or (fixture_application_marker_expected and overwrite_marker not in output)
+            or (change == "nettyEventLoopRegistrationFakeSuccess"
+                and "RS_FABRIC_PHASE8_NETTY_REGISTRATION_FAKE_SUCCESS_CREATED" not in output)
+            or (overwrite_ran and overwrite_marker not in output)
+            or (not fixture_application_marker_expected and not overwrite_ran and overwrite_marker in output)
             or (change not in ("loadWorldOverride", "stopOverride", "networkIoSubclass", "propertiesHandlerTamper",
-                               "serverIpGetter", "serverPortGetter")
+                               "networkIoGetter", "worldsGetter", "serverIpGetter", "serverPortGetter",
+                               "nettyDecoyListener", "nettyEventLoopRegistration",
+                               "nettyEventLoopRegistrationFakeSuccess", "nettyPromiseChannel",
+                               "nettyPromiseEarlyReturn", "nettyFileDescriptorValueSpoof")
                 and has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT"))
             or has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY")
-            or (change not in ("networkIoSubclass", "serverIpGetter", "serverPortGetter")
+            or (change not in ("networkIoSubclass", "networkIoGetter", "worldsGetter", "serverIpGetter",
+                               "serverPortGetter", "nettyDecoyListener", "nettyEventLoopRegistration",
+                               "nettyEventLoopRegistrationFakeSuccess",
+                               "nettyPromiseChannel", "nettyPromiseEarlyReturn",
+                               "nettyFileDescriptorValueSpoof")
                 and "Starting minecraft server version 1.20.1" in output)
+            or (change in ("networkIoSubclass", "networkIoGetter", "worldsGetter", "nettyDecoyListener",
+                           "nettyEventLoopRegistration", "nettyPromiseChannel", "nettyPromiseEarlyReturn",
+                           "nettyEventLoopRegistrationFakeSuccess",
+                           "nettyFileDescriptorValueSpoof")
+                and has_supervisor_marker(output, "RS_FABRIC_FULL_JAVA_READINESS record=BIND"))
+            or 'Preparing level "' in output
             or "Preparing start region for dimension minecraft:overworld" in output
             or ((change not in (
                     "loadWorldOverride",
                     "stopOverride",
                     "networkIoSubclass",
+                    "networkIoGetter",
+                    "worldsGetter",
                     "propertiesHandlerTamper",
                     "serverIpGetter",
                     "serverPortGetter",
+                    "nettyDecoyListener",
+                    "nettyEventLoopRegistration",
+                    "nettyEventLoopRegistrationFakeSuccess",
+                    "nettyPromiseChannel",
+                    "nettyPromiseEarlyReturn",
+                    "nettyFileDescriptorValueSpoof",
                 ))
                 and (world_root / "level.dat").exists())
             or generated_world_data
@@ -2985,7 +3344,10 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             "authorityReleased": True,
             "exitCode": exit_code,
         }
-        if change in ("loadWorldOverride", "networkIoSubclass"):
+        if change in ("loadWorldOverride", "networkIoSubclass", "networkIoGetter", "worldsGetter",
+                      "nettyEventLoopRegistrationFakeSuccess",
+                      "nettyDecoyListener", "nettyEventLoopRegistration", "nettyPromiseChannel",
+                      "nettyPromiseEarlyReturn", "nettyFileDescriptorValueSpoof"):
             result["sessionMayCreateLevelMetadataButNoChunkOrPlayerCheckpointWasWritten"] = True
         else:
             result["noWorldCheckpointCreated"] = True
@@ -3004,11 +3366,27 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
         if change == "stopOverride":
             result["dedicatedServerVirtualStopOverrideRejected"] = True
         if change == "networkIoSubclass":
-            result["unverifiedServerNetworkIoReceiverRejectedBeforeBind"] = True
+            result["dedicatedServerNetworkIoGetterOverrideRejectedByPostMixinPin"] = True
+        if change == "networkIoGetter":
+            result["minecraftServerNetworkIoGetterOverwriteRejectedByPostMixinPin"] = True
+        if change == "worldsGetter":
+            result["minecraftServerWorldsGetterOverwriteRejectedByPostMixinPin"] = True
         if change == "propertiesHandlerTamper":
             result["derivedPropertyMutationRejectedByWholeClassPin"] = True
         if change in ("serverIpGetter", "serverPortGetter"):
             result["actualMinecraftBindEndpointRejectedBeforeBind"] = True
+        if change == "nettyDecoyListener":
+            result["realDecoyListenerBindProducerRejectedBeforeBindReceipt"] = True
+        if change == "nettyEventLoopRegistration":
+            result["eventLoopFutureChannelSubstitutionRejectedBeforeBind"] = True
+        if change == "nettyEventLoopRegistrationFakeSuccess":
+            result["exactChannelFutureWithoutRegister0RejectedBeforeChannelBind"] = True
+        if change == "nettyPromiseChannel":
+            result["virtualPromiseChannelOverrideRejectedByPostMixinPin"] = True
+        if change == "nettyPromiseEarlyReturn":
+            result["earlyPromiseCompletionReturnRejectedByPostMixinPin"] = True
+        if change == "nettyFileDescriptorValueSpoof":
+            result["nativeDescriptorValueSpoofRejectedByPostMixinPin"] = True
         return result
     finally:
         if process.poll() is None:

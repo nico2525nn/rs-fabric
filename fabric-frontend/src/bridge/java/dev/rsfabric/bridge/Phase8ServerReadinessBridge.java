@@ -12,6 +12,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.InetAddress;
 import java.nio.charset.CharacterCodingException;
@@ -25,10 +27,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+import java.util.IdentityHashMap;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -96,6 +100,11 @@ public final class Phase8ServerReadinessBridge {
     private static final AtomicBoolean SESSION_REDIRECT_RECEIPT_SENT = new AtomicBoolean();
     private static final AtomicBoolean SERVER_BIND_RECEIPT_SENT = new AtomicBoolean();
     private static final ThreadLocal<Object> SERVER_STARTUP_CONTEXT = new ThreadLocal<>();
+    private static final ThreadLocal<ServerBindRegistrationScope> SERVER_BIND_REGISTRATION_SCOPE =
+            new ThreadLocal<>();
+    private static final ThreadLocal<ServerBindFutureCapture> SERVER_BIND_FUTURE_CAPTURE = new ThreadLocal<>();
+    private static final Map<Object, ServerBindRegistrationAttempt> SERVER_BIND_REGISTRATION_ATTEMPTS =
+            Collections.synchronizedMap(new IdentityHashMap<>());
     private static final ThreadLocal<Boolean> POST_LOAD_VALIDATION =
             ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -307,7 +316,249 @@ public final class Phase8ServerReadinessBridge {
         }
     }
 
-    /** Confirms Netty retained a live kernel-backed server channel after bind returned. */
+    /** Runs and synchronizes Minecraft's exact external bind inside its authenticated proof scope. */
+    public static Object bindServerNetworkIoAndSync(
+            Object bootstrap, Object networkIo, InetAddress address, int port) {
+        StackWalker.StackFrame caller = CALLER_WALKER.walk(frames -> frames
+                .filter(frame -> frame.getDeclaringClass() != Phase8ServerReadinessBridge.class)
+                .filter(frame -> !isReflectionFrame(frame.getClassName()))
+                .findFirst()
+                .orElse(null));
+        ClassLoader loader = verifiedKnotLoader();
+        if (caller == null
+                || !SERVER_NETWORK_IO_CLASS.equals(caller.getClassName())
+                || !"bind".equals(caller.getMethodName())
+                || !"(Ljava/net/InetAddress;I)V".equals(caller.getDescriptor())
+                || caller.getDeclaringClass().getClassLoader() != loader
+                || !isKnotLoader(loader)
+                || SERVER_STARTUP_CONTEXT.get() == null
+                || !isExactClassFromLoader(networkIo, SERVER_NETWORK_IO_CLASS, loader)
+                || !isExactClassFromLoader(bootstrap, "io.netty.bootstrap.ServerBootstrap", loader)) {
+            rejectServerBinding("Netty registration validation was not armed by authenticated Minecraft bind");
+        }
+        if (SERVER_BIND_REGISTRATION_SCOPE.get() != null || SERVER_BIND_FUTURE_CAPTURE.get() != null) {
+            rejectServerBinding("Minecraft attempted to nest ServerNetworkIo external bind validation");
+        }
+        SERVER_BIND_REGISTRATION_SCOPE.set(new ServerBindRegistrationScope(
+                bootstrap, networkIo, address, port, Thread.currentThread(), false, null));
+        boolean captured = false;
+        try {
+            Class<?> abstractBootstrapType = loadClass("io.netty.bootstrap.AbstractBootstrap", loader);
+            Class<?> channelFutureType = loadClass("io.netty.channel.ChannelFuture", loader);
+            Method bindMethod = abstractBootstrapType.getDeclaredMethod("bind");
+            if (bindMethod.getDeclaringClass() != abstractBootstrapType
+                    || bindMethod.getReturnType() != channelFutureType
+                    || !Modifier.isPublic(bindMethod.getModifiers())) {
+                rejectServerBinding("pinned AbstractBootstrap.bind method shape changed");
+            }
+            Object future;
+            try {
+                future = bindMethod.invoke(bootstrap);
+            } catch (InvocationTargetException invoked) {
+                return throwUnchecked(invoked.getCause() == null ? invoked : invoked.getCause());
+            }
+            Method syncMethod = channelFutureType.getMethod("syncUninterruptibly");
+            if (syncMethod.getDeclaringClass() != channelFutureType
+                    || syncMethod.getReturnType() != channelFutureType
+                    || !Modifier.isPublic(syncMethod.getModifiers())) {
+                rejectServerBinding("pinned ChannelFuture.syncUninterruptibly method shape changed");
+            }
+            try {
+                Object synchronizedFuture = syncMethod.invoke(future);
+                if (synchronizedFuture != future) {
+                    rejectServerBinding("pinned ChannelFuture synchronization replaced the bind future");
+                }
+            } catch (InvocationTargetException invoked) {
+                return throwUnchecked(invoked.getCause() == null ? invoked : invoked.getCause());
+            }
+            ServerBindRegistrationScope scope = SERVER_BIND_REGISTRATION_SCOPE.get();
+            if (scope == null
+                    || !scope.registrationVerified()
+                    || scope.bootstrap() != bootstrap
+                    || scope.networkIo() != networkIo
+                    || scope.address() != address
+                    || scope.port() != port
+                    || scope.thread() != Thread.currentThread()) {
+                rejectServerBinding("bind future capture has no matching authenticated Netty registration proof");
+            }
+            Object channel = channelStoredInPinnedBindFuture(future, loader);
+            if (!isExpectedServerSocketChannel(channel, loader)) {
+                rejectServerBinding("pinned ServerNetworkIo.bind returned a non-server Netty channel");
+            }
+            if (channel != scope.factoryChannel()) {
+                rejectServerBinding("ServerBootstrap bind future changed the registered ChannelFactory channel");
+            }
+            verifyServerBindRegistrationAttempt(bootstrap, channel, loader);
+            SERVER_BIND_FUTURE_CAPTURE.set(new ServerBindFutureCapture(
+                    future, channel, networkIo, address, port, Thread.currentThread()));
+            captured = true;
+            return future;
+        } catch (ReflectiveOperationException error) {
+            rejectServerBinding("cannot invoke or inspect the pinned Minecraft Netty bind: "
+                    + error.getClass().getName());
+            return null;
+        } finally {
+            ServerBindRegistrationScope endingScope = SERVER_BIND_REGISTRATION_SCOPE.get();
+            if (endingScope != null && endingScope.factoryChannel() != null) {
+                SERVER_BIND_REGISTRATION_ATTEMPTS.remove(endingScope.factoryChannel());
+            }
+            SERVER_BIND_REGISTRATION_SCOPE.remove();
+            if (!captured) {
+                SERVER_BIND_FUTURE_CAPTURE.remove();
+            }
+        }
+    }
+
+    /** Arms a one-shot receipt before Netty dispatches registration to its event-loop thread. */
+    public static void beginServerBindRegistration(Object bootstrap, Object factoryChannel) {
+        ServerBindRegistrationScope scope = SERVER_BIND_REGISTRATION_SCOPE.get();
+        if (!registrationScopeMatchesBootstrap(scope, bootstrap)) {
+            return;
+        }
+        StackWalker.StackFrame caller = firstNonBridgeFrame();
+        ClassLoader loader = verifiedKnotLoader();
+        if (caller == null
+                || !"io.netty.bootstrap.AbstractBootstrap".equals(caller.getClassName())
+                || !"initAndRegister".equals(caller.getMethodName())
+                || !"()Lio/netty/channel/ChannelFuture;".equals(caller.getDescriptor())
+                || caller.getDeclaringClass().getClassLoader() != loader
+                || !isKnotLoader(loader)
+                || scope.thread() != Thread.currentThread()
+                || scope.factoryChannel() != null
+                || scope.registrationVerified()
+                || !isExpectedServerSocketChannel(factoryChannel, loader)) {
+            rejectServerBinding("Netty server channel registration was not armed by the pinned bind factory");
+        }
+        ServerBindRegistrationAttempt attempt = new ServerBindRegistrationAttempt(bootstrap, factoryChannel);
+        synchronized (SERVER_BIND_REGISTRATION_ATTEMPTS) {
+            if (SERVER_BIND_REGISTRATION_ATTEMPTS.putIfAbsent(factoryChannel, attempt) != null) {
+                rejectServerBinding("Netty reused a channel with an outstanding server bind registration proof");
+            }
+        }
+        SERVER_BIND_REGISTRATION_SCOPE.set(new ServerBindRegistrationScope(
+                scope.bootstrap(), scope.networkIo(), scope.address(), scope.port(), scope.thread(),
+                false, factoryChannel));
+    }
+
+    /** Records the successful transport registration from pinned Netty's register0 completion path. */
+    public static void recordServerChannelRegistration(Object channel) {
+        ServerBindRegistrationAttempt attempt = SERVER_BIND_REGISTRATION_ATTEMPTS.get(channel);
+        if (attempt == null) {
+            return;
+        }
+        StackWalker.StackFrame caller = firstNonBridgeFrame();
+        ClassLoader loader = verifiedKnotLoader();
+        if (caller == null
+                || !"io.netty.channel.AbstractChannel$AbstractUnsafe".equals(caller.getClassName())
+                || !"register0".equals(caller.getMethodName())
+                || !"(Lio/netty/channel/ChannelPromise;)V".equals(caller.getDescriptor())
+                || caller.getDeclaringClass().getClassLoader() != loader
+                || !isKnotLoader(loader)
+                || !isExpectedServerSocketChannel(channel, loader)) {
+            rejectServerBinding("server event-loop registration receipt came from an unpinned Netty caller");
+        }
+        Object eventLoop;
+        try {
+            eventLoop = eventLoopStoredInPinnedChannel(channel, loader);
+        } catch (ReflectiveOperationException error) {
+            rejectServerBinding("cannot inspect the registered Netty event loop: " + error.getClass().getName());
+            return;
+        }
+        String expectedEventLoop = channel.getClass().getName().equals(NETTY_EPOLL_SERVER_SOCKET_CHANNEL)
+                ? "io.netty.channel.epoll.EpollEventLoop"
+                : "io.netty.channel.nio.NioEventLoop";
+        if (!isExactClassFromLoader(eventLoop, expectedEventLoop, loader)) {
+            rejectServerBinding("server channel registered without its exact pinned Netty event loop");
+        }
+        if (!attempt.record(channel, eventLoop)) {
+            rejectServerBinding("server channel registration receipt was duplicated or changed channel identity");
+        }
+    }
+
+    /** Verifies Netty registered the exact server channel created by its pinned ChannelFactory. */
+    public static void assertRegisteredServerChannelMatchesFactory(
+            Object bootstrap, Object factoryChannel, Object registrationFuture) {
+        ServerBindRegistrationScope scope = SERVER_BIND_REGISTRATION_SCOPE.get();
+        if (!registrationScopeMatchesBootstrap(scope, bootstrap)) {
+            return;
+        }
+        StackWalker.StackFrame caller = CALLER_WALKER.walk(frames -> frames
+                .filter(frame -> frame.getDeclaringClass() != Phase8ServerReadinessBridge.class)
+                .filter(frame -> !isReflectionFrame(frame.getClassName()))
+                .findFirst()
+                .orElse(null));
+        ClassLoader loader = verifiedKnotLoader();
+        if (caller == null
+                || !"io.netty.bootstrap.AbstractBootstrap".equals(caller.getClassName())
+                || !"initAndRegister".equals(caller.getMethodName())
+                || !"()Lio/netty/channel/ChannelFuture;".equals(caller.getDescriptor())
+                || caller.getDeclaringClass().getClassLoader() != loader
+                || !isKnotLoader(loader)) {
+            rejectServerBinding("Netty registration channel was checked outside the pinned AbstractBootstrap method");
+        }
+        if (scope.thread() != Thread.currentThread() || scope.registrationVerified()) {
+            rejectServerBinding("Minecraft ServerBootstrap registration did not match its armed bind scope");
+        }
+        try {
+            if (factoryChannel == null) {
+                rejectServerBinding("Netty ChannelFactory returned no channel during bind registration");
+            }
+            Object registeredChannel = channelStoredInPinnedBindFuture(registrationFuture, loader);
+            if (registeredChannel != factoryChannel) {
+                rejectServerBinding(
+                        "Netty event-loop registration future substituted a channel for the ChannelFactory result");
+            }
+            ServerBindRegistrationAttempt attempt = SERVER_BIND_REGISTRATION_ATTEMPTS.get(factoryChannel);
+            if (attempt == null || !attempt.verifyFuture(bootstrap, factoryChannel, registrationFuture)) {
+                rejectServerBinding("Netty registration future has no matching one-shot channel attempt");
+            }
+            SERVER_BIND_REGISTRATION_SCOPE.set(markServerBindRegistrationVerified(
+                    scope, bootstrap, Thread.currentThread(), factoryChannel));
+        } catch (ReflectiveOperationException error) {
+            rejectServerBinding("cannot inspect Netty event-loop registration future: "
+                    + error.getClass().getName());
+        }
+    }
+
+    /** Stops a fabricated successful registration future before AbstractBootstrap can bind its channel. */
+    public static void assertServerChannelRegisteredBeforeBootstrapBind(Object registrationFuture, Object channel) {
+        ServerBindRegistrationAttempt attempt =
+                channel == null ? null : SERVER_BIND_REGISTRATION_ATTEMPTS.get(channel);
+        if (attempt == null) {
+            return;
+        }
+        StackWalker.StackFrame caller = CALLER_WALKER.walk(frames -> frames
+                .filter(frame -> frame.getDeclaringClass() != Phase8ServerReadinessBridge.class)
+                .filter(frame -> !isReflectionFrame(frame.getClassName()))
+                .findFirst()
+                .orElse(null));
+        ClassLoader loader = verifiedKnotLoader();
+        if (caller == null
+                || !"io.netty.bootstrap.AbstractBootstrap".equals(caller.getClassName())
+                || !"doBind0".equals(caller.getMethodName())
+                || !("(Lio/netty/channel/ChannelFuture;Lio/netty/channel/Channel;Ljava/net/SocketAddress;"
+                        + "Lio/netty/channel/ChannelPromise;)V").equals(caller.getDescriptor())
+                || caller.getDeclaringClass().getClassLoader() != loader
+                || !isKnotLoader(loader)) {
+            rejectServerBinding("Netty server bind was reached outside the pinned AbstractBootstrap producer");
+        }
+        if (!isExpectedServerSocketChannel(channel, loader)) {
+            rejectServerBinding("armed Minecraft bind attempt changed to a non-server Netty channel");
+        }
+        try {
+            if (channelStoredInPinnedBindFuture(registrationFuture, loader) != channel) {
+                rejectServerBinding("Netty bind future changed the factory channel before bind");
+            }
+            Object eventLoop = eventLoopStoredInPinnedChannel(channel, loader);
+            if (!serverBindRegistrationProvesBeforeBind(attempt, registrationFuture, channel, eventLoop)) {
+                rejectServerBinding("Netty attempted to bind before successful pinned event-loop registration");
+            }
+        } catch (ReflectiveOperationException error) {
+            rejectServerBinding("cannot verify Netty registration before bind: " + error.getClass().getName());
+        }
+    }
+
+    /** Confirms the future captured from the exact bind call names a live kernel-backed listener. */
     public static void assertServerNetworkBindCompleted(
             Object server, Object networkIo, InetAddress address, int port) {
         requireDedicatedServerCaller(server, "setupServer", "()Z");
@@ -316,42 +567,19 @@ public final class Phase8ServerReadinessBridge {
             rejectServerBinding("Minecraft completed a bind through an unverified ServerNetworkIo receiver");
         }
         try {
-            Class<?> networkIoType = loadClass(SERVER_NETWORK_IO_CLASS, loader);
-            Field channelsField = networkIoType.getDeclaredField("channels");
-            if (channelsField.getDeclaringClass() != networkIoType
-                    || channelsField.getType() != java.util.List.class
-                    || Modifier.isStatic(channelsField.getModifiers())
-                    || !Modifier.isFinal(channelsField.getModifiers())) {
-                rejectServerBinding("Minecraft ServerNetworkIo channel registry differs from the pinned 1.20.1 layout");
+            ServerBindFutureCapture capture = SERVER_BIND_FUTURE_CAPTURE.get();
+            SERVER_BIND_FUTURE_CAPTURE.remove();
+            if (capture == null
+                    || capture.networkIo() != networkIo
+                    || capture.address() != address
+                    || capture.port() != port
+                    || capture.thread() != Thread.currentThread()) {
+                rejectServerBinding("Minecraft bind completion did not match its captured pinned Netty future");
             }
-            channelsField.setAccessible(true);
-            Object rawChannels = channelsField.get(networkIo);
-            if (!(rawChannels instanceof java.util.List<?>)) {
-                rejectServerBinding("Minecraft ServerNetworkIo has no active channel registry");
-                throw new AssertionError("Phase 8 bind rejection returned unexpectedly");
-            }
-            java.util.List<?> channels = (java.util.List<?>) rawChannels;
-            java.util.List<?> channelSnapshot;
-            synchronized (channels) {
-                channelSnapshot = java.util.List.copyOf(channels);
-            }
-
-            Class<?> futureType = loadClass("io.netty.channel.ChannelFuture", loader);
-            int matchingServerChannels = 0;
-            Object verifiedChannel = null;
-            for (Object future : channelSnapshot) {
-                if (!futureType.isInstance(future)) {
-                    rejectServerBinding("Minecraft ServerNetworkIo retained a non-Netty bind future");
-                }
-                Object channel = futureType.getMethod("channel").invoke(future);
-                if (!isExpectedServerSocketChannel(channel, loader)) {
-                    continue;
-                }
-                matchingServerChannels++;
-                verifiedChannel = channel;
-            }
-            if (matchingServerChannels != 1) {
-                rejectServerBinding("Minecraft bind did not retain exactly one Netty TCP server channel");
+            Object verifiedChannel = channelStoredInPinnedBindFuture(capture.future(), loader);
+            if (!isExpectedServerSocketChannel(verifiedChannel, loader)
+                    || verifiedChannel != capture.factoryChannel()) {
+                rejectServerBinding("captured Minecraft bind future does not contain a server Netty channel");
             }
             if (!SERVER_BIND_RECEIPT_SENT.compareAndSet(false, true)) {
                 rejectServerBinding("Minecraft attempted to publish more than one completed server bind endpoint");
@@ -367,6 +595,174 @@ public final class Phase8ServerReadinessBridge {
         } catch (ReflectiveOperationException error) {
             rejectServerBinding("cannot verify the completed Minecraft Netty bind: " + error.getClass().getName());
         }
+    }
+
+    static record ServerBindRegistrationScope(
+            Object bootstrap,
+            Object networkIo,
+            InetAddress address,
+            int port,
+            Thread thread,
+            boolean registrationVerified,
+            Object factoryChannel) {}
+
+    static final class ServerBindRegistrationAttempt {
+        private final Object bootstrap;
+        private final Object channel;
+        private Object registrationFuture;
+        private Object registeredEventLoop;
+        private boolean futureVerified;
+        private boolean transportRegistered;
+
+        ServerBindRegistrationAttempt(Object bootstrap, Object channel) {
+            this.bootstrap = bootstrap;
+            this.channel = channel;
+        }
+
+        synchronized boolean verifyFuture(Object candidateBootstrap, Object candidateChannel, Object future) {
+            if (bootstrap != candidateBootstrap
+                    || channel != candidateChannel
+                    || future == null
+                    || futureVerified) {
+                return false;
+            }
+            registrationFuture = future;
+            futureVerified = true;
+            return true;
+        }
+
+        synchronized boolean record(Object candidateChannel, Object eventLoop) {
+            if (channel != candidateChannel || eventLoop == null || transportRegistered) {
+                return false;
+            }
+            registeredEventLoop = eventLoop;
+            transportRegistered = true;
+            return true;
+        }
+
+        synchronized boolean proves(Object candidateBootstrap, Object candidateChannel, Object eventLoop) {
+            return bootstrap == candidateBootstrap
+                    && channel == candidateChannel
+                    && registrationFuture != null
+                    && futureVerified
+                    && transportRegistered
+                    && registeredEventLoop == eventLoop;
+        }
+
+        synchronized boolean provesBeforeBind(Object candidateFuture, Object candidateChannel, Object eventLoop) {
+            return channel == candidateChannel
+                    && registrationFuture == candidateFuture
+                    && futureVerified
+                    && transportRegistered
+                    && registeredEventLoop == eventLoop;
+        }
+    }
+
+    static boolean registrationScopeMatchesBootstrap(ServerBindRegistrationScope scope, Object bootstrap) {
+        return scope != null && scope.bootstrap() == bootstrap;
+    }
+
+    static boolean serverBindRegistrationProves(
+            ServerBindRegistrationAttempt attempt, Object bootstrap, Object channel, Object eventLoop) {
+        return attempt != null && attempt.proves(bootstrap, channel, eventLoop);
+    }
+
+    static boolean serverBindRegistrationProvesBeforeBind(
+            ServerBindRegistrationAttempt attempt, Object future, Object channel, Object eventLoop) {
+        return attempt != null && attempt.provesBeforeBind(future, channel, eventLoop);
+    }
+
+    private static void verifyServerBindRegistrationAttempt(Object bootstrap, Object channel, ClassLoader loader)
+            throws ReflectiveOperationException {
+        Object eventLoop = eventLoopStoredInPinnedChannel(channel, loader);
+        ServerBindRegistrationAttempt attempt = SERVER_BIND_REGISTRATION_ATTEMPTS.get(channel);
+        if (!serverBindRegistrationProves(attempt, bootstrap, channel, eventLoop)) {
+            rejectServerBinding("bind future completed without successful pinned event-loop registration");
+        }
+    }
+
+    private static Object eventLoopStoredInPinnedChannel(Object channel, ClassLoader loader)
+            throws ReflectiveOperationException {
+        Class<?> abstractChannelType = loadClass("io.netty.channel.AbstractChannel", loader);
+        Class<?> eventLoopType = loadClass("io.netty.channel.EventLoop", loader);
+        Field eventLoopField = abstractChannelType.getDeclaredField("eventLoop");
+        if (eventLoopField.getDeclaringClass() != abstractChannelType
+                || eventLoopField.getType() != eventLoopType
+                || Modifier.isStatic(eventLoopField.getModifiers())) {
+            rejectServerBinding("pinned Netty AbstractChannel event-loop field shape changed");
+        }
+        eventLoopField.setAccessible(true);
+        return eventLoopField.get(channel);
+    }
+
+    private static StackWalker.StackFrame firstNonBridgeFrame() {
+        return CALLER_WALKER.walk(frames -> frames
+                .filter(frame -> frame.getDeclaringClass() != Phase8ServerReadinessBridge.class)
+                .filter(frame -> !isReflectionFrame(frame.getClassName()))
+                .findFirst()
+                .orElse(null));
+    }
+
+    static ServerBindRegistrationScope markServerBindRegistrationVerified(
+            ServerBindRegistrationScope scope, Object bootstrap, Thread thread, Object factoryChannel) {
+        if (!registrationScopeMatchesBootstrap(scope, bootstrap)
+                || scope.thread() != thread
+                || scope.registrationVerified()
+                || scope.factoryChannel() != factoryChannel
+                || factoryChannel == null) {
+            throw new IllegalStateException("server bind registration scope is absent, stale, or already consumed");
+        }
+        return new ServerBindRegistrationScope(
+                scope.bootstrap(), scope.networkIo(), scope.address(), scope.port(), scope.thread(),
+                true, factoryChannel);
+    }
+
+    private record ServerBindFutureCapture(
+            Object future,
+            Object factoryChannel,
+            Object networkIo,
+            InetAddress address,
+            int port,
+            Thread thread) {}
+
+    private static Object throwUnchecked(Throwable failure) {
+        Phase8ServerReadinessBridge.<RuntimeException>throwUnchecked0(failure);
+        throw new AssertionError("unreachable");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void throwUnchecked0(Throwable failure) throws T {
+        throw (T) failure;
+    }
+
+    static Object channelStoredInPinnedBindFuture(Object future, ClassLoader loader)
+            throws ReflectiveOperationException {
+        Class<?> promiseType = loadClass("io.netty.channel.DefaultChannelPromise", loader);
+        Class<?> pendingPromiseType = loadClass(
+                "io.netty.bootstrap.AbstractBootstrap$PendingRegistrationPromise", loader);
+        Class<?> actualType = future == null ? null : future.getClass();
+        boolean exactPromise = actualType == promiseType;
+        boolean exactPendingRegistrationPromise = actualType == pendingPromiseType
+                && pendingPromiseType.getSuperclass() == promiseType
+                && Modifier.isFinal(pendingPromiseType.getModifiers())
+                && pendingPromiseType.getClassLoader() == loader;
+        if (!exactPromise && !exactPendingRegistrationPromise) {
+            rejectServerBinding("Minecraft ServerNetworkIo retained a non-exact Netty bind promise: actual="
+                    + (actualType == null ? "<null>" : actualType.getName())
+                    + " actualLoader=" + (actualType == null ? "<null>" : actualType.getClassLoader())
+                    + " expected=" + promiseType.getName() + " or " + pendingPromiseType.getName()
+                    + " expectedLoader=" + promiseType.getClassLoader());
+        }
+        Field channelField = promiseType.getDeclaredField("channel");
+        if (channelField.getDeclaringClass() != promiseType
+                || channelField.getType() != loadClass("io.netty.channel.Channel", loader)
+                || !Modifier.isPrivate(channelField.getModifiers())
+                || !Modifier.isFinal(channelField.getModifiers())
+                || Modifier.isStatic(channelField.getModifiers())) {
+            rejectServerBinding("Netty DefaultChannelPromise channel field differs from pinned 4.1.82 layout");
+        }
+        channelField.setAccessible(true);
+        return channelField.get(future);
     }
 
     private static boolean isExpectedServerSocketChannel(Object channel, ClassLoader loader) {
