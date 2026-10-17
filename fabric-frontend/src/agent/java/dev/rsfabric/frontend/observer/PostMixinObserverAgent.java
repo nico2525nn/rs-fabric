@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.observer;
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.lang.StackWalker;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import java.net.URL;
@@ -35,6 +37,8 @@ public final class PostMixinObserverAgent {
     private static final String PHASE8_GENERATED_CLASS_REQUIREMENT_BRIDGE =
             "dev.rsfabric.bridge.Phase8GeneratedClassRequirementBridge";
     private static final String WORLD_AUTHORITY_FD_PROPERTY = "rsfabric.worldAuthority.fd";
+    private static final String SAFE_SYSTEM_CLASSPATH_PROPERTY = "rsfabric.observer.systemClasspath";
+    private static final String KNOT_CLASSPATH_PROPERTY = "rsfabric.observer.knotClasspath";
     private static final String MIXINEXTRAS_RECEIPT_BRIDGE =
             "dev.rsfabric.noop.RuntimeDefinitionSourceReceiptBridge";
     private static final StackWalker RUNTIME_ORIGIN_CALLER_WALKER =
@@ -77,6 +81,7 @@ public final class PostMixinObserverAgent {
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
     private static volatile Instrumentation runtimeOriginCaptureInstrumentation;
     private static volatile Object phase8SourceRequirementCapability;
+    private static volatile WorldAuthoritySessionTransformer worldAuthoritySessionTransformer;
     private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
@@ -719,7 +724,7 @@ public final class PostMixinObserverAgent {
         }
     }
 
-    private static void requireDirectKnotDelegateCaller(
+    private static StackWalker.StackFrame requireDirectKnotDelegateCaller(
             String methodName, String descriptor, String operation) {
         StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
                 frames -> frames.skip(2).findFirst().orElse(null));
@@ -730,6 +735,7 @@ public final class PostMixinObserverAgent {
                 || !caller.getDescriptor().equals(descriptor)) {
             throw new SecurityException(operation + " was not called by the pinned Knot class delegate");
         }
+        return caller;
     }
 
     /** Captures the exact GameTransformer input while preserving the bytes parsed by its ClassReader. */
@@ -804,6 +810,32 @@ public final class PostMixinObserverAgent {
                 "getPostMixinClassByteArray", "(Ljava/lang/String;Z)[B", "capture post-Mixin class bytes");
         if (!runtimeOriginSnapshotCaptureEnabled) return;
         RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureDefinitionBytes(delegate, binaryName, bytes);
+    }
+
+    /** Pins and rewrites readiness classes while Knot still owns its post-Mixin return bytes. */
+    public static byte[] transformWorldAuthorityClassBytesFromKnot(
+            Object delegate, String binaryName, byte[] postMixinBytes) {
+        WorldAuthoritySessionTransformer transformer = worldAuthoritySessionTransformer;
+        if (transformer == null || binaryName == null
+                || !PinnedMinecraft1201Methods.isReadinessClass(binaryName.replace('.', '/'))) {
+            return postMixinBytes;
+        }
+        try {
+            StackWalker.StackFrame knotCaller = requireDirectKnotDelegateCaller(
+                    "getPostMixinClassByteArray", "(Ljava/lang/String;Z)[B", "rewrite post-Mixin Minecraft bytes");
+            Class<?> knotDelegateClass = knotCaller.getDeclaringClass();
+            Object targetLoader = activeKnotTargetClassLoader(knotDelegateClass);
+            Object activeDelegate = activeKnotTargetClassPathDelegate(targetLoader, knotDelegateClass);
+            if (delegate != activeDelegate) {
+                throw new SecurityException("post-Mixin bytes came from a non-active Knot classpath delegate");
+            }
+            return transformer.transformPostMixinClassFromKnot(
+                    binaryName, postMixinBytes, (ClassLoader) targetLoader);
+        } catch (Throwable failure) {
+            WorldAuthoritySessionTransformer.logTransformError(String.valueOf(binaryName), failure);
+            return WorldAuthoritySessionTransformer.failClosed(
+                    "Knot post-Mixin byte return boundary could not be authenticated");
+        }
     }
 
     /** Captures a Mixin-generated mapped inner class from the exact pinned Mixin callback. */
@@ -1152,6 +1184,22 @@ public final class PostMixinObserverAgent {
     }
 
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
+        restoreKnotClasspathAfterSystemLoaderInitialization();
+        String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
+        if (worldAuthorityFd != null) {
+            int descriptor;
+            try {
+                descriptor = Integer.parseInt(worldAuthorityFd);
+            } catch (NumberFormatException error) {
+                throw new IllegalArgumentException(
+                        WORLD_AUTHORITY_FD_PROPERTY + " must be an inherited nonnegative descriptor", error);
+            }
+            if (descriptor < 3) {
+                throw new IllegalArgumentException(
+                        WORLD_AUTHORITY_FD_PROPERTY + " must identify an inherited descriptor above stderr");
+            }
+            worldAuthoritySessionTransformer = new WorldAuthoritySessionTransformer(descriptor);
+        }
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
         if (Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY) && !runtimeOriginSnapshotCaptureEnabled) {
             throw new IllegalStateException("Phase 8 source-receipt proof requires runtime-origin capture");
@@ -1193,20 +1241,11 @@ public final class PostMixinObserverAgent {
                 maximumClasses);
 
         instrumentation.addTransformer(transformer, false);
-        String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
-        if (worldAuthorityFd != null) {
-            int descriptor;
-            try {
-                descriptor = Integer.parseInt(worldAuthorityFd);
-            } catch (NumberFormatException error) {
-                throw new IllegalArgumentException(
-                        WORLD_AUTHORITY_FD_PROPERTY + " must be an inherited nonnegative descriptor", error);
+        if (worldAuthoritySessionTransformer != null) {
+            if (!runtimeOriginSnapshotCaptureEnabled) {
+                instrumentation.addTransformer(new WorldAuthorityKnotPostMixinTransformer(), false);
             }
-            if (descriptor < 3) {
-                throw new IllegalArgumentException(
-                        WORLD_AUTHORITY_FD_PROPERTY + " must identify an inherited descriptor above stderr");
-            }
-            instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
+            instrumentation.addTransformer(worldAuthoritySessionTransformer, false);
         }
         Runtime.getRuntime().addShutdownHook(new Thread(
                 () -> {
@@ -1216,6 +1255,64 @@ public final class PostMixinObserverAgent {
                 "rs-fabric-post-mixin-report"));
         System.err.printf("RS Fabric class observer active prefixes=%s probe=%s max=%d%n",
                 includePrefixes, probeClass, maximumClasses);
+    }
+
+    private static void restoreKnotClasspathAfterSystemLoaderInitialization() {
+        String safeSystemClasspath = System.getProperty(SAFE_SYSTEM_CLASSPATH_PROPERTY);
+        String knotClasspath = System.getProperty(KNOT_CLASSPATH_PROPERTY);
+        if (safeSystemClasspath == null && knotClasspath == null) {
+            return;
+        }
+        if (safeSystemClasspath == null || safeSystemClasspath.isBlank()
+                || knotClasspath == null || knotClasspath.isBlank()
+                || !safeSystemClasspath.equals(System.getProperty("java.class.path"))) {
+            throw new IllegalStateException("generated Fabric system and Knot classpaths are not the active JVM launch inputs");
+        }
+
+        String separator = Pattern.quote(File.pathSeparator);
+        List<String> systemEntries = Arrays.asList(safeSystemClasspath.split(separator, -1));
+        List<String> knotEntries = Arrays.asList(knotClasspath.split(separator, -1));
+        if (knotEntries.stream().filter(PostMixinObserverAgent::isMinecraftGameJar).count() != 1
+                || systemEntries.stream().anyMatch(PostMixinObserverAgent::isMinecraftGameJar)) {
+            throw new IllegalStateException(
+                    "generated system classpath must contain no Minecraft game jar and Knot must contain exactly one");
+        }
+        int systemIndex = 0;
+        String omittedMinecraftGameJar = null;
+        for (String entry : knotEntries) {
+            if (systemIndex < systemEntries.size() && entry.equals(systemEntries.get(systemIndex))) {
+                systemIndex++;
+                continue;
+            }
+            if (omittedMinecraftGameJar != null
+                    || !isMinecraftGameJar(entry)) {
+                throw new IllegalStateException(
+                        "generated system classpath differs from Knot's classpath outside its Minecraft game jar");
+            }
+            omittedMinecraftGameJar = entry;
+        }
+        if (systemIndex != systemEntries.size() || omittedMinecraftGameJar == null) {
+            throw new IllegalStateException(
+                    "generated system classpath must omit exactly the Loom Minecraft game jar");
+        }
+
+        System.setProperty("java.class.path", knotClasspath);
+        System.clearProperty(SAFE_SYSTEM_CLASSPATH_PROPERTY);
+        System.clearProperty(KNOT_CLASSPATH_PROPERTY);
+        System.err.printf(
+                "RS_FABRIC_KNOT_CLASSPATH_RESTORED system_entries=%d knot_entries=%d omitted_game_jar=%s%n",
+                systemEntries.size(), knotEntries.size(), Path.of(omittedMinecraftGameJar).getFileName());
+    }
+
+    private static boolean isMinecraftGameJar(String entry) {
+        try {
+            Path path = Path.of(entry);
+            if (path.getFileName() == null) return false;
+            String filename = path.getFileName().toString();
+            return filename.startsWith("minecraft-merged-") && filename.endsWith(".jar");
+        } catch (RuntimeException invalidEntry) {
+            return false;
+        }
     }
 
     private static List<String> parsePrefixes(String value) {

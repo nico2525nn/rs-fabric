@@ -587,6 +587,29 @@ def launch_scenario(
             900,
             f"{mode} guarded-dispatch proof",
         )
+        stop_released = "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true"
+        if not any(stop_released in line for line in seen):
+            read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: stop_released in line,
+                120,
+                f"{mode} bridge reference release after server shutdown",
+            )
+        if mode in ("phase6", "phase7"):
+            materializer_released = "RS_FABRIC_PHASE6_MATERIALIZER_RELEASED"
+            if not any(materializer_released in line for line in seen):
+                read_until(
+                    process,
+                    reader,
+                    lines,
+                    seen,
+                    lambda line: materializer_released in line,
+                    120,
+                    f"{mode} Fabric materializer release after server shutdown",
+                )
         combined = "".join(seen)
         if PHASE4_MOD_ID not in combined:
             raise AssertionError(f"Fabric did not load the independent no-op Mod {PHASE4_MOD_ID}")
@@ -669,13 +692,13 @@ def launch_scenario(
                 or not latched_dispatches
                 or not final_dispatches
                 or not java_calls
-                or int(latched_dispatches.group(1))
-                != int(ready_dispatches.group(1)) + 1
+                or int(latched_dispatches.group(1)) != int(source_sequence.group(1))
+                or int(ready_dispatches.group(1)) > int(latched_dispatches.group(1))
                 or final_dispatches.group(1) != latched_dispatches.group(1)
                 or java_calls.group(1) != latched_dispatches.group(1)
             ):
                 raise AssertionError(
-                    "the scoped runtime requirement must latch on the next Rust dispatch and stop further JNI calls: "
+                    "the generated-class receipt must invalidate its active Rust dispatch and stop every later JNI call: "
                     f"{ready} / {latch_line} / {completion}"
                 )
             if "value=40" not in state_line:

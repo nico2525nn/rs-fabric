@@ -203,3 +203,12 @@ and Windows compatibility backends, the authenticated sidecar lock consumes
 one entry, leaving room for at most 4095 interrupted identity stages. A larger
 root fails closed without publishing an identity. The authoritative
 architecture contract is in [PLAN.md §8.3](../PLAN.md#phase-8).
+
+FullJava readiness uses a child-private pipe to separate native readiness
+records from stdout/stderr and ordinary exec descendants. The BIND record is
+published only after the native agent verifies the actual Netty channel file
+descriptor as a listening TCP socket, and the supervisor matches its socket
+inode against the child's `/proc` descriptors and TCP listener table. The pipe does not
+authenticate writes made directly by malicious Mod or native code inside the
+Java child process. Same-user in-process code is outside the Phase 8.3 sandbox
+boundary described in [PLAN.md §8.3](../PLAN.md#phase-8).

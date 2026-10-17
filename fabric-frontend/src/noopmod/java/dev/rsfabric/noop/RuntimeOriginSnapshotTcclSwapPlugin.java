@@ -197,9 +197,68 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     }
 
     @Override public String getRefMapperConfig() { return null; }
-    @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) { return true; }
+    @Override
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".EarlyReadinessOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.earlyReadinessOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ShutdownChainOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.shutdownChainOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ShutdownHookOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.shutdownHookOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ShutdownHookRegistrationOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.shutdownHookRegistrationOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".MinecraftServerStartOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.minecraftServerStartOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".SessionConstructorOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.sessionConstructorOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ReadinessLoadWorldOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.readinessLoadWorldOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ServerNetworkBindOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.serverNetworkBindOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".DedicatedServerLoadWorldOverrideMixin")) {
+            return Boolean.getBoolean("rsfabric.test.dedicatedServerLoadWorldOverrideProbe");
+        }
+        if (mixinClassName.endsWith(".DedicatedServerStopOverrideMixin")) {
+            return Boolean.getBoolean("rsfabric.test.dedicatedServerStopOverrideProbe");
+        }
+        if (mixinClassName.endsWith(".ServerNetworkIoSubclassMixin")) {
+            return Boolean.getBoolean("rsfabric.test.serverNetworkIoSubclassProbe");
+        }
+        if (mixinClassName.endsWith(".ServerPropertiesHandlerTamperMixin")) {
+            return Boolean.getBoolean("rsfabric.test.serverPropertiesHandlerTamperProbe");
+        }
+        if (mixinClassName.endsWith(".ServerIpGetterOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.serverIpGetterOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".ServerPortGetterOverwriteMixin")) {
+            return Boolean.getBoolean("rsfabric.test.serverPortGetterOverwriteProbe");
+        }
+        if (mixinClassName.endsWith(".NettySuccessfulBindWithoutSocketMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyBindNoopProbe")
+                    || Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
+        }
+        if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
+        }
+        if (mixinClassName.endsWith(".Phase8BenignTickMixin")) {
+            return Boolean.getBoolean("rsfabric.test.phase8BenignTickMixin");
+        }
+        return true;
+    }
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
     @Override public List<String> getMixins() { return List.of(); }
     @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
-    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED target=" + targetClassName);
+        }
+    }
 }

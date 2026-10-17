@@ -121,10 +121,13 @@ int main(int argument_count, char **arguments) {
         return 64;
     }
 
-    char native_agent_option[PATH_MAX + 80];
+    char expected_properties_digest[65];
+    memset(expected_properties_digest, '0', 64);
+    expected_properties_digest[64] = '\0';
+    char native_agent_option[PATH_MAX + 160];
     int agent_length = snprintf(native_agent_option, sizeof(native_agent_option),
-            "-agentpath:%s=%d,%d,%d", arguments[2], descriptor,
-            readiness_pipe[1], config_descriptor);
+            "-agentpath:%s=%d,%d,%d,%s", arguments[2], descriptor,
+            readiness_pipe[1], config_descriptor, expected_properties_digest);
     if (agent_length < 0 || (size_t)agent_length >= sizeof(native_agent_option)) {
         fprintf(stderr, "native agent option exceeded its bounded buffer\n");
         close(descriptor);

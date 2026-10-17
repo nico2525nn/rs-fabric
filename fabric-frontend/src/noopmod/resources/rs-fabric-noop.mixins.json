@@ -4,7 +4,25 @@
   "package": "dev.rsfabric.noop.mixin",
   "plugin": "dev.rsfabric.noop.RuntimeOriginSnapshotTcclSwapPlugin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": [],
+  "mixins": [
+    "EarlyReadinessOverwriteMixin",
+    "ShutdownChainOverwriteMixin",
+    "ShutdownHookOverwriteMixin",
+    "ShutdownHookRegistrationOverwriteMixin",
+    "MinecraftServerStartOverwriteMixin",
+    "SessionConstructorOverwriteMixin",
+    "ReadinessLoadWorldOverwriteMixin",
+    "ServerNetworkBindOverwriteMixin",
+    "DedicatedServerLoadWorldOverrideMixin",
+    "DedicatedServerStopOverrideMixin",
+    "ServerNetworkIoSubclassMixin",
+    "ServerPropertiesHandlerTamperMixin",
+    "ServerIpGetterOverwriteMixin",
+    "ServerPortGetterOverwriteMixin",
+    "NettySuccessfulBindWithoutSocketMixin",
+    "NettyNioVirtualBindStateSpoofMixin",
+    "Phase8BenignTickMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

@@ -6,7 +6,8 @@
   "mixins": [
     "MinecraftServerProbeMixin",
     "BlockEntityOwnershipProbeMixin",
-    "Phase8RuntimeRequirementLocalRefMixin"
+    "Phase8RuntimeRequirementLocalRefMixin",
+    "Phase8LevelStorageSessionAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

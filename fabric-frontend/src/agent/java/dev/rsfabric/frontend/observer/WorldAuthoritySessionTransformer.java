@@ -1,36 +1,67 @@
 package dev.rsfabric.frontend.observer;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TryCatchBlockNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /** Redirects only Minecraft's resolved world-session path to its inherited authority descriptor. */
 final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final byte[] REJECTED_CLASSFILE = {0, 0, 0, 0};
-    private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
+    private static final PrintStream DIAGNOSTIC_STREAM =
+            new PrintStream(new FileOutputStream(FileDescriptor.err), true);
+    private static final String LEVEL_STORAGE_CLASS = PinnedMinecraft1201Methods.LEVEL_STORAGE;
+    private static final String MINECRAFT_SERVER_CLASS = PinnedMinecraft1201Methods.MINECRAFT_SERVER;
+    private static final String MINECRAFT_DEDICATED_SERVER_CLASS =
+            PinnedMinecraft1201Methods.DEDICATED_SERVER;
+    private static final String SERVER_MAIN_CLASS = PinnedMinecraft1201Methods.SERVER_MAIN;
+    private static final String SERVER_SHUTDOWN_HOOK_CLASS = PinnedMinecraft1201Methods.SERVER_SHUTDOWN_HOOK;
+    private static final String SERVER_PROPERTIES_CONSTRUCTOR_DESCRIPTOR =
+            PinnedMinecraft1201Methods.SERVER_PROPERTIES_CONSTRUCTOR_DESCRIPTOR;
+    private static final String SLF4J_LOGGER_CLASS = "org/slf4j/Logger";
+    private static final String SERVER_NETWORK_IO_CLASS = PinnedMinecraft1201Methods.SERVER_NETWORK_IO;
+    private static final String SERVER_NETWORK_IO_GETTER_DESCRIPTOR =
+            "()Lnet/minecraft/server/ServerNetworkIo;";
+    private static final String SERVER_NETWORK_BIND_DESCRIPTOR = "(Ljava/net/InetAddress;I)V";
+    private static final String DEDICATED_LOAD_WORLD_DESCRIPTOR = "()V";
+    private static final String SERVER_DONE_LOG_MESSAGE = "Done ({})! For help, type \"help\"";
+    private static final String SERVER_READINESS_BRIDGE_CLASS =
+            "dev.rsfabric.bridge.Phase8ServerReadinessBridge";
     private static final String KNOT_CLASS_LOADER_CLASS =
             "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
     private static final String CREATE_SESSION_METHOD = "createSession";
-    private static final String CREATE_SESSION_DESCRIPTOR =
-            "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
+    private static final String CREATE_SESSION_DESCRIPTOR = PinnedMinecraft1201Methods.CREATE_SESSION_DESCRIPTOR;
     private static final String SESSION_CLASS = "net/minecraft/world/level/storage/LevelStorage$Session";
     private static final String SESSION_CONSTRUCTOR_DESCRIPTOR =
             "(Lnet/minecraft/world/level/storage/LevelStorage;Ljava/lang/String;Ljava/nio/file/Path;)V";
     private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
     private static final String REDIRECT_HELPER_DESCRIPTOR =
             "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;";
-    private static final String REDIRECT_READY_NATIVE = "$rsfabric$signalVerifiedRedirectReady$8_3";
     private final int worldDirectoryFd;
-
-    private static native void signalVerifiedHookReady();
 
     WorldAuthoritySessionTransformer(int worldDirectoryFd) {
         this(worldDirectoryFd, true);
@@ -54,41 +85,787 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
-        if (!LEVEL_STORAGE_CLASS.equals(className)) {
+        if (!isLoaderGuardTarget(className)) {
             return null;
         }
         try {
             if (loader == null) {
-                return failClosed("Minecraft LevelStorage was presented by the bootstrap class loader");
+                return failClosed("Minecraft server class was presented by the bootstrap class loader");
             }
             if (classBeingRedefined != null) {
-                return failClosed("LevelStorage was redefined after initial definition");
+                return failClosed("Minecraft server class was redefined after initial definition");
             }
+            if (!isTrustedKnotLoader(loader)) {
+                ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+                Class<?> expectedKnotLoader = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
+                return failClosed("Minecraft server class " + className
+                        + " was presented by a non-Knot defining loader: actual="
+                        + loader.getClass().getName()
+                        + ", actualLoaderDefiner=" + loader.getClass().getClassLoader()
+                        + ", expected=" + expectedKnotLoader.getName()
+                        + ", expectedDefiner=" + expectedKnotLoader.getClassLoader()
+                        + ", definitionRequest=" + classDefinitionRequestStack());
+            }
+            // The Instrumentation callback is only a loader-identity guard. The exact
+            // post-Mixin bytes are pinned and rewritten in Knot's getPostMixinClassByteArray
+            // return hook, before they reach any class-definition path.
+            return null;
+        } catch (Throwable error) {
+            logTransformError(className, error);
+            return failClosed("Minecraft server class loader identity could not be verified");
+        }
+    }
 
-            // Every LevelStorage definition is transformed so an alternate
-            // defining loader cannot silently bypass the path guard. Only a
-            // definition whose loader is the system-resolved Fabric Knot class
-            // counts as the expected Minecraft/Fabric execution path.
-            boolean trustedKnotLoader = isTrustedKnotLoader(loader);
-            byte[] transformed = transformLevelStorage(classfileBuffer, worldDirectoryFd, trustedKnotLoader);
-            if (trustedKnotLoader) {
-                signalVerifiedHookReady();
+    static boolean isLoaderGuardTarget(String className) {
+        return LEVEL_STORAGE_CLASS.equals(className)
+                || PinnedMinecraft1201Methods.LEVEL_STORAGE_SESSION.equals(className)
+                || PinnedMinecraft1201Methods.LEVEL_STORAGE_LEVEL_SAVE.equals(className)
+                || PinnedMinecraft1201Methods.SESSION_LOCK.equals(className)
+                || MINECRAFT_SERVER_CLASS.equals(className)
+                || SERVER_NETWORK_IO_CLASS.equals(className)
+                || PinnedMinecraft1201Methods.ABSTRACT_PROPERTIES_HANDLER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTIES_HANDLER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTIES_LOADER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_WORLD_GEN_PROPERTIES.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTY_ACCESSOR.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_RESOURCE_PACK_PROPERTIES.equals(className)
+                || PinnedMinecraft1201Methods.DATA_PACK_SETTINGS.equals(className)
+                || PinnedMinecraft1201Methods.GENERATOR_OPTIONS.equals(className)
+                || MINECRAFT_DEDICATED_SERVER_CLASS.equals(className)
+                || SERVER_MAIN_CLASS.equals(className)
+                || SERVER_SHUTDOWN_HOOK_CLASS.equals(className);
+    }
+
+    /** Pins and rewrites bytes at Fabric Knot's post-Mixin return boundary. */
+    byte[] transformPostMixinClassFromKnot(String binaryName, byte[] postMixinBytes, ClassLoader loader) {
+        String className = binaryName == null ? null : binaryName.replace('.', '/');
+        boolean levelStorage = LEVEL_STORAGE_CLASS.equals(className);
+        boolean levelStorageSession = PinnedMinecraft1201Methods.LEVEL_STORAGE_SESSION.equals(className);
+        boolean levelSave = PinnedMinecraft1201Methods.LEVEL_STORAGE_LEVEL_SAVE.equals(className);
+        boolean sessionLock = PinnedMinecraft1201Methods.SESSION_LOCK.equals(className);
+        boolean minecraftServer = MINECRAFT_SERVER_CLASS.equals(className);
+        boolean serverNetworkIo = SERVER_NETWORK_IO_CLASS.equals(className);
+        boolean serverPropertiesClass = PinnedMinecraft1201Methods.ABSTRACT_PROPERTIES_HANDLER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTIES_HANDLER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTIES_LOADER.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_WORLD_GEN_PROPERTIES.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_PROPERTY_ACCESSOR.equals(className)
+                || PinnedMinecraft1201Methods.SERVER_RESOURCE_PACK_PROPERTIES.equals(className)
+                || PinnedMinecraft1201Methods.DATA_PACK_SETTINGS.equals(className)
+                || PinnedMinecraft1201Methods.GENERATOR_OPTIONS.equals(className);
+        boolean dedicatedServer = MINECRAFT_DEDICATED_SERVER_CLASS.equals(className);
+        boolean serverMain = SERVER_MAIN_CLASS.equals(className);
+        boolean shutdownHook = SERVER_SHUTDOWN_HOOK_CLASS.equals(className);
+        if (!levelStorage && !levelStorageSession && !levelSave && !sessionLock
+                && !minecraftServer && !serverNetworkIo && !serverPropertiesClass
+                && !dedicatedServer && !serverMain && !shutdownHook) {
+            return postMixinBytes;
+        }
+        try {
+            if (loader == null || !isTrustedKnotLoader(loader)) {
+                return failClosed("post-Mixin Minecraft bytes did not belong to the active Knot class loader");
             }
-            System.err.printf(
-                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=%s%n",
+            if (postMixinBytes == null || postMixinBytes.length == 0) {
+                return failClosed("Knot returned empty post-Mixin bytes for " + className);
+            }
+            String dedicatedServerOverride = dedicatedServer
+                    ? PinnedMinecraft1201Methods.unpinnedDedicatedServerLifecycleOverride(postMixinBytes)
+                    : null;
+            if (dedicatedServerOverride != null) {
+                String reason = "loadWorld()V".equals(dedicatedServerOverride)
+                        ? "post-Mixin MinecraftDedicatedServer declares a virtual loadWorld override"
+                        : "post-Mixin MinecraftDedicatedServer declares an unauthenticated virtual lifecycle override: "
+                                + dedicatedServerOverride;
+                return failClosed(reason);
+            }
+            if (!PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(className, postMixinBytes)) {
+                try {
+                    Map<String, String> expected =
+                            PinnedMinecraft1201Methods.expectedFingerprintsForClass(className);
+                    Map<String, String> actual =
+                            PinnedMinecraft1201Methods.fingerprintsForClass(className, postMixinBytes);
+                    logDiagnostic(
+                            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s shutdown_hook_registration=%s expected=%s actual=%s%n",
+                            className,
+                            serverMain && PinnedMinecraft1201Methods.hasShutdownHookRegistration(postMixinBytes),
+                            expected,
+                            actual);
+                } catch (RuntimeException fingerprintError) {
+                    logDiagnostic(
+                            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PIN_MISMATCH source=knot-post-mixin class=%s fingerprint_error=%s message=%s%n",
+                            className,
+                            fingerprintError.getClass().getName(),
+                            String.valueOf(fingerprintError.getMessage()).replace('\n', ' '));
+                }
+                String reason = levelStorage
+                        ? "post-Mixin LevelStorage session method differs from the pinned 1.20.1 bytecode"
+                        : levelStorageSession
+                                ? "post-Mixin LevelStorage.Session constructor/accessor differs from the pinned 1.20.1 bytecode"
+                                : levelSave
+                                        ? "post-Mixin LevelSave path construction/accessor differs from the pinned 1.20.1 bytecode"
+                                        : sessionLock
+                                                ? "post-Mixin SessionLock creation differs from the pinned 1.20.1 bytecode"
+                                                : serverMain
+                                ? "post-Mixin Minecraft main/shutdown-hook registration differs from the pinned 1.20.1 bytecode"
+                                : shutdownHook
+                                        ? "post-Mixin Minecraft shutdown-hook implementation differs from the pinned 1.20.1 bytecode"
+                                                : serverPropertiesClass
+                                                        ? "post-Mixin Minecraft server.properties handler implementation differs from the pinned 1.20.1 bytecode"
+                                        : "post-Mixin Minecraft readiness/control methods differ from the pinned 1.20.1 bytecode";
+                return failClosed(reason);
+            }
+            byte[] transformed = levelStorage
+                    ? transformLevelStorage(postMixinBytes, worldDirectoryFd, true)
+                    : dedicatedServer
+                            ? transformDedicatedServerStartup(postMixinBytes)
+                            : serverMain ? transformServerMainStartup(postMixinBytes, loader) : postMixinBytes;
+            if (levelStorage) {
+                registerVerifiedKnotLoader(loader);
+            }
+            logDiagnostic(
+                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=%s loader_identity=verified_knot source=knot-post-mixin class=%s%n",
                     worldDirectoryFd,
                     loader.getClass().getName(),
-                    trustedKnotLoader ? "verified_knot" : "other");
+                    className);
             return transformed;
         } catch (Throwable error) {
-            return failClosed("Minecraft LevelStorage could not be safely transformed");
+            logTransformError(className, error);
+            return failClosed("pinned post-Mixin Minecraft classes could not be safely transformed");
         }
+    }
+
+    static void logTransformError(String className, Throwable error) {
+        try {
+            String message = String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' ');
+            logDiagnostic(
+                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_TRANSFORM_ERROR class=%s error=%s message=%s%n",
+                    className,
+                    error.getClass().getName(),
+                    message);
+        } catch (Throwable ignored) {
+            // Throwable diagnostics must not interrupt the fail-closed class-byte return.
+        }
+    }
+
+    private static void logDiagnostic(String format, Object... arguments) {
+        try {
+            DIAGNOSTIC_STREAM.printf(format, arguments);
+        } catch (Throwable ignored) {
+            // Native stderr is best-effort and must not change transform behavior.
+        }
+    }
+
+    static byte[] transformServerMainStartup(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        return transformServerMainStartup(classfileBuffer, WorldAuthoritySessionTransformer.class.getClassLoader());
+    }
+
+    static byte[] transformServerMainStartup(byte[] classfileBuffer, ClassLoader classLoader)
+            throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("Minecraft Main classfile is empty");
+        }
+        try {
+            ClassReader reader = new ClassReader(classfileBuffer);
+            if (!SERVER_MAIN_CLASS.equals(reader.getClassName())) {
+                throw new IllegalClassFormatException("Minecraft Main preflight received unexpected bytes");
+            }
+            ClassNode type = new ClassNode(Opcodes.ASM9);
+            reader.accept(type, 0);
+            List<MethodNode> mains = type.methods.stream()
+                    .filter(method -> "main".equals(method.name)
+                            && PinnedMinecraft1201Methods.SERVER_MAIN_DESCRIPTOR.equals(method.desc))
+                    .toList();
+            if (mains.size() != 1 || (mains.get(0).access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT
+                    | Opcodes.ACC_NATIVE)) != Opcodes.ACC_STATIC) {
+                throw new IllegalStateException("pinned Minecraft Main.main method is not unique and concrete");
+            }
+            MethodNode main = mains.get(0);
+            MethodInsnNode serverStart = findServerStartCall(main);
+            MethodInsnNode hookRegistration = findShutdownHookRegistration(main);
+            AbstractInsnNode castInstruction = serverStart.getNext();
+            AbstractInsnNode serverStoreInstruction = castInstruction == null ? null : castInstruction.getNext();
+            if (!(castInstruction instanceof TypeInsnNode cast)
+                    || cast.getOpcode() != Opcodes.CHECKCAST
+                    || !MINECRAFT_DEDICATED_SERVER_CLASS.equals(cast.desc)
+                    || !(serverStoreInstruction instanceof VarInsnNode serverStore)
+                    || serverStore.getOpcode() != Opcodes.ASTORE) {
+                throw new IllegalStateException("pinned Minecraft Main.startServer result shape changed");
+            }
+
+            LabelNode beforeServerStart = new LabelNode();
+            main.instructions.insertBefore(serverStart, beforeServerStart);
+            int overlappingFailureHandlers = 0;
+            int serverStartPosition = main.instructions.indexOf(serverStart);
+            int registrationPosition = main.instructions.indexOf(hookRegistration);
+            for (TryCatchBlockNode handler : main.tryCatchBlocks) {
+                int protectedStart = main.instructions.indexOf(handler.start);
+                int protectedEnd = main.instructions.indexOf(handler.end);
+                if (protectedStart < 0 || protectedEnd < 0) {
+                    throw new IllegalStateException("Minecraft Main exception table has an unresolved label");
+                }
+                if (protectedStart <= registrationPosition && protectedEnd > serverStartPosition) {
+                    if (++overlappingFailureHandlers != 1
+                            || !"java/lang/Exception".equals(handler.type)) {
+                        throw new IllegalStateException(
+                                "Minecraft Main has an unsupported exception edge across startup registration");
+                    }
+                    // Keep the vanilla fatal-log path for failure before server startup.
+                    // Any exception after the server thread exists is routed through the
+                    // cleanup handler inserted below, where it stops the server first.
+                    handler.end = beforeServerStart;
+                }
+            }
+            if (overlappingFailureHandlers != 1) {
+                throw new IllegalStateException("Minecraft Main lost its pinned startup failure handler");
+            }
+
+            int startedServerLocal = main.maxLocals++;
+            int failureLocal = main.maxLocals++;
+            LabelNode cleanupStart = new LabelNode();
+            LabelNode cleanupEnd = new LabelNode();
+            LabelNode cleanupHandler = new LabelNode();
+            InsnList captureServerAndOpenCleanup = new InsnList();
+            captureServerAndOpenCleanup.add(new VarInsnNode(Opcodes.ASTORE, startedServerLocal));
+            captureServerAndOpenCleanup.add(cleanupStart);
+            captureServerAndOpenCleanup.add(new VarInsnNode(Opcodes.ALOAD, startedServerLocal));
+            captureServerAndOpenCleanup.add(new TypeInsnNode(Opcodes.CHECKCAST, MINECRAFT_DEDICATED_SERVER_CLASS));
+            captureServerAndOpenCleanup.add(new VarInsnNode(Opcodes.ASTORE, serverStore.var));
+            main.instructions.insert(serverStart, captureServerAndOpenCleanup);
+            main.instructions.remove(castInstruction);
+            main.instructions.remove(serverStoreInstruction);
+            main.instructions.insert(hookRegistration, cleanupEnd);
+
+            InsnList cleanup = new InsnList();
+            cleanup.add(cleanupHandler);
+            cleanup.add(new VarInsnNode(Opcodes.ASTORE, failureLocal));
+            cleanup.add(new VarInsnNode(Opcodes.ALOAD, startedServerLocal));
+            cleanup.add(new InsnNode(Opcodes.ICONST_1));
+            cleanup.add(new MethodInsnNode(
+                    Opcodes.INVOKEVIRTUAL,
+                    MINECRAFT_SERVER_CLASS,
+                    "stop",
+                    "(Z)V",
+                    false));
+            cleanup.add(new VarInsnNode(Opcodes.ALOAD, failureLocal));
+            cleanup.add(new InsnNode(Opcodes.ATHROW));
+            main.instructions.add(cleanup);
+            main.tryCatchBlocks.add(0, new TryCatchBlockNode(
+                    cleanupStart, cleanupEnd, cleanupHandler, "java/lang/Throwable"));
+
+            // Validate the shutdown hook before Main starts the server thread.
+            InsnList preflight = new InsnList();
+            preflight.add(new org.objectweb.asm.tree.LdcInsnNode(SERVER_SHUTDOWN_HOOK_CLASS.replace('/', '.')));
+            preflight.add(new InsnNode(Opcodes.ICONST_0));
+            preflight.add(new org.objectweb.asm.tree.LdcInsnNode(org.objectweb.asm.Type.getObjectType(SERVER_MAIN_CLASS)));
+            preflight.add(new MethodInsnNode(
+                    Opcodes.INVOKEVIRTUAL,
+                    "java/lang/Class",
+                    "getClassLoader",
+                    "()Ljava/lang/ClassLoader;",
+                    false));
+            preflight.add(new MethodInsnNode(
+                    Opcodes.INVOKESTATIC,
+                    "java/lang/Class",
+                    "forName",
+                    "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                    false));
+            preflight.add(new InsnNode(Opcodes.POP));
+            main.instructions.insert(preflight);
+
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
+                @Override
+                protected String getCommonSuperClass(String first, String second) {
+                    try {
+                        Class<?> firstClass = Class.forName(first.replace('/', '.'), false, classLoader);
+                        Class<?> secondClass = Class.forName(second.replace('/', '.'), false, classLoader);
+                        if (firstClass.isAssignableFrom(secondClass)) return first;
+                        if (secondClass.isAssignableFrom(firstClass)) return second;
+                        if (firstClass.isInterface() || secondClass.isInterface()) return "java/lang/Object";
+                        do {
+                            firstClass = firstClass.getSuperclass();
+                        } while (firstClass != null && !firstClass.isAssignableFrom(secondClass));
+                        return firstClass == null ? "java/lang/Object" : firstClass.getName().replace('.', '/');
+                    } catch (ClassNotFoundException unavailable) {
+                        throw new IllegalStateException(
+                                "cannot compute Minecraft Main verification frames for " + first + " and " + second,
+                                unavailable);
+                    }
+                }
+            };
+            type.accept(writer);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            IllegalClassFormatException wrapped = new IllegalClassFormatException(
+                    "Minecraft Main shutdown-hook preflight could not be safely transformed");
+            wrapped.initCause(failure);
+            throw wrapped;
+        }
+    }
+
+    private static MethodInsnNode findServerStartCall(MethodNode main) {
+        for (AbstractInsnNode instruction = main.instructions.getFirst(); instruction != null;
+                instruction = instruction.getNext()) {
+            if (instruction instanceof MethodInsnNode call
+                    && call.getOpcode() == Opcodes.INVOKESTATIC
+                    && MINECRAFT_SERVER_CLASS.equals(call.owner)
+                    && "startServer".equals(call.name)
+                    && PinnedMinecraft1201Methods.START_SERVER_DESCRIPTOR.equals(call.desc)) {
+                return call;
+            }
+        }
+        throw new IllegalStateException("pinned Minecraft Main.startServer call is missing");
+    }
+
+    private static MethodInsnNode findShutdownHookRegistration(MethodNode main) {
+        for (AbstractInsnNode instruction = main.instructions.getFirst(); instruction != null;
+                instruction = instruction.getNext()) {
+            if (instruction instanceof MethodInsnNode call
+                    && call.getOpcode() == Opcodes.INVOKEVIRTUAL
+                    && "java/lang/Runtime".equals(call.owner)
+                    && "addShutdownHook".equals(call.name)
+                    && "(Ljava/lang/Thread;)V".equals(call.desc)) {
+                return call;
+            }
+        }
+        throw new IllegalStateException("pinned Minecraft Main.addShutdownHook call is missing");
     }
 
     private static boolean isTrustedKnotLoader(ClassLoader loader) throws ClassNotFoundException {
         ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
         Class<?> knotClass = Class.forName(KNOT_CLASS_LOADER_CLASS, false, systemLoader);
         return knotClass.getClassLoader() == systemLoader && loader.getClass() == knotClass;
+    }
+
+    private static void registerVerifiedKnotLoader(ClassLoader loader) throws ReflectiveOperationException {
+        ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+        Class<?> bridge = Class.forName(SERVER_READINESS_BRIDGE_CLASS, true, systemLoader);
+        bridge.getMethod("registerVerifiedKnotLoader", ClassLoader.class).invoke(null, loader);
+    }
+
+    private static String classDefinitionRequestStack() {
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        StringBuilder description = new StringBuilder();
+        int included = 0;
+        for (StackTraceElement frame : frames) {
+            if (included >= 16) break;
+            if (Thread.class.getName().equals(frame.getClassName())) continue;
+            if (included++ > 0) description.append(" <- ");
+            description.append(frame.getClassName()).append('.').append(frame.getMethodName());
+        }
+        return description.toString();
+    }
+
+    static byte[] transformDedicatedServerStartup(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        if (classfileBuffer == null || classfileBuffer.length == 0) {
+            throw new IllegalClassFormatException("MinecraftDedicatedServer classfile is empty");
+        }
+        try {
+            ClassReader reader = new ClassReader(classfileBuffer);
+            if (!MINECRAFT_DEDICATED_SERVER_CLASS.equals(reader.getClassName())) {
+                throw new IllegalClassFormatException(
+                        "MinecraftDedicatedServer startup hook received unexpected bytes");
+            }
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            int networkIoReceiverLocal = findMethodMaxLocals(classfileBuffer, "setupServer", "()Z");
+            int serverBindAddressLocal = networkIoReceiverLocal + 1;
+            int serverBindPortLocal = networkIoReceiverLocal + 2;
+            AtomicInteger setupMatches = new AtomicInteger();
+            AtomicInteger doneLogMatches = new AtomicInteger();
+            AtomicInteger constructorMatches = new AtomicInteger();
+            AtomicInteger constructorReturnMatches = new AtomicInteger();
+            AtomicInteger successfulSetupReturnMatches = new AtomicInteger();
+            AtomicInteger serverBindMatches = new AtomicInteger();
+            AtomicInteger serverBindCompletionMatches = new AtomicInteger();
+            AtomicInteger networkIoGetterMatches = new AtomicInteger();
+            AtomicInteger worldLoadMatches = new AtomicInteger();
+            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                    if ("<init>".equals(name)
+                            && SERVER_PROPERTIES_CONSTRUCTOR_DESCRIPTOR.equals(descriptor)) {
+                        if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                                || constructorMatches.incrementAndGet() != 1) {
+                            throw new IllegalStateException(
+                                    "MinecraftDedicatedServer property constructor is not unique and concrete");
+                        }
+                        return new MethodVisitor(Opcodes.ASM9, method) {
+                            @Override
+                            public void visitInsn(int opcode) {
+                                if (opcode == Opcodes.RETURN) {
+                                    constructorReturnMatches.incrementAndGet();
+                                    invokeSystemBridgeObjectReporter(this.mv, "reportPropertiesLoaded");
+                                }
+                                super.visitInsn(opcode);
+                            }
+                        };
+                    }
+                    if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) {
+                        return method;
+                    }
+                    if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                            || setupMatches.incrementAndGet() != 1) {
+                        throw new IllegalStateException("MinecraftDedicatedServer.setupServer()Z is not unique");
+                    }
+                    return new MethodVisitor(Opcodes.ASM9, method) {
+                        private int doneLogPattern;
+
+                        @Override
+                        public void visitCode() {
+                            super.visitCode();
+                            invokeSystemBridgeObjectReporter(this.mv, "reportServerStartup");
+                        }
+
+                        @Override
+                        public void visitFieldInsn(
+                                int opcode, String owner, String fieldName, String fieldDescriptor) {
+                            doneLogPattern = opcode == Opcodes.GETSTATIC
+                                    && MINECRAFT_DEDICATED_SERVER_CLASS.equals(owner)
+                                    && "LOGGER".equals(fieldName)
+                                    && ("L" + SLF4J_LOGGER_CLASS + ";").equals(fieldDescriptor)
+                                    ? 1
+                                    : 0;
+                            super.visitFieldInsn(opcode, owner, fieldName, fieldDescriptor);
+                        }
+
+                        @Override
+                        public void visitLdcInsn(Object value) {
+                            doneLogPattern = doneLogPattern == 1 && SERVER_DONE_LOG_MESSAGE.equals(value) ? 2 : 0;
+                            super.visitLdcInsn(value);
+                        }
+
+                        @Override
+                        public void visitVarInsn(int opcode, int variable) {
+                            doneLogPattern = doneLogPattern == 2 && opcode == Opcodes.ALOAD && variable == 8
+                                    ? 3
+                                    : 0;
+                            super.visitVarInsn(opcode, variable);
+                        }
+
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode,
+                                String owner,
+                                String calledName,
+                                String calledDescriptor,
+                                boolean isInterface) {
+                            boolean serverNetworkIoGetter = opcode == Opcodes.INVOKEVIRTUAL
+                                    && (MINECRAFT_SERVER_CLASS.equals(owner)
+                                            || MINECRAFT_DEDICATED_SERVER_CLASS.equals(owner))
+                                    && "getNetworkIo".equals(calledName)
+                                    && SERVER_NETWORK_IO_GETTER_DESCRIPTOR.equals(calledDescriptor);
+                            boolean beforeServerBind = opcode == Opcodes.INVOKEVIRTUAL
+                                    && SERVER_NETWORK_IO_CLASS.equals(owner)
+                                    && "bind".equals(calledName)
+                                    && SERVER_NETWORK_BIND_DESCRIPTOR.equals(calledDescriptor);
+                            boolean beforeWorldLoad = opcode == Opcodes.INVOKEVIRTUAL
+                                    && MINECRAFT_DEDICATED_SERVER_CLASS.equals(owner)
+                                    && "loadWorld".equals(calledName)
+                                    && DEDICATED_LOAD_WORLD_DESCRIPTOR.equals(calledDescriptor);
+                            if (beforeServerBind) {
+                                serverBindMatches.incrementAndGet();
+                                invokeSystemBridgeObjectReporter(this.mv, "reportServerStartup");
+                                this.mv.visitVarInsn(Opcodes.ISTORE, serverBindPortLocal);
+                                this.mv.visitVarInsn(Opcodes.ASTORE, serverBindAddressLocal);
+                                this.mv.visitVarInsn(Opcodes.ASTORE, networkIoReceiverLocal);
+                                invokeSystemBridgeServerBindGuard(
+                                        this.mv,
+                                        0,
+                                        networkIoReceiverLocal,
+                                        serverBindAddressLocal,
+                                        serverBindPortLocal,
+                                        "assertVerifiedServerNetworkBind");
+                                this.mv.visitVarInsn(Opcodes.ALOAD, networkIoReceiverLocal);
+                                this.mv.visitVarInsn(Opcodes.ALOAD, serverBindAddressLocal);
+                                this.mv.visitVarInsn(Opcodes.ILOAD, serverBindPortLocal);
+                            }
+                            if (beforeWorldLoad) {
+                                worldLoadMatches.incrementAndGet();
+                                invokeSystemBridgeObjectReporter(this.mv, "reportServerStartup");
+                            }
+                            boolean authenticDoneLog = doneLogPattern == 3
+                                    && opcode == Opcodes.INVOKEINTERFACE
+                                    && SLF4J_LOGGER_CLASS.equals(owner)
+                                    && "info".equals(calledName)
+                                    && "(Ljava/lang/String;Ljava/lang/Object;)V".equals(calledDescriptor)
+                                    && isInterface;
+                            super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            if (beforeServerBind) {
+                                serverBindCompletionMatches.incrementAndGet();
+                                invokeSystemBridgeServerBindGuard(
+                                        this.mv,
+                                        0,
+                                        networkIoReceiverLocal,
+                                        serverBindAddressLocal,
+                                        serverBindPortLocal,
+                                        "assertServerNetworkBindCompleted");
+                            }
+                            if (serverNetworkIoGetter) {
+                                networkIoGetterMatches.incrementAndGet();
+                                this.mv.visitInsn(Opcodes.DUP);
+                                this.mv.visitVarInsn(Opcodes.ASTORE, networkIoReceiverLocal);
+                                invokeSystemBridgeObjectReporter(
+                                        this.mv, "assertVerifiedServerNetworkIo", networkIoReceiverLocal);
+                            }
+                            if (authenticDoneLog) {
+                                doneLogMatches.incrementAndGet();
+                            }
+                            doneLogPattern = 0;
+                        }
+
+                        @Override public void visitInsn(int opcode) {
+                            if (opcode == Opcodes.IRETURN) {
+                                if (doneLogMatches.get() == 1 && successfulSetupReturnMatches.get() == 0) {
+                                    successfulSetupReturnMatches.incrementAndGet();
+                                    invokeSystemBridgeNoArgReporter(
+                                            this.mv, "reportServerDoneAndStopOnFailure");
+                                } else {
+                                    invokeSystemBridgeNoArgReporter(this.mv, "clearServerStartupState");
+                                }
+                            }
+                            doneLogPattern = 0;
+                            super.visitInsn(opcode);
+                        }
+                        @Override public void visitIntInsn(int opcode, int operand) {
+                            doneLogPattern = 0;
+                            super.visitIntInsn(opcode, operand);
+                        }
+                        @Override public void visitTypeInsn(int opcode, String type) {
+                            doneLogPattern = 0;
+                            super.visitTypeInsn(opcode, type);
+                        }
+                        @Override public void visitJumpInsn(int opcode, org.objectweb.asm.Label label) {
+                            doneLogPattern = 0;
+                            super.visitJumpInsn(opcode, label);
+                        }
+                        @Override public void visitIincInsn(int variable, int increment) {
+                            doneLogPattern = 0;
+                            super.visitIincInsn(variable, increment);
+                        }
+                        @Override public void visitInvokeDynamicInsn(
+                                String name,
+                                String descriptor,
+                                org.objectweb.asm.Handle bootstrapMethodHandle,
+                                Object... bootstrapMethodArguments) {
+                            doneLogPattern = 0;
+                            super.visitInvokeDynamicInsn(
+                                    name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments);
+                        }
+                        @Override public void visitMultiANewArrayInsn(String descriptor, int dimensions) {
+                            doneLogPattern = 0;
+                            super.visitMultiANewArrayInsn(descriptor, dimensions);
+                        }
+                    };
+                }
+
+                @Override
+                public void visitEnd() {
+                    if (constructorMatches.get() != 1
+                            || constructorReturnMatches.get() != 1
+                            || setupMatches.get() != 1
+                            || serverBindMatches.get() != 1
+                            || serverBindCompletionMatches.get() != 1
+                            || networkIoGetterMatches.get() != 1
+                            || worldLoadMatches.get() != 1
+                            || doneLogMatches.get() != 1
+                            || successfulSetupReturnMatches.get() != 1) {
+                        throw new IllegalStateException(
+                                "pinned MinecraftDedicatedServer constructor/setupServer/Done shape changed");
+                    }
+                    super.visitEnd();
+                }
+            }, 0);
+            return writer.toByteArray();
+        } catch (IllegalClassFormatException failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            IllegalClassFormatException wrapped = new IllegalClassFormatException(
+                    "MinecraftDedicatedServer startup bytecode shape is ambiguous");
+            wrapped.initCause(failure);
+            throw wrapped;
+        }
+    }
+
+    private static void invokeSystemBridgeObjectReporter(MethodVisitor method, String reporterName) {
+        invokeSystemBridgeObjectReporter(method, reporterName, 0);
+    }
+
+    private static int findMethodMaxLocals(byte[] classfileBuffer, String methodName, String descriptor) {
+        ClassNode type = new ClassNode(Opcodes.ASM9);
+        new ClassReader(classfileBuffer).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        List<MethodNode> methods = type.methods.stream()
+                .filter(method -> methodName.equals(method.name) && descriptor.equals(method.desc))
+                .toList();
+        if (methods.size() != 1 || methods.get(0).maxLocals < 1) {
+            throw new IllegalArgumentException("MinecraftDedicatedServer.setupServer()Z locals are ambiguous");
+        }
+        return methods.get(0).maxLocals;
+    }
+
+    private static void invokeSystemBridgeObjectReporter(MethodVisitor method, String reporterName, int objectLocal) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn(reporterName);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitVarInsn(Opcodes.ALOAD, objectLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitInsn(Opcodes.POP);
+    }
+
+    private static void invokeSystemBridgeNoArgReporter(MethodVisitor method, String reporterName) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn(reporterName);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitInsn(Opcodes.POP);
+    }
+
+    private static void invokeSystemBridgeServerBindGuard(
+            MethodVisitor method,
+            int serverLocal,
+            int networkIoLocal,
+            int addressLocal,
+            int portLocal,
+            String bridgeMethodName) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn(bridgeMethodName);
+        method.visitInsn(Opcodes.ICONST_4);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Object.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(java.net.InetAddress.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_3);
+        method.visitFieldInsn(
+                Opcodes.GETSTATIC, "java/lang/Integer", "TYPE", "Ljava/lang/Class;");
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_4);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitVarInsn(Opcodes.ALOAD, serverLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitVarInsn(Opcodes.ALOAD, networkIoLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitVarInsn(Opcodes.ALOAD, addressLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_3);
+        method.visitVarInsn(Opcodes.ILOAD, portLocal);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Integer",
+                "valueOf",
+                "(I)Ljava/lang/Integer;",
+                false);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitInsn(Opcodes.POP);
     }
 
     static byte[] transformLevelStorage(byte[] classfileBuffer, int worldDirectoryFd)
@@ -107,7 +884,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             int[] methodMatches = {0};
             int[] constructorMatches = {0};
             int[] helperMatches = {0};
-            int[] redirectReadyNativeMatches = {0};
+            int sessionLocal = PinnedMinecraft1201Methods.maxLocals(
+                    classfileBuffer, LEVEL_STORAGE_CLASS, CREATE_SESSION_METHOD, CREATE_SESSION_DESCRIPTOR);
             ClassReader reader = new ClassReader(classfileBuffer);
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
             ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9, writer) {
@@ -117,9 +895,6 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
                     if (REDIRECT_HELPER.equals(name) && REDIRECT_HELPER_DESCRIPTOR.equals(descriptor)) {
                         helperMatches[0]++;
-                    }
-                    if (REDIRECT_READY_NATIVE.equals(name) && "()V".equals(descriptor)) {
-                        redirectReadyNativeMatches[0]++;
                     }
                     if (!CREATE_SESSION_METHOD.equals(name) || !CREATE_SESSION_DESCRIPTOR.equals(descriptor)) {
                         return method;
@@ -153,6 +928,12 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                         REDIRECT_HELPER,
                                         REDIRECT_HELPER_DESCRIPTOR,
                                         false);
+                                super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                                super.visitInsn(Opcodes.DUP);
+                                super.visitVarInsn(Opcodes.ASTORE, sessionLocal);
+                                invokeSystemBridgeObjectReporter(
+                                        this.mv, "reportVerifiedRedirectReady", sessionLocal);
+                                return;
                             }
                             super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
                         }
@@ -170,28 +951,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 null);
                         addRedirectHelper(helper, verifiedKnotLoader);
                     }
-                    if (redirectReadyNativeMatches[0] == 0) {
-                        MethodVisitor readinessMethod = super.visitMethod(
-                                Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE | Opcodes.ACC_SYNTHETIC,
-                                REDIRECT_READY_NATIVE,
-                                "()V",
-                                null,
-                                null);
-                        readinessMethod.visitEnd();
-                    }
                     super.visitEnd();
                 }
             };
 
             reader.accept(visitor, 0);
-            if (methodMatches[0] != 1 || constructorMatches[0] != 1 || helperMatches[0] != 0
-                    || redirectReadyNativeMatches[0] != 0) {
+            if (methodMatches[0] != 1 || constructorMatches[0] != 1 || helperMatches[0] != 0) {
                 throw new IllegalClassFormatException(
                         "Minecraft LevelStorage.createSession bytecode did not match the pinned Yarn 1.20.1 shape"
                                 + " (method matches=" + methodMatches[0]
                                 + ", session constructor matches=" + constructorMatches[0]
-                                + ", redirect helper collisions=" + helperMatches[0]
-                                + ", readiness method collisions=" + redirectReadyNativeMatches[0] + ")");
+                                + ", redirect helper collisions=" + helperMatches[0] + ")");
             }
             return writer.toByteArray();
         } catch (IllegalClassFormatException error) {
@@ -263,7 +1033,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z",
                 false);
         method.visitJumpInsn(Opcodes.IFNE, directoryOpen);
-        throwIllegalState(method, "inherited world authority descriptor is no longer a directory");
+        abortSessionPath(method, "inherited world authority descriptor is no longer a directory");
 
         method.visitLabel(directoryOpen);
         method.visitFrame(Opcodes.F_APPEND, 1, new Object[] {"java/nio/file/Path"}, 0, null);
@@ -276,18 +1046,10 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "(Ljava/nio/file/Path;Ljava/nio/file/Path;)Z",
                 false);
         method.visitJumpInsn(Opcodes.IFNE, sameDirectory);
-        throwIllegalState(method, "resolved Minecraft world path does not match inherited authority inode");
+        abortSessionPath(method, "resolved Minecraft world path does not match inherited authority inode");
 
         method.visitLabel(sameDirectory);
         method.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
-        if (verifiedKnotLoader) {
-            method.visitMethodInsn(
-                    Opcodes.INVOKESTATIC,
-                    LEVEL_STORAGE_CLASS,
-                    REDIRECT_READY_NATIVE,
-                    "()V",
-                    false);
-        }
         method.visitFieldInsn(
                 Opcodes.GETSTATIC,
                 "java/lang/System",
@@ -295,7 +1057,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 "Ljava/io/PrintStream;");
         method.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
         method.visitInsn(Opcodes.DUP);
-        method.visitLdcInsn("RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=");
+        method.visitLdcInsn("RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VALIDATED fd=");
         method.visitMethodInsn(
                 Opcodes.INVOKESPECIAL,
                 "java/lang/StringBuilder",
@@ -418,9 +1180,68 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         method.visitInsn(Opcodes.ATHROW);
     }
 
-    private static byte[] failClosed(String reason) {
+    private static void abortSessionPath(MethodVisitor method, String message) {
+        invokeSystemBridgeStringClassReporter(method, "abortWorldPathSession", message, 2);
+        // The bridge halts unconditionally. Preserve a fail-closed fallback if it returns.
+        throwIllegalState(method, message);
+    }
+
+    private static void invokeSystemBridgeStringClassReporter(
+            MethodVisitor method, String reporterName, String message, int classLocal) {
+        method.visitLdcInsn(SERVER_READINESS_BRIDGE_CLASS);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/ClassLoader",
+                "getSystemClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                false);
+        method.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+                false);
+        method.visitLdcInsn(reporterName);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(String.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitLdcInsn(org.objectweb.asm.Type.getType(Class.class));
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getMethod",
+                "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+                false);
+        method.visitInsn(Opcodes.ACONST_NULL);
+        method.visitInsn(Opcodes.ICONST_2);
+        method.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_0);
+        method.visitLdcInsn(message);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitInsn(Opcodes.DUP);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitVarInsn(Opcodes.ALOAD, classLocal);
+        method.visitInsn(Opcodes.AASTORE);
+        method.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/reflect/Method",
+                "invoke",
+                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
+                false);
+        method.visitInsn(Opcodes.POP);
+    }
+
+    static byte[] failClosed(String reason) {
         try {
-            System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_FAILED detail=" + reason);
+            DIAGNOSTIC_STREAM.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_FAILED detail=" + reason);
         } catch (Throwable ignored) {
             // Diagnostics must never turn a rejection into a swallowed transformer exception.
         }

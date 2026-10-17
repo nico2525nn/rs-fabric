@@ -1,9 +1,14 @@
 #[cfg(target_os = "linux")]
 use std::{
+    collections::HashSet,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
+#[cfg(target_os = "linux")]
+use std::{
     fs::File,
     io::Write,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
-    process::Stdio,
+    process::{Child, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
@@ -26,10 +31,17 @@ use sha2::{Digest, Sha256};
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
-    java_properties::load_properties_file,
+    java_properties::JavaProperties,
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
 };
+
+#[cfg(target_os = "linux")]
+const MISSING_SERVER_PROPERTIES_SHA256: &str =
+    "64ffd8a3cb4bcd836d75b2cc1b4286e3aac673f24bbbbe88162f6696467c4560";
+
+#[cfg(target_os = "linux")]
+use crate::java_properties::parse_properties;
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
@@ -63,78 +75,341 @@ fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FullJavaBindEndpoint {
+    address: IpAddr,
+    port: u16,
+    socket_inode: u64,
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Default)]
 struct FullJavaReadinessDetector {
-    pending_stdout_line: Vec<u8>,
-    pending_stderr_line: Vec<u8>,
-    minecraft_ready: bool,
+    server_ready_record_seen: bool,
+    startup_shutdown_record_seen: bool,
     authority_records_seen: usize,
     authority_records_valid: bool,
+    reading_properties_payload: bool,
+    properties_payload: Vec<u8>,
+    reading_bind_payload: bool,
+    bind_payload: Vec<u8>,
+    bind_endpoint: Option<FullJavaBindEndpoint>,
+    loaded_properties_digest: Option<String>,
+    raw_properties_sha256: Option<String>,
+    expected_properties_digest: Option<String>,
+    server_properties_file_was_present: bool,
+    properties_snapshot_checked: bool,
+    server_listener_verified: bool,
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct FullJavaChildOutputFramer {
+    stdout_at_line_start: bool,
+    stderr_at_line_start: bool,
+    stdout_after_carriage_return: bool,
+    stderr_after_carriage_return: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl FullJavaChildOutputFramer {
+    fn new() -> Self {
+        Self {
+            stdout_at_line_start: true,
+            stderr_at_line_start: true,
+            stdout_after_carriage_return: false,
+            stderr_after_carriage_return: false,
+        }
+    }
+
+    fn frame(&mut self, stream: ChildOutputStream, bytes: &[u8]) -> Vec<u8> {
+        let (at_line_start, after_carriage_return, label) = match stream {
+            ChildOutputStream::Stdout => (
+                &mut self.stdout_at_line_start,
+                &mut self.stdout_after_carriage_return,
+                b"[FULL_JAVA child stdout] ".as_slice(),
+            ),
+            ChildOutputStream::Stderr => (
+                &mut self.stderr_at_line_start,
+                &mut self.stderr_after_carriage_return,
+                b"[FULL_JAVA child stderr] ".as_slice(),
+            ),
+            ChildOutputStream::AuthorityReadiness => return bytes.to_vec(),
+        };
+        let mut framed = Vec::with_capacity(bytes.len() + label.len());
+        for byte in bytes {
+            if *after_carriage_return {
+                *after_carriage_return = false;
+                if *byte == b'\n' {
+                    framed.push(*byte);
+                    continue;
+                }
+            }
+            if *at_line_start {
+                framed.extend_from_slice(label);
+                *at_line_start = false;
+            }
+            framed.push(*byte);
+            match *byte {
+                b'\n' => *at_line_start = true,
+                b'\r' => {
+                    *at_line_start = true;
+                    *after_carriage_return = true;
+                }
+                _ => {}
+            }
+        }
+        framed
+    }
+
+    fn finish_line(&mut self, stream: ChildOutputStream) -> Option<&'static [u8]> {
+        let (at_line_start, after_carriage_return) = match stream {
+            ChildOutputStream::Stdout => (
+                &mut self.stdout_at_line_start,
+                &mut self.stdout_after_carriage_return,
+            ),
+            ChildOutputStream::Stderr => (
+                &mut self.stderr_at_line_start,
+                &mut self.stderr_after_carriage_return,
+            ),
+            ChildOutputStream::AuthorityReadiness => return None,
+        };
+        *after_carriage_return = false;
+        if *at_line_start {
+            None
+        } else {
+            *at_line_start = true;
+            Some(b"\n")
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
 impl FullJavaReadinessDetector {
     fn new() -> Self {
         Self {
-            pending_stdout_line: Vec::new(),
-            pending_stderr_line: Vec::new(),
-            minecraft_ready: false,
+            server_ready_record_seen: false,
+            startup_shutdown_record_seen: false,
             authority_records_seen: 0,
             authority_records_valid: true,
+            reading_properties_payload: false,
+            properties_payload: Vec::with_capacity(128),
+            reading_bind_payload: false,
+            bind_payload: Vec::with_capacity(19),
+            bind_endpoint: None,
+            loaded_properties_digest: None,
+            raw_properties_sha256: None,
+            expected_properties_digest: None,
+            server_properties_file_was_present: false,
+            properties_snapshot_checked: false,
+            server_listener_verified: false,
         }
     }
 
-    fn observe(&mut self, stream: ChildOutputStream, bytes: &[u8]) -> bool {
-        const MAX_PARTIAL_LOG_LINE_BYTES: usize = 8 * 1024;
-        let mut complete_lines = Vec::new();
-        let partial_line = {
-            let pending_line = match stream {
-                ChildOutputStream::Stdout => &mut self.pending_stdout_line,
-                ChildOutputStream::Stderr => &mut self.pending_stderr_line,
-                ChildOutputStream::AuthorityReadiness => return self.is_ready(),
-            };
-            pending_line.extend_from_slice(bytes);
-            while let Some(newline) = pending_line.iter().position(|byte| *byte == b'\n') {
-                let line = pending_line.drain(..=newline).collect::<Vec<_>>();
-                complete_lines.push(String::from_utf8_lossy(&line).into_owned());
-            }
-            if pending_line.len() > MAX_PARTIAL_LOG_LINE_BYTES {
-                let retain_from = pending_line.len() - MAX_PARTIAL_LOG_LINE_BYTES;
-                pending_line.drain(..retain_from);
-            }
-            String::from_utf8_lossy(pending_line).into_owned()
-        };
-        for line in complete_lines {
-            self.observe_line(&line);
+    fn new_for_launch(
+        expected_properties_digest: String,
+        server_properties_file_was_present: bool,
+    ) -> Self {
+        Self {
+            expected_properties_digest: Some(expected_properties_digest),
+            server_properties_file_was_present,
+            ..Self::new()
         }
-        self.observe_line(&partial_line);
-        self.is_ready()
-    }
-
-    fn observe_line(&mut self, line: &str) {
-        self.minecraft_ready |= is_full_java_server_ready_line(line);
     }
 
     fn is_ready(&self) -> bool {
-        self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+        self.server_ready_record_seen
+            && !self.startup_shutdown_record_seen
+            && self.authority_records_valid
+            && !self.reading_properties_payload
+            && !self.reading_bind_payload
+            && self.authority_records_seen == 5
+            && self.bind_endpoint.is_some()
+            && self.loaded_properties_digest.is_some()
+            && self.raw_properties_sha256.is_some()
+            && self.properties_snapshot_checked
+            && self.server_listener_verified
     }
 
     fn observe_authority_readiness(&mut self, bytes: &[u8]) -> Vec<&'static str> {
-        const EXPECTED_RECORDS: [u8; 2] = [b'H', b'R'];
         let mut observed = Vec::new();
         for byte in bytes {
             if !self.authority_records_valid {
                 continue;
             }
-            if EXPECTED_RECORDS.get(self.authority_records_seen) == Some(byte) {
-                observed.push(if *byte == b'H' { "HOOK" } else { "REDIRECT" });
-                self.authority_records_seen += 1;
-            } else {
+            if self.reading_bind_payload {
+                self.bind_payload.push(*byte);
+                if self.bind_payload.len() == 27 {
+                    let family = self.bind_payload[0];
+                    let port = u16::from_be_bytes([self.bind_payload[1], self.bind_payload[2]]);
+                    let address_bytes = &self.bind_payload[3..19];
+                    let socket_inode = u64::from_be_bytes(
+                        self.bind_payload[19..27]
+                            .try_into()
+                            .expect("bind record has 8 socket inode bytes"),
+                    );
+                    let address = match family {
+                        4 if address_bytes[4..].iter().all(|byte| *byte == 0) => {
+                            IpAddr::V4(Ipv4Addr::new(
+                                address_bytes[0],
+                                address_bytes[1],
+                                address_bytes[2],
+                                address_bytes[3],
+                            ))
+                        }
+                        6 => IpAddr::V6(Ipv6Addr::from(
+                            <[u8; 16]>::try_from(address_bytes)
+                                .expect("bind record has 16 address bytes"),
+                        )),
+                        _ => {
+                            self.authority_records_valid = false;
+                            continue;
+                        }
+                    };
+                    if port == 0 || socket_inode == 0 {
+                        self.authority_records_valid = false;
+                        continue;
+                    }
+                    self.bind_endpoint = Some(FullJavaBindEndpoint {
+                        address,
+                        port,
+                        socket_inode,
+                    });
+                    self.reading_bind_payload = false;
+                    self.authority_records_seen = 4;
+                    observed.push("BIND");
+                }
+                continue;
+            }
+            if self.reading_properties_payload {
+                if !byte.is_ascii_hexdigit() || byte.is_ascii_uppercase() {
+                    self.authority_records_valid = false;
+                    continue;
+                }
+                self.properties_payload.push(*byte);
+                if self.properties_payload.len() == 128 {
+                    let loaded = std::str::from_utf8(&self.properties_payload[..64])
+                        .expect("validated readiness digest is ASCII");
+                    let raw = std::str::from_utf8(&self.properties_payload[64..])
+                        .expect("validated readiness digest is ASCII");
+                    self.loaded_properties_digest = Some(loaded.to_owned());
+                    self.raw_properties_sha256 = Some(raw.to_owned());
+                    self.reading_properties_payload = false;
+                    self.authority_records_seen = 3;
+                    observed.push("PROPERTIES");
+                }
+                continue;
+            }
+
+            let expected = match self.authority_records_seen {
+                0 => b'H',
+                1 => b'R',
+                2 => b'C',
+                3 => b'B',
+                4 if *byte == b'D' || *byte == b'S' => *byte,
+                _ => {
+                    self.authority_records_valid = false;
+                    continue;
+                }
+            };
+            if *byte != expected {
                 self.authority_records_valid = false;
+                continue;
+            }
+            match expected {
+                b'H' => {
+                    self.authority_records_seen = 1;
+                    observed.push("HOOK");
+                }
+                b'R' => {
+                    self.authority_records_seen = 2;
+                    observed.push("REDIRECT");
+                }
+                b'C' => {
+                    self.reading_properties_payload = true;
+                    self.properties_payload.clear();
+                }
+                b'B' => {
+                    self.reading_bind_payload = true;
+                    self.bind_payload.clear();
+                }
+                b'D' => {
+                    self.authority_records_seen = 5;
+                    self.server_ready_record_seen = true;
+                    observed.push("SERVER_READY");
+                }
+                b'S' => {
+                    self.authority_records_seen = 5;
+                    self.startup_shutdown_record_seen = true;
+                    observed.push("STARTUP_STOP_REQUESTED");
+                }
+                _ => unreachable!(),
             }
         }
         observed
     }
+
+    fn verify_properties_snapshot(
+        &mut self,
+        game_directory: &Path,
+        original_properties: &JavaProperties,
+    ) -> Result<(), String> {
+        if self.loaded_properties_digest.is_none() {
+            return Ok(());
+        }
+        if self.loaded_properties_digest.as_deref() != self.expected_properties_digest.as_deref()
+            && self.expected_properties_digest.is_some()
+        {
+            return Err("Minecraft's loaded server.properties map differs from the immutable Rust preflight map".into());
+        }
+        let path = game_directory.join("server.properties");
+        if let Err(error) = fs::symlink_metadata(&path) {
+            if error.kind() == std::io::ErrorKind::NotFound
+                && !self.server_properties_file_was_present
+            {
+                if self.raw_properties_sha256.as_deref() != Some(MISSING_SERVER_PROPERTIES_SHA256) {
+                    return Err(
+                        "Minecraft's missing server.properties snapshot used an invalid sentinel"
+                            .into(),
+                    );
+                }
+                self.properties_snapshot_checked = true;
+                return Ok(());
+            }
+            return Err(format!(
+                "cannot inspect FULL_JAVA server.properties {}: {error}",
+                path.display()
+            ));
+        }
+        let bytes = read_regular_file(&path, 1024 * 1024, "FULL_JAVA server properties")?;
+        let raw_digest = sha256_hex(&bytes);
+        let receipt_raw_digest = self.raw_properties_sha256.as_deref();
+        if receipt_raw_digest != Some(raw_digest.as_str()) {
+            return Err(
+                "FULL_JAVA server.properties changed while its private readiness receipt was in transit"
+                    .into(),
+            );
+        }
+        let current_properties = parse_properties(&bytes)?;
+        if !current_properties.matches_minecraft_1_20_1_startup(original_properties) {
+            return Err(
+                "Minecraft startup server.properties differs from the pinned defaults and launch overrides"
+                    .into(),
+            );
+        }
+        self.properties_snapshot_checked = true;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut encoded = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        use std::fmt::Write as _;
+        write!(encoded, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    encoded
 }
 
 #[cfg(target_os = "linux")]
@@ -156,6 +431,12 @@ const LOOM_SERVER_LAUNCHER: &str = "net.fabricmc.devlaunchinjector.Main";
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
 const PHASE4_RUN_MARKER: &str = ".rs-fabric-phase4-generated";
 const PHASE4_RUN_MARKER_CONTENT: &str = "generated by writeEmbeddedRuntimeConfig";
+#[cfg(target_os = "linux")]
+const FULL_JAVA_STARTUP_TIMEOUT: Duration = Duration::from_secs(900);
+#[cfg(target_os = "linux")]
+const FULL_JAVA_GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(900);
+#[cfg(target_os = "linux")]
+const FULL_JAVA_TERM_GRACE: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StartupMode {
@@ -203,6 +484,8 @@ struct FabricLaunchConfig {
     #[serde(rename = "mainClass")]
     main_class: String,
     classpath: String,
+    #[serde(rename = "systemClasspath")]
+    system_classpath: String,
     #[serde(rename = "jvmArgs")]
     jvm_args: Vec<String>,
     #[serde(rename = "programArgs")]
@@ -224,6 +507,8 @@ struct GeneratedLaunchAttestation {
     embedded_runtime_config_sha256: String,
     #[serde(rename = "classpathSha256")]
     classpath_sha256: String,
+    #[serde(rename = "systemClasspathSha256")]
+    system_classpath_sha256: String,
     #[serde(rename = "dliLaunchConfigPath")]
     dli_launch_config_path: PathBuf,
     #[serde(rename = "dliLaunchConfigSha256")]
@@ -235,6 +520,9 @@ struct ResolvedLaunch {
     config: FabricLaunchConfig,
     game_directory: PathBuf,
     world_name: String,
+    original_server_properties: JavaProperties,
+    expected_server_properties_digest: String,
+    server_properties_file_was_present: bool,
     dli_launch_config_bytes: Vec<u8>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
@@ -342,23 +630,41 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
-    let world_name = match fs::symlink_metadata(&properties_path) {
-        Ok(_) => load_properties_file(&properties_path)?
-            .get("level-name")?
-            .unwrap_or_else(|| "world".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => "world".into(),
-        Err(error) => {
-            return Err(format!(
-                "cannot inspect server properties {}: {error}",
-                properties_path.display()
-            ));
-        }
-    };
+    let (original_server_properties, server_properties_file_was_present) =
+        match fs::symlink_metadata(&properties_path) {
+            Ok(_) => {
+                let bytes = read_regular_file(&properties_path, 1024 * 1024, "server properties")?;
+                let properties = crate::java_properties::parse_properties(&bytes)?;
+                (properties, true)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (JavaProperties::default(), false)
+            }
+            Err(error) => {
+                return Err(format!(
+                    "cannot inspect server properties {}: {error}",
+                    properties_path.display()
+                ));
+            }
+        };
+    let expected_server_properties_digest = original_server_properties
+        .minecraft_1_20_1_effective_map()
+        .ok_or_else(|| {
+            "server.properties cannot be normalized using the pinned Minecraft 1.20.1 rules"
+                .to_string()
+        })?
+        .canonical_digest();
+    let world_name = original_server_properties
+        .get("level-name")?
+        .unwrap_or_else(|| "world".into());
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
         config,
         game_directory,
         world_name,
+        original_server_properties,
+        expected_server_properties_digest,
+        server_properties_file_was_present,
         dli_launch_config_bytes,
         fingerprint,
         fingerprint_failure,
@@ -385,6 +691,7 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         ));
     }
     if config.classpath.is_empty()
+        || config.system_classpath.is_empty()
         || config.classpath.contains('\0')
         || config
             .jvm_args
@@ -397,6 +704,7 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
     {
         return Err("Fabric launch config contains an empty or invalid JVM launch field".into());
     }
+    validate_system_classpath_projection(&config.classpath, &config.system_classpath)?;
     for argument in &config.program_args {
         if argument == "--" {
             return Err(
@@ -424,6 +732,9 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         }
         if matches!(argument.as_str(), "-cp" | "-classpath" | "--class-path")
             || argument.starts_with("-cp=")
+            || argument.starts_with("-Djava.class.path=")
+            || argument.starts_with("-Drsfabric.observer.systemClasspath=")
+            || argument.starts_with("-Drsfabric.observer.knotClasspath=")
             || argument.starts_with("-Duser.dir=")
             || argument.starts_with("-Djava.io.tmpdir=")
         {
@@ -536,6 +847,64 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
     if !has_server_environment || !has_loom_config {
         return Err(
             "Fabric launch config is missing its generated Loom server environment or launch config".into(),
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_system_classpath_projection(
+    complete_classpath: &str,
+    system_classpath: &str,
+) -> Result<(), String> {
+    let complete =
+        std::env::split_paths(std::ffi::OsStr::new(complete_classpath)).collect::<Vec<_>>();
+    let system = std::env::split_paths(std::ffi::OsStr::new(system_classpath)).collect::<Vec<_>>();
+    if complete.iter().any(|entry| entry.as_os_str().is_empty())
+        || system.iter().any(|entry| entry.as_os_str().is_empty())
+    {
+        return Err("generated Fabric classpaths contain an empty entry".into());
+    }
+    let is_minecraft_game_jar = |entry: &PathBuf| {
+        entry
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("minecraft-merged-"))
+            && entry.extension().and_then(|extension| extension.to_str()) == Some("jar")
+    };
+    if complete
+        .iter()
+        .filter(|entry| is_minecraft_game_jar(entry))
+        .count()
+        != 1
+        || system.iter().any(|entry| is_minecraft_game_jar(entry))
+    {
+        return Err(
+            "generated system classpath must contain no Minecraft game jar and Knot must contain exactly one"
+                .into(),
+        );
+    }
+
+    let mut system_entries = system.iter().peekable();
+    let mut omitted_minecraft_game_jar = None;
+    for entry in &complete {
+        if system_entries
+            .peek()
+            .is_some_and(|system_entry| **system_entry == *entry)
+        {
+            system_entries.next();
+            continue;
+        }
+        if omitted_minecraft_game_jar.is_some() || !is_minecraft_game_jar(entry) {
+            return Err(
+                "system classpath must preserve the generated Knot classpath except for its one Loom Minecraft game jar"
+                    .into(),
+            );
+        }
+        omitted_minecraft_game_jar = Some(entry);
+    }
+    if system_entries.next().is_some() || omitted_minecraft_game_jar.is_none() {
+        return Err(
+            "system classpath must omit exactly the generated Loom Minecraft game jar".into(),
         );
     }
     Ok(())
@@ -662,6 +1031,12 @@ fn validate_generated_launch_attestation(
     let classpath_digest = encode_hex(&Sha256::digest(config.classpath.as_bytes()));
     if attestation.classpath_sha256 != classpath_digest {
         return Err("generated Fabric classpath does not match its build attestation".into());
+    }
+    let system_classpath_digest = encode_hex(&Sha256::digest(config.system_classpath.as_bytes()));
+    if attestation.system_classpath_sha256 != system_classpath_digest {
+        return Err(
+            "generated Fabric system classpath does not match its build attestation".into(),
+        );
     }
     let attested_dli_path = attestation
         .dli_launch_config_path
@@ -1080,8 +1455,8 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let readiness_fd = readiness_writer.as_raw_fd();
     let dli_config_fd = dli_snapshot.descriptor_number();
     let mut arguments = vec![format!(
-        "-agentpath:{}={authority_fd},{readiness_fd},{dli_config_fd}",
-        startup_inputs.native_agent
+        "-agentpath:{}={authority_fd},{readiness_fd},{dli_config_fd},{}",
+        startup_inputs.native_agent, resolved.expected_server_properties_digest
     )];
     arguments.extend(jvm_arguments);
     arguments.extend([
@@ -1089,7 +1464,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         format!("-Djava.io.tmpdir={}", startup_inputs.temporary_directory),
         format!("-Drsfabric.worldAuthority.fd={authority_fd}"),
         "-cp".into(),
-        resolved.config.classpath.clone(),
+        resolved.config.system_classpath.clone(),
         resolved.config.main_class.clone(),
     ]);
     arguments.extend(resolved.config.program_args.iter().cloned());
@@ -1101,6 +1476,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let mut command = Command::new(&java_executable);
     command
         .args(arguments)
+        .env("TMPDIR", &startup_inputs.temporary_directory)
         .current_dir(&resolved.game_directory);
     clear_java_launcher_injection_environment(&mut command);
     command
@@ -1117,45 +1493,215 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let mut child = child_result?;
     drop(readiness_writer);
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid={}", child.id());
-    let child_stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stdout was not captured by its supervisor".to_string())?;
-    let child_stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stderr was not captured by its supervisor".to_string())?;
+    let child_stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            let status = child.wait();
+            return Err(format!(
+                "FULL_JAVA child stdout was not captured; child was reaped (status={status:?})"
+            ));
+        }
+    };
+    let child_stderr = match child.stderr.take() {
+        Some(stderr) => stderr,
+        None => {
+            let _ = child.kill();
+            let status = child.wait();
+            return Err(format!(
+                "FULL_JAVA child stderr was not captured; child was reaped (status={status:?})"
+            ));
+        }
+    };
     let (log_sender, log_receiver) = mpsc::sync_channel(32);
-    let stdout_reader =
-        forward_child_output(ChildOutputStream::Stdout, child_stdout, log_sender.clone());
-    let stderr_reader =
-        forward_child_output(ChildOutputStream::Stderr, child_stderr, log_sender.clone());
     let readiness_reader_running = Arc::new(AtomicBool::new(true));
-    let readiness_reader = forward_child_authority_readiness(
+    let stdout_reader =
+        match forward_child_output(ChildOutputStream::Stdout, child_stdout, log_sender.clone()) {
+            Ok(reader) => reader,
+            Err(error) => {
+                return Err(kill_and_reap_child_after_reader_setup_failure(
+                    &mut child,
+                    &readiness_reader_running,
+                    log_sender,
+                    log_receiver,
+                    Vec::new(),
+                    "stdout",
+                    error,
+                ));
+            }
+        };
+    let stderr_reader =
+        match forward_child_output(ChildOutputStream::Stderr, child_stderr, log_sender.clone()) {
+            Ok(reader) => reader,
+            Err(error) => {
+                return Err(kill_and_reap_child_after_reader_setup_failure(
+                    &mut child,
+                    &readiness_reader_running,
+                    log_sender,
+                    log_receiver,
+                    vec![stdout_reader],
+                    "stderr",
+                    error,
+                ));
+            }
+        };
+    let readiness_reader = match forward_child_authority_readiness(
         readiness_reader,
         log_sender.clone(),
         readiness_reader_running.clone(),
-    );
+    ) {
+        Ok(reader) => reader,
+        Err(error) => {
+            return Err(kill_and_reap_child_after_reader_setup_failure(
+                &mut child,
+                &readiness_reader_running,
+                log_sender,
+                log_receiver,
+                vec![stdout_reader, stderr_reader],
+                "authority-readiness",
+                error,
+            ));
+        }
+    };
     drop(log_sender);
     let mut server_ready = false;
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
-    let mut readiness = FullJavaReadinessDetector::new();
+    let mut child_output_framer = FullJavaChildOutputFramer::new();
+    let mut readiness = FullJavaReadinessDetector::new_for_launch(
+        resolved.expected_server_properties_digest.clone(),
+        resolved.server_properties_file_was_present,
+    );
+    let mut startup_deadline = Some(Instant::now() + FULL_JAVA_STARTUP_TIMEOUT);
+    let mut java_requested_stop_deadline: Option<Instant> = None;
+    let mut term_grace_deadline: Option<Instant> = None;
+    let mut readiness_failure: Option<String> = None;
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
+            Ok(chunk) => {
+                relay_full_java_child_output(
+                    chunk,
+                    &mut stdout,
+                    &mut stderr,
+                    &mut readiness,
+                    &mut child_output_framer,
+                );
+                if !readiness.authority_records_valid {
+                    let reason =
+                        "FULL_JAVA private readiness pipe emitted malformed or out-of-order data";
+                    if readiness_failure.is_none() {
+                        readiness_failure = Some(reason.to_owned());
+                        startup_deadline = None;
+                        java_requested_stop_deadline = None;
+                        let _ = signal_full_java_child(&mut child, libc::SIGTERM);
+                        term_grace_deadline = Some(Instant::now() + FULL_JAVA_TERM_GRACE);
+                    }
+                }
+                if readiness.startup_shutdown_record_seen && readiness_failure.is_none() {
+                    readiness_failure = Some(
+                        "Minecraft rejected FullJava startup after loading its world properties"
+                            .into(),
+                    );
+                    startup_deadline = None;
+                    java_requested_stop_deadline =
+                        Some(Instant::now() + FULL_JAVA_GRACEFUL_SHUTDOWN_TIMEOUT);
+                }
+                if readiness.server_ready_record_seen
+                    && !server_ready
+                    && readiness_failure.is_none()
+                {
+                    match verify_properties_before_server_ready(
+                        &mut readiness,
+                        server_ready,
+                        &resolved.game_directory,
+                        &resolved.original_server_properties,
+                    )
+                    .and_then(|()| {
+                        let endpoint = readiness.bind_endpoint.ok_or_else(|| {
+                            "FULL_JAVA server-ready record did not include an authenticated bind endpoint"
+                                .to_owned()
+                        })?;
+                        verify_full_java_server_listener(
+                            child.id(),
+                            &resolved.original_server_properties,
+                            endpoint,
+                        )
+                    }) {
+                        Ok(()) => {
+                            readiness.server_listener_verified = true;
+                            report_full_java_server_ready(
+                                &mut stdout,
+                                &mut stderr,
+                                &mut child_output_framer,
+                                &readiness,
+                                &mut server_ready,
+                            );
+                            if server_ready {
+                                startup_deadline = None;
+                            }
+                        }
+                        Err(error) => {
+                            finish_full_java_child_output_lines(
+                                &mut child_output_framer,
+                                &mut stdout,
+                                &mut stderr,
+                            );
+                            let _ = writeln!(
+                                stderr,
+                                "RS_FABRIC_FULL_JAVA_READINESS_REJECTED detail={error}"
+                            );
+                            let _ = stderr.flush();
+                            readiness_failure = Some(error);
+                            startup_deadline = None;
+                            let _ = signal_full_java_child(&mut child, libc::SIGTERM);
+                            term_grace_deadline = Some(Instant::now() + FULL_JAVA_TERM_GRACE);
+                        }
+                    }
+                }
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
         }
+        let now = Instant::now();
+        if !server_ready
+            && readiness_failure.is_none()
+            && startup_deadline.is_some_and(|deadline| now >= deadline)
+        {
+            readiness_failure = Some(
+                "FULL_JAVA child did not provide private readiness before the 900-second deadline"
+                    .into(),
+            );
+            startup_deadline = None;
+            let _ = signal_full_java_child(&mut child, libc::SIGTERM);
+            term_grace_deadline = Some(now + FULL_JAVA_TERM_GRACE);
+        }
+        if readiness_failure.is_some()
+            && term_grace_deadline.is_none()
+            && java_requested_stop_deadline.is_some_and(|deadline| now >= deadline)
+        {
+            let _ = signal_full_java_child(&mut child, libc::SIGTERM);
+            java_requested_stop_deadline = None;
+            term_grace_deadline = Some(now + FULL_JAVA_TERM_GRACE);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) => {}
+            Ok(None) => {
+                if term_grace_deadline.is_some_and(|deadline| now >= deadline) {
+                    let _ = child.kill();
+                    let status = child.wait().map_err(|error| {
+                        format!(
+                            "cannot reap FULL_JAVA child after graceful shutdown timeout: {error}"
+                        )
+                    })?;
+                    readiness_reader_running.store(false, Ordering::Release);
+                    return Err(format!(
+                        "{}; JVM did not exit after SIGTERM and was force-stopped (status={status})",
+                        readiness_failure
+                            .as_deref()
+                            .unwrap_or("FULL_JAVA graceful shutdown timed out")
+                    ));
+                }
+            }
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -1176,16 +1722,60 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     while Instant::now() < output_drain_deadline {
         let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
         match log_receiver.recv_timeout(remaining) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
+            Ok(chunk) => {
+                relay_full_java_child_output(
+                    chunk,
+                    &mut stdout,
+                    &mut stderr,
+                    &mut readiness,
+                    &mut child_output_framer,
+                );
+                if !readiness.authority_records_valid {
+                    readiness_failure.get_or_insert_with(|| {
+                        "FULL_JAVA private readiness pipe emitted malformed or out-of-order data after child exit"
+                            .into()
+                    });
+                }
+            }
             Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        if readiness.startup_shutdown_record_seen && readiness_failure.is_none() {
+            readiness_failure = Some(
+                "Minecraft rejected FullJava startup after loading its world properties".into(),
+            );
+        }
+        if readiness.server_ready_record_seen && !server_ready && readiness_failure.is_none() {
+            if let Err(error) = verify_properties_before_server_ready(
+                &mut readiness,
+                server_ready,
+                &resolved.game_directory,
+                &resolved.original_server_properties,
+            )
+            .and_then(|()| {
+                let endpoint = readiness.bind_endpoint.ok_or_else(|| {
+                    "FULL_JAVA server-ready record did not include an authenticated bind endpoint"
+                        .to_owned()
+                })?;
+                verify_full_java_server_listener(
+                    child.id(),
+                    &resolved.original_server_properties,
+                    endpoint,
+                )
+            }) {
+                readiness_failure = Some(error);
+            } else {
+                readiness.server_listener_verified = true;
+            }
+        }
+        report_full_java_server_ready(
+            &mut stdout,
+            &mut stderr,
+            &mut child_output_framer,
+            &readiness,
+            &mut server_ready,
+        );
     }
+    finish_full_java_child_output_lines(&mut child_output_framer, &mut stdout, &mut stderr);
     drop(log_receiver);
     readiness_reader_running.store(false, Ordering::Release);
     drop(stdout);
@@ -1196,14 +1786,16 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     drop(stderr_reader);
     drop(readiness_reader);
     let child_exit_code = status.code().unwrap_or(1);
-    let exit_code = if server_ready {
+    let exit_code = if server_ready && readiness_failure.is_none() {
         child_exit_code
     } else {
         eprintln!(
-            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} minecraft_ready={} authority_readiness_records={} authority_readiness_valid={}",
-            readiness.minecraft_ready,
+            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} private_server_ready_record={} startup_stop_requested={} authority_readiness_records={} authority_readiness_valid={} reason={}",
+            readiness.server_ready_record_seen,
+            readiness.startup_shutdown_record_seen,
             readiness.authority_records_seen,
-            readiness.authority_records_valid
+            readiness.authority_records_valid,
+            readiness_failure.as_deref().unwrap_or("private readiness was not completed")
         );
         if status.success() {
             1
@@ -1244,6 +1836,15 @@ fn jvm_arguments_with_dli_snapshot(
             "expected one attested Loom config argument, found {matches}"
         ));
     }
+    let mut arguments = arguments;
+    arguments.push(format!(
+        "-Drsfabric.observer.systemClasspath={}",
+        config.system_classpath
+    ));
+    arguments.push(format!(
+        "-Drsfabric.observer.knotClasspath={}",
+        config.classpath
+    ));
     Ok(arguments)
 }
 
@@ -1253,37 +1854,85 @@ fn relay_full_java_child_output(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
-    server_ready: &mut bool,
+    framer: &mut FullJavaChildOutputFramer,
 ) {
     match chunk.stream {
         ChildOutputStream::Stdout => {
-            let _ = stdout.write_all(&chunk.bytes);
+            let _ = stdout.write_all(&framer.frame(chunk.stream, &chunk.bytes));
             let _ = stdout.flush();
-            readiness.observe(ChildOutputStream::Stdout, &chunk.bytes);
         }
         ChildOutputStream::Stderr => {
-            let _ = stderr.write_all(&chunk.bytes);
+            let _ = stderr.write_all(&framer.frame(chunk.stream, &chunk.bytes));
             let _ = stderr.flush();
         }
         ChildOutputStream::AuthorityReadiness => {
+            finish_full_java_child_output_lines(framer, stdout, stderr);
             for record in readiness.observe_authority_readiness(&chunk.bytes) {
-                let _ = writeln!(
-                    stdout,
-                    "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record={record}"
-                );
+                let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_READINESS record={record}");
                 let _ = stdout.flush();
             }
         }
     }
-    if matches!(chunk.stream, ChildOutputStream::Stderr) {
-        readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
-    }
-    let is_ready = readiness.is_ready();
-    if !*server_ready && is_ready {
-        *server_ready = true;
-        let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_SERVER_READY");
+}
+
+#[cfg(target_os = "linux")]
+fn finish_full_java_child_output_lines(
+    framer: &mut FullJavaChildOutputFramer,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) {
+    if let Some(newline) = framer.finish_line(ChildOutputStream::Stdout) {
+        let _ = stdout.write_all(newline);
         let _ = stdout.flush();
     }
+    if let Some(newline) = framer.finish_line(ChildOutputStream::Stderr) {
+        let _ = stderr.write_all(newline);
+        let _ = stderr.flush();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn report_full_java_server_ready(
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+    framer: &mut FullJavaChildOutputFramer,
+    readiness: &FullJavaReadinessDetector,
+    server_ready: &mut bool,
+) {
+    if !*server_ready && readiness.is_ready() {
+        finish_full_java_child_output_lines(framer, stdout, stderr);
+        *server_ready = true;
+        let _ = writeln!(
+            stdout,
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified"
+        );
+        let _ = stdout.flush();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn signal_full_java_child(child: &mut Child, signal: libc::c_int) -> Result<(), String> {
+    if child
+        .try_wait()
+        .map_err(|error| format!("cannot inspect FULL_JAVA child before signal: {error}"))?
+        .is_some()
+    {
+        return Ok(());
+    }
+    let pid = libc::pid_t::try_from(child.id())
+        .map_err(|_| "FULL_JAVA child process id exceeds pid_t range".to_owned())?;
+    // SAFETY: the live child id is owned by this supervisor and the signal
+    // constant is supplied by the caller from libc.
+    if unsafe { libc::kill(pid, signal) } == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::ESRCH) {
+        return Ok(());
+    }
+    Err(format!(
+        "cannot signal FULL_JAVA child with {signal}: {error}"
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -1291,37 +1940,39 @@ fn forward_child_authority_readiness(
     mut reader: File,
     sender: mpsc::SyncSender<ChildOutputChunk>,
     running: Arc<AtomicBool>,
-) -> thread::JoinHandle<()> {
-    thread::spawn(move || {
-        let mut bytes = [0_u8; 16];
-        while running.load(Ordering::Acquire) {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => break,
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
+) -> Result<thread::JoinHandle<()>, std::io::Error> {
+    thread::Builder::new()
+        .name("rs-fabric-full-java-readiness-reader".into())
+        .spawn(move || {
+            let mut bytes = [0_u8; 16];
+            while running.load(Ordering::Acquire) {
+                match std::io::Read::read(&mut reader, &mut bytes) {
+                    Ok(0) => break,
+                    Ok(length) => {
+                        if sender
+                            .send(ChildOutputChunk {
+                                stream: ChildOutputStream::AuthorityReadiness,
+                                bytes: bytes[..length].to_vec(),
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => {
+                        let _ = sender.send(ChildOutputChunk {
                             stream: ChildOutputStream::AuthorityReadiness,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
+                            bytes: vec![0],
+                        });
                         break;
                     }
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => {
-                    let _ = sender.send(ChildOutputChunk {
-                        stream: ChildOutputStream::AuthorityReadiness,
-                        bytes: vec![0],
-                    });
-                    break;
-                }
             }
-        }
-    })
+        })
 }
 
 #[cfg(target_os = "linux")]
@@ -1329,54 +1980,83 @@ fn forward_child_output<R>(
     stream: ChildOutputStream,
     output: R,
     sender: mpsc::SyncSender<ChildOutputChunk>,
-) -> thread::JoinHandle<()>
+) -> Result<thread::JoinHandle<()>, std::io::Error>
 where
     R: std::io::Read + Send + 'static,
 {
-    thread::spawn(move || {
-        let mut reader = output;
-        let mut bytes = [0_u8; 16 * 1024];
-        loop {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => break,
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
+    let thread_name = match stream {
+        ChildOutputStream::Stdout => "rs-fabric-full-java-stdout-reader",
+        ChildOutputStream::Stderr => "rs-fabric-full-java-stderr-reader",
+        ChildOutputStream::AuthorityReadiness => "rs-fabric-full-java-output-reader",
+    };
+    thread::Builder::new()
+        .name(thread_name.into())
+        .spawn(move || {
+            let mut reader = output;
+            let mut bytes = [0_u8; 16 * 1024];
+            loop {
+                match std::io::Read::read(&mut reader, &mut bytes) {
+                    Ok(0) => break,
+                    Ok(length) => {
+                        if sender
+                            .send(ChildOutputChunk {
+                                stream,
+                                bytes: bytes[..length].to_vec(),
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let name = match stream {
+                            ChildOutputStream::Stdout => "stdout",
+                            ChildOutputStream::Stderr => "stderr",
+                            ChildOutputStream::AuthorityReadiness => "authority-readiness",
+                        };
+                        let _ = sender.send(ChildOutputChunk {
                             stream,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
+                            bytes: format!(
+                            "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
+                        )
+                            .into_bytes(),
+                        });
                         break;
                     }
                 }
-                Err(error) => {
-                    let name = match stream {
-                        ChildOutputStream::Stdout => "stdout",
-                        ChildOutputStream::Stderr => "stderr",
-                        ChildOutputStream::AuthorityReadiness => "authority-readiness",
-                    };
-                    let _ = sender.send(ChildOutputChunk {
-                        stream,
-                        bytes: format!(
-                            "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
-                        )
-                        .into_bytes(),
-                    });
-                    break;
-                }
             }
-        }
-    })
+        })
 }
 
 #[cfg(target_os = "linux")]
-fn is_full_java_server_ready_line(line: &str) -> bool {
-    line.contains("(Minecraft) Done (") && line.contains("For help, type")
+fn kill_and_reap_child_after_reader_setup_failure(
+    child: &mut Child,
+    readiness_reader_running: &AtomicBool,
+    log_sender: mpsc::SyncSender<ChildOutputChunk>,
+    log_receiver: mpsc::Receiver<ChildOutputChunk>,
+    reader_handles: Vec<thread::JoinHandle<()>>,
+    stream_name: &str,
+    spawn_error: std::io::Error,
+) -> String {
+    readiness_reader_running.store(false, Ordering::Release);
+    drop(log_sender);
+    drop(log_receiver);
+    let kill_error = child.kill().err();
+    let reap_status = child.wait();
+    drop(reader_handles);
+    match reap_status {
+        Ok(status) => format!(
+            "cannot start FULL_JAVA {stream_name} reader: {spawn_error}; child was killed and reaped (status={status}, kill_error={kill_error:?})"
+        ),
+        Err(error) => format!(
+            "cannot start FULL_JAVA {stream_name} reader: {spawn_error}; child kill error={kill_error:?}; cannot reap child: {error}"
+        ),
+    }
 }
 
 fn clear_java_launcher_injection_environment(command: &mut Command) {
-    // These variables inject options before the validated argument vector.
+    // These variables inject options before the validated argument vector or
+    // native code before the JVM can authenticate its private readiness pipe.
     command
         .env_remove("JDK_JAVA_OPTIONS")
         .env_remove("JAVA_TOOL_OPTIONS")
@@ -1415,6 +2095,215 @@ fn clear_java_launcher_injection_environment(command: &mut Command) {
                 command.env_remove(name);
             }
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn verify_properties_before_server_ready(
+    readiness: &mut FullJavaReadinessDetector,
+    server_ready: bool,
+    game_directory: &Path,
+    original_properties: &JavaProperties,
+) -> Result<(), String> {
+    if server_ready || !readiness.server_ready_record_seen || readiness.startup_shutdown_record_seen
+    {
+        return Ok(());
+    }
+    readiness.verify_properties_snapshot(game_directory, original_properties)
+}
+
+#[cfg(target_os = "linux")]
+fn normalize_ip_address(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V4(_) => address,
+        IpAddr::V6(address) => address
+            .to_ipv4_mapped()
+            .map(IpAddr::V4)
+            .unwrap_or(IpAddr::V6(address)),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, PartialEq, Eq)]
+struct ProcTcpListener {
+    inode: u64,
+    address: IpAddr,
+    port: u16,
+}
+
+#[cfg(target_os = "linux")]
+fn verify_full_java_server_listener(
+    child_pid: u32,
+    original_properties: &JavaProperties,
+    endpoint: FullJavaBindEndpoint,
+) -> Result<(), String> {
+    let effective = original_properties
+        .minecraft_1_20_1_effective_map()
+        .ok_or_else(|| {
+            "cannot resolve effective Minecraft 1.20.1 server properties for bind proof".to_owned()
+        })?;
+    let server_ip = effective.get("server-ip")?.unwrap_or_default();
+    let configured_port = effective
+        .get("server-port")?
+        .unwrap_or_else(|| "25565".to_owned())
+        .parse::<u16>()
+        .map_err(|error| format!("configured server-port is not a TCP port: {error}"))?;
+    let endpoint_address = normalize_ip_address(endpoint.address);
+    if endpoint.port == 0 || (configured_port != 0 && endpoint.port != configured_port) {
+        return Err(format!(
+            "authenticated FULL_JAVA bind endpoint does not match server-port={configured_port}: {}:{}",
+            endpoint_address, endpoint.port
+        ));
+    }
+    if server_ip.is_empty() && !endpoint_address.is_unspecified() {
+        return Err(format!(
+            "authenticated FULL_JAVA bind endpoint is not wildcard for empty server-ip: {}:{}",
+            endpoint_address, endpoint.port
+        ));
+    }
+    if let Ok(configured_address) = server_ip.parse::<IpAddr>() {
+        if normalize_ip_address(configured_address) != endpoint_address {
+            return Err(format!(
+                "authenticated FULL_JAVA bind endpoint differs from numeric server-ip {server_ip:?}: {}:{}",
+                endpoint_address, endpoint.port
+            ));
+        }
+    }
+
+    let descriptor_directory = PathBuf::from(format!("/proc/{child_pid}/fd"));
+    let mut owned_socket_inodes = HashSet::new();
+    let descriptors = fs::read_dir(&descriptor_directory).map_err(|error| {
+        format!(
+            "cannot inspect FULL_JAVA child socket descriptors {}: {error}",
+            descriptor_directory.display()
+        )
+    })?;
+    for descriptor in descriptors {
+        let descriptor = descriptor.map_err(|error| {
+            format!("cannot enumerate FULL_JAVA child socket descriptors: {error}")
+        })?;
+        let target = match fs::read_link(descriptor.path()) {
+            Ok(target) => target,
+            // A socket may close while /proc/<pid>/fd is being enumerated.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(format!(
+                    "cannot read FULL_JAVA child descriptor {}: {error}",
+                    descriptor.path().display()
+                ));
+            }
+        };
+        if let Some(inode) = target
+            .to_str()
+            .and_then(|target| target.strip_prefix("socket:["))
+            .and_then(|inode| inode.strip_suffix(']'))
+            .and_then(|inode| inode.parse::<u64>().ok())
+        {
+            owned_socket_inodes.insert(inode);
+        }
+    }
+
+    let network_directory = PathBuf::from(format!("/proc/{child_pid}/net"));
+    let mut listeners = Vec::new();
+    let tcp_path = network_directory.join("tcp");
+    let tcp_table = fs::read_to_string(&tcp_path).map_err(|error| {
+        format!(
+            "cannot inspect FULL_JAVA child TCP table {}: {error}",
+            tcp_path.display()
+        )
+    })?;
+    listeners.extend(parse_proc_tcp_listeners(&tcp_table, false)?);
+    let tcp6_path = network_directory.join("tcp6");
+    match fs::read_to_string(&tcp6_path) {
+        Ok(tcp6_table) => listeners.extend(parse_proc_tcp_listeners(&tcp6_table, true)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect FULL_JAVA child IPv6 TCP table {}: {error}",
+                tcp6_path.display()
+            ));
+        }
+    }
+
+    let matching_listener = listeners.iter().any(|listener| {
+        listener.inode == endpoint.socket_inode
+            && owned_socket_inodes.contains(&listener.inode)
+            && listener.port == endpoint.port
+            && listener.address == endpoint_address
+    });
+    if !matching_listener {
+        let child_listeners = listeners
+            .iter()
+            .filter(|listener| owned_socket_inodes.contains(&listener.inode))
+            .collect::<Vec<_>>();
+        return Err(format!(
+            "FULL_JAVA child did not retain authenticated listening socket inode {} for endpoint {}:{}; child_listeners={child_listeners:?}; child_socket_inodes={owned_socket_inodes:?}",
+            endpoint.socket_inode,
+            endpoint_address,
+            endpoint.port
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn parse_proc_tcp_listeners(contents: &str, ipv6: bool) -> Result<Vec<ProcTcpListener>, String> {
+    let mut listeners = Vec::new();
+    for (line_number, line) in contents.lines().enumerate().skip(1) {
+        let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
+        if fields.len() < 10 || fields[3] != "0A" {
+            continue;
+        }
+        let (address, port) = fields[1]
+            .split_once(':')
+            .ok_or_else(|| format!("malformed Linux TCP socket row at line {}", line_number + 1))?;
+        let address = decode_proc_tcp_address(address, ipv6).ok_or_else(|| {
+            format!(
+                "malformed Linux TCP socket address at line {}",
+                line_number + 1
+            )
+        })?;
+        let address = normalize_ip_address(address);
+        let port = u16::from_str_radix(port, 16).map_err(|error| {
+            format!(
+                "malformed Linux TCP socket port at line {}: {error}",
+                line_number + 1
+            )
+        })?;
+        let inode = fields[9].parse::<u64>().map_err(|error| {
+            format!(
+                "malformed Linux TCP socket inode at line {}: {error}",
+                line_number + 1
+            )
+        })?;
+        listeners.push(ProcTcpListener {
+            inode,
+            address,
+            port,
+        });
+    }
+    Ok(listeners)
+}
+
+#[cfg(target_os = "linux")]
+fn decode_proc_tcp_address(encoded: &str, ipv6: bool) -> Option<IpAddr> {
+    if ipv6 {
+        if encoded.len() != 32 {
+            return None;
+        }
+        let mut octets = [0; 16];
+        for (index, word) in encoded.as_bytes().chunks_exact(8).enumerate() {
+            let word = std::str::from_utf8(word).ok()?;
+            let native_word = u32::from_str_radix(word, 16).ok()?;
+            octets[index * 4..index * 4 + 4].copy_from_slice(&native_word.to_ne_bytes());
+        }
+        Some(IpAddr::V6(Ipv6Addr::from(octets)))
+    } else {
+        if encoded.len() != 8 {
+            return None;
+        }
+        let native_word = u32::from_str_radix(encoded, 16).ok()?;
+        Some(IpAddr::V4(Ipv4Addr::from(native_word.to_ne_bytes())))
     }
 }
 
@@ -1477,7 +2366,10 @@ mod tests {
     use std::{
         fs,
         path::{Path, PathBuf},
-        sync::atomic::{AtomicU64, Ordering},
+        sync::{
+            atomic::{AtomicBool, AtomicU64, Ordering},
+            mpsc,
+        },
         thread,
         time::Duration,
     };
@@ -1487,9 +2379,10 @@ mod tests {
     use super::{
         clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
         increment_directory_entry_count, java_major_version, select_startup_mode,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        validate_generated_launch_config, validate_launch_config,
+        validate_system_classpath_projection, FabricLaunchConfig, GeneratedLaunchAttestation,
+        ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     use sha2::{Digest, Sha256};
@@ -1585,49 +2478,908 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     use super::{
-        is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, ChildOutputStream, DliLaunchConfigSnapshot,
-        FullJavaReadinessDetector,
+        decode_proc_tcp_address, finish_full_java_child_output_lines,
+        jvm_arguments_with_dli_snapshot, kill_and_reap_child_after_reader_setup_failure,
+        normalize_ip_address, parse_proc_tcp_listeners, prepare_full_java_startup_inputs,
+        relay_full_java_child_output, sha256_hex, verify_full_java_server_listener,
+        verify_properties_before_server_ready, ChildOutputChunk, ChildOutputStream,
+        DliLaunchConfigSnapshot, FullJavaBindEndpoint, FullJavaChildOutputFramer,
+        FullJavaReadinessDetector, MISSING_SERVER_PROPERTIES_SHA256,
     };
+
+    #[cfg(target_os = "linux")]
+    use crate::java_properties::{parse_properties, JavaProperties};
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
     #[cfg(target_os = "linux")]
+    fn encoded_bind_record(address: std::net::IpAddr, port: u16) -> Vec<u8> {
+        let mut record = Vec::with_capacity(28);
+        record.push(b'B');
+        let mut address_bytes = [0_u8; 16];
+        match address {
+            std::net::IpAddr::V4(address) => {
+                record.push(4);
+                address_bytes[..4].copy_from_slice(&address.octets());
+            }
+            std::net::IpAddr::V6(address) => {
+                record.push(6);
+                address_bytes.copy_from_slice(&address.octets());
+            }
+        }
+        record.extend_from_slice(&port.to_be_bytes());
+        record.extend_from_slice(&address_bytes);
+        record.extend_from_slice(&1_u64.to_be_bytes());
+        record
+    }
+
+    #[cfg(target_os = "linux")]
+    fn listener_socket_inode(listener: &std::net::TcpListener) -> u64 {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::MetadataExt;
+
+        fs::metadata(format!("/proc/self/fd/{}", listener.as_raw_fd()))
+            .expect("TCP listener descriptor should resolve through procfs")
+            .ino()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn observe_bind_endpoint(
+        detector: &mut FullJavaReadinessDetector,
+        endpoint: FullJavaBindEndpoint,
+    ) {
+        assert_eq!(
+            detector
+                .observe_authority_readiness(&encoded_bind_record(endpoint.address, endpoint.port)),
+            vec!["BIND"]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
-    fn only_minecraft_done_log_marks_the_full_java_server_ready() {
-        assert!(is_full_java_server_ready_line(
-            "[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n"
-        ));
-        assert!(!is_full_java_server_ready_line(
-            "[main/ERROR] (Minecraft) Failed to start the minecraft server\n"
-        ));
-        assert!(!is_full_java_server_ready_line(
-            "[Server thread/INFO] (NoopMod) Done (21.632s)! For help, type \"help\"\n"
-        ));
+    fn bind_readiness_record_rejects_malformed_endpoint_frames() {
+        let mut invalid_frames = Vec::new();
+
+        let mut invalid_family = vec![b'B', 5];
+        invalid_family.extend_from_slice(&25565_u16.to_be_bytes());
+        invalid_family.extend_from_slice(&[0; 16]);
+        invalid_family.extend_from_slice(&1_u64.to_be_bytes());
+        invalid_frames.push(("unknown address family", invalid_family));
+
+        let mut nonzero_ipv4_padding = vec![b'B', 4];
+        nonzero_ipv4_padding.extend_from_slice(&25565_u16.to_be_bytes());
+        nonzero_ipv4_padding.extend_from_slice(&[127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+        nonzero_ipv4_padding.extend_from_slice(&1_u64.to_be_bytes());
+        invalid_frames.push(("nonzero IPv4 padding", nonzero_ipv4_padding));
+
+        let mut zero_port = vec![b'B', 4, 0, 0];
+        zero_port.extend_from_slice(&[0; 16]);
+        zero_port.extend_from_slice(&1_u64.to_be_bytes());
+        invalid_frames.push(("zero bound port", zero_port));
+
+        let mut zero_inode = vec![b'B', 4];
+        zero_inode.extend_from_slice(&25565_u16.to_be_bytes());
+        zero_inode.extend_from_slice(&[127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        zero_inode.extend_from_slice(&0_u64.to_be_bytes());
+        invalid_frames.push(("zero socket inode", zero_inode));
+
+        for (description, frame) in invalid_frames {
+            let mut detector = FullJavaReadinessDetector::new();
+            detector.observe_authority_readiness(b"HR");
+            let mut properties = vec![b'C'];
+            properties.extend_from_slice(&[b'0'; 128]);
+            detector.observe_authority_readiness(&properties);
+            detector.observe_authority_readiness(&frame);
+            assert!(
+                !detector.authority_records_valid,
+                "{description} was accepted"
+            );
+            assert!(
+                detector.bind_endpoint.is_none(),
+                "{description} produced an endpoint"
+            );
+            assert!(!detector.is_ready(), "{description} satisfied readiness");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bind_readiness_record_must_be_complete_unique_and_precede_server_ready() {
+        let mut truncated = FullJavaReadinessDetector::new();
+        truncated.observe_authority_readiness(b"HR");
+        let mut properties = vec![b'C'];
+        properties.extend_from_slice(&[b'0'; 128]);
+        truncated.observe_authority_readiness(&properties);
+        truncated.observe_authority_readiness(b"B\x04\x63\xdd\x7f\x00\x00\x01");
+        assert!(truncated.reading_bind_payload);
+        assert!(truncated.authority_records_valid);
+        assert!(!truncated.is_ready());
+
+        let mut missing = FullJavaReadinessDetector::new();
+        missing.observe_authority_readiness(b"HR");
+        missing.observe_authority_readiness(&properties);
+        missing.observe_authority_readiness(b"D");
+        assert!(!missing.authority_records_valid);
+        assert!(missing.bind_endpoint.is_none());
+        assert!(!missing.is_ready());
+
+        let mut duplicate = FullJavaReadinessDetector::new();
+        duplicate.observe_authority_readiness(b"HR");
+        duplicate.observe_authority_readiness(&properties);
+        observe_bind_endpoint(
+            &mut duplicate,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        duplicate
+            .observe_authority_readiness(&encoded_bind_record("127.0.0.1".parse().unwrap(), 25565));
+        assert!(!duplicate.authority_records_valid);
+        assert!(!duplicate.is_ready());
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn forged_log_markers_cannot_satisfy_readiness_without_native_transform_records() {
         let mut detector = FullJavaReadinessDetector::new();
-        detector.observe(
-            ChildOutputStream::Stdout,
-            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot\nRS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n",
-        );
-        detector.observe(
-            ChildOutputStream::Stderr,
-            b"[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n",
-        );
-        detector.observe(
-            ChildOutputStream::Stdout,
-            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
-        );
+        let mut framer = FullJavaChildOutputFramer::new();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        for (stream, bytes) in [
+            (
+                ChildOutputStream::Stdout,
+                b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot\nRS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n[Server thread/INFO] (Minecraft) Done (0.001s)! For help, type \"help\"\nRS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log\n".as_slice(),
+            ),
+            (
+                ChildOutputStream::Stderr,
+                b"[03:28:14] [main/INFO] (Minecraft) [STDERR]: RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=197 loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_verified=true\n".as_slice(),
+            ),
+        ] {
+            relay_full_java_child_output(
+                ChildOutputChunk {
+                    stream,
+                    bytes: bytes.to_vec(),
+                },
+                &mut stdout,
+                &mut stderr,
+                &mut detector,
+                &mut framer,
+            );
+        }
         assert!(!detector.is_ready());
+        assert!(!detector.server_ready_record_seen);
+        assert!(String::from_utf8(stdout).unwrap().contains(
+            "[FULL_JAVA child stdout] RS_FABRIC_FULL_JAVA_SERVER_READY source=spoofed-mod-log"
+        ));
+        assert!(String::from_utf8(stderr)
+            .unwrap()
+            .contains("[FULL_JAVA child stderr] [03:28:14]"));
+    }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_output_framing_preserves_line_provenance_across_chunks_and_streams() {
+        let mut detector = FullJavaReadinessDetector::new();
+        let mut framer = FullJavaChildOutputFramer::new();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        for (stream, bytes) in [
+            (
+                ChildOutputStream::Stdout,
+                b"RS_FABRIC_FULL_JAVA_".as_slice(),
+            ),
+            (ChildOutputStream::Stderr, b"stderr starts\n".as_slice()),
+            (
+                ChildOutputStream::Stdout,
+                b"SERVER_READY\nsecond".as_slice(),
+            ),
+            (ChildOutputStream::Stdout, b" line\n".as_slice()),
+        ] {
+            relay_full_java_child_output(
+                ChildOutputChunk {
+                    stream,
+                    bytes: bytes.to_vec(),
+                },
+                &mut stdout,
+                &mut stderr,
+                &mut detector,
+                &mut framer,
+            );
+        }
+        let stdout = String::from_utf8(stdout).unwrap();
+        let stderr = String::from_utf8(stderr).unwrap();
+        assert_eq!(
+            stdout,
+            "[FULL_JAVA child stdout] RS_FABRIC_FULL_JAVA_SERVER_READY\n[FULL_JAVA child stdout] second line\n"
+        );
+        assert_eq!(stderr, "[FULL_JAVA child stderr] stderr starts\n");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_output_carriage_returns_cannot_create_unprefixed_marker_lines() {
+        let mut framer = FullJavaChildOutputFramer::new();
+        let first = framer.frame(ChildOutputStream::Stdout, b"prefix\rRS_FABRIC_FULL_JAVA_");
+        let second = framer.frame(ChildOutputStream::Stdout, b"SERVER_READY\r\nnext\rfinal");
+        assert_eq!(
+            [first, second].concat(),
+            b"[FULL_JAVA child stdout] prefix\r[FULL_JAVA child stdout] RS_FABRIC_FULL_JAVA_SERVER_READY\r\n[FULL_JAVA child stdout] next\r[FULL_JAVA child stdout] final"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn supervisor_records_close_partial_child_lines_from_both_streams() {
+        let mut framer = FullJavaChildOutputFramer::new();
+        let mut detector = FullJavaReadinessDetector::new();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        relay_full_java_child_output(
+            ChildOutputChunk {
+                stream: ChildOutputStream::Stderr,
+                bytes: b"unfinished child stderr".to_vec(),
+            },
+            &mut stdout,
+            &mut stderr,
+            &mut detector,
+            &mut framer,
+        );
+        finish_full_java_child_output_lines(&mut framer, &mut stdout, &mut stderr);
+        stdout.extend_from_slice(
+            b"RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified\n",
+        );
+        relay_full_java_child_output(
+            ChildOutputChunk {
+                stream: ChildOutputStream::Stderr,
+                bytes: b"RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified\n"
+                    .to_vec(),
+            },
+            &mut stdout,
+            &mut stderr,
+            &mut detector,
+            &mut framer,
+        );
+        assert_eq!(
+            String::from_utf8(stderr).unwrap(),
+            "[FULL_JAVA child stderr] unfinished child stderr\n[FULL_JAVA child stderr] RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified\n"
+        );
+        assert_eq!(
+            String::from_utf8(stdout).unwrap(),
+            "RS_FABRIC_FULL_JAVA_SERVER_READY source=private-readiness properties=verified\n"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn proc_tcp_listener_parser_decodes_ipv4_ipv6_and_listen_state() {
+        fn encode_proc_ipv4(octets: [u8; 4]) -> String {
+            format!("{:08X}", u32::from_ne_bytes(octets))
+        }
+        fn encode_proc_ipv6(octets: [u8; 16]) -> String {
+            octets
+                .chunks_exact(4)
+                .map(|word| {
+                    format!(
+                        "{:08X}",
+                        u32::from_ne_bytes(word.try_into().expect("IPv6 word has four bytes"))
+                    )
+                })
+                .collect()
+        }
+        let ipv4_table = format!(
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n\
+             0: {}:63DD 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 4242 1\n\
+             1: {}:63DE 00000000:0000 01 00000000:00000000 00:00000000 00000000 1000 0 4343 1\n",
+            encode_proc_ipv4([127, 0, 0, 1]),
+            encode_proc_ipv4([127, 0, 0, 1]),
+        );
+        assert_eq!(
+            parse_proc_tcp_listeners(&ipv4_table, false).unwrap(),
+            vec![super::ProcTcpListener {
+                inode: 4242,
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+            }]
+        );
+        let ipv6_table = format!(
+            "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n\
+             0: {}:63DD 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 5151 1\n",
+            encode_proc_ipv6(std::net::Ipv6Addr::LOCALHOST.octets()),
+        );
+        assert_eq!(
+            parse_proc_tcp_listeners(&ipv6_table, true).unwrap(),
+            vec![super::ProcTcpListener {
+                inode: 5151,
+                address: "::1".parse().unwrap(),
+                port: 25565,
+            }]
+        );
+        assert_eq!(
+            decode_proc_tcp_address("00000000", false),
+            Some("0.0.0.0".parse().unwrap())
+        );
+        assert_eq!(
+            decode_proc_tcp_address("00000000000000000000000000000000", true),
+            Some("::".parse().unwrap())
+        );
+        assert_eq!(
+            normalize_ip_address(
+                decode_proc_tcp_address(
+                    &encode_proc_ipv6(
+                        "::ffff:127.0.0.1"
+                            .parse::<std::net::Ipv6Addr>()
+                            .unwrap()
+                            .octets(),
+                    ),
+                    true,
+                )
+                .unwrap()
+            ),
+            "127.0.0.1".parse::<std::net::IpAddr>().unwrap()
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn full_java_listener_proof_matches_owned_socket_address_and_port() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let local_address = listener.local_addr().unwrap();
+        let endpoint = FullJavaBindEndpoint {
+            address: local_address.ip(),
+            port: local_address.port(),
+            socket_inode: listener_socket_inode(&listener),
+        };
+        let port = endpoint.port;
+        let configured =
+            parse_properties(format!("server-ip=127.0.0.1\nserver-port={port}\n").as_bytes())
+                .unwrap();
+        verify_full_java_server_listener(std::process::id(), &configured, endpoint).unwrap();
+
+        let wrong_port_number = if port == u16::MAX { port - 1 } else { port + 1 };
+        let wrong_port = parse_properties(
+            format!("server-ip=127.0.0.1\nserver-port={wrong_port_number}\n").as_bytes(),
+        )
+        .unwrap();
+        assert!(
+            verify_full_java_server_listener(std::process::id(), &wrong_port, endpoint).is_err()
+        );
+
+        let wrong_inode = FullJavaBindEndpoint {
+            socket_inode: endpoint.socket_inode.wrapping_add(1),
+            ..endpoint
+        };
+        let error = verify_full_java_server_listener(std::process::id(), &configured, wrong_inode)
+            .unwrap_err();
+        assert!(error.contains("did not retain authenticated listening socket inode"));
+
+        let ephemeral_port = parse_properties(b"server-ip=127.0.0.1\nserver-port=0\n").unwrap();
+        verify_full_java_server_listener(std::process::id(), &ephemeral_port, endpoint).unwrap();
+
+        let wildcard_listener = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let wildcard_address = wildcard_listener.local_addr().unwrap();
+        let wildcard_endpoint = FullJavaBindEndpoint {
+            address: wildcard_address.ip(),
+            port: wildcard_address.port(),
+            socket_inode: listener_socket_inode(&wildcard_listener),
+        };
+        let wildcard_port = wildcard_endpoint.port;
+        let wildcard =
+            parse_properties(format!("server-port={wildcard_port}\n").as_bytes()).unwrap();
+        verify_full_java_server_listener(std::process::id(), &wildcard, wildcard_endpoint).unwrap();
+
+        let mapped_listener = std::net::TcpListener::bind(("::ffff:127.0.0.1", 0)).unwrap();
+        let mapped_address = mapped_listener.local_addr().unwrap();
+        let mapped_endpoint = FullJavaBindEndpoint {
+            address: mapped_address.ip(),
+            port: mapped_address.port(),
+            socket_inode: listener_socket_inode(&mapped_listener),
+        };
+        let mapped_port = mapped_endpoint.port;
+        let ipv4_configuration = parse_properties(
+            format!("server-ip=127.0.0.1\nserver-port={mapped_port}\n").as_bytes(),
+        )
+        .unwrap();
+        verify_full_java_server_listener(std::process::id(), &ipv4_configuration, mapped_endpoint)
+            .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn full_java_listener_proof_uses_authenticated_hostname_endpoint_without_parent_dns() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let local_address = listener.local_addr().unwrap();
+        let endpoint = FullJavaBindEndpoint {
+            address: local_address.ip(),
+            port: local_address.port(),
+            socket_inode: listener_socket_inode(&listener),
+        };
+        let configured = parse_properties(
+            format!(
+                "server-ip=phase8-unresolvable.invalid\nserver-port={}\n",
+                endpoint.port
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        verify_full_java_server_listener(std::process::id(), &configured, endpoint).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn full_java_listener_proof_rejects_child_without_owned_socket() {
+        use std::process::{Command, Stdio};
+
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let configured = parse_properties(b"server-ip=127.0.0.1\nserver-port=0\n").unwrap();
+        let result = verify_full_java_server_listener(
+            child.id(),
+            &configured,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 1,
+                socket_inode: 1,
+            },
+        );
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        let error = result.unwrap_err();
+        assert!(error.contains("did not retain authenticated listening socket inode"));
+        assert!(error.contains("child_listeners=[]"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn private_readiness_requires_ordered_properties_and_server_receipts() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let bytes = String::from_utf8(crate::java_properties::MINECRAFT_1_20_1_DEFAULTS.to_vec())
+            .unwrap()
+            .replace("online-mode=true", "online-mode=false")
+            .into_bytes();
+        fs::write(game_directory.join("server.properties"), bytes).unwrap();
+        let original_properties =
+            crate::java_properties::parse_properties(b"online-mode=false\nlevel-name=world\n")
+                .unwrap();
+        let loaded_digest = crate::java_properties::parse_properties(
+            &fs::read(game_directory.join("server.properties")).unwrap(),
+        )
+        .unwrap()
+        .canonical_digest();
+        let bytes = fs::read(game_directory.join("server.properties")).unwrap();
+        let raw_digest = sha256_hex(&bytes);
+        let mut detector = FullJavaReadinessDetector::new_for_launch(loaded_digest.clone(), true);
         assert_eq!(detector.observe_authority_readiness(b"H"), vec!["HOOK"]);
         assert!(!detector.is_ready());
         assert_eq!(detector.observe_authority_readiness(b"R"), vec!["REDIRECT"]);
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(loaded_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert!(detector
+            .observe_authority_readiness(&properties_record[..17])
+            .is_empty());
+        assert!(!detector.is_ready());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record[17..]),
+            vec!["PROPERTIES"]
+        );
+        assert!(!detector.is_ready());
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"D"),
+            vec!["SERVER_READY"]
+        );
+        assert!(
+            detector.server_ready_record_seen,
+            "only the authenticated private D receipt marks server readiness"
+        );
+        assert!(
+            !detector.is_ready(),
+            "the file snapshot must be checked before ready"
+        );
+        detector
+            .verify_properties_snapshot(&game_directory, &original_properties)
+            .unwrap();
+        assert!(
+            !detector.is_ready(),
+            "a private D receipt is not enough without an OS listener"
+        );
+        detector.server_listener_verified = true;
         assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn startup_rejection_receipt_is_terminal_and_never_satisfies_readiness() {
+        let mut detector = FullJavaReadinessDetector::new();
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(&"0".repeat(64).into_bytes());
+        properties_record.extend_from_slice(&"1".repeat(64).into_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record),
+            vec!["PROPERTIES"]
+        );
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"S"),
+            vec!["STARTUP_STOP_REQUESTED"]
+        );
+        assert!(detector.startup_shutdown_record_seen);
+        assert!(!detector.server_ready_record_seen);
+        assert!(!detector.is_ready());
+        assert!(detector.observe_authority_readiness(b"D").is_empty());
+        assert!(
+            !detector.authority_records_valid,
+            "S and D cannot both be accepted"
+        );
+        assert!(!detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn minecraft_default_materialization_is_allowed_when_effective_settings_match_preflight() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let preflight_properties =
+            parse_properties(b"online-mode=false\nlevel-name=world\n").unwrap();
+        let expected_digest = preflight_properties
+            .minecraft_1_20_1_effective_map()
+            .unwrap()
+            .canonical_digest();
+        let materialized_bytes =
+            String::from_utf8(crate::java_properties::MINECRAFT_1_20_1_DEFAULTS.to_vec())
+                .unwrap()
+                .replace("online-mode=true", "online-mode=false")
+                .into_bytes();
+        let properties_path = game_directory.join("server.properties");
+        fs::write(&properties_path, &materialized_bytes).unwrap();
+        let raw_digest = sha256_hex(&materialized_bytes);
+        let mut detector = FullJavaReadinessDetector::new_for_launch(expected_digest.clone(), true);
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(expected_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record),
+            vec!["PROPERTIES"]
+        );
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"D"),
+            vec!["SERVER_READY"]
+        );
+
+        detector
+            .verify_properties_snapshot(&game_directory, &preflight_properties)
+            .unwrap();
+        assert!(!detector.is_ready());
+        detector.server_listener_verified = true;
+        assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn normal_server_properties_save_after_readiness_does_not_stop_full_java() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let bytes = crate::java_properties::MINECRAFT_1_20_1_DEFAULTS;
+        let properties_path = game_directory.join("server.properties");
+        fs::write(&properties_path, bytes).unwrap();
+        let original_properties = JavaProperties::default();
+        let expected_digest = parse_properties(bytes)
+            .unwrap()
+            .minecraft_1_20_1_effective_map()
+            .unwrap()
+            .canonical_digest();
+        let raw_digest = sha256_hex(bytes);
+        let mut detector = FullJavaReadinessDetector::new_for_launch(expected_digest.clone(), true);
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(expected_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record),
+            vec!["PROPERTIES"]
+        );
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"D"),
+            vec!["SERVER_READY"]
+        );
+        verify_properties_before_server_ready(
+            &mut detector,
+            false,
+            &game_directory,
+            &original_properties,
+        )
+        .unwrap();
+        assert!(!detector.is_ready());
+        detector.server_listener_verified = true;
+        assert!(detector.is_ready());
+
+        // Minecraft's setUseWhitelist path persists this change through
+        // ServerPropertiesLoader.apply after the server is already running.
+        let changed_properties = String::from_utf8(bytes.to_vec())
+            .unwrap()
+            .replace("white-list=false", "white-list=true");
+        fs::write(&properties_path, changed_properties).unwrap();
+        verify_properties_before_server_ready(
+            &mut detector,
+            true,
+            &game_directory,
+            &original_properties,
+        )
+        .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn properties_change_before_server_ready_never_publishes_supervisor_readiness() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let bytes = crate::java_properties::MINECRAFT_1_20_1_DEFAULTS;
+        let properties_path = game_directory.join("server.properties");
+        fs::write(&properties_path, bytes).unwrap();
+        let original_properties = JavaProperties::default();
+        let loaded_digest = parse_properties(bytes)
+            .unwrap()
+            .minecraft_1_20_1_effective_map()
+            .unwrap()
+            .canonical_digest();
+        let raw_digest = sha256_hex(bytes);
+        let mut detector = FullJavaReadinessDetector::new_for_launch(loaded_digest.clone(), true);
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(loaded_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record),
+            vec!["PROPERTIES"]
+        );
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        fs::write(
+            &properties_path,
+            String::from_utf8(bytes.to_vec())
+                .unwrap()
+                .replace("motd=A Minecraft Server", "motd=changed before D"),
+        )
+        .unwrap();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut framer = FullJavaChildOutputFramer::new();
+        relay_full_java_child_output(
+            ChildOutputChunk {
+                stream: ChildOutputStream::AuthorityReadiness,
+                bytes: b"D".to_vec(),
+            },
+            &mut stdout,
+            &mut stderr,
+            &mut detector,
+            &mut framer,
+        );
+        assert!(detector.server_ready_record_seen);
+        assert!(!detector.is_ready());
+        let relayed = String::from_utf8(stdout).unwrap();
+        assert!(relayed.contains("RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY"));
+        assert!(!relayed.contains("RS_FABRIC_FULL_JAVA_SERVER_READY"));
+
+        assert!(verify_properties_before_server_ready(
+            &mut detector,
+            false,
+            &game_directory,
+            &original_properties,
+        )
+        .is_err());
+        assert!(!detector.is_ready());
+        assert!(!relayed.contains("RS_FABRIC_FULL_JAVA_SERVER_READY"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn missing_server_properties_uses_the_same_authenticated_sentinel_across_readiness_layers() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("fresh-game");
+        fs::create_dir(&game_directory).unwrap();
+        let original_properties = JavaProperties::default();
+        let expected_digest = original_properties
+            .minecraft_1_20_1_effective_map()
+            .unwrap()
+            .canonical_digest();
+        let mut detector =
+            FullJavaReadinessDetector::new_for_launch(expected_digest.clone(), false);
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(expected_digest.as_bytes());
+        properties_record.extend_from_slice(MISSING_SERVER_PROPERTIES_SHA256.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(&properties_record),
+            vec!["PROPERTIES"]
+        );
+        observe_bind_endpoint(
+            &mut detector,
+            FullJavaBindEndpoint {
+                address: "127.0.0.1".parse().unwrap(),
+                port: 25565,
+                socket_inode: 1,
+            },
+        );
+        assert_eq!(
+            detector.observe_authority_readiness(b"D"),
+            vec!["SERVER_READY"]
+        );
+        assert!(!detector.is_ready());
+        detector
+            .verify_properties_snapshot(&game_directory, &original_properties)
+            .unwrap();
+        assert!(!detector.is_ready());
+        detector.server_listener_verified = true;
+        assert!(detector.is_ready());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reader_thread_setup_failure_kills_and_reaps_the_already_started_child() {
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .expect("the Linux sleep utility is available for the child cleanup test");
+        let child_pid = child.id();
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let readiness_reader_running = AtomicBool::new(true);
+        let error = kill_and_reap_child_after_reader_setup_failure(
+            &mut child,
+            &readiness_reader_running,
+            sender,
+            receiver,
+            Vec::new(),
+            "stdout",
+            std::io::Error::from(std::io::ErrorKind::WouldBlock),
+        );
+        assert!(error.contains("child was killed and reaped"), "{error}");
+        assert!(!Path::new(&format!("/proc/{child_pid}")).exists());
+        assert!(!readiness_reader_running.load(Ordering::Acquire));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn java_child_environment_removes_launcher_and_dynamic_loader_injection_variables() {
+        let mut command = std::process::Command::new("java");
+        command
+            .env("JDK_JAVA_OPTIONS", "-Drsfabric.hostile.jdkJavaOptions=true")
+            .env(
+                "JAVA_TOOL_OPTIONS",
+                "-Drsfabric.hostile.javaToolOptions=true",
+            )
+            .env("_JAVA_OPTIONS", "-Drsfabric.hostile.underscoreOptions=true")
+            .env("LD_PRELOAD", "/tmp/hostile.so")
+            .env("LD_AUDIT", "/tmp/hostile-audit.so")
+            .env("LD_LIBRARY_PATH", "/tmp/hostile-libs");
+        clear_java_launcher_injection_environment(&mut command);
+
+        for name in [
+            "JDK_JAVA_OPTIONS",
+            "JAVA_TOOL_OPTIONS",
+            "_JAVA_OPTIONS",
+            "LD_PRELOAD",
+            "LD_AUDIT",
+            "LD_LIBRARY_PATH",
+        ] {
+            assert!(command
+                .get_envs()
+                .any(|(key, value)| key == std::ffi::OsStr::new(name) && value.is_none()));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn properties_change_or_invalid_private_record_fails_closed() {
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let original_bytes =
+            String::from_utf8(crate::java_properties::MINECRAFT_1_20_1_DEFAULTS.to_vec())
+                .unwrap()
+                .replace("online-mode=true", "online-mode=false")
+                .into_bytes();
+        fs::write(game_directory.join("server.properties"), &original_bytes).unwrap();
+        let original_properties =
+            crate::java_properties::parse_properties(b"online-mode=false\nlevel-name=world\n")
+                .unwrap();
+        let loaded_digest = crate::java_properties::parse_properties(&original_bytes)
+            .unwrap()
+            .canonical_digest();
+        let raw_digest = sha256_hex(&original_bytes);
+        let mut detector = FullJavaReadinessDetector::new();
+        let mut properties_record = Vec::with_capacity(129);
+        properties_record.push(b'C');
+        properties_record.extend_from_slice(loaded_digest.as_bytes());
+        properties_record.extend_from_slice(raw_digest.as_bytes());
+        assert_eq!(
+            detector.observe_authority_readiness(b"HR"),
+            vec!["HOOK", "REDIRECT"]
+        );
+        detector.observe_authority_readiness(&properties_record);
+        fs::write(
+            game_directory.join("server.properties"),
+            String::from_utf8(original_bytes)
+                .unwrap()
+                .replace("online-mode=false", "online-mode=true"),
+        )
+        .unwrap();
+        assert!(detector
+            .verify_properties_snapshot(&game_directory, &original_properties)
+            .is_err());
+        assert!(detector.observe_authority_readiness(b"X").is_empty());
+        assert!(!detector.authority_records_valid);
     }
 
     #[cfg(target_os = "linux")]
@@ -1635,10 +3387,6 @@ mod tests {
     fn invalid_or_out_of_order_native_readiness_records_fail_closed() {
         let mut detector = FullJavaReadinessDetector::new();
         assert!(detector.observe_authority_readiness(b"RH").is_empty());
-        detector.observe(
-            ChildOutputStream::Stdout,
-            b"[Server thread/INFO] (Minecraft) Done (21.632s)! For help, type \"help\"\n",
-        );
         assert!(!detector.is_ready());
         assert!(!detector.authority_records_valid);
     }
@@ -1835,7 +3583,21 @@ mod tests {
 
         let config = FabricLaunchConfig {
             main_class: LOOM_SERVER_LAUNCHER.into(),
-            classpath: "generated-classpath".into(),
+            classpath: std::env::join_paths([
+                PathBuf::from("/fixture/dependency.jar"),
+                PathBuf::from("/fixture/minecraft-merged-1.20.1.jar"),
+                PathBuf::from("/fixture/fabric-loader.jar"),
+            ])
+            .unwrap()
+            .into_string()
+            .unwrap(),
+            system_classpath: std::env::join_paths([
+                PathBuf::from("/fixture/dependency.jar"),
+                PathBuf::from("/fixture/fabric-loader.jar"),
+            ])
+            .unwrap()
+            .into_string()
+            .unwrap(),
             jvm_args: vec![
                 format!("-Dfabric.dli.config={}", dli_config.display()),
                 "-Dfabric.dli.env=server".into(),
@@ -1853,6 +3615,9 @@ mod tests {
         let attestation = GeneratedLaunchAttestation {
             embedded_runtime_config_sha256: encode_hex(&Sha256::digest(&config_bytes)),
             classpath_sha256: encode_hex(&Sha256::digest(config.classpath.as_bytes())),
+            system_classpath_sha256: encode_hex(&Sha256::digest(
+                config.system_classpath.as_bytes(),
+            )),
             dli_launch_config_path: dli_config.canonicalize().unwrap(),
             dli_launch_config_sha256: encode_hex(&Sha256::digest(b"generated DLI config")),
         };
@@ -1933,6 +3698,46 @@ mod tests {
         assert!(validate_launch_config(&wrong_main)
             .unwrap_err()
             .contains(LOOM_SERVER_LAUNCHER));
+    }
+
+    #[test]
+    fn system_classpath_omits_only_the_attested_loom_minecraft_game_jar() {
+        let (_directory, config, _) = launch_fixture();
+        validate_system_classpath_projection(&config.classpath, &config.system_classpath).unwrap();
+
+        let full_system_classpath = std::env::join_paths(std::env::split_paths(&config.classpath))
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let error = validate_system_classpath_projection(&config.classpath, &full_system_classpath)
+            .unwrap_err();
+        assert!(error.contains("no Minecraft game jar"));
+
+        let duplicate_game_classpath = std::env::join_paths([
+            PathBuf::from("/fixture/dependency.jar"),
+            PathBuf::from("/fixture/minecraft-merged-1.20.1.jar"),
+            PathBuf::from("/fixture/minecraft-merged-extra.jar"),
+            PathBuf::from("/fixture/fabric-loader.jar"),
+        ])
+        .unwrap()
+        .into_string()
+        .unwrap();
+        let error = validate_system_classpath_projection(
+            &duplicate_game_classpath,
+            &config.system_classpath,
+        )
+        .unwrap_err();
+        assert!(error.contains("Knot must contain exactly one"));
+
+        let too_short_system_classpath =
+            std::env::join_paths([Path::new("/fixture/dependency.jar")])
+                .unwrap()
+                .into_string()
+                .unwrap();
+        let error =
+            validate_system_classpath_projection(&config.classpath, &too_short_system_classpath)
+                .unwrap_err();
+        assert!(error.contains("must preserve the generated Knot classpath"));
     }
 
     #[test]
@@ -2041,6 +3846,9 @@ mod tests {
         let snapshot_path = snapshot.path();
         let arguments = jvm_arguments_with_dli_snapshot(&config, &snapshot_path).unwrap();
         assert!(arguments.contains(&format!("-Dfabric.dli.config={}", snapshot_path.display())));
+        assert!(arguments.iter().all(|argument| {
+            !argument.starts_with("-Drsfabric.phase8.expectedServerProperties")
+        }));
         assert!(!arguments.contains(&format!(
             "-Dfabric.dli.config={}",
             launch_config_path.display()
