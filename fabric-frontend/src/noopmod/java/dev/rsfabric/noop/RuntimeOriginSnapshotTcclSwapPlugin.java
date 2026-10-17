@@ -241,6 +241,13 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
         if (mixinClassName.endsWith(".ServerPortGetterOverwriteMixin")) {
             return Boolean.getBoolean("rsfabric.test.serverPortGetterOverwriteProbe");
         }
+        if (mixinClassName.endsWith(".NettySuccessfulBindWithoutSocketMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyBindNoopProbe")
+                    || Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
+        }
+        if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
+            return Boolean.getBoolean("rsfabric.test.nettyNioVirtualBindSpoofProbe");
+        }
         if (mixinClassName.endsWith(".Phase8BenignTickMixin")) {
             return Boolean.getBoolean("rsfabric.test.phase8BenignTickMixin");
         }
@@ -249,5 +256,9 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
     @Override public List<String> getMixins() { return List.of(); }
     @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
-    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (mixinClassName.endsWith(".NettyNioVirtualBindStateSpoofMixin")) {
+            System.out.println("RS_FABRIC_PHASE8_NETTY_NIO_VIRTUAL_SPOOF_MIXIN_APPLIED target=" + targetClassName);
+        }
+    }
 }

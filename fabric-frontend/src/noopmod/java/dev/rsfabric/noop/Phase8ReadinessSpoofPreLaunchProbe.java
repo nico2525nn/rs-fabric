@@ -29,6 +29,8 @@ public final class Phase8ReadinessSpoofPreLaunchProbe implements PreLaunchEntryp
             expectPrivateNativeSecurityRejection(bridge, "onSessionRedirected");
             expectPrivateNativeSecurityRejection(
                     bridge, "onServerPropertiesLoaded", String.class, String.class);
+            expectPrivateNativeSecurityRejection(
+                    bridge, "onServerNetworkBindCompleted", Object.class, java.net.InetAddress.class, int.class);
             expectPrivateNativeSecurityRejection(bridge, "onServerReady");
             expectPrivateNativeSecurityRejection(bridge, "onServerStartupRejected");
             assertHookNativeCallbackWasRemoved(systemLoader);
@@ -100,6 +102,7 @@ public final class Phase8ReadinessSpoofPreLaunchProbe implements PreLaunchEntryp
         Object[] arguments = new Object[parameterTypes.length];
         for (int index = 0; index < parameterTypes.length; index++) {
             if (parameterTypes[index] == String.class) arguments[index] = "0";
+            if (parameterTypes[index] == int.class) arguments[index] = 0;
         }
         Method method = bridge.getDeclaredMethod(name, parameterTypes);
         method.setAccessible(true);

@@ -40,6 +40,8 @@ public final class Phase8ServerReadinessBridge {
             "net.minecraft.server.dedicated.MinecraftDedicatedServer";
     private static final String MINECRAFT_SERVER_BASE_CLASS = "net.minecraft.server.MinecraftServer";
     private static final String SERVER_NETWORK_IO_CLASS = "net.minecraft.server.ServerNetworkIo";
+    private static final String NETTY_EPOLL_SERVER_SOCKET_CHANNEL = "io.netty.channel.epoll.EpollServerSocketChannel";
+    private static final String NETTY_NIO_SERVER_SOCKET_CHANNEL = "io.netty.channel.socket.nio.NioServerSocketChannel";
     private static final String DEDICATED_SERVER_CLASS =
             "net.minecraft.server.dedicated.MinecraftDedicatedServer";
     private static final String ABSTRACT_PROPERTIES_HANDLER_CLASS =
@@ -92,6 +94,7 @@ public final class Phase8ServerReadinessBridge {
     private static final AtomicReference<ServerPropertiesReceipt> SERVER_PROPERTIES_RECEIPT =
             new AtomicReference<>();
     private static final AtomicBoolean SESSION_REDIRECT_RECEIPT_SENT = new AtomicBoolean();
+    private static final AtomicBoolean SERVER_BIND_RECEIPT_SENT = new AtomicBoolean();
     private static final ThreadLocal<Object> SERVER_STARTUP_CONTEXT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> POST_LOAD_VALIDATION =
             ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -103,6 +106,9 @@ public final class Phase8ServerReadinessBridge {
     private static native void onSessionRedirected();
 
     private static native void onServerPropertiesLoaded(String loadedPropertiesDigest, String rawSha256);
+
+    private static native void onServerNetworkBindCompleted(
+            Object channel, InetAddress requestedAddress, int requestedPort);
 
     private static native void onServerReady();
 
@@ -238,14 +244,144 @@ public final class Phase8ServerReadinessBridge {
         try {
             String configuredIp = (String) handler.getClass().getField("serverIp").get(handler);
             int configuredPort = handler.getClass().getField("serverPort").getInt(handler);
-            InetAddress expectedAddress = configuredIp.isEmpty() ? null : InetAddress.getByName(configuredIp);
-            if (!java.util.Objects.equals(expectedAddress, address) || configuredPort != port) {
+            if (!configuredBindAddressMatches(configuredIp, address) || configuredPort != port) {
                 rejectServerBinding("Minecraft selected a bind endpoint that differs from authenticated settings: "
-                        + "expected=" + expectedAddress + ":" + configuredPort
+                        + "configured=" + configuredIp + ":" + configuredPort
                         + " actual=" + address + ":" + port);
             }
-        } catch (ReflectiveOperationException | IOException error) {
+        } catch (ReflectiveOperationException error) {
             rejectServerBinding("cannot verify the actual Minecraft bind endpoint: " + error.getClass().getName());
+        }
+    }
+
+    /** Uses Minecraft's already resolved address for hostnames and parses literals without DNS. */
+    static boolean configuredBindAddressMatches(String configuredIp, InetAddress minecraftAddress) {
+        if (configuredIp == null) {
+            return false;
+        }
+        if (configuredIp.isEmpty()) {
+            return minecraftAddress == null;
+        }
+        boolean ipv4DigitsAndDots = configuredIp.chars().allMatch(
+                character -> character == '.' || character >= '0' && character <= '9');
+        boolean numericAddressCandidate = configuredIp.indexOf(':') >= 0 || ipv4DigitsAndDots;
+        InetAddress numericAddress = parseNumericAddressLiteral(configuredIp);
+        if (numericAddressCandidate) {
+            return numericAddress != null && numericAddress.equals(minecraftAddress);
+        }
+        // ServerNetworkIo has already resolved a configured hostname before this check.
+        return minecraftAddress != null;
+    }
+
+    private static InetAddress parseNumericAddressLiteral(String value) {
+        boolean ipv4DigitsAndDots = !value.isEmpty() && value.chars().allMatch(
+                character -> character == '.' || character >= '0' && character <= '9');
+        if (ipv4DigitsAndDots) {
+            try {
+                // Numeric-only IPv4 forms are parsed locally by InetAddress, including Java's
+                // supported abbreviated forms; they cannot name a DNS host.
+                InetAddress address = InetAddress.getByName(value);
+                return address instanceof java.net.Inet4Address ? address : null;
+            } catch (java.net.UnknownHostException invalidLiteral) {
+                return null;
+            }
+        }
+        if (value.indexOf(':') < 0) {
+            return null;
+        }
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (!(character == ':' || character == '.' || character == '%'
+                    || character >= '0' && character <= '9'
+                    || character >= 'a' && character <= 'z'
+                    || character >= 'A' && character <= 'Z'
+                    || character == '_' || character == '-')) {
+                return null;
+            }
+        }
+        try {
+            // A colon makes this an IPv6 literal path in InetAddress; it does not consult DNS.
+            return InetAddress.getByName(value);
+        } catch (java.net.UnknownHostException invalidLiteral) {
+            return null;
+        }
+    }
+
+    /** Confirms Netty retained a live kernel-backed server channel after bind returned. */
+    public static void assertServerNetworkBindCompleted(
+            Object server, Object networkIo, InetAddress address, int port) {
+        requireDedicatedServerCaller(server, "setupServer", "()Z");
+        ClassLoader loader = verifiedKnotLoader();
+        if (!isExactClassFromLoader(networkIo, SERVER_NETWORK_IO_CLASS, loader)) {
+            rejectServerBinding("Minecraft completed a bind through an unverified ServerNetworkIo receiver");
+        }
+        try {
+            Class<?> networkIoType = loadClass(SERVER_NETWORK_IO_CLASS, loader);
+            Field channelsField = networkIoType.getDeclaredField("channels");
+            if (channelsField.getDeclaringClass() != networkIoType
+                    || channelsField.getType() != java.util.List.class
+                    || Modifier.isStatic(channelsField.getModifiers())
+                    || !Modifier.isFinal(channelsField.getModifiers())) {
+                rejectServerBinding("Minecraft ServerNetworkIo channel registry differs from the pinned 1.20.1 layout");
+            }
+            channelsField.setAccessible(true);
+            Object rawChannels = channelsField.get(networkIo);
+            if (!(rawChannels instanceof java.util.List<?>)) {
+                rejectServerBinding("Minecraft ServerNetworkIo has no active channel registry");
+                throw new AssertionError("Phase 8 bind rejection returned unexpectedly");
+            }
+            java.util.List<?> channels = (java.util.List<?>) rawChannels;
+            java.util.List<?> channelSnapshot;
+            synchronized (channels) {
+                channelSnapshot = java.util.List.copyOf(channels);
+            }
+
+            Class<?> futureType = loadClass("io.netty.channel.ChannelFuture", loader);
+            int matchingServerChannels = 0;
+            Object verifiedChannel = null;
+            for (Object future : channelSnapshot) {
+                if (!futureType.isInstance(future)) {
+                    rejectServerBinding("Minecraft ServerNetworkIo retained a non-Netty bind future");
+                }
+                Object channel = futureType.getMethod("channel").invoke(future);
+                if (!isExpectedServerSocketChannel(channel, loader)) {
+                    continue;
+                }
+                matchingServerChannels++;
+                verifiedChannel = channel;
+            }
+            if (matchingServerChannels != 1) {
+                rejectServerBinding("Minecraft bind did not retain exactly one Netty TCP server channel");
+            }
+            if (!SERVER_BIND_RECEIPT_SENT.compareAndSet(false, true)) {
+                rejectServerBinding("Minecraft attempted to publish more than one completed server bind endpoint");
+            }
+            // Native code inspects the channel's real kernel descriptor. Netty's public
+            // isActive/localAddress/future accessors are virtual and cannot attest a bind.
+            try {
+                onServerNetworkBindCompleted(verifiedChannel, address, port);
+            } catch (Throwable failure) {
+                rejectServerBinding("native kernel validation rejected Minecraft's Netty bind: "
+                        + failure.getClass().getName());
+            }
+        } catch (ReflectiveOperationException error) {
+            rejectServerBinding("cannot verify the completed Minecraft Netty bind: " + error.getClass().getName());
+        }
+    }
+
+    private static boolean isExpectedServerSocketChannel(Object channel, ClassLoader loader) {
+        return isResolvedClass(channel, NETTY_EPOLL_SERVER_SOCKET_CHANNEL, loader)
+                || isResolvedClass(channel, NETTY_NIO_SERVER_SOCKET_CHANNEL, loader);
+    }
+
+    private static boolean isResolvedClass(Object value, String binaryName, ClassLoader loader) {
+        if (value == null || loader == null) {
+            return false;
+        }
+        try {
+            return Class.forName(binaryName, false, loader) == value.getClass();
+        } catch (ClassNotFoundException error) {
+            return false;
         }
     }
 
@@ -608,12 +744,16 @@ public final class Phase8ServerReadinessBridge {
 
     private static StackWalker.StackFrame dedicatedServerCallerFrame(String methodName, String descriptor) {
         StackWalker.StackFrame caller = CALLER_WALKER.walk(frames -> frames
-                .skip(3)
                 .filter(frame -> {
                     String name = frame.getClassName();
-                    return !name.startsWith("java.lang.reflect.")
+                    return !Phase8ServerReadinessBridge.class.getName().equals(name)
+                            && !name.startsWith(Phase8ServerReadinessBridge.class.getName() + "$")
+                            && !name.startsWith("java.lang.StackWalker")
+                            && !name.startsWith("java.lang.reflect.")
                             && !name.startsWith("jdk.internal.reflect.")
-                            && !name.startsWith("sun.reflect.");
+                            && !name.startsWith("sun.reflect.")
+                            && !name.startsWith("java.lang.invoke.")
+                            && !name.startsWith("jdk.internal.invoke.");
                 })
                 .findFirst()
                 .orElse(null));
