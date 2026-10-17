@@ -168,9 +168,15 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             if (postMixinBytes == null || postMixinBytes.length == 0) {
                 return failClosed("Knot returned empty post-Mixin bytes for " + className);
             }
-            if (dedicatedServer && PinnedMinecraft1201Methods.declaresMethod(
-                    postMixinBytes, MINECRAFT_DEDICATED_SERVER_CLASS, "loadWorld", "()V")) {
-                return failClosed("post-Mixin MinecraftDedicatedServer declares a virtual loadWorld override");
+            String dedicatedServerOverride = dedicatedServer
+                    ? PinnedMinecraft1201Methods.unpinnedDedicatedServerLifecycleOverride(postMixinBytes)
+                    : null;
+            if (dedicatedServerOverride != null) {
+                String reason = "loadWorld()V".equals(dedicatedServerOverride)
+                        ? "post-Mixin MinecraftDedicatedServer declares a virtual loadWorld override"
+                        : "post-Mixin MinecraftDedicatedServer declares an unauthenticated virtual lifecycle override: "
+                                + dedicatedServerOverride;
+                return failClosed(reason);
             }
             if (!PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(className, postMixinBytes)) {
                 try {

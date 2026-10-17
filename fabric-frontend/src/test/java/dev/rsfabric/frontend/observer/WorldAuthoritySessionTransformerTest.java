@@ -13,6 +13,7 @@ import java.io.PrintWriter;
 import java.security.Permission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.io.StringWriter;
 
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
@@ -335,15 +337,43 @@ final class WorldAuthoritySessionTransformerTest {
     }
 
     private static byte[] addVoidMethod(byte[] original, String methodName) {
+        return addTypedMethod(original, methodName, "()V");
+    }
+
+    private static byte[] addTypedMethod(byte[] original, String methodName, String descriptor) {
         ClassReader reader = new ClassReader(original);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public void visitEnd() {
-                MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, methodName, "()V", null, null);
+                MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, methodName, descriptor, null, null);
                 method.visitCode();
-                method.visitInsn(Opcodes.RETURN);
-                method.visitMaxs(0, 1);
+                Type returnType = Type.getReturnType(descriptor);
+                switch (returnType.getSort()) {
+                    case Type.VOID -> method.visitInsn(Opcodes.RETURN);
+                    case Type.BOOLEAN, Type.BYTE, Type.CHAR, Type.SHORT, Type.INT -> {
+                        method.visitInsn(Opcodes.ICONST_0);
+                        method.visitInsn(Opcodes.IRETURN);
+                    }
+                    case Type.LONG -> {
+                        method.visitInsn(Opcodes.LCONST_0);
+                        method.visitInsn(Opcodes.LRETURN);
+                    }
+                    case Type.FLOAT -> {
+                        method.visitInsn(Opcodes.FCONST_0);
+                        method.visitInsn(Opcodes.FRETURN);
+                    }
+                    case Type.DOUBLE -> {
+                        method.visitInsn(Opcodes.DCONST_0);
+                        method.visitInsn(Opcodes.DRETURN);
+                    }
+                    case Type.ARRAY, Type.OBJECT -> {
+                        method.visitInsn(Opcodes.ACONST_NULL);
+                        method.visitInsn(Opcodes.ARETURN);
+                    }
+                    default -> throw new IllegalArgumentException("unsupported test return type: " + returnType);
+                }
+                method.visitMaxs(0, 0);
                 method.visitEnd();
                 super.visitEnd();
             }
@@ -358,8 +388,12 @@ final class WorldAuthoritySessionTransformerTest {
             assertNotNull(classBytes,
                     "pinned Minecraft 1.20.1 MinecraftDedicatedServer class must be on the test classpath");
             byte[] original = classBytes.readAllBytes();
-            assertEquals(3, PinnedMinecraft1201Methods.fingerprintsForClass(
-                    PinnedMinecraft1201Methods.DEDICATED_SERVER, original).size());
+            var dedicatedServerFingerprints = PinnedMinecraft1201Methods.fingerprintsForClass(
+                    PinnedMinecraft1201Methods.DEDICATED_SERVER, original);
+            assertEquals(4, dedicatedServerFingerprints.size());
+            assertEquals(
+                    "3ef287e82a94b2d5fbabc4a7f20775850c7e20abaa7e379124b77ad5749030a9",
+                    dedicatedServerFingerprints.get("net/minecraft/server/dedicated/MinecraftDedicatedServer#exit()V"));
             byte[] rewritten = WorldAuthoritySessionTransformer.transformDedicatedServerStartup(original);
             assertNotNull(rewritten);
             assertTrue(rewritten.length > original.length,
@@ -840,24 +874,39 @@ final class WorldAuthoritySessionTransformerTest {
     }
 
     @Test
-    void dedicatedServerCannotDeclareLoadWorldOverrideAndAllReadinessClassesGetLoaderGuards() throws Exception {
+    void dedicatedServerCannotRedirectPinnedLifecycleDispatchAndAllReadinessClassesGetLoaderGuards()
+            throws Exception {
         try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
                 "net/minecraft/server/dedicated/MinecraftDedicatedServer.class")) {
             assertNotNull(classBytes);
             byte[] original = classBytes.readAllBytes();
             var expected = PinnedMinecraft1201Methods.expectedFingerprintsForClass(
                     PinnedMinecraft1201Methods.DEDICATED_SERVER);
-            byte[] withVirtualOverride = addVoidMethod(original, "loadWorld");
-            assertTrue(PinnedMinecraft1201Methods.declaresMethod(
-                    withVirtualOverride,
-                    PinnedMinecraft1201Methods.DEDICATED_SERVER,
-                    "loadWorld",
-                    "()V"));
+            Map<String, String> lifecycleOverrides = Map.of(
+                    "loadWorld", "()V",
+                    "stop", "(Z)V",
+                    "runServer", "()V",
+                    "save", "(ZZZ)Z",
+                    "saveAll", "(ZZZ)Z");
+            for (Map.Entry<String, String> lifecycleOverride : lifecycleOverrides.entrySet()) {
+                byte[] withVirtualOverride = addTypedMethod(
+                        original, lifecycleOverride.getKey(), lifecycleOverride.getValue());
+                assertEquals(
+                        lifecycleOverride.getKey() + lifecycleOverride.getValue(),
+                        PinnedMinecraft1201Methods.unpinnedDedicatedServerLifecycleOverride(withVirtualOverride),
+                        "the virtual dispatch guard must identify " + lifecycleOverride.getKey());
+                assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
+                        PinnedMinecraft1201Methods.DEDICATED_SERVER,
+                        withVirtualOverride,
+                        expected),
+                        "a DedicatedServer override would redirect a pinned lifecycle call: "
+                                + lifecycleOverride.getKey());
+            }
             assertFalse(PinnedMinecraft1201Methods.matchesPinnedReadinessMethods(
                     PinnedMinecraft1201Methods.DEDICATED_SERVER,
-                    withVirtualOverride,
+                    changeMethodBytecode(original, "exit", "()V"),
                     expected),
-                    "a DedicatedServer override would intercept setupServer's virtual world-load dispatch");
+                    "the DedicatedServer exit implementation closes lifecycle resources and must remain pinned");
         }
 
         for (String readinessClass : List.of(

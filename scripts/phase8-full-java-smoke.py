@@ -1210,6 +1210,16 @@ def run_smoke():
             environment,
             gradle_jdk,
             jdk17,
+            f"phase8-dedicated-stop-override-attack-{run_id[:12]}",
+            ["-Prsfabric.dedicatedServerStopOverrideProbe=true"],
+        )
+        report["dedicatedServerStopOverrideRejectedBeforeReady"] = verify_shutdown_hook_overwrite_rejected(
+            command, child_environment, cache_root, mod_jar, "stopOverride"
+        )
+        rebuild_phase8_runtime_config(
+            environment,
+            gradle_jdk,
+            jdk17,
             f"phase8-server-network-io-subclass-attack-{run_id[:12]}",
             ["-Prsfabric.serverNetworkIoSubclassProbe=true"],
         )
@@ -2520,6 +2530,12 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             "post-Mixin MinecraftDedicatedServer declares a virtual loadWorld override"
         )
         overwrite_marker = "RS_FABRIC_PHASE8_DEDICATED_LOAD_WORLD_OVERRIDE_MARKER"
+    elif change == "stopOverride":
+        probe_label = "dedicated-stop-override"
+        expected_pin_failure = (
+            "post-Mixin MinecraftDedicatedServer declares an unauthenticated virtual lifecycle override: stop(Z)V"
+        )
+        overwrite_marker = "RS_FABRIC_PHASE8_DEDICATED_STOP_OVERRIDE_MARKER"
     elif change == "networkIoSubclass":
         probe_label = "server-network-io-subclass"
         expected_pin_failure = "RS_FABRIC_PHASE8_SERVER_NETWORK_IO_REJECTED"
@@ -2601,15 +2617,21 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             or expected_pin_failure not in output
             or (getter_overwrite_ran and overwrite_marker not in output)
             or (not getter_overwrite_ran and overwrite_marker in output)
-            or (change not in ("loadWorldOverride", "networkIoSubclass", "propertiesHandlerTamper",
+            or (change not in ("loadWorldOverride", "stopOverride", "networkIoSubclass", "propertiesHandlerTamper",
                                "serverIpGetter", "serverPortGetter")
                 and "RS_FABRIC_FULL_JAVA_READINESS record=REDIRECT" in output)
             or "RS_FABRIC_FULL_JAVA_READINESS record=SERVER_READY" in output
             or (change not in ("networkIoSubclass", "serverIpGetter", "serverPortGetter")
                 and "Starting minecraft server version 1.20.1" in output)
             or "Preparing start region for dimension minecraft:overworld" in output
-            or ((change not in ("loadWorldOverride", "networkIoSubclass", "propertiesHandlerTamper",
-                                "serverIpGetter", "serverPortGetter"))
+            or ((change not in (
+                    "loadWorldOverride",
+                    "stopOverride",
+                    "networkIoSubclass",
+                    "propertiesHandlerTamper",
+                    "serverIpGetter",
+                    "serverPortGetter",
+                ))
                 and (world_root / "level.dat").exists())
             or generated_world_data
             or (change == "sessionConstructor" and decoy_path.exists())
@@ -2644,6 +2666,8 @@ def verify_shutdown_hook_overwrite_rejected(command, child_environment, cache_ro
             result["listeningSocketOverwriteRejectedByReadinessClosurePin"] = True
         if change == "loadWorldOverride":
             result["dedicatedServerVirtualLoadWorldOverrideRejected"] = True
+        if change == "stopOverride":
+            result["dedicatedServerVirtualStopOverrideRejected"] = True
         if change == "networkIoSubclass":
             result["unverifiedServerNetworkIoReceiverRejectedBeforeBind"] = True
         if change == "propertiesHandlerTamper":
