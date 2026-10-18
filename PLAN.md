@@ -2044,7 +2044,26 @@ Nativeizationは候補ごとに実測して採否を決める。Rustへ移した
 
 ### Phase 12
 
-Optional semantic Nativeizer/AOT研究。
+Semantic NativeizerとJava AOTの適用範囲を調査し、production採用可否を決める。
+
+#### 調査結果（2026-10-19）
+
+GraalVM for JDK 25 Native Imageはbuild時のclosed-world解析を前提とする。静的解析が予測できないreflection、JNI、resource等の動的アクセスは、metadataまたは対応するbuild-time登録で補う。これは未知のruntime class定義を任意に受け入れる仕組みではないため、任意のFabric Modが起動時に追加・変換される既存のFULL_JAVA compatibility境界をNative Imageで一般的に置き換えることはできない。metadataをModpackごとに集めれば限定された固定構成を調査できる可能性はあるが、未検証Modpackを受け入れるterminal fallbackとしての互換性証明にはならない。[GraalVM for JDK 25 Native Image公式ガイド](https://www.graalvm.org/jdk25/reference-manual/native-image/)および[JDK 25 Reachability Metadata](https://www.graalvm.org/jdk25/reference-manual/native-image/metadata/)を参照。
+
+HotSpot AOT cacheは別の仕組みである。cacheはJDK 24で導入され、JDK 25の[JEP 515: Ahead-of-Time Method Profiling](https://openjdk.org/jeps/515)でtraining runのmethod execution profileを保存する機能が加わった。HotSpotは保存profileを起動時に利用してJIT compilationを早く始められるため、startup/warm-up候補として評価する価値はある。一方、profile保存はcompiled methodそのもののcacheやJava/Rust間のsemantic mappingではない。Oracleの[JDK 25変更点](https://docs.oracle.com/en/java/javase/25/migrate/significant-changes-jdk-25.html)はこのJEP 515の動作を説明しているが、[JDK 26 `java`仕様](https://docs.oracle.com/en/java/javase/26/docs/specs/man/java.html#ahead-of-time-cache)のcache内容の短い説明はclassとheap objectのみを列挙し、profileの記載が一致しない。本計画ではJEP 515とJDK 25変更点に記載されたprofile対応を採用し、実際のJDK buildで必ず検証する。
+
+cacheはapplication classpath、JDK release、OS、CPU architectureに依存し、代表workloadでのtraining、assembly、production起動が必要となる。Oracle仕様は一部のJVMTI optionをcache非互換要因として挙げる。OpenJDKのAOT/Java-agent実装記録では、training中のtransform対象classをcache configurationから除外し、assembly中はagentをロードせず、production時の変換内容がarchiveと衝突しないようにしている。本プロジェクトの検証起動はPost-Mixin observer Java agent、native definition-admission/JVMTI agent、およびFabric/Mixin transformationを含むが、これらを併用したAOT training/assembly/productionの互換性は未確認である。AOT cacheが使えない場合の通常HotSpot fallbackを含め、正確なagent引数と変換classで個別に証明する必要がある。[Oracle JDK仕様](https://docs.oracle.com/en/java/javase/26/docs/specs/man/java.html#ahead-of-time-cache)および[OpenJDKのJava-agent/AOT実装記録](https://mail.openjdk.org/pipermail/serviceability-dev/2025-May/063606.html)を参照。
+
+Phase 11のCreate測定は512回warm-up後のsteady-state比較であり、JDK 25+のAOT profileによるstartup/warm-up改善を評価していない。したがってPhase 11は測定対象のRust/JNI候補を本番Create pathへ接続しない根拠であり、AOTの起動・warm-up効果を否定する証拠ではない。
+
+#### 判断
+
+1. Native ImageをFULL_JAVA fallbackや任意Modpackのruntimeとして採用しない。closed-world制約は本Architectureのcompatibility要件と一致しない。
+2. Java 17 baselineを変更してAOT cacheを有効化しない。AOT profileはstartup/warm-up最適化として別に有望だが、JDK 25以降への移行理由、Fabric/Mixin互換性、現在のJava/JVMTI agentとtransformを含めた性能測定がまだない。Phase 11のsteady-state結果からAOTの効果を推論しない。
+3. Nativeizerは引き続きJava bytecode compilerではなくsemantic mapperとする。post-Mixin後の正確なclass/method fingerprintに対する許可済みoperationだけをRustへ対応付け、未対応operation、未知fingerprint、metadata不足、parity失敗はJava island/FULL_JAVAへfail closedする。
+4. Phase 11のCreate候補はJava/JNI end-to-end測定で性能基準を満たさなかったため、同じRust/JNI候補を本番Create pathには接続しない。HotSpot AOT cacheはJIT profileを使う別の起動・warm-up最適化課題であり、Phase 11の測定からその採否を導かない。
+
+このPhaseの結論は「現行Java 17 Architectureではproduction採用しない」であり、調査を未完了のまま保留するものではない。将来再検討する場合は、AOTについてJDK upgradeとmodpack compatibilityを先に独立証明し、現在のJava/JVMTI agentおよびMixin transformationを含む同一pinned launchでtraining、assembly、productionを実行する。AOT cache利用/通常HotSpot fallbackの両方でcold startup、warm-up、steady-state tick、memoryを比較する。Nativeizerについてはpost-Mixin fingerprintの再現性、意味parity、fixture cleanup、Java snapshot生成とJNIを含むend-to-end性能向上を各pinned candidateで示す。いずれも未知入力が通常のJava fallbackへ安全に戻ることを実動作で確認し、測定可能な利得がなければ本番へ接続しない。
 
 ---
 
