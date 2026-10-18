@@ -28,6 +28,27 @@ public final class FullJavaReadinessProtocol {
         Capability value();
     }
 
+    /** Implemented by each compiled provider registered in the shared readiness manifest. */
+    public interface EvidenceProvider {
+        Capability capability();
+    }
+
+    /** Narrow evidence channel exposed to providers after the runtime verifies their artifact. */
+    public interface EvidenceSink {
+        void sessionHookInstalled();
+
+        void sessionPathRedirected();
+    }
+
+    /** Session/path capability callbacks are invoked only after the agent verifies each boundary. */
+    public interface SessionPathEvidenceProvider extends EvidenceProvider {
+        void attach(EvidenceSink sink);
+
+        void reportVerifiedHookInstallation();
+
+        void reportVerifiedSessionPath();
+    }
+
     public enum Version {
         LEGACY_V1("legacy-v1"),
         AUTHENTICATED_V2("authenticated-v2");

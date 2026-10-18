@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.observer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
@@ -16,6 +17,19 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 final class FabricRuntimeOriginSnapshotTransformerTest {
+    @Test
+    void sessionPathOnlyModeDoesNotInstrumentUnrelatedFabricClasses() {
+        byte[] transformed = new FabricRuntimeOriginSnapshotTransformer(true).transform(
+                null,
+                ClassLoader.getSystemClassLoader(),
+                "net/fabricmc/loader/impl/launch/knot/Knot",
+                null,
+                null,
+                new byte[] {0});
+
+        assertNull(transformed);
+    }
+
     @Test
     void returnsMalformedReplacementBytesWhenPinnedHookInstallationFails() {
         byte[] failedClosed = new FabricRuntimeOriginSnapshotTransformer().transform(
@@ -708,7 +722,14 @@ final class FabricRuntimeOriginSnapshotTransformerTest {
                 .filter(hook -> hook.startsWith(
                         "getPostMixinClassByteArray=captureRuntimePostMixinClassDefinitionSourceFromKnot"))
                 .count());
-        assertTrue(sourceHooks.stream().allMatch(hook -> hook.endsWith("V")));
+        assertEquals(2, sourceHooks.stream()
+                .filter(hook -> hook.equals(
+                        "getPostMixinClassByteArray=transformWorldAuthorityClassBytesFromKnot"
+                                + "(Ljava/lang/Object;Ljava/lang/ClassLoader;Ljava/lang/String;[B)[B"))
+                .count());
+        assertTrue(sourceHooks.stream()
+                .filter(hook -> !hook.contains("transformWorldAuthorityClassBytesFromKnot"))
+                .allMatch(hook -> hook.endsWith("V")));
     }
 
     private byte[] transform(String internalName, byte[] classBytes) {

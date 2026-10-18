@@ -250,6 +250,7 @@ sourceSets {
 
 dependencies {
     agentCompileOnly 'org.ow2.asm:asm:9.10.1'
+    agentCompileOnly sourceSets.bridge.output
 }
 
 tasks.register('bridgeJar', Jar) {
@@ -677,6 +678,7 @@ tasks.register('compileRuntimeDefinitionAdmissionGateJniTestHelper', Exec) {
             '-Werror',
             '-fPIC',
             '-shared',
+            '-pthread',
             "-I${include.absolutePath}",
             "-I${platformInclude.absolutePath}",
             runtimeDefinitionAdmissionGateJniTestSource.asFile.absolutePath,
@@ -1397,6 +1399,7 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
             '-Wall',
             '-Wextra',
             '-Werror',
+            '-pthread',
             '-fPIC',
             '-shared',
             "-I${include.absolutePath}",

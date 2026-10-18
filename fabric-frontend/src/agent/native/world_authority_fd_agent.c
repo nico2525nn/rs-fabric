@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,8 +17,16 @@
 static jvmtiEnv *agent_jvmti;
 static int readiness_descriptor = -1;
 static int config_descriptor = -1;
+static pthread_mutex_t readiness_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int readiness_protocol = -1;
+static int readiness_magic_sent;
+static int readiness_failed;
 static int hook_record_sent;
 static int redirect_record_sent;
+static int world_authority_descriptor = -1;
+static jobject expected_knot_loader;
+static jclass observer_agent_class;
+static jmethodID verify_constructed_session_path_method;
 
 static jint fail_agent_load(const char *reason, int error_number) {
     if (error_number == 0) {
@@ -72,22 +81,191 @@ static int set_close_on_exec(int descriptor, const char *label) {
 }
 
 static void throw_io_failure(JNIEnv *environment, const char *message) {
+    if ((*environment)->ExceptionCheck(environment)) {
+        return;
+    }
     jclass exception_class = (*environment)->FindClass(environment, "java/lang/IllegalStateException");
     if (exception_class != NULL) {
         (*environment)->ThrowNew(environment, exception_class, message);
     }
 }
 
-static void write_readiness_record(JNIEnv *environment, char record, int *already_sent) {
-    if (__atomic_exchange_n(already_sent, 1, __ATOMIC_SEQ_CST) != 0) {
+static int class_has_signature(jvmtiEnv *jvmti, jclass type, const char *expected_signature) {
+    if (type == NULL) {
+        return 0;
+    }
+    char *signature = NULL;
+    char *generic_signature = NULL;
+    if ((*jvmti)->GetClassSignature(jvmti, type, &signature, &generic_signature) != JVMTI_ERROR_NONE
+            || signature == NULL) {
+        return 0;
+    }
+    int matches = strcmp(signature, expected_signature) == 0;
+    (*jvmti)->Deallocate(jvmti, (unsigned char *)signature);
+    if (generic_signature != NULL) {
+        (*jvmti)->Deallocate(jvmti, (unsigned char *)generic_signature);
+    }
+    return matches;
+}
+
+static jobject system_class_loader(JNIEnv *environment) {
+    jclass class_loader_class = (*environment)->FindClass(environment, "java/lang/ClassLoader");
+    if (class_loader_class == NULL) {
+        return NULL;
+    }
+    jmethodID get_system_loader = (*environment)->GetStaticMethodID(
+            environment, class_loader_class, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    if (get_system_loader == NULL) {
+        return NULL;
+    }
+    return (*environment)->CallStaticObjectMethod(environment, class_loader_class, get_system_loader);
+}
+
+static int class_is_system_defined(jvmtiEnv *jvmti, JNIEnv *environment, jclass type) {
+    jobject defining_loader = NULL;
+    if ((*jvmti)->GetClassLoader(jvmti, type, &defining_loader) != JVMTI_ERROR_NONE) {
+        return 0;
+    }
+    jobject system_loader = system_class_loader(environment);
+    if (system_loader == NULL || (*environment)->ExceptionCheck(environment)) {
+        return 0;
+    }
+    return (*environment)->IsSameObject(environment, defining_loader, system_loader) == JNI_TRUE;
+}
+
+static int loader_is_system_defined_knot(jvmtiEnv *jvmti, JNIEnv *environment, jobject loader) {
+    if (loader == NULL) {
+        return 0;
+    }
+    jclass loader_class = (*environment)->GetObjectClass(environment, loader);
+    if (!class_has_signature(
+                jvmti, loader_class, "Lnet/fabricmc/loader/impl/launch/knot/KnotClassLoader;")) {
+        return 0;
+    }
+    jobject defining_loader = NULL;
+    if ((*jvmti)->GetClassLoader(jvmti, loader_class, &defining_loader) != JVMTI_ERROR_NONE) {
+        return 0;
+    }
+    jobject system_loader = system_class_loader(environment);
+    if (system_loader == NULL || (*environment)->ExceptionCheck(environment)) {
+        return 0;
+    }
+    return (*environment)->IsSameObject(environment, defining_loader, system_loader) == JNI_TRUE;
+}
+
+static void configure_expected_knot_loader(
+        JNIEnv *environment, jclass owner, jobject loader) {
+    (void)owner;
+    if (!loader_is_system_defined_knot(agent_jvmti, environment, loader)) {
+        throw_io_failure(environment, "readiness verifier received an untrusted Knot class loader");
         return;
     }
-    ssize_t written;
-    do {
-        written = write(readiness_descriptor, &record, 1);
-    } while (written == -1 && errno == EINTR);
-    if (written != 1) {
-        *already_sent = 0;
+    jobject candidate = (*environment)->NewGlobalRef(environment, loader);
+    if (candidate == NULL) {
+        throw_io_failure(environment, "cannot retain the verified Knot class loader");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        (*environment)->DeleteGlobalRef(environment, candidate);
+        throw_io_failure(environment, "cannot lock the verified Knot class loader state");
+        return;
+    }
+    if (expected_knot_loader == NULL) {
+        expected_knot_loader = candidate;
+        candidate = NULL;
+    } else if ((*environment)->IsSameObject(environment, expected_knot_loader, loader) != JNI_TRUE) {
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        (*environment)->DeleteGlobalRef(environment, candidate);
+        throw_io_failure(environment, "the verified Knot class loader changed during launch");
+        return;
+    }
+    (void)pthread_mutex_unlock(&readiness_mutex);
+    if (candidate != NULL) {
+        (*environment)->DeleteGlobalRef(environment, candidate);
+    }
+}
+
+static int write_all(int descriptor, const unsigned char *bytes, size_t length) {
+    size_t offset = 0;
+    while (offset < length) {
+        ssize_t written = write(descriptor, bytes + offset, length - offset);
+        if (written == -1 && errno == EINTR) {
+            continue;
+        }
+        if (written <= 0) {
+            return -1;
+        }
+        offset += (size_t)written;
+    }
+    return 0;
+}
+
+static void initialize_readiness_protocol(JNIEnv *environment, jclass owner, jstring version) {
+    (void)owner;
+    if (version == NULL) {
+        throw_io_failure(environment, "readiness protocol version is required");
+        return;
+    }
+    const char *value = (*environment)->GetStringUTFChars(environment, version, NULL);
+    if (value == NULL) {
+        throw_io_failure(environment, "cannot read readiness protocol version");
+        return;
+    }
+    int parsed_protocol = -1;
+    if (strcmp(value, "legacy-v1") == 0) {
+        parsed_protocol = 0;
+    } else if (strcmp(value, "authenticated-v2") == 0) {
+        parsed_protocol = 1;
+    }
+    (*environment)->ReleaseStringUTFChars(environment, version, value);
+    if (parsed_protocol == -1) {
+        throw_io_failure(environment, "unknown readiness protocol version");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock readiness protocol state");
+        return;
+    }
+    if (readiness_protocol != -1 || readiness_magic_sent || readiness_failed
+            || hook_record_sent || redirect_record_sent) {
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "readiness protocol was initialized more than once or after evidence");
+        return;
+    }
+    readiness_protocol = parsed_protocol;
+    (void)pthread_mutex_unlock(&readiness_mutex);
+}
+
+static void write_readiness_record(JNIEnv *environment, char record, int *already_sent) {
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock readiness evidence writer");
+        return;
+    }
+    if (readiness_protocol == -1 || readiness_failed || *already_sent != 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "readiness evidence is uninitialized, duplicated, or already failed");
+        return;
+    }
+    *already_sent = 1;
+    if (readiness_protocol == 1 && !readiness_magic_sent) {
+        static const unsigned char authenticated_v2_magic[] = {'R', 'S', 'F', 'R', 2};
+        if (write_all(readiness_descriptor, authenticated_v2_magic, sizeof(authenticated_v2_magic)) != 0) {
+            readiness_failed = 1;
+            (void)pthread_mutex_unlock(&readiness_mutex);
+            throw_io_failure(environment, "cannot write authenticated-v2 readiness magic to supervisor");
+            return;
+        }
+        readiness_magic_sent = 1;
+    }
+    const unsigned char wire_record = (unsigned char)record;
+    if (write_all(readiness_descriptor, &wire_record, 1) != 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "cannot write readiness evidence to supervisor");
+        return;
+    }
+    if (pthread_mutex_unlock(&readiness_mutex) != 0) {
         throw_io_failure(environment, "cannot report world authority readiness to the supervisor");
     }
 }
@@ -100,6 +278,79 @@ static void JNICALL report_verified_hook_ready(JNIEnv *environment, jclass owner
 static void JNICALL report_verified_redirect_ready(JNIEnv *environment, jclass owner) {
     (void)owner;
     write_readiness_record(environment, 'R', &redirect_record_sent);
+}
+
+static void JNICALL verify_constructed_session_path(
+        JNIEnv *environment,
+        jclass owner,
+        jobject session,
+        jint descriptor,
+        jclass level_storage_class,
+        jboolean verified_knot_loader) {
+    if (verified_knot_loader != JNI_TRUE) {
+        return;
+    }
+    if (session == NULL || level_storage_class == NULL || descriptor != world_authority_descriptor
+            || (*environment)->IsSameObject(environment, owner, level_storage_class) != JNI_TRUE) {
+        throw_io_failure(environment, "constructed Session verification has invalid arguments");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock the verified Knot class loader state");
+        return;
+    }
+    jobject trusted_loader = expected_knot_loader == NULL
+            ? NULL
+            : (*environment)->NewLocalRef(environment, expected_knot_loader);
+    (void)pthread_mutex_unlock(&readiness_mutex);
+    if (trusted_loader == NULL) {
+        throw_io_failure(environment, "the verified Knot class loader is unavailable");
+        return;
+    }
+    if (!class_has_signature(
+                agent_jvmti, owner, "Lnet/minecraft/world/level/storage/LevelStorage;")) {
+        throw_io_failure(environment, "constructed Session verification came from an unexpected class");
+        return;
+    }
+    jobject storage_loader = NULL;
+    if ((*agent_jvmti)->GetClassLoader(agent_jvmti, owner, &storage_loader) != JVMTI_ERROR_NONE
+            || (*environment)->IsSameObject(environment, storage_loader, trusted_loader) != JNI_TRUE) {
+        throw_io_failure(environment, "constructed Session class was not defined by the verified Knot loader");
+        return;
+    }
+    jclass session_class = (*environment)->GetObjectClass(environment, session);
+    if (!class_has_signature(
+                agent_jvmti, session_class,
+                "Lnet/minecraft/world/level/storage/LevelStorage$Session;")) {
+        throw_io_failure(environment, "Minecraft returned an unexpected world Session object");
+        return;
+    }
+    jobject session_loader = NULL;
+    if ((*agent_jvmti)->GetClassLoader(agent_jvmti, session_class, &session_loader) != JVMTI_ERROR_NONE
+            || (*environment)->IsSameObject(environment, session_loader, storage_loader) != JNI_TRUE) {
+        throw_io_failure(environment, "world Session was not constructed by the verified Knot loader");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock the trusted Session verification callback");
+        return;
+    }
+    jclass callback_class = observer_agent_class == NULL
+            ? NULL
+            : (jclass)(*environment)->NewLocalRef(environment, observer_agent_class);
+    jmethodID callback_method = verify_constructed_session_path_method;
+    (void)pthread_mutex_unlock(&readiness_mutex);
+    if (callback_class == NULL || callback_method == NULL) {
+        throw_io_failure(environment, "the trusted Session verification callback is unavailable");
+        return;
+    }
+    (*environment)->CallStaticVoidMethod(
+            environment,
+            callback_class,
+            callback_method,
+            session,
+            descriptor,
+            level_storage_class);
 }
 
 static void JNICALL on_class_prepare(
@@ -116,20 +367,74 @@ static void JNICALL on_class_prepare(
         return;
     }
 
-    JNINativeMethod hook_method = {
-        .name = "signalVerifiedHookReady",
-        .signature = "()V",
-        .fnPtr = (void *)report_verified_hook_ready,
+    JNINativeMethod readiness_methods[] = {
+        {
+            .name = "initializeProtocol",
+            .signature = "(Ljava/lang/String;)V",
+            .fnPtr = (void *)initialize_readiness_protocol,
+        },
+        {
+            .name = "configureExpectedKnotLoaderNative",
+            .signature = "(Ljava/lang/ClassLoader;)V",
+            .fnPtr = (void *)configure_expected_knot_loader,
+        },
+        {
+            .name = "reportSessionHookInstalled",
+            .signature = "()V",
+            .fnPtr = (void *)report_verified_hook_ready,
+        },
+        {
+            .name = "reportSessionPathRedirected",
+            .signature = "()V",
+            .fnPtr = (void *)report_verified_redirect_ready,
+        },
     };
-    JNINativeMethod redirect_method = {
-        .name = "$rsfabric$signalVerifiedRedirectReady$8_3",
-        .signature = "()V",
-        .fnPtr = (void *)report_verified_redirect_ready,
-    };
-    if (strcmp(signature, "Ldev/rsfabric/frontend/observer/WorldAuthoritySessionTransformer;") == 0) {
-        (void)(*environment)->RegisterNatives(environment, prepared_class, &hook_method, 1);
-    } else if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
-        (void)(*environment)->RegisterNatives(environment, prepared_class, &redirect_method, 1);
+    if (strcmp(signature, "Ldev/rsfabric/frontend/observer/NativeReadinessEvidenceSink;") == 0
+            && class_is_system_defined(jvmti, environment, prepared_class)
+            && (*environment)->RegisterNatives(
+                    environment, prepared_class, readiness_methods,
+                    (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]))) != JNI_OK) {
+        throw_io_failure(environment, "cannot register native readiness evidence sink");
+    }
+
+    if (strcmp(signature, "Ldev/rsfabric/frontend/observer/PostMixinObserverAgent;") == 0) {
+        jmethodID callback = class_is_system_defined(jvmti, environment, prepared_class)
+                ? (*environment)->GetStaticMethodID(
+                        environment,
+                        prepared_class,
+                        "verifyAndReportConstructedSessionPath",
+                        "(Ljava/lang/Object;ILjava/lang/Class;)V")
+                : NULL;
+        jobject retained_class = callback == NULL ? NULL : (*environment)->NewGlobalRef(environment, prepared_class);
+        if (callback == NULL || retained_class == NULL) {
+            throw_io_failure(environment, "cannot retain the trusted Session verification callback");
+        } else {
+            if (pthread_mutex_lock(&readiness_mutex) != 0) {
+                (*environment)->DeleteGlobalRef(environment, retained_class);
+                throw_io_failure(environment, "cannot lock the trusted Session verification callback");
+            } else {
+                if (observer_agent_class == NULL) {
+                    observer_agent_class = (jclass)retained_class;
+                    verify_constructed_session_path_method = callback;
+                    retained_class = NULL;
+                }
+                (void)pthread_mutex_unlock(&readiness_mutex);
+                if (retained_class != NULL) {
+                    (*environment)->DeleteGlobalRef(environment, retained_class);
+                }
+            }
+        }
+    }
+
+    if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
+        JNINativeMethod session_path_method = {
+            .name = "$rsfabric$verifyConstructedSessionPath$8_3",
+            .signature = "(Ljava/lang/Object;ILjava/lang/Class;Z)V",
+            .fnPtr = (void *)verify_constructed_session_path,
+        };
+        if ((*environment)->RegisterNatives(environment, prepared_class, &session_path_method, 1) != JNI_OK) {
+            throw_io_failure(environment, "cannot register the constructed Minecraft Session verifier");
+        }
     }
 
     if (signature != NULL) {
@@ -206,6 +511,7 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
     readiness_descriptor = parsed_readiness_descriptor;
     config_descriptor = parsed_config_descriptor;
+    world_authority_descriptor = authority_descriptor;
 
     jint status = (*vm)->GetEnv(vm, (void **)&agent_jvmti, JVMTI_VERSION_1_2);
     if (status != JNI_OK || agent_jvmti == NULL) {
