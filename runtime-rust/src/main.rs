@@ -172,6 +172,7 @@ fn start_optional_java_runtime(
                 mode == Phase4SmokeMode::Phase10,
                 mode == Phase4SmokeMode::Phase8RuntimeGuard,
                 mode == Phase4SmokeMode::Phase8RuntimeGuard,
+                false,
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
