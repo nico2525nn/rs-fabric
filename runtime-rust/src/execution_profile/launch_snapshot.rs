@@ -1,7 +1,8 @@
 use super::{
     classpath_content_sha256_for_entries, increment_classpath_entry_count, launch_agent_sha256,
     mod_file_metadata_snapshot, MAX_CLASSPATH_CONTENT_BYTES, MAX_CLASSPATH_DIRECTORY_DEPTH,
-    MAX_CLASSPATH_ENTRIES, MAX_CLASSPATH_FILE_BYTES, MAX_LAUNCH_AGENT_BYTES,
+    MAX_CLASSPATH_ENTRIES, MAX_CLASSPATH_FILE_BYTES, MAX_CLASSPATH_TREE_ENTRIES,
+    MAX_LAUNCH_AGENT_BYTES,
 };
 use crate::bounded_io::open_regular_file;
 use std::{
@@ -18,8 +19,8 @@ use uuid::Uuid;
 
 const SNAPSHOT_DIRECTORY_PREFIX: &str = "rs-fabric-launch-";
 const SNAPSHOT_LOCK_NAME: &str = ".lifetime-lock";
-const FALLBACK_MARKER: &str = "launch-snapshot-fallback:";
 const MAX_CACHE_ROOT_ENTRIES: usize = 4096;
+const MAX_SNAPSHOT_ENTRIES: usize = MAX_CLASSPATH_TREE_ENTRIES + 2 * MAX_CLASSPATH_ENTRIES + 8;
 
 pub(super) struct LaunchArtifactSnapshot {
     directory: PathBuf,
@@ -37,44 +38,17 @@ impl LaunchArtifactSnapshot {
         expected_classpath_sha256: &str,
         expected_observer_sha256: &str,
         expected_native_sha256: &str,
-        temporary_directory: &Path,
     ) -> Result<Self, String> {
-        let temporary_directory = temporary_directory.canonicalize().map_err(|error| {
-            format!(
-                "cannot resolve persistent launch snapshot directory {}: {error}",
-                temporary_directory.display()
-            )
-        })?;
-        match Self::create_at(
-            &temporary_directory,
+        let cache_directory = persistent_user_cache_directory()?;
+        Self::create_at(
+            &cache_directory,
             classpath,
             observer_agent,
             native_agent,
             expected_classpath_sha256,
             expected_observer_sha256,
             expected_native_sha256,
-        ) {
-            Ok(snapshot) => Ok(snapshot),
-            Err(preferred_error) if preferred_error.starts_with(FALLBACK_MARKER) => {
-                let fallback = persistent_user_cache_directory()?;
-                Self::create_at(
-                    &fallback,
-                    classpath,
-                    observer_agent,
-                    native_agent,
-                    expected_classpath_sha256,
-                    expected_observer_sha256,
-                    expected_native_sha256,
-                )
-                .map_err(|fallback_error| {
-                    format!(
-                        "cannot create a permission-protected persistent launch snapshot (preferred: {}; fallback: {fallback_error})",
-                        preferred_error.trim_start_matches(FALLBACK_MARKER)
-                    )
-                })
-            }
-            Err(error) => Err(error),
-        }
+        )
     }
 
     fn create_at(
@@ -102,7 +76,7 @@ impl LaunchArtifactSnapshot {
                 Ok(()) => Ok(snapshot),
                 Err(error) => {
                     drop(snapshot);
-                    Err(format!("{FALLBACK_MARKER}{error}"))
+                    Err(error)
                 }
             },
             Err(error) => {
@@ -320,7 +294,7 @@ impl LaunchArtifactSnapshot {
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o500)).map_err(
                 |error| {
                     format!(
-                        "{FALLBACK_MARKER}cannot seal launch snapshot directory {} read-only: {error}",
+                        "cannot seal launch snapshot directory {} read-only: {error}",
                         directory.display()
                     )
                 },
@@ -333,7 +307,7 @@ impl LaunchArtifactSnapshot {
             })?;
             if metadata.permissions().mode() & 0o222 != 0 {
                 return Err(format!(
-                    "{FALLBACK_MARKER}launch snapshot filesystem does not enforce read-only directory permissions: {}",
+                    "launch snapshot filesystem does not enforce read-only directory permissions: {}",
                     directory.display()
                 ));
             }
@@ -341,7 +315,7 @@ impl LaunchArtifactSnapshot {
         fs::set_permissions(&self.directory, fs::Permissions::from_mode(0o500)).map_err(
             |error| {
                 format!(
-                    "{FALLBACK_MARKER}cannot seal launch snapshot root {} read-only: {error}",
+                    "cannot seal launch snapshot root {} read-only: {error}",
                     self.directory.display()
                 )
             },
@@ -354,7 +328,7 @@ impl LaunchArtifactSnapshot {
         })?;
         if metadata.permissions().mode() & 0o222 != 0 {
             return Err(format!(
-                "{FALLBACK_MARKER}launch snapshot filesystem does not enforce a read-only root: {}",
+                "launch snapshot filesystem does not enforce a read-only root: {}",
                 self.directory.display()
             ));
         }
@@ -396,20 +370,18 @@ impl Drop for LaunchArtifactSnapshot {
 fn create_private_directory(parent: &Path) -> Result<(PathBuf, File), String> {
     fs::create_dir_all(parent).map_err(|error| {
         format!(
-            "{FALLBACK_MARKER}cannot prepare persistent launch snapshot directory {}: {error}",
+            "cannot prepare persistent launch snapshot directory {}: {error}",
             parent.display()
         )
     })?;
     let parent = parent.canonicalize().map_err(|error| {
         format!(
-            "{FALLBACK_MARKER}cannot resolve persistent launch snapshot directory {}: {error}",
+            "cannot resolve persistent launch snapshot directory {}: {error}",
             parent.display()
         )
     })?;
     if is_system_temporary_directory(&parent) {
-        return Err(format!(
-            "{FALLBACK_MARKER}launch snapshots are not stored in /tmp or /var/tmp"
-        ));
+        return Err("launch snapshots are not stored in /tmp or /var/tmp".into());
     }
     verify_private_cache_parent(&parent)?;
     reap_stale_snapshots(&parent)?;
@@ -432,7 +404,7 @@ fn create_private_directory(parent: &Path) -> Result<(PathBuf, File), String> {
                 {
                     let _ = fs::remove_dir(&directory);
                     return Err(format!(
-                        "{FALLBACK_MARKER}launch snapshot filesystem does not enforce private directory permissions: {}",
+                        "launch snapshot filesystem does not enforce private directory permissions: {}",
                         directory.display()
                     ));
                 }
@@ -446,7 +418,7 @@ fn create_private_directory(parent: &Path) -> Result<(PathBuf, File), String> {
                     .map_err(|error| {
                         let _ = fs::remove_dir(&directory);
                         format!(
-                            "{FALLBACK_MARKER}cannot create launch snapshot lifetime lock {}: {error}",
+                            "cannot create launch snapshot lifetime lock {}: {error}",
                             lock_path.display()
                         )
                     })?;
@@ -464,7 +436,7 @@ fn create_private_directory(parent: &Path) -> Result<(PathBuf, File), String> {
                     let _ = fs::remove_file(&lock_path);
                     let _ = fs::remove_dir(&directory);
                     return Err(format!(
-                        "{FALLBACK_MARKER}cannot protect launch snapshot lifetime lock {}: {error}",
+                        "cannot protect launch snapshot lifetime lock {}: {error}",
                         lock_path.display()
                     ));
                 }
@@ -481,21 +453,21 @@ fn create_private_directory(parent: &Path) -> Result<(PathBuf, File), String> {
                     let _ = fs::remove_file(&lock_path);
                     let _ = fs::remove_dir(&directory);
                     return Err(format!(
-                        "{FALLBACK_MARKER}launch snapshot filesystem does not enforce read-only lock permissions: {}",
+                        "launch snapshot filesystem does not enforce read-only lock permissions: {}",
                         lock_path.display()
                     ));
                 }
                 if let Err(error) = verify_permission_probe(&directory) {
                     drop(lock);
                     cleanup_snapshot_directory(&directory);
-                    return Err(format!("{FALLBACK_MARKER}{error}"));
+                    return Err(format!("{error}"));
                 }
                 return Ok((directory, lock));
             }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
                 return Err(format!(
-                    "{FALLBACK_MARKER}cannot create private launch snapshot directory {}: {error}",
+                    "cannot create private launch snapshot directory {}: {error}",
                     directory.display()
                 ));
             }
@@ -511,13 +483,13 @@ fn verify_private_cache_parent(parent: &Path) -> Result<(), String> {
     for ancestor in parent.ancestors() {
         let metadata = fs::symlink_metadata(ancestor).map_err(|error| {
             format!(
-                "{FALLBACK_MARKER}cannot inspect launch snapshot cache parent {}: {error}",
+                "cannot inspect launch snapshot cache parent {}: {error}",
                 ancestor.display()
             )
         })?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
             return Err(format!(
-                "{FALLBACK_MARKER}launch snapshot cache parent is not a real directory: {}",
+                "launch snapshot cache parent is not a real directory: {}",
                 ancestor.display()
             ));
         }
@@ -525,7 +497,7 @@ fn verify_private_cache_parent(parent: &Path) -> Result<(), String> {
             || metadata.permissions().mode() & 0o022 != 0
         {
             return Err(format!(
-                "{FALLBACK_MARKER}launch snapshot cache parent is not protected from other users: {}",
+                "launch snapshot cache parent is not protected from other users: {}",
                 ancestor.display()
             ));
         }
@@ -626,20 +598,20 @@ fn verify_permission_probe(root: &Path) -> Result<(), String> {
 fn reap_stale_snapshots(parent: &Path) -> Result<(), String> {
     let entries = fs::read_dir(parent).map_err(|error| {
         format!(
-            "{FALLBACK_MARKER}cannot scan launch snapshot cache {}: {error}",
+            "cannot scan launch snapshot cache {}: {error}",
             parent.display()
         )
     })?;
     for (index, entry) in entries.enumerate() {
         if index >= MAX_CACHE_ROOT_ENTRIES {
             return Err(format!(
-                "{FALLBACK_MARKER}launch snapshot cache has more than {MAX_CACHE_ROOT_ENTRIES} entries: {}",
+                "launch snapshot cache has more than {MAX_CACHE_ROOT_ENTRIES} entries: {}",
                 parent.display()
             ));
         }
         let entry = entry.map_err(|error| {
             format!(
-                "{FALLBACK_MARKER}cannot scan launch snapshot cache {}: {error}",
+                "cannot scan launch snapshot cache {}: {error}",
                 parent.display()
             )
         })?;
@@ -661,7 +633,7 @@ fn reap_stale_snapshot(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
             return Err(format!(
-                "{FALLBACK_MARKER}cannot inspect stale launch snapshot {}: {error}",
+                "cannot inspect stale launch snapshot {}: {error}",
                 path.display()
             ));
         }
@@ -681,7 +653,7 @@ fn reap_stale_snapshot(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
             return Err(format!(
-                "{FALLBACK_MARKER}cannot inspect stale launch snapshot lock {}: {error}",
+                "cannot inspect stale launch snapshot lock {}: {error}",
                 lock_path.display()
             ));
         }
@@ -703,14 +675,14 @@ fn reap_stale_snapshot(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
             return Err(format!(
-                "{FALLBACK_MARKER}cannot open stale launch snapshot lock {}: {error}",
+                "cannot open stale launch snapshot lock {}: {error}",
                 lock_path.display()
             ));
         }
     };
     let opened_lock_metadata = lock.metadata().map_err(|error| {
         format!(
-            "{FALLBACK_MARKER}cannot verify stale launch snapshot lock {}: {error}",
+            "cannot verify stale launch snapshot lock {}: {error}",
             lock_path.display()
         )
     })?;
@@ -725,7 +697,7 @@ fn reap_stale_snapshot(path: &Path) -> Result<(), String> {
             return Ok(());
         }
         return Err(format!(
-            "{FALLBACK_MARKER}cannot check stale launch snapshot lock {}: {error}",
+            "cannot check stale launch snapshot lock {}: {error}",
             lock_path.display()
         ));
     }
@@ -734,7 +706,7 @@ fn reap_stale_snapshot(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
             return Err(format!(
-                "{FALLBACK_MARKER}cannot re-inspect stale launch snapshot {}: {error}",
+                "cannot re-inspect stale launch snapshot {}: {error}",
                 path.display()
             ));
         }
@@ -808,12 +780,7 @@ fn is_system_temporary_directory(path: &Path) -> bool {
 }
 
 fn snapshot_io_error(context: String, error: io::Error) -> String {
-    let marker = if error.kind() == io::ErrorKind::PermissionDenied {
-        FALLBACK_MARKER
-    } else {
-        ""
-    };
-    format!("{marker}{context}: {error}")
+    format!("{context}: {error}")
 }
 
 fn persistent_user_cache_directory() -> Result<PathBuf, String> {
@@ -830,8 +797,7 @@ fn persistent_user_cache_directory() -> Result<PathBuf, String> {
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute())
                 .ok_or_else(|| {
-                    "launch snapshot fallback requires an absolute HOME or XDG_CACHE_HOME"
-                        .to_string()
+                    "launch snapshot cache requires an absolute HOME or XDG_CACHE_HOME".to_string()
                 })?;
             home.join(".cache")
         }
@@ -1153,7 +1119,7 @@ fn copy_regular_file(
         .set_permissions(fs::Permissions::from_mode(snapshot_mode))
         .map_err(|error| {
             format!(
-                "{FALLBACK_MARKER}cannot make {description} snapshot read-only {}: {error}",
+                "cannot make {description} snapshot read-only {}: {error}",
                 destination.display()
             )
         })?;
@@ -1169,7 +1135,7 @@ fn copy_regular_file(
         .mode();
     if snapshot_permissions & 0o222 != 0 {
         return Err(format!(
-            "{FALLBACK_MARKER}launch snapshot filesystem does not enforce read-only file permissions: {}",
+            "launch snapshot filesystem does not enforce read-only file permissions: {}",
             destination.display()
         ));
     }
@@ -1249,10 +1215,10 @@ fn collect_directories(root: &Path) -> Result<Vec<PathBuf>, String> {
                 )
             })?;
             entry_count = entry_count.saturating_add(1);
-            if entry_count > MAX_CLASSPATH_ENTRIES.saturating_add(8) {
+            if entry_count > MAX_SNAPSHOT_ENTRIES {
                 return Err(format!(
                     "launch snapshot cleanup exceeds the {}-entry limit",
-                    MAX_CLASSPATH_ENTRIES.saturating_add(8)
+                    MAX_SNAPSHOT_ENTRIES
                 ));
             }
             let path = entry.path();
@@ -1307,17 +1273,11 @@ mod tests {
             .as_nanos();
         let path = std::env::temp_dir().join(format!("rs-fabric-snapshot-test-{nonce}"));
         fs::create_dir(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         path
     }
 
     fn create_test_snapshot(source_root: &Path) -> LaunchArtifactSnapshot {
-        create_test_snapshot_with_preferred_root(source_root, source_root)
-    }
-
-    fn create_test_snapshot_with_preferred_root(
-        source_root: &Path,
-        preferred_root: &Path,
-    ) -> LaunchArtifactSnapshot {
         let classpath = source_root.join("classpath.jar");
         let observer = source_root.join("observer.jar");
         let native = source_root.join("native-agent.so");
@@ -1328,14 +1288,15 @@ mod tests {
         let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
         let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
         let native_digest = launch_agent_sha256(&native, "test native").unwrap();
-        LaunchArtifactSnapshot::create(
+        let cache_directory = persistent_user_cache_directory().unwrap();
+        LaunchArtifactSnapshot::create_at(
+            &cache_directory,
             classpath_text,
             &observer,
             &native,
             &classpath_digest,
             &observer_digest,
             &native_digest,
-            preferred_root,
         )
         .unwrap()
     }
@@ -1389,7 +1350,17 @@ mod tests {
     }
 
     #[test]
-    fn insecure_configured_cache_falls_back_to_a_private_persistent_cache() {
+    fn persistent_snapshot_cache_is_independent_of_temporary_directory() {
+        let snapshot_cache = persistent_user_cache_directory().unwrap();
+        assert!(snapshot_cache.ends_with("rs-fabric-launch-snapshots"));
+        assert!(
+            !is_system_temporary_directory(&snapshot_cache),
+            "launch snapshots must use the persistent cache even when TMPDIR differs"
+        );
+    }
+
+    #[test]
+    fn insecure_snapshot_parent_fails_closed_without_creating_a_snapshot() {
         let source_root = unique_temp_directory();
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1403,14 +1374,46 @@ mod tests {
         fs::create_dir(&preferred_root).unwrap();
         fs::set_permissions(&preferred_root, fs::Permissions::from_mode(0o770)).unwrap();
 
-        let snapshot = create_test_snapshot_with_preferred_root(&source_root, &preferred_root);
-        let fallback = persistent_user_cache_directory().unwrap();
-        assert!(snapshot.directory().starts_with(fallback));
-        assert!(!snapshot.directory().starts_with(&preferred_root));
+        let classpath = source_root.join("classpath.jar");
+        let observer = source_root.join("observer.jar");
+        let native = source_root.join("native-agent.so");
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let error = LaunchArtifactSnapshot::create_at(
+            &preferred_root,
+            classpath_text,
+            &observer,
+            &native,
+            &classpath_digest,
+            &observer_digest,
+            &native_digest,
+        )
+        .err()
+        .expect("insecure snapshot parent must be rejected");
+        assert!(error.contains("not protected from other users"));
+        assert_eq!(fs::read_dir(&preferred_root).unwrap().count(), 0);
 
-        drop(snapshot);
         fs::remove_dir(preferred_root).unwrap();
         fs::remove_dir_all(source_root).unwrap();
+    }
+
+    #[test]
+    fn cleanup_directory_bound_covers_supported_classpath_entry_count() {
+        let snapshot_root = unique_temp_directory();
+        let file_count = MAX_CLASSPATH_ENTRIES + 9;
+        for index in 0..file_count {
+            fs::write(snapshot_root.join(format!("entry-{index:04}")), b"").unwrap();
+        }
+
+        let directories = collect_directories(&snapshot_root).unwrap();
+        assert_eq!(directories, vec![snapshot_root.clone()]);
+
+        fs::remove_dir_all(snapshot_root).unwrap();
     }
 
     #[test]
