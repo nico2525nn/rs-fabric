@@ -189,6 +189,10 @@ impl FullJavaReadinessDetector {
         }
     }
 
+    fn authenticated_v2_failure(&self) -> Option<&str> {
+        self.authenticated_v2_failure.as_deref()
+    }
+
     fn diagnostics(&self) -> String {
         if let Some(decoder) = &self.authenticated_v2_decoder {
             format!(
@@ -1260,6 +1264,22 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
         }
+        if let Some(error) = readiness.authenticated_v2_failure().map(str::to_owned) {
+            let _ = child.kill();
+            let _ = child.wait();
+            readiness_reader_running.store(false, Ordering::Release);
+            drop(log_receiver);
+            drop(stdout);
+            drop(stderr);
+            // Descendants may keep inherited pipes open, so these readers are
+            // detached after the supervisor closes its read ends.
+            drop(stdout_reader);
+            drop(stderr_reader);
+            drop(readiness_reader);
+            return Err(format!(
+                "FULL_JAVA authenticated-v2 readiness stream failed: {error}"
+            ));
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {}
@@ -1886,6 +1906,9 @@ mod tests {
                 !detector.is_ready(),
                 "invalid case unexpectedly became ready"
             );
+            if bytes != stop.as_slice() {
+                assert!(detector.authenticated_v2_failure().is_some());
+            }
         }
     }
 
