@@ -1380,9 +1380,13 @@ fn supervise_full_java_child(
             Ok(Some(status)) => break status,
             Ok(None) => {}
             Err(error) => {
-                supervisor_failure.get_or_insert_with(|| {
-                    format!("cannot inspect FULL_JAVA child status: {error}")
-                });
+                // Keep the lease until the OS confirms exit and reap; a persistent wait error
+                // blocks the supervisor rather than exposing the world to a second writer.
+                if supervisor_failure.is_none() {
+                    let failure = format!("cannot inspect FULL_JAVA child status: {error}");
+                    eprintln!("RS_FABRIC_FULL_JAVA_CHILD_STATUS_RETRY error={failure}");
+                    supervisor_failure = Some(failure);
+                }
             }
         }
     };
