@@ -1,0 +1,365 @@
+use super::{
+    drain_child_authority_readiness, drain_child_output, try_write_stderr_line, ChildOutputChunk,
+    ChildOutputStream,
+};
+use crate::world_authority::WorldAuthorityLease;
+
+use std::{
+    fs::File,
+    io::Read,
+    process::{Child, ExitStatus},
+    sync::{atomic::AtomicBool, mpsc, Arc},
+    thread,
+    time::{Duration, Instant},
+};
+
+const UNWIND_OUTPUT_DRAIN_BATCH_LIMIT: usize = 32;
+const CHILD_GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ChildStopOutcome {
+    AlreadyExited,
+    Graceful,
+    Forced,
+}
+
+struct PendingChildReader<R> {
+    input: Option<mpsc::SyncSender<R>>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl<R: Send + 'static> PendingChildReader<R> {
+    fn spawn(name: &'static str, read: impl FnOnce(R) + Send + 'static) -> std::io::Result<Self> {
+        let (input_sender, input_receiver) = mpsc::sync_channel(1);
+        let (ready_sender, ready_receiver) = mpsc::sync_channel(0);
+        let worker = thread::Builder::new().name(name.into()).spawn(move || {
+            let _ = ready_sender.send(());
+            if let Ok(input) = input_receiver.recv() {
+                read(input);
+            }
+        })?;
+        ready_receiver.recv().map_err(|_| {
+            std::io::Error::other(format!("reader worker {name} exited before becoming ready"))
+        })?;
+        Ok(Self {
+            input: Some(input_sender),
+            worker: Some(worker),
+        })
+    }
+
+    fn attach(&mut self, input: R) -> Result<thread::JoinHandle<()>, String> {
+        let input_sender = self
+            .input
+            .take()
+            .ok_or_else(|| "child reader input was already attached".to_string())?;
+        input_sender
+            .send(input)
+            .map_err(|_| "child reader worker exited before receiving its pipe".to_string())?;
+        self.worker
+            .take()
+            .ok_or_else(|| "child reader worker handle was already consumed".to_string())
+    }
+
+    fn detach(&mut self) {
+        self.input.take();
+        self.worker.take();
+    }
+}
+
+impl<R> Drop for PendingChildReader<R> {
+    fn drop(&mut self) {
+        self.input.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+struct PendingChildReaders {
+    stdout: PendingChildReader<Box<dyn Read + Send>>,
+    stderr: PendingChildReader<Box<dyn Read + Send>>,
+    readiness: PendingChildReader<File>,
+    readiness_input: Option<File>,
+    readiness_running: Arc<AtomicBool>,
+    detach_on_drop: bool,
+}
+
+pub(super) struct ActiveChildReaders {
+    pub(super) stdout: thread::JoinHandle<()>,
+    pub(super) stderr: thread::JoinHandle<()>,
+    pub(super) readiness: thread::JoinHandle<()>,
+    pub(super) readiness_running: Arc<AtomicBool>,
+}
+
+/// Owns the child and the exclusive world lease as one unwind boundary. If
+/// supervision exits unexpectedly, stop the JVM through its normal save path,
+/// reap it, and only then release world authority.
+pub(super) struct ChildAuthorityGuard {
+    child: Child,
+    world_authority: Option<WorldAuthorityLease>,
+    output_receiver: mpsc::Receiver<ChildOutputChunk>,
+    reaped: bool,
+}
+
+impl ChildAuthorityGuard {
+    pub(super) fn new(
+        child: Child,
+        world_authority: WorldAuthorityLease,
+        output_receiver: mpsc::Receiver<ChildOutputChunk>,
+    ) -> Self {
+        Self {
+            child,
+            world_authority: Some(world_authority),
+            output_receiver,
+            reaped: false,
+        }
+    }
+
+    pub(super) fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    pub(super) fn child(&self) -> &Child {
+        &self.child
+    }
+
+    pub(super) fn child_mut(&mut self) -> &mut Child {
+        &mut self.child
+    }
+
+    pub(super) fn output_receiver(&self) -> &mpsc::Receiver<ChildOutputChunk> {
+        &self.output_receiver
+    }
+
+    pub(super) fn mark_reaped(&mut self) {
+        self.reaped = true;
+    }
+
+    pub(super) fn release_authority_after_reap(&mut self) -> Result<(), String> {
+        if !self.reaped {
+            return Err("cannot release world authority before the Java child is reaped".into());
+        }
+        self.world_authority.take();
+        Ok(())
+    }
+
+    pub(super) fn stop_reap_and_release_authority(&mut self, graceful_timeout: Duration) -> bool {
+        if self.reaped {
+            self.world_authority.take();
+            return false;
+        }
+
+        let outcome =
+            graceful_stop_and_reap_child(&mut self.child, &self.output_receiver, graceful_timeout);
+        self.reaped = true;
+        if outcome == ChildStopOutcome::Forced {
+            if let Some(world_authority) = self.world_authority.take() {
+                // A forced JVM termination gives no evidence that Minecraft
+                // completed its save path. Keep the world locked until this
+                // parent process exits, when the kernel closes the lease fd.
+                std::mem::forget(world_authority);
+            }
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit"
+            ));
+        } else {
+            self.world_authority.take();
+        }
+        outcome == ChildStopOutcome::Forced
+    }
+}
+
+impl Drop for ChildAuthorityGuard {
+    fn drop(&mut self) {
+        if !self.reaped {
+            self.stop_reap_and_release_authority(CHILD_GRACEFUL_STOP_TIMEOUT);
+        } else {
+            self.world_authority.take();
+        }
+    }
+}
+
+fn graceful_stop_and_reap_child(
+    child: &mut Child,
+    output_receiver: &mpsc::Receiver<ChildOutputChunk>,
+    graceful_timeout: Duration,
+) -> ChildStopOutcome {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        return ChildStopOutcome::AlreadyExited;
+    }
+
+    let pid = match libc::pid_t::try_from(child.id()) {
+        Ok(pid) => pid,
+        Err(error) => {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_UNWIND_PID_INVALID detail={error}"
+            ));
+            let _ = force_stop_and_reap_child(child);
+            return ChildStopOutcome::Forced;
+        }
+    };
+    if unsafe { libc::kill(pid, libc::SIGTERM) } == -1 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_UNWIND_GRACEFUL_STOP_FAILED error={error}"
+            ));
+        }
+    }
+
+    let graceful_deadline = Instant::now() + graceful_timeout;
+    loop {
+        drain_unwind_output_batch(output_receiver);
+        match child.try_wait() {
+            Ok(Some(_)) => return ChildStopOutcome::Graceful,
+            Ok(None) => {}
+            Err(error) => try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_UNWIND_STATUS_RETRY error={error}"
+            )),
+        }
+        if Instant::now() >= graceful_deadline {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_UNWIND_GRACEFUL_TIMEOUT action=force-stop world_authority=held"
+            ));
+            let _ = force_stop_and_reap_child(child);
+            return ChildStopOutcome::Forced;
+        }
+        if matches!(
+            output_receiver.recv_timeout(Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ) {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+pub(super) fn drain_unwind_output_batch(
+    output_receiver: &mpsc::Receiver<ChildOutputChunk>,
+) -> usize {
+    let mut drained = 0;
+    while drained < UNWIND_OUTPUT_DRAIN_BATCH_LIMIT && output_receiver.try_recv().is_ok() {
+        drained += 1;
+    }
+    drained
+}
+
+impl PendingChildReaders {
+    fn prepare(readiness: File) -> Result<(Self, mpsc::Receiver<ChildOutputChunk>), String> {
+        let (sender, receiver) = mpsc::sync_channel(32);
+        let stdout_sender = sender.clone();
+        let stdout = PendingChildReader::spawn("rs-fabric-child-stdout", move |output| {
+            drain_child_output(ChildOutputStream::Stdout, output, stdout_sender)
+        })
+        .map_err(|error| format!("cannot prepare child stdout reader: {error}"))?;
+        let stderr_sender = sender.clone();
+        let stderr = PendingChildReader::spawn("rs-fabric-child-stderr", move |output| {
+            drain_child_output(ChildOutputStream::Stderr, output, stderr_sender)
+        })
+        .map_err(|error| format!("cannot prepare child stderr reader: {error}"))?;
+        let readiness_running = Arc::new(AtomicBool::new(true));
+        let readiness_sender = sender;
+        let running = readiness_running.clone();
+        let readiness_reader =
+            PendingChildReader::spawn("rs-fabric-child-readiness", move |reader| {
+                drain_child_authority_readiness(reader, readiness_sender, running)
+            })
+            .map_err(|error| format!("cannot prepare child readiness reader: {error}"))?;
+        Ok((
+            Self {
+                stdout,
+                stderr,
+                readiness: readiness_reader,
+                readiness_input: Some(readiness),
+                readiness_running,
+                detach_on_drop: false,
+            },
+            receiver,
+        ))
+    }
+
+    fn attach(&mut self, child: &mut Child) -> Result<ActiveChildReaders, String> {
+        let child_stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "supervised child stdout was not captured".to_string())?;
+        let child_stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| "supervised child stderr was not captured".to_string())?;
+        let stdout = self.stdout.attach(Box::new(child_stdout))?;
+        let stderr = self.stderr.attach(Box::new(child_stderr))?;
+        let readiness_input = self
+            .readiness_input
+            .take()
+            .ok_or_else(|| "child readiness pipe was already attached".to_string())?;
+        let readiness = self.readiness.attach(readiness_input)?;
+        Ok(ActiveChildReaders {
+            stdout,
+            stderr,
+            readiness,
+            readiness_running: Arc::clone(&self.readiness_running),
+        })
+    }
+}
+
+impl Drop for PendingChildReaders {
+    fn drop(&mut self) {
+        if self.detach_on_drop {
+            self.stdout.detach();
+            self.stderr.detach();
+            self.readiness.detach();
+            self.readiness_input.take();
+        }
+    }
+}
+
+pub(super) fn spawn_child_with_readers(
+    readiness: File,
+    world_authority: WorldAuthorityLease,
+    spawn: impl FnOnce(&WorldAuthorityLease) -> Result<Child, String>,
+) -> Result<(ChildAuthorityGuard, ActiveChildReaders), String> {
+    let (mut pending_readers, output_receiver) = PendingChildReaders::prepare(readiness)?;
+    let child = spawn(&world_authority)?;
+    pending_readers.detach_on_drop = true;
+    let mut child = ChildAuthorityGuard::new(child, world_authority, output_receiver);
+    match pending_readers.attach(child.child_mut()) {
+        Ok(readers) => Ok((child, readers)),
+        Err(error) => {
+            // Drop the guard while pending readers still exist so graceful
+            // shutdown can drain their output before their handles detach.
+            drop(child);
+            drop(pending_readers);
+            Err(format!(
+                "cannot attach child readers: {error}; spawned child was stopped and reaped"
+            ))
+        }
+    }
+}
+
+pub(super) fn force_stop_and_reap_child(child: &mut Child) -> ExitStatus {
+    let mut retry_diagnostics = Vec::new();
+    let mut next_report = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status,
+            Ok(None) => {}
+            Err(error) => retry_diagnostics.push(format!("status check failed: {error}")),
+        }
+        if let Err(error) = child.kill() {
+            retry_diagnostics.push(format!("forced stop failed: {error}"));
+        }
+        match child.wait() {
+            Ok(status) => return status,
+            Err(error) => retry_diagnostics.push(format!("reap failed: {error}")),
+        }
+        if !retry_diagnostics.is_empty() && Instant::now() >= next_report {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_CHILD_STOP_REAP_RETRY detail={} world_authority=held",
+                retry_diagnostics.join("; ")
+            ));
+            retry_diagnostics.clear();
+            next_report = Instant::now() + Duration::from_secs(5);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}

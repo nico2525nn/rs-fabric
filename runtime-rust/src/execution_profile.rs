@@ -24,6 +24,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 #[cfg(target_os = "linux")]
+mod child_supervisor;
+
+#[cfg(target_os = "linux")]
+use self::child_supervisor::{spawn_child_with_readers, ChildAuthorityGuard};
+
+#[cfg(target_os = "linux")]
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
@@ -66,6 +72,25 @@ fn child_authority_readiness_pipe() -> Result<(File, OwnedFd), String> {
     let reader = unsafe { File::from_raw_fd(descriptors[0]) };
     let writer = unsafe { OwnedFd::from_raw_fd(descriptors[1]) };
     Ok((reader, writer))
+}
+
+#[cfg(target_os = "linux")]
+fn try_write_line(writer: &mut impl Write, message: std::fmt::Arguments<'_>) {
+    let _ = writer.write_fmt(message);
+    let _ = writer.write_all(b"\n");
+    let _ = writer.flush();
+}
+
+#[cfg(target_os = "linux")]
+fn try_write_stdout_line(message: std::fmt::Arguments<'_>) {
+    let mut stdout = std::io::stdout().lock();
+    try_write_line(&mut stdout, message);
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn try_write_stderr_line(message: std::fmt::Arguments<'_>) {
+    let mut stderr = std::io::stderr().lock();
+    try_write_line(&mut stderr, message);
 }
 
 #[cfg(target_os = "linux")]
@@ -1333,32 +1358,16 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let child_result =
-        world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds);
+    let (child_guard, readers) =
+        spawn_child_with_readers(readiness_reader, world_authority, |world_authority| {
+            world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds)
+        })?;
     drop(handoff);
-    let mut child = child_result?;
     drop(readiness_writer);
-    println!("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid={}", child.id());
-    let child_stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stdout was not captured by its supervisor".to_string())?;
-    let child_stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stderr was not captured by its supervisor".to_string())?;
-    let (log_sender, log_receiver) = mpsc::sync_channel(32);
-    let stdout_reader =
-        forward_child_output(ChildOutputStream::Stdout, child_stdout, log_sender.clone());
-    let stderr_reader =
-        forward_child_output(ChildOutputStream::Stderr, child_stderr, log_sender.clone());
-    let readiness_reader_running = Arc::new(AtomicBool::new(true));
-    let readiness_reader = forward_child_authority_readiness(
-        readiness_reader,
-        log_sender.clone(),
-        readiness_reader_running.clone(),
-    );
-    drop(log_sender);
+    let stdout_reader = readers.stdout;
+    let stderr_reader = readers.stderr;
+    let readiness_reader = readers.readiness;
+    let readiness_reader_running = readers.readiness_running;
     let mut server_ready = false;
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
@@ -1368,9 +1377,13 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             FullJavaReadinessDetector::authenticated_v2(resolved.authorized_raw_properties_digest)
         }
     };
+    let mut child = child_guard;
+    try_write_stdout_line(format_args!(
+        "RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid={}",
+        child.id()
+    ));
     let supervised = supervise_full_java_child(
         &mut child,
-        &log_receiver,
         &mut stdout,
         &mut stderr,
         &mut readiness,
@@ -1378,9 +1391,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         resolved.expected_server_bind,
         request_full_java_graceful_shutdown,
         Child::try_wait,
-        world_authority,
     );
-    drop(log_receiver);
     readiness_reader_running.store(false, Ordering::Release);
     drop(stdout);
     drop(stderr);
@@ -1407,17 +1418,19 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let exit_code = if server_ready {
         child_exit_code
     } else {
-        eprintln!(
+        try_write_stderr_line(format_args!(
             "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} {}",
             readiness.diagnostics()
-        );
+        ));
         if status.success() {
             1
         } else {
             child_exit_code
         }
     };
-    println!("RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}");
+    try_write_stdout_line(format_args!(
+        "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}"
+    ));
     Ok(LaunchOutcome::FullJava {
         exit_code,
         effective_properties_receipt,
@@ -1458,8 +1471,7 @@ fn jvm_arguments_with_dli_snapshot(
 
 #[cfg(target_os = "linux")]
 fn supervise_full_java_child(
-    child: &mut Child,
-    log_receiver: &mpsc::Receiver<ChildOutputChunk>,
+    child: &mut ChildAuthorityGuard,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
@@ -1467,14 +1479,16 @@ fn supervise_full_java_child(
     expected_server_bind: Option<ExpectedServerBind>,
     mut request_shutdown: impl FnMut(&Child) -> Result<(), String>,
     mut try_wait: impl FnMut(&mut Child) -> std::io::Result<Option<ExitStatus>>,
-    world_authority: WorldAuthorityLease,
 ) -> Result<(ExitStatus, Option<String>), String> {
     let mut authenticated_v2_failure = None;
     let mut supervisor_failure = None;
     let mut shutdown_request_error = None;
     let mut child_shutdown_requested = false;
     let status = loop {
-        match log_receiver.recv_timeout(Duration::from_millis(50)) {
+        match child
+            .output_receiver()
+            .recv_timeout(Duration::from_millis(50))
+        {
             Ok(chunk) => {
                 relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready)
             }
@@ -1511,7 +1525,9 @@ fn supervise_full_java_child(
                         Err(error) => {
                             let failure =
                                 format!("FULL_JAVA authenticated bind proof failed: {error}");
-                            eprintln!("RS_FABRIC_FULL_JAVA_READINESS_REJECTED detail={failure}");
+                            try_write_stderr_line(format_args!(
+                                "RS_FABRIC_FULL_JAVA_READINESS_REJECTED detail={failure}"
+                            ));
                             readiness.authenticated_v2_failure = Some(failure);
                         }
                     }
@@ -1528,29 +1544,36 @@ fn supervise_full_java_child(
         if !child_shutdown_requested
             && (authenticated_v2_failure.is_some() || supervisor_failure.is_some())
         {
-            match request_shutdown(child) {
+            match request_shutdown(child.child()) {
                 Ok(()) => {
                     child_shutdown_requested = true;
                     shutdown_request_error = None;
                 }
                 Err(error) => {
                     if shutdown_request_error.as_deref() != Some(error.as_str()) {
-                        eprintln!("RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_RETRY error={error}");
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_RETRY error={error}"
+                        ));
                     }
                     shutdown_request_error = Some(error);
                 }
             }
         }
 
-        match try_wait(child) {
-            Ok(Some(status)) => break status,
+        match try_wait(child.child_mut()) {
+            Ok(Some(status)) => {
+                child.mark_reaped();
+                break status;
+            }
             Ok(None) => {}
             Err(error) => {
                 // Keep the lease until the OS confirms exit and reap; a persistent wait error
                 // blocks the supervisor rather than exposing the world to a second writer.
                 if supervisor_failure.is_none() {
                     let failure = format!("cannot inspect FULL_JAVA child status: {error}");
-                    eprintln!("RS_FABRIC_FULL_JAVA_CHILD_STATUS_RETRY error={failure}");
+                    try_write_stderr_line(format_args!(
+                        "RS_FABRIC_FULL_JAVA_CHILD_STATUS_RETRY error={failure}"
+                    ));
                     supervisor_failure = Some(failure);
                 }
             }
@@ -1563,7 +1586,7 @@ fn supervise_full_java_child(
     let output_drain_deadline = Instant::now() + Duration::from_millis(250);
     while Instant::now() < output_drain_deadline {
         let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
-        match log_receiver.recv_timeout(remaining) {
+        match child.output_receiver().recv_timeout(remaining) {
             Ok(chunk) => {
                 relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready);
                 if authenticated_v2_failure.is_none() {
@@ -1575,8 +1598,9 @@ fn supervise_full_java_child(
         }
     }
 
-    // Keep the parent lease through the child's graceful save, exit, and reap.
-    drop(world_authority);
+    // Keep the parent lease through the child's graceful save, exit, reap, and
+    // bounded output tail. The guard reaps the child during unwinding.
+    child.release_authority_after_reap()?;
     if let Some(error) = supervisor_failure {
         return Err(format!("{error}; Java child was stopped and reaped"));
     }
@@ -1874,95 +1898,98 @@ fn decode_proc_tcp_address(encoded: &str, family: u8) -> Option<[u8; 16]> {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", test))]
 fn forward_child_authority_readiness(
-    mut reader: File,
+    reader: File,
     sender: mpsc::SyncSender<ChildOutputChunk>,
     running: Arc<AtomicBool>,
 ) -> thread::JoinHandle<()> {
-    thread::spawn(move || {
-        let mut bytes = [0_u8; 16];
-        while running.load(Ordering::Acquire) {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => {
-                    let _ = sender.send(ChildOutputChunk {
-                        stream: ChildOutputStream::AuthorityReadinessEof,
-                        bytes: Vec::new(),
-                    });
-                    break;
-                }
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
-                            stream: ChildOutputStream::AuthorityReadiness,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => {
-                    let _ = sender.send(ChildOutputChunk {
-                        stream: ChildOutputStream::AuthorityReadiness,
-                        bytes: vec![0],
-                    });
-                    break;
-                }
-            }
-        }
-    })
+    thread::spawn(move || drain_child_authority_readiness(reader, sender, running))
 }
 
 #[cfg(target_os = "linux")]
-fn forward_child_output<R>(
-    stream: ChildOutputStream,
-    output: R,
+fn drain_child_authority_readiness(
+    mut reader: File,
     sender: mpsc::SyncSender<ChildOutputChunk>,
-) -> thread::JoinHandle<()>
-where
-    R: std::io::Read + Send + 'static,
-{
-    thread::spawn(move || {
-        let mut reader = output;
-        let mut bytes = [0_u8; 16 * 1024];
-        loop {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => break,
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
-                            stream,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(error) => {
-                    let name = match stream {
-                        ChildOutputStream::Stdout => "stdout",
-                        ChildOutputStream::Stderr => "stderr",
-                        ChildOutputStream::AuthorityReadiness => "authority-readiness",
-                        ChildOutputStream::AuthorityReadinessEof => "authority-readiness-eof",
-                    };
-                    let _ = sender.send(ChildOutputChunk {
-                        stream,
-                        bytes: format!(
-                            "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
-                        )
-                        .into_bytes(),
-                    });
+    running: Arc<AtomicBool>,
+) {
+    let mut bytes = [0_u8; 16];
+    while running.load(Ordering::Acquire) {
+        match std::io::Read::read(&mut reader, &mut bytes) {
+            Ok(0) => {
+                let _ = sender.send(ChildOutputChunk {
+                    stream: ChildOutputStream::AuthorityReadinessEof,
+                    bytes: Vec::new(),
+                });
+                break;
+            }
+            Ok(length) => {
+                if sender
+                    .send(ChildOutputChunk {
+                        stream: ChildOutputStream::AuthorityReadiness,
+                        bytes: bytes[..length].to_vec(),
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => {
+                let _ = sender.send(ChildOutputChunk {
+                    stream: ChildOutputStream::AuthorityReadiness,
+                    bytes: vec![0],
+                });
+                break;
+            }
         }
-    })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn drain_child_output<R>(
+    stream: ChildOutputStream,
+    mut reader: R,
+    sender: mpsc::SyncSender<ChildOutputChunk>,
+) where
+    R: std::io::Read,
+{
+    let mut bytes = [0_u8; 16 * 1024];
+    loop {
+        match std::io::Read::read(&mut reader, &mut bytes) {
+            Ok(0) => break,
+            Ok(length) => {
+                if sender
+                    .send(ChildOutputChunk {
+                        stream,
+                        bytes: bytes[..length].to_vec(),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            Err(error) => {
+                let name = match stream {
+                    ChildOutputStream::Stdout => "stdout",
+                    ChildOutputStream::Stderr => "stderr",
+                    ChildOutputStream::AuthorityReadiness => "authority-readiness",
+                    ChildOutputStream::AuthorityReadinessEof => "authority-readiness-eof",
+                };
+                let _ = sender.send(ChildOutputChunk {
+                    stream,
+                    bytes: format!(
+                        "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
+                    )
+                    .into_bytes(),
+                });
+                break;
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -2090,6 +2117,9 @@ mod tests {
         ReadinessProtocolManifest, ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN,
         LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
+
+    #[cfg(target_os = "linux")]
+    use super::child_supervisor::drain_unwind_output_batch;
 
     use sha2::{Digest, Sha256};
 
@@ -2422,8 +2452,8 @@ mod tests {
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
         mark_full_java_server_ready, prepare_full_java_startup_inputs,
         relay_full_java_child_output, request_full_java_graceful_shutdown,
-        supervise_full_java_child, ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot,
-        FullJavaReadinessDetector,
+        spawn_child_with_readers, supervise_full_java_child, ChildAuthorityGuard, ChildOutputChunk,
+        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
     };
 
     #[cfg(target_os = "linux")]
@@ -2433,6 +2463,241 @@ mod tests {
     };
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn spawned_child_is_stopped_and_reaped_when_reader_attachment_fails() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{process::Stdio, time::Instant};
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/reader-attachment").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let ready_marker = directory.path().join("reader-child-ready");
+        let saved_marker = world_root.join("reader-attachment-save.marker");
+        let child_pid = AtomicU64::new(0);
+        let (readiness, _readiness_writer) = child_authority_readiness_pipe().unwrap();
+        let result = spawn_child_with_readers(readiness, world_authority, |_| {
+            let child = std::process::Command::new("/bin/bash")
+                .arg("-c")
+                .arg(
+                    "trap 'printf saved > \"$RS_FABRIC_TEST_READER_SAVE_MARKER\"; exit 0' TERM; printf ready > \"$RS_FABRIC_TEST_READER_READY_MARKER\"; while :; do sleep 1; done",
+                )
+                .env("RS_FABRIC_TEST_READER_READY_MARKER", &ready_marker)
+                .env("RS_FABRIC_TEST_READER_SAVE_MARKER", &saved_marker)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|error| format!("cannot launch regression child: {error}"))?;
+            child_pid.store(u64::from(child.id()), Ordering::SeqCst);
+            let ready_deadline = Instant::now() + Duration::from_secs(2);
+            while !ready_marker.exists() && Instant::now() < ready_deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Ok(child)
+        });
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("a child without captured stdout unexpectedly attached readers"),
+        };
+
+        assert!(
+            error.contains("spawned child was stopped and reaped"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(
+            fs::read_to_string(&saved_marker).unwrap(),
+            "saved",
+            "reader attachment failure skipped the child's graceful save hook"
+        );
+        let pid = child_pid.load(Ordering::SeqCst);
+        assert_ne!(pid, 0, "regression child was not started");
+        let mut status = 0;
+        // SAFETY: waitpid only probes the already-reaped child PID recorded by
+        // this test; WNOHANG prevents blocking if cleanup regresses.
+        let wait_result = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
+        assert_eq!(wait_result, -1, "child remained waitable after cleanup");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD),
+            "spawned child was not reaped by the supervisor"
+        );
+        let reacquired = WorldAuthorityLease::acquire(&world_root)
+            .expect("reader attachment failure released authority after the child was reaped");
+        drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unwind_output_drain_stops_after_one_bounded_batch() {
+        use std::sync::mpsc;
+
+        let (sender, receiver) = mpsc::sync_channel(64);
+        for _ in 0..64 {
+            sender
+                .send(ChildOutputChunk {
+                    stream: ChildOutputStream::Stdout,
+                    bytes: Vec::new(),
+                })
+                .unwrap();
+        }
+
+        assert_eq!(drain_unwind_output_batch(&receiver), 32);
+        assert_eq!(receiver.try_iter().count(), 32);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_authority_guard_saves_reaps_and_only_then_releases_lease_on_unwind() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            io::Write,
+            panic::{catch_unwind, AssertUnwindSafe},
+            process::{Command, Stdio},
+            sync::mpsc,
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/unwind-supervisor").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let ready_marker = directory.path().join("unwind-child-ready");
+        let stopping_marker = directory.path().join("unwind-child-stopping");
+        let saved_marker = directory.path().join("unwind-child-saved");
+        let mut child = Command::new("/bin/bash")
+            .arg("-c")
+            .arg(
+                "trap 'printf stopping > \"$RS_FABRIC_TEST_UNWIND_STOPPING\"; IFS= read -r token; printf saved > \"$RS_FABRIC_TEST_UNWIND_SAVED\"; exit 0' TERM; printf ready > \"$RS_FABRIC_TEST_UNWIND_READY\"; while :; do sleep 1; done",
+            )
+            .env("RS_FABRIC_TEST_UNWIND_READY", &ready_marker)
+            .env("RS_FABRIC_TEST_UNWIND_STOPPING", &stopping_marker)
+            .env("RS_FABRIC_TEST_UNWIND_SAVED", &saved_marker)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let mut child_stdin = child.stdin.take().unwrap();
+        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < ready_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ready_marker.exists(), "unwind child did not become ready");
+
+        let (_sender, receiver) = mpsc::sync_channel(1);
+        let child_guard = ChildAuthorityGuard::new(child, world_authority, receiver);
+        let supervisor = thread::spawn(move || {
+            catch_unwind(AssertUnwindSafe(move || {
+                let _child_guard = child_guard;
+                panic!("simulate a panic while FullJava is being supervised");
+            }))
+        });
+        let stopping_deadline = Instant::now() + Duration::from_secs(2);
+        while !stopping_marker.exists() && Instant::now() < stopping_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            stopping_marker.exists(),
+            "unwind did not request graceful stop"
+        );
+        let busy = match WorldAuthorityLease::acquire(&world_root) {
+            Ok(_) => panic!("world authority was released before the save hook completed"),
+            Err(error) => error,
+        };
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+        child_stdin.write_all(b"complete save\n").unwrap();
+        child_stdin.flush().unwrap();
+        let unwind = supervisor.join().unwrap();
+        assert!(
+            unwind.is_err(),
+            "the injected supervisor panic did not occur"
+        );
+        assert_eq!(
+            fs::read_to_string(&saved_marker).unwrap(),
+            "saved",
+            "unwind cleanup did not allow the child save handler to run"
+        );
+
+        let mut status = 0;
+        // SAFETY: the child guard has already reaped this recorded PID.
+        let wait_result = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
+        assert_eq!(wait_result, -1, "unwind cleanup left the child waitable");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD),
+            "unwind cleanup did not reap the child"
+        );
+
+        let reacquired = WorldAuthorityLease::acquire(&world_root)
+            .expect("world authority should release only after unwind cleanup reaps the child");
+        drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn forced_child_termination_quarantines_world_authority_until_parent_exit() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            process::{Command, Stdio},
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/forced-stop").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let ready_marker = directory.path().join("forced-child-ready");
+        let child = Command::new("/bin/bash")
+            .arg("-c")
+            .arg("trap '' TERM; printf ready > \"$RS_FABRIC_TEST_FORCED_READY\"; while :; do :; done")
+            .env("RS_FABRIC_TEST_FORCED_READY", &ready_marker)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start SIGTERM-ignoring regression child");
+        let pid = child.id();
+        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < ready_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            ready_marker.exists(),
+            "forced-stop child did not become ready"
+        );
+
+        let (_sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let mut guard = ChildAuthorityGuard::new(child, world_authority, receiver);
+        assert!(guard.stop_reap_and_release_authority(Duration::from_millis(50)));
+
+        let mut status = 0;
+        // SAFETY: this test checks the already-reaped PID owned by the guard.
+        let wait_result = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
+        assert_eq!(wait_result, -1, "forced-stop child remained waitable");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD),
+            "forced-stop child was not reaped"
+        );
+        match WorldAuthorityLease::acquire(&world_root) {
+            Err(error) => assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}"),
+            Ok(_) => panic!("forced termination released world authority without save evidence"),
+        }
+        drop(guard);
+        match WorldAuthorityLease::acquire(&world_root) {
+            Err(error) => assert!(error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{error}"),
+            Ok(_) => panic!("dropping the forced-stop guard released quarantined authority"),
+        }
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
@@ -2704,6 +2969,7 @@ mod tests {
             })
             .unwrap();
         drop(sender);
+        let mut child = ChildAuthorityGuard::new(child, world_authority, receiver);
 
         let shutdown_request_count = Arc::new(AtomicUsize::new(0));
         let authority_was_held_after_request_error = Arc::new(AtomicBool::new(false));
@@ -2717,7 +2983,6 @@ mod tests {
             let mut server_ready = false;
             let result = supervise_full_java_child(
                 &mut child,
-                &receiver,
                 &mut stdout,
                 &mut stderr,
                 &mut readiness,
@@ -2734,7 +2999,6 @@ mod tests {
                     request_full_java_graceful_shutdown(child)
                 },
                 |child| child.try_wait(),
-                world_authority,
             );
             (result, server_ready)
         });
@@ -2837,6 +3101,7 @@ mod tests {
         let mut readiness = FullJavaReadinessDetector::new();
         let (sender, receiver) = mpsc::sync_channel(1);
         drop(sender);
+        let mut child = ChildAuthorityGuard::new(child, world_authority, receiver);
         let status_check_count = Arc::new(AtomicUsize::new(0));
         let status_check_count_for_supervisor = Arc::clone(&status_check_count);
         let supervisor = thread::spawn(move || {
@@ -2845,7 +3110,6 @@ mod tests {
             let mut server_ready = false;
             let result = supervise_full_java_child(
                 &mut child,
-                &receiver,
                 &mut stdout,
                 &mut stderr,
                 &mut readiness,
@@ -2861,7 +3125,6 @@ mod tests {
                     }
                     child.try_wait()
                 },
-                world_authority,
             );
             (result, server_ready)
         });

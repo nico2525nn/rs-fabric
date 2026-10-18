@@ -2,8 +2,8 @@
 """Proves pre-world FULL_JAVA selection for an unverified Fabric Modpack."""
 
 import fcntl
-import hashlib
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -1446,6 +1446,12 @@ def verify_session_path_replacement_fails_closed(
     environment = child_environment.copy()
     environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    barrier_directory = directory / "session-path-race-barrier"
+    barrier_directory.mkdir()
+    barrier_entered = barrier_directory / "entered"
+    barrier_release = barrier_directory / "release"
+    environment["RS_FABRIC_SMOKE_SESSION_BARRIER_ENTERED"] = str(barrier_entered)
+    environment["RS_FABRIC_SMOKE_SESSION_BARRIER_RELEASE"] = str(barrier_release)
 
     process = subprocess.Popen(
         command,
@@ -1490,8 +1496,6 @@ def verify_session_path_replacement_fails_closed(
         )
         original_metadata = world_root.stat()
         original_entries = sorted(entry.name for entry in world_root.iterdir())
-        os.rename(world_root, moved_root)
-        world_root.mkdir()
 
         handoff_line = wait_for_log(
             process,
@@ -1529,6 +1533,18 @@ def verify_session_path_replacement_fails_closed(
             child_metadata.st_ino,
         ):
             raise RuntimeError("world-path-race Java child did not inherit the selected world inode")
+
+        barrier_deadline = time.monotonic() + 90
+        while not barrier_entered.exists():
+            if process.poll() is not None:
+                raise RuntimeError("Minecraft exited before reaching the pre-Session path race barrier")
+            if time.monotonic() >= barrier_deadline:
+                raise RuntimeError("Minecraft did not reach the pre-Session path race barrier")
+            time.sleep(0.01)
+
+        os.rename(world_root, moved_root)
+        world_root.mkdir()
+        barrier_release.write_text("visible world path replaced", encoding="utf-8")
 
         try:
             exit_code = process.wait(timeout=180)
@@ -1587,6 +1603,7 @@ def verify_session_path_replacement_fails_closed(
             raise RuntimeError("world-path-race retained world authority after the failed child exited")
         return {
             "visiblePathReplacedBeforeSession": True,
+            "preSessionBarrierObserved": True,
             "minecraftFailedClosedBeforeWorldOpen": True,
             "decoyDirectoryRemainedEmpty": True,
             "heldWorldEntriesPreserved": original_entries,
@@ -1594,16 +1611,30 @@ def verify_session_path_replacement_fails_closed(
             "authorityLockReleasedAfterChildExit": True,
         }
     finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait(timeout=10)
         try:
-            terminate_java_child_if_alive(java_pidfd)
+            try:
+                barrier_release.write_text("release", encoding="utf-8")
+            except OSError:
+                pass
         finally:
-            if java_pidfd is not None:
-                os.close(java_pidfd)
-            if process.stdin:
-                process.stdin.close()
+            try:
+                if process.poll() is None:
+                    try:
+                        process.kill()
+                    except ProcessLookupError:
+                        pass
+                    finally:
+                        process.wait(timeout=10)
+            finally:
+                try:
+                    terminate_java_child_if_alive(java_pidfd)
+                finally:
+                    try:
+                        if java_pidfd is not None:
+                            os.close(java_pidfd)
+                    finally:
+                        if process.stdin:
+                            process.stdin.close()
 
 
 def verify_session_path_mixin_overwrite_fails_closed(
