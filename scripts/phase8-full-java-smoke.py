@@ -581,6 +581,9 @@ def run_smoke():
         )
     )
     environment = prepare_environment(cache_root, jdk17, gradle_jdk)
+    readiness_protocol = environment.get("RS_FABRIC_FULL_JAVA_READINESS_PROTOCOL", "legacy-v1")
+    if readiness_protocol not in ("legacy-v1", "authenticated-v2"):
+        raise RuntimeError(f"unsupported FULL_JAVA readiness protocol: {readiness_protocol}")
     environment.pop("RS_FABRIC_SMOKE_SESSION_DECOY_PATH", None)
     environment.pop("RS_FABRIC_SMOKE_REFLECTION_EVIDENCE", None)
     create_probe_enabled = environment.get("RS_FABRIC_CREATE_KINETIC_PROBE") == "1"
@@ -616,6 +619,7 @@ def run_smoke():
             f"-Dorg.gradle.java.home={gradle_jdk}",
             f"-Dorg.gradle.java.installations.paths={jdk17}",
             f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
+            f"-Prsfabric.fullJavaReadinessProtocol={readiness_protocol}",
             "-Prsfabric.readinessMarkerSpoofProbe=true",
             *gradle_tasks,
         ],
@@ -735,6 +739,12 @@ def run_smoke():
             "native startup agent descriptor validation",
         )
         readiness_fd = int(native_agent_line.split("readiness_fd=", 1)[1].split()[0])
+        readiness_link_at_agent_load = Path(f"/proc/{java_pid}/fd/{readiness_fd}")
+        if not readiness_link_at_agent_load.is_symlink():
+            raise RuntimeError("Java did not retain the private readiness pipe during agent startup")
+        readiness_pipe_target = os.readlink(readiness_link_at_agent_load)
+        if not readiness_pipe_target.startswith("pipe:["):
+            raise RuntimeError(f"native agent readiness descriptor is not a pipe: {readiness_pipe_target}")
         if "config_fd=" not in native_agent_line:
             raise RuntimeError("native agent did not report the sealed Loom config descriptor")
         config_fd = int(native_agent_line.split("config_fd=", 1)[1].split()[0])
@@ -784,6 +794,16 @@ def run_smoke():
              if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in line),
             None,
         )
+        bind_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=BIND" in line),
+            None,
+        )
+        setup_record_index = next(
+            (index for index, line in enumerate(all_lines)
+             if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=SERVER_SETUP" in line),
+            None,
+        )
         supervisor_ready_index = all_lines.index(supervisor_ready_line + "\n")
         spoof_redirect_indices = [
             index for index, line in enumerate(all_lines)
@@ -801,6 +821,12 @@ def run_smoke():
             raise RuntimeError(
                 "forged Mod log markers affected readiness or native readiness records were out of order"
             )
+        if readiness_protocol == "authenticated-v2" and (
+            bind_record_index is None
+            or setup_record_index is None
+            or not redirect_record_index < bind_record_index < setup_record_index < supervisor_ready_index
+        ):
+            raise RuntimeError("authenticated-v2 did not gate SERVER_READY on ordered B, D, and pipe EOF")
         descendant_deadline = time.monotonic() + 5
         while time.monotonic() < descendant_deadline and not descendant_pid_file.is_file():
             time.sleep(0.02)
@@ -812,13 +838,19 @@ def run_smoke():
             raise RuntimeError("the native exec descendant exited before the world-authority probe")
         readiness_link = Path(f"/proc/{java_pid}/fd/{readiness_fd}")
         descendant_readiness_link = Path(f"/proc/{descendant_pid}/fd/{readiness_fd}")
-        if not readiness_link.is_symlink():
-            raise RuntimeError("Java lost the private authority-readiness pipe before startup completed")
-        if (
-            descendant_readiness_link.is_symlink()
-            and os.readlink(readiness_link) == os.readlink(descendant_readiness_link)
-        ):
-            raise RuntimeError("the native exec descendant inherited the authority-readiness pipe")
+        if readiness_protocol == "authenticated-v2":
+            if readiness_link.is_symlink() and os.readlink(readiness_link) == readiness_pipe_target:
+                raise RuntimeError("D did not close the private readiness pipe while Java remained alive")
+            if descendant_readiness_link.is_symlink() and os.readlink(descendant_readiness_link) == readiness_pipe_target:
+                raise RuntimeError("the native exec descendant inherited the terminal V2 readiness pipe")
+        else:
+            if not readiness_link.is_symlink():
+                raise RuntimeError("Java lost the private authority-readiness pipe before startup completed")
+            if (
+                descendant_readiness_link.is_symlink()
+                and os.readlink(readiness_link) == os.readlink(descendant_readiness_link)
+            ):
+                raise RuntimeError("the native exec descendant inherited the authority-readiness pipe")
         config_link = Path(f"/proc/{java_pid}/fd/{config_fd}")
         descendant_config_link = Path(f"/proc/{descendant_pid}/fd/{config_fd}")
         if not config_link.is_symlink():
@@ -989,8 +1021,13 @@ def run_smoke():
             "playerLogin": player_login,
             "normalShutdown": True,
             "readinessSpoofMarkersRejected": True,
-            "authorityReadinessRecords": ["HOOK", "REDIRECT"],
+            "authorityReadinessRecords": (
+                ["HOOK", "REDIRECT", "PROPERTIES", "BIND", "SERVER_SETUP"]
+                if readiness_protocol == "authenticated-v2"
+                else ["HOOK", "REDIRECT"]
+            ),
             "readyAfterVerifiedRedirectRecord": True,
+            "readinessProtocol": readiness_protocol,
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
             "nativeExecDescendantDidNotInheritReadinessPipe": True,
@@ -1442,6 +1479,37 @@ def verify_session_path_replacement_fails_closed(
             30,
             "world-path-race FULL_JAVA selection",
         )
+        wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_WORLD_AUTHORITY_CLAIMED" in line,
+            30,
+            "world-path-race world authority claim",
+        )
+        original_metadata = world_root.stat()
+        original_entries = sorted(entry.name for entry in world_root.iterdir())
+        os.rename(world_root, moved_root)
+        world_root.mkdir()
+
+        handoff_line = wait_for_log(
+            process,
+            reader,
+            lines,
+            all_lines,
+            lambda line: "RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY" in line,
+            30,
+            "world-path-race descriptor handoff",
+        )
+        authority_fd = int(handoff_line.split("fd=", 1)[1].split()[0])
+        supervisor_metadata = os.stat(f"/proc/{process.pid}/fd/{authority_fd}")
+        if (original_metadata.st_dev, original_metadata.st_ino) != (
+            supervisor_metadata.st_dev,
+            supervisor_metadata.st_ino,
+        ):
+            raise RuntimeError("world-path-race supervisor did not retain the selected world inode")
+
         launch_started = wait_for_log(
             process,
             reader,
@@ -1455,23 +1523,12 @@ def verify_session_path_replacement_fails_closed(
         java_pidfd = open_expected_java_pidfd(java_pid, process.pid, environment)
         if java_pidfd is None:
             raise RuntimeError("world-path-race child exited before its process handle was captured")
-        handoff_line = next(
-            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY" in line),
-            None,
-        )
-        if handoff_line is None:
-            raise RuntimeError("world-path-race supervisor did not report its descriptor handoff")
-        authority_fd = int(handoff_line.split("fd=", 1)[1].split()[0])
-        original_metadata = world_root.stat()
         child_metadata = os.stat(f"/proc/{java_pid}/fd/{authority_fd}")
         if (original_metadata.st_dev, original_metadata.st_ino) != (
             child_metadata.st_dev,
             child_metadata.st_ino,
         ):
             raise RuntimeError("world-path-race Java child did not inherit the selected world inode")
-        original_entries = sorted(entry.name for entry in world_root.iterdir())
-        os.rename(world_root, moved_root)
-        world_root.mkdir()
 
         try:
             exit_code = process.wait(timeout=180)
@@ -1480,10 +1537,20 @@ def verify_session_path_replacement_fails_closed(
         reader.join(timeout=5)
         output = "".join(all_lines)
         expected_failure = "resolved Minecraft world path does not match inherited authority inode"
+        authenticated_v2_rejected_before_terminal = (
+            environment.get("RS_FABRIC_FULL_JAVA_READINESS_PROTOCOL") == "authenticated-v2"
+            and "runtime launch selection failed: FULL_JAVA authenticated-v2 readiness stream failed" in output
+            and "authenticated-v2 readiness stream ended before its terminal record" in output
+            and "Java child was gracefully stopped and reaped" in output
+        )
+        failed_before_ready = (
+            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" in output
+            or authenticated_v2_rejected_before_terminal
+        )
         if (
             exit_code == 0
             or expected_failure not in output
-            or "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" not in output
+            or not failed_before_ready
         ):
             raise RuntimeError(
                 "Minecraft did not fail closed before opening the replaced world path; "
@@ -1590,6 +1657,12 @@ def verify_session_path_mixin_overwrite_fails_closed(
             if "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" in line:
                 reached_not_ready = True
                 break
+            if (
+                environment.get("RS_FABRIC_FULL_JAVA_READINESS_PROTOCOL") == "authenticated-v2"
+                and "runtime launch selection failed: FULL_JAVA authenticated-v2 readiness stream failed" in line
+            ):
+                reached_not_ready = True
+                break
         if not reached_not_ready:
             raise RuntimeError(
                 "Session.getDirectory overwrite did not fail readiness before the startup deadline; "
@@ -1598,11 +1671,20 @@ def verify_session_path_mixin_overwrite_fails_closed(
         exit_code = process.wait(timeout=15)
         reader.join(timeout=5)
         output = "".join(all_lines)
-        required_markers = (
+        required_markers = [
             "RS_FABRIC_REFLECTIVE_READINESS_REPORTS_REJECTED",
             "RS_FABRIC_SESSION_PATH_DECOY_MIXIN_ENABLED",
-            "post-Mixin Minecraft world-path code is not pinned",
-        )
+        ]
+        if environment.get("RS_FABRIC_FULL_JAVA_READINESS_PROTOCOL") == "authenticated-v2":
+            required_markers.extend((
+                "post-Mixin Minecraft Session.getDirectory(",
+                "differs from the pinned Yarn 1.20.1 world-path contract (fingerprint=",
+                "runtime launch selection failed: FULL_JAVA authenticated-v2 readiness stream failed",
+                "authenticated-v2 readiness stream ended before its terminal record",
+                "Java child was gracefully stopped and reaped",
+            ))
+        else:
+            required_markers.append("post-Mixin Minecraft world-path code is not pinned")
         missing = [marker for marker in required_markers if marker not in output]
         if exit_code == 0 or missing:
             raise RuntimeError(

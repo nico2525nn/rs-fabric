@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceSink;
 import java.util.ArrayList;
 import java.util.List;
+import java.net.InetAddress;
 import org.junit.jupiter.api.Test;
 
 final class SessionPathReadinessProviderTest {
@@ -28,6 +29,12 @@ final class SessionPathReadinessProviderTest {
             public void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest) {
                 events.add("C-staged");
             }
+
+            @Override
+            public void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort) {}
+
+            @Override
+            public void serverSetup(boolean started) {}
         };
 
         provider.attach(sink);
@@ -48,6 +55,12 @@ final class SessionPathReadinessProviderTest {
 
             @Override
             public void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest) {}
+
+            @Override
+            public void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort) {}
+
+            @Override
+            public void serverSetup(boolean started) {}
         };
         provider.attach(sink);
 

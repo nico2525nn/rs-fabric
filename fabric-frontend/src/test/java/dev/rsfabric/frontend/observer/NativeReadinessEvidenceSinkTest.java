@@ -9,6 +9,7 @@ import dev.rsfabric.bridge.FullJavaReadinessProtocol.Version;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.net.InetAddress;
 import org.junit.jupiter.api.Test;
 
 final class NativeReadinessEvidenceSinkTest {
@@ -19,6 +20,55 @@ final class NativeReadinessEvidenceSinkTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> sink.effectiveProperties(new byte[32], new byte[32]));
+    }
+
+    @Test
+    void authenticatedV2EmitsBindOnlyAfterThePropertiesReceipt() throws Exception {
+        var events = new ArrayList<String>();
+        byte[][] cPayload = {null};
+        Object channel = new Object();
+        InetAddress address = InetAddress.getByName("127.0.0.1");
+        var sink = new NativeReadinessEvidenceSink(Version.AUTHENTICATED_V2, new TestCallbacks(events, cPayload));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> sink.authenticatedBind(channel, address, 25565));
+        sink.effectiveProperties(digest(1), digest(2));
+        sink.sessionPathRedirected();
+        sink.authenticatedBind(channel, address, 25565);
+        sink.serverSetup(true);
+
+        assertEquals(List.of("R", "C", "B", "D"), events);
+        assertThrows(
+                IllegalStateException.class,
+                () -> sink.authenticatedBind(channel, address, 25565));
+        assertThrows(IllegalStateException.class, () -> sink.serverSetup(true));
+        assertThrows(
+                IllegalStateException.class,
+                () -> new NativeReadinessEvidenceSink(Version.LEGACY_V1)
+                        .authenticatedBind(channel, address, 25565));
+        assertThrows(
+                IllegalStateException.class,
+                () -> new NativeReadinessEvidenceSink(Version.LEGACY_V1).serverSetup(true));
+        assertEquals(List.of("R", "C", "B", "D"), events);
+    }
+
+    @Test
+    void authenticatedV2StartupStopIsTerminalAndRequiresAPrecedingBind() throws Exception {
+        var events = new ArrayList<String>();
+        byte[][] cPayload = {null};
+        Object channel = new Object();
+        InetAddress address = InetAddress.getByName("127.0.0.1");
+        var sink = new NativeReadinessEvidenceSink(Version.AUTHENTICATED_V2, new TestCallbacks(events, cPayload));
+
+        assertThrows(IllegalStateException.class, () -> sink.serverSetup(false));
+        sink.effectiveProperties(digest(1), digest(2));
+        sink.sessionPathRedirected();
+        assertThrows(IllegalStateException.class, () -> sink.serverSetup(false));
+        sink.authenticatedBind(channel, address, 25565);
+        sink.serverSetup(false);
+
+        assertEquals(List.of("R", "C", "B", "S"), events);
     }
 
     @Test
@@ -94,6 +144,16 @@ final class NativeReadinessEvidenceSinkTest {
         public void effectivePropertiesV2(byte[] payload) {
             events.add("C");
             cPayload[0] = payload.clone();
+        }
+
+        @Override
+        public void authenticatedBindV2(Object channel, InetAddress requestedAddress, int requestedPort) {
+            events.add("B");
+        }
+
+        @Override
+        public void serverSetupV2(boolean started) {
+            events.add(started ? "D" : "S");
         }
     }
 }

@@ -28,6 +28,14 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
     private static final String SESSION_CLASS = "net/minecraft/world/level/storage/LevelStorage$Session";
     private static final String LEVEL_SAVE_CLASS = "net/minecraft/world/level/storage/LevelStorage$LevelSave";
+    private static final String DEDICATED_SERVER_CLASS =
+            "net/minecraft/server/dedicated/MinecraftDedicatedServer";
+    private static final String SERVER_NETWORK_IO_CLASS = "net/minecraft/server/ServerNetworkIo";
+    private static final String SERVER_NETWORK_BIND_DESCRIPTOR = "(Ljava/net/InetAddress;I)V";
+    private static final String AUTHENTICATED_BIND_CALLBACK =
+            "dev/rsfabric/bridge/AuthenticatedReadinessBridge";
+    private static final String EXPECTED_DEDICATED_SETUP_SERVER_FINGERPRINT =
+            "a2954896666d0cc289382d94f07e60d1537568e706708ecfbc736dd56627889a";
     private static final String KNOT_CLASS_LOADER_CLASS =
             "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
     private static final String CREATE_SESSION_METHOD = "createSession";
@@ -126,13 +134,20 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     private static final String SESSION_PATH_VERIFIER_DESCRIPTOR =
             "(Ljava/lang/Object;ILjava/lang/Class;Z)V";
     private final int worldDirectoryFd;
+    private final boolean authenticatedBindEnabled;
 
     WorldAuthoritySessionTransformer(int worldDirectoryFd) {
-        this(worldDirectoryFd, true);
+        this(worldDirectoryFd, true, false);
     }
 
     WorldAuthoritySessionTransformer(int worldDirectoryFd, boolean validateDescriptor) {
+        this(worldDirectoryFd, validateDescriptor, false);
+    }
+
+    WorldAuthoritySessionTransformer(
+            int worldDirectoryFd, boolean validateDescriptor, boolean authenticatedBindEnabled) {
         this.worldDirectoryFd = worldDirectoryFd;
+        this.authenticatedBindEnabled = authenticatedBindEnabled;
         Path descriptorPath = Path.of("/proc/self/fd", Integer.toString(worldDirectoryFd));
         if (validateDescriptor && (worldDirectoryFd < 3 || !Files.isDirectory(descriptorPath))) {
             throw new IllegalStateException(
@@ -149,17 +164,29 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
+        boolean dedicatedServer = DEDICATED_SERVER_CLASS.equals(className);
         if (!LEVEL_STORAGE_CLASS.equals(className)
                 && !SESSION_CLASS.equals(className)
-                && !LEVEL_SAVE_CLASS.equals(className)) {
+                && !LEVEL_SAVE_CLASS.equals(className)
+                && !(dedicatedServer && authenticatedBindEnabled)) {
             return null;
         }
         try {
             if (loader == null) {
-                return failClosed("Minecraft world-storage class was presented by the bootstrap class loader");
+                return failClosed("Minecraft authority class was presented by the bootstrap class loader");
             }
             if (classBeingRedefined != null) {
-                return failClosed("Minecraft world-storage class was redefined after initial definition");
+                return failClosed("Minecraft authority class was redefined after initial definition");
+            }
+
+            if (dedicatedServer) {
+                if (!isTrustedKnotLoader(loader)) {
+                    return failClosed(
+                            "MinecraftDedicatedServer was not presented by the verified Fabric Knot loader");
+                }
+                byte[] transformed = transformDedicatedServerReadiness(classfileBuffer);
+                System.err.println("RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED");
+                return transformed;
             }
 
             if (SESSION_CLASS.equals(className) || LEVEL_SAVE_CLASS.equals(className)) {
@@ -184,7 +211,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     trustedKnotLoader ? "verified_knot" : "other");
             return transformed;
         } catch (Throwable error) {
-            return failClosed("Minecraft LevelStorage could not be safely transformed");
+            return failClosed(dedicatedServer
+                    ? "MinecraftDedicatedServer could not be safely transformed"
+                    : "Minecraft LevelStorage could not be safely transformed");
         }
     }
 
@@ -280,6 +309,139 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     "post-Mixin Minecraft LevelStorage.createSession code differs from the pinned Yarn 1.20.1"
                             + " authority-path contract (fingerprint=" + actualFingerprint + ")");
         }
+    }
+
+    /** Adds B after Minecraft's exact bind and D/S at every return of the pinned setupServer method. */
+    static byte[] transformDedicatedServerReadiness(byte[] classfileBuffer) throws IllegalClassFormatException {
+        String setupFingerprint = fingerprintMethodCode(
+                classfileBuffer, DEDICATED_SERVER_CLASS, "setupServer", "()Z");
+        if (!EXPECTED_DEDICATED_SETUP_SERVER_FINGERPRINT.equals(setupFingerprint)) {
+            throw new IllegalClassFormatException(
+                    "post-Mixin MinecraftDedicatedServer.setupServer differs from the pinned 1.20.1 body"
+                            + " (fingerprint=" + setupFingerprint + ")");
+        }
+        int baseLocal = maxLocalsForMethod(classfileBuffer, DEDICATED_SERVER_CLASS, "setupServer", "()Z");
+        ClassReader reader = new ClassReader(classfileBuffer);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        int[] setupCount = {0};
+        int[] bindCount = {0};
+        int[] setupReturnCount = {0};
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) return method;
+                if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || setupCount[0]++ != 0) {
+                    throw new IllegalStateException("MinecraftDedicatedServer.setupServer is not unique and concrete");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.IRETURN) {
+                            setupReturnCount[0]++;
+                            int resultLocal = baseLocal;
+                            visitVarInsn(Opcodes.ISTORE, resultLocal);
+                            visitVarInsn(Opcodes.ILOAD, resultLocal);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    AUTHENTICATED_BIND_CALLBACK,
+                                    "reportVerifiedServerSetup",
+                                    "(Z)V",
+                                    false);
+                            visitVarInsn(Opcodes.ILOAD, resultLocal);
+                        }
+                        super.visitInsn(opcode);
+                    }
+
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor, boolean isInterface) {
+                        boolean minecraftBind = opcode == Opcodes.INVOKEVIRTUAL
+                                && SERVER_NETWORK_IO_CLASS.equals(owner)
+                                && "bind".equals(calledName)
+                                && SERVER_NETWORK_BIND_DESCRIPTOR.equals(calledDescriptor)
+                                && !isInterface;
+                        if (!minecraftBind) {
+                            super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                            return;
+                        }
+                        if (bindCount[0]++ != 0) {
+                            throw new IllegalStateException("Minecraft setupServer contains multiple server bind calls");
+                        }
+                        int networkIoLocal = baseLocal;
+                        int addressLocal = baseLocal + 1;
+                        int portLocal = baseLocal + 2;
+                        visitVarInsn(Opcodes.ISTORE, portLocal);
+                        visitVarInsn(Opcodes.ASTORE, addressLocal);
+                        visitVarInsn(Opcodes.ASTORE, networkIoLocal);
+                        visitVarInsn(Opcodes.ALOAD, networkIoLocal);
+                        visitVarInsn(Opcodes.ALOAD, addressLocal);
+                        visitVarInsn(Opcodes.ILOAD, portLocal);
+                        super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+
+                        visitVarInsn(Opcodes.ALOAD, 0);
+                        visitVarInsn(Opcodes.ALOAD, networkIoLocal);
+                        visitVarInsn(Opcodes.ALOAD, addressLocal);
+                        visitVarInsn(Opcodes.ILOAD, portLocal);
+                        super.visitMethodInsn(
+                                Opcodes.INVOKESTATIC,
+                                AUTHENTICATED_BIND_CALLBACK,
+                                "reportVerifiedAuthenticatedBind",
+                                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/net/InetAddress;I)V",
+                                false);
+                    }
+                };
+            }
+        }, ClassReader.EXPAND_FRAMES);
+        if (setupCount[0] != 1 || bindCount[0] != 1 || setupReturnCount[0] == 0) {
+            throw new IllegalClassFormatException(
+                    "pinned Minecraft setupServer must contain one bind and at least one return"
+                            + " (setup=" + setupCount[0] + ", bind=" + bindCount[0]
+                            + ", returns=" + setupReturnCount[0] + ")");
+        }
+        return writer.toByteArray();
+    }
+
+    private static int maxLocalsForMethod(
+            byte[] classfileBuffer, String expectedClassName, String expectedMethodName, String expectedDescriptor)
+            throws IllegalClassFormatException {
+        int[] locals = {-1};
+        int[] classMatches = {0};
+        try {
+            new ClassReader(classfileBuffer).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visit(int version, int access, String name, String signature, String superName,
+                        String[] interfaces) {
+                    if (expectedClassName.equals(name)) classMatches[0]++;
+                }
+
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    if (!expectedMethodName.equals(name) || !expectedDescriptor.equals(descriptor)) return null;
+                    if (locals[0] != -1) {
+                        throw new IllegalStateException("pinned Minecraft method is duplicated");
+                    }
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMaxs(int maxStack, int maxLocals) {
+                            locals[0] = maxLocals;
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException(
+                    "pinned Minecraft setupServer local-variable table could not be inspected");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (classMatches[0] != 1 || locals[0] < 1) {
+            throw new IllegalClassFormatException("pinned Minecraft setupServer locals are absent or ambiguous");
+        }
+        return locals[0];
     }
 
     /** Stable SHA-256 over one method, ignoring debug metadata and class-level generic signatures. */

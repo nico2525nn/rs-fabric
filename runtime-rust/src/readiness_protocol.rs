@@ -573,10 +573,7 @@ mod tests {
             version: ReadinessProtocolVersion::AuthenticatedV2,
             capabilities: AUTHENTICATED_V2_REQUIRED_CAPABILITIES.to_vec(),
         };
-        assert!(complete
-            .validate_for_current_build()
-            .unwrap_err()
-            .contains("unavailable in this build"));
+        complete.validate_for_current_build().unwrap();
 
         complete
             .validate(&AUTHENTICATED_V2_REQUIRED_CAPABILITIES)
@@ -645,7 +642,9 @@ mod tests {
             registered_capabilities().unwrap(),
             [
                 ReadinessCapability::SessionPath,
-                ReadinessCapability::EffectiveProperties
+                ReadinessCapability::EffectiveProperties,
+                ReadinessCapability::AuthenticatedBind,
+                ReadinessCapability::ServerSetup
             ]
         );
         let record_order = AUTHENTICATED_V2_RECORD_ORDER

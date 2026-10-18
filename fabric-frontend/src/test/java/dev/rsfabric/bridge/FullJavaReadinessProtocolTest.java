@@ -51,7 +51,11 @@ final class FullJavaReadinessProtocolTest {
                 FullJavaReadinessProtocol.registeredProviderRegistry(
                         FullJavaReadinessProtocol.registryResourceCodeSource(registryResource)));
         assertEquals(
-                List.of(Capability.SESSION_PATH, Capability.EFFECTIVE_PROPERTIES),
+                List.of(
+                        Capability.SESSION_PATH,
+                        Capability.EFFECTIVE_PROPERTIES,
+                        Capability.AUTHENTICATED_BIND,
+                        Capability.SERVER_SETUP),
                 List.copyOf(providerRegistry.keySet()));
         for (var registration : providerRegistry.entrySet()) {
             Class<?> providerClass =

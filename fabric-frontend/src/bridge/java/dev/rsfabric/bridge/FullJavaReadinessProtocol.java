@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.JarURLConnection;
 import java.net.URL;
+import java.net.InetAddress;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -41,6 +42,12 @@ public final class FullJavaReadinessProtocol {
 
         /** Stages a verified receipt for the existing V2 C record, which is flushed after R. */
         void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest);
+
+        /** Emits B only after JNI has verified the channel's live kernel listener. */
+        void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort);
+
+        /** Emits one terminal D or S record after Minecraft's pinned setupServer returns. */
+        void serverSetup(boolean started);
     }
 
     /** Session/path capability callbacks are invoked only after the agent verifies each boundary. */
@@ -57,6 +64,20 @@ public final class FullJavaReadinessProtocol {
         void attach(EvidenceSink sink);
 
         void reportVerifiedEffectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest);
+    }
+
+    /** Reports the exact server channel captured after Minecraft's pinned bind call returns. */
+    public interface AuthenticatedBindEvidenceProvider extends EvidenceProvider {
+        void attach(EvidenceSink sink);
+
+        void reportVerifiedAuthenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort);
+    }
+
+    /** Reports the return value of the exact MinecraftDedicatedServer.setupServer invocation. */
+    public interface ServerSetupEvidenceProvider extends EvidenceProvider {
+        void attach(EvidenceSink sink);
+
+        void reportVerifiedServerSetup(boolean started);
     }
 
     public enum Version {
