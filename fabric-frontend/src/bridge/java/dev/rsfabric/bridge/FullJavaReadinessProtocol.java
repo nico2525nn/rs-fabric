@@ -38,6 +38,9 @@ public final class FullJavaReadinessProtocol {
         void sessionHookInstalled();
 
         void sessionPathRedirected();
+
+        /** Stages a verified receipt for the existing V2 C record, which is flushed after R. */
+        void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest);
     }
 
     /** Session/path capability callbacks are invoked only after the agent verifies each boundary. */
@@ -47,6 +50,13 @@ public final class FullJavaReadinessProtocol {
         void reportVerifiedHookInstallation();
 
         void reportVerifiedSessionPath();
+    }
+
+    /** Reports the effective properties map observed by Minecraft's pinned loader. */
+    public interface EffectivePropertiesEvidenceProvider extends EvidenceProvider {
+        void attach(EvidenceSink sink);
+
+        void reportVerifiedEffectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest);
     }
 
     public enum Version {
