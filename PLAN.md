@@ -1942,6 +1942,18 @@ compatibility backend sidecar lockも含めて4096件までとし、超過時は
 既存world dataの暗黙採用と無制限scanを防ぐ契約である。
 FULL_JAVAを起動する前にJava引数に使うUTF-8 universeとUTF-8 TMPDIRを解決し、Gradleが出力した
 launch config・classpath・Loom launch configの内容attestationを照合してからworldをclaimする。
+attestation確認後に元artifactをpathで再参照すると検証とJVM読み込みの間に差し替えられるため、
+world claim前にclasspath・post-Mixin observer agent・Linux world-authority native agentの内容を
+永続cache上のprivate read-only snapshotへ複製し、snapshot自体のdigestを照合してからそのpathだけを
+JVMへ渡す。snapshotにはPOSIXのprivate/read-only permissionを強制できるfilesystemを使い、
+snapshot保存先から親directory chainまでownerとgroup/other write bitを確認し、system `/tmp`へclasspathの
+複製を置かない。permission probeまたはsnapshot sealingで指定pathのmodeを強制できない場合は、
+全artifactをuser cacheへ改めて作成し、そこでも強制できなければworld claim前にfail closedとする。
+snapshot lifetime lockをchildへ継承する。native agentはJVM内でlock FDに`FD_CLOEXEC`を再設定し、
+exec descendantへlockを漏らさない。通常終了時はchild reap後にsnapshotを削除し、supervisor crashで残ったsnapshotは
+次回起動時にlockを取得でき、real directoryとregular-file構成を確認できたものだけcleanupする。
+同一OS UIDで任意コードを実行できる利用者はsnapshotのchmod/renameを行えるため、このpermission snapshotは
+同一UID内の悪意あるprocessへのsandboxやimmutability guaranteeではない。
 別runtimeが同じrootを同時にclaimできないことと、非defaultの`level-name`配下に
 identityが作られることを別processの実行で確認する。leaseのBusy診断はOS lockの実際の
 競合だけに使う。identityのない既存worldを暗黙に採用しない。
