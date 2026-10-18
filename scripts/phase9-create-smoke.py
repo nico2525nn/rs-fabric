@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 
@@ -19,6 +20,7 @@ CREATE_SHA512 = (
     "6edaddb93bc87bf8204376d3ceddd3e3dfec1d716556a5925802f2ade59ce5a660ded50088fa94188842ff83fc29445363dfa5d423e425b1574092833b6fa896"
 )
 CREATE_FILE = f"create-fabric-{CREATE_VERSION}.jar"
+MAX_CREATE_ARTIFACT_BYTES = 64 * 1024 * 1024
 
 
 def sha512(path):
@@ -39,18 +41,37 @@ def acquire_create_jar(cache_root):
         return target
     target.unlink(missing_ok=True)
 
-    partial = mods / f".{CREATE_FILE}.download"
-    partial.unlink(missing_ok=True)
     request = urllib.request.Request(
         CREATE_URL,
         headers={"User-Agent": "rs-fabric-phase9-smoke/1"},
     )
+    partial = None
     try:
-        with urllib.request.urlopen(request, timeout=60) as response, partial.open("xb") as destination:
+        with urllib.request.urlopen(request, timeout=60) as response, tempfile.NamedTemporaryFile(
+            prefix=f".{CREATE_FILE}.", suffix=".download", dir=mods, delete=False
+        ) as destination:
+            partial = Path(destination.name)
+            content_length = response.headers.get("Content-Length")
+            if content_length is not None:
+                try:
+                    advertised_size = int(content_length)
+                except ValueError as error:
+                    raise RuntimeError("pinned Create artifact has an invalid Content-Length") from error
+                if advertised_size < 0 or advertised_size > MAX_CREATE_ARTIFACT_BYTES:
+                    raise RuntimeError(
+                        "pinned Create artifact exceeds the 64 MiB download bound: "
+                        f"{advertised_size} bytes"
+                    )
+            total_bytes = 0
             while chunk := response.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_CREATE_ARTIFACT_BYTES:
+                    raise RuntimeError("pinned Create artifact exceeded the 64 MiB download bound")
                 destination.write(chunk)
             destination.flush()
             os.fsync(destination.fileno())
+        if partial is None:
+            raise RuntimeError("pinned Create artifact download did not create a staging file")
         actual_digest = sha512(partial)
         if actual_digest != CREATE_SHA512:
             raise RuntimeError(
@@ -58,7 +79,8 @@ def acquire_create_jar(cache_root):
             )
         os.replace(partial, target)
     except Exception:
-        partial.unlink(missing_ok=True)
+        if partial is not None:
+            partial.unlink(missing_ok=True)
         raise
     return target
 
@@ -76,6 +98,7 @@ def main():
     environment["TMPDIR"] = str(tmp)
     environment["RS_FABRIC_CACHE_ROOT"] = str(cache_root)
     environment["RS_FABRIC_CREATE_MOD_JAR"] = str(create_jar)
+    environment["RS_FABRIC_CREATE_SHA512"] = CREATE_SHA512
     environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1"
     print(
         f"PHASE9_CREATE_ARTIFACT_OK version={CREATE_VERSION} sha512={CREATE_SHA512} "

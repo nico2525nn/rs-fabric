@@ -56,8 +56,6 @@ public final class CreateKineticIslandProbeMod implements ModInitializer {
         BlockPos spawn = world.getSpawnPos();
         int spawnChunkX = Math.floorDiv(spawn.getX(), 16) * 16;
         int spawnChunkZ = Math.floorDiv(spawn.getZ(), 16) * 16;
-        motorPos = new BlockPos(spawnChunkX + 8, 100, spawnChunkZ + 8);
-        world.getChunk(motorPos);
 
         // Create's generating motor only starts a new source when its facing produces a
         // positive generated speed. Its default NORTH state points along the negative Z axis.
@@ -70,26 +68,54 @@ public final class CreateKineticIslandProbeMod implements ModInitializer {
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
                         "Create creative motor has no shaft connection on its rotation axis " + rotationAxis));
-        shaftPos = motorPos.offset(shaftDirection);
-        world.getChunk(shaftPos);
         BlockState shaftState = withProperty(shaft.getDefaultState(), "axis", rotationAxis);
-        BlockState existingMotorState = world.getBlockState(motorPos);
-        BlockState existingShaftState = world.getBlockState(shaftPos);
-        boolean emptyFixture = existingMotorState.isAir()
-                && existingShaftState.isAir()
-                && world.getBlockEntity(motorPos) == null
-                && world.getBlockEntity(shaftPos) == null;
-        if (emptyFixture) {
+        world.getChunk(new BlockPos(spawnChunkX, world.getBottomY(), spawnChunkZ));
+        BlockPos vacantMotorPos = null;
+        BlockPos vacantShaftPos = null;
+        searchFixture:
+        for (int y = Math.max(world.getBottomY(), spawn.getY()); y < world.getTopY(); y++) {
+            for (int z = spawnChunkZ; z < spawnChunkZ + 16; z++) {
+                for (int x = spawnChunkX; x < spawnChunkX + 16; x++) {
+                    BlockPos candidateMotorPos = new BlockPos(x, y, z);
+                    BlockPos candidateShaftPos = candidateMotorPos.offset(shaftDirection);
+                    if (candidateShaftPos.getX() < spawnChunkX
+                            || candidateShaftPos.getX() >= spawnChunkX + 16
+                            || candidateShaftPos.getZ() < spawnChunkZ
+                            || candidateShaftPos.getZ() >= spawnChunkZ + 16) {
+                        continue;
+                    }
+                    BlockState existingMotorState = world.getBlockState(candidateMotorPos);
+                    BlockState existingShaftState = world.getBlockState(candidateShaftPos);
+                    if (existingMotorState.equals(motorState) && existingShaftState.equals(shaftState)) {
+                        motorPos = candidateMotorPos;
+                        shaftPos = candidateShaftPos;
+                        fixtureReloaded = true;
+                        break searchFixture;
+                    }
+                    if (vacantMotorPos == null
+                            && existingMotorState.isAir()
+                            && existingShaftState.isAir()
+                            && world.getBlockEntity(candidateMotorPos) == null
+                            && world.getBlockEntity(candidateShaftPos) == null) {
+                        vacantMotorPos = candidateMotorPos;
+                        vacantShaftPos = candidateShaftPos;
+                    }
+                }
+            }
+        }
+        if (motorPos == null) {
+            if (vacantMotorPos == null) {
+                throw new IllegalStateException(
+                        "no vacant pair for the Phase 9 Create fixture exists in the spawn chunk");
+            }
+            motorPos = vacantMotorPos;
+            shaftPos = vacantShaftPos;
+            world.getChunk(motorPos);
+            world.getChunk(shaftPos);
             if (!world.setBlockState(shaftPos, shaftState, Block.NOTIFY_ALL)
                     || !world.setBlockState(motorPos, motorState, Block.NOTIFY_ALL)) {
                 throw new IllegalStateException("could not place the Phase 9 Create kinetic fixture");
             }
-        } else if (existingMotorState.equals(motorState) && existingShaftState.equals(shaftState)) {
-            fixtureReloaded = true;
-        } else {
-            throw new IllegalStateException(
-                    "Phase 9 Create fixture positions contain unexpected saved states: motor="
-                            + existingMotorState + " shaft=" + existingShaftState);
         }
         if (world.getBlockEntity(motorPos) == null || world.getBlockEntity(shaftPos) == null) {
             throw new IllegalStateException("Create did not register block entities for the kinetic fixture");
