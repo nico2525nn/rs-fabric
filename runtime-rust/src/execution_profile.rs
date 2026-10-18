@@ -1260,6 +1260,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &mut readiness,
         &mut server_ready,
         request_full_java_graceful_shutdown,
+        Child::try_wait,
         world_authority,
     );
     drop(log_receiver);
@@ -1336,6 +1337,7 @@ fn supervise_full_java_child(
     readiness: &mut FullJavaReadinessDetector,
     server_ready: &mut bool,
     mut request_shutdown: impl FnMut(&Child) -> Result<(), String>,
+    mut try_wait: impl FnMut(&mut Child) -> std::io::Result<Option<ExitStatus>>,
     world_authority: WorldAuthorityLease,
 ) -> Result<(ExitStatus, Option<String>), String> {
     let mut authenticated_v2_failure = None;
@@ -1374,7 +1376,7 @@ fn supervise_full_java_child(
             }
         }
 
-        match child.try_wait() {
+        match try_wait(child) {
             Ok(Some(status)) => break status,
             Ok(None) => {}
             Err(error) => {
@@ -2115,6 +2117,7 @@ mod tests {
                     }
                     request_full_java_graceful_shutdown(child)
                 },
+                |child| child.try_wait(),
                 world_authority,
             );
             (result, server_ready)
@@ -2153,6 +2156,135 @@ mod tests {
         );
         assert!(!server_ready);
         assert!(failure.is_some(), "malformed V2 receipt was not reported");
+        assert_eq!(
+            fs::read_to_string(world_root.join("graceful-shutdown.marker")).unwrap(),
+            "saved"
+        );
+
+        let reacquired = WorldAuthorityLease::acquire(&world_root)
+            .expect("authority should be released only after child save and reap");
+        drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn try_wait_error_keeps_world_authority_until_child_is_stopped_and_reaped() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+            sync::{
+                atomic::{AtomicUsize, Ordering},
+                mpsc, Arc,
+            },
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/phase8-try-wait-error").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let handoff = world_authority.prepare_child_handoff().unwrap();
+        let world_fd = handoff.descriptor_number();
+        let ready_marker = directory.path().join("child-ready-for-signal");
+        let stopping_marker = directory.path().join("child-running-save-hook");
+
+        let mut command = Command::new("/bin/bash");
+        command
+            .arg("-c")
+            .arg(
+                "trap 'printf stopping > \"$RS_FABRIC_TEST_STOPPING_MARKER\"; IFS= read -r token; printf saved > \"/proc/self/fd/$RS_FABRIC_TEST_WORLD_FD/graceful-shutdown.marker\"; exit 0' TERM; printf ready > \"$RS_FABRIC_TEST_READY_MARKER\"; while :; do :; done",
+            )
+            .env("RS_FABRIC_TEST_STOPPING_MARKER", &stopping_marker)
+            .env("RS_FABRIC_TEST_READY_MARKER", &ready_marker)
+            .env("RS_FABRIC_TEST_WORLD_FD", world_fd.to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = world_authority
+            .spawn_child_with_inherited_fds(&mut command, &handoff, &[])
+            .unwrap();
+        drop(handoff);
+        let mut child_stdin = child.stdin.take().unwrap();
+
+        let start_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < start_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            ready_marker.exists(),
+            "child did not initialize its SIGTERM hook"
+        );
+
+        let mut readiness = FullJavaReadinessDetector::new();
+        let (sender, receiver) = mpsc::sync_channel(1);
+        drop(sender);
+        let status_check_count = Arc::new(AtomicUsize::new(0));
+        let status_check_count_for_supervisor = Arc::clone(&status_check_count);
+        let supervisor = thread::spawn(move || {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            let mut server_ready = false;
+            let result = supervise_full_java_child(
+                &mut child,
+                &receiver,
+                &mut stdout,
+                &mut stderr,
+                &mut readiness,
+                &mut server_ready,
+                request_full_java_graceful_shutdown,
+                |child| {
+                    if status_check_count_for_supervisor.fetch_add(1, Ordering::SeqCst) == 0 {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            "synthetic transient child status inspection failure",
+                        ));
+                    }
+                    child.try_wait()
+                },
+                world_authority,
+            );
+            (result, server_ready)
+        });
+
+        let stop_deadline = Instant::now() + Duration::from_secs(2);
+        while !stopping_marker.exists() && Instant::now() < stop_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            stopping_marker.exists(),
+            "status inspection failure did not request the child's graceful stop"
+        );
+        assert!(
+            status_check_count.load(Ordering::SeqCst) >= 1,
+            "the injected status inspection failure was not reached"
+        );
+
+        let busy = match WorldAuthorityLease::acquire(&world_root) {
+            Ok(_) => panic!("another runtime acquired world authority during child save"),
+            Err(error) => error,
+        };
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+        child_stdin.write_all(b"complete save\n").unwrap();
+        child_stdin.flush().unwrap();
+
+        let (supervised, server_ready) = supervisor.join().unwrap();
+        let error = supervised.unwrap_err();
+        assert!(
+            error.contains("synthetic transient child status inspection failure"),
+            "unexpected supervisor error: {error}"
+        );
+        assert!(
+            error.contains("Java child was stopped and reaped"),
+            "{error}"
+        );
+        assert!(!server_ready);
+        assert!(
+            status_check_count.load(Ordering::SeqCst) >= 2,
+            "supervisor did not retry status inspection after the injected failure"
+        );
         assert_eq!(
             fs::read_to_string(world_root.join("graceful-shutdown.marker")).unwrap(),
             "saved"
