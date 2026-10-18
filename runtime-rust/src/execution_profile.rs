@@ -1059,7 +1059,7 @@ fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
             &mut directories,
             &mut tree_entries,
         )?;
-        files.sort_by(|first, second| first.0.cmp(&second.0));
+        files.sort_by(|first, second| compare_classpath_relative_paths(&first.0, &second.0));
         for (relative_path, path) in files {
             hash_field(&mut hasher, relative_path.as_bytes());
             hash_field(&mut hasher, b"file");
@@ -1085,6 +1085,10 @@ fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
     }
 
     Ok(encode_hex(&hasher.finalize()))
+}
+
+fn compare_classpath_relative_paths(first: &str, second: &str) -> std::cmp::Ordering {
+    first.as_bytes().cmp(second.as_bytes())
 }
 
 fn collect_classpath_tree(
@@ -2493,13 +2497,14 @@ mod tests {
     #[cfg(unix)]
     use super::java17_executable;
     use super::{
-        classpath_content_sha256, clear_java_launcher_injection_environment, encode_hex,
-        expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        java_major_version, launch_agent_sha256, resolve_launch, select_and_launch,
-        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
-        validate_launch_config, FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint,
-        ReadinessProtocolManifest, ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        classpath_content_sha256, clear_java_launcher_injection_environment,
+        compare_classpath_relative_paths, encode_hex, expected_observer_agent, fingerprint_modpack,
+        increment_directory_entry_count, java_major_version, launch_agent_sha256, resolve_launch,
+        select_and_launch, select_startup_mode, server_properties_snapshot,
+        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        GeneratedLaunchAttestation, ModpackFingerprint, ReadinessProtocolManifest,
+        ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     #[cfg(target_os = "linux")]
@@ -4039,6 +4044,24 @@ mod tests {
             resolved.world_authority_native_agent_sha256.is_some(),
             cfg!(target_os = "linux")
         );
+    }
+
+    #[test]
+    fn classpath_relative_path_order_matches_the_shared_cross_language_vector() {
+        #[derive(serde::Deserialize)]
+        struct OrderingVector {
+            unsorted: Vec<String>,
+            sorted: Vec<String>,
+        }
+
+        let vector: OrderingVector = serde_json::from_str(include_str!(
+            "../../protocol/classpath-content-order-v1.json"
+        ))
+        .unwrap();
+        let mut actual = vector.unsorted;
+        actual.sort_by(|first, second| compare_classpath_relative_paths(first, second));
+
+        assert_eq!(actual, vector.sorted);
     }
 
     #[test]
