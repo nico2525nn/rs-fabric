@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.observer;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.Capability;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceSink;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.EffectivePropertiesEvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.SessionPathEvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.Version;
 import dev.rsfabric.bridge.FullJavaReadinessProviderRuntime;
@@ -98,6 +99,7 @@ public final class PostMixinObserverAgent {
     private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
     private static volatile boolean worldAuthoritySessionPathEnabled;
+    private static volatile Version readinessProtocolVersion = Version.LEGACY_V1;
     private static volatile int worldAuthorityDescriptor = -1;
     private static final Object WORLD_AUTHORITY_CLASS_VALIDATION_LOCK = new Object();
     private static ClassLoader worldAuthorityValidatedKnotLoader;
@@ -1011,15 +1013,25 @@ public final class PostMixinObserverAgent {
         if (!(registeredSessionPath instanceof SessionPathEvidenceProvider sessionPathProvider)) {
             throw new IllegalStateException("the registered session-path provider has no typed evidence callbacks");
         }
-        if (providers.size() != 1) {
+        EvidenceProvider registeredEffectiveProperties = providers.get(Capability.EFFECTIVE_PROPERTIES);
+        if (!(registeredEffectiveProperties instanceof EffectivePropertiesEvidenceProvider propertiesProvider)) {
+            throw new IllegalStateException(
+                    "the registered effective-properties provider has no typed evidence callbacks");
+        }
+        if (providers.size() != 2) {
             throw new IllegalStateException(
                     "runtime bindings for every registered FullJava readiness capability must be installed together");
         }
         Version protocol = Version.parse(System.getProperty(
                 READINESS_PROTOCOL_PROPERTY, Version.LEGACY_V1.configValue()));
+        readinessProtocolVersion = protocol;
         NativeReadinessEvidenceSink.initialize(protocol);
-        EvidenceSink sink = new NativeReadinessEvidenceSink();
+        EvidenceSink sink = new NativeReadinessEvidenceSink(protocol);
         sessionPathProvider.attach(sink);
+        propertiesProvider.attach(sink);
+        if (protocol == Version.AUTHENTICATED_V2) {
+            dev.rsfabric.bridge.ServerPropertiesEvidence.registerEffectivePropertiesProvider(propertiesProvider);
+        }
         sessionPathEvidenceProvider = sessionPathProvider;
     }
 
@@ -1389,7 +1401,7 @@ public final class PostMixinObserverAgent {
         }
         String outputSetting = System.getProperty(OUTPUT_PROPERTY);
         if (outputSetting == null || outputSetting.isBlank()) {
-            if (System.getProperty(WORLD_AUTHORITY_FD_PROPERTY) != null) {
+            if (worldAuthorityFd != null) {
                 throw new IllegalStateException(
                         WORLD_AUTHORITY_FD_PROPERTY + " requires the generated post-Mixin observer configuration");
             }
@@ -1430,6 +1442,10 @@ public final class PostMixinObserverAgent {
             worldAuthorityDescriptor = descriptor;
             initializeReadinessProviders();
             instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
+            if (readinessProtocolVersion == Version.AUTHENTICATED_V2) {
+                instrumentation.addTransformer(new ServerPropertiesEvidenceTransformer(), false);
+                System.err.println("RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2");
+            }
         }
         Runtime.getRuntime().addShutdownHook(new Thread(
                 () -> {

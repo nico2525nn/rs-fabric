@@ -28,8 +28,8 @@ use crate::{
     bounded_io::{open_regular_file, read_regular_file},
     java_properties::{parse_properties, MAX_PROPERTIES_BYTES},
     readiness_protocol::{
-        AuthenticatedV2Event, AuthenticatedV2ReadinessDecoder, ReadinessProtocolManifest,
-        ReadinessProtocolVersion,
+        AuthenticatedV2Event, AuthenticatedV2PropertiesReceipt, AuthenticatedV2ReadinessDecoder,
+        ReadinessProtocolManifest, ReadinessProtocolVersion,
     },
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
@@ -193,6 +193,12 @@ impl FullJavaReadinessDetector {
         self.authenticated_v2_failure.as_deref()
     }
 
+    fn properties_receipt(&self) -> Option<AuthenticatedV2PropertiesReceipt> {
+        self.authenticated_v2_decoder
+            .as_ref()
+            .and_then(AuthenticatedV2ReadinessDecoder::properties_receipt)
+    }
+
     fn diagnostics(&self) -> String {
         if let Some(decoder) = &self.authenticated_v2_decoder {
             format!(
@@ -239,7 +245,10 @@ pub enum StartupMode {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LaunchOutcome {
-    FullJava { exit_code: i32 },
+    FullJava {
+        exit_code: i32,
+        effective_properties_receipt: Option<AuthenticatedV2PropertiesReceipt>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -646,12 +655,13 @@ fn server_properties_snapshot(
     }
     let authorized_raw_properties_digest: [u8; 32] =
         Sha256::digest(properties_bytes.as_deref().unwrap_or_default()).into();
-    let world_name = match properties_bytes.as_deref() {
-        Some(bytes) => parse_properties(bytes)?
-            .get("level-name")?
-            .unwrap_or_else(|| "world".into()),
-        None => "world".into(),
+    let loaded_properties = match properties_bytes.as_deref() {
+        Some(bytes) => parse_properties(bytes)?,
+        None => parse_properties(&[])?,
     };
+    let world_name = loaded_properties
+        .get("level-name")?
+        .unwrap_or_else(|| "world".into());
     Ok((world_name, authorized_raw_properties_digest))
 }
 
@@ -1193,10 +1203,19 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
 
     let readiness_fd = readiness_writer.as_raw_fd();
     let dli_config_fd = dli_snapshot.descriptor_number();
-    let mut arguments = vec![format!(
-        "-agentpath:{}={authority_fd},{readiness_fd},{dli_config_fd}",
+    let mut agent_options = format!("{authority_fd},{readiness_fd},{dli_config_fd}");
+    let inherited_fds = vec![readiness_fd, dli_config_fd];
+    let mut arguments = Vec::new();
+    if resolved.config.readiness_protocol.version == ReadinessProtocolVersion::AuthenticatedV2 {
+        agent_options.push_str(&format!(
+            ",{}",
+            encode_hex(&resolved.authorized_raw_properties_digest)
+        ));
+    }
+    arguments.push(format!(
+        "-agentpath:{}={agent_options}",
         startup_inputs.native_agent
-    )];
+    ));
     arguments.extend(jvm_arguments);
     arguments.push(format!(
         "-Drsfabric.readiness.protocol={}",
@@ -1226,11 +1245,8 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let child_result = world_authority.spawn_child_with_inherited_fds(
-        &mut command,
-        &handoff,
-        &[readiness_fd, dli_config_fd],
-    );
+    let child_result =
+        world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds);
     drop(handoff);
     let mut child = child_result?;
     drop(readiness_writer);
@@ -1290,6 +1306,14 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             "FULL_JAVA authenticated-v2 readiness stream failed; Java child was gracefully stopped and reaped: {error}"
         ));
     }
+    let effective_properties_receipt = readiness.properties_receipt();
+    if let Some(receipt) = effective_properties_receipt {
+        println!(
+            "RS_FABRIC_EFFECTIVE_PROPERTIES_RECEIPT_ACCEPTED protocol=authenticated-v2 loaded_digest={} authorized_raw_digest={}",
+            encode_hex(&receipt.loaded_properties_digest),
+            encode_hex(&receipt.raw_server_properties_digest),
+        );
+    }
     let child_exit_code = status.code().unwrap_or(1);
     let exit_code = if server_ready {
         child_exit_code
@@ -1305,7 +1329,10 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         }
     };
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}");
-    Ok(LaunchOutcome::FullJava { exit_code })
+    Ok(LaunchOutcome::FullJava {
+        exit_code,
+        effective_properties_receipt,
+    })
 }
 
 #[cfg(target_os = "linux")]

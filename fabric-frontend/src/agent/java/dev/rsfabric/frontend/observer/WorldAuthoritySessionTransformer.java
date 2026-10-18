@@ -13,6 +13,8 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -284,14 +286,55 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     static String fingerprintMethodCode(
             byte[] classfileBuffer, String expectedClassName, String methodName, String methodDescriptor)
             throws IllegalClassFormatException {
+        return fingerprintMethodCode(
+                classfileBuffer,
+                expectedClassName,
+                methodName,
+                methodDescriptor,
+                (owner, name) -> normalizeMixinMethodName(name));
+    }
+
+    static String fingerprintMethodCode(
+            byte[] classfileBuffer,
+            String expectedClassName,
+            String methodName,
+            String methodDescriptor,
+            UnaryOperator<String> methodNameNormalizer)
+            throws IllegalClassFormatException {
+        if (methodNameNormalizer == null) {
+            throw new IllegalArgumentException("method fingerprint requires a method-name normalizer");
+        }
+        return fingerprintMethodCode(
+                classfileBuffer,
+                expectedClassName,
+                methodName,
+                methodDescriptor,
+                (owner, name) -> expectedClassName.equals(owner) ? methodNameNormalizer.apply(name) : name);
+    }
+
+    private static String fingerprintMethodCode(
+            byte[] classfileBuffer,
+            String expectedClassName,
+            String methodName,
+            String methodDescriptor,
+            BiFunction<String, String, String> methodNameNormalizer)
+            throws IllegalClassFormatException {
         if (methodName == null || methodDescriptor == null) {
             throw new IllegalArgumentException("method fingerprint requires an exact method name and descriptor");
         }
-        return fingerprintMethodCodeUnchecked(classfileBuffer, expectedClassName, methodName, methodDescriptor);
+        if (methodNameNormalizer == null) {
+            throw new IllegalArgumentException("method fingerprint requires a method-name normalizer");
+        }
+        return fingerprintMethodCodeUnchecked(
+                classfileBuffer, expectedClassName, methodName, methodDescriptor, methodNameNormalizer);
     }
 
     private static String fingerprintMethodCodeUnchecked(
-            byte[] classfileBuffer, String expectedClassName, String methodName, String methodDescriptor)
+            byte[] classfileBuffer,
+            String expectedClassName,
+            String methodName,
+            String methodDescriptor,
+            BiFunction<String, String, String> methodNameNormalizer)
             throws IllegalClassFormatException {
         if (classfileBuffer == null || classfileBuffer.length == 0) {
             throw new IllegalClassFormatException("Minecraft world-path class bytes are empty");
@@ -319,7 +362,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 @Override
                 public MethodVisitor visitMethod(
                         int access, String name, String descriptor, String signature, String[] exceptions) {
-                    String normalizedName = normalizeMixinMethodName(name);
+                    String normalizedName = methodNameNormalizer.apply(expectedClassName, name);
                     if (!methodName.equals(normalizedName) || !methodDescriptor.equals(descriptor)) {
                         return null;
                     }
@@ -356,17 +399,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                         @Override public void visitMethodInsn(
                                 int opcode, String owner, String calledName, String desc, boolean isInterface) {
                             appendTrace(trace, "methodInsn", Integer.toString(opcode), owner,
-                                    normalizeMixinMethodName(calledName), desc, Boolean.toString(isInterface));
+                                    methodNameNormalizer.apply(owner, calledName), desc, Boolean.toString(isInterface));
                         }
 
                         @Override public void visitInvokeDynamicInsn(
                                 String invokedName, String desc, org.objectweb.asm.Handle bootstrap, Object... args) {
                             String[] tracedArgs = new String[args.length];
                             for (int index = 0; index < args.length; index++) {
-                                tracedArgs[index] = traceConstant(args[index]);
+                                tracedArgs[index] = traceConstant(args[index], methodNameNormalizer);
                             }
                             appendTrace(trace, "invokeDynamic", invokedName, desc,
-                                    traceConstant(bootstrap), String.join(";", tracedArgs));
+                                    traceConstant(bootstrap, methodNameNormalizer), String.join(";", tracedArgs));
                         }
 
                         @Override public void visitJumpInsn(int opcode, org.objectweb.asm.Label target) {
@@ -378,7 +421,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                         }
 
                         @Override public void visitLdcInsn(Object value) {
-                            appendTrace(trace, "ldc", traceConstant(value));
+                            appendTrace(trace, "ldc", traceConstant(value, methodNameNormalizer));
                         }
 
                         @Override public void visitIincInsn(int variable, int increment) {
@@ -445,20 +488,22 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }
     }
 
-    private static String traceConstant(Object value) {
+    private static String traceConstant(
+            Object value, BiFunction<String, String, String> methodNameNormalizer) {
         if (value == null) return "null";
         if (value instanceof org.objectweb.asm.Handle handle) {
             return "handle:" + handle.getTag() + ":" + handle.getOwner() + ":"
-                    + normalizeMixinMethodName(handle.getName())
+                    + methodNameNormalizer.apply(handle.getOwner(), handle.getName())
                     + ":" + handle.getDesc() + ":" + handle.isInterface();
         }
         if (value instanceof org.objectweb.asm.Type type) return "type:" + type.getDescriptor();
         if (value instanceof org.objectweb.asm.ConstantDynamic dynamic) {
             StringBuilder traced = new StringBuilder("constantDynamic:")
                     .append(dynamic.getName()).append(':').append(dynamic.getDescriptor()).append(':')
-                    .append(traceConstant(dynamic.getBootstrapMethod()));
+                    .append(traceConstant(dynamic.getBootstrapMethod(), methodNameNormalizer));
             for (int index = 0; index < dynamic.getBootstrapMethodArgumentCount(); index++) {
-                traced.append(':').append(traceConstant(dynamic.getBootstrapMethodArgument(index)));
+                traced.append(':').append(traceConstant(
+                        dynamic.getBootstrapMethodArgument(index), methodNameNormalizer));
             }
             return traced.toString();
         }
