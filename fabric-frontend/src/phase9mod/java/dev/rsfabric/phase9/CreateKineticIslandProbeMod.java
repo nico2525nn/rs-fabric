@@ -56,6 +56,8 @@ public final class CreateKineticIslandProbeMod implements ModInitializer {
         BlockPos spawn = world.getSpawnPos();
         int spawnChunkX = Math.floorDiv(spawn.getX(), 16) * 16;
         int spawnChunkZ = Math.floorDiv(spawn.getZ(), 16) * 16;
+        BlockPos connectionProbePos = new BlockPos(spawnChunkX + 8, spawn.getY(), spawnChunkZ + 8);
+        world.getChunk(connectionProbePos);
 
         // Create's generating motor only starts a new source when its facing produces a
         // positive generated speed. Its default NORTH state points along the negative Z axis.
@@ -64,12 +66,11 @@ public final class CreateKineticIslandProbeMod implements ModInitializer {
                 motor, "getRotationAxis", new Object[] {motorState});
         shaftDirection = Arrays.stream(Direction.values())
                 .filter(direction -> direction.getAxis() == rotationAxis)
-                .filter(direction -> hasShaftTowards(motor, world, motorPos, motorState, direction))
+                .filter(direction -> hasShaftTowards(motor, world, connectionProbePos, motorState, direction))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
                         "Create creative motor has no shaft connection on its rotation axis " + rotationAxis));
         BlockState shaftState = withProperty(shaft.getDefaultState(), "axis", rotationAxis);
-        world.getChunk(new BlockPos(spawnChunkX, world.getBottomY(), spawnChunkZ));
         BlockPos vacantMotorPos = null;
         BlockPos vacantShaftPos = null;
         searchFixture:
