@@ -1259,6 +1259,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &mut stderr,
         &mut readiness,
         &mut server_ready,
+        request_full_java_graceful_shutdown,
         world_authority,
     );
     drop(log_receiver);
@@ -1334,9 +1335,13 @@ fn supervise_full_java_child(
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
     server_ready: &mut bool,
+    mut request_shutdown: impl FnMut(&Child) -> Result<(), String>,
     world_authority: WorldAuthorityLease,
 ) -> Result<(ExitStatus, Option<String>), String> {
     let mut authenticated_v2_failure = None;
+    let mut supervisor_failure = None;
+    let mut shutdown_request_error = None;
+    let mut child_shutdown_requested = false;
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
             Ok(chunk) => {
@@ -1348,8 +1353,24 @@ fn supervise_full_java_child(
 
         if authenticated_v2_failure.is_none() {
             if let Some(error) = readiness.authenticated_v2_failure() {
-                request_full_java_graceful_shutdown(child)?;
                 authenticated_v2_failure = Some(error.to_owned());
+            }
+        }
+
+        if !child_shutdown_requested
+            && (authenticated_v2_failure.is_some() || supervisor_failure.is_some())
+        {
+            match request_shutdown(child) {
+                Ok(()) => {
+                    child_shutdown_requested = true;
+                    shutdown_request_error = None;
+                }
+                Err(error) => {
+                    if shutdown_request_error.as_deref() != Some(error.as_str()) {
+                        eprintln!("RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_RETRY error={error}");
+                    }
+                    shutdown_request_error = Some(error);
+                }
             }
         }
 
@@ -1357,15 +1378,9 @@ fn supervise_full_java_child(
             Ok(Some(status)) => break status,
             Ok(None) => {}
             Err(error) => {
-                let shutdown = request_full_java_graceful_shutdown(child);
-                return match shutdown {
-                    Ok(()) => Err(format!(
-                        "cannot inspect FULL_JAVA child status; requested graceful shutdown before supervisor exit: {error}"
-                    )),
-                    Err(shutdown_error) => Err(format!(
-                        "cannot inspect FULL_JAVA child status: {error}; graceful shutdown request also failed: {shutdown_error}"
-                    )),
-                };
+                supervisor_failure.get_or_insert_with(|| {
+                    format!("cannot inspect FULL_JAVA child status: {error}")
+                });
             }
         }
     };
@@ -1390,6 +1405,14 @@ fn supervise_full_java_child(
 
     // Keep the parent lease through the child's graceful save, exit, and reap.
     drop(world_authority);
+    if let Some(error) = supervisor_failure {
+        return Err(format!("{error}; Java child was stopped and reaped"));
+    }
+    if let Some(error) = shutdown_request_error {
+        return Err(format!(
+            "Java child exited and was reaped after graceful shutdown request failure: {error}"
+        ));
+    }
     Ok((status, authenticated_v2_failure))
 }
 
@@ -1650,7 +1673,10 @@ mod tests {
     use std::{
         fs,
         path::{Path, PathBuf},
-        sync::atomic::{AtomicU64, Ordering},
+        sync::{
+            atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+            Arc,
+        },
         thread,
         time::Duration,
     };
@@ -1792,8 +1818,9 @@ mod tests {
     use super::{
         child_authority_readiness_pipe, forward_child_authority_readiness,
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, relay_full_java_child_output, supervise_full_java_child,
-        ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
+        prepare_full_java_startup_inputs, relay_full_java_child_output,
+        request_full_java_graceful_shutdown, supervise_full_java_child, ChildOutputChunk,
+        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
     };
 
     #[cfg(target_os = "linux")]
@@ -2061,6 +2088,12 @@ mod tests {
             .unwrap();
         drop(sender);
 
+        let shutdown_request_count = Arc::new(AtomicUsize::new(0));
+        let authority_was_held_after_request_error = Arc::new(AtomicBool::new(false));
+        let shutdown_request_count_for_supervisor = Arc::clone(&shutdown_request_count);
+        let authority_was_held_for_supervisor = Arc::clone(&authority_was_held_after_request_error);
+        let world_root_for_supervisor = world_root.clone();
+
         let supervisor = thread::spawn(move || {
             let mut stdout = Vec::new();
             let mut stderr = Vec::new();
@@ -2072,6 +2105,16 @@ mod tests {
                 &mut stderr,
                 &mut readiness,
                 &mut server_ready,
+                |child| {
+                    if shutdown_request_count_for_supervisor.fetch_add(1, Ordering::SeqCst) == 0 {
+                        let competing_authority =
+                            WorldAuthorityLease::acquire(&world_root_for_supervisor);
+                        authority_was_held_for_supervisor
+                            .store(competing_authority.is_err(), Ordering::SeqCst);
+                        return Err("synthetic transient SIGTERM send failure".to_owned());
+                    }
+                    request_full_java_graceful_shutdown(child)
+                },
                 world_authority,
             );
             (result, server_ready)
@@ -2084,6 +2127,14 @@ mod tests {
         assert!(
             stopping_marker.exists(),
             "malformed V2 receipt did not request the child's graceful stop"
+        );
+        assert!(
+            authority_was_held_after_request_error.load(Ordering::SeqCst),
+            "supervisor released world authority after a failed shutdown request"
+        );
+        assert!(
+            shutdown_request_count.load(Ordering::SeqCst) >= 2,
+            "supervisor did not retry the failed graceful shutdown request"
         );
 
         let busy = match WorldAuthorityLease::acquire(&world_root) {
