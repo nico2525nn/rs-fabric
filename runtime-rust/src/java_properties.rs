@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::bounded_io::read_regular_file;
 
-const MAX_PROPERTIES_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_PROPERTIES_BYTES: u64 = 1024 * 1024;
 
 /// Java's properties strings are UTF-16 code-unit sequences, which can include
 /// unpaired surrogates. Preserve those values until a caller asks for a Rust
