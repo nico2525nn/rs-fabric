@@ -113,10 +113,10 @@ impl WorldAuthorityLease {
 
     /// Reopens the exact world-directory descriptor inherited from a supervisor.
     ///
-    /// This does not acquire another lock. The parent keeps the exclusive lease
-    /// for the full Hybrid-to-FullJava transition; this process only retains a
-    /// duplicate descriptor to the same open-file description while Minecraft
-    /// uses it.
+    /// The parent keeps the exclusive lease for the full Hybrid-to-FullJava
+    /// transition. This process verifies that the supplied descriptor shares
+    /// that active lease, then reasserts the nonblocking exclusive lock on the
+    /// descriptor before retaining its duplicate while Minecraft uses it.
     #[cfg(target_os = "linux")]
     pub fn inherit_from_descriptor(
         descriptor: i32,
@@ -146,7 +146,7 @@ impl WorldAuthorityLease {
         if !metadata.is_dir() {
             return Err("inherited world authority descriptor is not a directory".into());
         }
-        verify_directory_authority_lock_is_held(descriptor)?;
+        verify_and_retain_directory_authority_lock(descriptor)?;
         verify_directory_path_matches_file(&world_root, &directory)?;
         let descriptor_path = directory_fd_path(&directory).map_err(|error| {
             format!("cannot resolve inherited world authority descriptor: {error}")
@@ -856,7 +856,7 @@ fn c_string(value: &std::ffi::OsStr) -> Result<CString, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn verify_directory_authority_lock_is_held(descriptor: i32) -> Result<(), String> {
+fn verify_and_retain_directory_authority_lock(descriptor: i32) -> Result<(), String> {
     let current_directory = CString::new(".").expect("constant has no interior NUL");
     // SAFETY: openat starts from a validated directory descriptor and opens
     // `.` as a fresh open-file description, so flock tests the parent's lock
@@ -893,13 +893,36 @@ fn verify_directory_authority_lock_is_held(descriptor: i32) -> Result<(), String
         );
     }
     let error = io::Error::last_os_error();
-    if error.kind() == io::ErrorKind::WouldBlock {
-        Ok(())
-    } else {
-        Err(format!(
+    if error.kind() != io::ErrorKind::WouldBlock {
+        return Err(format!(
             "cannot verify inherited world authority lease: {error}"
-        ))
+        ));
     }
+
+    // A contending lock proves only that some open-file description owns the
+    // directory lease. Re-request the lock on the descriptor being inherited:
+    // flock succeeds on the same open-file description and returns WouldBlock
+    // for an independent descriptor while the real owner still holds the
+    // lease. If the original owner releases concurrently after the probe, a
+    // successful request transfers the lease to this descriptor before this
+    // function returns, so the returned lease still retains exclusive
+    // authority.
+    // SAFETY: `descriptor` was validated by F_DUPFD_CLOEXEC above and remains
+    // open for this call. LOCK_NB prevents waiting on an unrelated owner.
+    if unsafe { libc::flock(descriptor, libc::LOCK_EX | libc::LOCK_NB) } == -1 {
+        let error = io::Error::last_os_error();
+        if error.kind() == io::ErrorKind::WouldBlock {
+            return Err(
+                "inherited world authority descriptor does not share the active exclusive directory lease"
+                    .into(),
+            );
+        }
+        return Err(format!(
+            "cannot retain inherited world authority lease: {error}"
+        ));
+    }
+
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -1355,7 +1378,8 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     use std::{
-        io::{BufRead, Write},
+        io::{BufRead, Read, Write},
+        os::fd::{AsRawFd, FromRawFd},
         process::{Command, Stdio},
     };
 
@@ -1770,35 +1794,134 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn inherited_authority_reuses_parent_identity_without_releasing_parent_lock() {
+        const AUTHORITY_FD_ENV: &str = "RS_FABRIC_TEST_INHERITED_AUTHORITY_FD";
+        const READY_FD_ENV: &str = "RS_FABRIC_TEST_INHERITED_READY_FD";
+        const WORLD_ROOT_ENV: &str = "RS_FABRIC_TEST_INHERITED_WORLD_ROOT";
+        const WORLD_ID_ENV: &str = "RS_FABRIC_TEST_INHERITED_WORLD_ID";
+
         let directory = TestDirectory::new();
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/phase8-world").unwrap();
         let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let handoff = lease.prepare_child_handoff().unwrap();
+        let world_root = lease.world_root().to_path_buf();
+        let world_id = lease.world_id();
+        let mut ready_pipe = [0; 2];
+        // SAFETY: `ready_pipe` has space for both descriptors; pipe2 creates
+        // a fresh close-on-exec pipe or returns -1.
+        assert_eq!(
+            unsafe { libc::pipe2(ready_pipe.as_mut_ptr(), libc::O_CLOEXEC) },
+            0
+        );
+        // SAFETY: each returned descriptor is fresh and transferred to one
+        // File owner exactly once.
+        let mut ready_reader = unsafe { fs::File::from_raw_fd(ready_pipe[0]) };
+        let ready_writer = unsafe { fs::File::from_raw_fd(ready_pipe[1]) };
 
-        let inherited = WorldAuthorityLease::inherit_from_descriptor(
-            handoff.descriptor_number(),
-            lease.world_root().to_path_buf(),
-            lease.world_id(),
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .arg("--exact")
+            .arg("world_authority::tests::inherited_authority_child_entry")
+            .env(AUTHORITY_FD_ENV, handoff.descriptor_number().to_string())
+            .env(READY_FD_ENV, ready_writer.as_raw_fd().to_string())
+            .env(WORLD_ROOT_ENV, &world_root)
+            .env(WORLD_ID_ENV, world_id.to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null());
+        let inherited_ready_fds = [ready_writer.as_raw_fd()];
+        let mut child = lease
+            .spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_ready_fds)
+            .unwrap();
+        drop(ready_writer);
+        let mut ready = [0; 1];
+        ready_reader.read_exact(&mut ready).unwrap();
+        assert_eq!(&ready, b"R");
+
+        drop(lease);
+        drop(handoff);
+
+        let busy = WorldAuthorityLease::acquire(&world_root).err().unwrap();
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+
+        let mut child_stdin = child.stdin.take().unwrap();
+        child_stdin.write_all(b"release\n").unwrap();
+        child_stdin.flush().unwrap();
+        drop(child_stdin);
+        let status = child.wait().unwrap();
+        assert!(status.success(), "child exited with {status}");
+
+        let reacquired = WorldAuthorityLease::acquire(&world_root).unwrap();
+        drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inherited_authority_child_entry() {
+        let Ok(descriptor) = std::env::var("RS_FABRIC_TEST_INHERITED_AUTHORITY_FD") else {
+            return;
+        };
+        let ready_descriptor = std::env::var("RS_FABRIC_TEST_INHERITED_READY_FD")
+            .unwrap()
+            .parse::<i32>()
+            .unwrap();
+        let descriptor = descriptor.parse::<i32>().unwrap();
+        let world_root =
+            PathBuf::from(std::env::var_os("RS_FABRIC_TEST_INHERITED_WORLD_ROOT").unwrap());
+        let world_id = std::env::var("RS_FABRIC_TEST_INHERITED_WORLD_ID")
+            .unwrap()
+            .parse::<Uuid>()
+            .unwrap();
+
+        // TestDirectory may be rooted on a persistent FUSE-backed volume.
+        // Wait briefly for cross-process path metadata to become visible after
+        // the parent has prepared and synced the world directory.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while fs::symlink_metadata(&world_root).is_err() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+
+        let inherited =
+            WorldAuthorityLease::inherit_from_descriptor(descriptor, world_root, world_id).unwrap();
+
+        let ready = b"R";
+        // SAFETY: `ready` points to a live byte slice and the environment
+        // identifies a pipe descriptor explicitly inherited by this child.
+        let written = unsafe { libc::write(ready_descriptor, ready.as_ptr().cast(), ready.len()) };
+        assert_eq!(written, ready.len() as isize);
+        let mut release = String::new();
+        std::io::stdin().read_line(&mut release).unwrap();
+        assert_eq!(release.trim(), "release");
+        drop(inherited);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inherited_authority_rejects_an_independent_descriptor_while_parent_holds_lease() {
+        use std::os::fd::AsRawFd;
+
+        let directory = TestDirectory::new();
+        let prepared = prepare_world_root(directory.path(), "phase8-world").unwrap();
+        let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = lease.world_root().to_path_buf();
+        let world_id = lease.world_id();
+        let independent_directory = fs::File::open(&world_root).unwrap();
+
+        let error = WorldAuthorityLease::inherit_from_descriptor(
+            independent_directory.as_raw_fd(),
+            world_root.clone(),
+            world_id,
         )
+        .err()
         .unwrap();
 
-        assert_eq!(inherited.world_root(), lease.world_root());
-        assert_eq!(inherited.world_id(), lease.world_id());
-        inherited.verify_visible_path().unwrap();
-        let busy = WorldAuthorityLease::acquire(lease.world_root())
-            .err()
-            .unwrap();
-        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
-        drop(inherited);
-        let still_busy = WorldAuthorityLease::acquire(lease.world_root())
-            .err()
-            .unwrap();
         assert!(
-            still_busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"),
-            "{still_busy}"
+            error.contains("does not share the active exclusive directory lease"),
+            "{error}"
         );
+        drop(independent_directory);
+        let busy = WorldAuthorityLease::acquire(&world_root).err().unwrap();
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
     }
 
     #[cfg(target_os = "linux")]
