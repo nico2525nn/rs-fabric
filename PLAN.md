@@ -1990,6 +1990,35 @@ Createを巨大Java islandとして動かす。
 
 Createをspatial/type単位へ細分化。
 
+Phase 7のgeneric Java BlockEntity indexを、exact type policyごとのcontamination domain maskへ拡張する。
+type policyは登録済みBlockEntity registry keyとruntime classの完全一致で判定し、未知typeをJava-ownedや
+Rust-ownedと推測しない。chunk maskはそのchunkで生存しているobject contributorのdomain maskをORして導出し、
+同一chunkの最後の該当objectがworldから外れた時だけbitを消す。
+
+Fabric frontendは実際の`WorldChunk`へのBlockEntity追加・置換・削除・解放を観測する。Rustはlive Java objectの
+exact registry type、runtime class、dimension、block positionをinstanceから取得し、generation付きhandleとspatial
+indexを同じlive object lifetimeで管理する。Java側のidentity indexはworld instanceとimmutable block positionを保持し、
+同じobjectの再通知を重複登録せず、置換・chunk clear・server stopではnative handleとindexを解放する。起動時のchunk
+deserializationはserver capture前のworker threadで発生し得るため、そのBlockEntity identityをJava側で一時保留し、
+Rustから起動前候補として指定されたexact registry typeだけをidentityで一時保留し、`SERVER_STARTED`後にExact typeを登録して、
+まだ同じchunkに存在するobjectだけをserver threadからRustへ登録する。未排出の候補はnative handleを持たないためserver stopで参照を破棄する。
+`SERVER_STARTED`でexact type policyを登録し、Phase 9のstartup callbackを含む全callback完了後の最初のserver tickでfixtureを初期化する。
+Phase 9/10 probeのfrontend dependencyでcapture callbackより後にpolicyを登録する。
+
+focused live proofではpinned Create Fabric 6.0.8.1のcreative motor block (`create:creative_motor`)に対応する
+BlockEntityType (`create:motor`)だけをJava-ownedとして登録する。異なるblock IDとBlockEntityType registry IDを個別に検証する。
+runtime classの完全一致を検証し、既存のPhase 9 kinetic networkが動くspawn chunkと、別々のremote chunkに置いたCreate motorを
+Rust snapshotで追跡する。same-position replacementで旧generation handleが解放されること、unregistered vanilla furnaceに
+handleや空indexが作られないこと、別chunkのmotor removalと`WorldChunk.clear`がspawn chunkのcontaminationを保持すること、
+spawn chunkのmotor removalでactive object/chunkがゼロになることをcheckpointで確認する。最後にspawn chunkへmotorを保存し、
+同じworld directoryでserverを再起動して、そのsaved BlockEntityがpre-capture identity queueへ入り、型登録後に追跡・除去
+されることを実証する。全handleがserver stop前に解放済みであることも確認する。
+
+`scripts/phase10-create-spatial-smoke.py`は通常のBuild・unit test・既存Phase 5–7 integration smokeと同じローカル
+検証を行い、embedded JNI serverとpinned Create jarでこのlive proofを実行する。GitHub Actionsに依存しない。
+このPhaseはcontamination mapとworld lifecycleのproofであり、Rust tick schedulerによる実行選択、Create全typeの分類、
+contraption、addon mixin policy、Create tickのnative化や性能向上は主張しない。
+
 ### Phase 11
 
 Create hotspot nativeization。

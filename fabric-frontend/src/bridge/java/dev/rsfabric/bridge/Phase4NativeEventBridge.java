@@ -86,12 +86,37 @@ public final class Phase4NativeEventBridge {
     public static native void onJavaOwnedTypeRegistered(
             String registryKey, String typeId, String runtimeClass);
 
+    public static native void onJavaOwnedTypeRegisteredWithMask(
+            String registryKey, String typeId, String runtimeClass, int contaminationMask);
+
     /** Returns 1 for Java-owned and 0 for unclassified. */
     public static native int classifyType(String registryKey, String typeId);
 
     /** Observes a live Java object for one exact registered type without retaining it. */
     public static native int onJavaOwnedTypeInstance(
             String registryKey, String typeId, Object instance);
+
+    /** Retains a live, exact Java-owned BlockEntity and returns its generation-aware native handle. */
+    public static long observeJavaBlockEntity(Object instance) {
+        if (instance == null) {
+            throw new IllegalArgumentException("Java BlockEntity observation needs an instance");
+        }
+        requireLiveServerThread();
+        return nativeObserveJavaBlockEntity(instance);
+    }
+
+    /** Removes one previously observed Java-owned BlockEntity after the world releases it. */
+    public static void releaseObservedJavaBlockEntity(long handle) {
+        if (handle <= 0) {
+            throw new IllegalArgumentException("observed Java BlockEntity release needs a positive handle");
+        }
+        requireLiveServerThread();
+        nativeReleaseObservedJavaBlockEntity(handle);
+    }
+
+    private static native long nativeObserveJavaBlockEntity(Object instance);
+
+    private static native void nativeReleaseObservedJavaBlockEntity(long handle);
 
     public static long requestJavaMaterialization(Object server, long rustObjectId) {
         if (rustObjectId <= 0 || requireLiveServerThread() != server) {
@@ -127,6 +152,13 @@ public final class Phase4NativeEventBridge {
     }
 
     private static native void nativeValidatePhase7ContaminationCheckpoint(int stage);
+
+    public static void validatePhase10ContaminationCheckpoint(int stage) {
+        requireLiveServerThread();
+        nativeValidatePhase10ContaminationCheckpoint(stage);
+    }
+
+    private static native void nativeValidatePhase10ContaminationCheckpoint(int stage);
 
     public interface JavaObjectMaterializer {
         JavaObjectMaterialization materialize(long rustObjectId, Object server);

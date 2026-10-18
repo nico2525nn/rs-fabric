@@ -7,6 +7,8 @@ use crate::{
 
 const BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 pub const JAVA_BLOCK_ENTITY_MASK: u32 = 1;
+pub const CREATE_BLOCK_ENTITY_MASK: u32 = 1 << 1;
+const ALL_CONTAMINATION_MASKS: u32 = JAVA_BLOCK_ENTITY_MASK | CREATE_BLOCK_ENTITY_MASK;
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ChunkKey {
@@ -60,6 +62,7 @@ impl ContaminationMask {
 pub struct JavaContaminatedObject {
     pub handle: ObjectHandle,
     pub type_key: TypeKey,
+    pub mask: ContaminationMask,
     pub chunk: ChunkKey,
     pub block_x: i32,
     pub block_z: i32,
@@ -95,7 +98,21 @@ impl JavaContaminationMap {
         id: &str,
         runtime_class: &str,
     ) -> Result<(), String> {
-        self.types.register_java_owned(registry, id, runtime_class)
+        self.register_java_owned_type_with_mask(registry, id, runtime_class, JAVA_BLOCK_ENTITY_MASK)
+    }
+
+    pub fn register_java_owned_type_with_mask(
+        &mut self,
+        registry: &str,
+        id: &str,
+        runtime_class: &str,
+        mask: u32,
+    ) -> Result<(), String> {
+        if mask & JAVA_BLOCK_ENTITY_MASK == 0 || mask & !ALL_CONTAMINATION_MASKS != 0 {
+            return Err(format!("invalid Java contamination domain mask {mask:#x}"));
+        }
+        self.types
+            .register_java_owned_with_mask(registry, id, runtime_class, mask)
     }
 
     pub fn classify_type(&self, registry: &str, id: &str) -> OwnershipDecision {
@@ -146,6 +163,12 @@ impl JavaContaminationMap {
                 type_key.registry()
             ));
         }
+        let mask = self
+            .types
+            .contamination_mask(registry, type_id)
+            .ok_or_else(|| {
+                "Java-owned BlockEntity type has no contamination domain mask".to_string()
+            })?;
         if self.objects.contains_key(&handle) {
             return Err(format!(
                 "Java object handle {} is already present in the contamination map",
@@ -156,6 +179,7 @@ impl JavaContaminationMap {
         let object = JavaContaminatedObject {
             handle,
             type_key,
+            mask: ContaminationMask(mask),
             chunk: chunk.clone(),
             block_x,
             block_z,
@@ -235,16 +259,20 @@ impl JavaContaminationMap {
             .map(|(key, contributors)| {
                 let mut handles = contributors.iter().copied().collect::<Vec<_>>();
                 handles.sort_by_key(|handle| handle.raw());
+                let mut mask = 0;
                 let types = handles
                     .iter()
                     .filter_map(|handle| self.objects.get(handle))
-                    .map(|object| object.type_key.clone())
+                    .map(|object| {
+                        mask |= object.mask.bits();
+                        object.type_key.clone()
+                    })
                     .collect::<BTreeSet<_>>()
                     .into_iter()
-                    .collect();
+                    .collect::<Vec<_>>();
                 ChunkContamination {
                     key: key.clone(),
-                    mask: ContaminationMask(JAVA_BLOCK_ENTITY_MASK),
+                    mask: ContaminationMask(mask),
                     contributors: handles,
                     types,
                 }
@@ -294,7 +322,9 @@ impl JavaContaminationMap {
 #[cfg(test)]
 mod tests {
     use crate::{
-        contamination::{ChunkKey, JavaContaminationMap, JAVA_BLOCK_ENTITY_MASK},
+        contamination::{
+            ChunkKey, JavaContaminationMap, CREATE_BLOCK_ENTITY_MASK, JAVA_BLOCK_ENTITY_MASK,
+        },
         object_handles::StableHandleTable,
         type_ownership::OwnershipDecision,
     };
@@ -473,6 +503,94 @@ mod tests {
         assert_eq!(
             map.classify_type(REGISTRY, PROBE_TYPE),
             OwnershipDecision::JavaOwned
+        );
+    }
+
+    #[test]
+    fn type_policy_drives_domain_masks_and_chunk_masks_union_live_types() {
+        let mut map = map_with_probe();
+        let create_class = "com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity";
+        map.register_java_owned_type_with_mask(
+            REGISTRY,
+            "create:motor",
+            create_class,
+            JAVA_BLOCK_ENTITY_MASK | CREATE_BLOCK_ENTITY_MASK,
+        )
+        .unwrap();
+        let mut handles = StableHandleTable::default();
+        let probe = handles.insert(()).unwrap();
+        let motor_a = handles.insert(()).unwrap();
+        let motor_b = handles.insert(()).unwrap();
+        let probe_in_create_chunk = handles.insert(()).unwrap();
+        map.record_java_object(probe, REGISTRY, PROBE_TYPE, OVERWORLD, 0, 0)
+            .unwrap();
+        map.record_java_object(motor_a, REGISTRY, "create:motor", OVERWORLD, 32, 0)
+            .unwrap();
+        map.record_java_object(motor_b, REGISTRY, "create:motor", OVERWORLD, 33, 0)
+            .unwrap();
+        map.record_java_object(
+            probe_in_create_chunk,
+            REGISTRY,
+            PROBE_TYPE,
+            OVERWORLD,
+            34,
+            0,
+        )
+        .unwrap();
+
+        let snapshot = map.snapshot().unwrap();
+        assert_eq!(snapshot.chunks.len(), 2);
+        let create_chunk = snapshot
+            .chunks
+            .iter()
+            .find(|chunk| chunk.key.x() == 2)
+            .unwrap();
+        assert_eq!(
+            create_chunk.contributors,
+            vec![motor_a, motor_b, probe_in_create_chunk]
+        );
+        assert!(create_chunk.mask.contains(JAVA_BLOCK_ENTITY_MASK));
+        assert!(create_chunk.mask.contains(CREATE_BLOCK_ENTITY_MASK));
+        assert_eq!(create_chunk.types.len(), 2);
+        assert_eq!(create_chunk.types[0].id(), "create:motor");
+
+        let vanilla_probe_chunk = snapshot
+            .chunks
+            .iter()
+            .find(|chunk| chunk.key.x() == 0)
+            .unwrap();
+        assert_eq!(vanilla_probe_chunk.mask.bits(), JAVA_BLOCK_ENTITY_MASK);
+        assert_eq!(vanilla_probe_chunk.types[0].id(), PROBE_TYPE);
+
+        map.remove_java_object(motor_a).unwrap();
+        map.remove_java_object(motor_b).unwrap();
+        let after_last_create_type = map
+            .snapshot()
+            .unwrap()
+            .chunks
+            .into_iter()
+            .find(|chunk| chunk.key.x() == 2)
+            .unwrap();
+        assert_eq!(
+            after_last_create_type.contributors,
+            vec![probe_in_create_chunk]
+        );
+        assert_eq!(after_last_create_type.mask.bits(), JAVA_BLOCK_ENTITY_MASK);
+        assert_eq!(after_last_create_type.types[0].id(), PROBE_TYPE);
+    }
+
+    #[test]
+    fn invalid_or_empty_domain_masks_are_rejected_without_declaring_type_policy() {
+        let mut map = JavaContaminationMap::default();
+        let runtime_class = "com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity";
+        for mask in [0, 1 << 31] {
+            assert!(map
+                .register_java_owned_type_with_mask(REGISTRY, "create:motor", runtime_class, mask)
+                .is_err());
+        }
+        assert_eq!(
+            map.classify_type(REGISTRY, "create:motor"),
+            OwnershipDecision::Unclassified
         );
     }
 }

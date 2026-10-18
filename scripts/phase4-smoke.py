@@ -21,6 +21,8 @@ import time
 import uuid
 import zlib
 
+from create_artifact import CREATE_FILE, CREATE_SHA512, sha512
+
 
 EXPECTED_CLASS = "net/minecraft/server/MinecraftServer"
 EXPECTED_MARKER = "rs-fabric-phase2-post-mixin-v1"
@@ -283,7 +285,9 @@ def server_properties(java_server_port):
     )
 
 
-def prepare_generated_directory(directory, mod_jar, java_server_port, cache_root, phase5_mod_jar=None):
+def prepare_generated_directory(
+    directory, mod_jar, java_server_port, cache_root, phase5_mod_jar=None, additional_mod_jars=()
+):
     reject_symlink_path(cache_root, directory)
     if directory.exists():
         raise RuntimeError(f"refusing to reuse a scenario directory: {directory}")
@@ -297,6 +301,10 @@ def prepare_generated_directory(directory, mod_jar, java_server_port, cache_root
     shutil.copy2(mod_jar, mods / "rs-fabric-noop-mod.jar")
     if phase5_mod_jar is not None:
         shutil.copy2(phase5_mod_jar, mods / "rs-fabric-phase5-probe-mod.jar")
+    for extra_mod_jar in additional_mod_jars:
+        if not extra_mod_jar.is_file() or extra_mod_jar.is_symlink():
+            raise FileNotFoundError(f"Phase 10 extra Fabric Mod jar is missing or symlinked: {extra_mod_jar}")
+        shutil.copy2(extra_mod_jar, mods / extra_mod_jar.name)
 
 
 def use_gradle_generated_directory(launch_config, frontend, mod_jar):
@@ -389,10 +397,38 @@ def launch_scenario(
     jdk17,
     gradle_jdk,
     phase5_mod_jar=None,
+    additional_mod_jars=(),
+    preserve_scenario=False,
+    existing_run_directory=None,
 ):
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
+    elif mode == "phase10-restart":
+        if existing_run_directory is None:
+            raise RuntimeError("Phase 10 restart requires the original Phase 10 scenario directory")
+        run_directory = Path(existing_run_directory)
+        reject_symlink_path(cache_root, run_directory)
+        marker = run_directory / SCENARIO_DIRECTORY_MARKER
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+            raise RuntimeError(f"refusing to reuse an unowned Phase 10 scenario directory: {run_directory}")
+        properties = (run_directory / "server.properties").read_text(encoding="utf-8")
+        port_match = re.search(r"^server-port=(\d+)\s*$", properties, re.MULTILINE)
+        if not port_match:
+            raise RuntimeError(f"Phase 10 restart scenario has no server-port: {run_directory}")
+        java_port = int(port_match.group(1))
+        copied_create = run_directory / "mods" / CREATE_FILE
+        reject_symlink_path(cache_root, copied_create)
+        copied_digest = sha512(copied_create)
+        if copied_digest != CREATE_SHA512:
+            raise RuntimeError(
+                "Phase 10 restart Create artifact SHA-512 mismatch: "
+                f"expected={CREATE_SHA512} actual={copied_digest} path={copied_create}"
+            )
+        print(
+            f"PHASE10_CREATE_COPIED_ARTIFACT_OK sha512={copied_digest} path={copied_create}",
+            flush=True,
+        )
     else:
         scenarios = cache_root / "phase4-runs"
         reject_symlink_path(cache_root, scenarios)
@@ -405,7 +441,26 @@ def launch_scenario(
             java_port,
             cache_root,
             phase5_mod_jar if mode in ("phase5", "phase6", "phase7") else None,
+            additional_mod_jars if mode == "phase10" else (),
         )
+        if mode == "phase10":
+            create_sources = [path for path in additional_mod_jars if path.name == CREATE_FILE]
+            if len(create_sources) != 1:
+                raise RuntimeError(
+                    f"Phase 10 requires exactly one pinned Create artifact, received {len(create_sources)}"
+                )
+            copied_create = run_directory / "mods" / CREATE_FILE
+            reject_symlink_path(cache_root, copied_create)
+            copied_digest = sha512(copied_create)
+            if copied_digest != CREATE_SHA512:
+                raise RuntimeError(
+                    "Phase 10 copied Create artifact SHA-512 mismatch: "
+                    f"expected={CREATE_SHA512} actual={copied_digest} path={copied_create}"
+                )
+            print(
+                f"PHASE10_CREATE_COPIED_ARTIFACT_OK sha512={copied_digest} path={copied_create}",
+                flush=True,
+            )
     rust_port = free_loopback_port()
     report_root = repository / "fabric-frontend"
     reject_symlink_path(report_root, report_path)
@@ -423,7 +478,13 @@ def launch_scenario(
         environment.pop("RS_FABRIC_GAME_DIRECTORY", None)
     else:
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
-    environment["RS_FABRIC_PHASE4_MODE"] = mode
+    environment["RS_FABRIC_PHASE4_MODE"] = "phase10" if mode == "phase10-restart" else mode
+    environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode == "phase10" else "0"
+    environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = "1" if mode.startswith("phase10") else "0"
+    if mode == "phase10-restart":
+        environment["RS_FABRIC_PHASE10_CREATE_RESTART_PROBE"] = "1"
+    else:
+        environment.pop("RS_FABRIC_PHASE10_CREATE_RESTART_PROBE", None)
     environment["RS_FABRIC_PHASE4_PROTOCOL_GATE"] = str(protocol_gate)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_port}"
     environment["RS_FABRIC_OFFLINE_AUTH"] = "1"
@@ -465,6 +526,8 @@ def launch_scenario(
         "phase5": "PHASE5_JAVA_OWNERSHIP_OK",
         "phase6": "PHASE6_STABLE_HANDLE_OK",
         "phase7": "PHASE7_CONTAMINATION_OK",
+        "phase10": "PHASE10_CREATE_TYPE_SPATIAL_OK",
+        "phase10-restart": "PHASE10_CREATE_TYPE_SPATIAL_OK",
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
     }[mode]
     try:
@@ -533,6 +596,8 @@ def launch_scenario(
             "phase5": "RS_FABRIC_PHASE5_PROTOCOL_READY",
             "phase6": "RS_FABRIC_PHASE6_PROTOCOL_READY",
             "phase7": "RS_FABRIC_PHASE7_PROTOCOL_READY",
+            "phase10": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
+            "phase10-restart": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
         }[mode]
         ready = read_until(
@@ -553,7 +618,7 @@ def launch_scenario(
             )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready)
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready)
-        if mode in ("tick", "phase5", "phase6", "phase7", "phase8-guard"):
+        if mode in ("tick", "phase5", "phase6", "phase7", "phase10", "phase10-restart", "phase8-guard"):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
         elif not start_native_ticks_match:
@@ -881,6 +946,66 @@ def launch_scenario(
                     raise AssertionError("the bridge retained the Phase 7 Fabric materializer after shutdown")
                 if "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true rust_dispatcher=true java_materializer=true" not in combined:
                     raise AssertionError("the system-loaded bridge retained Fabric references after Phase 7")
+            if mode == "phase10":
+                live_line = next(
+                    (line for line in seen if "RS_FABRIC_PHASE10_CREATE_SPATIAL_OK" in line), None
+                )
+                if live_line is None:
+                    raise AssertionError("the live exact Create type/spatial contamination proof was absent")
+                kinetic_line = next(
+                    (line for line in seen if "RS_FABRIC_PHASE9_CREATE_KINETICS_OK" in line), None
+                )
+                if kinetic_line is None:
+                    raise AssertionError("the Phase 9 real Create kinetic network did not finish during Phase 10")
+                for marker in (
+                    "type=create:motor",
+                    "java_mask=1",
+                    "create_mask=2",
+                    "checkpoints=4",
+                    "removed=4",
+                    "active_objects=0",
+                    "active_chunks=0",
+                ):
+                    if marker not in live_line:
+                        raise AssertionError(f"Phase 10 live proof omitted {marker!r}: {live_line}")
+                for marker in (
+                    "checkpoints=4",
+                    "observed_additions=5",
+                    "observed_removals=5",
+                    "active_objects=0",
+                    "active_chunks=0",
+                    "active_handles=0",
+                    "server_stop_released=0",
+                ):
+                    if marker not in completion:
+                        raise AssertionError(f"Phase 10 Rust proof omitted {marker!r}: {completion}")
+                for marker in (
+                    "RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE_ARMED",
+                    "RS_FABRIC_PHASE10_TYPE_REGISTERED",
+                    "RS_FABRIC_PHASE10_CREATE_SPATIAL_STAGE stage=0 motors=3 chunks=3",
+                    "RS_FABRIC_PHASE10_CREATE_SPATIAL_STAGE stage=1 motors=2 chunks=2",
+                    "RS_FABRIC_PHASE10_CREATE_SPATIAL_STAGE stage=2 motors=1 chunks=1",
+                    "RS_FABRIC_PHASE10_CREATE_SPATIAL_STAGE stage=3 motors=0 chunks=0",
+                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true rust_dispatcher=true java_materializer=false",
+                ):
+                    if marker not in combined:
+                        raise AssertionError(f"Phase 10 integration output omitted {marker!r}")
+            if mode == "phase10-restart":
+                if "RS_FABRIC_PHASE10_CREATE_PERSISTED_RELOAD_OK" not in combined:
+                    raise AssertionError("saved Create BlockEntity was not re-tracked after server restart")
+                if "prestart_identity_queued=true" not in combined:
+                    raise AssertionError("saved Create BlockEntity did not cross the pre-capture identity queue")
+                for marker in (
+                    "checkpoints=2",
+                    "observed_additions=1",
+                    "observed_removals=1",
+                    "active_objects=0",
+                    "active_chunks=0",
+                    "active_handles=0",
+                    "server_stop_released=0",
+                ):
+                    if marker not in completion:
+                        raise AssertionError(f"Phase 10 restart proof omitted {marker!r}: {completion}")
 
         print(
             f"PHASE4_{mode.upper()}_PROTOCOL_763_CONCURRENT_OK "
@@ -912,10 +1037,11 @@ def launch_scenario(
 
     verify_observation_report(report_path, require_phase7_mixin=(mode == "phase7"))
     print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
-    if mode != "noop":
-        remove_successful_scenario_directory(run_directory, cache_root)
-    else:
+    if mode == "noop":
         remove_successful_embedded_run_directory(repository, run_directory)
+    elif not preserve_scenario:
+        remove_successful_scenario_directory(run_directory, cache_root)
+    return run_directory
 
 
 def require_java_home(environment, name):
@@ -933,13 +1059,19 @@ def selected_smoke_modes(
     include_phase5=False,
     include_phase6=False,
     include_phase7=False,
+    include_phase10=False,
     include_phase8_runtime_guard=False,
+    phase10_only=False,
 ):
+    if phase10_only:
+        if not include_phase10:
+            raise ValueError("--phase10-only requires --include-phase10")
+        return ("phase10", "phase10-restart")
     include_phase5 = (
-        include_phase5 or include_phase6 or include_phase7 or include_phase8_runtime_guard
+        include_phase5 or include_phase6 or include_phase7 or include_phase10 or include_phase8_runtime_guard
     )
-    include_phase6 = include_phase6 or include_phase7 or include_phase8_runtime_guard
-    include_phase7 = include_phase7 or include_phase8_runtime_guard
+    include_phase6 = include_phase6 or include_phase7 or include_phase10 or include_phase8_runtime_guard
+    include_phase7 = include_phase7 or include_phase10 or include_phase8_runtime_guard
 
     modes = ["noop", "tick"]
     if include_phase5:
@@ -948,21 +1080,34 @@ def selected_smoke_modes(
         modes.append("phase6")
     if include_phase7:
         modes.append("phase7")
+    if include_phase10:
+        modes.append("phase10")
+        modes.append("phase10-restart")
     if include_phase8_runtime_guard:
         modes.append("phase8-guard")
     return tuple(modes)
 
 
-def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, include_phase8_runtime_guard=False):
+def run_smoke(
+    include_phase5=False,
+    include_phase6=False,
+    include_phase7=False,
+    include_phase10=False,
+    include_phase8_runtime_guard=False,
+    phase10_only=False,
+):
     modes = selected_smoke_modes(
         include_phase5,
         include_phase6,
         include_phase7,
+        include_phase10,
         include_phase8_runtime_guard,
+        phase10_only,
     )
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
+    include_phase10 = "phase10" in modes
     repository = Path(__file__).resolve().parents[1]
     frontend = repository / "fabric-frontend"
     initial_environment = os.environ.copy()
@@ -1017,6 +1162,8 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
     )
     if include_phase5 or include_phase6 or include_phase7:
         gradle_command.append("phase5ProbeModJar")
+    if include_phase10:
+        gradle_command.append("phase10CreateSpatialProbeModJar")
     subprocess.run(gradle_command, cwd=frontend, env=environment, check=True)
 
     config_path = frontend / "build" / "phase4" / "embedded-runtime.json"
@@ -1070,9 +1217,31 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
     phase5_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase5-probe-mod.jar"
     if (include_phase5 or include_phase6 or include_phase7) and not phase5_mod_jar.is_file():
         raise FileNotFoundError(f"Phase 5 probe Mod jar was not produced: {phase5_mod_jar}")
+    additional_mod_jars = []
+    if include_phase10:
+        create_mod_jar = Path(initial_environment.get("RS_FABRIC_CREATE_MOD_JAR", "")).expanduser()
+        expected_create_sha512 = initial_environment.get("RS_FABRIC_CREATE_SHA512", "")
+        if not create_mod_jar.is_file() or create_mod_jar.is_symlink():
+            raise FileNotFoundError(
+                "--include-phase10 requires RS_FABRIC_CREATE_MOD_JAR to name the verified pinned Create jar"
+            )
+        if expected_create_sha512 != CREATE_SHA512:
+            raise RuntimeError("Phase 10 Create integration uses an unexpected Create SHA-512 pin")
+        create_digest = sha512(create_mod_jar)
+        if create_digest != CREATE_SHA512:
+            raise RuntimeError(
+                f"Phase 10 Create artifact SHA-512 mismatch: expected={CREATE_SHA512} actual={create_digest}"
+            )
+        phase9_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase9-create-probe-mod.jar"
+        phase10_mod_jar = frontend / "build" / "libs" / "rs-fabric-phase10-create-spatial-probe-mod.jar"
+        for path in (phase9_mod_jar, phase10_mod_jar):
+            if not path.is_file():
+                raise FileNotFoundError(f"Phase 10 Create probe Mod jar was not produced: {path}")
+        additional_mod_jars.extend([create_mod_jar, phase9_mod_jar, phase10_mod_jar])
     report_path = frontend / "build" / "phase2-observations.json"
+    phase10_run_directory = None
     for mode in modes:
-        launch_scenario(
+        scenario_directory = launch_scenario(
             mode,
             repository,
             cache_root,
@@ -1083,9 +1252,18 @@ def run_smoke(include_phase5=False, include_phase6=False, include_phase7=False, 
             jdk17,
             gradle_jdk,
             phase5_mod_jar if include_phase5 or include_phase6 or include_phase7 else None,
+            additional_mod_jars,
+            preserve_scenario=(mode == "phase10"),
+            existing_run_directory=phase10_run_directory if mode == "phase10-restart" else None,
         )
+        if mode == "phase10":
+            phase10_run_directory = scenario_directory
+        elif mode == "phase10-restart":
+            phase10_run_directory = None
     if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
+    elif include_phase10:
+        print("PHASE10_CREATE_TYPE_SPATIAL_CONTAMINATION_AND_PROTOCOL_OK")
     elif include_phase7:
         print("PHASE7_TYPE_OBJECT_CHUNK_CONTAMINATION_AND_PROTOCOL_OK")
     elif include_phase6:
@@ -1114,6 +1292,16 @@ if __name__ == "__main__":
         help="also verify live type/object/chunk contamination and generation-aware cleanup",
     )
     parser.add_argument(
+        "--include-phase10",
+        action="store_true",
+        help="run Phase 5–7 regressions plus the live pinned Create type/spatial integration proof",
+    )
+    parser.add_argument(
+        "--phase10-only",
+        action="store_true",
+        help="run just the Phase 10 Create lifecycle and restart scenarios after shared build/unit checks",
+    )
+    parser.add_argument(
         "--include-phase8-runtime-guard",
         action="store_true",
         help="run Phase 5–7 scenarios and verify Phase 8 runtime invalidation before normal stop",
@@ -1123,5 +1311,7 @@ if __name__ == "__main__":
         include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
         include_phase6=arguments.include_phase6,
         include_phase7=arguments.include_phase7,
+        include_phase10=arguments.include_phase10,
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
+        phase10_only=arguments.phase10_only,
     )

@@ -21,6 +21,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
             "dev.rsfabric.bridge.Phase8GeneratedClassRequirementBridge";
     private static final ThreadLocal<Long> RUST_DISPATCH_TICK = new ThreadLocal<>();
     private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
+    private static volatile boolean serverCaptured;
 
     @Override
     public void onInitialize() {
@@ -53,10 +54,21 @@ public final class Phase4EventProbeMod implements ModInitializer {
 
     private static void captureServer(MinecraftServer server) {
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
+        serverCaptured = true;
     }
 
     private static void releaseServer(MinecraftServer server) {
-        invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
+        Phase10ContaminationTracker.clearAtServerStop(server);
+        try {
+            invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
+        } finally {
+            serverCaptured = false;
+        }
+    }
+
+    /** Indicates that the Rust bridge has captured the current server lifecycle. */
+    public static boolean hasCapturedServer() {
+        return serverCaptured;
     }
 
     private static void observeRustDispatch(MinecraftServer server) {

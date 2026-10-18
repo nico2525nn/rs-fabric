@@ -1,8 +1,8 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, OnceLock,
     },
     thread,
@@ -10,7 +10,10 @@ use std::{
 
 use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
 use crate::{
-    contamination::{JavaContaminationMap, JavaContaminationSnapshot},
+    contamination::{
+        JavaContaminationMap, JavaContaminationSnapshot, CREATE_BLOCK_ENTITY_MASK,
+        JAVA_BLOCK_ENTITY_MASK,
+    },
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     type_ownership::OwnershipDecision,
     world_authority::WorldAuthorityLease,
@@ -54,6 +57,18 @@ pub struct Phase7ProbeStatus {
     pub active_chunks: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Phase10ProbeStatus {
+    pub checkpoints: u64,
+    pub observed_additions: u64,
+    pub observed_removals: u64,
+    pub active_objects: usize,
+    pub active_chunks: usize,
+    pub active_handles: usize,
+    pub handles_released_on_server_stop: usize,
+    pub closed: bool,
+}
+
 #[derive(Default)]
 struct Phase6NativeObject {
     java_handle: Option<ObjectHandle>,
@@ -69,6 +84,7 @@ enum Phase6MaterializationRequest {
 struct Phase6JavaObjectHandles {
     objects: HashMap<u64, Phase6NativeObject>,
     handles: StableHandleTable<Global<JObject<'static>>>,
+    observed_handles: HashSet<ObjectHandle>,
     status: Phase6ProbeStatus,
     last_released: Option<ObjectHandle>,
     closed: bool,
@@ -87,6 +103,7 @@ impl Phase6JavaObjectHandles {
                 .map(|object_id| (object_id, Phase6NativeObject::default()))
                 .collect(),
             handles: StableHandleTable::default(),
+            observed_handles: HashSet::new(),
             status: Phase6ProbeStatus::default(),
             last_released: None,
             closed: false,
@@ -193,6 +210,50 @@ impl Phase6JavaObjectHandles {
             })
     }
 
+    fn retain_observed_object(
+        &mut self,
+        object: Global<JObject<'static>>,
+    ) -> Result<ObjectHandle, String> {
+        if self.closed {
+            return Err("cannot observe a Java object after the Fabric server has stopped".into());
+        }
+        let handle = self
+            .handles
+            .insert(object)
+            .map_err(|error| format!("cannot allocate Java object handle: {error}"))?;
+        if !self.observed_handles.insert(handle) {
+            let _ = self.handles.remove(handle);
+            return Err("Java object handle was already tracked as a live observation".into());
+        }
+        Ok(handle)
+    }
+
+    fn release_observed_object(&mut self, handle: ObjectHandle) -> Result<(), String> {
+        if self.closed {
+            return Err("cannot release a Java object after the Fabric server has stopped".into());
+        }
+        if !self.observed_handles.contains(&handle) {
+            return Err(format!(
+                "Java object handle {} is not an observed world object",
+                handle.raw()
+            ));
+        }
+        self.handles
+            .get(handle)
+            .map_err(|error| format!("cannot release observed Java object handle: {error}"))?;
+        drop(
+            self.handles
+                .remove(handle)
+                .map_err(|error| format!("cannot release observed Java object handle: {error}"))?,
+        );
+        self.observed_handles.remove(&handle);
+        Ok(())
+    }
+
+    fn observed_handle_count(&self) -> usize {
+        self.observed_handles.len()
+    }
+
     fn release(&mut self, rust_object_id: u64, raw_handle: u64) -> Result<(), String> {
         if self.closed {
             return Err("cannot release a Java object after the Fabric server has stopped".into());
@@ -275,6 +336,7 @@ impl Phase6JavaObjectHandles {
         let materialization_in_progress = self.objects.values().any(|object| object.materializing);
         self.status.handles_released_on_server_stop = self.handles.len();
         drop(self.handles.drain());
+        self.observed_handles.clear();
         for object in self.objects.values_mut() {
             object.java_handle = None;
             object.retired = true;
@@ -318,14 +380,19 @@ struct Phase4CallbackState {
     contamination: Mutex<JavaContaminationMap>,
     phase6_handles: Mutex<Phase6JavaObjectHandles>,
     phase7_probe: bool,
+    phase10_probe: bool,
     phase8_world_state_probe: bool,
     phase7_checkpoints: AtomicU64,
+    phase10_checkpoints: AtomicU64,
+    phase10_observed_additions: AtomicU64,
+    phase10_observed_removals: AtomicU64,
+    phase10_handles_released_on_server_stop: AtomicUsize,
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
 }
 
 impl Phase4CallbackState {
-    fn new(phase7_probe: bool, phase8_world_state_probe: bool) -> Self {
+    fn new(phase7_probe: bool, phase10_probe: bool, phase8_world_state_probe: bool) -> Self {
         Self {
             server_started: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
@@ -341,8 +408,13 @@ impl Phase4CallbackState {
                 PHASE6_SECOND_RUST_OBJECT_ID
             })),
             phase7_probe,
+            phase10_probe,
             phase8_world_state_probe,
             phase7_checkpoints: AtomicU64::new(0),
+            phase10_checkpoints: AtomicU64::new(0),
+            phase10_observed_additions: AtomicU64::new(0),
+            phase10_observed_removals: AtomicU64::new(0),
+            phase10_handles_released_on_server_stop: AtomicUsize::new(0),
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
         }
@@ -413,6 +485,19 @@ impl Phase4CallbackState {
             .register_java_owned_type(registry, id, runtime_class)
     }
 
+    fn register_java_owned_type_with_mask(
+        &self,
+        registry: &str,
+        id: &str,
+        runtime_class: &str,
+        mask: u32,
+    ) -> Result<(), String> {
+        self.contamination
+            .lock()
+            .map_err(|_| "Java type ownership registry lock is poisoned".to_string())?
+            .register_java_owned_type_with_mask(registry, id, runtime_class, mask)
+    }
+
     fn classify_type(&self, registry: &str, id: &str) -> Result<OwnershipDecision, String> {
         let contamination = self
             .contamination
@@ -450,6 +535,193 @@ impl Phase4CallbackState {
             .lock()
             .map_err(|_| "Java contamination map lock is poisoned".to_string())?
             .snapshot()
+    }
+
+    fn observe_java_block_entity(
+        &self,
+        environment: &mut jni::Env<'_>,
+        instance: &JObject<'_>,
+    ) -> Result<Option<ObjectHandle>, String> {
+        if instance.is_null() {
+            return Err("Java BlockEntity observation received a null instance".into());
+        }
+        if !self.phase10_probe || self.server_stopped.load(Ordering::Acquire) {
+            return Err(
+                "Java BlockEntity observation occurred outside the active Phase 10 lifecycle"
+                    .into(),
+            );
+        }
+        // Startup chunk deserialization can call WorldChunk.setBlockEntity before Fabric's
+        // SERVER_STARTED callback. Those objects are not live observations yet; Phase 10
+        // registers its exact type after the server capture and explicitly scans/reloads chunks.
+        if !self.server_started.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+
+        let (registry, type_id, dimension, block_x, block_z) =
+            java_block_entity_spatial_metadata(environment, instance)?;
+        if registry != PHASE5_BLOCK_ENTITY_REGISTRY {
+            return Err(format!(
+                "observed Java object used registry {registry:?}, expected {PHASE5_BLOCK_ENTITY_REGISTRY:?}"
+            ));
+        }
+        if self.classify_type(&registry, &type_id)? == OwnershipDecision::Unclassified {
+            return Ok(None);
+        }
+
+        let runtime_class = java_object_runtime_class(environment, instance)?;
+        if self.observe_java_owned_instance(&registry, &type_id, &runtime_class)?
+            != OwnershipDecision::JavaOwned
+        {
+            return Ok(None);
+        }
+        let global = environment
+            .new_global_ref(instance)
+            .map_err(|error| format!("cannot retain observed Java BlockEntity: {error}"))?;
+
+        let mut handles = self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?;
+        let mut contamination = self
+            .contamination
+            .lock()
+            .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+        let handle = handles.retain_observed_object(global)?;
+        if let Err(error) = contamination
+            .record_java_object(handle, &registry, &type_id, &dimension, block_x, block_z)
+        {
+            let rollback = handles.release_observed_object(handle);
+            return match rollback {
+                Ok(()) => Err(error),
+                Err(rollback_error) => Err(format!(
+                    "cannot record observed Java BlockEntity: {error}; handle rollback failed: {rollback_error}"
+                )),
+            };
+        }
+        if self.phase10_probe {
+            self.phase10_observed_additions
+                .fetch_add(1, Ordering::AcqRel);
+        }
+        Ok(Some(handle))
+    }
+
+    fn release_observed_java_block_entity(&self, raw_handle: u64) -> Result<(), String> {
+        let handle = ObjectHandle::from_raw(raw_handle)
+            .map_err(|error| format!("cannot release invalid observed object handle: {error}"))?;
+        let mut handles = self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?;
+        let mut contamination = self
+            .contamination
+            .lock()
+            .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+        if !handles.observed_handles.contains(&handle) {
+            return Err(format!(
+                "Java object handle {} is not an observed world object",
+                handle.raw()
+            ));
+        }
+        if !contamination.contains_handle(handle) {
+            return Err(format!(
+                "observed Java object handle {} is missing its contamination record",
+                handle.raw()
+            ));
+        }
+        contamination.remove_java_object(handle)?;
+        handles.release_observed_object(handle)?;
+        if self.phase10_probe {
+            self.phase10_observed_removals
+                .fetch_add(1, Ordering::AcqRel);
+        }
+        Ok(())
+    }
+
+    fn validate_phase10_checkpoint(&self, stage: jint) -> Result<(), String> {
+        if !self.phase10_probe {
+            return Err("Phase 10 contamination checkpoint was requested outside Phase 10".into());
+        }
+        let snapshot = self.contamination_snapshot()?;
+        let expected_objects = match stage {
+            0 => 3,
+            1 => 2,
+            2 => 1,
+            3 => 0,
+            4 => 1,
+            5 => 0,
+            _ => return Err(format!("unknown Phase 10 contamination checkpoint {stage}")),
+        };
+        if snapshot.objects.len() != expected_objects || snapshot.chunks.len() != expected_objects {
+            return Err(format!(
+                "Phase 10 checkpoint {stage} expected {expected_objects} live Create objects in distinct chunks, received {} objects and {} chunks",
+                snapshot.objects.len(),
+                snapshot.chunks.len()
+            ));
+        }
+        for object in &snapshot.objects {
+            if object.type_key.registry() != PHASE5_BLOCK_ENTITY_REGISTRY
+                || object.type_key.id() != "create:motor"
+                || object.mask.bits() != (JAVA_BLOCK_ENTITY_MASK | CREATE_BLOCK_ENTITY_MASK)
+                || object.chunk.dimension() != "minecraft:overworld"
+            {
+                return Err(format!(
+                    "Phase 10 checkpoint {stage} contains an unexpected type, mask, or dimension: {object:?}"
+                ));
+            }
+        }
+        for chunk in &snapshot.chunks {
+            if chunk.key.dimension() != "minecraft:overworld"
+                || !chunk.mask.contains(JAVA_BLOCK_ENTITY_MASK)
+                || !chunk.mask.contains(CREATE_BLOCK_ENTITY_MASK)
+                || chunk.types.len() != 1
+                || chunk.types[0].id() != "create:motor"
+            {
+                return Err(format!(
+                    "Phase 10 checkpoint {stage} has an unexpected chunk contamination entry: {chunk:?}"
+                ));
+            }
+        }
+        if matches!(stage, 0 | 4)
+            && snapshot
+                .chunks
+                .windows(2)
+                .any(|chunks| chunks[0].key == chunks[1].key)
+        {
+            return Err("Phase 10 Create fixtures did not isolate contamination by chunk".into());
+        }
+        if self.classify_type(PHASE5_BLOCK_ENTITY_REGISTRY, "create:motor")?
+            != OwnershipDecision::JavaOwned
+            || self.classify_type(PHASE5_BLOCK_ENTITY_REGISTRY, "minecraft:furnace")?
+                != OwnershipDecision::Unclassified
+        {
+            return Err(
+                "Phase 10 exact Create type policy changed or captured a vanilla type".into(),
+            );
+        }
+        let (expected_additions, expected_removals) = match stage {
+            0 => (4, 1),
+            1 => (4, 2),
+            2 => (4, 3),
+            3 => (4, 4),
+            4 => (1, 0),
+            5 => (1, 1),
+            _ => unreachable!(),
+        };
+        let actual_additions = self.phase10_observed_additions.load(Ordering::Acquire);
+        if actual_additions != expected_additions {
+            return Err(format!(
+                "Phase 10 checkpoint {stage} expected {expected_additions} object additions, observed {actual_additions}"
+            ));
+        }
+        let actual_removals = self.phase10_observed_removals.load(Ordering::Acquire);
+        if actual_removals != expected_removals {
+            return Err(format!(
+                "Phase 10 checkpoint {stage} expected {expected_removals} object removals, observed {actual_removals}"
+            ));
+        }
+        self.phase10_checkpoints.fetch_add(1, Ordering::AcqRel);
+        Ok(())
     }
 
     fn validate_phase7_checkpoint(&self, stage: jint) -> Result<(), String> {
@@ -561,6 +833,29 @@ impl Phase4CallbackState {
         })
     }
 
+    fn phase10_probe_status(&self) -> Result<Phase10ProbeStatus, String> {
+        let handles = self
+            .phase6_handles
+            .lock()
+            .map_err(|_| "Phase 6 Java object handle registry lock is poisoned".to_string())?;
+        let contamination = self
+            .contamination
+            .lock()
+            .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+        Ok(Phase10ProbeStatus {
+            checkpoints: self.phase10_checkpoints.load(Ordering::Acquire),
+            observed_additions: self.phase10_observed_additions.load(Ordering::Acquire),
+            observed_removals: self.phase10_observed_removals.load(Ordering::Acquire),
+            active_objects: contamination.active_object_count(),
+            active_chunks: contamination.active_chunk_count(),
+            active_handles: handles.observed_handle_count(),
+            handles_released_on_server_stop: self
+                .phase10_handles_released_on_server_stop
+                .load(Ordering::Acquire),
+            closed: handles.closed,
+        })
+    }
+
     fn complete_materialization(
         &self,
         rust_object_id: u64,
@@ -665,6 +960,7 @@ impl JavaCallbackRuntime {
         phase5_probe: bool,
         phase6_probe: bool,
         phase7_probe: bool,
+        phase10_probe: bool,
         phase8_world_state_probe: bool,
         phase8_runtime_requirement_probe: bool,
     ) -> Result<Self, String> {
@@ -762,6 +1058,10 @@ impl JavaCallbackRuntime {
         if phase7_probe {
             jvm_options.push("-Drsfabric.phase7.probe=true".into());
         }
+        if phase10_probe {
+            jvm_options.push("-Drsfabric.phase10.contamination=true".into());
+            jvm_options.push("-Drsfabric.phase10.startupTypes=create:motor".into());
+        }
         if phase8_world_state_probe {
             jvm_options.push("-Drsfabric.phase8.worldStateProbe=true".into());
         }
@@ -792,6 +1092,7 @@ impl JavaCallbackRuntime {
         ]);
         let callbacks = Arc::new(Phase4CallbackState::new(
             phase7_probe,
+            phase10_probe,
             phase8_world_state_probe,
         ));
         PHASE4_CALLBACK_STATE
@@ -916,6 +1217,15 @@ impl JavaCallbackRuntime {
             .as_ref()
             .ok_or_else(|| "Phase 7 contamination probe needs embedded Fabric".to_string())?
             .phase7_probe_status()
+    }
+
+    pub fn phase10_probe_status(&self) -> Result<Phase10ProbeStatus, String> {
+        self.phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| {
+                "Phase 10 probe is unavailable without the embedded Fabric runtime".to_string()
+            })?
+            .phase10_probe_status()
     }
 
     pub fn is_fabric_server(&self) -> bool {
@@ -1201,6 +1511,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase5_java_owned_type_registered as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onJavaOwnedTypeRegisteredWithMask"),
+                            jni_str!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V"),
+                            phase10_java_owned_type_registered as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("classifyType"),
                             jni_str!("(Ljava/lang/String;Ljava/lang/String;)I"),
                             phase5_classify_type as *mut std::ffi::c_void,
@@ -1229,6 +1544,21 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeValidatePhase7ContaminationCheckpoint"),
                             jni_str!("(I)V"),
                             phase7_validate_contamination_checkpoint as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeObserveJavaBlockEntity"),
+                            jni_str!("(Ljava/lang/Object;)J"),
+                            phase10_observe_java_block_entity as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeReleaseObservedJavaBlockEntity"),
+                            jni_str!("(J)V"),
+                            phase10_release_observed_java_block_entity as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeValidatePhase10ContaminationCheckpoint"),
+                            jni_str!("(I)V"),
+                            phase10_validate_contamination_checkpoint as *mut std::ffi::c_void,
                         ),
                     ]
                 };
@@ -1389,12 +1719,20 @@ extern "system" fn phase4_server_stopped<'local>(
                             .contamination
                             .lock()
                             .map_err(|_| "Java contamination map lock is poisoned".to_string())?;
+                        callbacks
+                            .phase10_handles_released_on_server_stop
+                            .store(handles.observed_handle_count(), Ordering::Release);
                         let close = handles.close();
                         let cleared = contamination.clear_active_objects();
                         close?;
                         if callbacks.phase7_probe && cleared != 0 {
                             return Err(format!(
                                 "Phase 7 server shutdown had to clear {cleared} unreleased contamination object(s)"
+                            ));
+                        }
+                        if callbacks.phase10_probe && cleared != 0 {
+                            return Err(format!(
+                                "Phase 10 server shutdown had to clear {cleared} unreleased contamination object(s)"
                             ));
                         }
                         Ok(())
@@ -1513,6 +1851,45 @@ extern "system" fn phase5_java_owned_type_registered<'local>(
                 let runtime_class = jstring_to_rust(environment, &runtime_class, "runtime class")?;
                 callbacks.register_java_owned_type(&registry, &id, &runtime_class)?;
                 Ok::<(), String>(())
+            })();
+            if let Err(message) = declaration {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase10_java_owned_type_registered<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    registry: JString<'local>,
+    id: JString<'local>,
+    runtime_class: JString<'local>,
+    mask: jint,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 10 Java type ownership registry is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let declaration = (|| {
+                if mask <= 0 {
+                    return Err("Java contamination domain mask must be positive".to_string());
+                }
+                let registry = jstring_to_rust(environment, &registry, "registry key")?;
+                let id = jstring_to_rust(environment, &id, "type identifier")?;
+                let runtime_class = jstring_to_rust(environment, &runtime_class, "runtime class")?;
+                callbacks.register_java_owned_type_with_mask(
+                    &registry,
+                    &id,
+                    &runtime_class,
+                    mask as u32,
+                )
             })();
             if let Err(message) = declaration {
                 throw_phase4_callback_error(environment, callbacks, message)?;
@@ -1839,6 +2216,81 @@ extern "system" fn phase7_validate_contamination_checkpoint<'local>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+extern "system" fn phase10_observe_java_block_entity<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    instance: JObject<'local>,
+) -> jlong {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jlong> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 10 Java contamination map is unavailable"),
+                )?;
+                return Ok(0);
+            };
+            match callbacks.observe_java_block_entity(environment, &instance) {
+                Ok(Some(handle)) => Ok(handle.raw() as jlong),
+                Ok(None) => Ok(0),
+                Err(message) => {
+                    throw_phase4_callback_error(environment, callbacks, message)?;
+                    Ok(0)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase10_release_observed_java_block_entity<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    raw_handle: jlong,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 10 Java contamination map is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let result = if raw_handle <= 0 {
+                Err("observed Java object release needs a positive handle".to_string())
+            } else {
+                callbacks.release_observed_java_block_entity(raw_handle as u64)
+            };
+            if let Err(message) = result {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase10_validate_contamination_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    stage: jint,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 10 Java contamination map is unavailable"),
+                )?;
+                return Ok(());
+            };
+            if let Err(message) = callbacks.validate_phase10_checkpoint(stage) {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 fn jstring_to_rust(
     environment: &mut jni::Env<'_>,
     value: &JString<'_>,
@@ -1874,6 +2326,118 @@ fn java_object_runtime_class(
             clear_pending_exception(environment);
             format!("cannot convert materialized Java object runtime class: {error}")
         })
+}
+
+fn java_block_entity_spatial_metadata(
+    environment: &mut jni::Env<'_>,
+    instance: &JObject<'_>,
+) -> Result<(String, String, String, i32, i32), String> {
+    let block_entity_type = environment
+        .call_method(
+            instance,
+            jni_str!("getType"),
+            jni_sig!("()Lnet/minecraft/block/entity/BlockEntityType;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read observed BlockEntity registry type: {error}")
+        })?;
+    if block_entity_type.is_null() {
+        return Err("observed Java BlockEntity has a null registry type".into());
+    }
+    let block_entity_type_class =
+        environment
+            .get_object_class(&block_entity_type)
+            .map_err(|error| {
+                clear_pending_exception(environment);
+                format!("cannot resolve observed BlockEntity type class: {error}")
+            })?;
+    let identifier = environment
+        .call_static_method(
+            &block_entity_type_class,
+            jni_str!("getId"),
+            jni_sig!(
+                "(Lnet/minecraft/block/entity/BlockEntityType;)Lnet/minecraft/util/Identifier;"
+            ),
+            &[JValue::Object(&block_entity_type)],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot resolve observed BlockEntity registry identifier: {error}")
+        })?;
+    if identifier.is_null() {
+        return Err("observed Java BlockEntity type is not registered".into());
+    }
+    let type_id = java_object_string_method(environment, &identifier, "toString")?;
+
+    let position = environment
+        .call_method(
+            instance,
+            jni_str!("getPos"),
+            jni_sig!("()Lnet/minecraft/util/math/BlockPos;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read observed BlockEntity position: {error}")
+        })?;
+    if position.is_null() {
+        return Err("observed Java BlockEntity has a null block position".into());
+    }
+    let block_x = java_object_int_method(environment, &position, "getX")?;
+    let block_z = java_object_int_method(environment, &position, "getZ")?;
+
+    let world = environment
+        .call_method(
+            instance,
+            jni_str!("getWorld"),
+            jni_sig!("()Lnet/minecraft/world/World;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read observed BlockEntity world: {error}")
+        })?;
+    if world.is_null() {
+        return Err("observed Java BlockEntity is not attached to a world".into());
+    }
+    let dimension_key = environment
+        .call_method(
+            &world,
+            jni_str!("getRegistryKey"),
+            jni_sig!("()Lnet/minecraft/registry/RegistryKey;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read observed BlockEntity dimension key: {error}")
+        })?;
+    let dimension_identifier = environment
+        .call_method(
+            &dimension_key,
+            jni_str!("getValue"),
+            jni_sig!("()Lnet/minecraft/util/Identifier;"),
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|error| {
+            clear_pending_exception(environment);
+            format!("cannot read observed BlockEntity dimension identifier: {error}")
+        })?;
+    let dimension = java_object_string_method(environment, &dimension_identifier, "toString")?;
+    Ok((
+        PHASE5_BLOCK_ENTITY_REGISTRY.to_string(),
+        type_id,
+        dimension,
+        block_x,
+        block_z,
+    ))
 }
 
 fn java_object_string_method(
