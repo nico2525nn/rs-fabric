@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rsfabric_phase11_create_hotspot_probe",
+  "version": "0.1.0",
+  "name": "RS Fabric Phase 11 Create Hotspot Probe",
+  "description": "Test-only measurement of the pinned Create kinetic stress aggregation hotspot.",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.phase11.Phase11CreateHotspotProbeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.20.1",
+    "fabric-api": "*",
+    "create": "*",
+    "rs_fabric_frontend_probe": "*",
+    "rsfabric_phase10_create_spatial_probe": "*",
+    "java": ">=17"
+  }
+}

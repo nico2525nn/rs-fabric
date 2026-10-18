@@ -2023,6 +2023,25 @@ contraption、addon mixin policy、Create tickのnative化や性能向上は主�
 
 Create hotspot nativeization。
 
+Nativeizationは候補ごとに実測して採否を決める。Rustへ移した数値処理だけでなく、Java側のobject/map参照、snapshot生成、JNI境界を含むend-to-end時間を、Rust release buildとJava 17 HotSpotで比較する。有限値、±Infinity、±0はJava結果とraw float bit patternを一致させ、NaNはJava/Rust双方がNaNであることを確認する。測定結果がJavaを上回らない候補はCreate本体へ接続しない。
+
+このPhaseの完了条件は、pinned Create候補のlive測定、上記float比較契約でのparity、fixture cleanup、native/Java経路の採否を再現可能なsmokeで決められること。性能基準を満たさない候補を本番経路へ接続しない判断も、architectureを保つための有効な完了結果とする。
+
+最初の候補はpinned Create Fabric `6.0.8.1+build.1744-mc1.20.1`の`KineticNetwork.calculateStress()`。artifact SHA-512は`6edaddb93bc87bf8204376d3ceddd3e3dfec1d716556a5925802f2ade59ce5a660ded50088fa94188842ff83fc29445363dfa5d423e425b1574092833b6fa896`。live server上の64件・1024件のBlockEntity fixtureで、Create本体、Java snapshot、Rust snapshot、primitive kernel単独を同じ入力で測定する。fixtureは測定後にworldから除去する。
+
+2026-10-18〜19 (JST) に、同じRust release / Java 17環境で別々に起動した2つの実サーバーrunを測定した。各runは512回warmup後に9 sample × 128回を実行し、sample中央値を記録する。通常の有限値fixtureではCreate本体、Java snapshot、Rust snapshot、Java kernel、Rust/JNI kernelのraw float bitsが一致する。NaNについてraw bits parityを要求しないのはJDK 17実測に基づく。負payload NaN (`0xffc01234`) の単独Java arithmetic probeでは、`-Xint`で`Math.abs`/積/和が`0xffc01234`を保持し、`-Xbatch -XX:CompileThreshold=100`でhot loop後の積が`0x7fc01234`になった。同じNaNのsign bitがinterpreterとHotSpot最適化後で変わるため、NaNは分類一致、有限値・±Infinity・±0はraw bits一致で比較する。live Create pathでもwarmup/計測後に負payload NaN speed、−Infinity speed、±0 speedを試し、元speedを`finally`で復元する。JNI synthetic casesはNaN contribution / speed / unloaded stressの分類一致と、±Infinity / ±0のraw bits一致を確認し、Java wrapperがnull/odd/oversized snapshotsを拒否することも確認する。bridgeは`serverStarted`で`isOnThread()`を一度確認してowner `Thread`を捕捉し、各呼び出しではThread identityを確認する。stop時に参照を解放する。計測中のJava側bridge呼び出しは、型を検査した公開static `MethodHandle.invokeExact`を使い、call-time reflectionとprimitive boxingを含めない。Rust callbackにも計測用timer/counterを入れない。
+
+| Run | Members | Create (µs) | Java snapshot (µs) | Rust snapshot (µs) | Java kernel (µs) | Rust/JNI kernel (µs) | Create/Rust | Java/Rust kernel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 64 | 4.359 | 6.674 | 5.227 | 0.261 | 0.483 | 0.834 | 0.540 |
+| A | 1024 | 31.038 | 38.236 | 40.068 | 0.747 | 1.640 | 0.775 | 0.455 |
+| B | 64 | 5.316 | 8.858 | 9.422 | 0.279 | 0.522 | 0.564 | 0.534 |
+| B | 1024 | 33.020 | 40.790 | 42.649 | 0.749 | 1.630 | 0.774 | 0.460 |
+
+両runの両サイズでRust snapshotはCreate本体より遅く、primitive kernel単独でもRust/JNIがJava kernelを上回らなかった。fixture cleanupは1 shaftがすでにairの状態から再実行し、残りのBlockEntity/stateもすべて除去されることをlive smokeで確認する。JNI Critical Array案はJVM警告を発したため使わず、通常の読み取り専用配列取得を使う。表はこのローカル環境での反復測定であり、一般性能保証ではない。
+
+この候補は性能基準を満たさないためCreate本体へ接続しない。Create tick、object ownership、world lookupはJava側の既存実装を維持する。以後のCreate specializationは、post-Mixinの正確な対象method fingerprintに結び付け、既知hashだけを選択し、未知hash・結果不一致・Java snapshot取得失敗はJava経路へfail closedする。Create全体のnative化や性能向上は主張しない。
+
 ### Phase 12
 
 Optional semantic Nativeizer/AOT研究。
