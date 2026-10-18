@@ -84,6 +84,9 @@ def sha256Hex = { byte[] bytes ->
     java.security.MessageDigest.getInstance('SHA-256').digest(bytes)
             .collect { String.format('%02x', it & 0xff) }.join()
 }
+def compareClasspathRelativePaths = { String first, String second ->
+    java.util.Arrays.compareUnsigned(first.getBytes('UTF-8'), second.getBytes('UTF-8'))
+}
 def maxClasspathDirectoryDepth = 128
 def classpathContentSha256 = { String classpath ->
     final int maxEntries = 4096
@@ -197,7 +200,9 @@ def classpathContentSha256 = { String classpath ->
                     }
                 }
             }
-            files.sort { first, second -> first.relative <=> second.relative }
+            files.sort { first, second ->
+                compareClasspathRelativePaths(first.relative, second.relative)
+            }
             files.each { file ->
                 updateField(file.relative.getBytes('UTF-8'))
                 updateField('file'.getBytes('UTF-8'))
@@ -256,8 +261,23 @@ tasks.register('testClasspathContentHashDepthLimit') {
     }
 }
 
+tasks.register('testClasspathContentHashUnicodeOrdering') {
+    inputs.file('../protocol/classpath-content-order-v1.json')
+    doLast {
+        def vector = new groovy.json.JsonSlurper().parse(file('../protocol/classpath-content-order-v1.json'))
+        def actual = vector.unsorted.toList().sort { first, second ->
+            compareClasspathRelativePaths(first, second)
+        }
+        if (actual != vector.sorted) {
+            throw new GradleException(
+                    "classpath UTF-8 ordering disagrees with shared vector: expected ${vector.sorted}, got ${actual}")
+        }
+    }
+}
+
 tasks.named('test') {
     dependsOn tasks.named('testClasspathContentHashDepthLimit')
+    dependsOn tasks.named('testClasspathContentHashUnicodeOrdering')
 }
 
 def serverProgramArguments = ['--nogui']
