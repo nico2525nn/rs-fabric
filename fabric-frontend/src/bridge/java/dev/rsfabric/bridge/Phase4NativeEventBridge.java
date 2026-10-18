@@ -18,9 +18,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class Phase4NativeEventBridge {
     private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
     private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
+    private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
+    private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
     private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
             new AtomicReference<>();
@@ -118,6 +120,19 @@ public final class Phase4NativeEventBridge {
 
     private static native void nativeReleaseObservedJavaBlockEntity(long handle);
 
+    /** Applies the bounded Create stress reduction to values captured from its live Java network. */
+    public static float computeCreateKineticStress(float[] impactAndSpeed, float unloadedStress) {
+        if (impactAndSpeed == null
+                || (impactAndSpeed.length & 1) != 0
+                || impactAndSpeed.length / 2 > MAX_CREATE_STRESS_CONTRIBUTIONS) {
+            throw new IllegalArgumentException("Create stress input must contain a bounded number of impact/speed pairs");
+        }
+        requireLiveServerThread();
+        return nativeComputeCreateKineticStress(impactAndSpeed, unloadedStress);
+    }
+
+    private static native float nativeComputeCreateKineticStress(float[] impactAndSpeed, float unloadedStress);
+
     public static long requestJavaMaterialization(Object server, long rustObjectId) {
         if (rustObjectId <= 0 || requireLiveServerThread() != server) {
             throw new IllegalStateException(
@@ -209,21 +224,28 @@ public final class Phase4NativeEventBridge {
 
     private static Object requireLiveServerThread() {
         Object server = SERVER.get();
-        if (server == null || !serverStarted || serverStopped) {
+        if (server == null || !serverStarted || serverStopped || !isCurrentThread(SERVER_THREAD.get())) {
             throw new IllegalStateException("Java object access requires a live Fabric server");
         }
+        return server;
+    }
+
+    static boolean isCurrentThread(Thread expected) {
+        return expected != null && Thread.currentThread() == expected;
+    }
+
+    private static void requireServerLifecycleThread(Object server) {
         try {
             Method isOnThread = server.getClass().getMethod("isOnThread");
             if (!Boolean.TRUE.equals(isOnThread.invoke(server))) {
                 throw new IllegalStateException(
-                        "Java object access must run synchronously on the Minecraft server thread");
+                        "Fabric server lifecycle must run synchronously on the Minecraft server thread");
             }
         } catch (InvocationTargetException error) {
-            throw new IllegalStateException("could not verify the Minecraft server thread", error.getCause());
+            throw new IllegalStateException("could not verify the Fabric server lifecycle thread", error.getCause());
         } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Minecraft server thread check is unavailable", error);
+            throw new IllegalStateException("Minecraft server lifecycle thread check is unavailable", error);
         }
-        return server;
     }
 
     public static String minecraftServerRuntimeClass(Object server) {
@@ -380,8 +402,13 @@ public final class Phase4NativeEventBridge {
 
     public static void serverStarted(Object server) {
         minecraftServerRuntimeClass(server);
+        requireServerLifecycleThread(server);
         if (!SERVER.compareAndSet(null, server)) {
             throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer object");
+        }
+        if (!SERVER_THREAD.compareAndSet(null, Thread.currentThread())) {
+            SERVER.compareAndSet(server, null);
+            throw new IllegalStateException("Fabric runtime replaced or recaptured the Minecraft server thread");
         }
         serverStopped = false;
         serverStarted = true;
@@ -406,12 +433,13 @@ public final class Phase4NativeEventBridge {
             boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
             boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
             boolean serverReleased = SERVER.compareAndSet(server, null);
+            Thread serverThread = SERVER_THREAD.getAndSet(null);
             if (materializerReleased) {
                 System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
             }
             System.out.printf(
-                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s rust_dispatcher=%s java_materializer=%s%n",
-                    serverReleased, dispatcherReleased, materializerReleased);
+                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
+                    serverReleased, serverThread != null, dispatcherReleased, materializerReleased);
         }
     }
 

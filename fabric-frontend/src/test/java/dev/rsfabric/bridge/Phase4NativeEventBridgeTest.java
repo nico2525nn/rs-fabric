@@ -2,11 +2,29 @@ package dev.rsfabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class Phase4NativeEventBridgeTest {
+    @Test
+    void capturedServerThreadAffinityUsesThreadIdentityAndRejectsOtherThreads() throws Exception {
+        Thread owner = Thread.currentThread();
+        assertTrue(Phase4NativeEventBridge.isCurrentThread(owner));
+        assertFalse(Phase4NativeEventBridge.isCurrentThread(null));
+
+        AtomicBoolean acceptedOnOtherThread = new AtomicBoolean(true);
+        Thread other = new Thread(() -> acceptedOnOtherThread.set(
+                Phase4NativeEventBridge.isCurrentThread(owner)));
+        other.start();
+        other.join(5_000);
+
+        assertFalse(other.isAlive());
+        assertFalse(acceptedOnOtherThread.get());
+    }
+
     @Test
     void missingEmptyAndOversizedRuntimeRequirementInputClosesAdmission() throws Exception {
         assertInvalidRequirement(null, "subject");
