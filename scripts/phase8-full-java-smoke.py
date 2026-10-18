@@ -504,7 +504,7 @@ def prepare_environment(cache_root, jdk17, gradle_jdk):
     return environment
 
 
-def prepare_scenario(directory, mod_jar, java_port):
+def prepare_scenario(directory, mod_jar, java_port, extra_mod_jars=()):
     directory.mkdir(parents=True)
     (directory / MARKER).write_text(MARKER_CONTENT, encoding="utf-8")
     (directory / "eula.txt").write_text("eula=true\n", encoding="utf-8")
@@ -526,6 +526,15 @@ def prepare_scenario(directory, mod_jar, java_port):
     mods = directory / "mods"
     mods.mkdir()
     shutil.copy2(mod_jar, mods / "rs-fabric-noop-mod.jar")
+    used_names = {"rs-fabric-noop-mod.jar"}
+    for extra_mod_jar in extra_mod_jars:
+        extra_mod_jar = Path(extra_mod_jar)
+        if not extra_mod_jar.is_file():
+            raise FileNotFoundError(f"extra Fabric Mod jar does not exist: {extra_mod_jar}")
+        if extra_mod_jar.name in used_names:
+            raise RuntimeError(f"multiple smoke Mods use the same file name: {extra_mod_jar.name}")
+        shutil.copy2(extra_mod_jar, mods / extra_mod_jar.name)
+        used_names.add(extra_mod_jar.name)
 
 
 def run_smoke():
@@ -545,9 +554,25 @@ def run_smoke():
     environment = prepare_environment(cache_root, jdk17, gradle_jdk)
     environment.pop("RS_FABRIC_SMOKE_SESSION_DECOY_PATH", None)
     environment.pop("RS_FABRIC_SMOKE_REFLECTION_EVIDENCE", None)
+    create_probe_enabled = environment.get("RS_FABRIC_CREATE_KINETIC_PROBE") == "1"
+    create_mod_jar = None
+    extra_mod_jars = []
+    if create_probe_enabled:
+        create_mod_jar = Path(environment.get("RS_FABRIC_CREATE_MOD_JAR", "")).absolute()
+        if not create_mod_jar.is_file():
+            raise FileNotFoundError(
+                "RS_FABRIC_CREATE_KINETIC_PROBE requires RS_FABRIC_CREATE_MOD_JAR to name a verified Create jar"
+            )
+        extra_mod_jars.append(create_mod_jar)
     run_id = uuid.uuid4().hex
     phase4_run_directory_name = f"phase8-smoke-{run_id[:12]}"
 
+    gradle_tasks = [
+        "writeEmbeddedRuntimeConfig",
+        "compileWorldAuthorityExecProbe",
+    ]
+    if create_probe_enabled:
+        gradle_tasks.append("phase9CreateProbeModJar")
     subprocess.run(
         [
             "./gradlew",
@@ -556,8 +581,7 @@ def run_smoke():
             f"-Dorg.gradle.java.installations.paths={jdk17}",
             f"-Prsfabric.phase4RunDirectoryName={phase4_run_directory_name}",
             "-Prsfabric.readinessMarkerSpoofProbe=true",
-            "writeEmbeddedRuntimeConfig",
-            "compileWorldAuthorityExecProbe",
+            *gradle_tasks,
         ],
         cwd=FRONTEND,
         env=environment,
@@ -574,6 +598,11 @@ def run_smoke():
     mod_jar = FRONTEND / "build" / "libs" / "rs-fabric-noop-mod.jar"
     if not mod_jar.is_file():
         raise FileNotFoundError(f"Fabric no-op Mod jar was not built: {mod_jar}")
+    if create_probe_enabled:
+        create_probe_mod_jar = FRONTEND / "build" / "libs" / "rs-fabric-phase9-create-probe-mod.jar"
+        if not create_probe_mod_jar.is_file():
+            raise FileNotFoundError(f"Phase 9 Create probe Mod jar was not built: {create_probe_mod_jar}")
+        extra_mod_jars.append(create_probe_mod_jar)
 
     directory = cache_root / "phase8-full-java" / f"run-{run_id}"
     directory.parent.mkdir(parents=True, exist_ok=True)
@@ -581,7 +610,7 @@ def run_smoke():
     rust_probe_port = free_port()
     while rust_probe_port == java_port:
         rust_probe_port = free_port()
-    prepare_scenario(directory, mod_jar, java_port)
+    prepare_scenario(directory, mod_jar, java_port, extra_mod_jars)
 
     rust_binary = Path(environment["CARGO_TARGET_DIR"]) / "debug" / "rs-fabric-runtime"
     command = [str(rust_binary), "--select-launch", str(launch_config)]
@@ -645,7 +674,8 @@ def run_smoke():
             raise RuntimeError("FULL_JAVA child exited before its process handle was captured")
         assert_pidfd_rejects_unexpected_parent(java_pid, process.pid, child_environment)
         assert all_lines.index(selected + "\n") < all_lines.index(started + "\n")
-        assert "mod_files=1" in selected, selected
+        mod_file_count = 1 + len(extra_mod_jars)
+        assert f"mod_files={mod_file_count}" in selected, selected
         handoff_line = next(
             (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_HANDOFF_READY" in line),
             None,
@@ -689,6 +719,23 @@ def run_smoke():
             10,
             "Rust supervisor readiness confirmation",
         )
+        create_kinetics_line = None
+        if create_probe_enabled:
+            create_kinetics_line = next(
+                (line.rstrip() for line in all_lines
+                 if "RS_FABRIC_PHASE9_CREATE_KINETICS_OK" in line),
+                None,
+            )
+            if create_kinetics_line is None:
+                create_kinetics_line = wait_for_log(
+                    process,
+                    reader,
+                    lines,
+                    all_lines,
+                    lambda line: "RS_FABRIC_PHASE9_CREATE_KINETICS_OK" in line,
+                    60,
+                    "live Create kinetic network activation",
+                )
         hook_record_index = next(
             (index for index, line in enumerate(all_lines)
              if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK" in line),
@@ -891,7 +938,8 @@ def run_smoke():
             "reason": "no_exact_verified_hybrid_profile",
             "fingerprint": selected.split("fingerprint=", 1)[1].split()[0],
             "minecraftVersion": status["version"]["name"],
-            "modFiles": 1,
+            "modFiles": 1 + len(extra_mod_jars),
+            "extraModFiles": [jar.name for jar in extra_mod_jars],
             "worldName": "phase8 custom-world-雪",
             "worldIdentity": json.loads(identity.read_text(encoding="utf-8"))["world_id"],
             "worldDataSaved": world_data.is_file(),
@@ -914,11 +962,14 @@ def run_smoke():
             "minecraftSessionPathRedirectedThroughDescriptor": True,
             "duplicateRuntimeRejected": True,
         }
+        if create_kinetics_line is not None:
+            report["createKineticNetwork"] = create_kinetics_line
         session_path_race = verify_session_path_replacement_fails_closed(
             command,
             child_environment,
             cache_root,
             mod_jar,
+            extra_mod_jars,
         )
         report["sessionPathReplacement"] = session_path_race
         session_path_mixin = verify_session_path_mixin_overwrite_fails_closed(
@@ -926,6 +977,7 @@ def run_smoke():
             child_environment,
             cache_root,
             mod_jar,
+            extra_mod_jars,
         )
         report["sessionPathDecoyMixin"] = session_path_mixin
         report_path = directory / "phase8-full-java-report.json"
@@ -1164,6 +1216,28 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             10,
             "parent-death Rust supervisor readiness confirmation",
         )
+        create_kinetics_reloaded = None
+        if child_environment.get("RS_FABRIC_CREATE_KINETIC_PROBE") == "1":
+            create_kinetics_reloaded = next(
+                (line.rstrip() for line in all_lines
+                 if "RS_FABRIC_PHASE9_CREATE_KINETICS_OK" in line),
+                None,
+            )
+            if create_kinetics_reloaded is None:
+                create_kinetics_reloaded = wait_for_log(
+                    process,
+                    reader,
+                    lines,
+                    all_lines,
+                    lambda line: "RS_FABRIC_PHASE9_CREATE_KINETICS_OK" in line,
+                    60,
+                    "reloaded Create kinetic network activation",
+                )
+            if "fixture=existing" not in create_kinetics_reloaded:
+                raise RuntimeError(
+                    "Create kinetic fixture was not restored from the saved world on restart: "
+                    + create_kinetics_reloaded
+                )
         status = query_status(java_port)
         if status["version"]["name"] != "1.20.1":
             raise RuntimeError(f"parent-death FULL_JAVA server reported the wrong version: {status}")
@@ -1248,7 +1322,7 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             raise RuntimeError(
                 "parent-death FULL_JAVA child exited without writing a new valid world checkpoint"
             )
-        return {
+        report = {
             "supervisorKilled": True,
             "javaChildStoppedByParentDeath": True,
             "worldCheckpointWrittenAfterParentDeath": True,
@@ -1266,6 +1340,9 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
             "authorityLockHeldDuringChildShutdown": lock_held_while_child_alive,
             "authorityLockReleasedAfterChildExit": True,
         }
+        if create_kinetics_reloaded is not None:
+            report["createKineticNetworkReloaded"] = True
+        return report
     finally:
         if process.poll() is None:
             process.kill()
@@ -1279,13 +1356,15 @@ def verify_parent_death_stops_child(command, child_environment, world_lock, java
                 process.stdin.close()
 
 
-def verify_session_path_replacement_fails_closed(command, child_environment, cache_root, mod_jar):
+def verify_session_path_replacement_fails_closed(
+    command, child_environment, cache_root, mod_jar, extra_mod_jars=()
+):
     directory = cache_root / "phase8-full-java" / f"race-{uuid.uuid4().hex}"
     java_port = free_port()
     rust_probe_port = free_port()
     while rust_probe_port == java_port:
         rust_probe_port = free_port()
-    prepare_scenario(directory, mod_jar, java_port)
+    prepare_scenario(directory, mod_jar, java_port, extra_mod_jars)
     environment = child_environment.copy()
     environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
     environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
@@ -1419,13 +1498,15 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
                 process.stdin.close()
 
 
-def verify_session_path_mixin_overwrite_fails_closed(command, child_environment, cache_root, mod_jar):
+def verify_session_path_mixin_overwrite_fails_closed(
+    command, child_environment, cache_root, mod_jar, extra_mod_jars=()
+):
     directory = cache_root / "phase8-full-java" / f"mixin-decoy-{uuid.uuid4().hex}"
     java_port = free_port()
     rust_probe_port = free_port()
     while rust_probe_port == java_port:
         rust_probe_port = free_port()
-    prepare_scenario(directory, mod_jar, java_port)
+    prepare_scenario(directory, mod_jar, java_port, extra_mod_jars)
     decoy_path = directory / "session-path-decoy"
     decoy_path.mkdir()
     world_root = directory / "phase8 custom-world-雪"
