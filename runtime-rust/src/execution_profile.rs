@@ -26,8 +26,11 @@ use sha2::{Digest, Sha256};
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
-    java_properties::load_properties_file,
-    readiness_protocol::ReadinessProtocolManifest,
+    java_properties::{parse_properties, MAX_PROPERTIES_BYTES},
+    readiness_protocol::{
+        AuthenticatedV2Event, AuthenticatedV2ReadinessDecoder, ReadinessProtocolManifest,
+        ReadinessProtocolVersion,
+    },
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
 };
@@ -38,6 +41,7 @@ enum ChildOutputStream {
     Stdout,
     Stderr,
     AuthorityReadiness,
+    AuthorityReadinessEof,
 }
 
 #[cfg(target_os = "linux")]
@@ -71,6 +75,8 @@ struct FullJavaReadinessDetector {
     minecraft_ready: bool,
     authority_records_seen: usize,
     authority_records_valid: bool,
+    authenticated_v2_decoder: Option<AuthenticatedV2ReadinessDecoder>,
+    authenticated_v2_failure: Option<String>,
 }
 
 #[cfg(target_os = "linux")]
@@ -82,6 +88,17 @@ impl FullJavaReadinessDetector {
             minecraft_ready: false,
             authority_records_seen: 0,
             authority_records_valid: true,
+            authenticated_v2_decoder: None,
+            authenticated_v2_failure: None,
+        }
+    }
+
+    fn authenticated_v2(expected_raw_properties_digest: [u8; 32]) -> Self {
+        Self {
+            authenticated_v2_decoder: Some(AuthenticatedV2ReadinessDecoder::new(
+                expected_raw_properties_digest,
+            )),
+            ..Self::new()
         }
     }
 
@@ -92,7 +109,8 @@ impl FullJavaReadinessDetector {
             let pending_line = match stream {
                 ChildOutputStream::Stdout => &mut self.pending_stdout_line,
                 ChildOutputStream::Stderr => &mut self.pending_stderr_line,
-                ChildOutputStream::AuthorityReadiness => return self.is_ready(),
+                ChildOutputStream::AuthorityReadiness
+                | ChildOutputStream::AuthorityReadinessEof => return self.is_ready(),
             };
             pending_line.extend_from_slice(bytes);
             while let Some(newline) = pending_line.iter().position(|byte| *byte == b'\n') {
@@ -117,10 +135,35 @@ impl FullJavaReadinessDetector {
     }
 
     fn is_ready(&self) -> bool {
-        self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+        if let Some(decoder) = &self.authenticated_v2_decoder {
+            decoder.is_ready()
+        } else {
+            self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
+        }
     }
 
     fn observe_authority_readiness(&mut self, bytes: &[u8]) -> Vec<&'static str> {
+        if let Some(decoder) = self.authenticated_v2_decoder.as_mut() {
+            return match decoder.consume(bytes) {
+                Ok(events) => events
+                    .into_iter()
+                    .map(|event| match event {
+                        AuthenticatedV2Event::SessionHook => "HOOK",
+                        AuthenticatedV2Event::SessionPath => "REDIRECT",
+                        AuthenticatedV2Event::EffectiveProperties(_) => "PROPERTIES",
+                        AuthenticatedV2Event::AuthenticatedBind(_) => "BIND",
+                        AuthenticatedV2Event::ServerSetup => "SERVER_SETUP",
+                        AuthenticatedV2Event::StartupStopRequested => "STARTUP_STOP_REQUESTED",
+                    })
+                    .collect(),
+                Err(error) => {
+                    self.authenticated_v2_failure = Some(error);
+                    self.authority_records_valid = false;
+                    Vec::new()
+                }
+            };
+        }
+
         const EXPECTED_RECORDS: [u8; 2] = [b'H', b'R'];
         let mut observed = Vec::new();
         for byte in bytes {
@@ -135,6 +178,33 @@ impl FullJavaReadinessDetector {
             }
         }
         observed
+    }
+
+    fn finish_authority_readiness(&mut self) {
+        if let Some(decoder) = self.authenticated_v2_decoder.as_mut() {
+            if let Err(error) = decoder.finish() {
+                self.authenticated_v2_failure = Some(error);
+                self.authority_records_valid = false;
+            }
+        }
+    }
+
+    fn diagnostics(&self) -> String {
+        if let Some(decoder) = &self.authenticated_v2_decoder {
+            format!(
+                "protocol=authenticated-v2 ready={} valid={} complete={} stop_requested={} error={:?}",
+                decoder.is_ready(),
+                decoder.is_valid() && self.authority_records_valid,
+                decoder.is_complete(),
+                decoder.startup_stop_requested(),
+                self.authenticated_v2_failure
+            )
+        } else {
+            format!(
+                "protocol=legacy-v1 minecraft_ready={} authority_readiness_records={} authority_readiness_valid={}",
+                self.minecraft_ready, self.authority_records_seen, self.authority_records_valid
+            )
+        }
     }
 }
 
@@ -238,6 +308,7 @@ struct ResolvedLaunch {
     config: FabricLaunchConfig,
     game_directory: PathBuf,
     world_name: String,
+    authorized_raw_properties_digest: [u8; 32],
     dli_launch_config_bytes: Vec<u8>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
@@ -345,23 +416,14 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
-    let world_name = match fs::symlink_metadata(&properties_path) {
-        Ok(_) => load_properties_file(&properties_path)?
-            .get("level-name")?
-            .unwrap_or_else(|| "world".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => "world".into(),
-        Err(error) => {
-            return Err(format!(
-                "cannot inspect server properties {}: {error}",
-                properties_path.display()
-            ));
-        }
-    };
+    let (world_name, authorized_raw_properties_digest) =
+        server_properties_snapshot(&properties_path, config.readiness_protocol.version)?;
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
         config,
         game_directory,
         world_name,
+        authorized_raw_properties_digest,
         dli_launch_config_bytes,
         fingerprint,
         fingerprint_failure,
@@ -543,6 +605,42 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn server_properties_snapshot(
+    properties_path: &Path,
+    readiness_protocol: ReadinessProtocolVersion,
+) -> Result<(String, [u8; 32]), String> {
+    let properties_bytes = match fs::symlink_metadata(properties_path) {
+        Ok(_) => Some(read_regular_file(
+            properties_path,
+            MAX_PROPERTIES_BYTES,
+            "server properties",
+        )?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect server properties {}: {error}",
+                properties_path.display()
+            ));
+        }
+    };
+    if properties_bytes.is_none() && readiness_protocol == ReadinessProtocolVersion::AuthenticatedV2
+    {
+        return Err(
+            "authenticated-v2 requires an existing server.properties file to authorize its raw digest"
+                .into(),
+        );
+    }
+    let authorized_raw_properties_digest: [u8; 32] =
+        Sha256::digest(properties_bytes.as_deref().unwrap_or_default()).into();
+    let world_name = match properties_bytes.as_deref() {
+        Some(bytes) => parse_properties(bytes)?
+            .get("level-name")?
+            .unwrap_or_else(|| "world".into()),
+        None => "world".into(),
+    };
+    Ok((world_name, authorized_raw_properties_digest))
 }
 
 fn expected_build_directory(working_directory: &Path) -> Result<PathBuf, String> {
@@ -1144,7 +1242,12 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     let mut server_ready = false;
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
-    let mut readiness = FullJavaReadinessDetector::new();
+    let mut readiness = match resolved.config.readiness_protocol.version {
+        ReadinessProtocolVersion::LegacyV1 => FullJavaReadinessDetector::new(),
+        ReadinessProtocolVersion::AuthenticatedV2 => {
+            FullJavaReadinessDetector::authenticated_v2(resolved.authorized_raw_properties_digest)
+        }
+    };
     let status = loop {
         match log_receiver.recv_timeout(Duration::from_millis(50)) {
             Ok(chunk) => relay_full_java_child_output(
@@ -1204,10 +1307,8 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         child_exit_code
     } else {
         eprintln!(
-            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} minecraft_ready={} authority_readiness_records={} authority_readiness_valid={}",
-            readiness.minecraft_ready,
-            readiness.authority_records_seen,
-            readiness.authority_records_valid
+            "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY child_exit_code={child_exit_code} {}",
+            readiness.diagnostics()
         );
         if status.success() {
             1
@@ -1278,6 +1379,9 @@ fn relay_full_java_child_output(
                 let _ = stdout.flush();
             }
         }
+        ChildOutputStream::AuthorityReadinessEof => {
+            readiness.finish_authority_readiness();
+        }
     }
     if matches!(chunk.stream, ChildOutputStream::Stderr) {
         readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
@@ -1300,7 +1404,13 @@ fn forward_child_authority_readiness(
         let mut bytes = [0_u8; 16];
         while running.load(Ordering::Acquire) {
             match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => break,
+                Ok(0) => {
+                    let _ = sender.send(ChildOutputChunk {
+                        stream: ChildOutputStream::AuthorityReadinessEof,
+                        bytes: Vec::new(),
+                    });
+                    break;
+                }
                 Ok(length) => {
                     if sender
                         .send(ChildOutputChunk {
@@ -1359,6 +1469,7 @@ where
                         ChildOutputStream::Stdout => "stdout",
                         ChildOutputStream::Stderr => "stderr",
                         ChildOutputStream::AuthorityReadiness => "authority-readiness",
+                        ChildOutputStream::AuthorityReadinessEof => "authority-readiness-eof",
                     };
                     let _ = sender.send(ChildOutputChunk {
                         stream,
@@ -1491,13 +1602,44 @@ mod tests {
     use super::{
         clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
         increment_directory_entry_count, java_major_version, select_and_launch,
-        select_startup_mode, validate_generated_launch_config, validate_launch_config,
-        FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint,
-        ReadinessProtocolManifest, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
-        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
+        validate_launch_config, FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint,
+        ReadinessProtocolManifest, ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN,
+        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn server_properties_snapshot_hashes_the_exact_bytes_used_for_world_selection() {
+        let directory = TestDirectory::new();
+        let properties_path = directory.path().join("server.properties");
+        let bytes = b"# world\nlevel\\u002dname=phase8\\u002dworld\n";
+        fs::write(&properties_path, bytes).unwrap();
+
+        let (world_name, digest) =
+            server_properties_snapshot(&properties_path, ReadinessProtocolVersion::LegacyV1)
+                .unwrap();
+
+        assert_eq!(world_name, "phase8-world");
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(bytes)));
+    }
+
+    #[test]
+    fn authenticated_v2_requires_raw_server_properties_before_world_resolution() {
+        let directory = TestDirectory::new();
+        let properties_path = directory.path().join("server.properties");
+
+        let error =
+            server_properties_snapshot(&properties_path, ReadinessProtocolVersion::AuthenticatedV2)
+                .unwrap_err();
+
+        assert!(
+            error.contains("requires an existing server.properties"),
+            "{error}"
+        );
+        assert!(!properties_path.exists());
+    }
 
     #[cfg(target_os = "linux")]
     const UNLISTED_PLATFORM_LOADER_ENV: &str = "LD_TEST_UNLISTED";
@@ -1590,9 +1732,16 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     use super::{
+        child_authority_readiness_pipe, forward_child_authority_readiness,
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, ChildOutputStream, DliLaunchConfigSnapshot,
-        FullJavaReadinessDetector,
+        prepare_full_java_startup_inputs, relay_full_java_child_output, ChildOutputChunk,
+        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
+    };
+
+    #[cfg(target_os = "linux")]
+    use crate::readiness_protocol::{
+        encode_authenticated_v2_bind_payload, encode_authenticated_v2_properties_payload,
+        AUTHENTICATED_V2_MAGIC,
     };
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
@@ -1646,6 +1795,164 @@ mod tests {
         );
         assert!(!detector.is_ready());
         assert!(!detector.authority_records_valid);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authenticated_v2_requires_every_record_and_actual_pipe_eof() {
+        let raw_properties = Sha256::digest(b"server-ip=127.0.0.1\nserver-port=25566\n");
+        let expected_raw_digest: [u8; 32] = raw_properties.into();
+        let stream = authenticated_v2_stream(expected_raw_digest, b'D');
+        let mut detector = FullJavaReadinessDetector::authenticated_v2(expected_raw_digest);
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut server_ready = false;
+
+        relay_full_java_child_output(
+            ChildOutputChunk {
+                stream: ChildOutputStream::Stdout,
+                bytes: b"[Server thread/INFO] (Minecraft) Done (1.0s)!\n".to_vec(),
+            },
+            &mut stdout,
+            &mut stderr,
+            &mut detector,
+            &mut server_ready,
+        );
+        for bytes in stream.chunks(7) {
+            relay_full_java_child_output(
+                ChildOutputChunk {
+                    stream: ChildOutputStream::AuthorityReadiness,
+                    bytes: bytes.to_vec(),
+                },
+                &mut stdout,
+                &mut stderr,
+                &mut detector,
+                &mut server_ready,
+            );
+            assert!(!server_ready, "D must not become ready before pipe EOF");
+        }
+
+        relay_full_java_child_output(
+            ChildOutputChunk {
+                stream: ChildOutputStream::AuthorityReadinessEof,
+                bytes: Vec::new(),
+            },
+            &mut stdout,
+            &mut stderr,
+            &mut detector,
+            &mut server_ready,
+        );
+
+        assert!(server_ready);
+        assert!(String::from_utf8(stdout)
+            .unwrap()
+            .contains("RS_FABRIC_FULL_JAVA_SERVER_READY"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authenticated_v2_rejects_legacy_logs_incomplete_digest_trailing_data_and_stop() {
+        let expected_raw_digest: [u8; 32] = Sha256::digest(b"authorized properties").into();
+        let mismatched_digest: [u8; 32] = Sha256::digest(b"changed properties").into();
+        let valid = authenticated_v2_stream(expected_raw_digest, b'D');
+        let truncated = valid[..valid.len() - 1].to_vec();
+        let mut trailing = valid.clone();
+        trailing.push(b'X');
+        let stop = authenticated_v2_stream(expected_raw_digest, b'S');
+        let mismatched = authenticated_v2_stream(mismatched_digest, b'D');
+
+        let mut logs_only = FullJavaReadinessDetector::authenticated_v2(expected_raw_digest);
+        logs_only.observe(
+            ChildOutputStream::Stdout,
+            b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED\nRS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED\n[Server thread/INFO] (Minecraft) Done (1.0s)!\n",
+        );
+        assert!(!logs_only.is_ready());
+
+        let cases = [
+            (truncated.as_slice(), expected_raw_digest),
+            (trailing.as_slice(), expected_raw_digest),
+            (stop.as_slice(), expected_raw_digest),
+            (mismatched.as_slice(), expected_raw_digest),
+        ];
+        for (bytes, authorized_digest) in cases {
+            let mut detector = FullJavaReadinessDetector::authenticated_v2(authorized_digest);
+            detector.observe(
+                ChildOutputStream::Stdout,
+                b"RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED\nRS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED\n[Server thread/INFO] (Minecraft) Done (1.0s)!\n",
+            );
+            detector.observe_authority_readiness(bytes);
+            detector.finish_authority_readiness();
+            assert!(
+                !detector.is_ready(),
+                "invalid case unexpectedly became ready"
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn readiness_pipe_reader_reports_eof_after_the_complete_authenticated_stream() {
+        use std::{
+            fs::File,
+            io::Write,
+            sync::{
+                atomic::{AtomicBool, Ordering},
+                mpsc, Arc,
+            },
+        };
+
+        let expected_raw_digest: [u8; 32] = Sha256::digest(b"stable properties").into();
+        let stream = authenticated_v2_stream(expected_raw_digest, b'D');
+        let (reader, writer) = child_authority_readiness_pipe().unwrap();
+        let (sender, receiver) = mpsc::sync_channel(16);
+        let running = Arc::new(AtomicBool::new(true));
+        let reader_thread = forward_child_authority_readiness(reader, sender, running.clone());
+        let mut writer = File::from(writer);
+        writer.write_all(&stream).unwrap();
+        drop(writer);
+
+        let mut detector = FullJavaReadinessDetector::authenticated_v2(expected_raw_digest);
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut server_ready = false;
+        loop {
+            let chunk = receiver
+                .recv_timeout(Duration::from_secs(2))
+                .expect("readiness reader did not deliver data or EOF");
+            let is_eof = matches!(chunk.stream, ChildOutputStream::AuthorityReadinessEof);
+            relay_full_java_child_output(
+                chunk,
+                &mut stdout,
+                &mut stderr,
+                &mut detector,
+                &mut server_ready,
+            );
+            if is_eof {
+                break;
+            }
+        }
+        running.store(false, Ordering::Release);
+        reader_thread.join().unwrap();
+        assert!(server_ready);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn authenticated_v2_stream(expected_raw_digest: [u8; 32], terminal: u8) -> Vec<u8> {
+        let mut stream = AUTHENTICATED_V2_MAGIC.to_vec();
+        stream.extend_from_slice(b"HRC");
+        stream.extend_from_slice(&encode_authenticated_v2_properties_payload(
+            [0x5a; 32],
+            expected_raw_digest,
+        ));
+        stream.push(b'B');
+        let mut address = [0; 16];
+        address[0] = 127;
+        address[3] = 1;
+        stream.extend_from_slice(
+            &encode_authenticated_v2_bind_payload(4, 25_566, address, 42).unwrap(),
+        );
+        stream.push(terminal);
+        stream
     }
 
     #[cfg(target_os = "linux")]
