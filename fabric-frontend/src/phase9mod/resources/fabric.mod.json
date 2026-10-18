@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "rsfabric_phase9_create_probe",
+  "version": "0.1.0",
+  "name": "RS Fabric Phase 9 Create Probe",
+  "description": "Test-only live Create kinetic fixture for the FULL_JAVA island phase.",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.phase9.CreateKineticIslandProbeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.20.1",
+    "fabric-api": "*",
+    "java": ">=17"
+  }
+}
