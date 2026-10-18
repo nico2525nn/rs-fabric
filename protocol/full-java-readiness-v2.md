@@ -32,3 +32,8 @@ emits its evidence. Gradle rejects registrations without a compiled bridge class
 provider contract and annotation; Rust and Java parse the same capability registry.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
+
+The private pipe keeps public stdout/stderr markers and ordinary child-process output from acting as
+readiness evidence. It is not a sandbox against malicious Mod or native code already running inside
+the Java process: same-process code can access process-owned descriptors and invoke runtime APIs.
+That threat is explicitly outside the world-authority boundary in `PLAN.md`.
