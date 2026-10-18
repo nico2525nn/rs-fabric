@@ -8,6 +8,7 @@ import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceSink;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.net.InetAddress;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,12 @@ final class EffectivePropertiesReadinessProviderTest {
                 loaded[0] = loadedPropertiesDigest.clone();
                 raw[0] = rawServerPropertiesDigest.clone();
             }
+
+            @Override
+            public void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort) {}
+
+            @Override
+            public void serverSetup(boolean started) {}
         };
         var provider = new EffectivePropertiesReadinessProvider();
         provider.attach(sink);
@@ -62,6 +69,12 @@ final class EffectivePropertiesReadinessProviderTest {
             public void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest) {
                 callCount.incrementAndGet();
             }
+
+            @Override
+            public void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort) {}
+
+            @Override
+            public void serverSetup(boolean started) {}
         });
 
         assertThrows(IllegalStateException.class, () -> accept(provider, new byte[31], new byte[32]));

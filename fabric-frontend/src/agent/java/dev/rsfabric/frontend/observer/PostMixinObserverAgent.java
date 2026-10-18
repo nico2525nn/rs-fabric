@@ -4,15 +4,20 @@ import dev.rsfabric.bridge.FullJavaReadinessProtocol.Capability;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceSink;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.EffectivePropertiesEvidenceProvider;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.AuthenticatedBindEvidenceProvider;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.ServerSetupEvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.SessionPathEvidenceProvider;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.Version;
 import dev.rsfabric.bridge.FullJavaReadinessProviderRuntime;
 import java.io.IOException;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
+import java.nio.file.OpenOption;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +32,7 @@ import java.util.stream.Stream;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.security.ProtectionDomain;
+import java.net.InetAddress;
 
 /** Captures metadata for class-definition bytes without modifying them. */
 public final class PostMixinObserverAgent {
@@ -108,6 +114,8 @@ public final class PostMixinObserverAgent {
     private static volatile Instrumentation runtimeOriginCaptureInstrumentation;
     private static volatile Object phase8SourceRequirementCapability;
     private static volatile SessionPathEvidenceProvider sessionPathEvidenceProvider;
+    private static volatile AuthenticatedBindEvidenceProvider authenticatedBindEvidenceProvider;
+    private static volatile ServerSetupEvidenceProvider serverSetupEvidenceProvider;
     private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
@@ -1018,7 +1026,15 @@ public final class PostMixinObserverAgent {
             throw new IllegalStateException(
                     "the registered effective-properties provider has no typed evidence callbacks");
         }
-        if (providers.size() != 2) {
+        EvidenceProvider registeredAuthenticatedBind = providers.get(Capability.AUTHENTICATED_BIND);
+        if (!(registeredAuthenticatedBind instanceof AuthenticatedBindEvidenceProvider bindProvider)) {
+            throw new IllegalStateException("the registered authenticated-bind provider has no typed evidence callbacks");
+        }
+        EvidenceProvider registeredServerSetup = providers.get(Capability.SERVER_SETUP);
+        if (!(registeredServerSetup instanceof ServerSetupEvidenceProvider setupProvider)) {
+            throw new IllegalStateException("the registered server-setup provider has no typed evidence callbacks");
+        }
+        if (providers.size() != 4) {
             throw new IllegalStateException(
                     "runtime bindings for every registered FullJava readiness capability must be installed together");
         }
@@ -1029,10 +1045,211 @@ public final class PostMixinObserverAgent {
         EvidenceSink sink = new NativeReadinessEvidenceSink(protocol);
         sessionPathProvider.attach(sink);
         propertiesProvider.attach(sink);
+        bindProvider.attach(sink);
+        setupProvider.attach(sink);
         if (protocol == Version.AUTHENTICATED_V2) {
             dev.rsfabric.bridge.ServerPropertiesEvidence.registerEffectivePropertiesProvider(propertiesProvider);
         }
         sessionPathEvidenceProvider = sessionPathProvider;
+        authenticatedBindEvidenceProvider = bindProvider;
+        serverSetupEvidenceProvider = setupProvider;
+    }
+
+    /** Called only by the injected post-bind point in the pinned setupServer method. */
+    public static void reportVerifiedAuthenticatedBind(
+            Object server, Object networkIo, InetAddress requestedAddress, int requestedPort) {
+        if (readinessProtocolVersion != Version.AUTHENTICATED_V2) {
+            throw new IllegalStateException("authenticated-bind evidence is only valid for authenticated-v2");
+        }
+        List<StackWalker.StackFrame> callers = authenticatedReadinessBridgeCallers(
+                "reportVerifiedAuthenticatedBind",
+                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/net/InetAddress;I)V");
+        StackWalker.StackFrame caller = callers.size() == 5 ? callers.get(4) : null;
+        boolean trustedKnotCaller = false;
+        if (caller != null) {
+            try {
+                trustedKnotCaller = WorldAuthoritySessionTransformer.isTrustedKnotLoader(
+                        caller.getDeclaringClass().getClassLoader());
+            } catch (ClassNotFoundException ignored) {
+                trustedKnotCaller = false;
+            }
+        }
+        if (caller == null
+                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(caller.getClassName())
+                || !"setupServer".equals(caller.getMethodName())
+                || !"()Z".equals(caller.getDescriptor())
+                || !trustedKnotCaller
+                || server == null
+                || server.getClass() != caller.getDeclaringClass()
+                || networkIo == null
+                || requestedPort < 0
+                || requestedPort > 65535) {
+            throw new SecurityException("authenticated bind did not come from the pinned Minecraft setupServer call");
+        }
+        AuthenticatedBindEvidenceProvider provider = authenticatedBindEvidenceProvider;
+        if (provider == null) {
+            throw new IllegalStateException("authenticated-bind readiness provider is not initialized");
+        }
+        Object verifiedNetworkIo = serverNetworkIo(server, caller.getDeclaringClass().getClassLoader());
+        if (verifiedNetworkIo != networkIo) {
+            throw new SecurityException("Minecraft setupServer bound through a different ServerNetworkIo instance");
+        }
+        Object channel = singleServerChannel(networkIo, caller.getDeclaringClass().getClassLoader());
+        provider.reportVerifiedAuthenticatedBind(channel, requestedAddress, requestedPort);
+    }
+
+    /** Called only at a return from the exact pinned MinecraftDedicatedServer.setupServer method. */
+    public static void reportVerifiedServerSetup(boolean started) {
+        if (readinessProtocolVersion != Version.AUTHENTICATED_V2) {
+            throw new IllegalStateException("server-setup evidence is only valid for authenticated-v2");
+        }
+        List<StackWalker.StackFrame> callers = authenticatedReadinessBridgeCallers(
+                "reportVerifiedServerSetup", "(Z)V");
+        StackWalker.StackFrame caller = callers.size() == 5 ? callers.get(4) : null;
+        boolean trustedKnotCaller = false;
+        if (caller != null) {
+            try {
+                trustedKnotCaller = WorldAuthoritySessionTransformer.isTrustedKnotLoader(
+                        caller.getDeclaringClass().getClassLoader());
+            } catch (ClassNotFoundException ignored) {
+                trustedKnotCaller = false;
+            }
+        }
+        if (caller == null
+                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(caller.getClassName())
+                || !"setupServer".equals(caller.getMethodName())
+                || !"()Z".equals(caller.getDescriptor())
+                || !trustedKnotCaller) {
+            throw new SecurityException("server-setup evidence did not come from the pinned Minecraft setupServer call");
+        }
+        ServerSetupEvidenceProvider provider = serverSetupEvidenceProvider;
+        if (provider == null) {
+            throw new IllegalStateException("server-setup readiness provider is not initialized");
+        }
+        provider.reportVerifiedServerSetup(started);
+    }
+
+    private static List<StackWalker.StackFrame> authenticatedReadinessBridgeCallers(
+            String bridgeMethod, String bridgeDescriptor) {
+        List<StackWalker.StackFrame> callers = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.limit(5).toList());
+        if (callers.size() != 5
+                || callers.get(0).getDeclaringClass() != PostMixinObserverAgent.class
+                || !"authenticatedReadinessBridgeCallers".equals(callers.get(0).getMethodName())
+                || !"(Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;".equals(callers.get(0).getDescriptor())
+                || callers.get(1).getDeclaringClass() != PostMixinObserverAgent.class
+                || callers.get(1).getDeclaringClass().getClassLoader() != ClassLoader.getSystemClassLoader()
+                || !bridgeMethod.equals(callers.get(1).getMethodName())
+                || !bridgeDescriptor.equals(callers.get(1).getDescriptor())
+                || !"dev.rsfabric.bridge.AuthenticatedReadinessBridge".equals(callers.get(2).getClassName())
+                || !"invokeSystemObserverAgent".equals(callers.get(2).getMethodName())
+                || !"(Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)V"
+                        .equals(callers.get(2).getDescriptor())
+                || !"dev.rsfabric.bridge.AuthenticatedReadinessBridge".equals(callers.get(3).getClassName())
+                || !bridgeMethod.equals(callers.get(3).getMethodName())
+                || !bridgeDescriptor.equals(callers.get(3).getDescriptor())
+                || callers.get(2).getDeclaringClass().getClassLoader()
+                        != callers.get(3).getDeclaringClass().getClassLoader()
+                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(
+                        callers.get(4).getClassName())
+                || !"setupServer".equals(callers.get(4).getMethodName())
+                || !"()Z".equals(callers.get(4).getDescriptor())) {
+            throw new SecurityException("authenticated V2 callback did not pass through its Knot-visible bridge");
+        }
+        ClassLoader bridgeLoader = callers.get(2).getDeclaringClass().getClassLoader();
+        boolean trustedBridgeLoader = bridgeLoader == ClassLoader.getSystemClassLoader();
+        if (!trustedBridgeLoader) {
+            try {
+                trustedBridgeLoader = WorldAuthoritySessionTransformer.isTrustedKnotLoader(bridgeLoader);
+            } catch (ClassNotFoundException ignored) {
+                trustedBridgeLoader = false;
+            }
+        }
+        if (!trustedBridgeLoader) {
+            throw new SecurityException("authenticated V2 callback bridge used an untrusted class loader");
+        }
+        return callers;
+    }
+
+    /** System-loader callback used by transformed Minecraft property loading. */
+    public static InputStream openServerPropertiesEvidenceInputStream(Path path, OpenOption[] options)
+            throws IOException {
+        return dev.rsfabric.bridge.ServerPropertiesEvidence.openServerPropertiesEvidenceInputStream(path, options);
+    }
+
+    /** System-loader callback used by Minecraft's ISO-8859-1 properties fallback. */
+    public static BufferedReader openServerPropertiesEvidenceReader(Path path, Charset charset)
+            throws IOException {
+        return dev.rsfabric.bridge.ServerPropertiesEvidence.openServerPropertiesEvidenceReader(path, charset);
+    }
+
+    /** System-loader callback after the pinned ServerPropertiesLoader.store() method. */
+    public static void reportServerPropertiesEvidenceV2(Object propertiesLoader) {
+        dev.rsfabric.bridge.ServerPropertiesEvidence.reportServerPropertiesEvidenceV2(propertiesLoader);
+    }
+
+    /** System-loader callback before Minecraft reads the effective level name. */
+    public static void requireServerPropertiesEvidenceBeforeWorldUse() {
+        dev.rsfabric.bridge.ServerPropertiesEvidence.requireServerPropertiesEvidenceBeforeWorldUse();
+    }
+
+    private static Object serverNetworkIo(Object server, ClassLoader knotLoader) {
+        try {
+            Class<?> serverType = Class.forName("net.minecraft.server.MinecraftServer", false, knotLoader);
+            if (serverType.getClassLoader() != knotLoader) {
+                throw new SecurityException("MinecraftServer was not defined by the verified Knot loader");
+            }
+            Object networkIo = serverType.getMethod("getNetworkIo").invoke(server);
+            if (networkIo == null
+                    || networkIo.getClass() != Class.forName("net.minecraft.server.ServerNetworkIo", false, knotLoader)) {
+                throw new SecurityException("Minecraft returned an unexpected ServerNetworkIo identity");
+            }
+            return networkIo;
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("cannot verify Minecraft's ServerNetworkIo identity", error);
+        }
+    }
+
+    private static Object singleServerChannel(Object networkIo, ClassLoader knotLoader) {
+        try {
+            Class<?> networkIoType = Class.forName("net.minecraft.server.ServerNetworkIo", false, knotLoader);
+            if (networkIo.getClass() != networkIoType) {
+                throw new SecurityException("server bind receiver is not the pinned ServerNetworkIo class");
+            }
+            var channelsField = networkIoType.getDeclaredField("channels");
+            if (!java.util.List.class.isAssignableFrom(channelsField.getType())
+                    || !channelsField.trySetAccessible()) {
+                throw new SecurityException("pinned ServerNetworkIo channel list is inaccessible or changed type");
+            }
+            Object value = channelsField.get(networkIo);
+            if (!(value instanceof java.util.List<?> channels) || channels.size() != 1) {
+                throw new SecurityException("Minecraft ServerNetworkIo must retain exactly one listening channel");
+            }
+            Object future = channels.get(0);
+            Class<?> channelFutureType = Class.forName("io.netty.channel.ChannelFuture", false, knotLoader);
+            if (!channelFutureType.isInstance(future)
+                    || future.getClass().getClassLoader() != knotLoader) {
+                throw new SecurityException("Minecraft retained an unexpected bind-future identity");
+            }
+            boolean completed = (Boolean) channelFutureType.getMethod("isDone").invoke(future);
+            boolean successful = (Boolean) channelFutureType.getMethod("isSuccess").invoke(future);
+            Throwable cause = (Throwable) channelFutureType.getMethod("cause").invoke(future);
+            if (!completed || !successful || cause != null) {
+                throw new SecurityException("Minecraft server bind future did not complete successfully");
+            }
+            Object channel = channelFutureType.getMethod("channel").invoke(future);
+            if (channel == null
+                    || !java.util.Set.of(
+                                    "io.netty.channel.socket.nio.NioServerSocketChannel",
+                                    "io.netty.channel.epoll.EpollServerSocketChannel")
+                            .contains(channel.getClass().getName())
+                    || channel.getClass().getClassLoader() != knotLoader) {
+                throw new SecurityException("Minecraft retained an unexpected server channel implementation");
+            }
+            return channel;
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("cannot inspect Minecraft's bound server channel", error);
+        }
     }
 
     /** Captures a Mixin-generated mapped inner class from the exact pinned Mixin callback. */
@@ -1441,7 +1658,10 @@ public final class PostMixinObserverAgent {
             }
             worldAuthorityDescriptor = descriptor;
             initializeReadinessProviders();
-            instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
+            instrumentation.addTransformer(new WorldAuthoritySessionTransformer(
+                    descriptor,
+                    true,
+                    readinessProtocolVersion == Version.AUTHENTICATED_V2), false);
             if (readinessProtocolVersion == Version.AUTHENTICATED_V2) {
                 instrumentation.addTransformer(new ServerPropertiesEvidenceTransformer(), false);
                 System.err.println("RS_FABRIC_EFFECTIVE_PROPERTIES_TRANSFORMER_ACTIVE protocol=authenticated-v2");

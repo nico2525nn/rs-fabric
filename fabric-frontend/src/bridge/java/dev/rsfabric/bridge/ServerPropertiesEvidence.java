@@ -7,7 +7,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.lang.reflect.Method;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -18,6 +19,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
@@ -38,11 +41,16 @@ public final class ServerPropertiesEvidence {
     private static final String ABSTRACT_PROPERTIES_HANDLER_CLASS =
             "net.minecraft.server.dedicated.AbstractPropertiesHandler";
     private static final String MINECRAFT_MAIN_CLASS = "net.minecraft.server.Main";
+    private static final String OBSERVER_AGENT_CLASS = "dev.rsfabric.frontend.observer.PostMixinObserverAgent";
     private static final StackWalker SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER =
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
-    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER =
+    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER =
             new AtomicReference<>();
-    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER =
+    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_KNOT_PROPERTIES_LOADER =
+            new AtomicReference<>();
+    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_SYSTEM_MAIN_LOADER =
+            new AtomicReference<>();
+    private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER =
             new AtomicReference<>();
     private static final AtomicReference<RawServerPropertiesInput> SERVER_PROPERTIES_EVIDENCE_INPUT =
             new AtomicReference<>();
@@ -93,41 +101,67 @@ public final class ServerPropertiesEvidence {
         }
     }
 
-    /** Records only the Knot loader that defined the pinned server properties class. */
-    public static void registerServerPropertiesEvidenceKnotLoader(ClassLoader loader) {
+    /** Records only the system or exact Knot loader that defined a fingerprint-pinned properties class. */
+    public static void registerServerPropertiesEvidencePropertiesLoader(ClassLoader loader) {
         requirePropertiesTransformerCaller();
-        if (!isTrustedKnotLoader(loader)) {
-            throw new SecurityException("server-properties evidence class was not defined by the system Knot loader");
+        boolean systemLoader = loader == ClassLoader.getSystemClassLoader();
+        if (!systemLoader && !isTrustedKnotLoader(loader)) {
+            throw new SecurityException("server-properties evidence class used an untrusted defining loader");
         }
-        ClassLoader current = SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER.get();
+        AtomicReference<ClassLoader> slot = systemLoader
+                ? SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER
+                : SERVER_PROPERTIES_EVIDENCE_KNOT_PROPERTIES_LOADER;
+        ClassLoader current = slot.get();
         if (current == null) {
-            if (!SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER.compareAndSet(null, loader)) {
-                current = SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER.get();
+            if (!slot.compareAndSet(null, loader)) {
+                current = slot.get();
             } else {
                 current = loader;
             }
         }
         if (current != loader) {
-            throw new SecurityException("the server-properties evidence Knot loader changed during launch");
+            throw new SecurityException("the fingerprint-pinned server-properties defining loader changed");
+        }
+        AtomicReference<ClassLoader> mainSlot = systemLoader
+                ? SERVER_PROPERTIES_EVIDENCE_SYSTEM_MAIN_LOADER
+                : SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER;
+        ClassLoader pinnedMainLoader = mainSlot.get();
+        if (pinnedMainLoader != null && pinnedMainLoader != loader) {
+            throw new SecurityException("Minecraft Main and server properties used different defining loaders");
         }
     }
 
-    /** Records the exact system or Knot loader used by the pinned Minecraft Main class. */
+    /** Records the exact system and/or Knot loader used by a fingerprint-pinned Minecraft Main class. */
     public static void registerServerPropertiesEvidenceMainLoader(ClassLoader loader) {
         requirePropertiesTransformerCaller();
-        if (loader != ClassLoader.getSystemClassLoader() && !isTrustedKnotLoader(loader)) {
+        boolean systemLoader = loader == ClassLoader.getSystemClassLoader();
+        if (!systemLoader && !isTrustedKnotLoader(loader)) {
             throw new SecurityException("Minecraft Main used an untrusted class loader");
         }
-        ClassLoader current = SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER.get();
+        if (!systemLoader) {
+            ClassLoader propertiesLoader = SERVER_PROPERTIES_EVIDENCE_KNOT_PROPERTIES_LOADER.get();
+            if (propertiesLoader != null && propertiesLoader != loader) {
+                throw new SecurityException("Minecraft Main and server properties used different Knot loaders");
+            }
+        } else {
+            ClassLoader propertiesLoader = SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER.get();
+            if (propertiesLoader != null && propertiesLoader != loader) {
+                throw new SecurityException("Minecraft Main and server properties used different system loaders");
+            }
+        }
+        AtomicReference<ClassLoader> slot = systemLoader
+                ? SERVER_PROPERTIES_EVIDENCE_SYSTEM_MAIN_LOADER
+                : SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER;
+        ClassLoader current = slot.get();
         if (current == null) {
-            if (!SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER.compareAndSet(null, loader)) {
-                current = SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER.get();
+            if (!slot.compareAndSet(null, loader)) {
+                current = slot.get();
             } else {
                 current = loader;
             }
         }
         if (current != loader) {
-            throw new SecurityException("the Minecraft Main loader changed during server startup");
+            throw new SecurityException("the fingerprint-pinned Minecraft Main loader changed during startup");
         }
     }
 
@@ -157,10 +191,120 @@ public final class ServerPropertiesEvidence {
         }
     }
 
+    private static boolean isKnotDefinedBridge() {
+        ClassLoader definingLoader = ServerPropertiesEvidence.class.getClassLoader();
+        return definingLoader != ClassLoader.getSystemClassLoader() && isTrustedKnotLoader(definingLoader);
+    }
+
+    private static void requireKnotBridgeEntryPoint(
+            String bridgeMethod,
+            String bridgeDescriptor,
+            String minecraftClass,
+            String minecraftMethod,
+            String minecraftDescriptor) {
+        List<StackWalker.StackFrame> callers = SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER.walk(
+                frames -> frames.limit(3).toList());
+        ClassLoader knotLoader = ServerPropertiesEvidence.class.getClassLoader();
+        if (callers.size() != 3
+                || callers.get(0).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !"requireKnotBridgeEntryPoint".equals(callers.get(0).getMethodName())
+                || callers.get(1).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !bridgeMethod.equals(callers.get(1).getMethodName())
+                || !bridgeDescriptor.equals(callers.get(1).getDescriptor())
+                || callers.get(2).getDeclaringClass().getClassLoader() != knotLoader
+                || !isTrustedKnotLoader(knotLoader)
+                || !minecraftClass.equals(callers.get(2).getClassName())
+                || !minecraftMethod.equals(callers.get(2).getMethodName())
+                || !minecraftDescriptor.equals(callers.get(2).getDescriptor())) {
+            throw new SecurityException("Knot-visible server-properties bridge was called outside pinned Minecraft");
+        }
+    }
+
+    private static boolean isObserverCallbackFrame(
+            StackWalker.StackFrame frame, String methodName, String descriptor) {
+        return frame != null
+                && OBSERVER_AGENT_CLASS.equals(frame.getClassName())
+                && frame.getDeclaringClass().getClassLoader() == ClassLoader.getSystemClassLoader()
+                && methodName.equals(frame.getMethodName())
+                && descriptor.equals(frame.getDescriptor());
+    }
+
+    private static boolean isMinecraftFrame(
+            StackWalker.StackFrame frame, String className, String methodName, String descriptor) {
+        return frame != null
+                && className.equals(frame.getClassName())
+                && methodName.equals(frame.getMethodName())
+                && descriptor.equals(frame.getDescriptor());
+    }
+
+    private static boolean isKnotBridgeFrame(
+            StackWalker.StackFrame frame, String methodName, String descriptor) {
+        return frame != null
+                && ServerPropertiesEvidence.class.getName().equals(frame.getClassName())
+                && isTrustedKnotLoader(frame.getDeclaringClass().getClassLoader())
+                && methodName.equals(frame.getMethodName())
+                && descriptor.equals(frame.getDescriptor());
+    }
+
+    private static boolean isKnotAgentDelegateFrame(StackWalker.StackFrame frame) {
+        return frame != null
+                && ServerPropertiesEvidence.class.getName().equals(frame.getClassName())
+                && isTrustedKnotLoader(frame.getDeclaringClass().getClassLoader())
+                && "invokeSystemObserverAgent".equals(frame.getMethodName())
+                && "(Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;"
+                        .equals(frame.getDescriptor());
+    }
+
+    private static Object invokeSystemObserverAgent(String methodName, Class<?>[] parameterTypes, Object... arguments)
+            throws IOException {
+        try {
+            ClassLoader systemLoader = ClassLoader.getSystemClassLoader();
+            Class<?> agentType = Class.forName(OBSERVER_AGENT_CLASS, true, systemLoader);
+            if (agentType.getClassLoader() != systemLoader) {
+                throw new SecurityException("observer callback was not defined by the system class loader");
+            }
+            Method callback = agentType.getMethod(methodName, parameterTypes);
+            return callback.invoke(null, arguments);
+        } catch (InvocationTargetException wrapped) {
+            Throwable cause = wrapped.getCause();
+            if (cause instanceof IOException ioError) throw ioError;
+            if (cause instanceof RuntimeException runtimeError) throw runtimeError;
+            if (cause instanceof Error fatalError) throw fatalError;
+            throw new IllegalStateException("observer callback failed", cause);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("system observer callback is unavailable", error);
+        }
+    }
+
+    private static boolean isRegisteredPropertiesLoader(ClassLoader loader) {
+        return loader != null
+                && (loader == SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER.get()
+                        || loader == SERVER_PROPERTIES_EVIDENCE_KNOT_PROPERTIES_LOADER.get());
+    }
+
+    private static String describeLoader(ClassLoader loader) {
+        if (loader == null) return "bootstrap";
+        return loader.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(loader))
+                + (loader == ClassLoader.getSystemClassLoader() ? "[system]" : "");
+    }
+
     /** Supplies Minecraft with the exact bounded bytes whose raw hash Rust authorized. */
     public static InputStream openServerPropertiesEvidenceInputStream(Path path, OpenOption[] options)
             throws IOException {
-        requirePropertiesInputCaller();
+        if (isKnotDefinedBridge()) {
+            requireKnotBridgeEntryPoint(
+                    "openServerPropertiesEvidenceInputStream",
+                    "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)Ljava/io/InputStream;",
+                    ABSTRACT_PROPERTIES_HANDLER_CLASS,
+                    "loadProperties",
+                    "(Ljava/nio/file/Path;)Ljava/util/Properties;");
+            return (InputStream) invokeSystemObserverAgent(
+                    "openServerPropertiesEvidenceInputStream",
+                    new Class<?>[] {Path.class, OpenOption[].class}, path, options);
+        }
+        requirePropertiesInputCaller(
+                "openServerPropertiesEvidenceInputStream",
+                "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)Ljava/io/InputStream;");
         if (options == null || options.length != 0) {
             throw new SecurityException("pinned Minecraft server.properties input must use the default read options");
         }
@@ -170,7 +314,20 @@ public final class ServerPropertiesEvidence {
     /** Supplies Minecraft's ISO-8859-1 fallback from the same immutable input snapshot. */
     public static BufferedReader openServerPropertiesEvidenceReader(Path path, Charset charset)
             throws IOException {
-        requirePropertiesInputCaller();
+        if (isKnotDefinedBridge()) {
+            requireKnotBridgeEntryPoint(
+                    "openServerPropertiesEvidenceReader",
+                    "(Ljava/nio/file/Path;Ljava/nio/charset/Charset;)Ljava/io/BufferedReader;",
+                    ABSTRACT_PROPERTIES_HANDLER_CLASS,
+                    "loadProperties",
+                    "(Ljava/nio/file/Path;)Ljava/util/Properties;");
+            return (BufferedReader) invokeSystemObserverAgent(
+                    "openServerPropertiesEvidenceReader",
+                    new Class<?>[] {Path.class, Charset.class}, path, charset);
+        }
+        requirePropertiesInputCaller(
+                "openServerPropertiesEvidenceReader",
+                "(Ljava/nio/file/Path;Ljava/nio/charset/Charset;)Ljava/io/BufferedReader;");
         if (charset != StandardCharsets.ISO_8859_1) {
             throw new SecurityException("pinned Minecraft properties fallback must use ISO-8859-1");
         }
@@ -178,18 +335,57 @@ public final class ServerPropertiesEvidence {
                 new ByteArrayInputStream(serverPropertiesEvidenceInput(path).bytes()), charset));
     }
 
-    private static void requirePropertiesInputCaller() {
-        StackWalker.StackFrame caller = SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER.walk(
-                frames -> frames.skip(2).findFirst().orElse(null));
-        ClassLoader expectedKnotLoader = SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER.get();
-        if (caller == null
-                || expectedKnotLoader == null
-                || caller.getDeclaringClass().getClassLoader() != expectedKnotLoader
-                || !ABSTRACT_PROPERTIES_HANDLER_CLASS.equals(caller.getClassName())
-                || !"loadProperties".equals(caller.getMethodName())
-                || !"(Ljava/nio/file/Path;)Ljava/util/Properties;".equals(caller.getDescriptor())) {
-            throw new SecurityException("server.properties bytes were requested outside Minecraft's pinned loader");
+    private static void requirePropertiesInputCaller(String callbackMethod, String callbackDescriptor) {
+        List<StackWalker.StackFrame> callers = SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER.walk(
+                frames -> frames.limit(6).toList());
+        boolean delegatedThroughKnotBridge = callers.size() == 6
+                && isObserverCallbackFrame(
+                        callers.get(2),
+                        "openServerPropertiesEvidenceInputStream".equals(callbackMethod)
+                                ? "openServerPropertiesEvidenceInputStream"
+                                : "openServerPropertiesEvidenceReader",
+                        callbackDescriptor)
+                && isKnotAgentDelegateFrame(callers.get(3))
+                && isKnotBridgeFrame(callers.get(4), callbackMethod, callbackDescriptor);
+        boolean directSystemBridgeCall = callers.size() >= 3
+                && isMinecraftFrame(
+                        callers.get(2), ABSTRACT_PROPERTIES_HANDLER_CLASS, "loadProperties",
+                        "(Ljava/nio/file/Path;)Ljava/util/Properties;");
+        StackWalker.StackFrame minecraftCaller = directSystemBridgeCall
+                ? callers.get(2)
+                : delegatedThroughKnotBridge ? callers.get(5) : null;
+        ClassLoader minecraftLoader = minecraftCaller == null
+                ? null
+                : minecraftCaller.getDeclaringClass().getClassLoader();
+        boolean authenticatedBridgeCall = directSystemBridgeCall || delegatedThroughKnotBridge;
+        if (!authenticatedBridgeCall
+                || callers.get(0).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !"requirePropertiesInputCaller".equals(callers.get(0).getMethodName())
+                || !"(Ljava/lang/String;Ljava/lang/String;)V".equals(callers.get(0).getDescriptor())
+                || callers.get(1).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !callbackMethod.equals(callers.get(1).getMethodName())
+                || !callbackDescriptor.equals(callers.get(1).getDescriptor())
+                || !isRegisteredPropertiesLoader(minecraftLoader)
+                || !ABSTRACT_PROPERTIES_HANDLER_CLASS.equals(minecraftCaller.getClassName())
+                || !"loadProperties".equals(minecraftCaller.getMethodName())
+                || !"(Ljava/nio/file/Path;)Ljava/util/Properties;".equals(minecraftCaller.getDescriptor())) {
+            throw new SecurityException("server.properties bytes were requested outside Minecraft's pinned loader"
+                    + " (callerLoader=" + describeLoader(minecraftLoader)
+                    + ", bridgeLoader=" + describeLoader(ServerPropertiesEvidence.class.getClassLoader())
+                    + ", systemPropertiesLoader="
+                    + describeLoader(SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER.get())
+                    + ", knotPropertiesLoader="
+                    + describeLoader(SERVER_PROPERTIES_EVIDENCE_KNOT_PROPERTIES_LOADER.get())
+                    + ", frames=" + describeFrames(callers) + ")");
         }
+    }
+
+    private static String describeFrames(List<StackWalker.StackFrame> frames) {
+        return frames.stream()
+                .map(frame -> frame.getClassName() + "." + frame.getMethodName()
+                        + frame.getDescriptor() + "@"
+                        + describeLoader(frame.getDeclaringClass().getClassLoader()))
+                .collect(java.util.stream.Collectors.joining(" <- "));
     }
 
     private static RawServerPropertiesInput serverPropertiesEvidenceInput(Path path) throws IOException {
@@ -222,31 +418,72 @@ public final class ServerPropertiesEvidence {
 
     /** Called after pinned ServerPropertiesLoader.store and before Main reads levelName. */
     public static void reportServerPropertiesEvidenceV2(Object propertiesLoader) {
+        if (isKnotDefinedBridge()) {
+            requireKnotBridgeEntryPoint(
+                    "reportServerPropertiesEvidenceV2",
+                    "(Ljava/lang/Object;)V",
+                    SERVER_PROPERTIES_LOADER_CLASS,
+                    "store",
+                    "()V");
+            try {
+                invokeSystemObserverAgent(
+                        "reportServerPropertiesEvidenceV2", new Class<?>[] {Object.class}, propertiesLoader);
+            } catch (IOException error) {
+                throw new IllegalStateException("system observer receipt callback raised an I/O error", error);
+            }
+            return;
+        }
         List<StackWalker.StackFrame> callers = SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER.walk(
-                frames -> frames.skip(1).limit(2).toList());
-        ClassLoader expectedKnotLoader = SERVER_PROPERTIES_EVIDENCE_KNOT_LOADER.get();
-        ClassLoader expectedMainLoader = SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER.get();
-        if (callers.size() != 2
-                || expectedKnotLoader == null
-                || expectedMainLoader == null
+                frames -> frames.limit(6).toList());
+        ClassLoader propertiesLoaderClassLoader = propertiesLoader == null
+                ? null
+                : propertiesLoader.getClass().getClassLoader();
+        boolean delegatedThroughKnotBridge = callers.size() == 6
+                && isObserverCallbackFrame(
+                        callers.get(1), "reportServerPropertiesEvidenceV2", "(Ljava/lang/Object;)V")
+                && isKnotAgentDelegateFrame(callers.get(2))
+                && isKnotBridgeFrame(
+                        callers.get(3), "reportServerPropertiesEvidenceV2", "(Ljava/lang/Object;)V");
+        boolean directSystemBridgeCall = callers.size() >= 3
+                && isMinecraftFrame(callers.get(1), SERVER_PROPERTIES_LOADER_CLASS, "store", "()V")
+                && isMinecraftFrame(
+                        callers.get(2), MINECRAFT_MAIN_CLASS, "main", "([Ljava/lang/String;)V");
+        StackWalker.StackFrame storeCaller = directSystemBridgeCall
+                ? callers.get(1)
+                : delegatedThroughKnotBridge ? callers.get(4) : null;
+        StackWalker.StackFrame mainCaller = directSystemBridgeCall
+                ? callers.get(2)
+                : delegatedThroughKnotBridge ? callers.get(5) : null;
+        ClassLoader mainLoader = mainCaller == null
+                ? null
+                : mainCaller.getDeclaringClass().getClassLoader();
+        boolean pinnedMainLoader = mainLoader != null
+                && (mainLoader == SERVER_PROPERTIES_EVIDENCE_SYSTEM_MAIN_LOADER.get()
+                        || mainLoader == SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER.get());
+        if ((!directSystemBridgeCall && !delegatedThroughKnotBridge)
+                || callers.get(0).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !"reportServerPropertiesEvidenceV2".equals(callers.get(0).getMethodName())
+                || !"(Ljava/lang/Object;)V".equals(callers.get(0).getDescriptor())
+                || !isRegisteredPropertiesLoader(propertiesLoaderClassLoader)
+                || !pinnedMainLoader
                 || propertiesLoader == null
-                || propertiesLoader.getClass().getClassLoader() != expectedKnotLoader
                 || !SERVER_PROPERTIES_LOADER_CLASS.equals(propertiesLoader.getClass().getName())
-                || callers.get(0).getDeclaringClass().getClassLoader() != expectedKnotLoader
-                || !SERVER_PROPERTIES_LOADER_CLASS.equals(callers.get(0).getClassName())
-                || !"store".equals(callers.get(0).getMethodName())
-                || !"()V".equals(callers.get(0).getDescriptor())
-                || callers.get(1).getDeclaringClass().getClassLoader() != expectedMainLoader
-                || !MINECRAFT_MAIN_CLASS.equals(callers.get(1).getClassName())
-                || !"main".equals(callers.get(1).getMethodName())
-                || "([Ljava/lang/String;)V".equals(callers.get(1).getDescriptor()) == false) {
+                || storeCaller == null
+                || storeCaller.getDeclaringClass().getClassLoader() != propertiesLoaderClassLoader
+                || !SERVER_PROPERTIES_LOADER_CLASS.equals(storeCaller.getClassName())
+                || !"store".equals(storeCaller.getMethodName())
+                || !"()V".equals(storeCaller.getDescriptor())
+                || mainCaller == null
+                || !MINECRAFT_MAIN_CLASS.equals(mainCaller.getClassName())
+                || !"main".equals(mainCaller.getMethodName())
+                || !"([Ljava/lang/String;)V".equals(mainCaller.getDescriptor())) {
             throw new SecurityException("server-properties receipt was not called from pinned Main before world use");
         }
         RawServerPropertiesInput input = SERVER_PROPERTIES_EVIDENCE_INPUT.get();
         if (input == null || !SERVER_PROPERTIES_EVIDENCE_INPUT_VERIFIED.get()) {
             throw new SecurityException("Minecraft did not load the Rust-authorized server.properties input");
         }
-        Properties properties = loadedServerProperties(propertiesLoader, expectedKnotLoader);
+        Properties properties = loadedServerProperties(propertiesLoader, propertiesLoaderClassLoader);
         String loadedPropertiesSha256 = canonicalServerPropertiesDigest(properties);
         Properties storedProperties;
         try {
@@ -274,6 +511,49 @@ public final class ServerPropertiesEvidence {
 
     /** Injected immediately before Main reads the effective level name. */
     public static void requireServerPropertiesEvidenceBeforeWorldUse() {
+        if (isKnotDefinedBridge()) {
+            requireKnotBridgeEntryPoint(
+                    "requireServerPropertiesEvidenceBeforeWorldUse",
+                    "()V",
+                    MINECRAFT_MAIN_CLASS,
+                    "main",
+                    "([Ljava/lang/String;)V");
+            try {
+                invokeSystemObserverAgent("requireServerPropertiesEvidenceBeforeWorldUse", new Class<?>[0]);
+            } catch (IOException error) {
+                throw new IllegalStateException("system observer pre-world callback raised an I/O error", error);
+            }
+            return;
+        }
+        List<StackWalker.StackFrame> callers = SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER.walk(
+                frames -> frames.limit(5).toList());
+        boolean delegatedThroughKnotBridge = callers.size() == 5
+                && isObserverCallbackFrame(
+                        callers.get(1), "requireServerPropertiesEvidenceBeforeWorldUse", "()V")
+                && isKnotAgentDelegateFrame(callers.get(2))
+                && isKnotBridgeFrame(
+                        callers.get(3), "requireServerPropertiesEvidenceBeforeWorldUse", "()V");
+        boolean directSystemBridgeCall = callers.size() >= 2
+                && isMinecraftFrame(
+                        callers.get(1), MINECRAFT_MAIN_CLASS, "main", "([Ljava/lang/String;)V");
+        StackWalker.StackFrame mainCaller = directSystemBridgeCall
+                ? callers.get(1)
+                : delegatedThroughKnotBridge ? callers.get(4) : null;
+        ClassLoader mainLoader = mainCaller == null
+                ? null
+                : mainCaller.getDeclaringClass().getClassLoader();
+        if ((!directSystemBridgeCall && !delegatedThroughKnotBridge)
+                || callers.get(0).getDeclaringClass() != ServerPropertiesEvidence.class
+                || !"requireServerPropertiesEvidenceBeforeWorldUse".equals(callers.get(0).getMethodName())
+                || !"()V".equals(callers.get(0).getDescriptor())
+                || mainCaller == null
+                || !MINECRAFT_MAIN_CLASS.equals(mainCaller.getClassName())
+                || !"main".equals(mainCaller.getMethodName())
+                || !"([Ljava/lang/String;)V".equals(mainCaller.getDescriptor())
+                || (mainLoader != SERVER_PROPERTIES_EVIDENCE_SYSTEM_MAIN_LOADER.get()
+                        && mainLoader != SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER.get())) {
+            throw new SecurityException("pre-world receipt gate was not called from pinned Minecraft Main");
+        }
         if (SERVER_PROPERTIES_EVIDENCE_STATE.get() != 2) {
             throw new SecurityException(
                     "Minecraft reached world-name use without a complete server-properties pre-use receipt");
@@ -282,15 +562,30 @@ public final class ServerPropertiesEvidence {
 
     private static Properties loadedServerProperties(Object propertiesLoader, ClassLoader expectedLoader) {
         try {
-            Method handlerAccessor = propertiesLoader.getClass().getMethod("rsfabric$getPropertiesHandler");
-            Object handler = handlerAccessor.invoke(propertiesLoader);
-            if (handler == null
-                    || !SERVER_PROPERTIES_HANDLER_CLASS.equals(handler.getClass().getName())
-                    || handler.getClass().getClassLoader() != expectedLoader) {
+            Class<?> loaderType = Class.forName(SERVER_PROPERTIES_LOADER_CLASS, false, expectedLoader);
+            Class<?> handlerType = Class.forName(SERVER_PROPERTIES_HANDLER_CLASS, false, expectedLoader);
+            Class<?> abstractHandlerType = Class.forName(ABSTRACT_PROPERTIES_HANDLER_CLASS, false, expectedLoader);
+            if (propertiesLoader.getClass() != loaderType) {
+                throw new SecurityException("Minecraft's active server properties loader has an unexpected identity");
+            }
+            Field handlerField = loaderType.getDeclaredField("propertiesHandler");
+            if (handlerField.getType() != handlerType
+                    || Modifier.isStatic(handlerField.getModifiers())
+                    || !handlerField.trySetAccessible()) {
+                throw new SecurityException("Minecraft's active server properties handler field has an unexpected shape");
+            }
+            Object handler = handlerField.get(propertiesLoader);
+            if (handler == null || handler.getClass() != handlerType
+                    || !abstractHandlerType.isAssignableFrom(handler.getClass())) {
                 throw new SecurityException("Minecraft's active server properties handler has an unexpected identity");
             }
-            Method propertiesAccessor = handler.getClass().getMethod("rsfabric$getProperties");
-            Object value = propertiesAccessor.invoke(handler);
+            Field propertiesField = abstractHandlerType.getDeclaredField("properties");
+            if (propertiesField.getType() != Properties.class
+                    || Modifier.isStatic(propertiesField.getModifiers())
+                    || !propertiesField.trySetAccessible()) {
+                throw new SecurityException("Minecraft's effective Properties field has an unexpected shape");
+            }
+            Object value = propertiesField.get(handler);
             if (value == null || value.getClass() != Properties.class) {
                 throw new SecurityException("Minecraft returned a nonstandard effective Properties map");
             }
@@ -304,7 +599,7 @@ public final class ServerPropertiesEvidence {
             }
             return snapshot;
         } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("cannot read Minecraft's active server.properties handler", error);
+            throw new IllegalStateException("cannot read Minecraft's active server.properties fields", error);
         }
     }
 

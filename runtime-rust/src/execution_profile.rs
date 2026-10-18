@@ -14,6 +14,7 @@ use std::{
 use std::{
     fs::{self, Metadata},
     io::Read,
+    net::{IpAddr, ToSocketAddrs},
     path::{Path, PathBuf},
     process::Command,
     time::SystemTime,
@@ -77,6 +78,7 @@ struct FullJavaReadinessDetector {
     authority_records_valid: bool,
     authenticated_v2_decoder: Option<AuthenticatedV2ReadinessDecoder>,
     authenticated_v2_failure: Option<String>,
+    bind_verified: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -90,6 +92,7 @@ impl FullJavaReadinessDetector {
             authority_records_valid: true,
             authenticated_v2_decoder: None,
             authenticated_v2_failure: None,
+            bind_verified: true,
         }
     }
 
@@ -98,6 +101,7 @@ impl FullJavaReadinessDetector {
             authenticated_v2_decoder: Some(AuthenticatedV2ReadinessDecoder::new(
                 expected_raw_properties_digest,
             )),
+            bind_verified: false,
             ..Self::new()
         }
     }
@@ -136,7 +140,7 @@ impl FullJavaReadinessDetector {
 
     fn is_ready(&self) -> bool {
         if let Some(decoder) = &self.authenticated_v2_decoder {
-            decoder.is_ready()
+            decoder.is_ready() && self.bind_verified
         } else {
             self.minecraft_ready && self.authority_records_valid && self.authority_records_seen == 2
         }
@@ -199,6 +203,32 @@ impl FullJavaReadinessDetector {
             .and_then(AuthenticatedV2ReadinessDecoder::properties_receipt)
     }
 
+    fn bind_receipt(&self) -> Option<crate::readiness_protocol::AuthenticatedV2BindReceipt> {
+        self.authenticated_v2_decoder
+            .as_ref()
+            .and_then(AuthenticatedV2ReadinessDecoder::bind_receipt)
+    }
+
+    fn bind_verified(&self) -> bool {
+        self.bind_verified
+    }
+
+    fn authenticated_v2_terminal_ready(&self) -> bool {
+        self.authenticated_v2_decoder
+            .as_ref()
+            .is_some_and(AuthenticatedV2ReadinessDecoder::is_ready)
+    }
+
+    fn authenticated_v2_startup_stop_requested(&self) -> bool {
+        self.authenticated_v2_decoder
+            .as_ref()
+            .is_some_and(AuthenticatedV2ReadinessDecoder::startup_stop_requested)
+    }
+
+    fn mark_bind_verified(&mut self) {
+        self.bind_verified = true;
+    }
+
     fn diagnostics(&self) -> String {
         if let Some(decoder) = &self.authenticated_v2_decoder {
             format!(
@@ -228,6 +258,7 @@ struct FullJavaStartupInputs {
 
 const MAX_LAUNCH_CONFIG_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_LAUNCH_ATTESTATION_BYTES: u64 = 64 * 1024;
+const MAX_PROC_TCP_TABLE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_MOD_FILES: usize = 16_384;
 const MAX_MOD_DIRECTORY_ENTRIES: usize = 65_536;
 const MAX_MOD_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
@@ -325,6 +356,13 @@ struct ResolvedLaunch {
     dli_launch_config_bytes: Vec<u8>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
+    expected_server_bind: Option<ExpectedServerBind>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ExpectedServerBind {
+    addresses: Option<Vec<IpAddr>>,
+    port: u16,
 }
 
 #[cfg(target_os = "linux")]
@@ -429,7 +467,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
-    let (world_name, authorized_raw_properties_digest) =
+    let (world_name, authorized_raw_properties_digest, expected_server_bind) =
         server_properties_snapshot(&properties_path, config.readiness_protocol.version)?;
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
@@ -440,6 +478,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         dli_launch_config_bytes,
         fingerprint,
         fingerprint_failure,
+        expected_server_bind,
     })
 }
 
@@ -631,7 +670,7 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
 fn server_properties_snapshot(
     properties_path: &Path,
     readiness_protocol: ReadinessProtocolVersion,
-) -> Result<(String, [u8; 32]), String> {
+) -> Result<(String, [u8; 32], Option<ExpectedServerBind>), String> {
     let properties_bytes = match fs::symlink_metadata(properties_path) {
         Ok(_) => Some(read_regular_file(
             properties_path,
@@ -662,7 +701,56 @@ fn server_properties_snapshot(
     let world_name = loaded_properties
         .get("level-name")?
         .unwrap_or_else(|| "world".into());
-    Ok((world_name, authorized_raw_properties_digest))
+    let expected_server_bind = if readiness_protocol == ReadinessProtocolVersion::AuthenticatedV2 {
+        let configured_address = loaded_properties.get("server-ip")?.unwrap_or_default();
+        if configured_address.contains('%') {
+            return Err("authenticated-v2 does not support scoped IPv6 server-ip addresses".into());
+        }
+        let addresses = if configured_address.is_empty() {
+            None
+        } else {
+            let resolved = match configured_address.parse::<IpAddr>() {
+                Ok(address) => vec![address],
+                Err(_) => {
+                    let mut addresses = (configured_address.as_str(), 0)
+                        .to_socket_addrs()
+                        .map_err(|error| {
+                            format!(
+                                "authenticated-v2 could not resolve server-ip for independent bind verification: {error}"
+                            )
+                        })?
+                        .take(65)
+                        .map(|address| address.ip())
+                        .collect::<Vec<_>>();
+                    if addresses.len() > 64 {
+                        return Err(
+                            "authenticated-v2 server-ip resolved to more than 64 addresses".into(),
+                        );
+                    }
+                    addresses.sort_unstable();
+                    addresses.dedup();
+                    addresses
+                }
+            };
+            if resolved.is_empty() {
+                return Err("authenticated-v2 server-ip resolved to no bind addresses".into());
+            }
+            Some(resolved)
+        };
+        let port = loaded_properties
+            .get("server-port")?
+            .unwrap_or_else(|| "25565".into())
+            .parse::<u16>()
+            .map_err(|error| format!("authenticated-v2 server-port is not a TCP port: {error}"))?;
+        Some(ExpectedServerBind { addresses, port })
+    } else {
+        None
+    };
+    Ok((
+        world_name,
+        authorized_raw_properties_digest,
+        expected_server_bind,
+    ))
 }
 
 fn expected_build_directory(working_directory: &Path) -> Result<PathBuf, String> {
@@ -1287,6 +1375,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &mut stderr,
         &mut readiness,
         &mut server_ready,
+        resolved.expected_server_bind,
         request_full_java_graceful_shutdown,
         Child::try_wait,
         world_authority,
@@ -1375,6 +1464,7 @@ fn supervise_full_java_child(
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
     server_ready: &mut bool,
+    expected_server_bind: Option<ExpectedServerBind>,
     mut request_shutdown: impl FnMut(&Child) -> Result<(), String>,
     mut try_wait: impl FnMut(&mut Child) -> std::io::Result<Option<ExitStatus>>,
     world_authority: WorldAuthorityLease,
@@ -1390,6 +1480,43 @@ fn supervise_full_java_child(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
+        }
+
+        if readiness.authenticated_v2_failure.is_none()
+            && readiness.authenticated_v2_startup_stop_requested()
+        {
+            readiness.authenticated_v2_failure =
+                Some("authenticated-v2 Java startup requested a stop".to_owned());
+        }
+
+        if readiness.authenticated_v2_failure.is_none()
+            && readiness.authenticated_v2_terminal_ready()
+        {
+            if let Some(receipt) = readiness.bind_receipt() {
+                if !readiness.bind_verified() {
+                    let verification = expected_server_bind
+                        .as_ref()
+                        .ok_or_else(|| {
+                            "authenticated-v2 bind receipt has no authorized endpoint snapshot"
+                                .to_owned()
+                        })
+                        .and_then(|expected| {
+                            verify_full_java_server_listener(child.id(), expected, receipt)
+                        });
+                    match verification {
+                        Ok(()) => {
+                            readiness.mark_bind_verified();
+                            mark_full_java_server_ready(readiness, server_ready, stdout);
+                        }
+                        Err(error) => {
+                            let failure =
+                                format!("FULL_JAVA authenticated bind proof failed: {error}");
+                            eprintln!("RS_FABRIC_FULL_JAVA_READINESS_REJECTED detail={failure}");
+                            readiness.authenticated_v2_failure = Some(failure);
+                        }
+                    }
+                }
+            }
         }
 
         if authenticated_v2_failure.is_none() {
@@ -1512,11 +1639,238 @@ fn relay_full_java_child_output(
     if matches!(chunk.stream, ChildOutputStream::Stderr) {
         readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
     }
-    let is_ready = readiness.is_ready();
-    if !*server_ready && is_ready {
+    mark_full_java_server_ready(readiness, server_ready, stdout);
+}
+
+#[cfg(target_os = "linux")]
+fn mark_full_java_server_ready(
+    readiness: &FullJavaReadinessDetector,
+    server_ready: &mut bool,
+    stdout: &mut impl Write,
+) {
+    if !*server_ready && readiness.is_ready() {
         *server_ready = true;
         let _ = writeln!(stdout, "RS_FABRIC_FULL_JAVA_SERVER_READY");
         let _ = stdout.flush();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, Eq, PartialEq)]
+struct ProcTcpListener {
+    inode: u64,
+    family: u8,
+    address: [u8; 16],
+    port: u16,
+}
+
+#[cfg(target_os = "linux")]
+fn authenticated_bind_address_matches(
+    expected: &ExpectedServerBind,
+    endpoint: crate::readiness_protocol::AuthenticatedV2BindReceipt,
+) -> bool {
+    match expected.addresses.as_deref() {
+        None => match endpoint.family {
+            4 => endpoint.address[..4].iter().all(|byte| *byte == 0),
+            6 => endpoint.address.iter().all(|byte| *byte == 0),
+            _ => false,
+        },
+        Some(addresses) => addresses.iter().any(|address| match address {
+            IpAddr::V4(address) => {
+                (endpoint.family == 4
+                    && endpoint.address[..4] == address.octets()
+                    && endpoint.address[4..].iter().all(|byte| *byte == 0))
+                    || (endpoint.family == 6
+                        && endpoint.address[..10].iter().all(|byte| *byte == 0)
+                        && endpoint.address[10..12] == [0xff, 0xff]
+                        && endpoint.address[12..] == address.octets())
+            }
+            IpAddr::V6(address) => {
+                (endpoint.family == 6 && endpoint.address == address.octets())
+                    || (endpoint.family == 4
+                        && address.to_ipv4_mapped().is_some_and(|mapped| {
+                            endpoint.address[..4] == mapped.octets()
+                                && endpoint.address[4..].iter().all(|byte| *byte == 0)
+                        }))
+            }
+        }),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn verify_full_java_server_listener(
+    child_pid: u32,
+    expected: &ExpectedServerBind,
+    endpoint: crate::readiness_protocol::AuthenticatedV2BindReceipt,
+) -> Result<(), String> {
+    if endpoint.socket_inode == 0
+        || endpoint.port == 0
+        || (expected.port != 0 && endpoint.port != expected.port)
+    {
+        return Err(format!(
+            "authenticated bind endpoint has an invalid inode or port for configured server-port={}: {:?}",
+            expected.port, endpoint
+        ));
+    }
+    if !authenticated_bind_address_matches(expected, endpoint) {
+        return Err(format!(
+            "authenticated bind endpoint differs from configured server-ip={:?}: {:?}",
+            expected.addresses, endpoint
+        ));
+    }
+
+    let descriptor_directory = PathBuf::from(format!("/proc/{child_pid}/fd"));
+    let descriptors = fs::read_dir(&descriptor_directory).map_err(|error| {
+        format!(
+            "cannot inspect FULL_JAVA child socket descriptors {}: {error}",
+            descriptor_directory.display()
+        )
+    })?;
+    let mut owned_socket_inodes = std::collections::HashSet::new();
+    for (index, descriptor) in descriptors.enumerate() {
+        if index >= 65_536 {
+            return Err(
+                "FULL_JAVA child descriptor inventory exceeded its 65536-entry limit".into(),
+            );
+        }
+        let descriptor = descriptor.map_err(|error| {
+            format!("cannot enumerate FULL_JAVA child socket descriptors: {error}")
+        })?;
+        let target = match fs::read_link(descriptor.path()) {
+            Ok(target) => target,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(format!(
+                    "cannot read FULL_JAVA child descriptor {}: {error}",
+                    descriptor.path().display()
+                ));
+            }
+        };
+        if let Some(inode_text) = target.to_str().and_then(|target| {
+            target
+                .strip_prefix("socket:[")
+                .and_then(|target| target.strip_suffix(']'))
+        }) {
+            let inode = inode_text.parse::<u64>().map_err(|error| {
+                format!("FULL_JAVA child has a malformed socket descriptor target: {error}")
+            })?;
+            owned_socket_inodes.insert(inode);
+        }
+    }
+
+    let network_directory = PathBuf::from(format!("/proc/{child_pid}/net"));
+    let tcp_path = network_directory.join("tcp");
+    let tcp_table = read_proc_tcp_table(&tcp_path).map_err(|error| {
+        format!(
+            "cannot inspect FULL_JAVA child TCP table {}: {error}",
+            tcp_path.display()
+        )
+    })?;
+    let mut listeners = parse_proc_tcp_listeners(&tcp_table, 4)?;
+    let tcp6_path = network_directory.join("tcp6");
+    match read_proc_tcp_table(&tcp6_path) {
+        Ok(tcp6_table) => listeners.extend(parse_proc_tcp_listeners(&tcp6_table, 6)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect FULL_JAVA child IPv6 TCP table {}: {error}",
+                tcp6_path.display()
+            ));
+        }
+    }
+
+    if listeners.iter().any(|listener| {
+        listener.inode == endpoint.socket_inode
+            && owned_socket_inodes.contains(&listener.inode)
+            && listener.family == endpoint.family
+            && listener.address == endpoint.address
+            && listener.port == endpoint.port
+    }) {
+        return Ok(());
+    }
+    let child_listeners = listeners
+        .iter()
+        .filter(|listener| owned_socket_inodes.contains(&listener.inode))
+        .collect::<Vec<_>>();
+    Err(format!(
+        "FULL_JAVA child did not retain authenticated listening socket inode {} at family {} endpoint {:?}:{}; child_listeners={child_listeners:?}",
+        endpoint.socket_inode, endpoint.family, endpoint.address, endpoint.port
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn read_proc_tcp_table(path: &Path) -> std::io::Result<String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_PROC_TCP_TABLE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_PROC_TCP_TABLE_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("TCP table exceeded the {MAX_PROC_TCP_TABLE_BYTES}-byte inspection limit"),
+        ));
+    }
+    String::from_utf8(bytes)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+#[cfg(target_os = "linux")]
+fn parse_proc_tcp_listeners(contents: &str, family: u8) -> Result<Vec<ProcTcpListener>, String> {
+    let mut listeners = Vec::new();
+    for (line_number, line) in contents.lines().enumerate().skip(1) {
+        let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
+        if fields.len() < 10 || fields[3] != "0A" {
+            continue;
+        }
+        let (address, port) = fields[1]
+            .split_once(':')
+            .ok_or_else(|| format!("malformed Linux TCP socket row at line {}", line_number + 1))?;
+        let address = decode_proc_tcp_address(address, family).ok_or_else(|| {
+            format!(
+                "malformed Linux TCP socket address at line {}",
+                line_number + 1
+            )
+        })?;
+        let port = u16::from_str_radix(port, 16).map_err(|error| {
+            format!(
+                "malformed Linux TCP socket port at line {}: {error}",
+                line_number + 1
+            )
+        })?;
+        let inode = fields[9].parse::<u64>().map_err(|error| {
+            format!(
+                "malformed Linux TCP socket inode at line {}: {error}",
+                line_number + 1
+            )
+        })?;
+        listeners.push(ProcTcpListener {
+            inode,
+            family,
+            address,
+            port,
+        });
+    }
+    Ok(listeners)
+}
+
+#[cfg(target_os = "linux")]
+fn decode_proc_tcp_address(encoded: &str, family: u8) -> Option<[u8; 16]> {
+    let mut address = [0_u8; 16];
+    match family {
+        4 if encoded.len() == 8 => {
+            let native_word = u32::from_str_radix(encoded, 16).ok()?;
+            address[..4].copy_from_slice(&native_word.to_ne_bytes());
+            Some(address)
+        }
+        6 if encoded.len() == 32 => {
+            for (index, word) in encoded.as_bytes().chunks_exact(8).enumerate() {
+                let word = std::str::from_utf8(word).ok()?;
+                let native_word = u32::from_str_radix(word, 16).ok()?;
+                address[index * 4..index * 4 + 4].copy_from_slice(&native_word.to_ne_bytes());
+            }
+            Some(address)
+        }
+        _ => None,
     }
 }
 
@@ -1746,12 +2100,13 @@ mod tests {
         let bytes = b"# world\nlevel\\u002dname=phase8\\u002dworld\n";
         fs::write(&properties_path, bytes).unwrap();
 
-        let (world_name, digest) =
+        let (world_name, digest, expected_bind) =
             server_properties_snapshot(&properties_path, ReadinessProtocolVersion::LegacyV1)
                 .unwrap();
 
         assert_eq!(world_name, "phase8-world");
         assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(bytes)));
+        assert_eq!(expected_bind, None);
     }
 
     #[test]
@@ -1768,6 +2123,208 @@ mod tests {
             "{error}"
         );
         assert!(!properties_path.exists());
+    }
+
+    #[test]
+    fn authenticated_v2_pins_numeric_bind_endpoint_without_collapsing_mapped_ipv6() {
+        let directory = TestDirectory::new();
+        let properties_path = directory.path().join("server.properties");
+        fs::write(
+            &properties_path,
+            b"level-name=world\nserver-ip=::ffff:127.0.0.1\nserver-port=0\n",
+        )
+        .unwrap();
+
+        let (_, _, endpoint) =
+            server_properties_snapshot(&properties_path, ReadinessProtocolVersion::AuthenticatedV2)
+                .unwrap();
+
+        assert_eq!(
+            endpoint,
+            Some(super::ExpectedServerBind {
+                addresses: Some(vec!["::ffff:127.0.0.1".parse().unwrap()]),
+                port: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn authenticated_v2_rejects_scoped_ipv6_before_world_resolution() {
+        let directory = TestDirectory::new();
+        let properties_path = directory.path().join("server.properties");
+        fs::write(
+            &properties_path,
+            b"level-name=world\nserver-ip=fe80::1%lo\nserver-port=25565\n",
+        )
+        .unwrap();
+
+        let error =
+            server_properties_snapshot(&properties_path, ReadinessProtocolVersion::AuthenticatedV2)
+                .unwrap_err();
+
+        assert!(error.contains("does not support scoped IPv6"), "{error}");
+        assert!(!directory.path().join("world").exists());
+    }
+
+    #[test]
+    fn authenticated_v2_resolves_hostname_bind_candidates_before_world_selection() {
+        let directory = TestDirectory::new();
+        let properties_path = directory.path().join("server.properties");
+        fs::write(
+            &properties_path,
+            b"level-name=world\nserver-ip=localhost\nserver-port=25565\n",
+        )
+        .unwrap();
+
+        let (_, _, endpoint) =
+            server_properties_snapshot(&properties_path, ReadinessProtocolVersion::AuthenticatedV2)
+                .unwrap();
+        let addresses = endpoint.unwrap().addresses.unwrap();
+
+        assert!(!addresses.is_empty());
+        assert!(addresses.iter().any(|address| address.is_loopback()));
+        assert!(addresses.len() <= 64);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn proc_tcp_listener_parser_preserves_ipv4_and_ipv6_address_bytes() {
+        use super::{decode_proc_tcp_address, parse_proc_tcp_listeners};
+
+        assert_eq!(
+            decode_proc_tcp_address("0100007F", 4).unwrap(),
+            [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        let localhost_v6 = std::net::Ipv6Addr::LOCALHOST.octets();
+        let encoded_v6 = localhost_v6
+            .chunks_exact(4)
+            .map(|word| format!("{:08X}", u32::from_ne_bytes(word.try_into().unwrap())))
+            .collect::<String>();
+        assert_eq!(
+            decode_proc_tcp_address(&encoded_v6, 6).unwrap(),
+            localhost_v6
+        );
+
+        let listeners = parse_proc_tcp_listeners(
+            "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode\n0: 0100007F:63DD 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 42\n",
+            4,
+        )
+        .unwrap();
+        assert_eq!(listeners.len(), 1);
+        assert_eq!(listeners[0].inode, 42);
+        assert_eq!(listeners[0].family, 4);
+        assert_eq!(listeners[0].port, 25_565);
+        assert_eq!(listeners[0].address[..4], [127, 0, 0, 1]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authenticated_bind_preserves_ipv4_mapped_ipv6_while_matching_ipv4_configuration() {
+        use std::net::{IpAddr, Ipv4Addr};
+
+        use super::ExpectedServerBind;
+        use crate::readiness_protocol::AuthenticatedV2BindReceipt;
+
+        let expected = ExpectedServerBind {
+            addresses: Some(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]),
+            port: 25_565,
+        };
+        let receipt = AuthenticatedV2BindReceipt {
+            family: 6,
+            port: 25_565,
+            address: "::ffff:127.0.0.1"
+                .parse::<std::net::Ipv6Addr>()
+                .unwrap()
+                .octets(),
+            socket_inode: 42,
+        };
+
+        assert!(super::authenticated_bind_address_matches(
+            &expected, receipt
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authenticated_bind_accepts_java_normalized_ipv4_for_mapped_ipv6_configuration() {
+        use std::net::{IpAddr, Ipv4Addr};
+
+        use super::ExpectedServerBind;
+        use crate::readiness_protocol::AuthenticatedV2BindReceipt;
+
+        let expected = ExpectedServerBind {
+            addresses: Some(vec!["::ffff:127.0.0.1".parse::<IpAddr>().unwrap()]),
+            port: 25_565,
+        };
+        let mut address = [0; 16];
+        address[..4].copy_from_slice(&Ipv4Addr::LOCALHOST.octets());
+        let receipt = AuthenticatedV2BindReceipt {
+            family: 4,
+            port: 25_565,
+            address,
+            socket_inode: 42,
+        };
+
+        assert!(super::authenticated_bind_address_matches(
+            &expected, receipt
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn authenticated_bind_verification_requires_the_child_owned_kernel_listener() {
+        use std::{
+            net::{Ipv4Addr, TcpListener},
+            os::fd::AsRawFd,
+        };
+
+        use super::{verify_full_java_server_listener, ExpectedServerBind};
+        use crate::readiness_protocol::AuthenticatedV2BindReceipt;
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let target = fs::read_link(format!("/proc/self/fd/{}", listener.as_raw_fd())).unwrap();
+        let inode = target
+            .to_str()
+            .unwrap()
+            .strip_prefix("socket:[")
+            .unwrap()
+            .strip_suffix(']')
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        let mut address_bytes = [0; 16];
+        address_bytes[..4].copy_from_slice(&Ipv4Addr::LOCALHOST.octets());
+        let receipt = AuthenticatedV2BindReceipt {
+            family: 4,
+            port: address.port(),
+            address: address_bytes,
+            socket_inode: inode,
+        };
+        let expected = ExpectedServerBind {
+            addresses: Some(vec![Ipv4Addr::LOCALHOST.into()]),
+            port: address.port(),
+        };
+
+        verify_full_java_server_listener(std::process::id(), &expected, receipt).unwrap();
+
+        let mut wrong_inode = receipt;
+        wrong_inode.socket_inode ^= 1_u64 << 63;
+        assert!(
+            verify_full_java_server_listener(std::process::id(), &expected, wrong_inode).is_err()
+        );
+        let wrong_port = ExpectedServerBind {
+            port: address.port().wrapping_add(1),
+            ..expected.clone()
+        };
+        assert!(
+            verify_full_java_server_listener(std::process::id(), &wrong_port, receipt).is_err()
+        );
+        let mut wrong_address = receipt;
+        wrong_address.address[3] = 2;
+        assert!(
+            verify_full_java_server_listener(std::process::id(), &expected, wrong_address).is_err()
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -1863,9 +2420,10 @@ mod tests {
     use super::{
         child_authority_readiness_pipe, forward_child_authority_readiness,
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, relay_full_java_child_output,
-        request_full_java_graceful_shutdown, supervise_full_java_child, ChildOutputChunk,
-        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
+        mark_full_java_server_ready, prepare_full_java_startup_inputs,
+        relay_full_java_child_output, request_full_java_graceful_shutdown,
+        supervise_full_java_child, ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot,
+        FullJavaReadinessDetector,
     };
 
     #[cfg(target_os = "linux")]
@@ -1973,6 +2531,12 @@ mod tests {
             &mut server_ready,
         );
 
+        assert!(
+            !server_ready,
+            "V2 readiness must wait for Rust's kernel bind verification"
+        );
+        detector.mark_bind_verified();
+        mark_full_java_server_ready(&detector, &mut server_ready, &mut stdout);
         assert!(server_ready);
         assert!(String::from_utf8(stdout)
             .unwrap()
@@ -2018,6 +2582,8 @@ mod tests {
             );
             if bytes != stop.as_slice() {
                 assert!(detector.authenticated_v2_failure().is_some());
+            } else {
+                assert!(detector.authenticated_v2_startup_stop_requested());
             }
         }
     }
@@ -2066,6 +2632,12 @@ mod tests {
         }
         running.store(false, Ordering::Release);
         reader_thread.join().unwrap();
+        assert!(
+            !server_ready,
+            "V2 readiness must wait for Rust's kernel bind verification"
+        );
+        detector.mark_bind_verified();
+        mark_full_java_server_ready(&detector, &mut server_ready, &mut stdout);
         assert!(server_ready);
     }
 
@@ -2150,6 +2722,7 @@ mod tests {
                 &mut stderr,
                 &mut readiness,
                 &mut server_ready,
+                None,
                 |child| {
                     if shutdown_request_count_for_supervisor.fetch_add(1, Ordering::SeqCst) == 0 {
                         let competing_authority =
@@ -2277,6 +2850,7 @@ mod tests {
                 &mut stderr,
                 &mut readiness,
                 &mut server_ready,
+                None,
                 request_full_java_graceful_shutdown,
                 |child| {
                     if status_check_count_for_supervisor.fetch_add(1, Ordering::SeqCst) == 0 {

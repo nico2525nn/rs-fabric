@@ -14,35 +14,53 @@ The V2 private pipe starts with the five-byte magic RSFR followed by byte 0x02. 
 2. R: the world-session path was redirected through the inherited authority descriptor.
 3. C: 128 lowercase ASCII hex bytes: the effective loaded-properties digest, followed by the
    raw server.properties SHA-256.
-4. B: 27 bytes: address family (4 or 6), port (unsigned 16-bit big endian), a 16-byte address,
-   and socket inode (unsigned 64-bit big endian). For family 4, the address is the four IPv4
-   octets followed by twelve zero bytes. For family 6, all sixteen IPv6 octets are preserved;
-   an IPv4-mapped IPv6 address remains family 6 and is never normalized to family 4. Integers
-   are unsigned and network byte order. The shared fixture contains golden payload vectors.
+4. B: 27 bytes: the native socket address family (4 or 6), port (unsigned 16-bit big endian), a
+   16-byte address, and socket inode (unsigned 64-bit big endian). For family 4, the address is
+   the four IPv4 octets followed by twelve zero bytes. For family 6, all sixteen IPv6 octets are
+   preserved, including an IPv4-mapped representation if the actual socket is IPv6. Java 17 may
+   resolve a configured IPv4-mapped IPv6 `server-ip` as `Inet4Address`; when it binds an IPv4
+   socket, B therefore records family 4 and the four-byte IPv4 address. Integers are unsigned
+   and network byte order. The shared fixture contains golden payload vectors.
 5. D: successful server setup. S in this position reports a startup stop request instead.
 
 The shared properties file is the conformance fixture and the single provider registration point
 for Gradle, Rust, and Java. `authenticated.capabilities` is the complete V2 requirement;
 `authenticated.providers` maps each available capability to its Java provider class in the bridge
 source set. Each class carries `@FullJavaReadinessProtocol.Provider` for the registered capability.
-The registry is intentionally partial while capabilities are implemented independently; V2 remains
-unlaunchable until every required provider is present. Every provider change must include the typed
-implementation, its registration in this property, and tests proving that the class is compiled and
-emits its evidence. Gradle rejects registrations without a compiled bridge class; Java verifies the
-provider contract and annotation; Rust and Java parse the same capability registry.
-The runtime currently binds the registered session-path and effective-properties providers in
-`PostMixinObserverAgent.initializeReadinessProviders`. Authenticated bind and server setup remain
-unregistered and unbound, so V2 remains unlaunchable until those required providers are implemented
-and bound. Every new provider adds its typed runtime binding in the same change; unbound registrations
-are rejected before the server starts.
-The effective-properties provider also has a local JNI integration fixture: it launches the production
-native agent in a child JVM and checks the bridge snapshot, native raw-digest authorization, successful
-store receipt, pre-world-use gate, and exact H/R/C pipe bytes, including rejection of a mismatched digest.
-This fixture verifies the provider path while the full V2 server launch remains fail-closed pending B/D.
+Every required provider is registered and bound in this implementation. A missing capability keeps
+V2 unlaunchable. Every provider change must include the typed implementation, its registration in
+this property, and tests proving that the class is compiled and emits its evidence. Gradle rejects
+registrations without a compiled bridge class; Java verifies the provider contract and annotation;
+Rust and Java parse the same capability registry.
+`PostMixinObserverAgent.initializeReadinessProviders` binds all four registered providers together.
+The authenticated-bind provider receives a channel only from the callback inserted after the exact
+pinned `ServerNetworkIo.bind` invocation; JNI verifies its live kernel TCP listener and emits B.
+The server-setup provider receives the return value from the pinned
+`MinecraftDedicatedServer.setupServer()Z`; JNI emits D for success or S for a stop result and closes
+the private pipe so Rust can require EOF after the terminal record. An incomplete provider registry
+or any out-of-order, duplicate, or unverified record fails closed.
+
+The local JNI integration fixture launches the production native agent in a child JVM and checks the
+bridge snapshot, native raw-digest authorization, successful store receipt, pre-world-use gate, exact
+H/R/C/B/D and H/R/C/B/S streams, endpoint validation, terminal-pipe EOF, and rejection of a mismatched
+raw digest. It exercises the typed sink and native socket verifier with a real Netty NIO listener;
+it does not by itself prove that Minecraft's real `setupServer` callback or Netty epoll channel reaches
+that sink. The dedicated-server transformation test and full V2 live-server proof cover those separate
+production boundaries.
+
+For V2 endpoint verification, blank `server-ip` means wildcard; a numeric IPv4/IPv6 value is kept
+as one exact address, and a hostname is resolved by the supervisor to a bounded set of candidate
+addresses before world claim. The Java bind receipt must match one of those addresses and the
+kernel listener. `server-port` defaults to 25565 and port 0 is accepted as an ephemeral port whose
+actual bound value is authenticated in B. If Java's DNS result no longer matches the supervisor's
+preflight snapshot, readiness fails closed. IPv6 literals with an interface scope identifier (for
+example `fe80::1%eth0`) are unsupported and rejected during preflight before world claim.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 
 The private pipe keeps public stdout/stderr markers and ordinary child-process output from acting as
 readiness evidence. It is not a sandbox against malicious Mod or native code already running inside
 the Java process: same-process code can access process-owned descriptors and invoke runtime APIs.
+The bridge call-chain checks bind receipts to the pinned Minecraft call sites; they do not provide
+per-Mod isolation or authenticate a bridge class against arbitrary code already running in Knot.
 That threat is explicitly outside the world-authority boundary in `PLAN.md`.

@@ -8,6 +8,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -37,16 +40,65 @@ public final class ServerPropertiesEvidenceJniIntegration {
 
         assertWorldUseGateIsClosed();
         invokeMinecraftMain(knotLoader);
-        assertWorldUseGateIsOpen();
 
         NativeReadinessEvidenceSink sink = attachedPropertiesSink();
         sink.sessionHookInstalled();
         sink.sessionPathRedirected();
+        emitAuthenticatedBind(sink);
+        sink.serverSetup(!Boolean.getBoolean("rsfabric.jni.test.startupStop"));
+        long keepAliveMillis = Long.getLong("rsfabric.jni.test.keepAliveMillis", 0L);
+        if (keepAliveMillis < 0 || keepAliveMillis > 5000) {
+            throw new IllegalArgumentException("JNI fixture keep-alive delay is outside its bound");
+        }
+        if (keepAliveMillis > 0) Thread.sleep(keepAliveMillis);
 
         String rawDigest = HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("server.properties"))));
         System.out.println("RS_FABRIC_PROPERTIES_JNI_E2E_OK raw=" + rawDigest
                 + " loaded=" + loadedPropertiesDigest());
+    }
+
+    private static void emitAuthenticatedBind(NativeReadinessEvidenceSink sink) throws Exception {
+        Class<?> nettyChannelType = Class.forName("io.netty.channel.socket.nio.NioServerSocketChannel");
+        InetAddress requestedAddress = InetAddress.getByName("::ffff:127.0.0.1");
+        if (!(requestedAddress instanceof java.net.Inet4Address)) {
+            throw new AssertionError("Java 17 did not normalize the IPv4-mapped server-ip to Inet4Address");
+        }
+        Object unboundNettyChannel = nettyChannelType.getConstructor().newInstance();
+        ServerSocketChannel unboundSocketChannel = nettySocketChannel(unboundNettyChannel);
+        try {
+            assertBindRejected(sink, new Object(), requestedAddress, 0);
+            assertBindRejected(sink, unboundNettyChannel, requestedAddress, 0);
+        } finally {
+            unboundSocketChannel.close();
+        }
+
+        Object nettyChannel = nettyChannelType.getConstructor().newInstance();
+        ServerSocketChannel socketChannel = nettySocketChannel(nettyChannel);
+        try {
+            socketChannel.bind(new InetSocketAddress(requestedAddress, 0));
+            assertBindRejected(sink, nettyChannel, InetAddress.getByName("127.0.0.2"), 0);
+            sink.authenticatedBind(nettyChannel, requestedAddress, 0);
+        } finally {
+            socketChannel.close();
+        }
+    }
+
+    private static ServerSocketChannel nettySocketChannel(Object nettyChannel) throws Exception {
+        Class<?> nioChannelType = Class.forName("io.netty.channel.nio.AbstractNioChannel");
+        Field channelField = nioChannelType.getDeclaredField("ch");
+        if (!channelField.trySetAccessible()) throw new AssertionError("Netty channel descriptor is inaccessible");
+        return (ServerSocketChannel) channelField.get(nettyChannel);
+    }
+
+    private static void assertBindRejected(
+            NativeReadinessEvidenceSink sink, Object channel, InetAddress address, int port) throws Exception {
+        try {
+            sink.authenticatedBind(channel, address, port);
+        } catch (Exception expected) {
+            return;
+        }
+        throw new AssertionError("native bind verifier accepted an untrusted channel or endpoint");
     }
 
     private static void initializeReadinessProviders() throws Exception {
@@ -90,7 +142,7 @@ public final class ServerPropertiesEvidenceJniIntegration {
 
         // This synthetic Main fixture cannot satisfy the production post-Mixin fingerprints. Pin only
         // its loader identity for this isolated JNI flow after proving the public registration path rejects us.
-        Field field = ServerPropertiesEvidence.class.getDeclaredField("SERVER_PROPERTIES_EVIDENCE_MAIN_LOADER");
+        Field field = ServerPropertiesEvidence.class.getDeclaredField("SERVER_PROPERTIES_EVIDENCE_KNOT_MAIN_LOADER");
         field.setAccessible(true);
         AtomicReference<ClassLoader> mainLoader = (AtomicReference<ClassLoader>) field.get(null);
         if (!mainLoader.compareAndSet(null, knotLoader)) {
@@ -129,9 +181,9 @@ public final class ServerPropertiesEvidenceJniIntegration {
     private static void assertWorldUseGateIsClosed() {
         try {
             ServerPropertiesEvidence.requireServerPropertiesEvidenceBeforeWorldUse();
-            throw new AssertionError("pre-use gate opened before the properties receipt");
+            throw new AssertionError("pre-use gate accepted a direct unauthenticated call");
         } catch (SecurityException expected) {
-            // The real transformed Main must fail closed until store() completes the receipt.
+            // The gate accepts only the callback from the fingerprint-pinned transformed Main.
         }
     }
 
@@ -145,10 +197,6 @@ public final class ServerPropertiesEvidenceJniIntegration {
             if (cause instanceof Error error) throw error;
             throw new AssertionError(cause);
         }
-    }
-
-    private static void assertWorldUseGateIsOpen() {
-        ServerPropertiesEvidence.requireServerPropertiesEvidenceBeforeWorldUse();
     }
 
     private static NativeReadinessEvidenceSink attachedPropertiesSink() throws Exception {

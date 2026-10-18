@@ -3,11 +3,14 @@ package dev.rsfabric.frontend.observer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.instrument.IllegalClassFormatException;
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.Permission;
@@ -21,6 +24,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.util.CheckClassAdapter;
 
 final class WorldAuthoritySessionTransformerTest {
     private static final String LEVEL_STORAGE_CLASS = "net/minecraft/world/level/storage/LevelStorage";
@@ -31,8 +35,86 @@ final class WorldAuthoritySessionTransformerTest {
             "(Lnet/minecraft/world/level/storage/LevelStorage;Ljava/lang/String;Ljava/nio/file/Path;)V";
     private static final String PATH_RESOLVER =
             "net/minecraft/world/level/storage/LevelStorage";
+    private static final String DEDICATED_SERVER_CLASS =
+            "net/minecraft/server/dedicated/MinecraftDedicatedServer";
     private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
     private static final String SESSION_PATH_VERIFIER = "$rsfabric$verifyConstructedSessionPath$8_3";
+
+    @Test
+    void insertsAuthenticatedBindReceiptIntoPinnedDedicatedServerTransformerPath() throws Exception {
+        byte[] original;
+        try (InputStream classBytes = getClass().getClassLoader()
+                .getResourceAsStream(DEDICATED_SERVER_CLASS + ".class")) {
+            assertNotNull(classBytes, "pinned Minecraft 1.20.1 dedicated server class must be on the test classpath");
+            original = classBytes.readAllBytes();
+        }
+
+        byte[] rewritten = WorldAuthoritySessionTransformer.transformDedicatedServerReadiness(original);
+        StringWriter diagnostics = new StringWriter();
+        CheckClassAdapter.verify(
+                new ClassReader(rewritten),
+                WorldAuthoritySessionTransformerTest.class.getClassLoader(),
+                false,
+                new PrintWriter(diagnostics));
+        assertTrue(diagnostics.toString().isBlank(), diagnostics.toString());
+        List<String> setupServerCalls = new ArrayList<>();
+        int[] originalReturnCount = {0};
+        int[] setupCallbackCount = {0};
+        new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if ("net/minecraft/server/ServerNetworkIo".equals(owner)
+                                && "bind".equals(calledName)
+                                && "(Ljava/net/InetAddress;I)V".equals(calledDescriptor)) {
+                            setupServerCalls.add("bind");
+                        }
+                        if ("dev/rsfabric/bridge/AuthenticatedReadinessBridge".equals(owner)
+                                && "reportVerifiedAuthenticatedBind".equals(calledName)
+                                && "(Ljava/lang/Object;Ljava/lang/Object;Ljava/net/InetAddress;I)V"
+                                        .equals(calledDescriptor)) {
+                            setupServerCalls.add("receipt");
+                        }
+                        if ("dev/rsfabric/bridge/AuthenticatedReadinessBridge".equals(owner)
+                                && "reportVerifiedServerSetup".equals(calledName)
+                                && "(Z)V".equals(calledDescriptor)) {
+                            setupCallbackCount[0]++;
+                        }
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.IRETURN) originalReturnCount[0]++;
+                    }
+                };
+            }
+        }, 0);
+
+        assertEquals(List.of("bind", "receipt"), setupServerCalls,
+                "the trusted server transformer must place exactly one B callback after Minecraft's bind");
+        assertTrue(originalReturnCount[0] > 0);
+        assertEquals(originalReturnCount[0], setupCallbackCount[0],
+                "every setupServer return must produce exactly one terminal D or S callback");
+    }
+
+    @Test
+    void leavesDedicatedServerUntouchedWhenAuthenticatedBindIsDisabled() {
+        WorldAuthoritySessionTransformer transformer = new WorldAuthoritySessionTransformer(197, false, false);
+        byte[] bytes = new byte[] {1, 2, 3};
+        assertNull(transformer.transform(
+                null,
+                ClassLoader.getSystemClassLoader(),
+                DEDICATED_SERVER_CLASS,
+                null,
+                null,
+                bytes));
+    }
 
     @Test
     void normalizesOnlyFabricRegistrySyncMixinGeneratedNames() {
