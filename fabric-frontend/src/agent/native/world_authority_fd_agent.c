@@ -1159,6 +1159,19 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     if (options == NULL || options[0] == '\0') {
         return fail_agent_load("missing inherited authority/readiness/config descriptor tuple", 0);
     }
+    int parsed_snapshot_descriptor = -1;
+    char *snapshot_option = strstr(options, ",snapshot_fd=");
+    if (snapshot_option != NULL) {
+        if (strstr(snapshot_option + 1, ",snapshot_fd=") != NULL
+                || strchr(snapshot_option + 1, ',') != NULL) {
+            return fail_agent_load("snapshot descriptor option is duplicated or not final", 0);
+        }
+        *snapshot_option = '\0';
+        if (parse_descriptor(snapshot_option + sizeof(",snapshot_fd=") - 1,
+                &parsed_snapshot_descriptor) != 0) {
+            return fail_agent_load("snapshot descriptor must be an unsigned decimal value", 0);
+        }
+    }
     char *first_separator = strchr(options, ',');
     char *second_separator = first_separator == NULL ? NULL : strchr(first_separator + 1, ',');
     char *third_separator = second_separator == NULL ? NULL : strchr(second_separator + 1, ',');
@@ -1226,6 +1239,14 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
                     || parsed_lifecycle_descriptor == parsed_properties_descriptor)) {
         return fail_agent_load("lifecycle evidence descriptor must be distinct", 0);
     }
+    if (parsed_snapshot_descriptor >= 0
+            && (parsed_snapshot_descriptor == authority_descriptor
+                    || parsed_snapshot_descriptor == parsed_readiness_descriptor
+                    || parsed_snapshot_descriptor == parsed_config_descriptor
+                    || parsed_snapshot_descriptor == parsed_properties_descriptor
+                    || parsed_snapshot_descriptor == parsed_lifecycle_descriptor)) {
+        return fail_agent_load("launch snapshot lifetime descriptor must be distinct", 0);
+    }
 
     struct stat authority_metadata;
     if (fstat(authority_descriptor, &authority_metadata) == -1) {
@@ -1258,6 +1279,18 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
         int lifecycle_flags = fcntl(parsed_lifecycle_descriptor, F_GETFL);
         if (lifecycle_flags == -1 || (lifecycle_flags & O_ACCMODE) != O_WRONLY) {
             return fail_agent_load("inherited lifecycle evidence descriptor is not write-only", errno);
+        }
+    }
+
+    if (parsed_snapshot_descriptor >= 0) {
+        struct stat snapshot_metadata;
+        if (fstat(parsed_snapshot_descriptor, &snapshot_metadata) == -1) {
+            return fail_agent_load("cannot inspect inherited launch snapshot lifetime descriptor", errno);
+        }
+        if (!S_ISREG(snapshot_metadata.st_mode)
+                || (snapshot_metadata.st_mode & (S_IWUSR | S_IWGRP | S_IWOTH)) != 0) {
+            return fail_agent_load(
+                    "launch snapshot lifetime descriptor is not a read-only regular file", 0);
         }
     }
 
@@ -1295,7 +1328,9 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             || (parsed_properties_descriptor >= 0
                     && set_close_on_exec(parsed_properties_descriptor, "server.properties descriptor") != 0)
             || (parsed_lifecycle_descriptor >= 0
-                    && set_close_on_exec(parsed_lifecycle_descriptor, "lifecycle evidence descriptor") != 0)) {
+                    && set_close_on_exec(parsed_lifecycle_descriptor, "lifecycle evidence descriptor") != 0)
+            || (parsed_snapshot_descriptor >= 0
+                    && set_close_on_exec(parsed_snapshot_descriptor, "launch snapshot lifetime descriptor") != 0)) {
         return JNI_ERR;
     }
     readiness_descriptor = parsed_readiness_descriptor;
@@ -1322,10 +1357,11 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
 
     fprintf(stderr,
-            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d properties_v2=%s\n",
+            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d snapshot_fd=%d properties_v2=%s\n",
             authority_descriptor,
             parsed_readiness_descriptor,
             config_descriptor,
+            parsed_snapshot_descriptor,
             server_properties_evidence_enabled ? "enabled" : "disabled");
     return JNI_OK;
 }

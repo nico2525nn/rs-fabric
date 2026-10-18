@@ -28,6 +28,7 @@ def main():
     jdk17 = environment.get("RS_FABRIC_JDK17_HOME")
     if jdk17:
         gradle_command.append(f"-Dorg.gradle.java.installations.paths={jdk17}")
+    gradle_command.append(f"-Prsfabric.phase4RunDirectoryName=phase8-attestation-{os.getpid()}")
     gradle_command.append("writeEmbeddedRuntimeConfig")
     subprocess.run(
         gradle_command,

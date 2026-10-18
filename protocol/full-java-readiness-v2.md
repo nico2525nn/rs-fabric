@@ -65,10 +65,21 @@ the same authenticated launch input without rolling back Minecraft's normal on-d
 
 The generated launch attestation also records SHA-256 digests for every classpath JAR and every
 regular file under classpath directories, in launch order, plus the post-Mixin observer agent JAR
-and (on Linux) the world-authority native agent. Rust checks those bytes before world claim and
-checks the original digests before Hybrid/FullJava starts and around the Phase 8 Hybrid-to-FullJava
-handoff. A version string or unchanged artifact path does not attest to unchanged runtime
-artifacts.
+and (on Linux) the world-authority native agent. Before world claim, Rust copies the attested bytes
+into a private read-only launch snapshot, checks the snapshot against those digests, and gives the
+JVM the snapshot classpath and agent paths. It uses a persistent cache filesystem that enforces
+private directory and read-only file permissions, and validates ownership and write permissions
+through the cache directory's parent chain; system temporary directories are not used for these
+artifacts. Before copying artifacts, Rust probes the filesystem's file and directory permission
+behavior. If the configured path cannot enforce those permissions, Rust creates the complete
+snapshot in the user's persistent cache, or fails before world claim if that filesystem cannot
+enforce them either. An inherited lifetime lock keeps the snapshot while its JVM child is alive;
+the native agent sets `FD_CLOEXEC` for the lock in the JVM, so exec descendants cannot retain it.
+Normal shutdown removes the snapshot after reaping the child, and later launches remove stale
+snapshots only after acquiring that lock and verifying paths without following symlinks. The permission-based
+snapshot is not a sandbox or immutability guarantee against arbitrary processes running as the same
+OS user, which can change owned permissions or paths. A version string or unchanged artifact path
+does not attest to unchanged runtime artifacts.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 

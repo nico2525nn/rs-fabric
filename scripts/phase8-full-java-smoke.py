@@ -748,6 +748,18 @@ def run_smoke():
         if "config_fd=" not in native_agent_line:
             raise RuntimeError("native agent did not report the sealed Loom config descriptor")
         config_fd = int(native_agent_line.split("config_fd=", 1)[1].split()[0])
+        if "snapshot_fd=" not in native_agent_line:
+            raise RuntimeError("native agent did not report the launch snapshot lifetime descriptor")
+        snapshot_fd = int(native_agent_line.split("snapshot_fd=", 1)[1].split()[0])
+        if snapshot_fd < 3:
+            raise RuntimeError("native agent did not receive a valid launch snapshot lifetime descriptor")
+        snapshot_lock_link = Path(f"/proc/{java_pid}/fd/{snapshot_fd}")
+        if not snapshot_lock_link.is_symlink():
+            raise RuntimeError("Java did not retain the launch snapshot lifetime lock")
+        snapshot_lock_path = Path(os.readlink(snapshot_lock_link))
+        if snapshot_lock_path.name != ".lifetime-lock":
+            raise RuntimeError(f"Java launch snapshot descriptor has an unexpected target: {snapshot_lock_path}")
+        snapshot_root = snapshot_lock_path.parent
 
         ready_line = wait_for_log(
             process,
@@ -860,6 +872,12 @@ def run_smoke():
             and os.readlink(config_link) == os.readlink(descendant_config_link)
         ):
             raise RuntimeError("the native exec descendant inherited the sealed Loom config descriptor")
+        descendant_snapshot_link = Path(f"/proc/{descendant_pid}/fd/{snapshot_fd}")
+        if (
+            descendant_snapshot_link.is_symlink()
+            and os.readlink(snapshot_lock_link) == os.readlink(descendant_snapshot_link)
+        ):
+            raise RuntimeError("the native exec descendant inherited the launch snapshot lifetime lock")
         world_root = directory / "phase8 custom-world-雪"
         process_fds = Path(f"/proc/{java_pid}/fd")
         inherited_lock = False
@@ -991,6 +1009,11 @@ def run_smoke():
             raise RuntimeError(
                 "the world authority lock stayed busy after Java exited while its native exec descendant remained alive"
             )
+        if snapshot_root.exists():
+            raise RuntimeError(
+                "the launch snapshot remained after its Java child was reaped: "
+                f"{snapshot_root}"
+            )
 
         player_uuid = offline_player_uuid(player_login["username"])
         player_data_path = world_root / "playerdata" / f"{player_uuid}.dat"
@@ -1031,6 +1054,8 @@ def run_smoke():
             "nativeExecDescendantAliveAfterJavaExit": not pidfd_process_exited(descendant_pidfd),
             "nativeExecDescendantDidNotInheritAuthorityFd": True,
             "nativeExecDescendantDidNotInheritReadinessPipe": True,
+            "nativeExecDescendantDidNotInheritLaunchSnapshotLock": True,
+            "launchSnapshotRemovedAfterJavaReap": True,
             "authorityLockReleasedWhileNativeExecDescendantAlive": True,
             "parentDeath": parent_death,
             "authorityLockInheritedByJava": inherited_lock,
