@@ -146,7 +146,7 @@ impl WorldAuthorityLease {
         if !metadata.is_dir() {
             return Err("inherited world authority descriptor is not a directory".into());
         }
-        verify_and_retain_directory_authority_lock(descriptor)?;
+        verify_and_retain_directory_authority_lock(directory.as_raw_fd())?;
         verify_directory_path_matches_file(&world_root, &directory)?;
         let descriptor_path = directory_fd_path(&directory).map_err(|error| {
             format!("cannot resolve inherited world authority descriptor: {error}")
@@ -907,8 +907,9 @@ fn verify_and_retain_directory_authority_lock(descriptor: i32) -> Result<(), Str
     // successful request transfers the lease to this descriptor before this
     // function returns, so the returned lease still retains exclusive
     // authority.
-    // SAFETY: `descriptor` was validated by F_DUPFD_CLOEXEC above and remains
-    // open for this call. LOCK_NB prevents waiting on an unrelated owner.
+    // SAFETY: `descriptor` is the fresh duplicate owned by the caller and
+    // remains open for this call. LOCK_NB prevents waiting on an unrelated
+    // owner.
     if unsafe { libc::flock(descriptor, libc::LOCK_EX | libc::LOCK_NB) } == -1 {
         let error = io::Error::last_os_error();
         if error.kind() == io::ErrorKind::WouldBlock {
@@ -1883,6 +1884,11 @@ mod tests {
 
         let inherited =
             WorldAuthorityLease::inherit_from_descriptor(descriptor, world_root, world_id).unwrap();
+        // Prove the lease-owned duplicate alone retains the lock after the
+        // original exec-inherited descriptor is closed.
+        // SAFETY: `descriptor` is the inherited descriptor consumed by this
+        // child test, and its lease-owned duplicate remains open.
+        assert_eq!(unsafe { libc::close(descriptor) }, 0);
 
         let ready = b"R";
         // SAFETY: `ready` points to a live byte slice and the environment
