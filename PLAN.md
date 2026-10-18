@@ -1970,6 +1970,18 @@ FULL_JAVAはparent-death save contractを実装・実証したLinuxだけで有�
 claimする前に拒否する。Phase 8.3のpath-race保証を他OSへ拡張する場合は、そのOSのnative
 handle-relative traversalと別process integration proofを追加する。
 
+#### FullJava readiness protocol contract
+
+Generated launch configs use legacy-v1 when the readiness protocol field is absent or set
+explicitly to its compatibility default. This preserves the existing FullJava readiness path.
+The opt-in authenticated-v2 contract is specified in
+[protocol/full-java-readiness-v2.md](protocol/full-java-readiness-v2.md). Its generated capability
+manifest is covered by the existing launch-config and classpath attestation. V2 requires compiled
+providers for session/path, effective server properties, authenticated bind, and successful server
+setup. An incomplete or unavailable provider set must fail during launch-config validation, before
+world creation/claim or child launch; it must not fall back to legacy-v1. Environment variables
+cannot add readiness capabilities.
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。
