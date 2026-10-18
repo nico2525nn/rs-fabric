@@ -7,6 +7,7 @@ pub mod java_bridge;
 pub mod java_properties;
 pub mod object_handles;
 pub mod pumpkin_adapter;
+pub mod readiness_protocol;
 pub mod runtime_guard;
 pub mod tick;
 pub mod type_ownership;

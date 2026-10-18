@@ -27,6 +27,7 @@ use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
     java_properties::load_properties_file,
+    readiness_protocol::ReadinessProtocolManifest,
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
 };
@@ -215,6 +216,8 @@ struct FabricLaunchConfig {
     fabric_loader_version: String,
     #[serde(rename = "fabricApiVersion")]
     fabric_api_version: String,
+    #[serde(default, rename = "readinessProtocol")]
+    readiness_protocol: ReadinessProtocolManifest,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -366,6 +369,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
 }
 
 fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
+    config.readiness_protocol.validate_for_current_build()?;
     if config.minecraft_version != TARGET_MINECRAFT_VERSION {
         return Err(format!(
             "FULL_JAVA launch requires Minecraft {TARGET_MINECRAFT_VERSION}, got {:?}",
@@ -1486,10 +1490,11 @@ mod tests {
     use super::java17_executable;
     use super::{
         clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
-        increment_directory_entry_count, java_major_version, select_startup_mode,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, ModpackFingerprint, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        increment_directory_entry_count, java_major_version, select_and_launch,
+        select_startup_mode, validate_generated_launch_config, validate_launch_config,
+        FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint,
+        ReadinessProtocolManifest, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     use sha2::{Digest, Sha256};
@@ -1847,6 +1852,7 @@ mod tests {
             minecraft_version: "1.20.1".into(),
             fabric_loader_version: "0.19.5".into(),
             fabric_api_version: "0.92.12+1.20.1".into(),
+            readiness_protocol: ReadinessProtocolManifest::default(),
         };
         let config_bytes = serde_json::to_vec_pretty(&config).unwrap();
         fs::write(&config_path, &config_bytes).unwrap();
@@ -1862,6 +1868,62 @@ mod tests {
         )
         .unwrap();
         (directory, config, config_path)
+    }
+
+    #[test]
+    fn launch_configs_without_a_readiness_field_keep_the_legacy_behavior() {
+        let (_directory, config, _) = launch_fixture();
+        let mut json = serde_json::to_value(&config).unwrap();
+        json.as_object_mut()
+            .unwrap()
+            .remove("readinessProtocol")
+            .unwrap();
+
+        let legacy: FabricLaunchConfig = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            legacy.readiness_protocol,
+            ReadinessProtocolManifest::default()
+        );
+        validate_launch_config(&legacy).unwrap();
+    }
+
+    #[test]
+    fn authenticated_v2_manifest_is_rejected_during_config_validation_before_world_resolution() {
+        let (_, mut config, _) = launch_fixture();
+        config.readiness_protocol.version =
+            crate::readiness_protocol::ReadinessProtocolVersion::AuthenticatedV2;
+
+        let error = validate_launch_config(&config).unwrap_err();
+        assert!(error.contains("missing capabilities"));
+    }
+
+    #[test]
+    fn authenticated_v2_missing_provider_is_rejected_at_launch_entry_without_filesystem_or_child_side_effects(
+    ) {
+        let (directory, mut config, config_path) = launch_fixture();
+        let game_directory = directory.path().join("uncreated-v2-game-directory");
+        config.working_directory = game_directory.clone();
+        config.readiness_protocol.version =
+            crate::readiness_protocol::ReadinessProtocolVersion::AuthenticatedV2;
+        let config_bytes = serde_json::to_vec_pretty(&config).unwrap();
+        fs::write(&config_path, &config_bytes).unwrap();
+
+        let attestation_path = config_path
+            .parent()
+            .unwrap()
+            .join("embedded-runtime.attestation.json");
+        let mut attestation: GeneratedLaunchAttestation =
+            serde_json::from_slice(&fs::read(&attestation_path).unwrap()).unwrap();
+        attestation.embedded_runtime_config_sha256 = encode_hex(&Sha256::digest(&config_bytes));
+        fs::write(
+            &attestation_path,
+            serde_json::to_vec_pretty(&attestation).unwrap(),
+        )
+        .unwrap();
+
+        let error = select_and_launch(&config_path).unwrap_err();
+        assert!(error.contains("missing capabilities"), "{error}");
+        assert!(!game_directory.exists());
     }
 
     #[test]

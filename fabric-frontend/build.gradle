@@ -25,6 +25,7 @@ def phase4RunDirectory = layout.buildDirectory.dir("phase4-runs/${phase4RunDirec
 def observationReport = layout.buildDirectory.file('phase2-observations.json')
 def embeddedLaunchConfig = layout.buildDirectory.file('phase4/embedded-runtime.json')
 def embeddedLaunchAttestation = layout.buildDirectory.file('phase4/embedded-runtime.attestation.json')
+def readinessLaunchClasspathManifest = layout.buildDirectory.file('readiness/launch-classpath.bin')
 def nativeRuntimeOriginSnapshotHeader = layout.projectDirectory.file('src/agent/native/runtime_origin_snapshot.h')
 def nativeRuntimeOriginSnapshotTestSource = layout.projectDirectory.file('src/test/native/runtime_origin_snapshot_test.c')
 def nativeRuntimeOriginSnapshotTestExecutable = layout.buildDirectory.file('native-tests/runtime_origin_snapshot_test')
@@ -215,7 +216,9 @@ dependencyLocking {
 }
 
 sourceSets {
-    bridge {}
+    bridge {
+        resources.srcDir '../protocol'
+    }
     agent {}
     noopMod {
         java.srcDir 'src/noopmod/java'
@@ -319,8 +322,32 @@ tasks.register('validatePhase4RunDirectory') {
     }
 }
 
+tasks.register('verifyFullJavaReadinessProviders', JavaExec) {
+    dependsOn tasks.named('configureLaunch'), tasks.named('bridgeJar'), tasks.named('classes')
+    // Run trusted verifier code from the bridge artifact alone. It reconstructs
+    // the launch classloader separately, including manifest and multi-release JAR rules.
+    classpath = files(tasks.named('bridgeJar').get().archiveFile.get().asFile)
+    javaLauncher = jdk17Launcher
+    mainClass = 'dev.rsfabric.bridge.FullJavaReadinessProviderVerifier'
+    args tasks.named('bridgeJar').get().archiveFile.get().asFile.absolutePath,
+            readinessLaunchClasspathManifest.get().asFile.absolutePath
+    inputs.files(providers.provider { runServerTask.get().classpath.files })
+            .withPropertyName('readinessLaunchClasspathFiles')
+    inputs.property('readinessLaunchClasspathOrder', providers.provider { runServerTask.get().classpath.asPath })
+    doFirst {
+        // Preserve the lexical launch path. Manifest Class-Path entries are resolved relative to
+        // the classpath URL, so canonicalizing a symlink can change which JAR Java actually loads.
+        def launchEntries = runServerTask.get().classpath.files.collect { it.absolutePath }
+        def manifest = readinessLaunchClasspathManifest.get().asFile
+        rejectSymlinkPath(manifest)
+        manifest.parentFile.mkdirs()
+        rejectSymlinkPath(manifest)
+        manifest.bytes = (launchEntries.join('\u0000') + '\u0000').getBytes('UTF-8')
+    }
+}
+
 tasks.register('writeEmbeddedRuntimeConfig') {
-    dependsOn tasks.named('configureLaunch'), tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory')
+    dependsOn tasks.named('configureLaunch'), tasks.named('classes'), tasks.named('observerAgentJar'), tasks.named('bridgeJar'), tasks.named('noopModJar'), tasks.named('validatePhase4RunDirectory'), tasks.named('verifyFullJavaReadinessProviders')
     inputs.property('embeddedMainClass', providers.provider { runServerTask.get().mainClass.get() })
     // Read the configured launch task's classpath as values. A provider mapped
     // from runServerTask itself would make Gradle execute the server task here.
@@ -333,6 +360,11 @@ tasks.register('writeEmbeddedRuntimeConfig') {
     inputs.property('embeddedMinecraftVersion', providers.provider { minecraft_version })
     inputs.property('embeddedFabricLoaderVersion', providers.provider { loader_version })
     inputs.property('embeddedFabricApiVersion', providers.provider { fabric_api_version })
+    inputs.property(
+            'fullJavaReadinessProtocol',
+            providers.gradleProperty('rsfabric.fullJavaReadinessProtocol').orElse('legacy-v1'))
+    inputs.file('../protocol/full-java-readiness.properties')
+            .withPropertyName('fullJavaReadinessContract')
     inputs.property('embeddedDliLaunchConfigSha256', providers.provider {
         def argument = runServerTask.get().allJvmArgs.find { it.startsWith('-Dfabric.dli.config=') }
         if (argument == null) {
@@ -356,7 +388,57 @@ tasks.register('writeEmbeddedRuntimeConfig') {
             modArchive,
             phase4ServerProperties
         )
+        def readinessProtocolVersion = embeddedInputs.fullJavaReadinessProtocol.toString()
+        def readinessContract = new Properties()
+        file('../protocol/full-java-readiness.properties').withInputStream {
+            readinessContract.load(it)
+        }
+        def legacyProtocolVersion = readinessContract.getProperty('legacy.version')
+        def authenticatedProtocolVersion = readinessContract.getProperty('authenticated.version')
+        if (!(readinessProtocolVersion in [legacyProtocolVersion, authenticatedProtocolVersion])) {
+            throw new GradleException("unsupported FullJava readiness protocol: ${readinessProtocolVersion}")
+        }
+        def requiredCapabilityValue = readinessContract.getProperty('authenticated.capabilities')
+        if (requiredCapabilityValue == null || requiredCapabilityValue.isEmpty()) {
+            throw new GradleException('readiness contract is missing authenticated.capabilities')
+        }
+        def requiredCapabilities = requiredCapabilityValue.split(',', -1).toList()
+        if (requiredCapabilities.size() != requiredCapabilities.toSet().size()) {
+            throw new GradleException('readiness contract contains duplicate required capabilities')
+        }
+        def providerValue = readinessContract.getProperty('authenticated.providers')
+        if (providerValue == null) {
+            throw new GradleException('readiness provider registry is missing authenticated.providers')
+        }
+        def providerEntries = providerValue.isEmpty() ? [] : providerValue.split(',', -1).toList()
+        def registeredCapabilities = []
+        providerEntries.each { entry ->
+            def fields = entry.split('=', -1)
+            if (fields.length != 2
+                    || !fields[1].matches('[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*')) {
+                throw new GradleException("invalid readiness provider registration: ${entry}")
+            }
+            def capability = fields[0]
+            if (!requiredCapabilities.contains(capability) || registeredCapabilities.contains(capability)) {
+                throw new GradleException("duplicate or unknown readiness provider capability: ${capability}")
+            }
+            def providerClassFile = fields[1].replace('.', '/') + '.class'
+            def compiledInBridge = sourceSets.bridge.output.classesDirs.files.any {
+                new File(it, providerClassFile).isFile()
+            }
+            if (!compiledInBridge) {
+                throw new GradleException(
+                        "registered readiness provider is not compiled in the bridge source set: ${fields[1]}")
+            }
+            registeredCapabilities.add(capability)
+        }
         def launchConfig = [
+            readinessProtocol: [
+                version: readinessProtocolVersion,
+                capabilities: readinessProtocolVersion == authenticatedProtocolVersion
+                        ? registeredCapabilities
+                        : []
+            ],
             mainClass: embeddedInputs.embeddedMainClass,
             classpath: embeddedInputs.embeddedClasspathOrder,
             jvmArgs: embeddedInputs.embeddedJvmArguments,
