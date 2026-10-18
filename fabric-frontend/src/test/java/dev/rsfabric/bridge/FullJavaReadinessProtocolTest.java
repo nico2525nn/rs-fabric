@@ -50,7 +50,7 @@ final class FullJavaReadinessProtocolTest {
                 providerRegistry,
                 FullJavaReadinessProtocol.registeredProviderRegistry(
                         FullJavaReadinessProtocol.registryResourceCodeSource(registryResource)));
-        assertEquals(List.of(), List.copyOf(providerRegistry.keySet()));
+        assertEquals(List.of(Capability.SESSION_PATH), List.copyOf(providerRegistry.keySet()));
         for (var registration : providerRegistry.entrySet()) {
             Class<?> providerClass =
                     Class.forName(
@@ -82,7 +82,7 @@ final class FullJavaReadinessProtocolTest {
     }
 
     @Test
-    void legacyProtocolRemainsValidAndAuthenticatedV2FailsClosedWithoutProviders() {
+    void legacyProtocolRemainsValidAndAuthenticatedV2FailsClosedWithoutEveryProvider() {
         FullJavaReadinessProtocol.validate(
                 FullJavaReadinessProtocol.Version.LEGACY_V1, List.of(), List.of());
 
@@ -99,7 +99,7 @@ final class FullJavaReadinessProtocolTest {
                         FullJavaReadinessProtocol.validate(
                                 FullJavaReadinessProtocol.Version.AUTHENTICATED_V2,
                                 FullJavaReadinessProtocol.AUTHENTICATED_V2_REQUIRED_CAPABILITIES,
-                                List.of()));
+                                List.of(Capability.SESSION_PATH)));
     }
 
     @Test
@@ -513,12 +513,34 @@ final class FullJavaReadinessProtocolTest {
     }
 
     @Provider(Capability.SESSION_PATH)
-    static final class MatchingSessionPathProvider {}
+    public static final class MatchingSessionPathProvider implements FullJavaReadinessProtocol.EvidenceProvider {
+        public MatchingSessionPathProvider() {}
+
+        @Override
+        public Capability capability() {
+            return Capability.SESSION_PATH;
+        }
+    }
 
     @Provider(Capability.EFFECTIVE_PROPERTIES)
-    static final class MismatchedEffectivePropertiesProvider {}
+    public static final class MismatchedEffectivePropertiesProvider
+            implements FullJavaReadinessProtocol.EvidenceProvider {
+        public MismatchedEffectivePropertiesProvider() {}
 
-    static final class UnannotatedReadinessProvider {}
+        @Override
+        public Capability capability() {
+            return Capability.EFFECTIVE_PROPERTIES;
+        }
+    }
+
+    public static final class UnannotatedReadinessProvider implements FullJavaReadinessProtocol.EvidenceProvider {
+        public UnannotatedReadinessProvider() {}
+
+        @Override
+        public Capability capability() {
+            return Capability.SESSION_PATH;
+        }
+    }
 
     @Test
     void authenticatedV2PayloadEncodersMatchSharedGoldenVectors() throws Exception {

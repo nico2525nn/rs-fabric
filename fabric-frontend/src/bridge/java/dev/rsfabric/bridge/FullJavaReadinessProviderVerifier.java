@@ -71,6 +71,43 @@ public final class FullJavaReadinessProviderVerifier {
                                 + ": "
                                 + registration.getValue());
             }
+            Class<?> evidenceProviderType;
+            try {
+                evidenceProviderType = Class.forName(
+                        FullJavaReadinessProtocol.EvidenceProvider.class.getName(), false, classLoader);
+            } catch (ClassNotFoundException exception) {
+                throw new IllegalStateException("readiness EvidenceProvider contract is absent from the launch classpath", exception);
+            }
+            if (!evidenceProviderType.isAssignableFrom(providerClass)) {
+                throw new IllegalStateException(
+                        "registered readiness provider does not implement EvidenceProvider: "
+                                + registration.getValue());
+            }
+            Object evidenceProvider;
+            try {
+                evidenceProvider = providerClass.getConstructor().newInstance();
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException(
+                        "registered readiness provider needs a public no-argument constructor: "
+                                + registration.getValue(),
+                        exception);
+            }
+            Object capability;
+            try {
+                capability = evidenceProviderType.getMethod("capability").invoke(evidenceProvider);
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException(
+                        "cannot inspect the registered readiness provider capability: "
+                                + registration.getValue(),
+                        exception);
+            }
+            if (!(capability instanceof Enum<?> value) || !value.name().equals(registration.getKey().name())) {
+                throw new IllegalStateException(
+                        "registered readiness provider instance does not match capability "
+                                + registration.getKey().configValue()
+                                + ": "
+                                + registration.getValue());
+            }
         }
     }
 

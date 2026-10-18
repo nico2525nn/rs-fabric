@@ -1,17 +1,21 @@
 package dev.rsfabric.frontend.observer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.instrument.IllegalClassFormatException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.Permission;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -28,6 +32,91 @@ final class WorldAuthoritySessionTransformerTest {
     private static final String PATH_RESOLVER =
             "net/minecraft/world/level/storage/LevelStorage";
     private static final String REDIRECT_HELPER = "$rsfabric$redirectWorldSessionPath$8_3";
+    private static final String SESSION_PATH_VERIFIER = "$rsfabric$verifyConstructedSessionPath$8_3";
+
+    @Test
+    void normalizesOnlyFabricRegistrySyncMixinGeneratedNames() {
+        String normalized = "handler$<fabric-registry-sync-v0>$readWorldProperties";
+        assertEquals(normalized, WorldAuthoritySessionTransformer.normalizeMixinMethodName(
+                "handler$zgk000$fabric-registry-sync-v0$readWorldProperties"));
+        assertEquals(normalized, WorldAuthoritySessionTransformer.normalizeMixinMethodName(
+                "handler$zgo000$fabric-registry-sync-v0$readWorldProperties"));
+        assertEquals("handler$abc123$other-mod$readWorldProperties",
+                WorldAuthoritySessionTransformer.normalizeMixinMethodName(
+                        "handler$abc123$other-mod$readWorldProperties"));
+    }
+
+    @Test
+    void pinsPostMixinPathAndPersistenceMethodsWhileAllowingUnrelatedMixinAdditions() throws Exception {
+        String levelSaveClass = "net/minecraft/world/level/storage/LevelStorage$LevelSave";
+        for (String className : List.of(SESSION_CLASS, levelSaveClass)) {
+            try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(className + ".class")) {
+                assertNotNull(classBytes, "pinned Minecraft world-path class must be on the test classpath");
+                byte[] pinnedBytes = classBytes.readAllBytes();
+                assertDoesNotThrow(
+                        () -> WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(className, pinnedBytes));
+                if (SESSION_CLASS.equals(className)) {
+                    assertDoesNotThrow(() -> WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(
+                            className, addUnrelatedMixinMembers(pinnedBytes)));
+                }
+                List<String[]> pathMethods = SESSION_CLASS.equals(className)
+                        ? List.of(
+                                new String[] {"getDirectory", "(Lnet/minecraft/util/WorldSavePath;)Ljava/nio/file/Path;"},
+                                new String[] {"getWorldDirectory", "(Lnet/minecraft/registry/RegistryKey;)Ljava/nio/file/Path;"},
+                                new String[] {"createSaveHandler", "()Lnet/minecraft/world/WorldSaveHandler;"})
+                        : List.of(
+                                new String[] {"getPath", "(Lnet/minecraft/util/WorldSavePath;)Ljava/nio/file/Path;"},
+                                new String[] {"path", "()Ljava/nio/file/Path;"},
+                                new String[] {"getLevelDatPath", "()Ljava/nio/file/Path;"});
+                for (String[] pathMethod : pathMethods) {
+                    byte[] overwritten = overwriteMethodBody(
+                            pinnedBytes, pathMethod[0], pathMethod[1], Opcodes.ARETURN);
+                    assertThrows(
+                            IllegalClassFormatException.class,
+                            () -> WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(className, overwritten));
+                }
+            }
+        }
+    }
+
+    @Test
+    void pinsThePostMixinSessionFactoryBeforeAddingTheDescriptorRedirect() throws Exception {
+        byte[] pinned = levelStorageClass();
+        assertDoesNotThrow(() -> WorldAuthoritySessionTransformer.verifyPinnedCreateSessionMethod(pinned));
+        byte[] overwritten = overwriteMethodBody(
+                pinned, "createSession", CREATE_SESSION_DESCRIPTOR, Opcodes.ARETURN);
+        assertThrows(
+                IllegalClassFormatException.class,
+                () -> WorldAuthoritySessionTransformer.verifyPinnedCreateSessionMethod(overwritten));
+    }
+
+    @Test
+    void allowsAccessWideningWithoutAllowingPathCodeChanges() throws Exception {
+        byte[] pinned = sessionClass();
+        ClassReader reader = new ClassReader(pinned);
+        ClassWriter writer = new ClassWriter(reader, 0);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if ("<init>".equals(name) && SESSION_CONSTRUCTOR_DESCRIPTOR.equals(descriptor)) {
+                    access = (access & ~Opcodes.ACC_PRIVATE) | Opcodes.ACC_PUBLIC;
+                }
+                return super.visitMethod(access, name, descriptor, signature, exceptions);
+            }
+        }, 0);
+        assertDoesNotThrow(() -> WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(
+                SESSION_CLASS, writer.toByteArray()));
+    }
+
+    private static byte[] sessionClass() throws Exception {
+        try (InputStream classBytes = WorldAuthoritySessionTransformerTest.class
+                .getClassLoader()
+                .getResourceAsStream(SESSION_CLASS + ".class")) {
+            assertNotNull(classBytes, "pinned Minecraft Session class must be on the test classpath");
+            return classBytes.readAllBytes();
+        }
+    }
 
     @Test
     void rewritesOnlyTheResolvedSessionPathAndKeepsTheLogicalWorldNameArgument() throws Exception {
@@ -112,6 +201,9 @@ final class WorldAuthoritySessionTransformerTest {
                         if (SESSION_CLASS.equals(owner) && "<init>".equals(method)) {
                             calls.add(owner + ".<init>" + methodDescriptor);
                         }
+                        if (LEVEL_STORAGE_CLASS.equals(owner) && SESSION_PATH_VERIFIER.equals(method)) {
+                            calls.add(owner + "." + method + methodDescriptor);
+                        }
                     }
                 };
             }
@@ -120,8 +212,8 @@ final class WorldAuthoritySessionTransformerTest {
         assertNotNull(rewritten);
         assertEquals(1, helperDefinitions[0]);
         assertEquals(4, helperReturnLocal[0]);
-        assertEquals(List.of(descriptor), constants);
-        assertEquals(List.of(Opcodes.ICONST_1), loaderIdentityConstants);
+        assertEquals(List.of(descriptor, descriptor), constants);
+        assertEquals(List.of(Opcodes.ICONST_1, Opcodes.ICONST_1, Opcodes.ICONST_1), loaderIdentityConstants);
         assertTrue(helperCalls.contains(
                 "java/nio/file/Files.isDirectory(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z"));
         assertTrue(helperCalls.contains(
@@ -129,9 +221,14 @@ final class WorldAuthoritySessionTransformerTest {
         assertTrue(helperCalls.contains("java/lang/Boolean.toString(Z)Ljava/lang/String;"));
         assertEquals(List.of(
                 "logical-name",
+                "logical-name",
                 "java/lang/Object.getClass()Ljava/lang/Class;",
                 PATH_RESOLVER + "." + REDIRECT_HELPER + "(Ljava/nio/file/Path;ILjava/lang/Class;Z)Ljava/nio/file/Path;",
-                SESSION_CLASS + ".<init>" + SESSION_CONSTRUCTOR_DESCRIPTOR), calls);
+                SESSION_CLASS + ".<init>" + SESSION_CONSTRUCTOR_DESCRIPTOR,
+                "java/lang/Object.getClass()Ljava/lang/Class;",
+                LEVEL_STORAGE_CLASS + "." + SESSION_PATH_VERIFIER
+                        + "(Ljava/lang/Object;ILjava/lang/Class;Z)V"), calls);
+        WorldAuthoritySessionTransformer.verifyGuardedLevelStorage(rewritten);
     }
 
     @Test
@@ -140,6 +237,46 @@ final class WorldAuthoritySessionTransformerTest {
                 () -> WorldAuthoritySessionTransformer.transformLevelStorage(new byte[] {0, 1, 2}, 197));
         assertThrows(IllegalClassFormatException.class,
                 () -> WorldAuthoritySessionTransformer.transformLevelStorage(emptyLevelStorageClass(), 197));
+    }
+
+    @Test
+    void postMixinVerifierRejectsAClassWithoutTheInstalledSessionAndReturnGuards() throws Exception {
+        assertThrows(
+                IllegalClassFormatException.class,
+                () -> WorldAuthoritySessionTransformer.verifyGuardedLevelStorage(levelStorageClass()));
+    }
+
+    @Test
+    void constructedSessionDirectoryMustResolveToTheHeldAuthorityInode(@TempDir Path directory) throws Exception {
+        Path authority = Files.createDirectory(directory.resolve("authority"));
+        Path sameInode = authority.resolve(".");
+        Path decoy = Files.createDirectory(directory.resolve("decoy"));
+
+        WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
+                new SessionPathFixture(sameInode), authority);
+        assertThrows(
+                IllegalStateException.class,
+                () -> WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
+                        new SessionPathFixture(decoy), authority));
+        assertThrows(
+                IllegalStateException.class,
+                () -> WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
+                        new Object(), authority));
+    }
+
+    @Test
+    void worldPathResolversMustRemainInsideTheHeldAuthority(@TempDir Path directory) throws Exception {
+        Path authority = Files.createDirectory(directory.resolve("authority"));
+        Path expectedWorldFile = authority.resolve("playerdata").resolve("player.dat");
+        WorldAuthoritySessionTransformer.verifyPathRemainsWithinAuthority(expectedWorldFile, authority);
+        assertThrows(
+                IllegalStateException.class,
+                () -> WorldAuthoritySessionTransformer.verifyPathRemainsWithinAuthority(
+                        directory.resolve("decoy").resolve("player.dat"), authority));
+        assertThrows(
+                IllegalStateException.class,
+                () -> WorldAuthoritySessionTransformer.verifyPathRemainsWithinAuthority(
+                        authority.resolve("..").resolve("decoy").resolve("player.dat"), authority));
     }
 
     @SuppressWarnings("removal")
@@ -177,44 +314,81 @@ final class WorldAuthoritySessionTransformerTest {
         try (InputStream classBytes = getClass().getClassLoader().getResourceAsStream(
                 "net/minecraft/world/level/storage/LevelStorage.class")) {
             assertNotNull(classBytes, "pinned Minecraft 1.20.1 LevelStorage class must be on the test classpath");
-            byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(classBytes.readAllBytes(), 197);
+            byte[] levelStorage = classBytes.readAllBytes();
+            assertDoesNotThrow(() -> WorldAuthoritySessionTransformer.verifyPinnedCreateSessionMethod(levelStorage));
+            byte[] rewritten = WorldAuthoritySessionTransformer.transformLevelStorage(levelStorage, 197);
             assertNotNull(rewritten);
+            WorldAuthoritySessionTransformer.verifyGuardedLevelStorage(rewritten);
         }
     }
 
-    private static byte[] levelStorageClass() {
-        ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LEVEL_STORAGE_CLASS, null, "java/lang/Object", null);
-        var constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
-        constructor.visitCode();
-        constructor.visitVarInsn(Opcodes.ALOAD, 0);
-        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-        constructor.visitInsn(Opcodes.RETURN);
-        constructor.visitMaxs(1, 1);
-        constructor.visitEnd();
+    private static byte[] levelStorageClass() throws Exception {
+        try (InputStream classBytes = WorldAuthoritySessionTransformerTest.class
+                .getClassLoader()
+                .getResourceAsStream(LEVEL_STORAGE_CLASS + ".class")) {
+            assertNotNull(classBytes, "pinned Minecraft LevelStorage class must be on the test classpath");
+            return classBytes.readAllBytes();
+        }
+    }
 
-        var method = writer.visitMethod(Opcodes.ACC_PUBLIC, "createSession", CREATE_SESSION_DESCRIPTOR, null, null);
-        method.visitCode();
-        method.visitTypeInsn(Opcodes.NEW, SESSION_CLASS);
-        method.visitInsn(Opcodes.DUP);
-        method.visitVarInsn(Opcodes.ALOAD, 0);
-        method.visitVarInsn(Opcodes.ALOAD, 1);
-        method.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                "java/nio/file/Path",
-                "of",
-                "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;",
-                true);
-        method.visitMethodInsn(
-                Opcodes.INVOKESPECIAL,
-                SESSION_CLASS,
-                "<init>",
-                SESSION_CONSTRUCTOR_DESCRIPTOR,
-                false);
-        method.visitInsn(Opcodes.ARETURN);
-        method.visitMaxs(6, 2);
-        method.visitEnd();
-        writer.visitEnd();
+    private static byte[] overwriteMethodBody(
+            byte[] classBytes, String targetName, String targetDescriptor, int returnOpcode) {
+        ClassReader reader = new ClassReader(classBytes);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!targetName.equals(name) || !targetDescriptor.equals(descriptor)) return output;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitEnd() {
+                        output.visitCode();
+                        output.visitInsn(Opcodes.ACONST_NULL);
+                        output.visitInsn(returnOpcode);
+                        output.visitMaxs(1, 2);
+                        output.visitEnd();
+                    }
+                };
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] addUnrelatedMixinMembers(byte[] classBytes) {
+        ClassReader reader = new ClassReader(classBytes);
+        ClassWriter writer = new ClassWriter(reader, 0);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public void visit(
+                    int version,
+                    int access,
+                    String name,
+                    String signature,
+                    String superName,
+                    String[] interfaces) {
+                super.visit(
+                        version,
+                        access,
+                        name,
+                        "Ljava/lang/Object;Ljava/lang/AutoCloseable;",
+                        superName,
+                        interfaces);
+            }
+
+            @Override
+            public void visitEnd() {
+                var field = super.visitField(Opcodes.ACC_PRIVATE, "fabricRegistryState", "Ljava/util/Map;", null, null);
+                field.visitEnd();
+                MethodVisitor addedMethod = super.visitMethod(Opcodes.ACC_PRIVATE, "fabricSaveRegistryState", "()V", null, null);
+                addedMethod.visitCode();
+                addedMethod.visitInsn(Opcodes.RETURN);
+                addedMethod.visitMaxs(0, 1);
+                addedMethod.visitEnd();
+                super.visitEnd();
+            }
+        }, 0);
         return writer.toByteArray();
     }
 
@@ -228,6 +402,14 @@ final class WorldAuthoritySessionTransformerTest {
     private static final class DefiningClassLoader extends ClassLoader {
         Class<?> define(byte[] bytes) {
             return defineClass(LEVEL_STORAGE_CLASS.replace('/', '.'), bytes, 0, bytes.length);
+        }
+    }
+
+    private static final class SessionPathFixture {
+        private final Path directory;
+
+        private SessionPathFixture(Path directory) {
+            this.directory = directory;
         }
     }
 }

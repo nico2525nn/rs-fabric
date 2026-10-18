@@ -430,6 +430,15 @@ pub enum ReadinessProtocolVersion {
     AuthenticatedV2,
 }
 
+impl ReadinessProtocolVersion {
+    pub fn config_value(self) -> &'static str {
+        match self {
+            Self::LegacyV1 => "legacy-v1",
+            Self::AuthenticatedV2 => "authenticated-v2",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum ReadinessCapability {
     #[serde(rename = "session-path")]
@@ -632,7 +641,10 @@ mod tests {
             Some(magic_hex.as_str())
         );
         assert_eq!(AUTHENTICATED_V2_REQUIRED_CAPABILITIES.len(), 4);
-        assert_eq!(registered_capabilities().unwrap(), []);
+        assert_eq!(
+            registered_capabilities().unwrap(),
+            [ReadinessCapability::SessionPath]
+        );
         let record_order = AUTHENTICATED_V2_RECORD_ORDER
             .iter()
             .map(|record| char::from(record.wire_byte()).to_string())
@@ -686,10 +698,16 @@ mod tests {
             .map(|capability| capability.config_value())
             .collect::<Vec<_>>()
             .join(",");
-        assert_eq!(
-            fixture.get("authenticated.providers").unwrap().as_deref(),
-            Some(provider_names.as_str())
-        );
+        let fixture_provider_names = fixture
+            .get("authenticated.providers")
+            .unwrap()
+            .as_deref()
+            .unwrap()
+            .split(',')
+            .map(|registration| registration.split_once('=').unwrap().0)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(provider_names, fixture_provider_names);
     }
 
     #[test]
