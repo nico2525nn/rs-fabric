@@ -3,7 +3,7 @@ use std::{
     fs::File,
     io::Write,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
-    process::Stdio,
+    process::{Child, ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
@@ -1252,67 +1252,15 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             FullJavaReadinessDetector::authenticated_v2(resolved.authorized_raw_properties_digest)
         }
     };
-    let status = loop {
-        match log_receiver.recv_timeout(Duration::from_millis(50)) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
-        }
-        if let Some(error) = readiness.authenticated_v2_failure().map(str::to_owned) {
-            let _ = child.kill();
-            let _ = child.wait();
-            readiness_reader_running.store(false, Ordering::Release);
-            drop(log_receiver);
-            drop(stdout);
-            drop(stderr);
-            // Descendants may keep inherited pipes open, so these readers are
-            // detached after the supervisor closes its read ends.
-            drop(stdout_reader);
-            drop(stderr_reader);
-            drop(readiness_reader);
-            return Err(format!(
-                "FULL_JAVA authenticated-v2 readiness stream failed: {error}"
-            ));
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {}
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                readiness_reader_running.store(false, Ordering::Release);
-                drop(log_receiver);
-                drop(stdout_reader);
-                drop(stderr_reader);
-                drop(readiness_reader);
-                return Err(format!("cannot inspect FULL_JAVA child status: {error}"));
-            }
-        }
-    };
-
-    // A fork+exec descendant may intentionally outlive the JVM and keep the
-    // captured stdout/stderr pipe open. Drain a bounded tail after the JVM exits,
-    // then detach any blocked readers so descendants cannot retain the world lease.
-    let output_drain_deadline = Instant::now() + Duration::from_millis(250);
-    while Instant::now() < output_drain_deadline {
-        let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
-        match log_receiver.recv_timeout(remaining) {
-            Ok(chunk) => relay_full_java_child_output(
-                chunk,
-                &mut stdout,
-                &mut stderr,
-                &mut readiness,
-                &mut server_ready,
-            ),
-            Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
-        }
-    }
+    let supervised = supervise_full_java_child(
+        &mut child,
+        &log_receiver,
+        &mut stdout,
+        &mut stderr,
+        &mut readiness,
+        &mut server_ready,
+        world_authority,
+    );
     drop(log_receiver);
     readiness_reader_running.store(false, Ordering::Release);
     drop(stdout);
@@ -1322,6 +1270,12 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     drop(stdout_reader);
     drop(stderr_reader);
     drop(readiness_reader);
+    let (status, authenticated_v2_failure) = supervised?;
+    if let Some(error) = authenticated_v2_failure {
+        return Err(format!(
+            "FULL_JAVA authenticated-v2 readiness stream failed; Java child was gracefully stopped and reaped: {error}"
+        ));
+    }
     let child_exit_code = status.code().unwrap_or(1);
     let exit_code = if server_ready {
         child_exit_code
@@ -1370,6 +1324,90 @@ fn jvm_arguments_with_dli_snapshot(
         ));
     }
     Ok(arguments)
+}
+
+#[cfg(target_os = "linux")]
+fn supervise_full_java_child(
+    child: &mut Child,
+    log_receiver: &mpsc::Receiver<ChildOutputChunk>,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+    readiness: &mut FullJavaReadinessDetector,
+    server_ready: &mut bool,
+    world_authority: WorldAuthorityLease,
+) -> Result<(ExitStatus, Option<String>), String> {
+    let mut authenticated_v2_failure = None;
+    let status = loop {
+        match log_receiver.recv_timeout(Duration::from_millis(50)) {
+            Ok(chunk) => {
+                relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready)
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
+        }
+
+        if authenticated_v2_failure.is_none() {
+            if let Some(error) = readiness.authenticated_v2_failure() {
+                request_full_java_graceful_shutdown(child)?;
+                authenticated_v2_failure = Some(error.to_owned());
+            }
+        }
+
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                let shutdown = request_full_java_graceful_shutdown(child);
+                return match shutdown {
+                    Ok(()) => Err(format!(
+                        "cannot inspect FULL_JAVA child status; requested graceful shutdown before supervisor exit: {error}"
+                    )),
+                    Err(shutdown_error) => Err(format!(
+                        "cannot inspect FULL_JAVA child status: {error}; graceful shutdown request also failed: {shutdown_error}"
+                    )),
+                };
+            }
+        }
+    };
+
+    // A fork+exec descendant may intentionally outlive the JVM and keep the
+    // captured stdout/stderr pipe open. Drain a bounded tail after the JVM exits,
+    // then let the caller detach any blocked readers.
+    let output_drain_deadline = Instant::now() + Duration::from_millis(250);
+    while Instant::now() < output_drain_deadline {
+        let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
+        match log_receiver.recv_timeout(remaining) {
+            Ok(chunk) => {
+                relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready);
+                if authenticated_v2_failure.is_none() {
+                    authenticated_v2_failure =
+                        readiness.authenticated_v2_failure().map(str::to_owned);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+
+    // Keep the parent lease through the child's graceful save, exit, and reap.
+    drop(world_authority);
+    Ok((status, authenticated_v2_failure))
+}
+
+#[cfg(target_os = "linux")]
+fn request_full_java_graceful_shutdown(child: &Child) -> Result<(), String> {
+    let pid = libc::pid_t::try_from(child.id())
+        .map_err(|error| format!("FULL_JAVA child PID cannot be represented: {error}"))?;
+    // SIGTERM enters HotSpot's shutdown path, which invokes Minecraft's save and
+    // stop hooks. The launch validator rejects JVM flags that disable this contract.
+    if unsafe { libc::kill(pid, libc::SIGTERM) } == -1 {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            return Err(format!(
+                "cannot request graceful shutdown from FULL_JAVA child: {error}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -1754,8 +1792,8 @@ mod tests {
     use super::{
         child_authority_readiness_pipe, forward_child_authority_readiness,
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
-        prepare_full_java_startup_inputs, relay_full_java_child_output, ChildOutputChunk,
-        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
+        prepare_full_java_startup_inputs, relay_full_java_child_output, supervise_full_java_child,
+        ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
     };
 
     #[cfg(target_os = "linux")]
@@ -1957,6 +1995,121 @@ mod tests {
         running.store(false, Ordering::Release);
         reader_thread.join().unwrap();
         assert!(server_ready);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn invalid_authenticated_v2_requests_graceful_save_and_reaps_child_before_releasing_authority()
+    {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+            sync::mpsc,
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared =
+            prepare_world_root(&game_directory, "saves/phase8-invalid-readiness").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let handoff = world_authority.prepare_child_handoff().unwrap();
+        let world_fd = handoff.descriptor_number();
+        let ready_marker = directory.path().join("child-ready-for-signal");
+        let stopping_marker = directory.path().join("child-running-save-hook");
+
+        let mut command = Command::new("/bin/bash");
+        command
+            .arg("-c")
+            .arg(
+                "trap 'printf stopping > \"$RS_FABRIC_TEST_STOPPING_MARKER\"; IFS= read -r token; printf saved > \"/proc/self/fd/$RS_FABRIC_TEST_WORLD_FD/graceful-shutdown.marker\"; exit 0' TERM; printf ready > \"$RS_FABRIC_TEST_READY_MARKER\"; while :; do :; done",
+            )
+            .env("RS_FABRIC_TEST_STOPPING_MARKER", &stopping_marker)
+            .env("RS_FABRIC_TEST_READY_MARKER", &ready_marker)
+            .env("RS_FABRIC_TEST_WORLD_FD", world_fd.to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = world_authority
+            .spawn_child_with_inherited_fds(&mut command, &handoff, &[])
+            .unwrap();
+        drop(handoff);
+        let mut child_stdin = child.stdin.take().unwrap();
+
+        let start_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < start_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            ready_marker.exists(),
+            "child did not initialize its SIGTERM hook"
+        );
+
+        let expected_digest: [u8; 32] = Sha256::digest(b"server properties").into();
+        let mut trailing_after_setup = authenticated_v2_stream(expected_digest, b'D');
+        trailing_after_setup.push(b'X');
+        let mut readiness = FullJavaReadinessDetector::authenticated_v2(expected_digest);
+        let (sender, receiver) = mpsc::sync_channel(4);
+        sender
+            .send(ChildOutputChunk {
+                stream: ChildOutputStream::AuthorityReadiness,
+                bytes: trailing_after_setup,
+            })
+            .unwrap();
+        drop(sender);
+
+        let supervisor = thread::spawn(move || {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            let mut server_ready = false;
+            let result = supervise_full_java_child(
+                &mut child,
+                &receiver,
+                &mut stdout,
+                &mut stderr,
+                &mut readiness,
+                &mut server_ready,
+                world_authority,
+            );
+            (result, server_ready)
+        });
+
+        let stop_deadline = Instant::now() + Duration::from_secs(2);
+        while !stopping_marker.exists() && Instant::now() < stop_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            stopping_marker.exists(),
+            "malformed V2 receipt did not request the child's graceful stop"
+        );
+
+        let busy = match WorldAuthorityLease::acquire(&world_root) {
+            Ok(_) => panic!("another runtime acquired world authority during child save"),
+            Err(error) => error,
+        };
+        assert!(busy.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"), "{busy}");
+        child_stdin.write_all(b"complete save\n").unwrap();
+        child_stdin.flush().unwrap();
+
+        let (supervised, server_ready) = supervisor.join().unwrap();
+        let (status, failure) = supervised.unwrap();
+        assert!(
+            status.success(),
+            "gracefully stopped child exited with {status}"
+        );
+        assert!(!server_ready);
+        assert!(failure.is_some(), "malformed V2 receipt was not reported");
+        assert_eq!(
+            fs::read_to_string(world_root.join("graceful-shutdown.marker")).unwrap(),
+            "saved"
+        );
+
+        let reacquired = WorldAuthorityLease::acquire(&world_root)
+            .expect("authority should be released only after child save and reap");
+        drop(reacquired);
     }
 
     #[cfg(target_os = "linux")]
