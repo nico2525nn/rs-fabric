@@ -24,6 +24,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 #[cfg(target_os = "linux")]
+mod child_supervisor;
+
+#[cfg(target_os = "linux")]
+use self::child_supervisor::spawn_child_with_readers;
+
+#[cfg(target_os = "linux")]
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
 use crate::{
     bounded_io::{open_regular_file, read_regular_file},
@@ -1333,32 +1339,17 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let child_result =
-        world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds);
+    let (mut child, readers) = spawn_child_with_readers(readiness_reader, || {
+        world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds)
+    })?;
     drop(handoff);
-    let mut child = child_result?;
     drop(readiness_writer);
     println!("RS_FABRIC_FULL_JAVA_LAUNCH_STARTED pid={}", child.id());
-    let child_stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stdout was not captured by its supervisor".to_string())?;
-    let child_stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "FULL_JAVA child stderr was not captured by its supervisor".to_string())?;
-    let (log_sender, log_receiver) = mpsc::sync_channel(32);
-    let stdout_reader =
-        forward_child_output(ChildOutputStream::Stdout, child_stdout, log_sender.clone());
-    let stderr_reader =
-        forward_child_output(ChildOutputStream::Stderr, child_stderr, log_sender.clone());
-    let readiness_reader_running = Arc::new(AtomicBool::new(true));
-    let readiness_reader = forward_child_authority_readiness(
-        readiness_reader,
-        log_sender.clone(),
-        readiness_reader_running.clone(),
-    );
-    drop(log_sender);
+    let log_receiver = readers.receiver;
+    let stdout_reader = readers.stdout;
+    let stderr_reader = readers.stderr;
+    let readiness_reader = readers.readiness;
+    let readiness_reader_running = readers.readiness_running;
     let mut server_ready = false;
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
@@ -1874,95 +1865,98 @@ fn decode_proc_tcp_address(encoded: &str, family: u8) -> Option<[u8; 16]> {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", test))]
 fn forward_child_authority_readiness(
-    mut reader: File,
+    reader: File,
     sender: mpsc::SyncSender<ChildOutputChunk>,
     running: Arc<AtomicBool>,
 ) -> thread::JoinHandle<()> {
-    thread::spawn(move || {
-        let mut bytes = [0_u8; 16];
-        while running.load(Ordering::Acquire) {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => {
-                    let _ = sender.send(ChildOutputChunk {
-                        stream: ChildOutputStream::AuthorityReadinessEof,
-                        bytes: Vec::new(),
-                    });
-                    break;
-                }
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
-                            stream: ChildOutputStream::AuthorityReadiness,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => {
-                    let _ = sender.send(ChildOutputChunk {
-                        stream: ChildOutputStream::AuthorityReadiness,
-                        bytes: vec![0],
-                    });
-                    break;
-                }
-            }
-        }
-    })
+    thread::spawn(move || drain_child_authority_readiness(reader, sender, running))
 }
 
 #[cfg(target_os = "linux")]
-fn forward_child_output<R>(
-    stream: ChildOutputStream,
-    output: R,
+fn drain_child_authority_readiness(
+    mut reader: File,
     sender: mpsc::SyncSender<ChildOutputChunk>,
-) -> thread::JoinHandle<()>
-where
-    R: std::io::Read + Send + 'static,
-{
-    thread::spawn(move || {
-        let mut reader = output;
-        let mut bytes = [0_u8; 16 * 1024];
-        loop {
-            match std::io::Read::read(&mut reader, &mut bytes) {
-                Ok(0) => break,
-                Ok(length) => {
-                    if sender
-                        .send(ChildOutputChunk {
-                            stream,
-                            bytes: bytes[..length].to_vec(),
-                        })
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(error) => {
-                    let name = match stream {
-                        ChildOutputStream::Stdout => "stdout",
-                        ChildOutputStream::Stderr => "stderr",
-                        ChildOutputStream::AuthorityReadiness => "authority-readiness",
-                        ChildOutputStream::AuthorityReadinessEof => "authority-readiness-eof",
-                    };
-                    let _ = sender.send(ChildOutputChunk {
-                        stream,
-                        bytes: format!(
-                            "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
-                        )
-                        .into_bytes(),
-                    });
+    running: Arc<AtomicBool>,
+) {
+    let mut bytes = [0_u8; 16];
+    while running.load(Ordering::Acquire) {
+        match std::io::Read::read(&mut reader, &mut bytes) {
+            Ok(0) => {
+                let _ = sender.send(ChildOutputChunk {
+                    stream: ChildOutputStream::AuthorityReadinessEof,
+                    bytes: Vec::new(),
+                });
+                break;
+            }
+            Ok(length) => {
+                if sender
+                    .send(ChildOutputChunk {
+                        stream: ChildOutputStream::AuthorityReadiness,
+                        bytes: bytes[..length].to_vec(),
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => {
+                let _ = sender.send(ChildOutputChunk {
+                    stream: ChildOutputStream::AuthorityReadiness,
+                    bytes: vec![0],
+                });
+                break;
+            }
         }
-    })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn drain_child_output<R>(
+    stream: ChildOutputStream,
+    mut reader: R,
+    sender: mpsc::SyncSender<ChildOutputChunk>,
+) where
+    R: std::io::Read,
+{
+    let mut bytes = [0_u8; 16 * 1024];
+    loop {
+        match std::io::Read::read(&mut reader, &mut bytes) {
+            Ok(0) => break,
+            Ok(length) => {
+                if sender
+                    .send(ChildOutputChunk {
+                        stream,
+                        bytes: bytes[..length].to_vec(),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            Err(error) => {
+                let name = match stream {
+                    ChildOutputStream::Stdout => "stdout",
+                    ChildOutputStream::Stderr => "stderr",
+                    ChildOutputStream::AuthorityReadiness => "authority-readiness",
+                    ChildOutputStream::AuthorityReadinessEof => "authority-readiness-eof",
+                };
+                let _ = sender.send(ChildOutputChunk {
+                    stream,
+                    bytes: format!(
+                        "RS_FABRIC_FULL_JAVA_OUTPUT_READ_FAILED stream={name} error={error}\n"
+                    )
+                    .into_bytes(),
+                });
+                break;
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -2422,8 +2416,8 @@ mod tests {
         is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
         mark_full_java_server_ready, prepare_full_java_startup_inputs,
         relay_full_java_child_output, request_full_java_graceful_shutdown,
-        supervise_full_java_child, ChildOutputChunk, ChildOutputStream, DliLaunchConfigSnapshot,
-        FullJavaReadinessDetector,
+        spawn_child_with_readers, supervise_full_java_child, ChildOutputChunk, ChildOutputStream,
+        DliLaunchConfigSnapshot, FullJavaReadinessDetector,
     };
 
     #[cfg(target_os = "linux")]
@@ -2433,6 +2427,46 @@ mod tests {
     };
 
     static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn spawned_child_is_stopped_and_reaped_when_reader_attachment_fails() {
+        use std::process::Stdio;
+
+        let child_pid = AtomicU64::new(0);
+        let (readiness, _readiness_writer) = child_authority_readiness_pipe().unwrap();
+        let result = spawn_child_with_readers(readiness, || {
+            let child = std::process::Command::new("/bin/sleep")
+                .arg("30")
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|error| format!("cannot launch regression child: {error}"))?;
+            child_pid.store(u64::from(child.id()), Ordering::SeqCst);
+            Ok(child)
+        });
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("a child without captured stdout unexpectedly attached readers"),
+        };
+
+        assert!(
+            error.contains("spawned child was stopped and reaped"),
+            "unexpected error: {error}"
+        );
+        let pid = child_pid.load(Ordering::SeqCst);
+        assert_ne!(pid, 0, "regression child was not started");
+        let mut status = 0;
+        // SAFETY: waitpid only probes the already-reaped child PID recorded by
+        // this test; WNOHANG prevents blocking if cleanup regresses.
+        let wait_result = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
+        assert_eq!(wait_result, -1, "child remained waitable after cleanup");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD),
+            "spawned child was not reaped by the supervisor"
+        );
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

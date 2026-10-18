@@ -2,8 +2,8 @@
 """Proves pre-world FULL_JAVA selection for an unverified Fabric Modpack."""
 
 import fcntl
-import hashlib
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -1490,8 +1490,6 @@ def verify_session_path_replacement_fails_closed(
         )
         original_metadata = world_root.stat()
         original_entries = sorted(entry.name for entry in world_root.iterdir())
-        os.rename(world_root, moved_root)
-        world_root.mkdir()
 
         handoff_line = wait_for_log(
             process,
@@ -1529,6 +1527,9 @@ def verify_session_path_replacement_fails_closed(
             child_metadata.st_ino,
         ):
             raise RuntimeError("world-path-race Java child did not inherit the selected world inode")
+
+        os.rename(world_root, moved_root)
+        world_root.mkdir()
 
         try:
             exit_code = process.wait(timeout=180)
