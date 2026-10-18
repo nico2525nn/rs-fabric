@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+use std::os::fd::RawFd;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -12,6 +14,8 @@ use crate::create_kinetics::{
     calculate_stress as calculate_create_kinetic_stress, MAX_STRESS_CONTRIBUTIONS,
 };
 use crate::object_handles::{HandleError, ObjectHandle, StableHandleTable};
+#[cfg(target_os = "linux")]
+use crate::phase8_lifecycle_evidence::{encode_worker_save, WorkerSaveEvidence};
 use crate::{
     contamination::{
         JavaContaminationMap, JavaContaminationSnapshot, CREATE_BLOCK_ENTITY_MASK,
@@ -29,6 +33,9 @@ use jni::{
     sys::{jfloat, jint, jlong},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
 };
+#[cfg(target_os = "linux")]
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
@@ -39,6 +46,265 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Phase8PromotionSavedState {
+    pub rust_event_sequence: u64,
+    pub mod_state: String,
+    pub player_uuid: String,
+    pub diamond_count: i32,
+}
+
+#[cfg(target_os = "linux")]
+struct Phase8PromotionContext {
+    evidence_fd: libc::c_int,
+    world_id: Uuid,
+    profile_sha256: String,
+    token: String,
+    player_uuid: Uuid,
+    expected_diamonds: i32,
+}
+
+#[cfg(not(target_os = "linux"))]
+struct Phase8PromotionContext;
+
+#[cfg(target_os = "linux")]
+struct PromotionWorkerConfig {
+    world_root: PathBuf,
+    world_name: String,
+    world_id: Uuid,
+    authority_fd: RawFd,
+    readiness_fd: RawFd,
+    evidence_fd: RawFd,
+    dli_config_fd: RawFd,
+    server_properties_fd: RawFd,
+    native_agent: PathBuf,
+    raw_properties_sha256: String,
+    profile_sha256: String,
+    launch_identity_sha256: String,
+    token: String,
+    player_uuid: Uuid,
+    expected_diamonds: i32,
+}
+
+#[cfg(target_os = "linux")]
+impl PromotionWorkerConfig {
+    fn from_environment() -> Result<Self, String> {
+        fn required(name: &str) -> Result<String, String> {
+            std::env::var(name).map_err(|_| format!("{name} is required for Phase 8 promotion"))
+        }
+
+        fn descriptor(name: &str) -> Result<RawFd, String> {
+            let value = required(name)?;
+            let descriptor = value
+                .parse::<RawFd>()
+                .map_err(|_| format!("{name} must be an open descriptor number"))?;
+            if descriptor < 3 || unsafe { libc::fcntl(descriptor, libc::F_GETFD) } == -1 {
+                return Err(format!("{name} does not identify an open descriptor"));
+            }
+            Ok(descriptor)
+        }
+
+        fn validate_sha256(name: &str, value: String) -> Result<String, String> {
+            if value.len() != 64
+                || !value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            {
+                return Err(format!("{name} must be lowercase SHA-256 hex"));
+            }
+            Ok(value)
+        }
+
+        let authority_fd = descriptor("RS_FABRIC_WORLD_AUTHORITY_FD")?;
+        let readiness_fd = descriptor("RS_FABRIC_WORLD_AUTHORITY_READINESS_FD")?;
+        let evidence_fd = descriptor("RS_FABRIC_PHASE8_LIFECYCLE_EVIDENCE_FD")?;
+        let dli_config_fd = descriptor("RS_FABRIC_DLI_CONFIG_FD")?;
+        let server_properties_fd = descriptor("RS_FABRIC_SERVER_PROPERTIES_FD")?;
+        let mut descriptors = [
+            authority_fd,
+            readiness_fd,
+            evidence_fd,
+            dli_config_fd,
+            server_properties_fd,
+        ];
+        descriptors.sort_unstable();
+        if descriptors.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("Phase 8 promotion descriptors must be distinct".into());
+        }
+        // SAFETY: fstat/fcntl only inspect the inherited descriptors before JNI
+        // starts. Their ownership remains with this supervisor process.
+        let mut authority_metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+        if unsafe { libc::fstat(authority_fd, authority_metadata.as_mut_ptr()) } == -1 {
+            return Err("inherited world authority descriptor is not a directory".into());
+        }
+        let authority_metadata = unsafe { authority_metadata.assume_init() };
+        if authority_metadata.st_mode & libc::S_IFMT != libc::S_IFDIR {
+            return Err("inherited world authority descriptor is not a directory".into());
+        }
+        for (fd, name) in [
+            (readiness_fd, "authority readiness"),
+            (evidence_fd, "lifecycle evidence"),
+        ] {
+            let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+            if unsafe { libc::fstat(fd, metadata.as_mut_ptr()) } == -1
+                || unsafe { metadata.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFIFO
+                || unsafe { libc::fcntl(fd, libc::F_GETFL) } & libc::O_ACCMODE != libc::O_WRONLY
+            {
+                return Err(format!(
+                    "inherited {name} descriptor is not a write-only pipe"
+                ));
+            }
+        }
+        let mut dli_metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+        if unsafe { libc::fstat(dli_config_fd, dli_metadata.as_mut_ptr()) } == -1
+            || unsafe { dli_metadata.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFREG
+        {
+            return Err("inherited Loom config descriptor is not a regular file".into());
+        }
+        let required_seals =
+            libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+        let seals = unsafe { libc::fcntl(dli_config_fd, libc::F_GET_SEALS) };
+        if seals == -1 || seals & required_seals != required_seals {
+            return Err("inherited Loom config descriptor is not immutably sealed".into());
+        }
+        let mut properties_metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+        if unsafe { libc::fstat(server_properties_fd, properties_metadata.as_mut_ptr()) } == -1
+            || unsafe { properties_metadata.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFREG
+        {
+            return Err("inherited server.properties descriptor is not a regular file".into());
+        }
+        let properties_seals = unsafe { libc::fcntl(server_properties_fd, libc::F_GET_SEALS) };
+        if properties_seals == -1 || properties_seals & required_seals != required_seals {
+            return Err("inherited server.properties descriptor is not immutably sealed".into());
+        }
+        let evidence_descriptor_flags = unsafe { libc::fcntl(evidence_fd, libc::F_GETFD) };
+        if evidence_descriptor_flags == -1
+            || unsafe {
+                libc::fcntl(
+                    evidence_fd,
+                    libc::F_SETFD,
+                    evidence_descriptor_flags | libc::FD_CLOEXEC,
+                )
+            } == -1
+            || unsafe { libc::fcntl(evidence_fd, libc::F_GETFD) } & libc::FD_CLOEXEC == 0
+        {
+            return Err("cannot prevent lifecycle evidence descriptor inheritance".into());
+        }
+
+        let world_root = PathBuf::from(required("RS_FABRIC_WORLD_ROOT")?);
+        if !world_root.is_absolute()
+            || world_root
+                .canonicalize()
+                .map_err(|error| format!("cannot resolve inherited world root: {error}"))?
+                != world_root
+        {
+            return Err("inherited world root must be its canonical absolute path".into());
+        }
+        let world_name = required("RS_FABRIC_RESOLVED_WORLD_NAME")?;
+        let world_id_text = required("RS_FABRIC_WORLD_ID")?;
+        let world_id = Uuid::parse_str(&world_id_text)
+            .map_err(|error| format!("invalid inherited world UUID: {error}"))?;
+        if world_id.is_nil() || world_id.to_string() != world_id_text {
+            return Err("inherited world UUID must be canonical and non-nil".into());
+        }
+        let token = required("RS_FABRIC_PHASE8_PROMOTION_TOKEN")?;
+        if token.is_empty()
+            || token.len() > 64
+            || !token
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Err("Phase 8 promotion token is invalid".into());
+        }
+        let player_uuid_text = required("RS_FABRIC_PHASE8_PROMOTION_PLAYER_UUID")?;
+        let player_uuid = Uuid::parse_str(&player_uuid_text)
+            .map_err(|error| format!("invalid promotion player UUID: {error}"))?;
+        if player_uuid.is_nil() || player_uuid.to_string() != player_uuid_text {
+            return Err("promotion player UUID must be canonical and non-nil".into());
+        }
+        let native_agent = PathBuf::from(required("RS_FABRIC_WORLD_AUTHORITY_AGENT")?)
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve inherited native agent: {error}"))?;
+        if !native_agent.is_file() || native_agent.to_string_lossy().contains('=') {
+            return Err("inherited native agent path is invalid for JVM option encoding".into());
+        }
+        let raw_properties_sha256 = validate_sha256(
+            "RS_FABRIC_READINESS_RAW_PROPERTIES_SHA256",
+            required("RS_FABRIC_READINESS_RAW_PROPERTIES_SHA256")?,
+        )?;
+        let properties_bytes = read_bounded_snapshot_descriptor(server_properties_fd)?;
+        if format!("{:x}", Sha256::digest(&properties_bytes)) != raw_properties_sha256 {
+            return Err(
+                "inherited server.properties descriptor differs from its authorized digest".into(),
+            );
+        }
+        let config = Self {
+            world_root,
+            world_name,
+            world_id,
+            authority_fd,
+            readiness_fd,
+            evidence_fd,
+            dli_config_fd,
+            server_properties_fd,
+            native_agent,
+            raw_properties_sha256,
+            profile_sha256: validate_sha256(
+                "RS_FABRIC_PHASE8_PROMOTION_PROFILE_SHA256",
+                required("RS_FABRIC_PHASE8_PROMOTION_PROFILE_SHA256")?,
+            )?,
+            launch_identity_sha256: validate_sha256(
+                "RS_FABRIC_PHASE8_LAUNCH_IDENTITY_SHA256",
+                required("RS_FABRIC_PHASE8_LAUNCH_IDENTITY_SHA256")?,
+            )?,
+            token,
+            player_uuid,
+            expected_diamonds: 3,
+        };
+        for name in [
+            "RS_FABRIC_WORLD_AUTHORITY_FD",
+            "RS_FABRIC_WORLD_AUTHORITY_READINESS_FD",
+            "RS_FABRIC_PHASE8_LIFECYCLE_EVIDENCE_FD",
+            "RS_FABRIC_DLI_CONFIG_FD",
+            "RS_FABRIC_SERVER_PROPERTIES_FD",
+        ] {
+            std::env::remove_var(name);
+        }
+        Ok(config)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn read_bounded_snapshot_descriptor(descriptor: RawFd) -> Result<Vec<u8>, String> {
+    use crate::java_properties::MAX_PROPERTIES_BYTES;
+
+    let mut bytes = Vec::new();
+    let mut buffer = [0_u8; 8192];
+    loop {
+        let offset = libc::off_t::try_from(bytes.len())
+            .map_err(|_| "server.properties snapshot offset exceeds the platform limit")?;
+        // SAFETY: descriptor is a previously validated sealed regular file,
+        // buffer is writable for its full length, and pread does not mutate the
+        // shared file offset.
+        let count =
+            unsafe { libc::pread(descriptor, buffer.as_mut_ptr().cast(), buffer.len(), offset) };
+        if count == -1 {
+            return Err(format!(
+                "cannot read immutable server.properties descriptor: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        if count == 0 {
+            return Ok(bytes);
+        }
+        let count = count as usize;
+        if bytes.len().saturating_add(count) as u64 > MAX_PROPERTIES_BYTES {
+            return Err("server.properties snapshot exceeds the 1 MiB bound".into());
+        }
+        bytes.extend_from_slice(&buffer[..count]);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Phase6ProbeStatus {
@@ -385,6 +651,11 @@ struct Phase4CallbackState {
     phase7_probe: bool,
     phase10_probe: bool,
     phase8_world_state_probe: bool,
+    phase8_promotion_context: Option<Phase8PromotionContext>,
+    phase8_promotion_saved_state: Mutex<Option<Phase8PromotionSavedState>>,
+    phase8_promotion_save_failure: Mutex<Option<String>>,
+    #[cfg(target_os = "linux")]
+    phase8_promotion_evidence_published: AtomicBool,
     phase7_checkpoints: AtomicU64,
     phase10_checkpoints: AtomicU64,
     phase10_observed_additions: AtomicU64,
@@ -395,7 +666,12 @@ struct Phase4CallbackState {
 }
 
 impl Phase4CallbackState {
-    fn new(phase7_probe: bool, phase10_probe: bool, phase8_world_state_probe: bool) -> Self {
+    fn new(
+        phase7_probe: bool,
+        phase10_probe: bool,
+        phase8_world_state_probe: bool,
+        phase8_promotion_context: Option<Phase8PromotionContext>,
+    ) -> Self {
         Self {
             server_started: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
@@ -413,6 +689,11 @@ impl Phase4CallbackState {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            phase8_promotion_context,
+            phase8_promotion_saved_state: Mutex::new(None),
+            phase8_promotion_save_failure: Mutex::new(None),
+            #[cfg(target_os = "linux")]
+            phase8_promotion_evidence_published: AtomicBool::new(false),
             phase7_checkpoints: AtomicU64::new(0),
             phase10_checkpoints: AtomicU64::new(0),
             phase10_observed_additions: AtomicU64::new(0),
@@ -474,6 +755,150 @@ impl Phase4CallbackState {
 
     fn runtime_requirement(&self) -> Option<RuntimeRequirement> {
         self.runtime_guard.requirement()
+    }
+
+    fn phase8_promotion_saved_state(&self) -> Option<Phase8PromotionSavedState> {
+        self.phase8_promotion_saved_state
+            .lock()
+            .ok()
+            .and_then(|state| state.clone())
+    }
+
+    fn phase8_promotion_save_failure(&self) -> Option<String> {
+        self.phase8_promotion_save_failure
+            .lock()
+            .ok()
+            .and_then(|failure| failure.clone())
+    }
+
+    fn record_phase8_promotion_saved_state(
+        &self,
+        saved_state: Phase8PromotionSavedState,
+    ) -> Result<(), String> {
+        if self.phase8_promotion_context.is_none() {
+            return Err("Phase 8 save evidence arrived outside a promotion worker".into());
+        }
+        let player_uuid = Uuid::parse_str(&saved_state.player_uuid)
+            .map_err(|_| "Phase 8 saved player UUID is invalid".to_string())?;
+        if saved_state.rust_event_sequence == 0
+            || saved_state.mod_state.len() > 128
+            || saved_state.player_uuid.len() > 36
+            || !(0..=4096).contains(&saved_state.diamond_count)
+            || player_uuid.is_nil()
+            || player_uuid.to_string() != saved_state.player_uuid
+        {
+            return Err("Phase 8 save evidence contains an invalid or oversized field".into());
+        }
+        let mut current = self
+            .phase8_promotion_saved_state
+            .lock()
+            .map_err(|_| "Phase 8 save evidence lock is poisoned".to_string())?;
+        if current.is_some() {
+            return Err("Phase 8 save evidence was reported more than once".into());
+        }
+        *current = Some(saved_state);
+        Ok(())
+    }
+
+    fn record_phase8_promotion_save_failure(&self, failure: String) -> Result<(), String> {
+        if self.phase8_promotion_context.is_none() {
+            return Err("Phase 8 save failure arrived outside a promotion worker".into());
+        }
+        let failure = failure.chars().take(512).collect::<String>();
+        let mut current = self
+            .phase8_promotion_save_failure
+            .lock()
+            .map_err(|_| "Phase 8 save failure lock is poisoned".to_string())?;
+        if current.is_some() {
+            return Err("Phase 8 save failure was reported more than once".into());
+        }
+        *current = Some(failure);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn publish_phase8_promotion_evidence(
+        &self,
+        runtime_requirement: Option<RuntimeRequirement>,
+        event_dispatches: u64,
+    ) -> Result<(), String> {
+        let context = self.phase8_promotion_context.as_ref().ok_or_else(|| {
+            "Phase 8 promotion evidence was requested outside its worker".to_string()
+        })?;
+        if let Some(failure) = self.phase8_promotion_save_failure() {
+            return Err(format!("normal Hybrid save proof failed: {failure}"));
+        }
+        let requirement = runtime_requirement
+            .ok_or_else(|| "Phase 8 runtime requirement was not latched".to_string())?;
+        if requirement.kind != RuntimeRequirementKind::UnplannedClassDefinition {
+            return Err(
+                "Phase 8 promotion was not triggered by an unplanned class definition".into(),
+            );
+        }
+        let saved = self
+            .phase8_promotion_saved_state()
+            .ok_or_else(|| "Phase 8 worker has no normal-save verification record".to_string())?;
+        let expected_marker = format!("phase8-promotion:{}", context.token);
+        if event_dispatches == 0
+            || saved.rust_event_sequence != event_dispatches
+            || saved.mod_state != expected_marker
+            || saved.player_uuid != context.player_uuid.to_string()
+            || saved.diamond_count != context.expected_diamonds
+        {
+            return Err(format!(
+                "Phase 8 worker save record does not match the latched runtime requirement: dispatches={event_dispatches}, saved={saved:?}"
+            ));
+        }
+        if self
+            .phase8_promotion_evidence_published
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err("Phase 8 worker evidence was already published".into());
+        }
+        let bytes = encode_worker_save(&WorkerSaveEvidence {
+            world_id: context.world_id,
+            profile_sha256: context.profile_sha256.clone(),
+            rust_event_sequence: saved.rust_event_sequence,
+            mod_state: saved.mod_state,
+            player_uuid: context.player_uuid,
+            diamond_count: saved.diamond_count,
+        })?;
+        let mut remaining = bytes.as_slice();
+        while !remaining.is_empty() {
+            #[cfg(target_os = "windows")]
+            let write_length = libc::c_uint::try_from(remaining.len())
+                .map_err(|_| "Phase 8 worker evidence write exceeds the platform limit")?;
+            #[cfg(not(target_os = "windows"))]
+            let write_length = remaining.len();
+            // SAFETY: the descriptor was validated as the inherited private
+            // write-only lifecycle pipe and remains open for this worker.
+            let written = unsafe {
+                libc::write(context.evidence_fd, remaining.as_ptr().cast(), write_length)
+            };
+            if written > 0 {
+                remaining = &remaining[written as usize..];
+            } else {
+                let error = std::io::Error::last_os_error();
+                if error.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(format!(
+                    "cannot publish Phase 8 worker lifecycle evidence: {error}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn publish_phase8_promotion_evidence(
+        &self,
+        _runtime_requirement: Option<RuntimeRequirement>,
+        _event_dispatches: u64,
+    ) -> Result<(), String> {
+        let _ = self.phase8_promotion_context.is_some();
+        Err("Phase 8 promotion evidence requires Linux worker supervision".into())
     }
 
     fn register_java_owned_type(
@@ -966,6 +1391,7 @@ impl JavaCallbackRuntime {
         phase10_probe: bool,
         phase8_world_state_probe: bool,
         phase8_runtime_requirement_probe: bool,
+        phase8_promotion_probe: bool,
     ) -> Result<Self, String> {
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
@@ -977,6 +1403,23 @@ impl JavaCallbackRuntime {
             return Err(
                 "Phase 8 runtime-requirement probe requires guarded Fabric tick dispatch".into(),
             );
+        }
+        if phase8_promotion_probe
+            && (!tick_probe || !phase8_world_state_probe || !phase8_runtime_requirement_probe)
+        {
+            return Err(
+                "Phase 8 promotion requires guarded tick dispatch, world state, and runtime requirement probes".into(),
+            );
+        }
+        #[cfg(target_os = "linux")]
+        let promotion_worker = if phase8_promotion_probe {
+            Some(PromotionWorkerConfig::from_environment()?)
+        } else {
+            None
+        };
+        #[cfg(not(target_os = "linux"))]
+        if phase8_promotion_probe {
+            return Err("Phase 8 Hybrid promotion requires Linux inherited world authority".into());
         }
         let config_bytes = std::fs::read(config_path)
             .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
@@ -1042,6 +1485,64 @@ impl JavaCallbackRuntime {
                     .ok_or_else(|| "Fabric JVM argument is not a string".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
+        #[cfg(target_os = "linux")]
+        if let Some(worker) = promotion_worker.as_ref() {
+            let dli_config_path = format!("/proc/self/fd/{}", worker.dli_config_fd);
+            let mut dli_config_matches = 0;
+            for option in &mut jvm_options {
+                if option.starts_with("-Dfabric.dli.config=") {
+                    *option = format!("-Dfabric.dli.config={dli_config_path}");
+                    dli_config_matches += 1;
+                }
+            }
+            if dli_config_matches != 1 {
+                return Err(format!(
+                    "Phase 8 worker requires exactly one attested Loom config option, found {dli_config_matches}"
+                ));
+            }
+            let native_agent = worker.native_agent.to_str().ok_or_else(|| {
+                "Phase 8 world authority agent path is not valid UTF-8".to_string()
+            })?;
+            jvm_options.insert(
+                0,
+                format!(
+                    "-agentpath:{native_agent}={},{},{},{},{}",
+                    worker.authority_fd,
+                    worker.readiness_fd,
+                    worker.dli_config_fd,
+                    worker.raw_properties_sha256,
+                    worker.server_properties_fd
+                ),
+            );
+            jvm_options.extend([
+                "-Drsfabric.readiness.protocol=authenticated-v2".into(),
+                format!(
+                    "-Drsfabric.serverPropertiesInputFd={}",
+                    worker.server_properties_fd
+                ),
+                format!("-Drsfabric.worldAuthority.fd={}", worker.authority_fd),
+                "-Drsfabric.phase8.promotionProbe=true".into(),
+                "-Drsfabric.phase8.promotionWorker=true".into(),
+                format!("-Drsfabric.phase8.promotionToken={}", worker.token),
+                format!(
+                    "-Drsfabric.phase8.promotionExpectedPlayerUuid={}",
+                    worker.player_uuid
+                ),
+                format!(
+                    "-Drsfabric.phase8.promotionExpectedDiamonds={}",
+                    worker.expected_diamonds
+                ),
+                format!("-Drsfabric.phase8.promotionWorldId={}", worker.world_id),
+                format!(
+                    "-Drsfabric.phase8.promotionProfileSha256={}",
+                    worker.profile_sha256
+                ),
+                format!(
+                    "-Drsfabric.phase8.promotionLaunchIdentitySha256={}",
+                    worker.launch_identity_sha256
+                ),
+            ]);
+        }
         jvm_options.push(format!("-Duser.dir={}", game_directory.display()));
         if let Some(temp_directory) = std::env::var_os("TMPDIR") {
             jvm_options.push(format!(
@@ -1072,16 +1573,47 @@ impl JavaCallbackRuntime {
             jvm_options.push("-Drsfabric.observer.runtimeGuard=true".into());
             jvm_options.push("-Drsfabric.phase8.sourceRequirementProbe=true".into());
         }
+        #[cfg(target_os = "linux")]
+        if phase8_promotion_probe
+            && std::env::var("RS_FABRIC_PHASE8_PROMOTION_FORCE_SAVE_FAILURE").as_deref() == Ok("1")
+        {
+            jvm_options.push("-Drsfabric.phase8.promotionForceSaveProofFailure=true".into());
+        }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
-        let (world_name, _) =
+        let (world_name, _world_root) =
             resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;
-        let prepared_world =
-            crate::world_authority::prepare_world_root(&game_directory, &world_name)?;
-        let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+        #[cfg(target_os = "linux")]
+        let world_authority = if let Some(worker) = promotion_worker.as_ref() {
+            if worker.world_name != world_name
+                || _world_root
+                    .canonicalize()
+                    .map_err(|error| format!("cannot resolve selected Phase 8 world: {error}"))?
+                    != worker.world_root
+            {
+                return Err(
+                    "Phase 8 worker selected a world outside its inherited authority".into(),
+                );
+            }
+            WorldAuthorityLease::inherit_from_descriptor(
+                worker.authority_fd,
+                worker.world_root.clone(),
+                worker.world_id,
+            )?
+        } else {
+            let prepared_world =
+                crate::world_authority::prepare_world_root(&game_directory, &world_name)?;
+            WorldAuthorityLease::acquire_prepared(prepared_world)?
+        };
+        #[cfg(not(target_os = "linux"))]
+        let world_authority = {
+            let prepared_world =
+                crate::world_authority::prepare_world_root(&game_directory, &world_name)?;
+            WorldAuthorityLease::acquire_prepared(prepared_world)?
+        };
         world_authority.verify_visible_path()?;
         let universe = game_directory.to_str().ok_or_else(|| {
             format!(
@@ -1093,10 +1625,24 @@ impl JavaCallbackRuntime {
             format!("--universe={universe}"),
             format!("--world={world_name}"),
         ]);
+        #[cfg(target_os = "linux")]
+        let promotion_context = promotion_worker
+            .as_ref()
+            .map(|worker| Phase8PromotionContext {
+                evidence_fd: worker.evidence_fd,
+                world_id: worker.world_id,
+                profile_sha256: worker.profile_sha256.clone(),
+                token: worker.token.clone(),
+                player_uuid: worker.player_uuid,
+                expected_diamonds: worker.expected_diamonds,
+            });
+        #[cfg(not(target_os = "linux"))]
+        let promotion_context = None;
         let callbacks = Arc::new(Phase4CallbackState::new(
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            promotion_context,
         ));
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
@@ -1173,6 +1719,31 @@ impl JavaCallbackRuntime {
         self.phase4_callbacks
             .as_ref()
             .and_then(|callbacks| callbacks.runtime_requirement())
+    }
+
+    pub fn phase8_promotion_saved_state(&self) -> Option<Phase8PromotionSavedState> {
+        self.phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.phase8_promotion_saved_state())
+    }
+
+    pub fn phase8_promotion_save_failure(&self) -> Option<String> {
+        self.phase4_callbacks
+            .as_ref()
+            .and_then(|callbacks| callbacks.phase8_promotion_save_failure())
+    }
+
+    pub fn publish_phase8_promotion_evidence(&self) -> Result<(), String> {
+        // This path reads thread-safe callback snapshots and writes one bounded
+        // record to the inherited pipe; it does not touch the JavaVM/JNI state.
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "Phase 8 promotion has no embedded callback state".to_string())?;
+        callbacks.publish_phase8_promotion_evidence(
+            callbacks.runtime_requirement(),
+            self.phase4_event_dispatches(),
+        )
     }
 
     pub fn phase4_failure(&self) -> Option<String> {
@@ -1509,6 +2080,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase8_runtime_requirement as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onPhase8PromotionSavedState"),
+                            jni_str!("(JLjava/lang/String;Ljava/lang/String;I)V"),
+                            phase8_promotion_saved_state as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onPhase8PromotionSaveFailed"),
+                            jni_str!("(Ljava/lang/String;)V"),
+                            phase8_promotion_save_failed as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onJavaOwnedTypeRegistered"),
                             jni_str!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
                             phase5_java_owned_type_registered as *mut std::ffi::c_void,
@@ -1832,6 +2413,68 @@ extern "system" fn phase8_runtime_requirement<'local>(
                     );
                 }
             }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase8_promotion_saved_state<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    sequence: jlong,
+    mod_state: JString<'local>,
+    player_uuid: JString<'local>,
+    diamond_count: jint,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 8 promotion callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let saved_state = (|| -> Result<Phase8PromotionSavedState, String> {
+                if sequence < 1 || diamond_count < 0 {
+                    return Err("Phase 8 save proof contains a negative or zero value".into());
+                }
+                Ok(Phase8PromotionSavedState {
+                    rust_event_sequence: sequence as u64,
+                    mod_state: jstring_to_rust(environment, &mod_state, "saved Mod state")?,
+                    player_uuid: jstring_to_rust(environment, &player_uuid, "saved player UUID")?,
+                    diamond_count,
+                })
+            })();
+            match saved_state.and_then(|saved| callbacks.record_phase8_promotion_saved_state(saved))
+            {
+                Ok(()) => {}
+                Err(error) => {
+                    let _ = callbacks.record_phase8_promotion_save_failure(error);
+                }
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase8_promotion_save_failed<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    message: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 8 promotion callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let failure = jstring_to_rust(environment, &message, "promotion save failure")
+                .unwrap_or_else(|error| error);
+            let _ = callbacks.record_phase8_promotion_save_failure(failure);
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()

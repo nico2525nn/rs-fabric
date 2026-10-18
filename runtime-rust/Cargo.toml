@@ -6,9 +6,10 @@ publish = false
 
 [features]
 default = []
-jvm-callback = ["dep:jni"]
+jvm-callback = ["dep:bevy_app", "dep:jni"]
 
 [dependencies]
+bevy_app = { version = "0.14.2", default-features = false, optional = true }
 bevy_ecs = { version = "0.14.2", default-features = false, features = ["multi_threaded"] }
 crossbeam-channel = "0.5"
 jni = { version = "0.22.4", features = ["invocation"], optional = true }

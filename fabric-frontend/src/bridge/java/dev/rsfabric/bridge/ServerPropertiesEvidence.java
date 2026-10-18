@@ -42,6 +42,8 @@ public final class ServerPropertiesEvidence {
             "net.minecraft.server.dedicated.AbstractPropertiesHandler";
     private static final String MINECRAFT_MAIN_CLASS = "net.minecraft.server.Main";
     private static final String OBSERVER_AGENT_CLASS = "dev.rsfabric.frontend.observer.PostMixinObserverAgent";
+    private static final String SERVER_PROPERTIES_INPUT_FD_PROPERTY =
+            "rsfabric.serverPropertiesInputFd";
     private static final StackWalker SERVER_PROPERTIES_EVIDENCE_CALLER_WALKER =
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final AtomicReference<ClassLoader> SERVER_PROPERTIES_EVIDENCE_SYSTEM_PROPERTIES_LOADER =
@@ -393,7 +395,7 @@ public final class ServerPropertiesEvidence {
         if (!path.toAbsolutePath().normalize().equals(expectedPath)) {
             throw new SecurityException("Minecraft attempted to read an unexpected server.properties path");
         }
-        RawServerPropertiesInput observed = captureServerPropertiesFile(path);
+        RawServerPropertiesInput observed = captureAuthorizedServerPropertiesInput(path);
         RawServerPropertiesInput captured = SERVER_PROPERTIES_EVIDENCE_INPUT.get();
         if (captured == null) {
             if (SERVER_PROPERTIES_EVIDENCE_INPUT.compareAndSet(null, observed)) {
@@ -673,6 +675,42 @@ public final class ServerPropertiesEvidence {
                 || !java.util.Objects.equals(before.fileKey(), after.fileKey())
                 || bytes.length != after.size()) {
             throw new IOException("server.properties changed while its bytes were captured");
+        }
+        return new RawServerPropertiesInput(bytes, sha256Hex(bytes));
+    }
+
+    private static RawServerPropertiesInput captureAuthorizedServerPropertiesInput(Path path)
+            throws IOException {
+        String descriptorValue = System.getProperty(SERVER_PROPERTIES_INPUT_FD_PROPERTY);
+        if (descriptorValue == null) return captureServerPropertiesFile(path);
+        if (descriptorValue.isEmpty() || !descriptorValue.chars().allMatch(Character::isDigit)) {
+            throw new SecurityException("authorized server.properties descriptor is not a decimal fd");
+        }
+        final int descriptor;
+        try {
+            descriptor = Integer.parseInt(descriptorValue);
+        } catch (NumberFormatException invalidDescriptor) {
+            throw new SecurityException("authorized server.properties descriptor is outside the fd range",
+                    invalidDescriptor);
+        }
+        if (descriptor < 3) {
+            throw new SecurityException("authorized server.properties descriptor must be above stderr");
+        }
+        Path snapshot = Path.of("/proc/self/fd", Integer.toString(descriptor));
+        BasicFileAttributes attributes = Files.readAttributes(snapshot, BasicFileAttributes.class);
+        final int maximumBytes = 1024 * 1024;
+        if (!attributes.isRegularFile() || attributes.size() > maximumBytes) {
+            throw new IOException("authorized server.properties descriptor is not a bounded regular file");
+        }
+        byte[] bytes;
+        try (InputStream input = Files.newInputStream(snapshot)) {
+            bytes = input.readNBytes(maximumBytes + 1);
+            if (bytes.length > maximumBytes || input.read() != -1) {
+                throw new IOException("authorized server.properties descriptor exceeds the 1 MiB bound");
+            }
+        }
+        if (bytes.length != attributes.size()) {
+            throw new IOException("authorized server.properties descriptor changed while being read");
         }
         return new RawServerPropertiesInput(bytes, sha256Hex(bytes));
     }

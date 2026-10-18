@@ -55,6 +55,20 @@ kernel listener. `server-port` defaults to 25565 and port 0 is accepted as an ep
 actual bound value is authenticated in B. If Java's DNS result no longer matches the supervisor's
 preflight snapshot, readiness fails closed. IPv6 literals with an interface scope identifier (for
 example `fe80::1%eth0`) are unsupported and rejected during preflight before world claim.
+
+On Linux, the launcher passes those same bounded input bytes to the JVM through an immutable sealed
+memfd. Minecraft's normal `ServerPropertiesLoader.store` may rewrite the on-disk file with defaults,
+Unicode normalization, and a new timestamp during startup. The effective-properties provider still
+checks that the stored file represents the loaded map, while the raw-input receipt hashes the exact
+sealed bytes that Rust authorized before the world was claimed. This keeps a supervisor restart on
+the same authenticated launch input without rolling back Minecraft's normal on-disk save.
+
+The generated launch attestation also records SHA-256 digests for every classpath JAR and every
+regular file under classpath directories, in launch order, plus the post-Mixin observer agent JAR
+and (on Linux) the world-authority native agent. Rust checks those bytes before world claim and
+checks the original digests before Hybrid/FullJava starts and around the Phase 8 Hybrid-to-FullJava
+handoff. A version string or unchanged artifact path does not attest to unchanged runtime
+artifacts.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 

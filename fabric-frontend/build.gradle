@@ -84,6 +84,134 @@ def sha256Hex = { byte[] bytes ->
     java.security.MessageDigest.getInstance('SHA-256').digest(bytes)
             .collect { String.format('%02x', it & 0xff) }.join()
 }
+def classpathContentSha256 = { String classpath ->
+    final int maxEntries = 4096
+    final int maxTreeEntries = 262144
+    final int maxDirectoryDepth = 128
+    final long maxFileBytes = 8L * 1024L * 1024L * 1024L
+    final long maxTotalBytes = 16L * 1024L * 1024L * 1024L
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    def updateField = { byte[] bytes ->
+        digest.update(java.nio.ByteBuffer.allocate(Long.BYTES)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong((long) bytes.length).array())
+        digest.update(bytes)
+    }
+    def entries = classpath.split(java.util.regex.Pattern.quote(File.pathSeparator), -1)
+    if (entries.length == 0 || entries.length > maxEntries || entries.any { it.isEmpty() }) {
+        throw new GradleException("generated Fabric classpath must contain 1 to ${maxEntries} nonempty entries")
+    }
+    updateField('rs-fabric-classpath-content-v1'.getBytes('UTF-8'))
+    long totalBytes = 0L
+    int treeEntryCount = 0
+
+    def hashFile = { java.nio.file.Path path ->
+        def before = java.nio.file.Files.readAttributes(
+                path, java.nio.file.attribute.BasicFileAttributes,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (!before.isRegularFile() || java.nio.file.Files.isSymbolicLink(path)) {
+            throw new GradleException("generated classpath artifact must be a regular file: ${path}")
+        }
+        if (before.size() > maxFileBytes) {
+            throw new GradleException("generated classpath artifact exceeds ${maxFileBytes} bytes: ${path}")
+        }
+        totalBytes = Math.addExact(totalBytes, before.size())
+        if (totalBytes > maxTotalBytes) {
+            throw new GradleException("generated classpath exceeds ${maxTotalBytes} total bytes")
+        }
+        updateField(java.nio.ByteBuffer.allocate(Long.BYTES)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(before.size()).array())
+        long bytesRead = 0L
+        java.nio.file.Files.newInputStream(path).withCloseable { input ->
+            byte[] buffer = new byte[65536]
+            while (true) {
+                int count = input.read(buffer)
+                if (count < 0) break
+                bytesRead = Math.addExact(bytesRead, (long) count)
+                if (bytesRead > before.size()) {
+                    throw new GradleException("generated classpath artifact grew while hashing: ${path}")
+                }
+                digest.update(buffer, 0, count)
+            }
+        }
+        def after = java.nio.file.Files.readAttributes(
+                path, java.nio.file.attribute.BasicFileAttributes,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (bytesRead != before.size() || !after.isRegularFile()
+                || after.size() != before.size()
+                || after.lastModifiedTime() != before.lastModifiedTime()
+                || after.fileKey() != before.fileKey()
+                || java.nio.file.Files.isSymbolicLink(path)) {
+            throw new GradleException("generated classpath artifact changed while hashing: ${path}")
+        }
+    }
+
+    entries.each { entry ->
+        def path = java.nio.file.Paths.get(entry)
+        if (!path.isAbsolute()) {
+            throw new GradleException("generated classpath entries must be absolute: ${entry}")
+        }
+        if (java.nio.file.Files.isSymbolicLink(path)) {
+            throw new GradleException("generated classpath entries must not be symbolic links: ${entry}")
+        }
+        updateField(entry.getBytes('UTF-8'))
+        def attributes = java.nio.file.Files.readAttributes(
+                path, java.nio.file.attribute.BasicFileAttributes,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        if (attributes.isRegularFile()) {
+            updateField('file'.getBytes('UTF-8'))
+            hashFile(path)
+            treeEntryCount++
+        } else if (attributes.isDirectory()) {
+            updateField('directory'.getBytes('UTF-8'))
+            def files = []
+            def directories = [[path: path, attributes: attributes]]
+            java.nio.file.Files.walk(path, maxDirectoryDepth + 1).withCloseable { stream ->
+                stream.forEach { item ->
+                    if (item != path) {
+                        treeEntryCount++
+                        if (treeEntryCount > maxTreeEntries) {
+                            throw new GradleException("generated classpath exceeds ${maxTreeEntries} tree entries")
+                        }
+                        if (java.nio.file.Files.isSymbolicLink(item)) {
+                            throw new GradleException("generated classpath tree contains a symbolic link: ${item}")
+                        }
+                        def childAttributes = java.nio.file.Files.readAttributes(
+                                item, java.nio.file.attribute.BasicFileAttributes,
+                                java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                        if (childAttributes.isDirectory()) {
+                            directories.add([path: item, attributes: childAttributes])
+                        } else if (childAttributes.isRegularFile()) {
+                            files.add([path: item, relative: path.relativize(item).toString()
+                                    .replace(File.separatorChar, '/' as char)])
+                        } else {
+                            throw new GradleException("generated classpath tree contains a non-file entry: ${item}")
+                        }
+                    }
+                }
+            }
+            files.sort { first, second -> first.relative <=> second.relative }
+            files.each { file ->
+                updateField(file.relative.getBytes('UTF-8'))
+                updateField('file'.getBytes('UTF-8'))
+                hashFile(file.path)
+            }
+            directories.each { directory ->
+                def after = java.nio.file.Files.readAttributes(
+                        directory.path, java.nio.file.attribute.BasicFileAttributes,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                if (!after.isDirectory() || java.nio.file.Files.isSymbolicLink(directory.path)
+                        || after.size() != directory.attributes.size()
+                        || after.lastModifiedTime() != directory.attributes.lastModifiedTime()
+                        || after.fileKey() != directory.attributes.fileKey()) {
+                    throw new GradleException("generated classpath directory changed while hashing: ${directory.path}")
+                }
+            }
+        } else {
+            throw new GradleException("generated classpath entry must be a regular file or directory: ${entry}")
+        }
+    }
+    digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+}
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
@@ -426,6 +554,12 @@ tasks.register('writeEmbeddedRuntimeConfig') {
         launchConfig.isFile() ? sha256Hex(launchConfig.bytes) : 'missing'
     })
     inputs.file(tasks.named('noopModJar').flatMap { it.archiveFile })
+    inputs.file(tasks.named('observerAgentJar').flatMap { it.archiveFile })
+            .withPropertyName('postMixinObserverAgent')
+    if (hostIsLinux) {
+        inputs.file(worldAuthorityFdNativeAgentLibrary)
+                .withPropertyName('worldAuthorityNativeAgent')
+    }
     outputs.file(embeddedLaunchConfig)
     outputs.file(embeddedLaunchAttestation)
     outputs.dir(phase4RunDirectory)
@@ -518,6 +652,11 @@ tasks.register('writeEmbeddedRuntimeConfig') {
         def attestation = [
             embeddedRuntimeConfigSha256: sha256Hex(output.bytes),
             classpathSha256: sha256Hex(embeddedInputs.embeddedClasspathOrder.toString().getBytes('UTF-8')),
+            classpathContentSha256: classpathContentSha256(embeddedInputs.embeddedClasspathOrder.toString()),
+            observerAgentSha256: sha256Hex(tasks.named('observerAgentJar').get().archiveFile.get().asFile.bytes),
+            worldAuthorityNativeAgentSha256: hostIsLinux
+                    ? sha256Hex(worldAuthorityFdNativeAgentLibrary.get().asFile.bytes)
+                    : null,
             dliLaunchConfigPath: dliLaunchConfig.absolutePath,
             dliLaunchConfigSha256: sha256Hex(dliLaunchConfig.bytes)
         ]

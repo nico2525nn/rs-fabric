@@ -46,6 +46,17 @@ public final class Phase4NativeEventBridge {
 
     private static native void onRuntimeRequirement(String kind, String subject);
 
+    private static native void onPhase8PromotionSavedState(
+            long sequence, String modState, String playerUuid, int diamondCount);
+
+    private static native void onPhase8PromotionSaveFailed(String message);
+
+    private static native void onPhase8PromotionWorldStateRestored(
+            String worldId, String profileSha256, long sequence, String modState);
+
+    private static native void onPhase8PromotionPlayerRestored(
+            String worldId, String profileSha256, String playerUuid, int diamondCount);
+
     /** Closes Rust event dispatch after a runtime policy invalidation. */
     static void reportRuntimeRequirement(String kind, String subject) {
         reportRuntimeRequirement(
@@ -440,6 +451,71 @@ public final class Phase4NativeEventBridge {
             System.out.printf(
                     "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
                     serverReleased, serverThread != null, dispatcherReleased, materializerReleased);
+        }
+    }
+
+    public static void phase8PromotionSavedStateVerified(
+            Object server, long sequence, String modState, String playerUuid, int diamondCount) {
+        requirePhase8PromotionProbeCallback(server);
+        if (sequence < 1 || modState == null || playerUuid == null || diamondCount < 0) {
+            throw new IllegalArgumentException("Phase 8 promotion save proof is incomplete");
+        }
+        onPhase8PromotionSavedState(sequence, modState, playerUuid, diamondCount);
+    }
+
+    public static void phase8PromotionSaveFailed(Object server, String message) {
+        requirePhase8PromotionProbeCallback(server);
+        onPhase8PromotionSaveFailed(message == null ? "unknown save verification failure" : message);
+    }
+
+    public static void phase8PromotionWorldStateRestored(
+            Object server, String worldId, String profileSha256, long sequence, String modState) {
+        requirePhase8PromotionProbeCallback(server);
+        if (worldId == null || profileSha256 == null || sequence < 1 || modState == null) {
+            throw new IllegalArgumentException("Phase 8 restored world evidence is incomplete");
+        }
+        onPhase8PromotionWorldStateRestored(worldId, profileSha256, sequence, modState);
+    }
+
+    public static void phase8PromotionPlayerRestored(
+            Object server, String worldId, String profileSha256, String playerUuid, int diamondCount) {
+        requirePhase8PromotionProbeCallback(server);
+        if (worldId == null || profileSha256 == null || playerUuid == null || diamondCount < 0) {
+            throw new IllegalArgumentException("Phase 8 restored player evidence is incomplete");
+        }
+        onPhase8PromotionPlayerRestored(worldId, profileSha256, playerUuid, diamondCount);
+    }
+
+    private static void requirePhase8PromotionProbeCallback(Object server) {
+        if (server == null) {
+            throw new IllegalArgumentException("Phase 8 promotion callback requires its live server");
+        }
+        ClassLoader serverLoader = server.getClass().getClassLoader();
+        if (serverLoader == null
+                || !"net.fabricmc.loader.impl.launch.knot.KnotClassLoader"
+                        .equals(serverLoader.getClass().getName())) {
+            throw new IllegalStateException("Phase 8 promotion callback did not originate in the active Knot server");
+        }
+        try {
+            Class<?> trustedProbe = Class.forName(
+                    "dev.rsfabric.frontend.Phase4EventProbeMod", false, serverLoader);
+            Class<?> caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                    .walk(frames -> frames
+                            .map(StackWalker.StackFrame::getDeclaringClass)
+                            .filter(type -> type.getClassLoader() == serverLoader)
+                            .findFirst()
+                            .orElse(null));
+            if (caller != trustedProbe) {
+                throw new IllegalStateException("Phase 8 promotion callback was not made by its registered probe Mod");
+            }
+            Method isOnThread = server.getClass().getMethod("isOnThread");
+            if (!Boolean.TRUE.equals(isOnThread.invoke(server))) {
+                throw new IllegalStateException("Phase 8 promotion callback must run on the Minecraft server thread");
+            }
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("could not validate the Phase 8 server thread", error.getCause());
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not validate the Phase 8 promotion callback", error);
         }
     }
 
