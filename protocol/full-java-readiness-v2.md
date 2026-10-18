@@ -30,6 +30,9 @@ unlaunchable until every required provider is present. Every provider change mus
 implementation, its registration in this property, and tests proving that the class is compiled and
 emits its evidence. Gradle rejects registrations without a compiled bridge class; Java verifies the
 provider contract and annotation; Rust and Java parse the same capability registry.
+The runtime currently binds only the registered session-path provider. A later provider must add its
+typed runtime binding in `PostMixinObserverAgent.initializeReadinessProviders` in the same change;
+unbound registrations are rejected before the server starts.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 
