@@ -55,6 +55,33 @@ kernel listener. `server-port` defaults to 25565 and port 0 is accepted as an ep
 actual bound value is authenticated in B. If Java's DNS result no longer matches the supervisor's
 preflight snapshot, readiness fails closed. IPv6 literals with an interface scope identifier (for
 example `fe80::1%eth0`) are unsupported and rejected during preflight before world claim.
+
+On Linux, the launcher passes those same bounded input bytes to the JVM through an immutable sealed
+memfd. Minecraft's normal `ServerPropertiesLoader.store` may rewrite the on-disk file with defaults,
+Unicode normalization, and a new timestamp during startup. The effective-properties provider still
+checks that the stored file represents the loaded map, while the raw-input receipt hashes the exact
+sealed bytes that Rust authorized before the world was claimed. This keeps a supervisor restart on
+the same authenticated launch input without rolling back Minecraft's normal on-disk save.
+
+The generated launch attestation also records SHA-256 digests for every classpath JAR and every
+regular file under classpath directories, in launch order, plus the post-Mixin observer agent JAR
+and (on Linux) the world-authority native agent. Before world claim, Rust copies the attested bytes
+into a private read-only launch snapshot, checks the snapshot against those digests, and gives the
+JVM the snapshot classpath and agent paths. It uses the stable per-user cache at
+`$XDG_CACHE_HOME/rs-fabric-launch-snapshots`, or `$HOME/.cache/rs-fabric-launch-snapshots` when
+`XDG_CACHE_HOME` is unset, and validates ownership and write permissions through the cache
+directory's parent chain; `TMPDIR` and system temporary directories are not used for these artifacts.
+Before copying artifacts, Rust probes the filesystem's file and directory permission behavior. If
+the cache root or snapshot cannot enforce those permissions, launch fails before world claim;
+artifacts are never moved to a different root. Every launch scans this same persistent root for
+stale snapshots, so changing `TMPDIR` does not strand snapshots at an earlier temporary path. An
+inherited lifetime lock keeps the snapshot while its JVM child is alive;
+the native agent sets `FD_CLOEXEC` for the lock in the JVM, so exec descendants cannot retain it.
+Normal shutdown removes the snapshot after reaping the child, and later launches remove stale
+snapshots only after acquiring that lock and verifying paths without following symlinks. The permission-based
+snapshot is not a sandbox or immutability guarantee against arbitrary processes running as the same
+OS user, which can change owned permissions or paths. A version string or unchanged artifact path
+does not attest to unchanged runtime artifacts.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 
