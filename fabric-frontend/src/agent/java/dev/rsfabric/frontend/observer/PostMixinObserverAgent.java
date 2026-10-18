@@ -1,5 +1,11 @@
 package dev.rsfabric.frontend.observer;
 
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.Capability;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceProvider;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.EvidenceSink;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.SessionPathEvidenceProvider;
+import dev.rsfabric.bridge.FullJavaReadinessProtocol.Version;
+import dev.rsfabric.bridge.FullJavaReadinessProviderRuntime;
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -35,6 +41,22 @@ public final class PostMixinObserverAgent {
     private static final String PHASE8_GENERATED_CLASS_REQUIREMENT_BRIDGE =
             "dev.rsfabric.bridge.Phase8GeneratedClassRequirementBridge";
     private static final String WORLD_AUTHORITY_FD_PROPERTY = "rsfabric.worldAuthority.fd";
+    private static final String READINESS_PROTOCOL_PROPERTY = "rsfabric.readiness.protocol";
+    private static final String LEVEL_STORAGE_CLASS = "net.minecraft.world.level.storage.LevelStorage";
+    private static final String LEVEL_STORAGE_SESSION_CLASS = LEVEL_STORAGE_CLASS + "$Session";
+    private static final String LEVEL_STORAGE_LEVEL_SAVE_CLASS = LEVEL_STORAGE_CLASS + "$LevelSave";
+    private static final int WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED = 1;
+    private static final int WORLD_AUTHORITY_SESSION_VALIDATED = 2;
+    private static final int WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED = 4;
+    private static final int WORLD_AUTHORITY_ALL_CLASSES_VALIDATED =
+            WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED
+                    | WORLD_AUTHORITY_SESSION_VALIDATED
+                    | WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED;
+    private static final String SESSION_PATH_NATIVE_VERIFIER = "$rsfabric$verifyConstructedSessionPath$8_3";
+    private static final String SESSION_PATH_NATIVE_VERIFIER_DESCRIPTOR =
+            "(Ljava/lang/Object;ILjava/lang/Class;Z)V";
+    private static final String CREATE_SESSION_DESCRIPTOR =
+            "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
     private static final String MIXINEXTRAS_RECEIPT_BRIDGE =
             "dev.rsfabric.noop.RuntimeDefinitionSourceReceiptBridge";
     private static final StackWalker RUNTIME_ORIGIN_CALLER_WALKER =
@@ -75,8 +97,15 @@ public final class PostMixinObserverAgent {
             new FabricNestedModLineage.Budget();
     private static final ThreadLocal<Boolean> TRUSTED_GAME_CLASSPATH_EXPANSION = new ThreadLocal<>();
     private static volatile boolean runtimeOriginSnapshotCaptureEnabled;
+    private static volatile boolean worldAuthoritySessionPathEnabled;
+    private static volatile int worldAuthorityDescriptor = -1;
+    private static final Object WORLD_AUTHORITY_CLASS_VALIDATION_LOCK = new Object();
+    private static ClassLoader worldAuthorityValidatedKnotLoader;
+    private static int worldAuthorityValidatedClassMask;
+    private static boolean worldAuthorityHookReportStarted;
     private static volatile Instrumentation runtimeOriginCaptureInstrumentation;
     private static volatile Object phase8SourceRequirementCapability;
+    private static volatile SessionPathEvidenceProvider sessionPathEvidenceProvider;
     private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
@@ -806,6 +835,194 @@ public final class PostMixinObserverAgent {
         RUNTIME_DEFINITION_SOURCE_RECEIPTS.captureDefinitionBytes(delegate, binaryName, bytes);
     }
 
+    /** Applies the world-session guard to the exact bytes returned by Knot after Fabric and Mixin. */
+    public static byte[] transformWorldAuthorityClassBytesFromKnot(
+            Object delegate, ClassLoader knotLoader, String binaryName, byte[] postMixinBytes) {
+        requireDirectKnotDelegateCaller(
+                "getPostMixinClassByteArray", "(Ljava/lang/String;Z)[B", "guard the post-Mixin world-session class");
+        int classValidationBit = worldAuthorityClassValidationBit(binaryName);
+        if (!worldAuthoritySessionPathEnabled || classValidationBit == 0) {
+            return postMixinBytes;
+        }
+        if (delegate == null
+                || knotLoader == null
+                || delegate.getClass().getClassLoader() != ClassLoader.getSystemClassLoader()
+                || !delegate.getClass().getName().equals(
+                        "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate")) {
+            throw new SecurityException("world-session guard was called from an unexpected Knot identity");
+        }
+        boolean trustedKnotLoader;
+        try {
+            trustedKnotLoader = WorldAuthoritySessionTransformer.isTrustedKnotLoader(knotLoader);
+        } catch (ClassNotFoundException error) {
+            throw new IllegalStateException("cannot resolve the trusted Knot class identity", error);
+        }
+        if (!trustedKnotLoader) {
+            throw new SecurityException("world-session guard was called from an unexpected Knot identity");
+        }
+        NativeReadinessEvidenceSink.setExpectedKnotLoader(knotLoader);
+        byte[] guardedBytes;
+        if (classValidationBit == WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED) {
+            try {
+                guardedBytes = WorldAuthoritySessionTransformer.transformLevelStorage(
+                        postMixinBytes, worldAuthorityDescriptor, true);
+            } catch (java.lang.instrument.IllegalClassFormatException error) {
+                throw new IllegalStateException("post-Mixin Minecraft LevelStorage shape is not pinned", error);
+            }
+        } else {
+            try {
+                WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(
+                        binaryName.replace('.', '/'), postMixinBytes);
+            } catch (java.lang.instrument.IllegalClassFormatException error) {
+                throw new IllegalStateException(
+                        "post-Mixin Minecraft world-path code is not pinned: " + binaryName, error);
+            }
+            guardedBytes = postMixinBytes;
+        }
+        if (recordValidatedWorldAuthorityClass(knotLoader, classValidationBit)) {
+            reportVerifiedSessionHookInstallation();
+            System.err.println("RS_FABRIC_WORLD_AUTHORITY_POST_MIXIN_SESSION_HOOK_VERIFIED");
+            System.err.printf(
+                    "RS_FABRIC_WORLD_AUTHORITY_SESSION_HOOK_INSTALLED fd=%d loader=net.fabricmc.loader.impl.launch.knot.KnotClassLoader loader_identity=verified_knot%n",
+                    worldAuthorityDescriptor);
+        }
+        return guardedBytes;
+    }
+
+    private static int worldAuthorityClassValidationBit(String name) {
+        if (LEVEL_STORAGE_CLASS.equals(name)
+                || "net/minecraft/world/level/storage/LevelStorage".equals(name)) {
+            return WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED;
+        }
+        if (LEVEL_STORAGE_SESSION_CLASS.equals(name)
+                || "net/minecraft/world/level/storage/LevelStorage$Session".equals(name)) {
+            return WORLD_AUTHORITY_SESSION_VALIDATED;
+        }
+        if (LEVEL_STORAGE_LEVEL_SAVE_CLASS.equals(name)
+                || "net/minecraft/world/level/storage/LevelStorage$LevelSave".equals(name)) {
+            return WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED;
+        }
+        return 0;
+    }
+
+    private static boolean recordValidatedWorldAuthorityClass(ClassLoader knotLoader, int validationBit) {
+        synchronized (WORLD_AUTHORITY_CLASS_VALIDATION_LOCK) {
+            if (worldAuthorityValidatedKnotLoader == null) {
+                worldAuthorityValidatedKnotLoader = knotLoader;
+            } else if (worldAuthorityValidatedKnotLoader != knotLoader) {
+                throw new SecurityException("world-storage classes changed their verified Knot loader");
+            }
+            worldAuthorityValidatedClassMask |= validationBit;
+            if (worldAuthorityValidatedClassMask != WORLD_AUTHORITY_ALL_CLASSES_VALIDATED
+                    || worldAuthorityHookReportStarted) {
+                return false;
+            }
+            worldAuthorityHookReportStarted = true;
+            return true;
+        }
+    }
+
+    private static void requireAllWorldAuthorityClassesValidated(ClassLoader knotLoader) {
+        synchronized (WORLD_AUTHORITY_CLASS_VALIDATION_LOCK) {
+            if (!worldAuthoritySessionPathEnabled
+                    || worldAuthorityValidatedKnotLoader != knotLoader
+                    || worldAuthorityValidatedClassMask != WORLD_AUTHORITY_ALL_CLASSES_VALIDATED
+                    || !worldAuthorityHookReportStarted) {
+                throw new SecurityException("all post-Mixin world-path classes were not validated before Session use");
+            }
+        }
+    }
+
+    static void reportVerifiedSessionHookInstallation() {
+        requireEvidenceCallbackCaller(
+                "transformWorldAuthorityClassBytesFromKnot",
+                "(Ljava/lang/Object;Ljava/lang/ClassLoader;Ljava/lang/String;[B)[B",
+                PostMixinObserverAgent.class);
+        SessionPathEvidenceProvider provider = sessionPathEvidenceProvider;
+        if (!worldAuthoritySessionPathEnabled || provider == null) {
+            throw new IllegalStateException("session-path evidence provider is not initialized");
+        }
+        provider.reportVerifiedHookInstallation();
+    }
+
+    static void reportVerifiedSessionPath() {
+        requireEvidenceCallbackCaller(
+                "verifyConstructedSessionPath",
+                "(Ljava/lang/Object;ILjava/lang/Class;Z)V",
+                WorldAuthoritySessionTransformer.class);
+        SessionPathEvidenceProvider provider = sessionPathEvidenceProvider;
+        if (!worldAuthoritySessionPathEnabled || provider == null) {
+            throw new IllegalStateException("session-path evidence provider is not initialized");
+        }
+        provider.reportVerifiedSessionPath();
+        System.err.println("RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED");
+    }
+
+    static void verifyAndReportConstructedSessionPath(
+            Object session, int descriptor, Class<?> levelStorageClass) {
+        if (descriptor != worldAuthorityDescriptor || !worldAuthoritySessionPathEnabled) {
+            throw new SecurityException("constructed world Session verification used an unexpected descriptor");
+        }
+        requireAllWorldAuthorityClassesValidated(levelStorageClass.getClassLoader());
+        verifySessionPathCallbackOrigin(levelStorageClass);
+        WorldAuthoritySessionTransformer.verifyConstructedSessionPath(
+                session, descriptor, levelStorageClass, true);
+    }
+
+    private static void requireEvidenceCallbackCaller(
+            String methodName, String descriptor, Class<?> expectedCallerClass) {
+        StackWalker.StackFrame caller = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(2).findFirst().orElse(null));
+        if (caller == null
+                || caller.getDeclaringClass() != expectedCallerClass
+                || !caller.getMethodName().equals(methodName)
+                || !caller.getDescriptor().equals(descriptor)) {
+            throw new SecurityException("readiness evidence callback came from an unexpected Java caller");
+        }
+    }
+
+    private static void verifySessionPathCallbackOrigin(Class<?> levelStorageClass) {
+        List<StackWalker.StackFrame> callers = RUNTIME_ORIGIN_CALLER_WALKER.walk(
+                frames -> frames.skip(2).limit(2).toList());
+        boolean directCreateSession = callers.size() == 1
+                && isCreateSessionFrame(callers.get(0), levelStorageClass);
+        boolean nativeVerifierFromCreateSession = callers.size() == 2
+                && callers.get(0).isNativeMethod()
+                && callers.get(0).getDeclaringClass() == levelStorageClass
+                && callers.get(0).getMethodName().equals(SESSION_PATH_NATIVE_VERIFIER)
+                && callers.get(0).getDescriptor().equals(SESSION_PATH_NATIVE_VERIFIER_DESCRIPTOR)
+                && isCreateSessionFrame(callers.get(1), levelStorageClass);
+        if (!directCreateSession && !nativeVerifierFromCreateSession) {
+            throw new SecurityException("constructed Session evidence did not come from LevelStorage.createSession");
+        }
+    }
+
+    private static boolean isCreateSessionFrame(StackWalker.StackFrame frame, Class<?> levelStorageClass) {
+        return frame.getDeclaringClass() == levelStorageClass
+                && frame.getClassName().equals(LEVEL_STORAGE_CLASS)
+                && frame.getMethodName().equals("createSession")
+                && frame.getDescriptor().equals(CREATE_SESSION_DESCRIPTOR);
+    }
+
+    private static void initializeReadinessProviders() {
+        Map<Capability, EvidenceProvider> providers = FullJavaReadinessProviderRuntime
+                .loadRegisteredProviders(ClassLoader.getSystemClassLoader());
+        EvidenceProvider registeredSessionPath = providers.get(Capability.SESSION_PATH);
+        if (!(registeredSessionPath instanceof SessionPathEvidenceProvider sessionPathProvider)) {
+            throw new IllegalStateException("the registered session-path provider has no typed evidence callbacks");
+        }
+        if (providers.size() != 1) {
+            throw new IllegalStateException(
+                    "runtime bindings for every registered FullJava readiness capability must be installed together");
+        }
+        Version protocol = Version.parse(System.getProperty(
+                READINESS_PROTOCOL_PROPERTY, Version.LEGACY_V1.configValue()));
+        NativeReadinessEvidenceSink.initialize(protocol);
+        EvidenceSink sink = new NativeReadinessEvidenceSink();
+        sessionPathProvider.attach(sink);
+        sessionPathEvidenceProvider = sessionPathProvider;
+    }
+
     /** Captures a Mixin-generated mapped inner class from the exact pinned Mixin callback. */
     public static void captureMixinGeneratedClassSourceFromPinnedMixinInnerClassInfo(
             String generatedInternalName,
@@ -1153,6 +1370,8 @@ public final class PostMixinObserverAgent {
 
     public static void premain(String ignoredArguments, Instrumentation instrumentation) {
         runtimeOriginSnapshotCaptureEnabled = Boolean.getBoolean(RUNTIME_ORIGIN_CAPTURE_PROPERTY);
+        String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
+        worldAuthoritySessionPathEnabled = worldAuthorityFd != null;
         if (Boolean.getBoolean(PHASE8_SOURCE_REQUIREMENT_PROPERTY) && !runtimeOriginSnapshotCaptureEnabled) {
             throw new IllegalStateException("Phase 8 source-receipt proof requires runtime-origin capture");
         }
@@ -1163,7 +1382,10 @@ public final class PostMixinObserverAgent {
             RUNTIME_DEFINITION_SOURCE_RECEIPTS.prepareForDefinitionAdmission();
             runtimeOriginCaptureInstrumentation = instrumentation;
             instrumentation.addTransformer(new RuntimeDefinitionSourceReceiptTransformer(), false);
-            instrumentation.addTransformer(new FabricRuntimeOriginSnapshotTransformer(), false);
+        }
+        if (runtimeOriginSnapshotCaptureEnabled || worldAuthoritySessionPathEnabled) {
+            instrumentation.addTransformer(new FabricRuntimeOriginSnapshotTransformer(
+                    worldAuthoritySessionPathEnabled && !runtimeOriginSnapshotCaptureEnabled), false);
         }
         String outputSetting = System.getProperty(OUTPUT_PROPERTY);
         if (outputSetting == null || outputSetting.isBlank()) {
@@ -1193,7 +1415,6 @@ public final class PostMixinObserverAgent {
                 maximumClasses);
 
         instrumentation.addTransformer(transformer, false);
-        String worldAuthorityFd = System.getProperty(WORLD_AUTHORITY_FD_PROPERTY);
         if (worldAuthorityFd != null) {
             int descriptor;
             try {
@@ -1206,6 +1427,8 @@ public final class PostMixinObserverAgent {
                 throw new IllegalArgumentException(
                         WORLD_AUTHORITY_FD_PROPERTY + " must identify an inherited descriptor above stderr");
             }
+            worldAuthorityDescriptor = descriptor;
+            initializeReadinessProviders();
             instrumentation.addTransformer(new WorldAuthoritySessionTransformer(descriptor), false);
         }
         Runtime.getRuntime().addShutdownHook(new Thread(

@@ -482,6 +482,14 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
     let mut has_server_environment = false;
     let mut has_loom_config = false;
     for argument in &config.jvm_args {
+        if argument == "-Drsfabric.readiness.protocol"
+            || argument.starts_with("-Drsfabric.readiness.protocol=")
+        {
+            return Err(
+                "Fabric launch config cannot override the runtime-selected readiness protocol"
+                    .into(),
+            );
+        }
         if argument == "-Xrs"
             || argument == "-Xnohup"
             || argument.starts_with("-XX:+ReduceSignalUsage")
@@ -1190,6 +1198,10 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         startup_inputs.native_agent
     )];
     arguments.extend(jvm_arguments);
+    arguments.push(format!(
+        "-Drsfabric.readiness.protocol={}",
+        resolved.config.readiness_protocol.version.config_value()
+    ));
     arguments.extend([
         format!("-Duser.dir={}", startup_inputs.universe),
         format!("-Djava.io.tmpdir={}", startup_inputs.temporary_directory),
@@ -2665,6 +2677,17 @@ mod tests {
         assert!(validate_launch_config(&wrong_main)
             .unwrap_err()
             .contains(LOOM_SERVER_LAUNCHER));
+    }
+
+    #[test]
+    fn launch_config_cannot_override_the_readiness_protocol_selected_by_rust() {
+        let (_directory, mut config, _) = launch_fixture();
+        config
+            .jvm_args
+            .push("-Drsfabric.readiness.protocol=authenticated-v2".into());
+
+        let error = validate_launch_config(&config).unwrap_err();
+        assert!(error.contains("cannot override the runtime-selected readiness protocol"));
     }
 
     #[test]

@@ -25,9 +25,10 @@ The shared properties file is the conformance fixture and the single provider re
 for Gradle, Rust, and Java. `authenticated.capabilities` is the complete V2 requirement;
 `authenticated.providers` maps each available capability to its Java provider class in the bridge
 source set. Each class carries `@FullJavaReadinessProtocol.Provider` for the registered capability.
-The registry is empty in the contract-only change, so V2 is unlaunchable. Every later provider
-change must include the implementation, its registration in this property, and tests proving that
-the class is compiled and emits its evidence. Gradle rejects registrations without a compiled
-bridge class; Java tests verify the annotation; Rust and Java parse the same capability registry.
+The registry is intentionally partial while capabilities are implemented independently; V2 remains
+unlaunchable until every required provider is present. Every provider change must include the typed
+implementation, its registration in this property, and tests proving that the class is compiled and
+emits its evidence. Gradle rejects registrations without a compiled bridge class; Java verifies the
+provider contract and annotation; Rust and Java parse the same capability registry.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
