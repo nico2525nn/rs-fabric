@@ -1982,6 +1982,16 @@ setup. An incomplete or unavailable provider set must fail during launch-config 
 world creation/claim or child launch; it must not fall back to legacy-v1. Environment variables
 cannot add readiness capabilities.
 
+Authenticated bind verification derives the authorized endpoint from the exact `server.properties`
+bytes already attested by the launcher. A blank `server-ip` means wildcard; a numeric address is
+kept as one exact candidate, and a hostname is resolved before world claim to at most 64 candidate
+addresses. The B receipt must match a candidate and the child-owned kernel listener's family,
+address, port, and inode. `server-port` defaults to 25565; port 0 permits an ephemeral listener whose
+actual port is carried by B. If the JVM's resolved bind no longer matches the preflight candidate
+set, the supervisor rejects readiness and stops the child.
+IPv6 literals carrying an interface scope identifier (for example `fe80::1%eth0`) are unsupported
+in authenticated-v2 and are rejected during preflight before world claim.
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。

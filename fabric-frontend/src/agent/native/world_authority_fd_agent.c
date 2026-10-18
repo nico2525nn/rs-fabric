@@ -7,10 +7,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netinet/in.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -24,6 +27,8 @@ static int readiness_failed;
 static int hook_record_sent;
 static int redirect_record_sent;
 static int effective_properties_record_sent;
+static int bind_record_sent;
+static int server_setup_record_sent;
 static int world_authority_descriptor = -1;
 static int server_properties_evidence_enabled;
 static char expected_server_properties_input_sha256[65];
@@ -135,7 +140,13 @@ static int require_authenticated_server_properties_evidence_caller(
     return (*environment)->ExceptionCheck(environment) ? -1 : 0;
 }
 
-static int require_authenticated_readiness_sink_caller(JNIEnv *environment, jclass owner) {
+static int require_authenticated_readiness_sink_caller(
+        JNIEnv *environment,
+        jclass owner,
+        const char *native_method_name,
+        const char *native_method_descriptor,
+        const char *wrapper_method_name,
+        const char *wrapper_method_descriptor) {
     jclass pinned = __atomic_load_n(&trusted_readiness_evidence_sink_class, __ATOMIC_ACQUIRE);
     if (pinned == NULL || !(*environment)->IsSameObject(environment, pinned, owner)) {
         throw_io_failure(environment, "readiness evidence JNI owner is not the pinned system sink");
@@ -150,10 +161,10 @@ static int require_authenticated_readiness_sink_caller(JNIEnv *environment, jcla
         throw_io_failure(environment, "readiness sink callback verifier is unavailable");
         return -1;
     }
-    jstring native_method = (*environment)->NewStringUTF(environment, "reportEffectivePropertiesV2");
-    jstring native_descriptor = (*environment)->NewStringUTF(environment, "([B)V");
-    jstring wrapper_method = (*environment)->NewStringUTF(environment, "flushStagedEffectiveProperties");
-    jstring wrapper_descriptor = (*environment)->NewStringUTF(environment, "()V");
+    jstring native_method = (*environment)->NewStringUTF(environment, native_method_name);
+    jstring native_descriptor = (*environment)->NewStringUTF(environment, native_method_descriptor);
+    jstring wrapper_method = (*environment)->NewStringUTF(environment, wrapper_method_name);
+    jstring wrapper_descriptor = (*environment)->NewStringUTF(environment, wrapper_method_descriptor);
     if (native_method == NULL || native_descriptor == NULL
             || wrapper_method == NULL || wrapper_descriptor == NULL) {
         return -1;
@@ -280,10 +291,267 @@ static int write_all(int descriptor, const unsigned char *bytes, size_t length) 
     return 0;
 }
 
+static int netty_server_channel_descriptor(JNIEnv *environment, jobject channel) {
+    jclass channel_class = (*environment)->GetObjectClass(environment, channel);
+    if (channel_class == NULL) return -1;
+    int descriptor = -1;
+    if (class_has_signature(
+                agent_jvmti, channel_class,
+                "Lio/netty/channel/socket/nio/NioServerSocketChannel;")) {
+        jfieldID java_channel_field = (*environment)->GetFieldID(
+                environment, channel_class, "ch", "Ljava/nio/channels/SelectableChannel;");
+        jobject java_channel = java_channel_field == NULL
+                ? NULL : (*environment)->GetObjectField(environment, channel, java_channel_field);
+        jclass java_channel_class = java_channel == NULL
+                ? NULL : (*environment)->GetObjectClass(environment, java_channel);
+        jfieldID descriptor_field = java_channel_class == NULL
+                ? NULL : (*environment)->GetFieldID(environment, java_channel_class, "fdVal", "I");
+        jfieldID file_descriptor_field = java_channel_class == NULL
+                ? NULL : (*environment)->GetFieldID(
+                        environment, java_channel_class, "fd", "Ljava/io/FileDescriptor;");
+        jobject file_descriptor = file_descriptor_field == NULL || java_channel == NULL
+                ? NULL : (*environment)->GetObjectField(environment, java_channel, file_descriptor_field);
+        jclass file_descriptor_class = file_descriptor == NULL
+                ? NULL : (*environment)->GetObjectClass(environment, file_descriptor);
+        jfieldID file_descriptor_value_field = file_descriptor_class == NULL
+                ? NULL : (*environment)->GetFieldID(environment, file_descriptor_class, "fd", "I");
+        if (descriptor_field != NULL && file_descriptor_value_field != NULL
+                && java_channel != NULL && file_descriptor != NULL) {
+            jint channel_descriptor = (*environment)->GetIntField(environment, java_channel, descriptor_field);
+            jint file_descriptor_value = (*environment)->GetIntField(
+                    environment, file_descriptor, file_descriptor_value_field);
+            if (channel_descriptor >= 0 && channel_descriptor == file_descriptor_value) {
+                descriptor = channel_descriptor;
+            }
+        }
+        if (file_descriptor_class != NULL) (*environment)->DeleteLocalRef(environment, file_descriptor_class);
+        if (file_descriptor != NULL) (*environment)->DeleteLocalRef(environment, file_descriptor);
+        if (java_channel_class != NULL) (*environment)->DeleteLocalRef(environment, java_channel_class);
+        if (java_channel != NULL) (*environment)->DeleteLocalRef(environment, java_channel);
+    } else if (class_has_signature(
+                       agent_jvmti, channel_class,
+                       "Lio/netty/channel/epoll/EpollServerSocketChannel;")) {
+        jfieldID socket_field = (*environment)->GetFieldID(
+                environment, channel_class, "socket", "Lio/netty/channel/epoll/LinuxSocket;");
+        jobject socket = socket_field == NULL
+                ? NULL : (*environment)->GetObjectField(environment, channel, socket_field);
+        jclass socket_class = socket == NULL ? NULL : (*environment)->GetObjectClass(environment, socket);
+        jfieldID descriptor_field = socket_class == NULL
+                ? NULL : (*environment)->GetFieldID(environment, socket_class, "fd", "I");
+        if (descriptor_field != NULL && socket != NULL
+                && class_has_signature(agent_jvmti, socket_class, "Lio/netty/channel/epoll/LinuxSocket;")) {
+            jint socket_descriptor = (*environment)->GetIntField(environment, socket, descriptor_field);
+            if (socket_descriptor >= 0) descriptor = socket_descriptor;
+        }
+        if (socket_class != NULL) (*environment)->DeleteLocalRef(environment, socket_class);
+        if (socket != NULL) (*environment)->DeleteLocalRef(environment, socket);
+    }
+    (*environment)->DeleteLocalRef(environment, channel_class);
+    return descriptor;
+}
+
+static int verify_kernel_server_channel(
+        JNIEnv *environment,
+        jobject channel,
+        jobject requested_address,
+        jint requested_port,
+        unsigned char frame[28]) {
+    if (requested_port < 0 || requested_port > 65535) return -1;
+    unsigned char requested_bytes[16] = {0};
+    jsize requested_length = 0;
+    if (requested_address != NULL) {
+        jclass address_class = (*environment)->FindClass(environment, "java/net/InetAddress");
+        jmethodID get_address = address_class == NULL
+                ? NULL : (*environment)->GetMethodID(environment, address_class, "getAddress", "()[B");
+        jbyteArray bytes = get_address == NULL
+                ? NULL : (jbyteArray)(*environment)->CallObjectMethod(environment, requested_address, get_address);
+        if (bytes == NULL) {
+            if (address_class != NULL) (*environment)->DeleteLocalRef(environment, address_class);
+            return -1;
+        }
+        requested_length = (*environment)->GetArrayLength(environment, bytes);
+        if (requested_length != 4 && requested_length != 16) {
+            (*environment)->DeleteLocalRef(environment, bytes);
+            (*environment)->DeleteLocalRef(environment, address_class);
+            return -1;
+        }
+        (*environment)->GetByteArrayRegion(
+                environment, bytes, 0, requested_length, (jbyte *)requested_bytes);
+        (*environment)->DeleteLocalRef(environment, bytes);
+        (*environment)->DeleteLocalRef(environment, address_class);
+        if ((*environment)->ExceptionCheck(environment)) return -1;
+    }
+
+    int channel_descriptor = netty_server_channel_descriptor(environment, channel);
+    if (channel_descriptor < 0 || (*environment)->ExceptionCheck(environment)) return -1;
+    int descriptor = fcntl(channel_descriptor, F_DUPFD_CLOEXEC, 3);
+    if (descriptor == -1) return -1;
+
+    int verified = 0;
+    struct stat socket_status;
+    int socket_type = 0;
+    int accepting_connections = 0;
+    socklen_t option_length = sizeof(int);
+    struct sockaddr_storage local_address;
+    memset(&local_address, 0, sizeof(local_address));
+    socklen_t local_address_length = sizeof(local_address);
+    if (fstat(descriptor, &socket_status) == 0
+            && S_ISSOCK(socket_status.st_mode)
+            && socket_status.st_ino != 0
+            && getsockopt(descriptor, SOL_SOCKET, SO_TYPE, &socket_type, &option_length) == 0
+            && socket_type == SOCK_STREAM) {
+        option_length = sizeof(int);
+        if (getsockopt(descriptor, SOL_SOCKET, SO_ACCEPTCONN, &accepting_connections, &option_length) == 0
+                && accepting_connections == 1
+                && getsockname(descriptor, (struct sockaddr *)&local_address, &local_address_length) == 0) {
+            if (local_address.ss_family == AF_INET
+                    && local_address_length >= sizeof(struct sockaddr_in)
+                    && (requested_length == 0 || requested_length == 4)) {
+                const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)&local_address;
+                const unsigned char *address = (const unsigned char *)&ipv4->sin_addr;
+                unsigned int port = ntohs(ipv4->sin_port);
+                verified = port != 0
+                        && (requested_port == 0 || port == (unsigned int)requested_port)
+                        && (requested_length == 0
+                                ? ipv4->sin_addr.s_addr == htonl(INADDR_ANY)
+                                : memcmp(requested_bytes, address, 4) == 0);
+                if (verified) {
+                    frame[1] = 4;
+                    frame[2] = (unsigned char)(port >> 8);
+                    frame[3] = (unsigned char)port;
+                    memcpy(&frame[4], address, 4);
+                }
+            } else if (local_address.ss_family == AF_INET6
+                    && local_address_length >= sizeof(struct sockaddr_in6)
+                    && (requested_length == 0 || requested_length == 4 || requested_length == 16)) {
+                const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6 *)&local_address;
+                const unsigned char *address = (const unsigned char *)&ipv6->sin6_addr;
+                unsigned int port = ntohs(ipv6->sin6_port);
+                int requested_address_matches = requested_length == 0
+                        ? IN6_IS_ADDR_UNSPECIFIED(&ipv6->sin6_addr)
+                        : requested_length == 16
+                                ? memcmp(requested_bytes, address, 16) == 0
+                                : IN6_IS_ADDR_V4MAPPED(&ipv6->sin6_addr)
+                                        && memcmp(requested_bytes, address + 12, 4) == 0;
+                verified = port != 0
+                        && ipv6->sin6_scope_id == 0
+                        && (requested_port == 0 || port == (unsigned int)requested_port)
+                        && requested_address_matches;
+                if (verified) {
+                    frame[1] = 6;
+                    frame[2] = (unsigned char)(port >> 8);
+                    frame[3] = (unsigned char)port;
+                    memcpy(&frame[4], address, 16);
+                }
+            }
+            if (verified) {
+                uint64_t inode = (uint64_t)socket_status.st_ino;
+                for (unsigned int index = 0; index < 8; index++) {
+                    frame[20 + index] = (unsigned char)(inode >> (56 - index * 8));
+                }
+            }
+        }
+    }
+    int saved_errno = errno;
+    (void)close(descriptor);
+    errno = saved_errno;
+    return verified ? 0 : -1;
+}
+
+static void JNICALL report_authenticated_bind_v2(
+        JNIEnv *environment, jclass owner, jobject channel, jobject requested_address, jint requested_port) {
+    if (!server_properties_evidence_enabled
+            || require_authenticated_readiness_sink_caller(
+                    environment, owner,
+                    "reportAuthenticatedBindV2", "(Ljava/lang/Object;Ljava/net/InetAddress;I)V",
+                    "authenticatedBind", "(Ljava/lang/Object;Ljava/net/InetAddress;I)V") != 0) {
+        return;
+    }
+    if (channel == NULL) {
+        throw_io_failure(environment, "authenticated-bind channel is absent");
+        return;
+    }
+    unsigned char frame[28] = {0};
+    frame[0] = 'B';
+    if (verify_kernel_server_channel(
+                environment, channel, requested_address, requested_port, frame) != 0) {
+        throw_io_failure(environment, "Minecraft channel is not the requested live kernel TCP listener");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock authenticated-v2 readiness writer");
+        return;
+    }
+    if (readiness_protocol != 1 || readiness_failed || !hook_record_sent || !redirect_record_sent
+            || !effective_properties_record_sent || !server_properties_evidence_input_verified
+            || bind_record_sent || !readiness_magic_sent) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "authenticated-bind record is uninitialized, out of order, or duplicated");
+        return;
+    }
+    bind_record_sent = 1;
+    if (write_all(readiness_descriptor, frame, sizeof(frame)) != 0) {
+        bind_record_sent = 3;
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "cannot write authenticated-bind evidence to the supervisor");
+        return;
+    }
+    if (pthread_mutex_unlock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot release authenticated-v2 readiness writer");
+    }
+}
+
+static void JNICALL report_server_setup_v2(JNIEnv *environment, jclass owner, jboolean started) {
+    if (!server_properties_evidence_enabled
+            || require_authenticated_readiness_sink_caller(
+                    environment, owner,
+                    "reportServerSetupV2", "(Z)V",
+                    "serverSetup", "(Z)V") != 0) {
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock terminal authenticated-v2 readiness writer");
+        return;
+    }
+    if (readiness_protocol != 1 || readiness_failed || !hook_record_sent || !redirect_record_sent
+            || !effective_properties_record_sent || !server_properties_evidence_input_verified
+            || !bind_record_sent || bind_record_sent != 1 || server_setup_record_sent
+            || !readiness_magic_sent || readiness_descriptor < 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "server-setup terminal record is uninitialized, out of order, or duplicated");
+        return;
+    }
+    const unsigned char terminal = started == JNI_TRUE ? 'D' : 'S';
+    if (write_all(readiness_descriptor, &terminal, 1) != 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "cannot write authenticated-v2 terminal readiness record");
+        return;
+    }
+    server_setup_record_sent = 1;
+    int terminal_descriptor = readiness_descriptor;
+    readiness_descriptor = -1;
+    if (close(terminal_descriptor) != 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "cannot close authenticated-v2 readiness pipe after its terminal record");
+        return;
+    }
+    if (pthread_mutex_unlock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot release terminal authenticated-v2 readiness writer");
+    }
+}
+
 static void JNICALL report_effective_properties_v2(
         JNIEnv *environment, jclass owner, jbyteArray payload) {
     if (!server_properties_evidence_enabled
-            || require_authenticated_readiness_sink_caller(environment, owner) != 0) {
+            || require_authenticated_readiness_sink_caller(
+                    environment, owner,
+                    "reportEffectivePropertiesV2", "([B)V",
+                    "flushStagedEffectiveProperties", "()V") != 0) {
         return;
     }
     if (payload == NULL || (*environment)->GetArrayLength(environment, payload) != 128) {
@@ -408,7 +676,8 @@ static void initialize_readiness_protocol(JNIEnv *environment, jclass owner, jst
         return;
     }
     if (readiness_protocol != -1 || readiness_magic_sent || readiness_failed
-            || hook_record_sent || redirect_record_sent || effective_properties_record_sent) {
+            || hook_record_sent || redirect_record_sent || effective_properties_record_sent
+            || bind_record_sent || server_setup_record_sent) {
         (void)pthread_mutex_unlock(&readiness_mutex);
         throw_io_failure(environment, "readiness protocol was initialized more than once or after evidence");
         return;
@@ -422,7 +691,7 @@ static void write_readiness_record(JNIEnv *environment, char record, int *alread
         throw_io_failure(environment, "cannot lock readiness evidence writer");
         return;
     }
-    if (readiness_protocol == -1 || readiness_failed || *already_sent != 0) {
+    if (readiness_protocol == -1 || readiness_failed || readiness_descriptor < 0 || *already_sent != 0) {
         readiness_failed = 1;
         (void)pthread_mutex_unlock(&readiness_mutex);
         throw_io_failure(environment, "readiness evidence is uninitialized, duplicated, or already failed");
@@ -574,6 +843,16 @@ static void JNICALL on_class_prepare(
             .signature = "([B)V",
             .fnPtr = (void *)report_effective_properties_v2,
         },
+        {
+            .name = "reportAuthenticatedBindV2",
+            .signature = "(Ljava/lang/Object;Ljava/net/InetAddress;I)V",
+            .fnPtr = (void *)report_authenticated_bind_v2,
+        },
+        {
+            .name = "reportServerSetupV2",
+            .signature = "(Z)V",
+            .fnPtr = (void *)report_server_setup_v2,
+        },
     };
     if (strcmp(signature, "Ldev/rsfabric/frontend/observer/NativeReadinessEvidenceSink;") == 0
             && class_is_system_defined(jvmti, environment, prepared_class)) {
@@ -598,7 +877,7 @@ static void JNICALL on_class_prepare(
                             environment, prepared_class, readiness_methods,
                             server_properties_evidence_enabled
                                     ? (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]))
-                                    : (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]) - 1))
+                                    : (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]) - 2))
                             != JNI_OK) {
                 throw_io_failure(environment, "cannot register native readiness evidence sink");
             }

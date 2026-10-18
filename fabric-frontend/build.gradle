@@ -1469,6 +1469,7 @@ if (hostIsLinux) {
         inputs.file('scripts/server-properties-evidence-jni-smoke.py')
         inputs.file('src/test/java/dev/rsfabric/frontend/observer/ServerPropertiesEvidenceJniIntegration.java')
         inputs.dir('src/test/fixtures/server-properties-jni')
+        inputs.files(sourceSets.main.runtimeClasspath)
         inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
         doFirst {
             def java = new File(jdk17HomeForTasks(), 'bin/java')
@@ -1476,6 +1477,8 @@ if (hostIsLinux) {
             def nativeAgent = worldAuthorityFdNativeAgentLibrary.get().asFile
             def observerAgent = tasks.named('observerAgentJar').get().archiveFile.get().asFile
             def bridgeArchive = tasks.named('bridgeJar').get().archiveFile.get().asFile
+            def gameRuntimeClasspath = sourceSets.main.runtimeClasspath.files
+                .collect { it.absolutePath }.join(File.pathSeparator)
             def asmArchive = configurations.agentCompileClasspath.files.find {
                 it.isFile() && it.name.startsWith('asm-') && it.name.endsWith('.jar')
             }
@@ -1498,7 +1501,8 @@ if (hostIsLinux) {
                 bridgeArchive.absolutePath,
                 sourceSets.test.output.classesDirs.files.collect { it.absolutePath }.join(File.pathSeparator),
                 file('src/test/fixtures/server-properties-jni').absolutePath,
-                asmArchive.absolutePath
+                asmArchive.absolutePath,
+                gameRuntimeClasspath
             )
         }
     }

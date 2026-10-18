@@ -156,7 +156,8 @@ final class ServerPropertiesEvidenceTransformerTest {
 
                     @Override public void visitMethodInsn(int opcode, String owner, String method,
                             String methodDescriptor, boolean isInterface) {
-                        if (owner.equals(BRIDGE) && method.equals("requireServerPropertiesEvidenceBeforeWorldUse")) {
+                        if (owner.equals(BRIDGE)
+                                && method.equals("requireServerPropertiesEvidenceBeforeWorldUse")) {
                             events.add("gate");
                         }
                     }
@@ -297,7 +298,7 @@ final class ServerPropertiesEvidenceTransformerTest {
                     @Override public void visitMethodInsn(int opcode, String owner, String method,
                             String methodDescriptor, boolean isInterface) {
                         if (method.equals("newInputStream") || method.equals("newBufferedReader")
-                                || owner.equals("dev/rsfabric/bridge/ServerPropertiesEvidence")) {
+                                || owner.equals(BRIDGE)) {
                             calls.add(owner + "." + method);
                         }
                     }
