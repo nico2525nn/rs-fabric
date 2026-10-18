@@ -30,9 +30,15 @@ unlaunchable until every required provider is present. Every provider change mus
 implementation, its registration in this property, and tests proving that the class is compiled and
 emits its evidence. Gradle rejects registrations without a compiled bridge class; Java verifies the
 provider contract and annotation; Rust and Java parse the same capability registry.
-The runtime currently binds only the registered session-path provider. A later provider must add its
-typed runtime binding in `PostMixinObserverAgent.initializeReadinessProviders` in the same change;
-unbound registrations are rejected before the server starts.
+The runtime currently binds the registered session-path and effective-properties providers in
+`PostMixinObserverAgent.initializeReadinessProviders`. Authenticated bind and server setup remain
+unregistered and unbound, so V2 remains unlaunchable until those required providers are implemented
+and bound. Every new provider adds its typed runtime binding in the same change; unbound registrations
+are rejected before the server starts.
+The effective-properties provider also has a local JNI integration fixture: it launches the production
+native agent in a child JVM and checks the bridge snapshot, native raw-digest authorization, successful
+store receipt, pre-world-use gate, and exact H/R/C pipe bytes, including rejection of a mismatched digest.
+This fixture verifies the provider path while the full V2 server launch remains fail-closed pending B/D.
 The generated launch manifest, Rust runtime, and Java API all read this registry. Environment
 variables cannot add capabilities.
 

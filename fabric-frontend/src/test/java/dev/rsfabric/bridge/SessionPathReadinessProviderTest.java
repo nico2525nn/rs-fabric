@@ -23,6 +23,11 @@ final class SessionPathReadinessProviderTest {
             public void sessionPathRedirected() {
                 events.add("R");
             }
+
+            @Override
+            public void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest) {
+                events.add("C-staged");
+            }
         };
 
         provider.attach(sink);
@@ -40,6 +45,9 @@ final class SessionPathReadinessProviderTest {
 
             @Override
             public void sessionPathRedirected() {}
+
+            @Override
+            public void effectiveProperties(byte[] loadedPropertiesDigest, byte[] rawServerPropertiesDigest) {}
         };
         provider.attach(sink);
 

@@ -1412,6 +1412,48 @@ tasks.register('compileWorldAuthorityFdNativeAgent', Exec) {
 }
 
 if (hostIsLinux) {
+    tasks.register('serverPropertiesEvidenceJniLiveTest', Exec) {
+        dependsOn tasks.named('testClasses'), tasks.named('observerAgentJar'), tasks.named('bridgeJar')
+        dependsOn tasks.named('compileWorldAuthorityFdNativeAgent')
+        inputs.file('scripts/server-properties-evidence-jni-smoke.py')
+        inputs.file('src/test/java/dev/rsfabric/frontend/observer/ServerPropertiesEvidenceJniIntegration.java')
+        inputs.dir('src/test/fixtures/server-properties-jni')
+        inputs.property('jdk17Home', providers.provider { jdk17HomeForTasks().absolutePath })
+        doFirst {
+            def java = new File(jdk17HomeForTasks(), 'bin/java')
+            def javac = new File(jdk17HomeForTasks(), 'bin/javac')
+            def nativeAgent = worldAuthorityFdNativeAgentLibrary.get().asFile
+            def observerAgent = tasks.named('observerAgentJar').get().archiveFile.get().asFile
+            def bridgeArchive = tasks.named('bridgeJar').get().archiveFile.get().asFile
+            def asmArchive = configurations.agentCompileClasspath.files.find {
+                it.isFile() && it.name.startsWith('asm-') && it.name.endsWith('.jar')
+            }
+            if (!java.isFile() || !javac.isFile() || !nativeAgent.isFile()
+                    || !observerAgent.isFile() || !bridgeArchive.isFile() || asmArchive == null) {
+                throw new GradleException('server-properties JNI integration artifacts are missing')
+            }
+            def persistentTmp = layout.buildDirectory.dir('tmp/server-properties-evidence-jni').get().asFile
+            if (!persistentTmp.mkdirs() && !persistentTmp.isDirectory()) {
+                throw new GradleException("could not create persistent JNI integration TMPDIR: ${persistentTmp}")
+            }
+            environment('TMPDIR', persistentTmp.absolutePath)
+            commandLine(
+                'python3',
+                file('scripts/server-properties-evidence-jni-smoke.py').absolutePath,
+                java.absolutePath,
+                javac.absolutePath,
+                nativeAgent.absolutePath,
+                observerAgent.absolutePath,
+                bridgeArchive.absolutePath,
+                sourceSets.test.output.classesDirs.files.collect { it.absolutePath }.join(File.pathSeparator),
+                file('src/test/fixtures/server-properties-jni').absolutePath,
+                asmArchive.absolutePath
+            )
+        }
+    }
+    tasks.named('test') {
+        dependsOn tasks.named('serverPropertiesEvidenceJniLiveTest')
+    }
     tasks.named('writeEmbeddedRuntimeConfig') {
         dependsOn tasks.named('compileWorldAuthorityFdNativeAgent')
     }

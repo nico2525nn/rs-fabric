@@ -6,6 +6,8 @@
   "mixins": [
     "MinecraftServerProbeMixin",
     "BlockEntityOwnershipProbeMixin",
+    "ServerPropertiesEvidenceMapAccessor",
+    "ServerPropertiesEvidenceHandlerAccessor",
     "Phase8RuntimeRequirementLocalRefMixin"
   ],
   "injectors": {
