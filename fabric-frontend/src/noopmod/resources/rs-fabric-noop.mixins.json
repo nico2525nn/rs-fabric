@@ -5,7 +5,8 @@
   "plugin": "dev.rsfabric.noop.RuntimeOriginSnapshotTcclSwapPlugin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "SessionDirectoryDecoyMixin"
+    "SessionDirectoryDecoyMixin",
+    "SessionCreationBarrierMixin"
   ],
   "injectors": {
     "defaultRequire": 1

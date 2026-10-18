@@ -248,6 +248,15 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     @Override public String getRefMapperConfig() { return null; }
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith("SessionCreationBarrierMixin")) {
+            boolean entered = System.getenv("RS_FABRIC_SMOKE_SESSION_BARRIER_ENTERED") != null;
+            boolean release = System.getenv("RS_FABRIC_SMOKE_SESSION_BARRIER_RELEASE") != null;
+            if (entered != release) {
+                throw new IllegalStateException("session path smoke barrier requires both marker paths");
+            }
+            if (entered) System.err.println("RS_FABRIC_SESSION_CREATION_BARRIER_MIXIN_ENABLED");
+            return entered;
+        }
         if (mixinClassName.endsWith("SessionDirectoryDecoyMixin")) {
             boolean enabled = System.getenv("RS_FABRIC_SMOKE_SESSION_DECOY_PATH") != null;
             if (enabled) System.err.println("RS_FABRIC_SESSION_PATH_DECOY_MIXIN_ENABLED");
