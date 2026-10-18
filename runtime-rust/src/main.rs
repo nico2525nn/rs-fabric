@@ -37,7 +37,7 @@ fn main() {
     });
     if let Some(config_path) = launch_config {
         match select_and_launch(&config_path) {
-            Ok(LaunchOutcome::FullJava { exit_code }) => std::process::exit(exit_code),
+            Ok(LaunchOutcome::FullJava { exit_code, .. }) => std::process::exit(exit_code),
             Err(error) => {
                 eprintln!("runtime launch selection failed: {error}");
                 std::process::exit(1);

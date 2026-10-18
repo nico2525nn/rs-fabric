@@ -1,0 +1,577 @@
+package dev.rsfabric.frontend.observer;
+
+import dev.rsfabric.bridge.ServerPropertiesEvidence;
+import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.IllegalClassFormatException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.ProtectionDomain;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/** Pins Minecraft's effective-properties provider path and pre-world receipt gate. */
+final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer {
+    private static final byte[] REJECTED_CLASSFILE = {0, 0, 0, 0};
+    private static final String PREFIX = "net/minecraft/server/dedicated/";
+    private static final String MAIN = "net/minecraft/server/Main";
+    private static final String LOADER = PREFIX + "ServerPropertiesLoader";
+    private static final String ABSTRACT_HANDLER = PREFIX + "AbstractPropertiesHandler";
+    private static final String HANDLER = PREFIX + "ServerPropertiesHandler";
+    private static final String MAIN_DESCRIPTOR = "([Ljava/lang/String;)V";
+    private static final String CREATE_SESSION_DESCRIPTOR =
+            "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
+    private static final String EXPECTED_LOADER_METHOD_SET =
+            "a5764aa77332a40a9f99b7b3bd4a99cc06a9b789b01eb2a1dae7e7883e759a7e";
+    private static final String EXPECTED_ABSTRACT_HANDLER_METHOD_SET =
+            "21c52c5aca53bb2dd19ca634f0c77992c43da651975b3d69f880f5b48e7a8b65";
+    private static final String EXPECTED_HANDLER_METHOD_SET =
+            "8a8e86c1a4a33dd6290f5bd3eae296e1b6fc60e2962fd69037e52345b8990e50";
+    private static final String EXPECTED_SYSTEM_MAIN_METHOD_SET =
+            "e4ce19551ea75c4b331010791bfb3dc9a460ffb1fd83739b90096fd78e424742";
+    private static final String EXPECTED_SYSTEM_MAIN_BODY =
+            "a357c3f28d0369839a6d055a958d44dabe0de07e5ef95fd7571b3f522702ff12";
+    private static final String EXPECTED_KNOT_MAIN_METHOD_SET_AA =
+            "aa228847249c3c446e607e701e12191fcf8689f68f32253d25ce2b3a2a857179";
+    private static final String EXPECTED_KNOT_MAIN_METHOD_SET_33 =
+            "339e339ec44e3d8f8819eca7e4358cdc0d2fee75f2a13d045a2877720bd355cb";
+    private static final String EXPECTED_KNOT_MAIN_BODY_AA =
+            "cb160a25989b794650e0f007ccb3f2b20d08e3b86927722287d6f0f34cbf6106";
+    private static final String EXPECTED_KNOT_MAIN_BODY_33 =
+            "ad30b66aef7cc2c988ac91f8158a3042ea8652aa6341ed5625ff9529f18ee43d";
+    private static final String BRIDGE = "dev/rsfabric/bridge/ServerPropertiesEvidence";
+
+    @Override
+    public byte[] transform(
+            Module module,
+            ClassLoader loader,
+            String className,
+            Class<?> classBeingRedefined,
+            ProtectionDomain protectionDomain,
+            byte[] classfileBuffer) {
+        if (!MAIN.equals(className)
+                && !LOADER.equals(className)
+                && !ABSTRACT_HANDLER.equals(className)
+                && !HANDLER.equals(className)) {
+            return null;
+        }
+        try {
+            if (classBeingRedefined != null || loader == null) {
+                throw new IllegalClassFormatException(
+                        "pinned server-properties classes must be defined once by a non-bootstrap loader");
+            }
+            boolean systemLoader = loader == ClassLoader.getSystemClassLoader();
+            boolean knotLoader = WorldAuthoritySessionTransformer.isTrustedKnotLoader(loader);
+            if (MAIN.equals(className)) {
+                if (!systemLoader && !knotLoader) {
+                    throw new IllegalClassFormatException("Minecraft Main used an untrusted class loader");
+                }
+                pinMinecraftMain(classfileBuffer, loader);
+                ServerPropertiesEvidence.registerServerPropertiesEvidenceMainLoader(loader);
+                return transformMinecraftMain(classfileBuffer);
+            }
+            if (!knotLoader) {
+                throw new IllegalClassFormatException(
+                        "server-properties evidence class was not defined by the exact system Knot loader");
+            }
+            ServerPropertiesEvidence.registerServerPropertiesEvidenceKnotLoader(loader);
+            if (LOADER.equals(className)) {
+                verifyMethodSet(className, classfileBuffer, EXPECTED_LOADER_METHOD_SET);
+                verifyDirectFieldAccessor(
+                        classfileBuffer, LOADER, "rsfabric$getPropertiesHandler",
+                        "()Lnet/minecraft/server/dedicated/ServerPropertiesHandler;",
+                        "propertiesHandler", "Lnet/minecraft/server/dedicated/ServerPropertiesHandler;");
+                return transformLoaderStore(classfileBuffer);
+            }
+            if (ABSTRACT_HANDLER.equals(className)) {
+                verifyMethodSet(className, classfileBuffer, EXPECTED_ABSTRACT_HANDLER_METHOD_SET);
+                verifyDirectFieldAccessor(
+                        classfileBuffer, ABSTRACT_HANDLER, "rsfabric$getProperties",
+                        "()Ljava/util/Properties;", "properties", "Ljava/util/Properties;");
+                return transformPropertiesInput(classfileBuffer);
+            }
+            if (HANDLER.equals(className)) {
+                verifyMethodSet(className, classfileBuffer, EXPECTED_HANDLER_METHOD_SET);
+                return null;
+            }
+            throw new IllegalClassFormatException("unexpected server-properties evidence transform target");
+        } catch (Throwable failure) {
+            System.err.printf(
+                    "RS_FABRIC_SERVER_PROPERTIES_EVIDENCE_TRANSFORM_FAILED class=%s reason=%s%n",
+                    className, boundedFailure(failure));
+            return REJECTED_CLASSFILE;
+        }
+    }
+
+    private static void pinMinecraftMain(byte[] bytes, ClassLoader loader)
+            throws IllegalClassFormatException {
+        String methodSet = fingerprintMethodSet(MAIN, bytes);
+        String mainBody = fingerprintMinecraftMainBody(bytes);
+        if (loader == ClassLoader.getSystemClassLoader()) {
+            if (!EXPECTED_SYSTEM_MAIN_METHOD_SET.equals(methodSet)
+                    || !EXPECTED_SYSTEM_MAIN_BODY.equals(mainBody)) {
+                throw new IllegalClassFormatException(
+                        "system Minecraft Main differs from the pinned properties-before-world entrypoint");
+            }
+        } else if (!((EXPECTED_KNOT_MAIN_METHOD_SET_AA.equals(methodSet)
+                        && EXPECTED_KNOT_MAIN_BODY_AA.equals(mainBody))
+                || (EXPECTED_KNOT_MAIN_METHOD_SET_33.equals(methodSet)
+                        && EXPECTED_KNOT_MAIN_BODY_33.equals(mainBody)))) {
+            throw new IllegalClassFormatException(
+                    "post-Mixin Minecraft Main differs from the pinned properties-before-world entrypoint");
+        }
+        List<String> milestones = new ArrayList<>();
+        AtomicInteger mainMatches = new AtomicInteger();
+        try {
+            new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    if (!"main".equals(name) || !MAIN_DESCRIPTOR.equals(descriptor)) return null;
+                    mainMatches.incrementAndGet();
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(
+                                int opcode, String owner, String calledName, String calledDescriptor,
+                                boolean isInterface) {
+                            if (LOADER.equals(owner) && "store".equals(calledName)
+                                    && "()V".equals(calledDescriptor)) {
+                                if (opcode != Opcodes.INVOKEVIRTUAL || isInterface) {
+                                    throw new IllegalStateException("Main no longer uses the pinned loader store call");
+                                }
+                                milestones.add("store");
+                            }
+                            if ("net/minecraft/world/level/storage/LevelStorage".equals(owner)
+                                    && "createSession".equals(calledName)
+                                    && CREATE_SESSION_DESCRIPTOR.equals(calledDescriptor)) {
+                                if (opcode != Opcodes.INVOKEVIRTUAL || isInterface) {
+                                    throw new IllegalStateException("Main no longer uses the pinned session call");
+                                }
+                                milestones.add("session");
+                            }
+                        }
+
+                        @Override
+                        public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
+                            if (opcode == Opcodes.GETFIELD && HANDLER.equals(owner)
+                                    && "levelName".equals(name) && "Ljava/lang/String;".equals(descriptor)) {
+                                milestones.add("levelName");
+                            }
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException(
+                    "Minecraft Main properties-before-world call order could not be inspected");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (mainMatches.get() != 1 || !List.of("store", "levelName", "session").equals(milestones)) {
+            throw new IllegalClassFormatException(
+                    "Minecraft Main must store properties, gate before levelName, then create one session"
+                            + " (methods=" + mainMatches + ", milestones=" + milestones + ")");
+        }
+    }
+
+    static byte[] transformMinecraftMain(byte[] bytes) throws IllegalClassFormatException {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        AtomicInteger methodCount = new AtomicInteger();
+        AtomicInteger gateCount = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"main".equals(name) || !MAIN_DESCRIPTOR.equals(descriptor)) return method;
+                if (methodCount.incrementAndGet() != 1 || (access & Opcodes.ACC_STATIC) == 0) {
+                    throw new IllegalStateException("Minecraft Main.main is not unique and static");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
+                        if (opcode == Opcodes.GETFIELD && HANDLER.equals(owner)
+                                && "levelName".equals(name) && "Ljava/lang/String;".equals(descriptor)) {
+                            gateCount.incrementAndGet();
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE,
+                                    "requireServerPropertiesEvidenceBeforeWorldUse", "()V", false);
+                        }
+                        super.visitFieldInsn(opcode, owner, name, descriptor);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (methodCount.get() != 1 || gateCount.get() != 1) {
+                    throw new IllegalStateException("Minecraft Main pre-world evidence gate is missing or ambiguous");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    static byte[] transformLoaderStore(byte[] bytes) throws IllegalClassFormatException {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        AtomicInteger storeMethods = new AtomicInteger();
+        AtomicInteger normalReturns = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"store".equals(name) || !"()V".equals(descriptor)) return method;
+                if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || storeMethods.incrementAndGet() != 1) {
+                    throw new IllegalStateException("ServerPropertiesLoader.store()V is not unique and concrete");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.RETURN) {
+                            normalReturns.incrementAndGet();
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE,
+                                    "reportServerPropertiesEvidenceV2", "(Ljava/lang/Object;)V", false);
+                        }
+                        super.visitInsn(opcode);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (storeMethods.get() != 1 || normalReturns.get() != 1) {
+                    throw new IllegalStateException("ServerPropertiesLoader.store()V normal return is not unique");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    static byte[] transformPropertiesInput(byte[] bytes) throws IllegalClassFormatException {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        AtomicInteger methodCount = new AtomicInteger();
+        AtomicInteger inputStreamCalls = new AtomicInteger();
+        AtomicInteger bufferedReaderCalls = new AtomicInteger();
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"loadProperties".equals(name)
+                        || !"(Ljava/nio/file/Path;)Ljava/util/Properties;".equals(descriptor)) return method;
+                if ((access & Opcodes.ACC_STATIC) == 0
+                        || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
+                        || methodCount.incrementAndGet() != 1) {
+                    throw new IllegalStateException("loadProperties(Path) is not unique and static");
+                }
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESTATIC && "java/nio/file/Files".equals(owner)
+                                && "newInputStream".equals(calledName)
+                                && "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)Ljava/io/InputStream;"
+                                        .equals(calledDescriptor)) {
+                            inputStreamCalls.incrementAndGet();
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE,
+                                    "openServerPropertiesEvidenceInputStream", calledDescriptor, false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKESTATIC && "java/nio/file/Files".equals(owner)
+                                && "newBufferedReader".equals(calledName)
+                                && "(Ljava/nio/file/Path;Ljava/nio/charset/Charset;)Ljava/io/BufferedReader;"
+                                        .equals(calledDescriptor)) {
+                            bufferedReaderCalls.incrementAndGet();
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE,
+                                    "openServerPropertiesEvidenceReader", calledDescriptor, false);
+                            return;
+                        }
+                        super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                if (methodCount.get() != 1 || inputStreamCalls.get() != 1 || bufferedReaderCalls.get() != 1) {
+                    throw new IllegalStateException(
+                            "pinned loadProperties(Path) source reads are missing or ambiguous"
+                                    + " (methods=" + methodCount + ", streams=" + inputStreamCalls
+                                    + ", readers=" + bufferedReaderCalls + ")");
+                }
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    static void verifyMethodSet(String className, byte[] bytes, String expected)
+            throws IllegalClassFormatException {
+        String actual = fingerprintMethodSet(className, bytes);
+        if (!expected.equals(actual)) {
+            throw new IllegalClassFormatException(
+                    "post-Mixin " + className + " differs from the pinned properties evidence contract"
+                            + " (fingerprint=" + actual + ")");
+        }
+    }
+
+    static String fingerprintMethodSet(String className, byte[] bytes)
+            throws IllegalClassFormatException {
+        TreeSet<String> members = new TreeSet<>();
+        TreeSet<String> methods = new TreeSet<>();
+        StringBuilder classShape = new StringBuilder();
+        String[] actualClass = {null};
+        try {
+            new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visit(int version, int access, String name, String signature,
+                        String superName, String[] interfaces) {
+                    actualClass[0] = name;
+                    appendTrace(classShape, "class", name, Integer.toString(version), signature,
+                            Integer.toString(access), superName, String.join(",", interfaces));
+                }
+
+                @Override
+                public org.objectweb.asm.FieldVisitor visitField(
+                        int access, String name, String descriptor, String signature, Object value) {
+                    members.add("field\t" + name + "\t" + descriptor + "\t" + signature + "\t"
+                            + access + "\t" + String.valueOf(value));
+                    return null;
+                }
+
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    String normalizedName = normalizeMixinMethodName(className, name);
+                    if (isAccessor(className, normalizedName, descriptor)) return null;
+                    String method = normalizedName + "\t" + descriptor;
+                    methods.add(method);
+                    members.add("method\t" + normalizedName + "\t" + descriptor + "\t" + signature
+                            + "\t" + access + "\t" + (exceptions == null ? "" : String.join(",", exceptions)));
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException(
+                    "server-properties class member shape could not be inspected safely");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (!className.equals(actualClass[0]) || classShape.isEmpty()) {
+            throw new IllegalClassFormatException("server-properties class bytes target another class");
+        }
+        StringBuilder trace = new StringBuilder(members.size() * 100);
+        appendTrace(trace, "class-shape", classShape.toString());
+        for (String member : members) appendTrace(trace, "member-shape", member);
+        for (String method : methods) {
+            int separator = method.indexOf('\t');
+            String fingerprint = WorldAuthoritySessionTransformer.fingerprintMethodCode(
+                    bytes,
+                    className,
+                    method.substring(0, separator),
+                    method.substring(separator + 1),
+                    methodName -> normalizeMixinMethodName(className, methodName));
+            appendTrace(trace, "method", method, fingerprint);
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(trace.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(Character.forDigit((value >>> 4) & 0xf, 16));
+                hex.append(Character.forDigit(value & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("the JVM does not provide SHA-256", impossible);
+        }
+    }
+
+    static String fingerprintMinecraftMainBody(byte[] bytes) throws IllegalClassFormatException {
+        return WorldAuthoritySessionTransformer.fingerprintMethodCode(
+                bytes,
+                MAIN,
+                "main",
+                MAIN_DESCRIPTOR,
+                methodName -> normalizeMixinMethodName(MAIN, methodName));
+    }
+
+    private static String normalizeMixinMethodName(String className, String methodName) {
+        if (MAIN.equals(className)) {
+            for (String[] pair : new String[][] {
+                    {"handler$", "fabric-data-generation-api-v1$main"},
+                    {"handler$", "fabric-gametest-api-v1$main"},
+                    {"handler$", "fabric-gametest-api-v1$exitOnError"},
+                    {"redirect$", "fabric-gametest-api-v1$isEulaAgreedTo"}}) {
+                String prefix = pair[0];
+                int end = methodName.indexOf('$', prefix.length());
+                if (methodName.startsWith(prefix) && end > prefix.length()
+                        && methodName.substring(end + 1).equals(pair[1])
+                        && methodName.substring(prefix.length(), end).chars().allMatch(Character::isLetterOrDigit)) {
+                    return prefix + "<" + pair[1].substring(0, pair[1].indexOf('$')) + ">$"
+                            + pair[1].substring(pair[1].indexOf('$') + 1);
+                }
+            }
+        }
+        if (HANDLER.equals(className) && methodName.startsWith("redirect$")) {
+            int end = methodName.indexOf('$', "redirect$".length());
+            if (end > "redirect$".length()
+                    && "fabric-resource-loader-v0$replaceDefaultDataConfiguration"
+                            .equals(methodName.substring(end + 1))
+                    && methodName.substring("redirect$".length(), end).chars().allMatch(Character::isLetterOrDigit)) {
+                return "redirect$<fabric-resource-loader-v0>$replaceDefaultDataConfiguration";
+            }
+        }
+        if (methodName.startsWith("handler$")) {
+            int end = methodName.indexOf('$', "handler$".length());
+            if (end > "handler$".length()) {
+                String mixin = methodName.substring(end + 1);
+                for (String id : new String[] {"fabric-registry-sync-v0", "fabric-lifecycle-events-v1"}) {
+                    if (mixin.startsWith(id + "$")) return "handler$<" + id + ">$" + mixin.substring(id.length() + 1);
+                }
+            }
+        }
+        return methodName;
+    }
+
+    private static boolean isAccessor(String className, String methodName, String descriptor) {
+        return ABSTRACT_HANDLER.equals(className) && "rsfabric$getProperties".equals(methodName)
+                && "()Ljava/util/Properties;".equals(descriptor)
+                || LOADER.equals(className) && "rsfabric$getPropertiesHandler".equals(methodName)
+                && "()Lnet/minecraft/server/dedicated/ServerPropertiesHandler;".equals(descriptor);
+    }
+
+    static void verifyDirectFieldAccessor(byte[] bytes, String className, String accessorName,
+            String accessorDescriptor, String fieldName, String fieldDescriptor)
+            throws IllegalClassFormatException {
+        int[] methodCount = {0};
+        int[] state = {0};
+        boolean[] invalid = {false};
+        try {
+            new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String descriptor,
+                        String signature, String[] exceptions) {
+                    if (!accessorName.equals(name) || !accessorDescriptor.equals(descriptor)) return null;
+                    methodCount[0]++;
+                    if (access != Opcodes.ACC_PUBLIC) invalid[0] = true;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override public void visitVarInsn(int opcode, int variable) {
+                            if (state[0] == 0 && opcode == Opcodes.ALOAD && variable == 0) state[0] = 1;
+                            else invalid[0] = true;
+                        }
+
+                        @Override public void visitIntInsn(int opcode, int operand) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitTypeInsn(int opcode, String type) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
+                            if (state[0] == 1 && opcode == Opcodes.GETFIELD && className.replace('.', '/').equals(owner)
+                                    && fieldName.equals(name) && fieldDescriptor.equals(descriptor)) state[0] = 2;
+                            else invalid[0] = true;
+                        }
+
+                        @Override public void visitMethodInsn(
+                                int opcode, String owner, String name, String descriptor, boolean isInterface) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitInvokeDynamicInsn(
+                                String name, String descriptor, org.objectweb.asm.Handle bootstrapMethodHandle,
+                                Object... bootstrapMethodArguments) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitJumpInsn(int opcode, org.objectweb.asm.Label label) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitLabel(org.objectweb.asm.Label label) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitLdcInsn(Object value) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitIincInsn(int variable, int increment) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitInsn(int opcode) {
+                            if (state[0] == 2 && opcode == Opcodes.ARETURN) state[0] = 3;
+                            else invalid[0] = true;
+                        }
+
+                        @Override public void visitTableSwitchInsn(
+                                int min, int max, org.objectweb.asm.Label defaultLabel,
+                                org.objectweb.asm.Label... labels) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitLookupSwitchInsn(
+                                org.objectweb.asm.Label defaultLabel, int[] keys, org.objectweb.asm.Label[] labels) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitMultiANewArrayInsn(String descriptor, int dimensions) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitTryCatchBlock(
+                                org.objectweb.asm.Label start, org.objectweb.asm.Label end,
+                                org.objectweb.asm.Label handler, String type) {
+                            invalid[0] = true;
+                        }
+
+                        @Override public void visitMaxs(int maxStack, int maxLocals) {
+                            if (maxStack != 1 || maxLocals != 1 || state[0] != 3) invalid[0] = true;
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException("field accessor could not be verified");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (methodCount[0] != 1 || state[0] != 3 || invalid[0]) {
+            throw new IllegalClassFormatException("properties field accessor is not a direct pinned field read");
+        }
+    }
+
+    private static void appendTrace(StringBuilder trace, String event, String... values) {
+        trace.append(event.length()).append(':').append(event);
+        for (String value : values) {
+            String safe = value == null ? "<null>" : value;
+            trace.append(safe.length()).append(':').append(safe);
+        }
+        trace.append('\n');
+    }
+
+    private static String boundedFailure(Throwable failure) {
+        String message = failure.getMessage();
+        if (message == null || message.isBlank()) message = failure.getClass().getSimpleName();
+        return message.length() > 512 ? message.substring(0, 512) : message;
+    }
+}

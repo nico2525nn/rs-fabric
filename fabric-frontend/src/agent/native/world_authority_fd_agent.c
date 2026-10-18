@@ -23,10 +23,16 @@ static int readiness_magic_sent;
 static int readiness_failed;
 static int hook_record_sent;
 static int redirect_record_sent;
+static int effective_properties_record_sent;
 static int world_authority_descriptor = -1;
+static int server_properties_evidence_enabled;
+static char expected_server_properties_input_sha256[65];
+static int server_properties_evidence_input_verified;
 static jobject expected_knot_loader;
 static jclass observer_agent_class;
 static jmethodID verify_constructed_session_path_method;
+static jclass trusted_server_properties_evidence_bridge;
+static jclass trusted_readiness_evidence_sink_class;
 
 static jint fail_agent_load(const char *reason, int error_number) {
     if (error_number == 0) {
@@ -88,6 +94,80 @@ static void throw_io_failure(JNIEnv *environment, const char *message) {
     if (exception_class != NULL) {
         (*environment)->ThrowNew(environment, exception_class, message);
     }
+}
+
+static int require_authenticated_server_properties_evidence_caller(
+        JNIEnv *environment,
+        jclass owner,
+        const char *native_method_name,
+        const char *native_method_descriptor,
+        const char *wrapper_method_name,
+        const char *wrapper_method_descriptor) {
+    jclass bridge = __atomic_load_n(&trusted_server_properties_evidence_bridge, __ATOMIC_ACQUIRE);
+    if (bridge == NULL || !(*environment)->IsSameObject(environment, bridge, owner)) {
+        throw_io_failure(environment, "server-properties evidence JNI owner is not the pinned bridge");
+        return -1;
+    }
+    jmethodID authenticate = (*environment)->GetStaticMethodID(
+            environment,
+            bridge,
+            "requireAuthenticatedNativeCallback",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (authenticate == NULL) {
+        throw_io_failure(environment, "server-properties evidence JNI caller verifier is unavailable");
+        return -1;
+    }
+    jstring native_method = (*environment)->NewStringUTF(
+            environment, native_method_name);
+    jstring native_descriptor = (*environment)->NewStringUTF(
+            environment, native_method_descriptor);
+    jstring wrapper_method = (*environment)->NewStringUTF(
+            environment, wrapper_method_name);
+    jstring wrapper_descriptor = (*environment)->NewStringUTF(
+            environment, wrapper_method_descriptor);
+    if (native_method == NULL || native_descriptor == NULL
+            || wrapper_method == NULL || wrapper_descriptor == NULL) {
+        return -1;
+    }
+    (*environment)->CallStaticVoidMethod(
+            environment, bridge, authenticate,
+            native_method, native_descriptor, wrapper_method, wrapper_descriptor);
+    return (*environment)->ExceptionCheck(environment) ? -1 : 0;
+}
+
+static int require_authenticated_readiness_sink_caller(JNIEnv *environment, jclass owner) {
+    jclass pinned = __atomic_load_n(&trusted_readiness_evidence_sink_class, __ATOMIC_ACQUIRE);
+    if (pinned == NULL || !(*environment)->IsSameObject(environment, pinned, owner)) {
+        throw_io_failure(environment, "readiness evidence JNI owner is not the pinned system sink");
+        return -1;
+    }
+    jmethodID authenticate = (*environment)->GetStaticMethodID(
+            environment,
+            pinned,
+            "requireAuthenticatedNativeCallback",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (authenticate == NULL) {
+        throw_io_failure(environment, "readiness sink callback verifier is unavailable");
+        return -1;
+    }
+    jstring native_method = (*environment)->NewStringUTF(environment, "reportEffectivePropertiesV2");
+    jstring native_descriptor = (*environment)->NewStringUTF(environment, "([B)V");
+    jstring wrapper_method = (*environment)->NewStringUTF(environment, "flushStagedEffectiveProperties");
+    jstring wrapper_descriptor = (*environment)->NewStringUTF(environment, "()V");
+    if (native_method == NULL || native_descriptor == NULL
+            || wrapper_method == NULL || wrapper_descriptor == NULL) {
+        return -1;
+    }
+    (*environment)->CallStaticVoidMethod(
+            environment, pinned, authenticate,
+            native_method, native_descriptor, wrapper_method, wrapper_descriptor);
+    return (*environment)->ExceptionCheck(environment) ? -1 : 0;
+}
+
+static int hex_digit_value(unsigned char character) {
+    if (character >= '0' && character <= '9') return character - '0';
+    if (character >= 'a' && character <= 'f') return character - 'a' + 10;
+    return -1;
 }
 
 static int class_has_signature(jvmtiEnv *jvmti, jclass type, const char *expected_signature) {
@@ -200,6 +280,102 @@ static int write_all(int descriptor, const unsigned char *bytes, size_t length) 
     return 0;
 }
 
+static void JNICALL report_effective_properties_v2(
+        JNIEnv *environment, jclass owner, jbyteArray payload) {
+    if (!server_properties_evidence_enabled
+            || require_authenticated_readiness_sink_caller(environment, owner) != 0) {
+        return;
+    }
+    if (payload == NULL || (*environment)->GetArrayLength(environment, payload) != 128) {
+        throw_io_failure(environment, "authenticated-v2 effective-properties payload must contain 128 bytes");
+        return;
+    }
+    unsigned char bytes[128];
+    (*environment)->GetByteArrayRegion(environment, payload, 0, 128, (jbyte *)bytes);
+    if ((*environment)->ExceptionCheck(environment)) return;
+    for (size_t index = 0; index < sizeof(bytes); index++) {
+        if (hex_digit_value(bytes[index]) < 0) {
+            throw_io_failure(environment, "authenticated-v2 properties payload must be lowercase ASCII hexadecimal");
+            return;
+        }
+    }
+    for (size_t index = 0; index < 64; index++) {
+        if (bytes[64 + index] != (unsigned char)expected_server_properties_input_sha256[index]) {
+            throw_io_failure(environment,
+                    "authenticated-v2 properties C record does not match the authorized raw input digest");
+            return;
+        }
+    }
+
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock authenticated-v2 readiness writer");
+        return;
+    }
+    if (readiness_protocol != 1 || readiness_failed || !hook_record_sent || !redirect_record_sent
+            || !server_properties_evidence_input_verified || effective_properties_record_sent
+            || !readiness_magic_sent) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment,
+                "authenticated-v2 C record requires verified input and the existing H then R records");
+        return;
+    }
+    effective_properties_record_sent = 1;
+    const unsigned char marker = 'C';
+    if (write_all(readiness_descriptor, &marker, 1) != 0
+            || write_all(readiness_descriptor, bytes, sizeof(bytes)) != 0) {
+        readiness_failed = 1;
+        (void)pthread_mutex_unlock(&readiness_mutex);
+        throw_io_failure(environment, "cannot write authenticated-v2 effective-properties record");
+        return;
+    }
+    if (pthread_mutex_unlock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot release authenticated-v2 readiness writer");
+    }
+}
+
+static void JNICALL verify_authorized_server_properties_input(
+        JNIEnv *environment, jclass owner, jstring raw_input_sha256) {
+    if (!server_properties_evidence_enabled || readiness_protocol != 1
+            || require_authenticated_server_properties_evidence_caller(
+                    environment, owner,
+                    "verifyAuthorizedServerPropertiesInput",
+                    "(Ljava/lang/String;)V",
+                    "verifyCapturedServerPropertiesInput",
+                    "(Ljava/lang/String;)V") != 0) {
+        return;
+    }
+    if (raw_input_sha256 == NULL
+            || (*environment)->GetStringUTFLength(environment, raw_input_sha256) != 64) {
+        throw_io_failure(environment, "server-properties raw input SHA-256 is malformed");
+        return;
+    }
+    const char *value = (*environment)->GetStringUTFChars(environment, raw_input_sha256, NULL);
+    if (value == NULL) return;
+    int valid = 1;
+    for (size_t index = 0; index < 64; index++) {
+        if (hex_digit_value((unsigned char)value[index]) < 0) {
+            valid = 0;
+            break;
+        }
+    }
+    if (!valid || strcmp(value, expected_server_properties_input_sha256) != 0) valid = 0;
+    (*environment)->ReleaseStringUTFChars(environment, raw_input_sha256, value);
+    if (!valid) {
+        throw_io_failure(environment,
+                "Minecraft server.properties input differs from the supervisor-authorized snapshot");
+        return;
+    }
+    if (pthread_mutex_lock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock verified server-properties input state");
+        return;
+    }
+    server_properties_evidence_input_verified = 1;
+    if (pthread_mutex_unlock(&readiness_mutex) != 0) {
+        throw_io_failure(environment, "cannot release verified server-properties input state");
+    }
+}
+
 static void initialize_readiness_protocol(JNIEnv *environment, jclass owner, jstring version) {
     (void)owner;
     if (version == NULL) {
@@ -222,12 +398,17 @@ static void initialize_readiness_protocol(JNIEnv *environment, jclass owner, jst
         throw_io_failure(environment, "unknown readiness protocol version");
         return;
     }
+    if ((parsed_protocol == 1) != (server_properties_evidence_enabled != 0)) {
+        throw_io_failure(environment,
+                "authenticated-v2 alone carries the authorized properties digest; legacy-v1 has no C evidence state");
+        return;
+    }
     if (pthread_mutex_lock(&readiness_mutex) != 0) {
         throw_io_failure(environment, "cannot lock readiness protocol state");
         return;
     }
     if (readiness_protocol != -1 || readiness_magic_sent || readiness_failed
-            || hook_record_sent || redirect_record_sent) {
+            || hook_record_sent || redirect_record_sent || effective_properties_record_sent) {
         (void)pthread_mutex_unlock(&readiness_mutex);
         throw_io_failure(environment, "readiness protocol was initialized more than once or after evidence");
         return;
@@ -388,13 +569,40 @@ static void JNICALL on_class_prepare(
             .signature = "()V",
             .fnPtr = (void *)report_verified_redirect_ready,
         },
+        {
+            .name = "reportEffectivePropertiesV2",
+            .signature = "([B)V",
+            .fnPtr = (void *)report_effective_properties_v2,
+        },
     };
     if (strcmp(signature, "Ldev/rsfabric/frontend/observer/NativeReadinessEvidenceSink;") == 0
-            && class_is_system_defined(jvmti, environment, prepared_class)
-            && (*environment)->RegisterNatives(
-                    environment, prepared_class, readiness_methods,
-                    (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]))) != JNI_OK) {
-        throw_io_failure(environment, "cannot register native readiness evidence sink");
+            && class_is_system_defined(jvmti, environment, prepared_class)) {
+        jclass candidate = (jclass)(*environment)->NewGlobalRef(environment, prepared_class);
+        if (candidate == NULL) {
+            throw_io_failure(environment, "cannot pin the system readiness evidence sink");
+        } else if (pthread_mutex_lock(&readiness_mutex) != 0) {
+            (*environment)->DeleteGlobalRef(environment, candidate);
+            throw_io_failure(environment, "cannot lock the readiness evidence sink state");
+        } else {
+            if (trusted_readiness_evidence_sink_class == NULL) {
+                __atomic_store_n(&trusted_readiness_evidence_sink_class, candidate, __ATOMIC_RELEASE);
+                candidate = NULL;
+            } else if ((*environment)->IsSameObject(
+                               environment, trusted_readiness_evidence_sink_class, prepared_class) != JNI_TRUE) {
+                throw_io_failure(environment, "a second system readiness evidence sink was prepared");
+            }
+            (void)pthread_mutex_unlock(&readiness_mutex);
+            if (candidate != NULL) (*environment)->DeleteGlobalRef(environment, candidate);
+            if (!(*environment)->ExceptionCheck(environment)
+                    && (*environment)->RegisterNatives(
+                            environment, prepared_class, readiness_methods,
+                            server_properties_evidence_enabled
+                                    ? (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]))
+                                    : (jint)(sizeof(readiness_methods) / sizeof(readiness_methods[0]) - 1))
+                            != JNI_OK) {
+                throw_io_failure(environment, "cannot register native readiness evidence sink");
+            }
+        }
     }
 
     if (strcmp(signature, "Ldev/rsfabric/frontend/observer/PostMixinObserverAgent;") == 0) {
@@ -426,6 +634,48 @@ static void JNICALL on_class_prepare(
         }
     }
 
+    if (strcmp(signature, "Ldev/rsfabric/bridge/ServerPropertiesEvidence;") == 0
+            && class_is_system_defined(jvmti, environment, prepared_class)
+            && server_properties_evidence_enabled) {
+        jclass candidate = (jclass)(*environment)->NewGlobalRef(environment, prepared_class);
+        if (candidate == NULL) {
+            throw_io_failure(environment, "cannot pin the system-loader bridge for server-properties evidence");
+        } else if (pthread_mutex_lock(&readiness_mutex) != 0) {
+            (*environment)->DeleteGlobalRef(environment, candidate);
+            throw_io_failure(environment, "cannot lock the server-properties evidence bridge state");
+        } else {
+            jclass pinned_bridge = __atomic_load_n(
+                    &trusted_server_properties_evidence_bridge, __ATOMIC_ACQUIRE);
+            if (pinned_bridge == NULL) {
+                __atomic_store_n(
+                        &trusted_server_properties_evidence_bridge, candidate, __ATOMIC_RELEASE);
+                candidate = NULL;
+            } else if ((*environment)->IsSameObject(environment, pinned_bridge, prepared_class) != JNI_TRUE) {
+                (void)pthread_mutex_unlock(&readiness_mutex);
+                (*environment)->DeleteGlobalRef(environment, candidate);
+                throw_io_failure(environment, "a second system-loader bridge was prepared");
+                candidate = NULL;
+            }
+            (void)pthread_mutex_unlock(&readiness_mutex);
+            if (candidate != NULL) {
+                (*environment)->DeleteGlobalRef(environment, candidate);
+            }
+            JNINativeMethod evidence_methods[] = {
+                {
+                    .name = "verifyAuthorizedServerPropertiesInput",
+                    .signature = "(Ljava/lang/String;)V",
+                    .fnPtr = (void *)verify_authorized_server_properties_input,
+                },
+            };
+            if (!(*environment)->ExceptionCheck(environment)
+                    && (*environment)->RegisterNatives(
+                            environment, prepared_class, evidence_methods,
+                            (jint)(sizeof(evidence_methods) / sizeof(evidence_methods[0]))) != JNI_OK) {
+                throw_io_failure(environment, "cannot register the private authorized-properties input verifier");
+            }
+        }
+    }
+
     if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
         JNINativeMethod session_path_method = {
             .name = "$rsfabric$verifyConstructedSessionPath$8_3",
@@ -452,11 +702,15 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
     char *first_separator = strchr(options, ',');
     char *second_separator = first_separator == NULL ? NULL : strchr(first_separator + 1, ',');
-    if (first_separator == NULL || second_separator == NULL || strchr(second_separator + 1, ',') != NULL) {
-        return fail_agent_load("expected authority_fd,readiness_fd,config_fd descriptor tuple", 0);
+    char *third_separator = second_separator == NULL ? NULL : strchr(second_separator + 1, ',');
+    if (first_separator == NULL || second_separator == NULL
+            || (third_separator != NULL && strchr(third_separator + 1, ',') != NULL)) {
+        return fail_agent_load(
+                "expected authority_fd,readiness_fd,config_fd and optional authorized_raw_sha256", 0);
     }
     *first_separator = '\0';
     *second_separator = '\0';
+    if (third_separator != NULL) *third_separator = '\0';
     int authority_descriptor;
     int parsed_readiness_descriptor;
     int parsed_config_descriptor;
@@ -464,6 +718,20 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             || parse_descriptor(first_separator + 1, &parsed_readiness_descriptor) != 0
             || parse_descriptor(second_separator + 1, &parsed_config_descriptor) != 0) {
         return fail_agent_load("descriptor tuple must contain unsigned decimal values", 0);
+    }
+    if (third_separator != NULL) {
+        const char *expected_hash = third_separator + 1;
+        if (strlen(expected_hash) != 64) {
+            return fail_agent_load("authenticated-v2 needs an authorized raw SHA-256", 0);
+        }
+        for (size_t index = 0; index < 64; index++) {
+            unsigned char character = (unsigned char)expected_hash[index];
+            if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f'))) {
+                return fail_agent_load("authorized raw SHA-256 must be lowercase hexadecimal", 0);
+            }
+        }
+        memcpy(expected_server_properties_input_sha256, expected_hash, 65);
+        server_properties_evidence_enabled = 1;
     }
     if (authority_descriptor == parsed_readiness_descriptor
             || authority_descriptor == parsed_config_descriptor
@@ -532,9 +800,10 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
 
     fprintf(stderr,
-            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d\n",
+            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d properties_v2=%s\n",
             authority_descriptor,
             parsed_readiness_descriptor,
-            config_descriptor);
+            config_descriptor,
+            server_properties_evidence_enabled ? "enabled" : "disabled");
     return JNI_OK;
 }

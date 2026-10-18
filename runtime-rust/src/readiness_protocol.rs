@@ -643,7 +643,10 @@ mod tests {
         assert_eq!(AUTHENTICATED_V2_REQUIRED_CAPABILITIES.len(), 4);
         assert_eq!(
             registered_capabilities().unwrap(),
-            [ReadinessCapability::SessionPath]
+            [
+                ReadinessCapability::SessionPath,
+                ReadinessCapability::EffectiveProperties
+            ]
         );
         let record_order = AUTHENTICATED_V2_RECORD_ORDER
             .iter()
