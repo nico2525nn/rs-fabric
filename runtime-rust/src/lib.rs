@@ -1,5 +1,6 @@
 mod bounded_io;
 pub mod contamination;
+pub mod create_kinetics;
 pub mod event_dispatch;
 pub mod execution_profile;
 #[cfg(feature = "jvm-callback")]
