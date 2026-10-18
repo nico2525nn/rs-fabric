@@ -339,7 +339,9 @@ tasks.register('verifyFullJavaReadinessProviders', JavaExec) {
         // the classpath URL, so canonicalizing a symlink can change which JAR Java actually loads.
         def launchEntries = runServerTask.get().classpath.files.collect { it.absolutePath }
         def manifest = readinessLaunchClasspathManifest.get().asFile
+        rejectSymlinkPath(manifest)
         manifest.parentFile.mkdirs()
+        rejectSymlinkPath(manifest)
         manifest.bytes = (launchEntries.join('\u0000') + '\u0000').getBytes('UTF-8')
     }
 }
