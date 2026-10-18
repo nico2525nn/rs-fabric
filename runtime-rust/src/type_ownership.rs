@@ -34,6 +34,7 @@ pub enum OwnershipDecision {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct JavaOwnedType {
     runtime_class: String,
+    contamination_mask: u32,
     observed_instances: u64,
 }
 
@@ -55,13 +56,28 @@ impl TypeOwnershipRegistry {
         id: &str,
         runtime_class: &str,
     ) -> Result<(), String> {
+        self.register_java_owned_with_mask(registry, id, runtime_class, 1)
+    }
+
+    pub fn register_java_owned_with_mask(
+        &mut self,
+        registry: &str,
+        id: &str,
+        runtime_class: &str,
+        contamination_mask: u32,
+    ) -> Result<(), String> {
         let key = TypeKey::parse(registry, id)?;
         if !valid_java_class_name(runtime_class) {
             return Err(format!("invalid Java runtime class name {runtime_class:?}"));
         }
+        if contamination_mask == 0 {
+            return Err("Java-owned type needs at least one contamination domain bit".into());
+        }
 
         if let Some(existing) = self.java_owned.get(&key) {
-            if existing.runtime_class == runtime_class {
+            if existing.runtime_class == runtime_class
+                && existing.contamination_mask == contamination_mask
+            {
                 return Err(format!(
                     "duplicate Java-owned type declaration for {} in {}",
                     key.id, key.registry
@@ -77,6 +93,7 @@ impl TypeOwnershipRegistry {
             key,
             JavaOwnedType {
                 runtime_class: runtime_class.to_owned(),
+                contamination_mask,
                 observed_instances: 0,
             },
         );
@@ -96,6 +113,13 @@ impl TypeOwnershipRegistry {
         } else {
             OwnershipDecision::Unclassified
         }
+    }
+
+    pub fn contamination_mask(&self, registry: &str, id: &str) -> Option<u32> {
+        let key = TypeKey::parse(registry, id).ok()?;
+        self.java_owned
+            .get(&key)
+            .map(|entry| entry.contamination_mask)
     }
 
     /// Validate a live JNI object's actual class without retaining its reference.
@@ -229,6 +253,27 @@ mod tests {
             registry.classify(REGISTRY, CUSTOM_TYPE),
             OwnershipDecision::JavaOwned
         );
+    }
+
+    #[test]
+    fn domain_mask_is_bound_to_the_exact_type_declaration() {
+        let mut registry = TypeOwnershipRegistry::default();
+        registry
+            .register_java_owned_with_mask(REGISTRY, CUSTOM_TYPE, CUSTOM_CLASS, 3)
+            .unwrap();
+        assert_eq!(registry.contamination_mask(REGISTRY, CUSTOM_TYPE), Some(3));
+        assert_eq!(
+            registry.contamination_mask(REGISTRY, "minecraft:furnace"),
+            None
+        );
+        assert!(registry
+            .register_java_owned_with_mask(REGISTRY, CUSTOM_TYPE, CUSTOM_CLASS, 3)
+            .unwrap_err()
+            .contains("duplicate"));
+        assert!(registry
+            .register_java_owned_with_mask(REGISTRY, CUSTOM_TYPE, CUSTOM_CLASS, 1)
+            .unwrap_err()
+            .contains("conflicting"));
     }
 
     #[test]

@@ -248,6 +248,14 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    phase10Mod {
+        java.srcDir 'src/phase10mod/java'
+        resources.srcDir 'src/phase10mod/resources'
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     test {
         compileClasspath += sourceSets.bridge.output
         runtimeClasspath += sourceSets.bridge.output
@@ -307,6 +315,13 @@ tasks.register('phase9CreateProbeModJar', Jar) {
     archiveFileName = 'rs-fabric-phase9-create-probe-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.phase9Mod.output
+}
+
+tasks.register('phase10CreateSpatialProbeModJar', Jar) {
+    dependsOn tasks.named('phase10ModClasses'), tasks.named('phase9CreateProbeModJar')
+    archiveFileName = 'rs-fabric-phase10-create-spatial-probe-mod.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.phase10Mod.output
 }
 
 tasks.register('validatePhase2RunDirectory') {

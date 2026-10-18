@@ -146,10 +146,11 @@ fn start_optional_java_runtime(
             Ok("phase5") => Phase4SmokeMode::Phase5,
             Ok("phase6") => Phase4SmokeMode::Phase6,
             Ok("phase7") => Phase4SmokeMode::Phase7,
+            Ok("phase10") => Phase4SmokeMode::Phase10,
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, or `phase8-guard`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, or `phase8-guard`"
                 ));
             }
             Err(_) => {
@@ -168,6 +169,7 @@ fn start_optional_java_runtime(
                 ),
                 mode == Phase4SmokeMode::Phase6,
                 mode == Phase4SmokeMode::Phase7,
+                mode == Phase4SmokeMode::Phase10,
                 mode == Phase4SmokeMode::Phase8RuntimeGuard,
                 mode == Phase4SmokeMode::Phase8RuntimeGuard,
             )?;
@@ -212,6 +214,7 @@ enum Phase4SmokeMode {
     Phase5,
     Phase6,
     Phase7,
+    Phase10,
     Phase8RuntimeGuard,
 }
 
@@ -224,6 +227,7 @@ impl Phase4SmokeMode {
             Self::Phase5 => "phase5",
             Self::Phase6 => "phase6",
             Self::Phase7 => "phase7",
+            Self::Phase10 => "phase10",
             Self::Phase8RuntimeGuard => "phase8-guard",
         }
     }
@@ -231,7 +235,12 @@ impl Phase4SmokeMode {
     fn uses_tick_dispatch(self) -> bool {
         matches!(
             self,
-            Self::Tick | Self::Phase5 | Self::Phase6 | Self::Phase7 | Self::Phase8RuntimeGuard
+            Self::Tick
+                | Self::Phase5
+                | Self::Phase6
+                | Self::Phase7
+                | Self::Phase10
+                | Self::Phase8RuntimeGuard
         )
     }
 }
@@ -654,7 +663,8 @@ fn drive_phase4_harness(
         Phase4SmokeMode::Tick
         | Phase4SmokeMode::Phase5
         | Phase4SmokeMode::Phase6
-        | Phase4SmokeMode::Phase7 => {
+        | Phase4SmokeMode::Phase7
+        | Phase4SmokeMode::Phase10 => {
             let dispatches = runtime.phase4_event_dispatches();
             if !harness.stop_requested
                 || dispatches < PHASE4_TICK_DISPATCH_READY_COUNT
@@ -772,6 +782,46 @@ fn drive_phase4_harness(
                     contamination.active_chunks,
                     ownership.0,
                     ownership.1,
+                    dispatches,
+                    dispatches,
+                    runtime.phase4_server_identity().unwrap_or_default(),
+                    dispatcher.hybrid_ticks(),
+                    dispatcher.native_ticks()
+                );
+            } else if harness.mode == Phase4SmokeMode::Phase10 {
+                let status = runtime
+                    .phase10_probe_status()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                let expected_checkpoints = status.checkpoints;
+                let expected_observations = match expected_checkpoints {
+                    4 => 5,
+                    2 => 1,
+                    _ => 0,
+                };
+                if !harness.stop_requested
+                    || expected_observations == 0
+                    || status.observed_additions != expected_observations
+                    || status.observed_removals != expected_observations
+                    || status.active_objects != 0
+                    || status.active_chunks != 0
+                    || status.active_handles != 0
+                    || status.handles_released_on_server_stop != 0
+                    || !status.closed
+                {
+                    phase4_smoke_failure(format!(
+                        "Phase 10 did not close its Create type/spatial observations cleanly: {status:?}"
+                    ));
+                }
+                println!(
+                    "PHASE10_CREATE_TYPE_SPATIAL_OK mode=hybrid generation={} checkpoints={} observed_additions={} observed_removals={} active_objects={} active_chunks={} active_handles={} server_stop_released={} rust_event_dispatches={} rust_to_java_event_calls={} runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer base_class=net.minecraft.server.MinecraftServer identity={} hybrid_ticks={} native_ticks={}",
+                    dispatcher.generation(),
+                    status.checkpoints,
+                    status.observed_additions,
+                    status.observed_removals,
+                    status.active_objects,
+                    status.active_chunks,
+                    status.active_handles,
+                    status.handles_released_on_server_stop,
                     dispatches,
                     dispatches,
                     runtime.phase4_server_identity().unwrap_or_default(),
