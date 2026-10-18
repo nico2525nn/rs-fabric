@@ -27,6 +27,7 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     private static final String SWAPPED_PROPERTY = "rsfabric.observer.tcclShadowInstalled";
     private static final String PRE_MIXIN_SNAPSHOT_PROPERTY = "rsfabric.observer.snapshotVisibleBeforeMixinOnLoad";
     private static final String POST_CAPTURE_MUTATION_PROPERTY = "rsfabric.observer.otherModChangedAfterSnapshot";
+    private static final String REFLECTION_PROBE_ENV = "RS_FABRIC_SMOKE_REFLECTION_EVIDENCE";
     private static final String NOOP_MOD_ID = "rs_fabric_noop_mod";
     private static final String SENTINEL_CLASS = "dev/rsfabric/noop/RuntimeOriginSnapshotMutationSentinel";
     private static final List<String> SHADOWED_CLASSES = List.of(
@@ -38,6 +39,9 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
 
     @Override
     public void onLoad(String mixinPackage) {
+        if (System.getenv(REFLECTION_PROBE_ENV) != null) {
+            assertReflectiveReadinessReportsRejected();
+        }
         if (!Boolean.getBoolean(PROBE_PROPERTY)) return;
         assertSnapshotPredatesMixinPlugin();
         ClassLoader parent = Thread.currentThread().getContextClassLoader();
@@ -69,6 +73,51 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
         };
         Thread.currentThread().setContextClassLoader(shadowLoader);
         System.setProperty(SWAPPED_PROPERTY, "true");
+    }
+
+    private static void assertReflectiveReadinessReportsRejected() {
+        try {
+            Class<?> agent = Class.forName(
+                    "dev.rsfabric.frontend.observer.PostMixinObserverAgent", true, ClassLoader.getSystemClassLoader());
+            for (String methodName : List.of("reportVerifiedSessionHookInstallation", "reportVerifiedSessionPath")) {
+                java.lang.reflect.Method method = agent.getDeclaredMethod(methodName);
+                method.setAccessible(true);
+                assertReflectiveCallRejected(method, null);
+            }
+            Class<?> sessionTransformer = Class.forName(
+                    "dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformer",
+                    true,
+                    ClassLoader.getSystemClassLoader());
+            java.lang.reflect.Method sessionVerifier = sessionTransformer.getDeclaredMethod(
+                    "verifyConstructedSessionPath", Object.class, int.class, Class.class, boolean.class);
+            sessionVerifier.setAccessible(true);
+            assertReflectiveCallRejected(sessionVerifier, null, null, 197, null, true);
+            java.lang.reflect.Field providerField = agent.getDeclaredField("sessionPathEvidenceProvider");
+            providerField.setAccessible(true);
+            Object provider = providerField.get(null);
+            if (provider == null) {
+                throw new IllegalStateException("session-path readiness provider was not initialized before Mixin load");
+            }
+            for (String methodName : List.of("reportVerifiedHookInstallation", "reportVerifiedSessionPath")) {
+                assertReflectiveCallRejected(provider.getClass().getMethod(methodName), provider);
+            }
+            System.setProperty("rsfabric.observer.reflectiveEvidenceCallsRejected", "true");
+            System.err.println("RS_FABRIC_REFLECTIVE_READINESS_REPORTS_REJECTED");
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not exercise reflective readiness callback rejection", error);
+        }
+    }
+
+    private static void assertReflectiveCallRejected(
+            java.lang.reflect.Method method, Object receiver, Object... arguments)
+            throws ReflectiveOperationException {
+        try {
+            method.invoke(receiver, arguments);
+        } catch (java.lang.reflect.InvocationTargetException error) {
+            if (error.getCause() instanceof SecurityException) return;
+            throw new IllegalStateException("reflective readiness callback failed for an unexpected reason", error);
+        }
+        throw new IllegalStateException("reflective readiness callback was accepted: " + method.getName());
     }
 
     private static void assertSnapshotPredatesMixinPlugin() {
@@ -197,7 +246,15 @@ public final class RuntimeOriginSnapshotTcclSwapPlugin implements IMixinConfigPl
     }
 
     @Override public String getRefMapperConfig() { return null; }
-    @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) { return true; }
+    @Override
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith("SessionDirectoryDecoyMixin")) {
+            boolean enabled = System.getenv("RS_FABRIC_SMOKE_SESSION_DECOY_PATH") != null;
+            if (enabled) System.err.println("RS_FABRIC_SESSION_PATH_DECOY_MIXIN_ENABLED");
+            return enabled;
+        }
+        return true;
+    }
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
     @Override public List<String> getMixins() { return List.of(); }
     @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}

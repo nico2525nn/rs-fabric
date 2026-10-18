@@ -543,6 +543,8 @@ def run_smoke():
         )
     )
     environment = prepare_environment(cache_root, jdk17, gradle_jdk)
+    environment.pop("RS_FABRIC_SMOKE_SESSION_DECOY_PATH", None)
+    environment.pop("RS_FABRIC_SMOKE_REFLECTION_EVIDENCE", None)
     run_id = uuid.uuid4().hex
     phase4_run_directory_name = f"phase8-smoke-{run_id[:12]}"
 
@@ -785,10 +787,16 @@ def run_smoke():
             ),
             None,
         )
+        constructed_session_marker = next(
+            (line for line in all_lines if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED" in line),
+            None,
+        )
         if installed_marker is None or f"fd={authority_fd}" not in installed_marker:
             raise RuntimeError("Minecraft's LevelStorage path transformer did not install for the inherited descriptor")
         if redirected_marker is None or f"fd={authority_fd}" not in redirected_marker:
             raise RuntimeError("Minecraft did not bind its resolved world Session path to the inherited descriptor")
+        if constructed_session_marker is None:
+            raise RuntimeError("Minecraft's constructed Session did not retain the inherited authority inode")
 
         status = query_status(java_port)
         player_login = verify_player_login(java_port)
@@ -913,6 +921,13 @@ def run_smoke():
             mod_jar,
         )
         report["sessionPathReplacement"] = session_path_race
+        session_path_mixin = verify_session_path_mixin_overwrite_fails_closed(
+            command,
+            child_environment,
+            cache_root,
+            mod_jar,
+        )
+        report["sessionPathDecoyMixin"] = session_path_mixin
         report_path = directory / "phase8-full-java-report.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"PHASE8_FULL_JAVA_OK report={report_path}")
@@ -1360,6 +1375,8 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
             raise RuntimeError("world-path-race reached readiness without a successful Session redirect")
         if "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT" in output:
             raise RuntimeError("world-path-race acknowledged a redirect after the visible path was replaced")
+        if "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED" in output:
+            raise RuntimeError("world-path-race acknowledged a constructed Session after visible-path replacement")
         if any(
             "RS_FABRIC_WORLD_AUTHORITY_SESSION_REDIRECTED fd=" in line
             and "loader_verified=true" in line
@@ -1400,6 +1417,103 @@ def verify_session_path_replacement_fails_closed(command, child_environment, cac
                 os.close(java_pidfd)
             if process.stdin:
                 process.stdin.close()
+
+
+def verify_session_path_mixin_overwrite_fails_closed(command, child_environment, cache_root, mod_jar):
+    directory = cache_root / "phase8-full-java" / f"mixin-decoy-{uuid.uuid4().hex}"
+    java_port = free_port()
+    rust_probe_port = free_port()
+    while rust_probe_port == java_port:
+        rust_probe_port = free_port()
+    prepare_scenario(directory, mod_jar, java_port)
+    decoy_path = directory / "session-path-decoy"
+    decoy_path.mkdir()
+    world_root = directory / "phase8 custom-world-雪"
+    environment = child_environment.copy()
+    environment["RS_FABRIC_GAME_DIRECTORY"] = str(directory)
+    environment["RS_FABRIC_BIND"] = f"127.0.0.1:{rust_probe_port}"
+    environment["RS_FABRIC_SMOKE_SESSION_DECOY_PATH"] = str(decoy_path)
+    environment["RS_FABRIC_SMOKE_REFLECTION_EVIDENCE"] = "1"
+
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = queue.Queue()
+    all_lines = []
+    reader = threading.Thread(
+        target=drain_output,
+        args=(process.stdout, lines, all_lines),
+        daemon=True,
+    )
+    reader.start()
+    reached_not_ready = False
+    try:
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            try:
+                line = lines.get(timeout=0.25)
+            except queue.Empty:
+                if process.poll() is not None and not reader.is_alive():
+                    break
+                continue
+            if "RS_FABRIC_FULL_JAVA_SERVER_READY" in line:
+                raise RuntimeError("Session.getDirectory overwrite reached SERVER_READY")
+            if "RS_FABRIC_FULL_JAVA_SERVER_NEVER_READY" in line:
+                reached_not_ready = True
+                break
+        if not reached_not_ready:
+            raise RuntimeError(
+                "Session.getDirectory overwrite did not fail readiness before the startup deadline; "
+                f"exit={process.poll()} output={''.join(all_lines)}"
+            )
+        exit_code = process.wait(timeout=15)
+        reader.join(timeout=5)
+        output = "".join(all_lines)
+        required_markers = (
+            "RS_FABRIC_REFLECTIVE_READINESS_REPORTS_REJECTED",
+            "RS_FABRIC_SESSION_PATH_DECOY_MIXIN_ENABLED",
+            "post-Mixin Minecraft world-path code is not pinned",
+        )
+        missing = [marker for marker in required_markers if marker not in output]
+        if exit_code == 0 or missing:
+            raise RuntimeError(
+                "Session.getDirectory overwrite fixture did not prove pre-readiness rejection; "
+                f"exit={exit_code} missing={missing} output={output}"
+            )
+        forbidden_markers = (
+            "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=HOOK",
+            "RS_FABRIC_FULL_JAVA_AUTHORITY_READINESS record=REDIRECT",
+            "RS_FABRIC_WORLD_AUTHORITY_SESSION_PATH_VERIFIED",
+            "RS_FABRIC_FULL_JAVA_SERVER_READY",
+        )
+        present = [marker for marker in forbidden_markers if marker in output]
+        if present:
+            raise RuntimeError(f"Session.getDirectory overwrite emitted forbidden readiness: {present}")
+        if any(decoy_path.iterdir()) or (decoy_path / "playerdata").exists():
+            raise RuntimeError("Session.getDirectory overwrite wrote files under the decoy path")
+        if connectable("127.0.0.1", java_port) or connectable("127.0.0.1", rust_probe_port):
+            raise RuntimeError("Session.getDirectory overwrite left a server listener open")
+        return {
+            "postMixinSessionOverwriteRejected": True,
+            "reflectiveAgentAndProviderEvidenceCallsRejected": True,
+            "hookOrRedirectEvidenceEmitted": False,
+            "serverReady": False,
+            "decoyPathRemainedEmpty": True,
+            "serverListenerLeftOpen": False,
+        }
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        if process.stdin:
+            process.stdin.close()
 
 
 def connectable(host, port):

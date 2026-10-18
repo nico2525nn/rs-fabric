@@ -74,6 +74,7 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
     private static final AtomicBoolean MIXIN_GENERATED_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
     private static final AtomicBoolean MIXINEXTRAS_GENERATED_SOURCE_HOOK_INSTALLED = new AtomicBoolean();
     private static final int MAXIMUM_PINNED_CLASS_BYTES = 16 * 1024 * 1024;
+    private final boolean sessionPathPostMixinOnly;
     // Bind hooks to the pinned Fabric Loader and Sponge Mixin bytecode in the Gradle dependency lock.
     // Updating either dependency requires reviewing its new bytecode and changing these hashes deliberately.
     private static final Map<String, byte[]> PINNED_RUNTIME_CLASS_SHA256 = Map.of(
@@ -93,6 +94,14 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             HexFormat.of().parseHex("50e5e407e9e9b7e65f33bd3fa17ed6bde3496d2dccc8ccd3d9ad79fb6cce78e5"),
             MIXINEXTRAS_CLASS_GEN_UTILS,
             HexFormat.of().parseHex("dcb95243deb993d2e5dcf6f9431135e0c6ce508e29bbd5768009471b3f1fb76d"));
+
+    FabricRuntimeOriginSnapshotTransformer() {
+        this(false);
+    }
+
+    FabricRuntimeOriginSnapshotTransformer(boolean sessionPathPostMixinOnly) {
+        this.sessionPathPostMixinOnly = sessionPathPostMixinOnly;
+    }
 
     static boolean classPathMutationGateInstalled() {
         return CLASS_PATH_MUTATION_GATE_INSTALLED.get()
@@ -131,6 +140,9 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
             byte[] classfileBuffer) {
         boolean mixinInnerClassInfo = MIXIN_INNER_CLASS_INFO.equals(className);
         boolean mixinExtrasClassGenUtils = MIXINEXTRAS_CLASS_GEN_UTILS.equals(className);
+        if (sessionPathPostMixinOnly && !KNOT_DELEGATE_CLASS.equals(className)) {
+            return null;
+        }
         if (!KNOT_CLASS.equals(className) && !KNOT_DELEGATE_CLASS.equals(className)
                 && !KNOT_URL_LOADER_CLASS.equals(className) && !LOADER_CLASS.equals(className)
                 && !MOD_CANDIDATE.equals(className) && !GAME_TRANSFORMER_CLASS.equals(className)
@@ -758,6 +770,22 @@ final class FabricRuntimeOriginSnapshotTransformer implements ClassFileTransform
                             "captureRuntimePostMixinClassDefinitionSourceFromKnot",
                             "(Ljava/lang/Object;Ljava/lang/String;[B)V",
                             false);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitFieldInsn(
+                            Opcodes.GETFIELD,
+                            KNOT_DELEGATE_CLASS,
+                            "classLoader",
+                            "Ljava/lang/ClassLoader;");
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, resultLocal);
+                    super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "dev/rsfabric/frontend/observer/PostMixinObserverAgent",
+                            "transformWorldAuthorityClassBytesFromKnot",
+                            "(Ljava/lang/Object;Ljava/lang/ClassLoader;Ljava/lang/String;[B)[B",
+                            false);
+                    super.visitVarInsn(Opcodes.ASTORE, resultLocal);
                     super.visitVarInsn(Opcodes.ALOAD, resultLocal);
                 }
                 super.visitInsn(opcode);
