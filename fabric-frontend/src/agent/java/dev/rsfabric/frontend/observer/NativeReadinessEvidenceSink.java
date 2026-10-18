@@ -5,6 +5,7 @@ import dev.rsfabric.bridge.FullJavaReadinessProtocol;
 import dev.rsfabric.bridge.FullJavaReadinessProtocol.Version;
 import java.lang.StackWalker;
 import java.util.List;
+import java.net.InetAddress;
 
 /** Writes provider-approved readiness evidence to the private supervisor pipe. */
 final class NativeReadinessEvidenceSink implements EvidenceSink {
@@ -19,18 +20,29 @@ final class NativeReadinessEvidenceSink implements EvidenceSink {
 
     private static native void reportEffectivePropertiesV2(byte[] payload);
 
+    private static native void reportAuthenticatedBindV2(
+            Object channel, InetAddress requestedAddress, int requestedPort);
+
+    private static native void reportServerSetupV2(boolean started);
+
     interface Callbacks {
         void sessionHookInstalled();
 
         void sessionPathRedirected();
 
         void effectivePropertiesV2(byte[] payload);
+
+        void authenticatedBindV2(Object channel, InetAddress requestedAddress, int requestedPort);
+
+        void serverSetupV2(boolean started);
     }
 
     private final Version version;
     private final Callbacks callbacks;
     private byte[] stagedEffectiveProperties;
     private boolean effectivePropertiesFlushed;
+    private boolean authenticatedBindFlushed;
+    private boolean serverSetupFlushed;
 
     NativeReadinessEvidenceSink(Version version) {
         this(version, null);
@@ -94,6 +106,37 @@ final class NativeReadinessEvidenceSink implements EvidenceSink {
         else callbacks.effectivePropertiesV2(payload);
         stagedEffectiveProperties = null;
         effectivePropertiesFlushed = true;
+    }
+
+    @Override
+    public synchronized void authenticatedBind(Object channel, InetAddress requestedAddress, int requestedPort) {
+        if (version != Version.AUTHENTICATED_V2
+                || !effectivePropertiesFlushed
+                || authenticatedBindFlushed
+                || channel == null
+                || requestedPort < 0
+                || requestedPort > 65535) {
+            throw new IllegalStateException("authenticated-bind evidence is absent, out of order, or duplicated");
+        }
+        if (callbacks == null) {
+            reportAuthenticatedBindV2(channel, requestedAddress, requestedPort);
+        } else {
+            callbacks.authenticatedBindV2(channel, requestedAddress, requestedPort);
+        }
+        authenticatedBindFlushed = true;
+    }
+
+    @Override
+    public synchronized void serverSetup(boolean started) {
+        if (version != Version.AUTHENTICATED_V2
+                || !effectivePropertiesFlushed
+                || !authenticatedBindFlushed
+                || serverSetupFlushed) {
+            throw new IllegalStateException("server-setup evidence is absent, out of order, or duplicated");
+        }
+        if (callbacks == null) reportServerSetupV2(started);
+        else callbacks.serverSetupV2(started);
+        serverSetupFlushed = true;
     }
 
     /** Called by JNI to authenticate the exact private callback wrapper. */

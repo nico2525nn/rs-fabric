@@ -30,11 +30,17 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
     private static final String MAIN_DESCRIPTOR = "([Ljava/lang/String;)V";
     private static final String CREATE_SESSION_DESCRIPTOR =
             "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
-    private static final String EXPECTED_LOADER_METHOD_SET =
-            "a5764aa77332a40a9f99b7b3bd4a99cc06a9b789b01eb2a1dae7e7883e759a7e";
-    private static final String EXPECTED_ABSTRACT_HANDLER_METHOD_SET =
-            "21c52c5aca53bb2dd19ca634f0c77992c43da651975b3d69f880f5b48e7a8b65";
-    private static final String EXPECTED_HANDLER_METHOD_SET =
+    private static final String EXPECTED_SYSTEM_LOADER_METHOD_SET =
+            "b0731349ff28597148f615677063bfb464034148eaed3943458cf0656915f29a";
+    private static final String EXPECTED_KNOT_LOADER_METHOD_SET =
+            "e8b4b323525eb9878912f9875192862842886e4713fd83654fa9fdf014f97889";
+    private static final String EXPECTED_SYSTEM_ABSTRACT_HANDLER_METHOD_SET =
+            "abfede06755323b4e68e980043bed59f43c87ebe4cbabe5f145f472ce6178f9a";
+    private static final String EXPECTED_KNOT_ABSTRACT_HANDLER_METHOD_SET =
+            "878ceb4ed90fca6b43f8c11b544207c483176d3037c58a0566ccaa70ff0ac323";
+    private static final String EXPECTED_SYSTEM_HANDLER_METHOD_SET =
+            "3872abc814179a768531cb26c72c0555ba9e127197ee97210a9ec19b7dc5d59f";
+    private static final String EXPECTED_KNOT_HANDLER_METHOD_SET =
             "8a8e86c1a4a33dd6290f5bd3eae296e1b6fc60e2962fd69037e52345b8990e50";
     private static final String EXPECTED_SYSTEM_MAIN_METHOD_SET =
             "e4ce19551ea75c4b331010791bfb3dc9a460ffb1fd83739b90096fd78e424742";
@@ -79,28 +85,29 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
                 ServerPropertiesEvidence.registerServerPropertiesEvidenceMainLoader(loader);
                 return transformMinecraftMain(classfileBuffer);
             }
-            if (!knotLoader) {
+            if (!systemLoader && !knotLoader) {
                 throw new IllegalClassFormatException(
-                        "server-properties evidence class was not defined by the exact system Knot loader");
+                        "server-properties evidence class used neither the system nor exact system Knot loader"
+                                + " (loader=" + loader.getClass().getName()
+                                + ", systemLoader=" + systemLoader + ")");
             }
-            ServerPropertiesEvidence.registerServerPropertiesEvidenceKnotLoader(loader);
+            ServerPropertiesEvidence.registerServerPropertiesEvidencePropertiesLoader(loader);
             if (LOADER.equals(className)) {
-                verifyMethodSet(className, classfileBuffer, EXPECTED_LOADER_METHOD_SET);
-                verifyDirectFieldAccessor(
-                        classfileBuffer, LOADER, "rsfabric$getPropertiesHandler",
-                        "()Lnet/minecraft/server/dedicated/ServerPropertiesHandler;",
-                        "propertiesHandler", "Lnet/minecraft/server/dedicated/ServerPropertiesHandler;");
+                verifyMethodSet(className, classfileBuffer, systemLoader
+                        ? EXPECTED_SYSTEM_LOADER_METHOD_SET
+                        : EXPECTED_KNOT_LOADER_METHOD_SET, loader);
                 return transformLoaderStore(classfileBuffer);
             }
             if (ABSTRACT_HANDLER.equals(className)) {
-                verifyMethodSet(className, classfileBuffer, EXPECTED_ABSTRACT_HANDLER_METHOD_SET);
-                verifyDirectFieldAccessor(
-                        classfileBuffer, ABSTRACT_HANDLER, "rsfabric$getProperties",
-                        "()Ljava/util/Properties;", "properties", "Ljava/util/Properties;");
+                verifyMethodSet(className, classfileBuffer, systemLoader
+                        ? EXPECTED_SYSTEM_ABSTRACT_HANDLER_METHOD_SET
+                        : EXPECTED_KNOT_ABSTRACT_HANDLER_METHOD_SET, loader);
                 return transformPropertiesInput(classfileBuffer);
             }
             if (HANDLER.equals(className)) {
-                verifyMethodSet(className, classfileBuffer, EXPECTED_HANDLER_METHOD_SET);
+                verifyMethodSet(className, classfileBuffer, systemLoader
+                        ? EXPECTED_SYSTEM_HANDLER_METHOD_SET
+                        : EXPECTED_KNOT_HANDLER_METHOD_SET, loader);
                 return null;
             }
             throw new IllegalClassFormatException("unexpected server-properties evidence transform target");
@@ -324,11 +331,18 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
 
     static void verifyMethodSet(String className, byte[] bytes, String expected)
             throws IllegalClassFormatException {
+        verifyMethodSet(className, bytes, expected, null);
+    }
+
+    private static void verifyMethodSet(String className, byte[] bytes, String expected, ClassLoader loader)
+            throws IllegalClassFormatException {
         String actual = fingerprintMethodSet(className, bytes);
         if (!expected.equals(actual)) {
             throw new IllegalClassFormatException(
                     "post-Mixin " + className + " differs from the pinned properties evidence contract"
-                            + " (fingerprint=" + actual + ")");
+                            + " (loader=" + (loader == null ? "unspecified" : loader.getClass().getName())
+                            + ", systemLoader=" + (loader == ClassLoader.getSystemClassLoader())
+                            + ", fingerprint=" + actual + ")");
         }
     }
 
