@@ -27,7 +27,13 @@ use sha2::{Digest, Sha256};
 mod child_supervisor;
 
 #[cfg(target_os = "linux")]
+mod launch_snapshot;
+
+#[cfg(target_os = "linux")]
 use self::child_supervisor::{spawn_child_with_readers, ChildAuthorityGuard};
+
+#[cfg(target_os = "linux")]
+use self::launch_snapshot::LaunchArtifactSnapshot;
 
 #[cfg(target_os = "linux")]
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
@@ -278,11 +284,16 @@ impl FullJavaReadinessDetector {
 struct FullJavaStartupInputs {
     universe: String,
     temporary_directory: String,
-    native_agent: String,
 }
 
 const MAX_LAUNCH_CONFIG_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_LAUNCH_ATTESTATION_BYTES: u64 = 64 * 1024;
+const MAX_CLASSPATH_ENTRIES: usize = 4_096;
+const MAX_CLASSPATH_TREE_ENTRIES: usize = 262_144;
+const MAX_CLASSPATH_DIRECTORY_DEPTH: usize = 128;
+const MAX_CLASSPATH_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+const MAX_CLASSPATH_CONTENT_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const MAX_LAUNCH_AGENT_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_PROC_TCP_TABLE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_MOD_FILES: usize = 16_384;
 const MAX_MOD_DIRECTORY_ENTRIES: usize = 65_536;
@@ -366,6 +377,12 @@ struct GeneratedLaunchAttestation {
     embedded_runtime_config_sha256: String,
     #[serde(rename = "classpathSha256")]
     classpath_sha256: String,
+    #[serde(rename = "classpathContentSha256")]
+    classpath_content_sha256: String,
+    #[serde(rename = "observerAgentSha256")]
+    observer_agent_sha256: String,
+    #[serde(rename = "worldAuthorityNativeAgentSha256")]
+    world_authority_native_agent_sha256: Option<String>,
     #[serde(rename = "dliLaunchConfigPath")]
     dli_launch_config_path: PathBuf,
     #[serde(rename = "dliLaunchConfigSha256")]
@@ -379,9 +396,20 @@ struct ResolvedLaunch {
     world_name: String,
     authorized_raw_properties_digest: [u8; 32],
     dli_launch_config_bytes: Vec<u8>,
+    classpath_content_sha256: String,
+    observer_agent_sha256: String,
+    world_authority_native_agent_sha256: Option<String>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
     expected_server_bind: Option<ExpectedServerBind>,
+}
+
+#[derive(Debug)]
+struct GeneratedLaunchInputs {
+    dli_launch_config_bytes: Vec<u8>,
+    classpath_content_sha256: String,
+    observer_agent_sha256: String,
+    world_authority_native_agent_sha256: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -461,7 +489,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
     let config: FabricLaunchConfig = serde_json::from_slice(&config_bytes)
         .map_err(|error| format!("invalid Fabric launch config: {error}"))?;
     validate_launch_config(&config)?;
-    let dli_launch_config_bytes =
+    let generated_launch_inputs =
         validate_generated_launch_config(config_path, &config, &config_bytes)?;
 
     let game_directory = match std::env::var_os("RS_FABRIC_GAME_DIRECTORY") {
@@ -500,7 +528,11 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         game_directory,
         world_name,
         authorized_raw_properties_digest,
-        dli_launch_config_bytes,
+        dli_launch_config_bytes: generated_launch_inputs.dli_launch_config_bytes,
+        classpath_content_sha256: generated_launch_inputs.classpath_content_sha256,
+        observer_agent_sha256: generated_launch_inputs.observer_agent_sha256,
+        world_authority_native_agent_sha256: generated_launch_inputs
+            .world_authority_native_agent_sha256,
         fingerprint,
         fingerprint_failure,
         expected_server_bind,
@@ -808,6 +840,11 @@ fn expected_observer_agent(working_directory: &Path) -> Result<PathBuf, String> 
         .map_err(|error| format!("cannot resolve generated post-Mixin observer agent: {error}"))
 }
 
+fn launch_agent_sha256(path: &Path, description: &str) -> Result<String, String> {
+    let bytes = read_regular_file(path, MAX_LAUNCH_AGENT_BYTES, description)?;
+    Ok(encode_hex(&Sha256::digest(&bytes)))
+}
+
 #[cfg(target_os = "linux")]
 fn expected_world_authority_native_agent(working_directory: &Path) -> Result<PathBuf, String> {
     let build_directory = expected_build_directory(working_directory)?;
@@ -821,7 +858,7 @@ fn validate_generated_launch_config(
     config_path: &Path,
     config: &FabricLaunchConfig,
     config_bytes: &[u8],
-) -> Result<Vec<u8>, String> {
+) -> Result<GeneratedLaunchInputs, String> {
     let working_directory = config.working_directory.canonicalize().map_err(|error| {
         format!(
             "cannot resolve generated Fabric working directory {}: {error}",
@@ -882,7 +919,7 @@ fn validate_generated_launch_attestation(
     config_bytes: &[u8],
     dli_launch_path: PathBuf,
     build_directory: &Path,
-) -> Result<Vec<u8>, String> {
+) -> Result<GeneratedLaunchInputs, String> {
     let attestation_path = build_directory.join("phase4/embedded-runtime.attestation.json");
     let attestation_bytes = read_regular_file(
         &attestation_path,
@@ -899,6 +936,38 @@ fn validate_generated_launch_attestation(
     let classpath_digest = encode_hex(&Sha256::digest(config.classpath.as_bytes()));
     if attestation.classpath_sha256 != classpath_digest {
         return Err("generated Fabric classpath does not match its build attestation".into());
+    }
+    let classpath_content_digest =
+        classpath_content_sha256(&config.classpath).map_err(|error| {
+            format!("cannot verify generated Fabric classpath artifact content: {error}")
+        })?;
+    if attestation.classpath_content_sha256 != classpath_content_digest {
+        return Err(
+            "generated Fabric classpath artifact content does not match its build attestation"
+                .into(),
+        );
+    }
+    let observer_agent = expected_observer_agent(&config.working_directory)?;
+    let observer_agent_digest = launch_agent_sha256(&observer_agent, "post-Mixin observer agent")?;
+    if attestation.observer_agent_sha256 != observer_agent_digest {
+        return Err(
+            "generated post-Mixin observer agent does not match its build attestation".into(),
+        );
+    }
+    #[cfg(target_os = "linux")]
+    let world_authority_native_agent_digest = {
+        let native_agent = expected_world_authority_native_agent(&config.working_directory)?;
+        Some(launch_agent_sha256(
+            &native_agent,
+            "world authority native agent",
+        )?)
+    };
+    #[cfg(not(target_os = "linux"))]
+    let world_authority_native_agent_digest: Option<String> = None;
+    if attestation.world_authority_native_agent_sha256 != world_authority_native_agent_digest {
+        return Err(
+            "generated world authority native agent does not match its build attestation".into(),
+        );
     }
     let attested_dli_path = attestation
         .dli_launch_config_path
@@ -924,7 +993,316 @@ fn validate_generated_launch_attestation(
         return Err("generated Loom launch config does not match its build attestation".into());
     }
 
-    Ok(dli_bytes)
+    Ok(GeneratedLaunchInputs {
+        dli_launch_config_bytes: dli_bytes,
+        classpath_content_sha256: classpath_content_digest,
+        observer_agent_sha256: observer_agent_digest,
+        world_authority_native_agent_sha256: world_authority_native_agent_digest,
+    })
+}
+fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
+    let entries = std::env::split_paths(std::ffi::OsStr::new(classpath)).collect::<Vec<_>>();
+    classpath_content_sha256_for_entries(&entries, &entries)
+}
+
+#[cfg(target_os = "linux")]
+fn classpath_content_sha256_for_entries(
+    identity_entries: &[PathBuf],
+    content_entries: &[PathBuf],
+) -> Result<String, String> {
+    if identity_entries.len() != content_entries.len() {
+        return Err("classpath identity and content entry counts differ".into());
+    }
+    let entries = content_entries;
+    if entries.is_empty() || entries.len() > MAX_CLASSPATH_ENTRIES {
+        return Err(format!(
+            "classpath has {} entries; expected 1 to {MAX_CLASSPATH_ENTRIES}",
+            entries.len()
+        ));
+    }
+
+    let mut hasher = Sha256::new();
+    hash_field(&mut hasher, b"rs-fabric-classpath-content-v1");
+    let mut total_bytes = 0_u64;
+    let mut tree_entries = 0_usize;
+
+    for (identity_entry, entry) in identity_entries.iter().zip(entries) {
+        let entry_name = identity_entry.to_str().ok_or_else(|| {
+            format!(
+                "generated classpath entry is not valid UTF-8: {}",
+                identity_entry.display()
+            )
+        })?;
+        if entry_name.is_empty() || !identity_entry.is_absolute() || !entry.is_absolute() {
+            return Err(format!(
+                "generated classpath entries must be nonempty absolute paths: {entry_name:?}"
+            ));
+        }
+        let metadata = fs::symlink_metadata(&entry).map_err(|error| {
+            format!(
+                "cannot inspect generated classpath entry {}: {error}",
+                entry.display()
+            )
+        })?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!(
+                "generated classpath entry must not be a symbolic link: {}",
+                entry.display()
+            ));
+        }
+
+        hash_field(&mut hasher, entry_name.as_bytes());
+        if metadata.is_file() {
+            hash_field(&mut hasher, b"file");
+            hash_classpath_file(&entry, &mut hasher, &mut total_bytes)?;
+            tree_entries = increment_classpath_entry_count(tree_entries, &entry)?;
+            continue;
+        }
+        if !metadata.is_dir() {
+            return Err(format!(
+                "generated classpath entry must be a regular file or directory: {}",
+                entry.display()
+            ));
+        }
+
+        hash_field(&mut hasher, b"directory");
+        let mut files = Vec::new();
+        let mut directories = Vec::new();
+        collect_classpath_tree(
+            &entry,
+            &entry,
+            0,
+            &mut files,
+            &mut directories,
+            &mut tree_entries,
+        )?;
+        files.sort_by(|first, second| compare_classpath_relative_paths(&first.0, &second.0));
+        for (relative_path, path) in files {
+            hash_field(&mut hasher, relative_path.as_bytes());
+            hash_field(&mut hasher, b"file");
+            hash_classpath_file(&path, &mut hasher, &mut total_bytes)?;
+        }
+        for (path, expected) in directories {
+            let current = fs::symlink_metadata(&path).map_err(|error| {
+                format!(
+                    "cannot re-inspect generated classpath directory {}: {error}",
+                    path.display()
+                )
+            })?;
+            if current.file_type().is_symlink()
+                || !current.is_dir()
+                || mod_file_metadata_snapshot(&current) != expected
+            {
+                return Err(format!(
+                    "generated classpath directory changed while fingerprinting: {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    Ok(encode_hex(&hasher.finalize()))
+}
+
+fn compare_classpath_relative_paths(first: &str, second: &str) -> std::cmp::Ordering {
+    first.as_bytes().cmp(second.as_bytes())
+}
+
+fn collect_classpath_tree(
+    root: &Path,
+    directory: &Path,
+    depth: usize,
+    files: &mut Vec<(String, PathBuf)>,
+    directories: &mut Vec<(PathBuf, ModFileMetadataSnapshot)>,
+    entry_count: &mut usize,
+) -> Result<(), String> {
+    if depth > MAX_CLASSPATH_DIRECTORY_DEPTH {
+        return Err(format!(
+            "generated classpath directory nesting exceeds {MAX_CLASSPATH_DIRECTORY_DEPTH}: {}",
+            directory.display()
+        ));
+    }
+    let metadata = fs::symlink_metadata(directory).map_err(|error| {
+        format!(
+            "cannot inspect generated classpath directory {}: {error}",
+            directory.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "generated classpath directory must be a real directory: {}",
+            directory.display()
+        ));
+    }
+    directories.push((
+        directory.to_path_buf(),
+        mod_file_metadata_snapshot(&metadata),
+    ));
+
+    let read_directory = fs::read_dir(directory).map_err(|error| {
+        format!(
+            "cannot enumerate generated classpath directory {}: {error}",
+            directory.display()
+        )
+    })?;
+    let mut entries = Vec::new();
+    for entry in read_directory {
+        let entry = entry.map_err(|error| {
+            format!(
+                "cannot enumerate generated classpath directory {}: {error}",
+                directory.display()
+            )
+        })?;
+        *entry_count = increment_classpath_entry_count(*entry_count, directory)?;
+        entries.push(entry);
+    }
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| {
+            format!(
+                "cannot inspect generated classpath artifact {}: {error}",
+                path.display()
+            )
+        })?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!(
+                "generated classpath tree must not contain symbolic links: {}",
+                path.display()
+            ));
+        }
+        if metadata.is_dir() {
+            collect_classpath_tree(root, &path, depth + 1, files, directories, entry_count)?;
+        } else if metadata.is_file() {
+            let relative_path = path
+                .strip_prefix(root)
+                .map_err(|error| format!("cannot relativize classpath artifact: {error}"))?
+                .to_str()
+                .ok_or_else(|| {
+                    format!(
+                        "generated classpath path is not valid UTF-8: {}",
+                        path.display()
+                    )
+                })?
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            files.push((relative_path, path));
+        } else {
+            return Err(format!(
+                "generated classpath tree contains a non-file entry: {}",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn increment_classpath_entry_count(current: usize, path: &Path) -> Result<usize, String> {
+    let next = current
+        .checked_add(1)
+        .ok_or_else(|| "generated classpath entry count overflow".to_string())?;
+    if next > MAX_CLASSPATH_TREE_ENTRIES {
+        return Err(format!(
+            "generated classpath exceeds the {MAX_CLASSPATH_TREE_ENTRIES}-entry limit near {}",
+            path.display()
+        ));
+    }
+    Ok(next)
+}
+
+fn hash_classpath_file(
+    path: &Path,
+    hasher: &mut Sha256,
+    total_bytes: &mut u64,
+) -> Result<(), String> {
+    let path_metadata = fs::symlink_metadata(path).map_err(|error| {
+        format!(
+            "cannot inspect generated classpath artifact {}: {error}",
+            path.display()
+        )
+    })?;
+    if path_metadata.file_type().is_symlink() || !path_metadata.is_file() {
+        return Err(format!(
+            "generated classpath artifact must be a regular file: {}",
+            path.display()
+        ));
+    }
+    let mut file = open_regular_file(path, "generated classpath artifact")?;
+    let before = file.metadata().map_err(|error| {
+        format!(
+            "cannot inspect opened generated classpath artifact {}: {error}",
+            path.display()
+        )
+    })?;
+    if mod_file_metadata_snapshot(&before) != mod_file_metadata_snapshot(&path_metadata) {
+        return Err(format!(
+            "generated classpath artifact changed while opening: {}",
+            path.display()
+        ));
+    }
+    if before.len() > MAX_CLASSPATH_FILE_BYTES {
+        return Err(format!(
+            "generated classpath artifact exceeds the {MAX_CLASSPATH_FILE_BYTES}-byte file limit: {}",
+            path.display()
+        ));
+    }
+    *total_bytes = total_bytes
+        .checked_add(before.len())
+        .ok_or_else(|| "generated classpath byte count overflow".to_string())?;
+    if *total_bytes > MAX_CLASSPATH_CONTENT_BYTES {
+        return Err(format!(
+            "generated classpath exceeds the {MAX_CLASSPATH_CONTENT_BYTES}-byte content limit"
+        ));
+    }
+
+    hash_field(hasher, &before.len().to_le_bytes());
+    let mut bytes_read = 0_u64;
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|error| {
+            format!(
+                "cannot hash generated classpath artifact {}: {error}",
+                path.display()
+            )
+        })?;
+        if count == 0 {
+            break;
+        }
+        bytes_read = bytes_read
+            .checked_add(count as u64)
+            .ok_or_else(|| format!("generated classpath size overflow: {}", path.display()))?;
+        if bytes_read > before.len() {
+            return Err(format!(
+                "generated classpath artifact grew while fingerprinting: {}",
+                path.display()
+            ));
+        }
+        hasher.update(&buffer[..count]);
+    }
+    let after = file.metadata().map_err(|error| {
+        format!(
+            "cannot re-inspect opened generated classpath artifact {}: {error}",
+            path.display()
+        )
+    })?;
+    let path_after = fs::symlink_metadata(path).map_err(|error| {
+        format!(
+            "cannot re-inspect generated classpath artifact path {}: {error}",
+            path.display()
+        )
+    })?;
+    if bytes_read != before.len()
+        || mod_file_metadata_snapshot(&after) != mod_file_metadata_snapshot(&before)
+        || path_after.file_type().is_symlink()
+        || !path_after.is_file()
+        || mod_file_metadata_snapshot(&path_after) != mod_file_metadata_snapshot(&before)
+    {
+        return Err(format!(
+            "generated classpath artifact changed while fingerprinting: {}",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 fn reject_world_root_override(argument: &str) -> Result<(), String> {
@@ -1295,9 +1673,26 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &native_agent,
         std::env::var_os("TMPDIR").map(PathBuf::from),
     )?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(
+        &resolved.config.classpath,
+        &expected_observer_agent(&resolved.config.working_directory)?,
+        &native_agent,
+        &resolved.classpath_content_sha256,
+        &resolved.observer_agent_sha256,
+        resolved
+            .world_authority_native_agent_sha256
+            .as_deref()
+            .ok_or_else(|| {
+                "generated world authority native agent has no launch attestation".to_string()
+            })?,
+    )?;
     let dli_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
     let dli_snapshot_path = dli_snapshot.path();
-    let jvm_arguments = jvm_arguments_with_dli_snapshot(&resolved.config, &dli_snapshot_path)?;
+    let jvm_arguments = jvm_arguments_with_launch_snapshots(
+        &resolved.config,
+        &dli_snapshot_path,
+        &artifact_snapshot,
+    )?;
     let (readiness_reader, readiness_writer) = child_authority_readiness_pipe()?;
     let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
     let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
@@ -1316,8 +1711,9 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
 
     let readiness_fd = readiness_writer.as_raw_fd();
     let dli_config_fd = dli_snapshot.descriptor_number();
+    let launch_snapshot_lock_fd = artifact_snapshot.lifetime_lock_descriptor()?;
     let mut agent_options = format!("{authority_fd},{readiness_fd},{dli_config_fd}");
-    let inherited_fds = vec![readiness_fd, dli_config_fd];
+    let inherited_fds = vec![readiness_fd, dli_config_fd, launch_snapshot_lock_fd];
     let mut arguments = Vec::new();
     if resolved.config.readiness_protocol.version == ReadinessProtocolVersion::AuthenticatedV2 {
         agent_options.push_str(&format!(
@@ -1325,9 +1721,10 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             encode_hex(&resolved.authorized_raw_properties_digest)
         ));
     }
+    agent_options.push_str(&format!(",snapshot_fd={launch_snapshot_lock_fd}"));
     arguments.push(format!(
         "-agentpath:{}={agent_options}",
-        startup_inputs.native_agent
+        artifact_snapshot.native_agent().display()
     ));
     arguments.extend(jvm_arguments);
     arguments.push(format!(
@@ -1339,7 +1736,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         format!("-Djava.io.tmpdir={}", startup_inputs.temporary_directory),
         format!("-Drsfabric.worldAuthority.fd={authority_fd}"),
         "-cp".into(),
-        resolved.config.classpath.clone(),
+        artifact_snapshot.classpath().to_owned(),
         resolved.config.main_class.clone(),
     ]);
     arguments.extend(resolved.config.program_args.iter().cloned());
@@ -1438,32 +1835,48 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
 }
 
 #[cfg(target_os = "linux")]
-fn jvm_arguments_with_dli_snapshot(
+fn jvm_arguments_with_launch_snapshots(
     config: &FabricLaunchConfig,
-    snapshot_path: &Path,
+    dli_snapshot_path: &Path,
+    artifacts: &LaunchArtifactSnapshot,
 ) -> Result<Vec<String>, String> {
-    let snapshot_path = snapshot_path.to_str().ok_or_else(|| {
+    let snapshot_path = dli_snapshot_path.to_str().ok_or_else(|| {
         format!(
             "private Loom config snapshot path is not valid UTF-8: {}",
-            snapshot_path.display()
+            dli_snapshot_path.display()
+        )
+    })?;
+    let observer_agent_path = artifacts.observer_agent().to_str().ok_or_else(|| {
+        format!(
+            "private post-Mixin observer agent snapshot path is not valid UTF-8: {}",
+            artifacts.observer_agent().display()
         )
     })?;
     let mut matches = 0;
+    let mut agent_matches = 0;
     let arguments = config
         .jvm_args
         .iter()
         .map(|argument| {
             if argument.starts_with("-Dfabric.dli.config=") {
                 matches += 1;
-                format!("-Dfabric.dli.config={snapshot_path}")
+                Ok(format!("-Dfabric.dli.config={snapshot_path}"))
+            } else if argument.starts_with("-javaagent:") {
+                agent_matches += 1;
+                Ok(format!("-javaagent:{observer_agent_path}"))
             } else {
-                argument.clone()
+                Ok(argument.clone())
             }
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, String>>()?;
     if matches != 1 {
         return Err(format!(
             "expected one attested Loom config argument, found {matches}"
+        ));
+    }
+    if agent_matches != 1 {
+        return Err(format!(
+            "expected exactly one attested post-Mixin observer agent argument, found {agent_matches}"
         ));
     }
     Ok(arguments)
@@ -2090,7 +2503,6 @@ fn prepare_full_java_startup_inputs(
     Ok(FullJavaStartupInputs {
         universe: universe.to_owned(),
         temporary_directory,
-        native_agent: native_agent.to_owned(),
     })
 }
 
@@ -2107,15 +2519,19 @@ mod tests {
         time::Duration,
     };
 
+    #[cfg(target_os = "linux")]
+    use super::expected_world_authority_native_agent;
     #[cfg(unix)]
     use super::java17_executable;
     use super::{
-        clear_java_launcher_injection_environment, encode_hex, fingerprint_modpack,
-        increment_directory_entry_count, java_major_version, select_and_launch,
-        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
-        validate_launch_config, FabricLaunchConfig, GeneratedLaunchAttestation, ModpackFingerprint,
-        ReadinessProtocolManifest, ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        classpath_content_sha256, clear_java_launcher_injection_environment,
+        compare_classpath_relative_paths, encode_hex, expected_observer_agent, fingerprint_modpack,
+        increment_directory_entry_count, java_major_version, launch_agent_sha256, resolve_launch,
+        select_and_launch, select_startup_mode, server_properties_snapshot,
+        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        GeneratedLaunchAttestation, ModpackFingerprint, ReadinessProtocolManifest,
+        ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
 
     #[cfg(target_os = "linux")]
@@ -2449,11 +2865,12 @@ mod tests {
     #[cfg(target_os = "linux")]
     use super::{
         child_authority_readiness_pipe, forward_child_authority_readiness,
-        is_full_java_server_ready_line, jvm_arguments_with_dli_snapshot,
+        is_full_java_server_ready_line, jvm_arguments_with_launch_snapshots,
         mark_full_java_server_ready, prepare_full_java_startup_inputs,
         relay_full_java_child_output, request_full_java_graceful_shutdown,
         spawn_child_with_readers, supervise_full_java_child, ChildAuthorityGuard, ChildOutputChunk,
         ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
+        LaunchArtifactSnapshot,
     };
 
     #[cfg(target_os = "linux")]
@@ -3365,6 +3782,7 @@ mod tests {
         let working_directory = build.join("phase4-runs/phase4-run");
         let config_path = build.join("phase4/embedded-runtime.json");
         let attestation_path = build.join("phase4/embedded-runtime.attestation.json");
+        let classpath_entry = build.join("libs/test-dependency.jar");
         let dli_config = directory
             .path()
             .join("fabric-frontend/.gradle/loom-cache/launch.cfg");
@@ -3372,10 +3790,12 @@ mod tests {
         let native_agent = build.join("libs/librs-fabric-world-authority.so");
         fs::create_dir_all(&working_directory).unwrap();
         fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        fs::create_dir_all(classpath_entry.parent().unwrap()).unwrap();
         fs::create_dir_all(dli_config.parent().unwrap()).unwrap();
         fs::create_dir_all(observer_agent.parent().unwrap()).unwrap();
         fs::create_dir_all(attestation_path.parent().unwrap()).unwrap();
         fs::write(&dli_config, b"generated DLI config").unwrap();
+        fs::write(&classpath_entry, b"test classpath artifact").unwrap();
         fs::write(&observer_agent, b"test observer agent").unwrap();
         fs::write(&native_agent, b"test native agent").unwrap();
         fs::write(
@@ -3386,7 +3806,7 @@ mod tests {
 
         let config = FabricLaunchConfig {
             main_class: LOOM_SERVER_LAUNCHER.into(),
-            classpath: "generated-classpath".into(),
+            classpath: classpath_entry.to_str().unwrap().to_owned(),
             jvm_args: vec![
                 format!("-Dfabric.dli.config={}", dli_config.display()),
                 "-Dfabric.dli.env=server".into(),
@@ -3405,6 +3825,14 @@ mod tests {
         let attestation = GeneratedLaunchAttestation {
             embedded_runtime_config_sha256: encode_hex(&Sha256::digest(&config_bytes)),
             classpath_sha256: encode_hex(&Sha256::digest(config.classpath.as_bytes())),
+            classpath_content_sha256: classpath_content_sha256(&config.classpath).unwrap(),
+            observer_agent_sha256: launch_agent_sha256(&observer_agent, "test observer agent")
+                .unwrap(),
+            world_authority_native_agent_sha256: if cfg!(target_os = "linux") {
+                Some(launch_agent_sha256(&native_agent, "test native agent").unwrap())
+            } else {
+                None
+            },
             dli_launch_config_path: dli_config.canonicalize().unwrap(),
             dli_launch_config_sha256: encode_hex(&Sha256::digest(b"generated DLI config")),
         };
@@ -3590,6 +4018,96 @@ mod tests {
     }
 
     #[test]
+    fn generated_launch_attestation_rejects_changed_classpath_artifact_bytes() {
+        let (_directory, config, config_path) = launch_fixture();
+        fs::write(&config.classpath, b"replacement classpath artifact").unwrap();
+        let config_bytes = fs::read(&config_path).unwrap();
+
+        let error =
+            validate_generated_launch_config(&config_path, &config, &config_bytes).unwrap_err();
+
+        assert!(
+            error.contains("classpath artifact content does not match"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn generated_launch_attestation_rejects_changed_observer_agent_bytes() {
+        let (_directory, config, config_path) = launch_fixture();
+        let observer_agent = expected_observer_agent(&config.working_directory).unwrap();
+        fs::write(&observer_agent, b"replacement observer agent").unwrap();
+        let config_bytes = fs::read(&config_path).unwrap();
+
+        let error =
+            validate_generated_launch_config(&config_path, &config, &config_bytes).unwrap_err();
+
+        assert!(error.contains("observer agent does not match"), "{error}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn generated_launch_attestation_rejects_changed_native_agent_bytes() {
+        let (_directory, config, config_path) = launch_fixture();
+        let native_agent =
+            expected_world_authority_native_agent(&config.working_directory).unwrap();
+        fs::write(&native_agent, b"replacement native agent").unwrap();
+        let config_bytes = fs::read(&config_path).unwrap();
+
+        let error =
+            validate_generated_launch_config(&config_path, &config, &config_bytes).unwrap_err();
+
+        assert!(error.contains("native agent does not match"), "{error}");
+    }
+
+    #[test]
+    fn production_resolver_accepts_the_complete_generated_attestation_schema() {
+        let (_directory, _config, config_path) = launch_fixture();
+
+        let resolved = resolve_launch(&config_path).unwrap();
+
+        assert_eq!(resolved.classpath_content_sha256.len(), 64);
+        assert_eq!(resolved.observer_agent_sha256.len(), 64);
+        assert_eq!(
+            resolved.world_authority_native_agent_sha256.is_some(),
+            cfg!(target_os = "linux")
+        );
+    }
+
+    #[test]
+    fn classpath_relative_path_order_matches_the_shared_cross_language_vector() {
+        #[derive(serde::Deserialize)]
+        struct OrderingVector {
+            unsorted: Vec<String>,
+            sorted: Vec<String>,
+        }
+
+        let vector: OrderingVector = serde_json::from_str(include_str!(
+            "../../protocol/classpath-content-order-v1.json"
+        ))
+        .unwrap();
+        let mut actual = vector.unsorted;
+        actual.sort_by(|first, second| compare_classpath_relative_paths(first, second));
+
+        assert_eq!(actual, vector.sorted);
+    }
+
+    #[test]
+    #[ignore = "run by scripts/phase8-launch-attestation-smoke.py against Gradle output"]
+    fn gradle_generated_attestation_is_accepted_by_the_production_resolver() {
+        let config_path = std::env::var_os("RS_FABRIC_TEST_GENERATED_LAUNCH_CONFIG")
+            .map(PathBuf::from)
+            .expect("integration script must provide the Gradle-generated launch config");
+
+        let resolved = resolve_launch(&config_path)
+            .expect("Rust production resolver rejected the Gradle-generated attestation");
+
+        assert_eq!(resolved.classpath_content_sha256.len(), 64);
+        assert_eq!(resolved.observer_agent_sha256.len(), 64);
+        assert!(resolved.world_authority_native_agent_sha256.is_some());
+    }
+
+    #[test]
     fn generated_launch_attestation_rejects_a_changed_loom_configuration() {
         let (_directory, config, config_path) = launch_fixture();
         let launch_config_path = config
@@ -3624,9 +4142,80 @@ mod tests {
             .map(Path::new)
             .unwrap();
         let config_bytes = fs::read(&config_path).unwrap();
-        let verified_bytes =
-            validate_generated_launch_config(&config_path, &config, &config_bytes).unwrap();
+        let verified_bytes = validate_generated_launch_config(&config_path, &config, &config_bytes)
+            .unwrap()
+            .dli_launch_config_bytes;
         assert_eq!(verified_bytes, b"generated DLI config");
+
+        let observer_agent = expected_observer_agent(&config.working_directory).unwrap();
+        let native_agent =
+            expected_world_authority_native_agent(&config.working_directory).unwrap();
+        let expected_classpath_digest = classpath_content_sha256(&config.classpath).unwrap();
+        let expected_observer_digest =
+            launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
+        let expected_native_digest =
+            launch_agent_sha256(&native_agent, "test native agent").unwrap();
+        let artifacts = LaunchArtifactSnapshot::create(
+            &config.classpath,
+            &observer_agent,
+            &native_agent,
+            &expected_classpath_digest,
+            &expected_observer_digest,
+            &expected_native_digest,
+        )
+        .unwrap();
+        let snapshot_classpath = std::env::split_paths(std::ffi::OsStr::new(artifacts.classpath()))
+            .next()
+            .unwrap();
+        assert_eq!(
+            fs::read(&snapshot_classpath).unwrap(),
+            b"test classpath artifact"
+        );
+        assert_eq!(
+            fs::read(artifacts.observer_agent()).unwrap(),
+            b"test observer agent"
+        );
+        assert_eq!(
+            fs::read(artifacts.native_agent()).unwrap(),
+            b"test native agent"
+        );
+
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&snapshot_classpath)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o222,
+            0
+        );
+        assert_eq!(
+            fs::metadata(artifacts.directory())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o222,
+            0
+        );
+
+        let source_classpath = std::env::split_paths(std::ffi::OsStr::new(&config.classpath))
+            .next()
+            .unwrap();
+        fs::write(&source_classpath, b"concurrent Gradle classpath rewrite").unwrap();
+        fs::write(&observer_agent, b"concurrent observer agent rewrite").unwrap();
+        fs::write(&native_agent, b"concurrent native agent rewrite").unwrap();
+        assert_eq!(
+            fs::read(&snapshot_classpath).unwrap(),
+            b"test classpath artifact"
+        );
+        assert_eq!(
+            fs::read(artifacts.observer_agent()).unwrap(),
+            b"test observer agent"
+        );
+        assert_eq!(
+            fs::read(artifacts.native_agent()).unwrap(),
+            b"test native agent"
+        );
 
         fs::write(launch_config_path, b"concurrent Gradle rewrite").unwrap();
         let snapshot = DliLaunchConfigSnapshot::create(&verified_bytes).unwrap();
@@ -3658,12 +4247,106 @@ mod tests {
         assert_eq!(fs::read(snapshot.path()).unwrap(), verified_bytes);
 
         let snapshot_path = snapshot.path();
-        let arguments = jvm_arguments_with_dli_snapshot(&config, &snapshot_path).unwrap();
+        let arguments =
+            jvm_arguments_with_launch_snapshots(&config, &snapshot_path, &artifacts).unwrap();
         assert!(arguments.contains(&format!("-Dfabric.dli.config={}", snapshot_path.display())));
+        assert!(arguments.contains(&format!(
+            "-javaagent:{}",
+            artifacts.observer_agent().display()
+        )));
+        assert!(!arguments.iter().any(|argument| {
+            argument.starts_with("-javaagent:")
+                && argument.contains(&observer_agent.display().to_string())
+        }));
         assert!(!arguments.contains(&format!(
             "-Dfabric.dli.config={}",
             launch_config_path.display()
         )));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn java_process_loads_class_bytes_from_the_launch_snapshot_after_source_rewrite() {
+        let java_home = std::env::var_os("RS_FABRIC_JDK17_HOME")
+            .or_else(|| std::env::var_os("JAVA_HOME"))
+            .map(PathBuf::from);
+        let Some(java_home) = java_home else {
+            eprintln!("skipping live launch snapshot check because no Java home is configured");
+            return;
+        };
+        let java = java_home.join("bin/java");
+        let javac = java_home.join("bin/javac");
+        if !java.is_file() || !javac.is_file() {
+            eprintln!("skipping live launch snapshot check because java/javac are unavailable");
+            return;
+        }
+        let version = std::process::Command::new(&java)
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert!(version.status.success());
+        let version_output = format!(
+            "{}{}",
+            String::from_utf8_lossy(&version.stdout),
+            String::from_utf8_lossy(&version.stderr)
+        );
+        assert_eq!(
+            super::java_major_version(version_output.lines().next().unwrap_or_default()),
+            Some(17),
+            "live snapshot test requires JDK 17"
+        );
+
+        let directory = TestDirectory::new();
+        let source_directory = directory.path().join("source");
+        let classpath_directory = directory.path().join("classes");
+        let package_directory = source_directory.join("snapshotprobe");
+        fs::create_dir_all(&package_directory).unwrap();
+        fs::create_dir_all(&classpath_directory).unwrap();
+        let source = package_directory.join("Main.java");
+        fs::write(
+            &source,
+            "package snapshotprobe; public final class Main { public static void main(String[] args) { System.out.print(\"attested-classpath\"); } }",
+        )
+        .unwrap();
+        let compile = std::process::Command::new(&javac)
+            .args(["--release", "17", "-d"])
+            .arg(&classpath_directory)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "javac failed: {}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+
+        let observer_agent = directory.path().join("observer.jar");
+        let native_agent = directory.path().join("native-agent.so");
+        fs::write(&observer_agent, b"test observer artifact").unwrap();
+        fs::write(&native_agent, b"test native artifact").unwrap();
+        let classpath = classpath_directory.to_str().unwrap();
+        let snapshot = LaunchArtifactSnapshot::create(
+            classpath,
+            &observer_agent,
+            &native_agent,
+            &classpath_content_sha256(classpath).unwrap(),
+            &launch_agent_sha256(&observer_agent, "test observer agent").unwrap(),
+            &launch_agent_sha256(&native_agent, "test native agent").unwrap(),
+        )
+        .unwrap();
+
+        let original_class = classpath_directory.join("snapshotprobe/Main.class");
+        fs::write(&original_class, b"rewritten source class bytes").unwrap();
+        let output = std::process::Command::new(java)
+            .args(["-cp", snapshot.classpath(), "snapshotprobe.Main"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "Java did not load the launch snapshot: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.stdout, b"attested-classpath");
     }
 
     #[test]

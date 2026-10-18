@@ -1,0 +1,5 @@
+{
+  "description": "UTF-8 byte ordering for valid generated classpath relative paths",
+  "unsorted": ["\uD800\uDC00.class", "\uE000.class"],
+  "sorted": ["\uE000.class", "\uD800\uDC00.class"]
+}

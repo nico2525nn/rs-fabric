@@ -45,6 +45,7 @@ public final class ServerPropertiesEvidenceJniIntegration {
         sink.sessionHookInstalled();
         sink.sessionPathRedirected();
         emitAuthenticatedBind(sink);
+        emitPromotionLifecycleEvidence(knotLoader);
         sink.serverSetup(!Boolean.getBoolean("rsfabric.jni.test.startupStop"));
         long keepAliveMillis = Long.getLong("rsfabric.jni.test.keepAliveMillis", 0L);
         if (keepAliveMillis < 0 || keepAliveMillis > 5000) {
@@ -56,6 +57,22 @@ public final class ServerPropertiesEvidenceJniIntegration {
                 MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("server.properties"))));
         System.out.println("RS_FABRIC_PROPERTIES_JNI_E2E_OK raw=" + rawDigest
                 + " loaded=" + loadedPropertiesDigest());
+    }
+
+    private static void emitPromotionLifecycleEvidence(ClassLoader knotLoader) throws Exception {
+        defineFixture(
+                knotLoader,
+                "dev.rsfabric.frontend.Phase4EventProbeMod",
+                fixtureBytes("dev.rsfabric.frontend.Phase4EventProbeMod"));
+        defineFixture(
+                knotLoader,
+                "dev.rsfabric.frontend.fixture.Phase8PromotionServerFixture",
+                fixtureBytes("dev.rsfabric.frontend.fixture.Phase8PromotionServerFixture"));
+        Class<?> fixture = Class.forName(
+                "dev.rsfabric.frontend.fixture.Phase8PromotionServerFixture", true, knotLoader);
+        Object server = fixture.getConstructor().newInstance();
+        Class<?> probe = Class.forName("dev.rsfabric.frontend.Phase4EventProbeMod", true, knotLoader);
+        probe.getMethod("emitLifecycleFixture", Object.class).invoke(null, server);
     }
 
     private static void emitAuthenticatedBind(NativeReadinessEvidenceSink sink) throws Exception {

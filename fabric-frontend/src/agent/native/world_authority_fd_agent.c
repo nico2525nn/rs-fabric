@@ -20,7 +20,9 @@
 static jvmtiEnv *agent_jvmti;
 static int readiness_descriptor = -1;
 static int config_descriptor = -1;
+static int lifecycle_evidence_descriptor = -1;
 static pthread_mutex_t readiness_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t lifecycle_evidence_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int readiness_protocol = -1;
 static int readiness_magic_sent;
 static int readiness_failed;
@@ -29,6 +31,8 @@ static int redirect_record_sent;
 static int effective_properties_record_sent;
 static int bind_record_sent;
 static int server_setup_record_sent;
+static int restored_world_record_sent;
+static int restored_player_record_sent;
 static int world_authority_descriptor = -1;
 static int server_properties_evidence_enabled;
 static char expected_server_properties_input_sha256[65];
@@ -289,6 +293,161 @@ static int write_all(int descriptor, const unsigned char *bytes, size_t length) 
         offset += (size_t)written;
     }
     return 0;
+}
+
+static int lifecycle_uuid_valid(const char *value) {
+    if (value == NULL || strlen(value) != 36) return 0;
+    int has_nonzero = 0;
+    for (size_t index = 0; index < 36; index++) {
+        if (index == 8 || index == 13 || index == 18 || index == 23) {
+            if (value[index] != '-') return 0;
+            continue;
+        }
+        unsigned char character = (unsigned char)value[index];
+        if (!((character >= '0' && character <= '9')
+                    || (character >= 'a' && character <= 'f'))) return 0;
+        if (character != '0') has_nonzero = 1;
+    }
+    return has_nonzero;
+}
+
+static int lifecycle_sha256_valid(const char *value) {
+    if (value == NULL || strlen(value) != 64) return 0;
+    for (size_t index = 0; index < 64; index++) {
+        unsigned char character = (unsigned char)value[index];
+        if (!((character >= '0' && character <= '9')
+                    || (character >= 'a' && character <= 'f'))) return 0;
+    }
+    return 1;
+}
+
+static int lifecycle_marker_valid(const char *value) {
+    if (value == NULL) return 0;
+    size_t length = strlen(value);
+    if (length == 0 || length > 128) return 0;
+    for (size_t index = 0; index < length; index++) {
+        unsigned char character = (unsigned char)value[index];
+        if (!((character >= 'a' && character <= 'z')
+                    || (character >= 'A' && character <= 'Z')
+                    || (character >= '0' && character <= '9')
+                    || character == '-' || character == ':')) return 0;
+    }
+    return 1;
+}
+
+static int copy_jstring_ascii(
+        JNIEnv *environment, jstring value, char *buffer, size_t capacity) {
+    if (value == NULL || buffer == NULL || capacity == 0) return -1;
+    const char *characters = (*environment)->GetStringUTFChars(environment, value, NULL);
+    if (characters == NULL) return -1;
+    size_t length = strlen(characters);
+    int valid = length < capacity;
+    if (valid) {
+        for (size_t index = 0; index < length; index++) {
+            if ((unsigned char)characters[index] > 0x7f) {
+                valid = 0;
+                break;
+            }
+        }
+    }
+    if (valid) {
+        memcpy(buffer, characters, length);
+        buffer[length] = '\0';
+    }
+    (*environment)->ReleaseStringUTFChars(environment, value, characters);
+    return valid ? 0 : -1;
+}
+
+static void write_phase8_lifecycle_record(
+        JNIEnv *environment,
+        char type,
+        const char *world_id,
+        const char *profile_sha256,
+        uint64_t sequence,
+        const char *mod_state,
+        const char *player_uuid,
+        jint diamond_count) {
+    if (lifecycle_evidence_descriptor < 0
+            || !lifecycle_uuid_valid(world_id)
+            || !lifecycle_sha256_valid(profile_sha256)
+            || (type == 'W' && (sequence == 0 || !lifecycle_marker_valid(mod_state)))
+            || (type == 'P' && (!lifecycle_uuid_valid(player_uuid)
+                    || diamond_count < 0 || diamond_count > 4096))) {
+        throw_io_failure(environment, "Phase 8 lifecycle evidence fields are invalid");
+        return;
+    }
+    char record[320];
+    int length = type == 'W'
+            ? snprintf(record, sizeof(record), "RSF8L1\tW\t%s\t%s\t%llu\t%s\n",
+                    world_id, profile_sha256, (unsigned long long)sequence, mod_state)
+            : snprintf(record, sizeof(record), "RSF8L1\tP\t%s\t%s\t%s\t%d\n",
+                    world_id, profile_sha256, player_uuid, diamond_count);
+    if (length <= 0 || (size_t)length >= sizeof(record)) {
+        throw_io_failure(environment, "Phase 8 lifecycle evidence record exceeds its bound");
+        return;
+    }
+    if (pthread_mutex_lock(&lifecycle_evidence_mutex) != 0) {
+        throw_io_failure(environment, "cannot lock Phase 8 lifecycle evidence writer");
+        return;
+    }
+    int *already_sent = type == 'W' ? &restored_world_record_sent : &restored_player_record_sent;
+    if (*already_sent) {
+        (void)pthread_mutex_unlock(&lifecycle_evidence_mutex);
+        throw_io_failure(environment, "Phase 8 lifecycle evidence record was duplicated");
+        return;
+    }
+    *already_sent = 1;
+    if (write_all(lifecycle_evidence_descriptor, (const unsigned char *)record, (size_t)length) != 0) {
+        (void)pthread_mutex_unlock(&lifecycle_evidence_mutex);
+        throw_io_failure(environment, "cannot write Phase 8 lifecycle evidence to supervisor");
+        return;
+    }
+    if (pthread_mutex_unlock(&lifecycle_evidence_mutex) != 0) {
+        throw_io_failure(environment, "cannot unlock Phase 8 lifecycle evidence writer");
+    }
+}
+
+static void JNICALL report_phase8_promotion_world_state_restored(
+        JNIEnv *environment,
+        jclass owner,
+        jstring world_id_value,
+        jstring profile_sha256_value,
+        jlong sequence,
+        jstring mod_state_value) {
+    (void)owner;
+    char world_id[37];
+    char profile_sha256[65];
+    char mod_state[129];
+    if (sequence < 1
+            || copy_jstring_ascii(environment, world_id_value, world_id, sizeof(world_id)) != 0
+            || copy_jstring_ascii(environment, profile_sha256_value, profile_sha256, sizeof(profile_sha256)) != 0
+            || copy_jstring_ascii(environment, mod_state_value, mod_state, sizeof(mod_state)) != 0) {
+        throw_io_failure(environment, "Phase 8 restored world JNI fields are invalid");
+        return;
+    }
+    write_phase8_lifecycle_record(
+            environment, 'W', world_id, profile_sha256, (uint64_t)sequence, mod_state, NULL, -1);
+}
+
+static void JNICALL report_phase8_promotion_player_restored(
+        JNIEnv *environment,
+        jclass owner,
+        jstring world_id_value,
+        jstring profile_sha256_value,
+        jstring player_uuid_value,
+        jint diamond_count) {
+    (void)owner;
+    char world_id[37];
+    char profile_sha256[65];
+    char player_uuid[37];
+    if (copy_jstring_ascii(environment, world_id_value, world_id, sizeof(world_id)) != 0
+            || copy_jstring_ascii(environment, profile_sha256_value, profile_sha256, sizeof(profile_sha256)) != 0
+            || copy_jstring_ascii(environment, player_uuid_value, player_uuid, sizeof(player_uuid)) != 0) {
+        throw_io_failure(environment, "Phase 8 restored player JNI fields are invalid");
+        return;
+    }
+    write_phase8_lifecycle_record(
+            environment, 'P', world_id, profile_sha256, 0, NULL, player_uuid, diamond_count);
 }
 
 static int netty_server_channel_descriptor(JNIEnv *environment, jobject channel) {
@@ -955,6 +1114,27 @@ static void JNICALL on_class_prepare(
         }
     }
 
+    if (strcmp(signature, "Ldev/rsfabric/bridge/Phase4NativeEventBridge;") == 0
+            && class_is_system_defined(jvmti, environment, prepared_class)) {
+        JNINativeMethod promotion_methods[] = {
+            {
+                .name = "onPhase8PromotionWorldStateRestored",
+                .signature = "(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)V",
+                .fnPtr = (void *)report_phase8_promotion_world_state_restored,
+            },
+            {
+                .name = "onPhase8PromotionPlayerRestored",
+                .signature = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V",
+                .fnPtr = (void *)report_phase8_promotion_player_restored,
+            },
+        };
+        if ((*environment)->RegisterNatives(
+                    environment, prepared_class, promotion_methods,
+                    (jint)(sizeof(promotion_methods) / sizeof(promotion_methods[0]))) != JNI_OK) {
+            throw_io_failure(environment, "cannot register Phase 8 lifecycle evidence callbacks");
+        }
+    }
+
     if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
         JNINativeMethod session_path_method = {
             .name = "$rsfabric$verifyConstructedSessionPath$8_3",
@@ -979,24 +1159,53 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     if (options == NULL || options[0] == '\0') {
         return fail_agent_load("missing inherited authority/readiness/config descriptor tuple", 0);
     }
+    int parsed_snapshot_descriptor = -1;
+    char *snapshot_option = strstr(options, ",snapshot_fd=");
+    if (snapshot_option != NULL) {
+        if (strstr(snapshot_option + 1, ",snapshot_fd=") != NULL
+                || strchr(snapshot_option + 1, ',') != NULL) {
+            return fail_agent_load("snapshot descriptor option is duplicated or not final", 0);
+        }
+        *snapshot_option = '\0';
+        if (parse_descriptor(snapshot_option + sizeof(",snapshot_fd=") - 1,
+                &parsed_snapshot_descriptor) != 0) {
+            return fail_agent_load("snapshot descriptor must be an unsigned decimal value", 0);
+        }
+    }
     char *first_separator = strchr(options, ',');
     char *second_separator = first_separator == NULL ? NULL : strchr(first_separator + 1, ',');
     char *third_separator = second_separator == NULL ? NULL : strchr(second_separator + 1, ',');
+    char *fourth_separator = third_separator == NULL ? NULL : strchr(third_separator + 1, ',');
+    char *fifth_separator = fourth_separator == NULL ? NULL : strchr(fourth_separator + 1, ',');
     if (first_separator == NULL || second_separator == NULL
-            || (third_separator != NULL && strchr(third_separator + 1, ',') != NULL)) {
+            || (fifth_separator != NULL && strchr(fifth_separator + 1, ',') != NULL)) {
         return fail_agent_load(
-                "expected authority_fd,readiness_fd,config_fd and optional authorized_raw_sha256", 0);
+                "expected authority_fd,readiness_fd,config_fd[,authorized_raw_sha256[,properties_fd[,lifecycle_fd]]]", 0);
     }
     *first_separator = '\0';
     *second_separator = '\0';
     if (third_separator != NULL) *third_separator = '\0';
+    if (fourth_separator != NULL) *fourth_separator = '\0';
+    if (fifth_separator != NULL) *fifth_separator = '\0';
     int authority_descriptor;
     int parsed_readiness_descriptor;
     int parsed_config_descriptor;
+    int parsed_properties_descriptor = -1;
+    int parsed_lifecycle_descriptor = -1;
     if (parse_descriptor(options, &authority_descriptor) != 0
             || parse_descriptor(first_separator + 1, &parsed_readiness_descriptor) != 0
             || parse_descriptor(second_separator + 1, &parsed_config_descriptor) != 0) {
         return fail_agent_load("descriptor tuple must contain unsigned decimal values", 0);
+    }
+    if (fourth_separator != NULL
+            && (third_separator == NULL
+                    || parse_descriptor(fourth_separator + 1, &parsed_properties_descriptor) != 0)) {
+        return fail_agent_load("server.properties descriptor requires authenticated-v2 options", 0);
+    }
+    if (fifth_separator != NULL
+            && (fourth_separator == NULL
+                    || parse_descriptor(fifth_separator + 1, &parsed_lifecycle_descriptor) != 0)) {
+        return fail_agent_load("lifecycle evidence descriptor requires authenticated-v2 options", 0);
     }
     if (third_separator != NULL) {
         const char *expected_hash = third_separator + 1;
@@ -1016,6 +1225,27 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
             || authority_descriptor == parsed_config_descriptor
             || parsed_readiness_descriptor == parsed_config_descriptor) {
         return fail_agent_load("authority, readiness and config descriptors must be distinct", 0);
+    }
+    if (parsed_properties_descriptor >= 0
+            && (parsed_properties_descriptor == authority_descriptor
+                    || parsed_properties_descriptor == parsed_readiness_descriptor
+                    || parsed_properties_descriptor == parsed_config_descriptor)) {
+        return fail_agent_load("server.properties descriptor must be distinct from authority/readiness/config", 0);
+    }
+    if (parsed_lifecycle_descriptor >= 0
+            && (parsed_lifecycle_descriptor == authority_descriptor
+                    || parsed_lifecycle_descriptor == parsed_readiness_descriptor
+                    || parsed_lifecycle_descriptor == parsed_config_descriptor
+                    || parsed_lifecycle_descriptor == parsed_properties_descriptor)) {
+        return fail_agent_load("lifecycle evidence descriptor must be distinct", 0);
+    }
+    if (parsed_snapshot_descriptor >= 0
+            && (parsed_snapshot_descriptor == authority_descriptor
+                    || parsed_snapshot_descriptor == parsed_readiness_descriptor
+                    || parsed_snapshot_descriptor == parsed_config_descriptor
+                    || parsed_snapshot_descriptor == parsed_properties_descriptor
+                    || parsed_snapshot_descriptor == parsed_lifecycle_descriptor)) {
+        return fail_agent_load("launch snapshot lifetime descriptor must be distinct", 0);
     }
 
     struct stat authority_metadata;
@@ -1038,6 +1268,32 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
         return fail_agent_load("inherited readiness descriptor is not write-only", errno);
     }
 
+    if (parsed_lifecycle_descriptor >= 0) {
+        struct stat lifecycle_metadata;
+        if (fstat(parsed_lifecycle_descriptor, &lifecycle_metadata) == -1) {
+            return fail_agent_load("cannot inspect inherited lifecycle evidence descriptor", errno);
+        }
+        if (!S_ISFIFO(lifecycle_metadata.st_mode)) {
+            return fail_agent_load("inherited lifecycle evidence descriptor is not a pipe", 0);
+        }
+        int lifecycle_flags = fcntl(parsed_lifecycle_descriptor, F_GETFL);
+        if (lifecycle_flags == -1 || (lifecycle_flags & O_ACCMODE) != O_WRONLY) {
+            return fail_agent_load("inherited lifecycle evidence descriptor is not write-only", errno);
+        }
+    }
+
+    if (parsed_snapshot_descriptor >= 0) {
+        struct stat snapshot_metadata;
+        if (fstat(parsed_snapshot_descriptor, &snapshot_metadata) == -1) {
+            return fail_agent_load("cannot inspect inherited launch snapshot lifetime descriptor", errno);
+        }
+        if (!S_ISREG(snapshot_metadata.st_mode)
+                || (snapshot_metadata.st_mode & (S_IWUSR | S_IWGRP | S_IWOTH)) != 0) {
+            return fail_agent_load(
+                    "launch snapshot lifetime descriptor is not a read-only regular file", 0);
+        }
+    }
+
     struct stat config_metadata;
     if (fstat(parsed_config_descriptor, &config_metadata) == -1) {
         return fail_agent_load("cannot inspect inherited config descriptor", errno);
@@ -1051,13 +1307,35 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
         return fail_agent_load("inherited Loom config descriptor is not immutably sealed", errno);
     }
 
+    if (parsed_properties_descriptor >= 0) {
+        struct stat properties_metadata;
+        if (fstat(parsed_properties_descriptor, &properties_metadata) == -1) {
+            return fail_agent_load("cannot inspect inherited server.properties descriptor", errno);
+        }
+        if (!S_ISREG(properties_metadata.st_mode)) {
+            return fail_agent_load("inherited server.properties descriptor is not a regular file", 0);
+        }
+        int properties_seals = fcntl(parsed_properties_descriptor, F_GET_SEALS);
+        if (properties_seals == -1
+                || (properties_seals & required_config_seals) != required_config_seals) {
+            return fail_agent_load("inherited server.properties descriptor is not immutably sealed", errno);
+        }
+    }
+
     if (set_close_on_exec(authority_descriptor, "authority descriptor") != 0
             || set_close_on_exec(parsed_readiness_descriptor, "readiness descriptor") != 0
-            || set_close_on_exec(parsed_config_descriptor, "Loom config descriptor") != 0) {
+            || set_close_on_exec(parsed_config_descriptor, "Loom config descriptor") != 0
+            || (parsed_properties_descriptor >= 0
+                    && set_close_on_exec(parsed_properties_descriptor, "server.properties descriptor") != 0)
+            || (parsed_lifecycle_descriptor >= 0
+                    && set_close_on_exec(parsed_lifecycle_descriptor, "lifecycle evidence descriptor") != 0)
+            || (parsed_snapshot_descriptor >= 0
+                    && set_close_on_exec(parsed_snapshot_descriptor, "launch snapshot lifetime descriptor") != 0)) {
         return JNI_ERR;
     }
     readiness_descriptor = parsed_readiness_descriptor;
     config_descriptor = parsed_config_descriptor;
+    lifecycle_evidence_descriptor = parsed_lifecycle_descriptor;
     world_authority_descriptor = authority_descriptor;
 
     jint status = (*vm)->GetEnv(vm, (void **)&agent_jvmti, JVMTI_VERSION_1_2);
@@ -1079,10 +1357,11 @@ JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM *vm, char *options, void *reserved) {
     }
 
     fprintf(stderr,
-            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d properties_v2=%s\n",
+            "RS_FABRIC_WORLD_AUTHORITY_FD_CLOEXEC_SET fd=%d readiness_fd=%d config_fd=%d snapshot_fd=%d properties_v2=%s\n",
             authority_descriptor,
             parsed_readiness_descriptor,
             config_descriptor,
+            parsed_snapshot_descriptor,
             server_properties_evidence_enabled ? "enabled" : "disabled");
     return JNI_OK;
 }
