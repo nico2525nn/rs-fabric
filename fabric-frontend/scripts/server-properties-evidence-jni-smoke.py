@@ -16,17 +16,32 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 PROPERTIES = b"level-name=jni-e2e-world\nserver-ip=::ffff:127.0.0.1\nserver-port=0\n"
 EXPECTED_SUCCESS_LINE = re.compile(r"^RS_FABRIC_PROPERTIES_JNI_E2E_OK raw=([0-9a-f]{64}) loaded=([0-9a-f]{64})$", re.MULTILINE)
+EXPECTED_LIFECYCLE_EVIDENCE = (
+    b"RSF8L1\tW\t123e4567-e89b-12d3-a456-426614174000\t"
+    b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t"
+    b"7\tphase8-promotion:fixture-token\n"
+    b"RSF8L1\tP\t123e4567-e89b-12d3-a456-426614174000\t"
+    b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t"
+    b"123e4567-e89b-12d3-a456-426614174001\t3\n"
+)
 
 
-def sealed_config_fd():
-    descriptor = os.memfd_create("rs-fabric-properties-jni-test", os.MFD_ALLOW_SEALING)
-    os.write(descriptor, b"rs-fabric-properties-jni-integration-test\n")
+def sealed_fd(name, contents):
+    descriptor = os.memfd_create(name, os.MFD_ALLOW_SEALING)
+    os.write(descriptor, contents)
     os.lseek(descriptor, 0, os.SEEK_SET)
     required = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
     fcntl.fcntl(descriptor, fcntl.F_ADD_SEALS, required)
     if fcntl.fcntl(descriptor, fcntl.F_GET_SEALS) & required != required:
-        raise RuntimeError("could not seal the JNI fixture config descriptor")
+        raise RuntimeError(f"could not seal the JNI fixture {name} descriptor")
     return descriptor
+
+
+def sealed_config_fd():
+    return sealed_fd(
+        "rs-fabric-properties-jni-test",
+        b"rs-fabric-properties-jni-integration-test\n",
+    )
 
 
 def invoke(
@@ -41,15 +56,26 @@ def invoke(
 
     authority_fd = os.open(run_directory, os.O_RDONLY | os.O_DIRECTORY)
     readiness_read_fd, readiness_write_fd = os.pipe()
+    lifecycle_read_fd, lifecycle_write_fd = os.pipe()
     config_fd = sealed_config_fd()
-    for descriptor in (authority_fd, readiness_read_fd, readiness_write_fd, config_fd):
+    properties_fd = sealed_fd("rs-fabric-properties-input", PROPERTIES)
+    for descriptor in (
+        authority_fd,
+        readiness_read_fd,
+        readiness_write_fd,
+        lifecycle_read_fd,
+        lifecycle_write_fd,
+        config_fd,
+        properties_fd,
+    ):
         os.set_inheritable(descriptor, True)
 
     java_classpath = os.pathsep.join((str(bridge_jar), str(observer_jar), classpath))
     command = [
         str(java),
-        f"-agentpath:{agent}={authority_fd},{readiness_write_fd},{config_fd},{authorized_digest}",
+        f"-agentpath:{agent}={authority_fd},{readiness_write_fd},{config_fd},{authorized_digest},{properties_fd},{lifecycle_write_fd}",
         f"-javaagent:{observer_jar}",
+        f"-Drsfabric.serverPropertiesInputFd={properties_fd}",
         f"-Drsfabric.jni.test.startupStop={'true' if startup_stop else 'false'}",
         f"-Drsfabric.jni.test.keepAliveMillis={'1000' if keep_alive else '0'}",
         f"-Djava.io.tmpdir={os.environ['TMPDIR']}",
@@ -64,16 +90,19 @@ def invoke(
             command,
             cwd=run_directory,
             env=environment,
-            pass_fds=(authority_fd, readiness_write_fd, config_fd),
+            pass_fds=(authority_fd, readiness_write_fd, config_fd, properties_fd, lifecycle_write_fd),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
     finally:
         os.close(readiness_write_fd)
+        os.close(lifecycle_write_fd)
         os.close(authority_fd)
         os.close(config_fd)
+        os.close(properties_fd)
 
     readiness = bytearray()
+    lifecycle_evidence = bytearray()
     eof_before_exit = False
     deadline = time.monotonic() + 60
     try:
@@ -93,12 +122,19 @@ def invoke(
                     break
                 readiness.extend(chunk)
         stdout, stderr = process.communicate(timeout=60)
+        while True:
+            chunk = os.read(lifecycle_read_fd, 4096)
+            if not chunk:
+                break
+            lifecycle_evidence.extend(chunk)
     except (RuntimeError, subprocess.TimeoutExpired):
         process.kill()
         stdout, stderr = process.communicate()
         os.close(readiness_read_fd)
+        os.close(lifecycle_read_fd)
         raise RuntimeError(f"JNI properties fixture timed out ({run_name})")
     os.close(readiness_read_fd)
+    os.close(lifecycle_read_fd)
     return (
         process.returncode,
         stdout.decode("utf-8", errors="replace"),
@@ -106,6 +142,7 @@ def invoke(
         bytes(readiness),
         raw_digest,
         eof_before_exit,
+        bytes(lifecycle_evidence),
     )
 
 
@@ -159,7 +196,7 @@ def main():
     )
     classpath = os.pathsep.join((str(test_classes), str(asm_jar), str(fixture_classes), game_runtime_classpath))
     raw_digest = hashlib.sha256(PROPERTIES).hexdigest()
-    status, stdout, stderr, readiness, raw_digest, eof_before_exit = invoke(
+    status, stdout, stderr, readiness, raw_digest, eof_before_exit, lifecycle_evidence = invoke(
         java, agent, observer_jar, bridge_jar, classpath, run_root, "accepted", raw_digest,
         keep_alive=True)
     if status != 0:
@@ -169,10 +206,15 @@ def main():
         raise RuntimeError(f"JNI harness did not confirm its raw input digest:\n{stdout}\n{stderr}")
     if not eof_before_exit:
         raise RuntimeError("native D record did not close the readiness pipe before the JVM exited")
+    if lifecycle_evidence != EXPECTED_LIFECYCLE_EVIDENCE:
+        raise RuntimeError(
+            "native lifecycle pipe did not contain exactly the typed world/player receipts: "
+            f"{lifecycle_evidence!r}"
+        )
     loaded_digest = match.group(2).encode("ascii")
     successful_without_terminal = validate_bind_record(readiness, b"D", match.group(2), raw_digest, "successful")
 
-    status, stdout, stderr, startup_stop_readiness, _, stop_eof_before_exit = invoke(
+    status, stdout, stderr, startup_stop_readiness, _, stop_eof_before_exit, startup_stop_lifecycle = invoke(
         java, agent, observer_jar, bridge_jar, classpath, run_root, "startup-stop", raw_digest,
         startup_stop=True, keep_alive=True)
     startup_stop_without_terminal = validate_bind_record(
@@ -188,17 +230,22 @@ def main():
             "startup-stop S record did not close the readiness pipe before the JVM exited: "
             f"readiness={startup_stop_readiness!r}, stdout:\n{stdout}\nstderr:\n{stderr}"
         )
+    if startup_stop_lifecycle != EXPECTED_LIFECYCLE_EVIDENCE:
+        raise RuntimeError(
+            "startup-stop flow changed its ordered lifecycle receipts: "
+            f"{startup_stop_lifecycle!r}"
+        )
 
     wrong_digest = ("0" if raw_digest[0] != "0" else "1") + raw_digest[1:]
-    status, stdout, stderr, readiness, _, _ = invoke(
+    status, stdout, stderr, readiness, _, _, lifecycle_evidence = invoke(
         java, agent, observer_jar, bridge_jar, classpath, run_root, "rejected", wrong_digest)
-    if status == 0 or readiness or "differs from the supervisor-authorized snapshot" not in stderr:
+    if status == 0 or readiness or lifecycle_evidence or "differs from the supervisor-authorized snapshot" not in stderr:
         raise RuntimeError(
             "JNI properties authorization did not fail closed for a mismatched digest: "
             f"status={status}, readiness={readiness!r}, stdout:\n{stdout}\nstderr:\n{stderr}"
         )
 
-    print("SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD startup-stop=HRCBS rejected=mismatched-raw-digest")
+    print("SERVER_PROPERTIES_EVIDENCE_JNI_OK accepted=HRCBD+WP startup-stop=HRCBS+WP rejected=mismatched-raw-digest")
 
 
 if __name__ == "__main__":

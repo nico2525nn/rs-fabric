@@ -1506,12 +1506,13 @@ impl JavaCallbackRuntime {
             jvm_options.insert(
                 0,
                 format!(
-                    "-agentpath:{native_agent}={},{},{},{},{}",
+                    "-agentpath:{native_agent}={},{},{},{},{},{}",
                     worker.authority_fd,
                     worker.readiness_fd,
                     worker.dli_config_fd,
                     worker.raw_properties_sha256,
-                    worker.server_properties_fd
+                    worker.server_properties_fd,
+                    worker.evidence_fd
                 ),
             );
             jvm_options.extend([

@@ -84,10 +84,11 @@ def sha256Hex = { byte[] bytes ->
     java.security.MessageDigest.getInstance('SHA-256').digest(bytes)
             .collect { String.format('%02x', it & 0xff) }.join()
 }
+def maxClasspathDirectoryDepth = 128
 def classpathContentSha256 = { String classpath ->
     final int maxEntries = 4096
     final int maxTreeEntries = 262144
-    final int maxDirectoryDepth = 128
+    final int maxDirectoryDepth = maxClasspathDirectoryDepth
     final long maxFileBytes = 8L * 1024L * 1024L * 1024L
     final long maxTotalBytes = 16L * 1024L * 1024L * 1024L
     def digest = java.security.MessageDigest.getInstance('SHA-256')
@@ -168,6 +169,13 @@ def classpathContentSha256 = { String classpath ->
             java.nio.file.Files.walk(path, maxDirectoryDepth + 1).withCloseable { stream ->
                 stream.forEach { item ->
                     if (item != path) {
+                        def relativePath = path.relativize(item)
+                        int relativeDepth = relativePath.toString().isEmpty()
+                                ? 0 : relativePath.getNameCount()
+                        if (relativeDepth > maxDirectoryDepth) {
+                            throw new GradleException(
+                                    "generated classpath directory nesting exceeds ${maxDirectoryDepth}: ${item}")
+                        }
                         treeEntryCount++
                         if (treeEntryCount > maxTreeEntries) {
                             throw new GradleException("generated classpath exceeds ${maxTreeEntries} tree entries")
@@ -212,6 +220,46 @@ def classpathContentSha256 = { String classpath ->
     }
     digest.digest().collect { String.format('%02x', it & 0xff) }.join()
 }
+
+tasks.register('testClasspathContentHashDepthLimit') {
+    doLast {
+        def buildPath = layout.buildDirectory.get().asFile.toPath()
+        java.nio.file.Files.createDirectories(buildPath)
+        def root = java.nio.file.Files.createTempDirectory(buildPath, 'classpath-depth-limit-')
+        try {
+            def current = root
+            (0..maxClasspathDirectoryDepth).each { index ->
+                current = current.resolve("level-${index}")
+                java.nio.file.Files.createDirectory(current)
+            }
+            java.nio.file.Files.write(current.resolve('BeyondLimit.class'), [0x42] as byte[])
+
+            boolean rejected = false
+            try {
+                classpathContentSha256(root.toString())
+            } catch (GradleException error) {
+                if (!error.message.contains("nesting exceeds ${maxClasspathDirectoryDepth}")) {
+                    throw error
+                }
+                rejected = true
+            }
+            if (!rejected) {
+                throw new GradleException('classpath content hashing accepted a truncated deep directory tree')
+            }
+        } finally {
+            java.nio.file.Files.walk(root).withCloseable { stream ->
+                stream.sorted(java.util.Comparator.reverseOrder()).forEach { path ->
+                    java.nio.file.Files.deleteIfExists(path)
+                }
+            }
+        }
+    }
+}
+
+tasks.named('test') {
+    dependsOn tasks.named('testClasspathContentHashDepthLimit')
+}
+
 def serverProgramArguments = ['--nogui']
 def runServerTask = tasks.named('runServer')
 def phase2DirectoryMarker = '.rs-fabric-phase2-generated'
