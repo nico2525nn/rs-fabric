@@ -1946,9 +1946,11 @@ attestation確認後に元artifactをpathで再参照すると検証とJVM読み
 world claim前にclasspath・post-Mixin observer agent・Linux world-authority native agentの内容を
 永続cache上のprivate read-only snapshotへ複製し、snapshot自体のdigestを照合してからそのpathだけを
 JVMへ渡す。snapshotにはPOSIXのprivate/read-only permissionを強制できるfilesystemを使い、
-snapshot保存先から親directory chainまでownerとgroup/other write bitを確認し、system `/tmp`へclasspathの
-複製を置かない。permission probeまたはsnapshot sealingで指定pathのmodeを強制できない場合は、
-全artifactをuser cacheへ改めて作成し、そこでも強制できなければworld claim前にfail closedとする。
+snapshot保存先から親directory chainまでownerとgroup/other write bitを確認する。保存先は
+`XDG_CACHE_HOME/rs-fabric-launch-snapshots`（未設定時は`$HOME/.cache/rs-fabric-launch-snapshots`）に固定し、
+`TMPDIR`やpermission failureに応じてrootを切り替えない。これにより起動ごとのstale scanが同じ
+persistent rootを対象にする。cache rootまたはsnapshot sealingのpermissionを強制できなければ、
+world claim前にfail closedとする。
 snapshot lifetime lockをchildへ継承する。native agentはJVM内でlock FDに`FD_CLOEXEC`を再設定し、
 exec descendantへlockを漏らさない。通常終了時はchild reap後にsnapshotを削除し、supervisor crashで残ったsnapshotは
 次回起動時にlockを取得でき、real directoryとregular-file構成を確認できたものだけcleanupする。

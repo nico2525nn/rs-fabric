@@ -1685,7 +1685,6 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             .ok_or_else(|| {
                 "generated world authority native agent has no launch attestation".to_string()
             })?,
-        Path::new(&startup_inputs.temporary_directory),
     )?;
     let dli_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
     let dli_snapshot_path = dli_snapshot.path();
@@ -4156,7 +4155,6 @@ mod tests {
             launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
         let expected_native_digest =
             launch_agent_sha256(&native_agent, "test native agent").unwrap();
-        let snapshot_directory = config.working_directory.parent().unwrap();
         let artifacts = LaunchArtifactSnapshot::create(
             &config.classpath,
             &observer_agent,
@@ -4164,7 +4162,6 @@ mod tests {
             &expected_classpath_digest,
             &expected_observer_digest,
             &expected_native_digest,
-            snapshot_directory,
         )
         .unwrap();
         let snapshot_classpath = std::env::split_paths(std::ffi::OsStr::new(artifacts.classpath()))
@@ -4335,7 +4332,6 @@ mod tests {
             &classpath_content_sha256(classpath).unwrap(),
             &launch_agent_sha256(&observer_agent, "test observer agent").unwrap(),
             &launch_agent_sha256(&native_agent, "test native agent").unwrap(),
-            directory.path(),
         )
         .unwrap();
 

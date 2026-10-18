@@ -67,13 +67,15 @@ The generated launch attestation also records SHA-256 digests for every classpat
 regular file under classpath directories, in launch order, plus the post-Mixin observer agent JAR
 and (on Linux) the world-authority native agent. Before world claim, Rust copies the attested bytes
 into a private read-only launch snapshot, checks the snapshot against those digests, and gives the
-JVM the snapshot classpath and agent paths. It uses a persistent cache filesystem that enforces
-private directory and read-only file permissions, and validates ownership and write permissions
-through the cache directory's parent chain; system temporary directories are not used for these
-artifacts. Before copying artifacts, Rust probes the filesystem's file and directory permission
-behavior. If the configured path cannot enforce those permissions, Rust creates the complete
-snapshot in the user's persistent cache, or fails before world claim if that filesystem cannot
-enforce them either. An inherited lifetime lock keeps the snapshot while its JVM child is alive;
+JVM the snapshot classpath and agent paths. It uses the stable per-user cache at
+`$XDG_CACHE_HOME/rs-fabric-launch-snapshots`, or `$HOME/.cache/rs-fabric-launch-snapshots` when
+`XDG_CACHE_HOME` is unset, and validates ownership and write permissions through the cache
+directory's parent chain; `TMPDIR` and system temporary directories are not used for these artifacts.
+Before copying artifacts, Rust probes the filesystem's file and directory permission behavior. If
+the cache root or snapshot cannot enforce those permissions, launch fails before world claim;
+artifacts are never moved to a different root. Every launch scans this same persistent root for
+stale snapshots, so changing `TMPDIR` does not strand snapshots at an earlier temporary path. An
+inherited lifetime lock keeps the snapshot while its JVM child is alive;
 the native agent sets `FD_CLOEXEC` for the lock in the JVM, so exec descendants cannot retain it.
 Normal shutdown removes the snapshot after reaping the child, and later launches remove stale
 snapshots only after acquiring that lock and verifying paths without following symlinks. The permission-based
