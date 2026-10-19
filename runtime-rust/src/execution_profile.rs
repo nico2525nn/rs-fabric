@@ -2710,6 +2710,12 @@ fn run_full_java_linux_with_authority(
     let launch_snapshot_lock_fd = artifact_snapshot.lifetime_lock_descriptor()?;
     let mut agent_options = format!("{authority_fd},{readiness_fd},{dli_config_fd}");
     let mut inherited_fds = vec![readiness_fd, dli_config_fd, launch_snapshot_lock_fd];
+    if let Some(report_lock) = resolved._observer_report_lifetime_lock.as_ref() {
+        // The Java observer publishes its final report from a shutdown hook.
+        // Inherit the reservation lock into that child so supervisor death
+        // cannot make the reaper mistake an in-progress report for an orphan.
+        inherited_fds.push(report_lock.as_raw_fd());
+    }
     let mut arguments = Vec::new();
     if resolved.config.readiness_protocol.version == ReadinessProtocolVersion::AuthenticatedV2 {
         agent_options.push_str(&format!(
@@ -3781,7 +3787,7 @@ mod tests {
             Arc,
         },
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     #[cfg(target_os = "linux")]
@@ -5851,6 +5857,90 @@ mod tests {
             "an abandoned temporary report is reclaimed"
         );
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn supervised_child_inherits_observer_report_reservation_until_after_report_write() {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = TestDirectory::new();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let reservation =
+            reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
+        let report_path = reservation.path.clone();
+        let temporary_path = directory.path().join(format!(
+            "{}.tmp",
+            report_path.file_name().unwrap().to_string_lossy()
+        ));
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared_world =
+            super::prepare_world_root(&game_directory, "observer-report-world").unwrap();
+        let world_authority = super::WorldAuthorityLease::acquire_prepared(prepared_world).unwrap();
+        let world_id = world_authority.world_id();
+        let world_root = world_authority.world_root().to_path_buf();
+        let handoff = world_authority.prepare_child_handoff().unwrap();
+        let child_authority = super::WorldAuthorityLease::inherit_from_descriptor(
+            handoff.descriptor_number(),
+            world_root,
+            world_id,
+        )
+        .unwrap();
+        let report_lock_fd = reservation._lifetime_lock.as_raw_fd();
+        let descriptor_flags = unsafe { libc::fcntl(report_lock_fd, libc::F_GETFD) };
+        assert_ne!(descriptor_flags & libc::FD_CLOEXEC, 0);
+
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg("printf 'partial report' > \"$1\"; sleep 1; mv \"$1\" \"$2\"")
+            .arg("observer-report-child")
+            .arg(&temporary_path)
+            .arg(&report_path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let mut child = child_authority
+            .spawn_child_with_inherited_fds(&mut command, &handoff, &[report_lock_fd])
+            .unwrap();
+
+        // Model supervisor death while the Java shutdown hook still owns the
+        // inherited descriptor and is writing its report.
+        drop(child_authority);
+        drop(world_authority);
+        drop(handoff);
+        drop(reservation);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !temporary_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            temporary_path.exists(),
+            "child did not create its report temp"
+        );
+
+        reap_installed_observer_reports(directory.path()).unwrap();
+        assert!(
+            temporary_path.exists(),
+            "reaper removed a report temp while the supervised child held the reservation"
+        );
+        assert!(report_path
+            .with_file_name(format!(
+                "{}{}",
+                report_path.file_name().unwrap().to_string_lossy(),
+                super::OBSERVER_REPORT_LOCK_SUFFIX
+            ))
+            .exists());
+
+        let status = child.wait().unwrap();
+        assert!(status.success(), "report writer exited with {status}");
+        assert!(
+            report_path.is_file(),
+            "child did not publish its final report"
+        );
+        reap_installed_observer_reports(directory.path()).unwrap();
+        assert!(report_path.is_file(), "reaper removed the completed report");
     }
 
     #[test]
