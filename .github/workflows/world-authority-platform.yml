@@ -4,8 +4,15 @@ on:
   pull_request:
     paths:
       - '.github/workflows/world-authority-platform.yml'
+      - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'runtime-rust/**'
+      - 'runtime-rust/Cargo.toml'
+      - 'runtime-rust/src/execution_profile.rs'
+      - 'runtime-rust/src/java_bridge.rs'
+      - 'runtime-rust/src/lib.rs'
+      - 'runtime-rust/src/tick_authority.rs'
+      - 'runtime-rust/src/world_authority.rs'
+      - 'runtime-rust/tests/**'
   workflow_dispatch:
 
 permissions:
