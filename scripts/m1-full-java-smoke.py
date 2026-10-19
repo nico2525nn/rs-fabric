@@ -3,10 +3,12 @@
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import queue
+import re
 import socket
 import struct
 import subprocess
@@ -475,6 +477,16 @@ def check_duplicate_start(command, environment, cwd):
     print("DUPLICATE_START_REFUSED_WORLD_AUTHORITY_BUSY")
 
 
+def load_phase1_smoke():
+    path = ROOT / "scripts" / "phase1-smoke.py"
+    spec = importlib.util.spec_from_file_location("phase1_protocol_smoke", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load the shared Protocol 763 probe from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True, help="built rs-fabric-runtime executable")
@@ -484,6 +496,14 @@ def main():
     parser.add_argument("--jdk17-home", type=Path, required=True)
     parser.add_argument("--temp-directory", type=Path, required=True, help="persistent directory; never /tmp")
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--world-name", help="safe isolated world name for a disposable fixture")
+    parser.add_argument("--world-seed", help="numeric Minecraft world seed for a disposable fixture")
+    parser.add_argument("--phase1-probe-timeout", type=float, default=25.0)
+    parser.add_argument(
+        "--phase1-probe-report-directory",
+        type=Path,
+        help="also run the shared Phase 1 protocol probe each cycle and save per-cycle JSON reports",
+    )
     args = parser.parse_args()
 
     if os.name != "posix" or not Path("/proc").is_dir():
@@ -497,6 +517,20 @@ def main():
     temp_directory.mkdir(parents=True, exist_ok=True)
     if temp_directory == Path("/tmp") or Path("/tmp") in temp_directory.parents:
         raise RuntimeError("test temporary files must stay on persistent storage, not /tmp")
+    if args.world_name and not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", args.world_name):
+        raise RuntimeError("world name must contain only ASCII letters, digits, underscore, or hyphen")
+    if args.world_seed is not None and not re.fullmatch(r"-?[0-9]+", args.world_seed):
+        raise RuntimeError("world seed must be a signed decimal integer")
+    if args.world_seed is not None and not -(2**63) <= int(args.world_seed) < 2**63:
+        raise RuntimeError("world seed must fit a signed 64-bit Minecraft seed")
+    phase1_report_directory = None
+    phase1_smoke = None
+    if args.phase1_probe_report_directory:
+        phase1_report_directory = args.phase1_probe_report_directory.resolve()
+        if phase1_report_directory == Path("/tmp") or Path("/tmp") in phase1_report_directory.parents:
+            raise RuntimeError("Protocol 763 reports must stay on persistent storage, not /tmp")
+        phase1_report_directory.mkdir(parents=True, exist_ok=True)
+        phase1_smoke = load_phase1_smoke()
     marker = game_directory / FIXTURE_MARKER
     if marker.read_text(encoding="utf-8") != FIXTURE_MARKER_CONTENT:
         raise RuntimeError(f"refusing to edit an unmarked disposable fixture: {game_directory}")
@@ -529,19 +563,19 @@ def main():
     )
 
     port = free_loopback_port()
-    world_name = "goal-m1-fulljava-world"
-    set_properties(
-        game_directory / "server.properties",
-        {
-            "level-name": world_name,
-            "server-ip": "127.0.0.1",
-            "server-port": str(port),
-            "online-mode": "false",
-            "enforce-secure-profile": "false",
-            "spawn-protection": "0",
-            "motd": "RS-Fabric M1 installed Fabric smoke",
-        },
-    )
+    world_name = args.world_name or "goal-m1-fulljava-world"
+    server_properties = {
+        "level-name": world_name,
+        "server-ip": "127.0.0.1",
+        "server-port": str(port),
+        "online-mode": "false",
+        "enforce-secure-profile": "false",
+        "spawn-protection": "0",
+        "motd": "RS-Fabric M1 installed Fabric smoke",
+    }
+    if args.world_seed is not None:
+        server_properties["level-seed"] = args.world_seed
+    set_properties(game_directory / "server.properties", server_properties)
     player_uuid = offline_player_uuid(PLAYER_NAME)
     (game_directory / "ops.json").write_text(
         json.dumps(
@@ -566,6 +600,7 @@ def main():
     command = [str(runtime), "--select-launch", str(game_directory)]
     args.report.parent.mkdir(parents=True, exist_ok=True)
     runs = []
+    phase1_runs = []
     duplicate_start_checked = False
     active_server = None
     try:
@@ -585,6 +620,32 @@ def main():
             if not any("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line for line in server.lines):
                 raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={server.log_path}")
             ensure_probe_chunk_loaded(server, cycle)
+
+            if phase1_smoke is not None:
+                phase1_status = phase1_smoke.verify_status(
+                    "127.0.0.1", port, args.phase1_probe_timeout
+                )
+                phase1_login = phase1_smoke.verify_login_and_chunks(
+                    "127.0.0.1",
+                    port,
+                    args.phase1_probe_timeout,
+                    require_fixed_spawn=False,
+                )
+                phase1_report = {
+                    "cycle": cycle,
+                    "mode": "FULL_JAVA",
+                    "worldName": world_name,
+                    "worldSeed": args.world_seed,
+                    "status": phase1_status,
+                    "login": phase1_login,
+                }
+                phase1_report_path = phase1_report_directory / f"java-cycle-{cycle}.json"
+                phase1_report["report"] = str(phase1_report_path)
+                phase1_report_path.write_text(
+                    json.dumps(phase1_report, indent=2) + "\n", encoding="utf-8"
+                )
+                phase1_runs.append(phase1_report)
+                print(f"M2_JAVA_PROTOCOL_PROBE_OK cycle={cycle} report={phase1_report_path}")
 
             with socket.create_connection(("127.0.0.1", port), timeout=10) as status_socket:
                 status_socket.settimeout(10)
@@ -674,6 +735,8 @@ def main():
             "duplicateStartRefused": duplicate_start_checked,
             "eulaPreservedByteForByte": True,
             "threeStartStopRestartCycles": runs,
+            "worldSeed": args.world_seed,
+            "phase1ProtocolProbeCycles": phase1_runs,
         }
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"M1_INSTALLED_FABRIC_FULL_JAVA_OK report={args.report}")

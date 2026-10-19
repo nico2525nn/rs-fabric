@@ -3,7 +3,9 @@
 
 import argparse
 import collections
+import hashlib
 import json
+import math
 import socket
 import struct
 import time
@@ -88,6 +90,7 @@ def verify_status(host, port, timeout):
         assert status["version"]["name"] == "1.20.1", status
         assert status["version"]["protocol"] == 763, status
         print(f"STATUS_OK version={status['version']['name']} protocol=763")
+        return status
 
 
 def read_play_packet(sock, compression_enabled):
@@ -121,7 +124,46 @@ def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
     sock.sendall(packet(body))
 
 
-def verify_login_and_chunks(host, port, timeout):
+def decode_login_plugin_request(body):
+    packet_id, offset = decode_varint(body)
+    if packet_id != 4:
+        raise ValueError(f"expected Login Plugin Request packet 4, received {packet_id}")
+    message_id, offset = decode_varint(body, offset)
+    channel_size, offset = decode_varint(body, offset)
+    if channel_size < 0 or channel_size > 32767 or channel_size > len(body) - offset:
+        raise ValueError(f"invalid Login Plugin Request channel length {channel_size}")
+    channel = body[offset : offset + channel_size].decode("utf-8", errors="strict")
+    offset += channel_size
+    return {"messageId": message_id, "channel": channel, "payloadBytes": len(body) - offset}
+
+
+def client_settings_payload(view_distance=2):
+    locale = b"en_us"
+    return (
+        encode_varint(len(locale))
+        + locale
+        + struct.pack(">b", view_distance)
+        + encode_varint(0)  # chat mode: enabled
+        + b"\x01"  # chat colors
+        + b"\x7f"  # displayed skin parts
+        + encode_varint(1)  # main hand: right
+        + b"\x00"  # text filtering
+        + b"\x01"  # server listing
+    )
+
+
+def expected_chunks_around(spawn_position):
+    center_x = math.floor(spawn_position[0]) // 16
+    center_z = math.floor(spawn_position[2]) // 16
+    return {
+        (center_x + x, center_z + z)
+        for x in range(-4, 5)
+        for z in range(-4, 5)
+        if x * x + z * z <= 16
+    }
+
+
+def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -134,9 +176,13 @@ def verify_login_and_chunks(host, port, timeout):
         spawn_position = None
         compression_packets = 0
         compressed_packets = 0
+        login_plugin_requests = []
         keep_alive_responses = 0
         chunk_coordinates = []
+        chunk_hashes = []
         packets = []
+        settings_sent = False
+        login_state_complete = False
         idle_deadline = time.monotonic() + timeout
         while time.monotonic() < idle_deadline:
             try:
@@ -153,9 +199,43 @@ def verify_login_and_chunks(host, port, timeout):
             else:
                 compressed_packets += compressed_frame
                 packets.append((packet_id, len(body), None))
-                if packet_id == 36:
+                if packet_id == 4 and not login_state_complete:
+                    request = decode_login_plugin_request(body)
+                    request["clientResponse"] = "successful=false"
+                    login_plugin_requests.append(request)
+                    send_play_packet(
+                        sock,
+                        2,
+                        encode_varint(request["messageId"]) + b"\x00",
+                        compression_enabled,
+                        compression_threshold,
+                    )
+                    print(
+                        "LOGIN_PLUGIN_REQUEST_DECLINED "
+                        f"message_id={request['messageId']} channel={request['channel']}"
+                    )
+                elif packet_id == 2 and not login_state_complete:
+                    login_state_complete = True
+                elif packet_id == 36:
                     _, offset = decode_varint(body)
-                    chunk_coordinates.append(struct.unpack_from(">ii", body, offset))
+                    coordinates = struct.unpack_from(">ii", body, offset)
+                    chunk_coordinates.append(coordinates)
+                    chunk_hashes.append(
+                        {
+                            "x": coordinates[0],
+                            "z": coordinates[1],
+                            "sha256": hashlib.sha256(body).hexdigest(),
+                        }
+                    )
+                elif packet_id == 40 and not settings_sent:
+                    send_play_packet(
+                        sock,
+                        8,
+                        client_settings_payload(),
+                        compression_enabled,
+                        compression_threshold,
+                    )
+                    settings_sent = True
                 elif packet_id == 60:
                     _, offset = decode_varint(body)
                     spawn_position = struct.unpack_from(">ddd", body, offset)
@@ -183,6 +263,21 @@ def verify_login_and_chunks(host, port, timeout):
                     )
                     keep_alive_responses += 1
 
+            counts = collections.Counter(packet_id for packet_id, _, _ in packets)
+            minimum_chunks = 49
+            if (
+                counts[2]
+                and counts[40]
+                and len(chunk_coordinates) >= minimum_chunks
+                and counts[35]
+                and compression_packets
+                and compressed_packets
+                and keep_alive_responses
+                and spawn_position is not None
+                and settings_sent
+            ):
+                break
+
         counts = collections.Counter(packet_id for packet_id, _, _ in packets)
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
@@ -191,27 +286,51 @@ def verify_login_and_chunks(host, port, timeout):
         assert compression_packets, "Set Compression missing"
         assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
-        assert spawn_position == (0.5, 64.0, 0.5), (
-            f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+        assert settings_sent, "Client Information packet was not accepted for Game Join"
+        assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
+            f"invalid server-authoritative spawn position={spawn_position}"
         )
-        expected_chunks = {
-            (x, z)
-            for x in range(-4, 5)
-            for z in range(-4, 5)
-            if x * x + z * z <= 16
-        }
-        assert len(chunk_coordinates) == 49 and set(chunk_coordinates) == expected_chunks, (
-            f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
-            f"unique={len(set(chunk_coordinates))}, "
-            f"missing={sorted(expected_chunks - set(chunk_coordinates))}, "
-            f"unexpected={sorted(set(chunk_coordinates) - expected_chunks)}"
-        )
+        if require_fixed_spawn:
+            assert spawn_position == (0.5, 64.0, 0.5), (
+                f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+            )
+        expected_chunks = expected_chunks_around(spawn_position)
+        received_chunks = set(chunk_coordinates)
+        if require_fixed_spawn:
+            assert len(chunk_coordinates) == 49 and received_chunks == expected_chunks, (
+                f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
+                f"unique={len(received_chunks)}, "
+                f"missing={sorted(expected_chunks - received_chunks)}, "
+                f"unexpected={sorted(received_chunks - expected_chunks)}"
+            )
+        else:
+            spawn_chunk = (math.floor(spawn_position[0]) // 16, math.floor(spawn_position[2]) // 16)
+            assert chunk_coordinates, "server sent no Chunk Data packets"
+            assert spawn_chunk in received_chunks, (
+                f"server did not stream the spawn chunk {spawn_chunk}; "
+                f"received={sorted(received_chunks)}"
+            )
         print(
             "LOGIN_AND_CHUNKS_OK "
             f"login_success={counts[2]} game_join={counts[40]} chunk_data={counts[36]} "
-            f"spawn_y={spawn_position[1]:g} compression={compression_packets}/"
+            f"spawn_y={spawn_position[1]:g} spawn={spawn_position} compression={compression_packets}/"
             f"compressed_packets={compressed_packets} keepalive={keep_alive_responses}"
         )
+        return {
+            "loginSuccessPackets": counts[2],
+            "gameJoinPackets": counts[40],
+            "spawnPosition": list(spawn_position),
+            "spawnChunk": [math.floor(spawn_position[0]) // 16, math.floor(spawn_position[2]) // 16],
+            "clientViewDistance": 2,
+            "clientInformationSent": settings_sent,
+            "setCompressionPackets": compression_packets,
+            "loginPluginRequests": login_plugin_requests,
+            "compressedPackets": compressed_packets,
+            "keepAliveResponses": keep_alive_responses,
+            "chunkDataPackets": len(chunk_coordinates),
+            "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
+            "chunkBodySha256": chunk_hashes,
+        }
 
 
 def main():
@@ -219,10 +338,21 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--timeout", type=float, default=12.0)
+    parser.add_argument("--allow-variable-spawn", action="store_true")
+    parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
 
-    verify_status(args.host, args.port, args.timeout)
-    verify_login_and_chunks(args.host, args.port, args.timeout)
+    status = verify_status(args.host, args.port, args.timeout)
+    login = verify_login_and_chunks(
+        args.host,
+        args.port,
+        args.timeout,
+        require_fixed_spawn=not args.allow_variable_spawn,
+    )
+    if args.report:
+        json.dump({"status": status, "login": login}, args.report, indent=2)
+        args.report.write("\n")
+        args.report.close()
 
 
 if __name__ == "__main__":
