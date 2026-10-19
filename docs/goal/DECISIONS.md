@@ -86,3 +86,21 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Reason:** The source plan uses Markdown's two-space hard line breaks. Removing them would violate the required exact copy; flagging them as whitespace defects would make the standard diff check fail on content intentionally preserved from the user source.
 - **Impact:** `git diff --check` remains strict for every other file and whitespace rule.
 - **Reversal:** If the source plan removes those hard breaks, remove the scoped attribute and this ADR together.
+
+## ADR-0011 — Keep observer-report reservations alive through Java shutdown
+
+- **Status:** accepted
+- **Decision:** Pass the observer-report reservation descriptor into the supervised FullJava child with the existing explicit inherited-FD handoff. Keep close-on-exec enabled in the supervisor and clear it only for the selected child descriptors. The child retains the shared flock until the JVM exits, including completion of the observer's shutdown hook.
+- **Reason:** The supervisor can die while Java is still running shutdown hooks. If only the supervisor held the reservation, report cleanup could treat the Java child's `.json.tmp` file as abandoned and delete it before publication.
+- **Evidence:** Commit `12c1c61a` adds the child-FD handoff. Commit `957ca16f` makes its process-level regression deterministic: while the child holds the inherited lock and blocks at an stdin barrier with a temporary report present, the reaper runs; releasing the barrier lets the child publish the final report and exit. Both default and `jvm-callback` suites pass on `957ca16f`; the complete local evidence is recorded in `VERIFICATION.md`.
+- **Impact:** Report retention now follows the actual report-writing process lifetime across supervisor exit. This uses the existing Linux descriptor-handoff contract and does not change world authority or selector behavior.
+- **Reversal:** If report publication moves out of the supervised JVM, update the writer lifetime protocol and regression together; never make cleanup rely only on supervisor lifetime.
+
+## ADR-0012 — Keep M1 persistence probes inside the loaded spawn chunk
+
+- **Status:** accepted
+- **Decision:** Locate the M1 smoke block at `0 90 0`, inside the server's startup-loaded spawn chunk, for both server-console and real GUI-client persistence probes.
+- **Reason:** The previous probe coordinate was outside the initial loaded area and caused the server to reject the operation with `That position is not loaded`, making the integration dependent on incidental chunk loading.
+- **Evidence:** Commit `b6e6ca97` changes the shared probe constant. The final product head `957ca16f` passed the local three-cycle server smoke and three-cycle Prism GUI smoke, with the same block checked after restarts 2 and 3; both reports are listed in `VERIFICATION.md`.
+- **Impact:** The smoke tests world edits and persistence deterministically without requiring a command to mutate an unloaded chunk. It remains a test fixture and makes no claim about arbitrary chunk behavior.
+- **Reversal:** If the probe changes to a separate chunk, explicitly load that chunk in the disposable fixture before the first operation and verify reload semantics across restarts.
