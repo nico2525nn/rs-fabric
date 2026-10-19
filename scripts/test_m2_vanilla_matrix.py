@@ -4,6 +4,8 @@
 import importlib.util
 from pathlib import Path
 import signal
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -32,6 +34,41 @@ def passing_cycle():
 
 
 class VanillaMatrixEvidenceTest(unittest.TestCase):
+    def test_java_wrapper_has_cleanup_margin_after_inner_server_timeout(self):
+        self.assertGreater(m2.JAVA_RUNNER_TIMEOUT_SECONDS, m2.JAVA_SERVER_TIMEOUT_SECONDS)
+        self.assertGreaterEqual(
+            m2.JAVA_RUNNER_TIMEOUT_SECONDS - m2.JAVA_SERVER_TIMEOUT_SECONDS,
+            120,
+        )
+
+    def test_java_runner_reaps_live_descendants_left_in_its_process_group(self):
+        sleeper = "import time; time.sleep(30)"
+        parent = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable, '-c', {sleeper!r}]); "
+            "time.sleep(0.2)"
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-c", parent],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        process_group_id = process.pid
+        try:
+            with self.assertRaisesRegex(RuntimeError, "child processes remained"):
+                m2.wait_for_grouped_process(
+                    process,
+                    10,
+                    1,
+                    "test runner",
+                    Path("test-runner.log"),
+                )
+            self.assertEqual([], m2.process_group_members(process_group_id))
+        finally:
+            if m2.process_group_members(process_group_id):
+                m2.terminate_process_group(process_group_id, grace_seconds=1)
+
     def test_protocol_probe_requires_all_observed_milestones(self):
         cycle = passing_cycle()
 
