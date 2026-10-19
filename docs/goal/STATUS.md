@@ -1,12 +1,12 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T10:02:07Z
+Updated: 2026-10-19T10:02:50Z
 
 - Base `main` SHA: `05c7b763fb89dfc756c07524a9efb9587e0efcb7`
 - Working branch / worktree: `goal/m1-loaded-chunk-fixture` / `/run/media/nico/d/学校/app/rs-fabric-m1-loaded-chunk-fixture`
 - Current milestone: M1 follow-up — deterministic persistence-probe chunk loading
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
-- Follow-up branch: `goal/m1-loaded-chunk-fixture`. A post-merge smoke exposed that fixed position `0 90 0` was not guaranteed to be loaded. The branch explicitly force-loads the probe chunk and waits for server evidence. It is not merged; keep M1 open until its exact pushed head passes review.
+- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, source commit `4ead6152`. A post-merge smoke exposed that fixed position `0 90 0` was not guaranteed to be loaded. The branch explicitly force-loads the probe chunk and waits for server evidence. It is not merged; keep M1 open until its exact pushed head passes review.
 
 ## Progress
 
