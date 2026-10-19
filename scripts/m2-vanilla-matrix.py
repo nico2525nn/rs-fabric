@@ -429,7 +429,7 @@ def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
     deferred_interrupt = None
     cleanup_failure = None
     try:
-        with deferred_termination_signals():
+        with deferred_termination_signals(defer_entry_interrupts=True):
             try:
                 wrapper_status = process.poll()
             except Exception as error:

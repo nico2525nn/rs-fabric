@@ -301,6 +301,81 @@ except KeyboardInterrupt:
                     if m2.process_group_members(process_group_id):
                         m2.terminate_process_group(process_group_id, grace_seconds=1)
 
+    def test_timeout_cleanup_retries_interrupted_signal_mask_acquisition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            runner_code = """
+import importlib.util, json, pathlib, subprocess, sys
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_mask_entry_interrupt", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+import process_group_registry
+manifest = pathlib.Path(sys.argv[2])
+child = m2.spawn_registered_process_group(
+    [sys.executable, "-c", "import time; time.sleep(60)"],
+    manifest,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+wrapper = subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(60)"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+real_block = process_group_registry.block_termination_signals
+mask_attempts = []
+def interrupt_first_mask_acquisition():
+    mask_attempts.append(True)
+    if len(mask_attempts) == 1:
+        raise KeyboardInterrupt("injected during cleanup mask acquisition")
+    return real_block()
+process_group_registry.block_termination_signals = interrupt_first_mask_acquisition
+try:
+    try:
+        m2.wait_for_grouped_process(
+            wrapper, 0.05, 0.05, "timeout mask-entry fixture", pathlib.Path("fixture.log"), manifest
+        )
+    except KeyboardInterrupt as error:
+        outcome = f"interrupted:{error}"
+    else:
+        outcome = "completed"
+finally:
+    if wrapper.poll() is None:
+        m2.terminate_process_group(wrapper.pid, grace_seconds=1)
+        wrapper.wait(timeout=5)
+    if child.poll() is None:
+        m2.terminate_process_group(child.pid, grace_seconds=1)
+    child.wait(timeout=5)
+print(json.dumps({
+    "outcome": outcome,
+    "maskAttempts": len(mask_attempts),
+    "wrapperReturnCode": wrapper.poll(),
+    "wrapperMembers": m2.process_group_members(wrapper.pid),
+    "nestedReturnCode": child.poll(),
+    "nestedMembers": m2.process_group_members(child.pid),
+}))
+"""
+            runner = subprocess.run(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(manifest)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                start_new_session=True,
+            )
+
+            self.assertEqual(0, runner.returncode, runner.stderr)
+            result = json.loads(runner.stdout)
+            self.assertEqual("interrupted:injected during cleanup mask acquisition", result["outcome"])
+            self.assertEqual(2, result["maskAttempts"], "cleanup must retry mask acquisition after the interrupt")
+            self.assertIsNotNone(result["wrapperReturnCode"], "timeout cleanup did not reap its wrapper")
+            self.assertEqual([], result["wrapperMembers"])
+            self.assertIsNotNone(result["nestedReturnCode"], "timeout cleanup did not terminate the registered group")
+            self.assertEqual([], result["nestedMembers"])
+
     def test_pending_sigint_does_not_hide_persistent_nested_cleanup_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
