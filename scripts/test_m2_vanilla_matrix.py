@@ -301,6 +301,66 @@ except KeyboardInterrupt:
                     if m2.process_group_members(process_group_id):
                         m2.terminate_process_group(process_group_id, grace_seconds=1)
 
+    def test_pending_sigint_does_not_hide_persistent_nested_cleanup_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            runner_code = """
+import importlib.util, os, pathlib, signal, subprocess, sys
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_failed_cleanup_interrupt", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+manifest = pathlib.Path(sys.argv[2])
+child = m2.spawn_registered_process_group(
+    [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+    manifest,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+wrapper = subprocess.Popen(
+    [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+real_terminate = m2.terminate_process_group
+def fail_persistent_nested_group(process_group_id, *, grace_seconds=5):
+    if process_group_id == child.pid:
+        os.kill(os.getpid(), signal.SIGINT)
+        raise TimeoutError("injected persistent nested group")
+    return real_terminate(process_group_id, grace_seconds=grace_seconds)
+m2.terminate_process_group = fail_persistent_nested_group
+try:
+    try:
+        m2.stop_grouped_process(wrapper, 0.05, manifest)
+    except KeyboardInterrupt:
+        print("interrupt-preempted-cleanup-error")
+    except RuntimeError as error:
+        print(f"cleanup-error:{error}")
+    else:
+        print("cleanup-returned-without-error")
+finally:
+    if wrapper.poll() is None:
+        wrapper.kill()
+        wrapper.wait(timeout=5)
+    if m2.process_group_members(child.pid):
+        real_terminate(child.pid, grace_seconds=1)
+"""
+            runner = subprocess.run(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(manifest)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                start_new_session=True,
+            )
+
+            self.assertEqual(0, runner.returncode, runner.stderr)
+            self.assertIn("cleanup-error:grouped process cleanup incomplete", runner.stdout)
+            self.assertIn("nested process groups remain active", runner.stdout)
+            self.assertNotIn("interrupt-preempted-cleanup-error", runner.stdout)
+
     def test_registered_spawn_restores_child_termination_mask(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

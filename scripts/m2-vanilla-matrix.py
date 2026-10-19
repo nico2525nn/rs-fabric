@@ -424,67 +424,84 @@ def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
         except Exception as error:
             cleanup_errors.append(f"reap wrapper after kill: {type(error).__name__}: {error}")
 
-    with deferred_termination_signals():
-        try:
-            wrapper_status = process.poll()
-        except Exception as error:
-            cleanup_errors.append(f"poll wrapper: {type(error).__name__}: {error}")
-            wrapper_status = None
-        if wrapper_status is None:
+    verification_errors = []
+    verification_complete = False
+    deferred_interrupt = None
+    try:
+        with deferred_termination_signals():
             try:
-                process.send_signal(signal.SIGINT)
-            except ProcessLookupError:
+                wrapper_status = process.poll()
+            except Exception as error:
+                cleanup_errors.append(f"poll wrapper: {type(error).__name__}: {error}")
+                wrapper_status = None
+            if wrapper_status is None:
+                try:
+                    process.send_signal(signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+                except Exception as error:
+                    cleanup_errors.append(f"send SIGINT to wrapper: {type(error).__name__}: {error}")
+            try:
+                process.wait(timeout=cleanup_timeout)
+            except subprocess.TimeoutExpired:
                 pass
             except Exception as error:
-                cleanup_errors.append(f"send SIGINT to wrapper: {type(error).__name__}: {error}")
-        try:
-            process.wait(timeout=cleanup_timeout)
-        except subprocess.TimeoutExpired:
-            pass
-        except Exception as error:
-            cleanup_errors.append(f"initial wait for wrapper: {type(error).__name__}: {error}")
+                cleanup_errors.append(f"initial wait for wrapper: {type(error).__name__}: {error}")
 
-        # Try every nested group before stopping the wrapper. A failed group
-        # must not prevent wrapper termination or reaping.
-        attempt_cleanup("nested groups before wrapper stop", cleanup_nested_groups)
-        attempt_cleanup("wrapper process group", cleanup_wrapper_group)
-        reap_wrapper()
+            # Try every nested group before stopping the wrapper. A failed group
+            # must not prevent wrapper termination or reaping.
+            attempt_cleanup("nested groups before wrapper stop", cleanup_nested_groups)
+            attempt_cleanup("wrapper process group", cleanup_wrapper_group)
+            reap_wrapper()
 
-        # Once the wrapper is reaped, no new registrations can race this final
-        # sweep. Retry both scopes because an earlier group may have been stuck.
-        attempt_cleanup("wrapper process group retry", cleanup_wrapper_group)
-        attempt_cleanup("nested groups after wrapper reap", cleanup_nested_groups)
+            # Once the wrapper is reaped, no new registrations can race this final
+            # sweep. Retry both scopes because an earlier group may have been stuck.
+            attempt_cleanup("wrapper process group retry", cleanup_wrapper_group)
+            attempt_cleanup("nested groups after wrapper reap", cleanup_nested_groups)
 
-        verification_errors = []
-        residual_groups = attempt_cleanup(
-            "verify nested process groups",
-            lambda: active_registered_process_groups(nested_group_manifest),
-        )
-        if residual_groups is None and nested_group_manifest is not None:
-            verification_errors.append("could not verify nested process groups")
-        if residual_groups:
-            verification_errors.append(f"nested process groups remain active: {residual_groups}")
-        wrapper_residuals = attempt_cleanup(
-            "verify wrapper process group",
-            lambda: process_group_members(process.pid),
-        )
-        if wrapper_residuals:
-            verification_errors.append(f"wrapper process group remains active: {wrapper_residuals}")
-        elif wrapper_residuals is None:
-            verification_errors.append("could not verify wrapper process group")
-        try:
-            final_status = process.poll()
-        except Exception as error:
-            verification_errors.append(
-                f"cannot verify wrapper process {process.pid}: {type(error).__name__}: {error}"
+            residual_groups = attempt_cleanup(
+                "verify nested process groups",
+                lambda: active_registered_process_groups(nested_group_manifest),
             )
-            final_status = "unknown"
-        if final_status is None:
-            verification_errors.append(f"wrapper process {process.pid} remains unreaped")
+            if residual_groups is None and nested_group_manifest is not None:
+                verification_errors.append("could not verify nested process groups")
+            if residual_groups:
+                verification_errors.append(f"nested process groups remain active: {residual_groups}")
+            wrapper_residuals = attempt_cleanup(
+                "verify wrapper process group",
+                lambda: process_group_members(process.pid),
+            )
+            if wrapper_residuals:
+                verification_errors.append(f"wrapper process group remains active: {wrapper_residuals}")
+            elif wrapper_residuals is None:
+                verification_errors.append("could not verify wrapper process group")
+            try:
+                final_status = process.poll()
+            except Exception as error:
+                verification_errors.append(
+                    f"cannot verify wrapper process {process.pid}: {type(error).__name__}: {error}"
+                )
+                final_status = "unknown"
+            if final_status is None:
+                verification_errors.append(f"wrapper process {process.pid} remains unreaped")
+            verification_complete = True
+    except KeyboardInterrupt as interrupt:
+        # Unmasking can deliver a termination signal from __exit__. Preserve the
+        # residual-cleanup diagnosis first, then replay the interrupt if cleanup
+        # actually completed.
+        deferred_interrupt = interrupt
+
+    if deferred_interrupt is not None and not verification_complete:
+        verification_errors.append("cleanup verification was interrupted by a termination signal")
 
     if verification_errors:
         details = cleanup_errors + verification_errors
-        raise RuntimeError("grouped process cleanup incomplete: " + "; ".join(details))
+        error = RuntimeError("grouped process cleanup incomplete: " + "; ".join(details))
+        if deferred_interrupt is not None:
+            raise error from deferred_interrupt
+        raise error
+    if deferred_interrupt is not None:
+        raise deferred_interrupt
 
 
 def wait_for_grouped_process(
