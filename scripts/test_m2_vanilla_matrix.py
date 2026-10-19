@@ -2,10 +2,13 @@
 """Pure-function coverage for M2's evidence classification."""
 
 import importlib.util
+import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -69,6 +72,101 @@ class VanillaMatrixEvidenceTest(unittest.TestCase):
             if m2.process_group_members(process_group_id):
                 m2.terminate_process_group(process_group_id, grace_seconds=1)
 
+    def test_sigint_reaps_a_separately_grouped_child_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pid_file = Path(directory) / "child-pgid"
+            runner_code = """
+import importlib.util, pathlib, subprocess, sys
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_interrupt", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+child = subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(30)"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+pathlib.Path(sys.argv[2]).write_text(str(child.pid), encoding="ascii")
+try:
+    m2.wait_for_grouped_process(child, 60, 2, "interrupt fixture", pathlib.Path("fixture.log"))
+except KeyboardInterrupt:
+    raise SystemExit(130)
+"""
+            runner = subprocess.Popen(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(pid_file)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            child_group = None
+            try:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not pid_file.exists():
+                    if runner.poll() is not None:
+                        self.fail("interrupt fixture exited before publishing its child group")
+                    time.sleep(0.01)
+                self.assertTrue(pid_file.is_file(), "interrupt fixture did not publish its child group")
+                child_group = int(pid_file.read_text(encoding="ascii"))
+                os.kill(runner.pid, signal.SIGINT)
+                self.assertEqual(130, runner.wait(timeout=10))
+                self.assertEqual([], m2.process_group_members(child_group))
+            finally:
+                if runner.poll() is None:
+                    runner.kill()
+                    runner.wait(timeout=5)
+                if child_group is not None and m2.process_group_members(child_group):
+                    m2.terminate_process_group(child_group, grace_seconds=1)
+
+    def test_m2_run_directory_retention_preserves_active_evidence_and_stays_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report_root = Path(directory)
+            old_runs = []
+            base_time = time.time() - 1000
+            for index in range(m2.MAX_M2_RUN_DIRECTORIES + 4):
+                run = report_root / f"m2-run-{index:012x}"
+                run.mkdir()
+                (run / "evidence.log").write_text(str(index), encoding="ascii")
+                os.utime(run, (base_time + index, base_time + index))
+                old_runs.append(run)
+
+            active_lock = m2.acquire_m2_run_lock(old_runs[0])
+            self.assertIsNotNone(active_lock)
+            try:
+                current_run, current_lock = m2.create_m2_run_directory(report_root)
+                try:
+                    retained_runs = m2.list_m2_run_directories(report_root)
+                    self.assertEqual(m2.MAX_M2_RUN_DIRECTORIES, len(retained_runs))
+                    self.assertIn(old_runs[0], retained_runs)
+                    self.assertIn(current_run, retained_runs)
+                    self.assertFalse(old_runs[1].exists())
+                    self.assertTrue((old_runs[0] / "evidence.log").is_file())
+                finally:
+                    current_lock.close()
+            finally:
+                active_lock.close()
+
+    def test_run_directory_allocation_fails_when_every_retained_slot_is_active(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report_root = Path(directory)
+            locks = []
+            try:
+                for index in range(m2.MAX_M2_RUN_DIRECTORIES):
+                    run = report_root / f"m2-run-{index:012x}"
+                    run.mkdir()
+                    active_lock = m2.acquire_m2_run_lock(run)
+                    self.assertIsNotNone(active_lock)
+                    locks.append(active_lock)
+                with self.assertRaisesRegex(RuntimeError, "all .* run directories are active"):
+                    m2.create_m2_run_directory(report_root)
+                self.assertEqual(
+                    m2.MAX_M2_RUN_DIRECTORIES,
+                    len(m2.list_m2_run_directories(report_root)),
+                )
+            finally:
+                for active_lock in locks:
+                    active_lock.close()
+
     def test_protocol_probe_requires_all_observed_milestones(self):
         cycle = passing_cycle()
 
@@ -114,6 +212,10 @@ class VanillaMatrixEvidenceTest(unittest.TestCase):
             },
             result,
         )
+
+    def test_sigterm_is_converted_into_the_supervised_interrupt_path(self):
+        with self.assertRaisesRegex(KeyboardInterrupt, "received SIGTERM"):
+            m2.convert_sigterm_to_keyboard_interrupt(signal.SIGTERM, None)
 
     def test_unrequested_signal_exit_is_still_a_server_failure(self):
         process = mock.Mock()
