@@ -232,3 +232,16 @@ Common local environment for the post-merge build and live integrations: Linux x
 | PR #57 exact local-check head `550c30afaeaf57dbb0f40cfa5c428fc5a4a97312` | From `/run/media/nico/d/学校/app/rs-fabric-m1-postmerge-verification`: `TMPDIR=/home/nico/.cache/rs-fabric-goal-m1/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m1/pycache python3 -m unittest discover -s scripts -p 'test_*.py' -v` | Pass, 26 tests; log mtime `2026-10-19T10:54:40Z`. This check predates this provenance-only update and is retained as evidence for the named exact source head. | `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-postmerge-ledger-head-550c30af-python-tests.log` |
 
 The local post-merge build, both live integrations, and the exact PR #57 local checks have separate source identities and persistent outputs above. Their generated worlds, reports, build caches, Python bytecode cache and `TMPDIR` were kept on persistent storage; no large artifact was written to `/tmp`.
+
+### Exact PR #57 provenance-fix head `d599b91b`
+
+On exact local/remote head `d599b91b4eccf2338c62941c7510aadb3709596e`, with `TMPDIR=/home/nico/.cache/rs-fabric-goal-m1/tmp` and `PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m1/pycache`, the following local PR gate passed from `/run/media/nico/d/学校/app/rs-fabric-m1-postmerge-verification`:
+
+| Check | Exact command | Result and UTC capture time | Persistent log |
+|---|---|---|---|
+| Python unit suite | `python3 -m unittest discover -s scripts -p 'test_*.py' -v` | Pass, all 26 tests; `2026-10-19T11:00:18Z`. | `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-pr57-head-d599b91b-python-tests.log` |
+| Python syntax | `python3 -m py_compile scripts/m1-full-java-smoke.py scripts/m1-official-client-smoke.py scripts/test_m1_full_java_smoke.py scripts/test_m1_official_client_smoke.py` | Pass; `2026-10-19T11:00:18Z`. | `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-pr57-head-d599b91b-pycompile.log` |
+| Commit and patch whitespace | `git show --check --oneline HEAD`; `git diff --check origin/main...HEAD` | Both passed; `2026-10-19T11:00:23Z`. | `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-pr57-head-d599b91b-show-check.log`; `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-pr57-head-d599b91b-diff-check.log` |
+| Remote identity, scope and worktree | `git rev-parse HEAD`; `git rev-parse origin/goal/m1-postmerge-verification`; `git diff --quiet origin/main...HEAD -- PLAN.md`; `git status --porcelain=v1` | Local and remote both equaled `d599b91b4eccf2338c62941c7510aadb3709596e`; `PLAN.md` was unchanged from `origin/main`, and the worktree was clean; `2026-10-19T11:00:23Z`. | `/home/nico/.cache/rs-fabric-goal-m1/logs/m1-pr57-head-d599b91b-git-identity.log` |
+
+This was a documentation-only PR update; the M1 product tree remained the already built and integrated tree `402ed681d2693b4dd0e41ada3a27e849851f7e74`. This row records the exact source SHA exercised by the local gate. GitHub Actions remain unused.
