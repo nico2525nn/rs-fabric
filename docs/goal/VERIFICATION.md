@@ -764,3 +764,12 @@ The three source/workflow correction commits `5b349a04`, `1b8c1de4`, and `86c9e4
 | Gate evidence | Persistent log / SHA-256 |
 |---|---|
 | Exact source-head identity, body, base, path/tree, Actions, and plan checks | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr64-source-head-gate-86c9e4a9.log`; `99fe346dc4e04cefec74238b99756d9c7abf2646a5202830c109facb19c5d8d3` |
+
+### M3 PR #64 exact ledger-head identity gate — `70ed642b`
+
+After the ledger-only commit, local HEAD, remote branch, GitHub PR API, and the PR body's declared head matched `70ed642bb3ac562529d9794d1dbd968ac32632a3`, tree `6203e04b63ffa8fc91417e868a9d2f767e4f3568`. The worktree was clean; PR #64 remained OPEN / Draft against `main`; merge base and `origin/main` were still `baec67126c9910bf60115b8a4648082d60cb2cd7`; `PLAN.md` was unchanged; plan-copy hashes matched. Rust/workflow source files matched the previously tested source tree `8df86e4245a7bbd85deb9879b4ddf0cd160748eb`. No Actions runs or check-runs existed. The first identity log was added to the PR body, then a second check confirmed the final body still declared the exact same head. This gate is for ledger head `70ed642b`; the following ledger-only status refresh advances the branch again and must be checked at its own exact head before review.
+
+| Gate evidence | Persistent log / SHA-256 |
+|---|---|
+| Exact head/body identity after the PR body was synchronized to head `70ed642b` | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr64-final-head-gate-70ed642b-body-synced.log`; `cc6af3e366cc008658fdf771812171238964f29296a8b6d81836c2f8c2f6ce08` |
+| Exact head identity before adding the gate hash to the PR body | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr64-final-head-gate-70ed642b.log`; `d67fc64aea37eba604153b03965ddacd26a26a0993e2fd5f50edbccfa861a88d` |
