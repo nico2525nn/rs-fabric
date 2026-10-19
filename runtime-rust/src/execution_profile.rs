@@ -5862,6 +5862,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn supervised_child_inherits_observer_report_reservation_until_after_report_write() {
+        use std::io::Write;
         use std::os::fd::AsRawFd;
         use std::os::unix::fs::PermissionsExt;
 
@@ -5895,10 +5896,11 @@ mod tests {
         let mut command = std::process::Command::new("/bin/sh");
         command
             .arg("-c")
-            .arg("printf 'partial report' > \"$1\"; sleep 1; mv \"$1\" \"$2\"")
+            .arg("printf 'partial report' > \"$1\"; IFS= read -r _ || exit 21; mv \"$1\" \"$2\"")
             .arg("observer-report-child")
             .arg(&temporary_path)
             .arg(&report_path)
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         let mut child = child_authority
@@ -5933,6 +5935,12 @@ mod tests {
             ))
             .exists());
 
+        child
+            .stdin
+            .as_mut()
+            .expect("the report writer must wait on the explicit publication barrier")
+            .write_all(b"publish\n")
+            .unwrap();
         let status = child.wait().unwrap();
         assert!(status.success(), "report writer exited with {status}");
         assert!(
