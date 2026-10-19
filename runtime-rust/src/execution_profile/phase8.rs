@@ -779,6 +779,7 @@ pub(super) fn run_phase8_promotion_smoke_linux(
         expected_native_sha256: native_agent_sha256,
         pinned_server_jar: None,
         modpack: None,
+        expected_fabric_api_version: None,
     })?;
     let startup_inputs = prepare_full_java_startup_inputs(
         &resolved.game_directory,

@@ -19,7 +19,6 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAYER_NAME = "M1Player"
 BLOCK_POSITION = "0 90 0"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
@@ -82,12 +81,27 @@ def send_client_command(display, command):
     env = {**os.environ, "DISPLAY": display}
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=True)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "t"], env=env, check=True)
+    time.sleep(0.25)
     subprocess.run(
         ["xdotool", "type", "--clearmodifiers", "--delay", "2", "--", command],
         env=env,
         check=True,
     )
     subprocess.run(["xdotool", "key", "Return"], env=env, check=True)
+    # Allow the client to close its chat screen and process the server response
+    # before the next command is sent through the same focused window.
+    time.sleep(0.5)
+
+
+def capture_gui_screenshot(display, screenshot_tool, path):
+    if not screenshot_tool:
+        return None
+    subprocess.run(
+        [screenshot_tool, "-root", "-silent", "-out", str(path)],
+        env={**os.environ, "DISPLAY": display},
+        check=True,
+    )
+    return str(path)
 
 
 def wait_for_server_line(server, marker, timeout=20):
@@ -108,12 +122,46 @@ def close_minecraft_window(display, timeout=30):
         return
     subprocess.run(["xdotool", "windowfocus", "--sync", window], env=env, check=False)
     subprocess.run(["xdotool", "key", "--clearmodifiers", "alt+F4"], env=env, check=False)
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + min(timeout, 3)
+    while time.monotonic() < deadline:
+        if find_minecraft_window(display) is None:
+            return
+        time.sleep(0.25)
+    # Xvfb smoke runs have no window manager to translate Alt+F4 into a close
+    # request. Send the X11 WM_DELETE_WINDOW request directly as the GUI fallback.
+    window = find_minecraft_window(display)
+    if window is None:
+        return
+    subprocess.run(["xdotool", "windowclose", window], env=env, check=False)
+    deadline = time.monotonic() + max(timeout - 3, 1)
     while time.monotonic() < deadline:
         if find_minecraft_window(display) is None:
             return
         time.sleep(0.25)
     raise TimeoutError("Minecraft GUI client did not close after the server stopped")
+
+
+def active_prism_minecraft_profile(prism_root):
+    accounts_path = prism_root / "accounts.json"
+    try:
+        accounts = json.loads(accounts_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("cannot read Prism account profile metadata") from error
+    active = [account for account in accounts.get("accounts", []) if account.get("active")]
+    if len(active) != 1 or active[0].get("type") != "MSA":
+        raise RuntimeError("GUI acceptance requires one existing active Microsoft account in Prism")
+    profile = active[0].get("profile")
+    if not isinstance(profile, dict):
+        raise RuntimeError("the active Prism Microsoft account has no Minecraft profile")
+    name = profile.get("name")
+    profile_id = profile.get("id")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
+        raise RuntimeError("the active Prism Minecraft profile has an invalid player name")
+    try:
+        uuid.UUID(profile_id)
+    except (TypeError, ValueError, AttributeError) as error:
+        raise RuntimeError("the active Prism Minecraft profile has an invalid profile ID") from error
+    return name
 
 
 def stop_launcher_processes(processes):
@@ -147,7 +195,11 @@ def main():
     parser.add_argument("--prism-root", type=Path, required=True, help="existing Prism application data root")
     parser.add_argument("--prism-instance", required=True, help="dedicated Minecraft 1.20.1 Prism instance ID")
     parser.add_argument("--prism-app-id", default="org.prismlauncher.PrismLauncher")
-    parser.add_argument("--prism-player-name", default=PLAYER_NAME)
+    parser.add_argument(
+        "--prism-player-name",
+        default=None,
+        help="optional assertion that the active licensed Prism profile has this name",
+    )
     parser.add_argument("--flatpak", default="flatpak", help="Flatpak command used to launch Prism")
     parser.add_argument("--screenshot-tool", default="", help="optional xwd executable used to save GUI evidence")
     args = parser.parse_args()
@@ -162,9 +214,6 @@ def main():
             raise RuntimeError(f"required client-test executable is not on PATH: {executable}")
     if args.screenshot_tool and shutil.which(args.screenshot_tool) is None:
         raise RuntimeError(f"requested screenshot tool is not on PATH: {args.screenshot_tool}")
-    if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", args.prism_player_name):
-        raise RuntimeError("Prism offline player name must use 3-16 Minecraft username characters")
-
     runtime = args.runtime.resolve(strict=True)
     game_directory = args.server_directory.resolve(strict=True)
     artifacts = args.runtime_artifacts.resolve(strict=True)
@@ -175,6 +224,9 @@ def main():
     if temp_directory == Path("/tmp") or Path("/tmp") in temp_directory.parents:
         raise RuntimeError("test temporary files must stay on persistent storage, not /tmp")
     prism_root = args.prism_root.resolve(strict=True)
+    prism_player_name = active_prism_minecraft_profile(prism_root)
+    if args.prism_player_name is not None and args.prism_player_name != prism_player_name:
+        raise RuntimeError("requested Prism player name does not match the active licensed profile")
     prism_instance = prism_root / "instances" / args.prism_instance
     if not (prism_root / "accounts.json").is_file():
         raise RuntimeError("Prism root has no configured account list")
@@ -247,13 +299,13 @@ def main():
             "motd": "RS-Fabric M1 official GUI client smoke",
         },
     )
-    player_uuid = smoke.offline_player_uuid(args.prism_player_name)
+    player_uuid = smoke.offline_player_uuid(prism_player_name)
     (game_directory / "ops.json").write_text(
         json.dumps(
             [
                 {
                     "uuid": str(player_uuid),
-                    "name": args.prism_player_name,
+                    "name": prism_player_name,
                     "level": 4,
                     "bypassesPlayerLimit": False,
                 }
@@ -317,8 +369,8 @@ def main():
                     args.prism_instance,
                     "--server",
                     f"127.0.0.1:{port}",
-                    "--offline",
-                    args.prism_player_name,
+                    "--profile",
+                    prism_player_name,
                     "--show-window",
                 ]
             )
@@ -330,8 +382,20 @@ def main():
                 start_new_session=True,
             )
             launcher_processes.append(launcher)
-            window, title = wait_for_minecraft_window(display)
-            wait_for_server_line(server, f"{args.prism_player_name} joined the game", timeout=60)
+            window, title = wait_for_minecraft_window(display, timeout=300)
+            wait_for_server_line(server, f"{prism_player_name} joined the game", timeout=60)
+            time.sleep(5)
+            joined_screenshot = capture_gui_screenshot(
+                display,
+                args.screenshot_tool,
+                args.report.parent / f"m1-prism-client-cycle-{cycle}-joined.xwd",
+            )
+            print(f"M1_GUI_CLIENT_JOINED cycle={cycle} screenshot={joined_screenshot}")
+
+            chat_marker = f"RS_FABRIC_M1_GUI_INPUT_READY_{cycle}"
+            send_client_command(display, chat_marker)
+            wait_for_server_line(server, chat_marker)
+            time.sleep(1)
 
             restart_observation = None
             if cycle > 1:
@@ -347,21 +411,17 @@ def main():
                 f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {BLOCK_OBSERVATION}",
             ]
             send_client_command(display, client_commands[0])
-            wait_for_server_line(server, "Changed the block at 0,90,0")
+            wait_for_server_line(server, "Changed the block at 0, 90, 0")
             send_client_command(display, client_commands[1])
-            wait_for_server_line(server, "Changed the block at 0,90,0")
+            wait_for_server_line(server, "Changed the block at 0, 90, 0")
             send_client_command(display, client_commands[2])
             wait_for_server_line(server, BLOCK_OBSERVATION)
 
-            screenshot = None
-            if args.screenshot_tool:
-                screenshot_path = args.report.parent / f"m1-prism-client-cycle-{cycle}.xwd"
-                subprocess.run(
-                    [args.screenshot_tool, "-root", "-silent", "-out", str(screenshot_path)],
-                    env={**os.environ, "DISPLAY": display},
-                    check=True,
-                )
-                screenshot = str(screenshot_path)
+            screenshot = capture_gui_screenshot(
+                display,
+                args.screenshot_tool,
+                args.report.parent / f"m1-prism-client-cycle-{cycle}.xwd",
+            )
 
             log_text = server.stop()
             active_server = None
@@ -377,7 +437,7 @@ def main():
                 raise RuntimeError(f"Minecraft did not persist a non-empty world after cycle {cycle}: {world_root}")
             if not player_data.is_file():
                 raise RuntimeError(f"Minecraft did not save the GUI player's data after cycle {cycle}")
-            if f"{args.prism_player_name} joined the game" not in log_text:
+            if f"{prism_player_name} joined the game" not in log_text:
                 raise RuntimeError(f"GUI client join evidence is missing from cycle {cycle}")
             if BLOCK_OBSERVATION not in log_text:
                 raise RuntimeError(f"GUI client world operation evidence is missing from cycle {cycle}")
@@ -388,6 +448,7 @@ def main():
                     "protocol": status["version"]["protocol"],
                     "clientWindowTitle": title,
                     "clientLoginObserved": True,
+                    "clientChatInputObserved": chat_marker,
                     "clientCommands": client_commands,
                     "persistedBlockObservedAfterRestart": restart_observation,
                     "clientWorldOperationObserved": True,
@@ -426,7 +487,19 @@ def main():
     except BaseException:
         if active_server is not None:
             active_server.cleanup()
-        close_minecraft_window(display, timeout=10)
+        if args.screenshot_tool:
+            try:
+                capture_gui_screenshot(
+                    display,
+                    args.screenshot_tool,
+                    args.report.parent / "m1-prism-client-failure.xwd",
+                )
+            except Exception as screenshot_error:
+                print(f"GUI failure screenshot could not be captured: {type(screenshot_error).__name__}")
+        try:
+            close_minecraft_window(display, timeout=10)
+        except Exception as cleanup_error:
+            print(f"GUI close during failure cleanup did not complete: {type(cleanup_error).__name__}")
         print("M1 official GUI client smoke failed; logs retained under", args.report.parent)
         raise
     finally:

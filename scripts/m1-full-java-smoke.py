@@ -526,9 +526,9 @@ def main():
                     f"setblock {BLOCK_POSITION} {BLOCK_ID}",
                     "Changed the block at",
                 )
-                state_action = "server_console_setblock"
+                server_action = "server_console_setblock"
             else:
-                state_action = "client_read_after_restart"
+                server_action = "server_console_verify_saved_block"
             player, _ = connect_client("127.0.0.1", port)
             player.close()
             run_server_command(
@@ -561,13 +561,17 @@ def main():
                     "playerUuid": str(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
                     "regionBytes": region.stat().st_size,
-                    "action": state_action,
+                    "serverAction": server_action,
+                    "clientAction": "protocol_login_then_disconnect",
                     "observerReport": str(observer_report_path),
                     "postMixinProbeObserved": observer_report["probeMarkerObserved"],
                     "launcherLog": str(server.log_path),
                 }
             )
-            print(f"M1_FULL_JAVA_CYCLE_OK cycle={cycle} action={state_action}")
+            print(
+                f"M1_FULL_JAVA_CYCLE_OK cycle={cycle} "
+                f"serverAction={server_action} clientAction=protocol_login_then_disconnect"
+            )
 
         if not duplicate_start_checked:
             raise RuntimeError("duplicate-start refusal was not verified")

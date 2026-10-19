@@ -154,7 +154,7 @@ pub(super) fn inspect(game_directory: &Path) -> Result<FabricServerInstallation,
         main_class: configured_main.clone(),
         minecraft_version: "1.20.1".into(),
         fabric_loader_version,
-        fabric_api_version: discover_fabric_api_version(&game_directory)?,
+        fabric_api_version: discover_fabric_api_version(&game_directory.join("mods"))?,
         server_jar,
         server_jar_sha256,
     })
@@ -314,6 +314,28 @@ fn read_zip_entry(
     description: &str,
     maximum_archive_bytes: u64,
 ) -> Result<Vec<u8>, String> {
+    read_optional_zip_entry(
+        path,
+        name,
+        maximum_bytes,
+        description,
+        maximum_archive_bytes,
+    )?
+    .ok_or_else(|| {
+        format!(
+            "{description} archive does not contain {name:?}: {}",
+            path.display()
+        )
+    })
+}
+
+fn read_optional_zip_entry(
+    path: &Path,
+    name: &str,
+    maximum_bytes: u64,
+    description: &str,
+    maximum_archive_bytes: u64,
+) -> Result<Option<Vec<u8>>, String> {
     let file = open_regular_file(path, description)?;
     let metadata = file
         .metadata()
@@ -343,6 +365,9 @@ fn read_zip_entry(
             matches += 1;
         }
     }
+    if matches == 0 {
+        return Ok(None);
+    }
     if matches != 1 {
         return Err(format!(
             "{description} archive must contain exactly one {name:?} entry, found {matches}"
@@ -366,7 +391,7 @@ fn read_zip_entry(
             "{description} entry {name:?} exceeds the {maximum_bytes}-byte limit"
         ));
     }
-    Ok(bytes)
+    Ok(Some(bytes))
 }
 
 fn parse_manifest(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
@@ -448,9 +473,8 @@ fn read_mod_identity(bytes: &[u8], path: &Path) -> Result<(String, String), Stri
     Ok((id.to_owned(), version.to_owned()))
 }
 
-fn discover_fabric_api_version(game_directory: &Path) -> Result<String, String> {
-    let mods_directory = game_directory.join("mods");
-    let mods_metadata = match fs::symlink_metadata(&mods_directory) {
+pub(super) fn discover_fabric_api_version(mods_directory: &Path) -> Result<String, String> {
+    let mods_metadata = match fs::symlink_metadata(mods_directory) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             return Err(format!(
                 "Mod directory must not be a symbolic link: {}",
@@ -472,28 +496,39 @@ fn discover_fabric_api_version(game_directory: &Path) -> Result<String, String> 
     }
 
     let mut candidates = Vec::new();
-    for entry in fs::read_dir(&mods_directory)
+    for (index, entry) in fs::read_dir(mods_directory)
         .map_err(|error| format!("cannot enumerate Mod directory: {error}"))?
+        .enumerate()
     {
+        if index >= super::MAX_MOD_DIRECTORY_ENTRIES {
+            return Err(format!(
+                "Mod directory exceeds the {}-entry metadata scan limit",
+                super::MAX_MOD_DIRECTORY_ENTRIES
+            ));
+        }
         let entry = entry.map_err(|error| format!("cannot enumerate Mod directory: {error}"))?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if name.starts_with("fabric-api-") && name.ends_with(".jar") {
-            let path =
-                require_regular_install_file(game_directory, &entry.path(), "Fabric API jar")?;
-            let descriptor = read_zip_entry(
-                &path,
-                "fabric.mod.json",
-                MAX_MOD_DESCRIPTOR_BYTES,
-                "Fabric API metadata",
-                super::MAX_MOD_FILE_BYTES,
-            )?;
-            let (id, version) = read_mod_identity(&descriptor, &path)?;
-            if id == "fabric" || id == "fabric-api" {
-                candidates.push(version);
-            }
+        if !name.ends_with(".jar") {
+            continue;
+        }
+        let path = entry.path();
+        let descriptor = match read_optional_zip_entry(
+            &path,
+            "fabric.mod.json",
+            MAX_MOD_DESCRIPTOR_BYTES,
+            "Fabric Mod metadata",
+            super::MAX_MOD_FILE_BYTES,
+        ) {
+            Ok(Some(descriptor)) => descriptor,
+            Ok(None) => continue,
+            Err(error) if name.starts_with("fabric-api-") => return Err(error),
+            Err(_) => continue,
+        };
+        let (id, version) = read_mod_identity(&descriptor, &path)?;
+        if id == "fabric" || id == "fabric-api" {
+            candidates.push(version);
         }
     }
     candidates.sort();
@@ -507,6 +542,8 @@ fn discover_fabric_api_version(game_directory: &Path) -> Result<String, String> 
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io::Write, path::PathBuf};
+
     use super::{
         parse_manifest, parse_properties, validate_server_jar_setting,
         MINECRAFT_1_20_1_SERVER_SHA256,
@@ -566,5 +603,33 @@ mod tests {
             let settings = parse_properties(bytes).unwrap();
             assert!(validate_server_jar_setting(&settings).is_err());
         }
+    }
+
+    #[test]
+    fn discovers_fabric_api_metadata_from_renamed_mod_jars() {
+        let mods = unique_test_directory();
+        let mut jar = zip::ZipWriter::new(fs::File::create(mods.join("renamed-api.jar")).unwrap());
+        jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        jar.write_all(br#"{"id":"fabric","version":"0.92.12+1.20.1"}"#)
+            .unwrap();
+        jar.finish().unwrap();
+
+        assert_eq!(
+            super::discover_fabric_api_version(&mods).unwrap(),
+            "0.92.12+1.20.1"
+        );
+
+        fs::remove_dir_all(mods).unwrap();
+    }
+
+    fn unique_test_directory() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "rs-fabric-fabric-install-test-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir(&path).unwrap();
+        path
     }
 }
