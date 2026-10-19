@@ -132,15 +132,27 @@ impl ValidatedTickInputBatch {
 }
 
 /// One immutable input batch granted for exactly one Java lifecycle tick.
+/// Its type lifetime keeps the active world lease alive for the permit's full
+/// lifetime and prevents widening a permit beyond that authority boundary.
+///
+/// ```compile_fail
+/// use rs_fabric_runtime::tick_authority::TickPermit;
+///
+/// fn outlive_lease<'lease>(permit: TickPermit<'lease>) -> TickPermit<'static> {
+///     permit
+/// }
+/// ```
+#[must_use = "a granted tick permit must be started and acknowledged before another tick is requested"]
 #[derive(Debug)]
-pub struct TickPermit {
+pub struct TickPermit<'world> {
     identity: TickInputIdentity,
     tick_counter_before: u64,
     input_batch: Box<[u8]>,
     lifecycle: Arc<Mutex<PermitLifecycle>>,
+    _world_authority: PhantomData<&'world WorldAuthorityLease>,
 }
 
-impl PartialEq for TickPermit {
+impl PartialEq for TickPermit<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.identity == other.identity
             && self.tick_counter_before == other.tick_counter_before
@@ -148,9 +160,9 @@ impl PartialEq for TickPermit {
     }
 }
 
-impl Eq for TickPermit {}
+impl Eq for TickPermit<'_> {}
 
-impl TickPermit {
+impl TickPermit<'_> {
     pub fn epoch(&self) -> Uuid {
         self.identity.epoch
     }
@@ -381,7 +393,7 @@ impl<'world> TickPermitCoordinator<'world> {
     pub fn grant(
         &mut self,
         input_batch: ValidatedTickInputBatch,
-    ) -> Result<TickPermit, TickCoordinatorError> {
+    ) -> Result<TickPermit<'world>, TickCoordinatorError> {
         self.grant_with_clock(input_batch, Instant::now)
     }
 
@@ -392,7 +404,7 @@ impl<'world> TickPermitCoordinator<'world> {
         sequence: u64,
         now: Instant,
         input_batch: Vec<u8>,
-    ) -> Result<TickPermit, TickCoordinatorError> {
+    ) -> Result<TickPermit<'world>, TickCoordinatorError> {
         self.require_admission()?;
         let Some(request) = self.pending_request else {
             return self.reject(TickGateFault::MissingPendingRequest);
@@ -410,7 +422,7 @@ impl<'world> TickPermitCoordinator<'world> {
         &mut self,
         input_batch: ValidatedTickInputBatch,
         now: impl FnOnce() -> Instant,
-    ) -> Result<TickPermit, TickCoordinatorError> {
+    ) -> Result<TickPermit<'world>, TickCoordinatorError> {
         self.require_admission()?;
         if input_batch.identity.world_id != self.world_id {
             return self.reject(TickGateFault::WorldIdentityMismatch);
@@ -463,6 +475,7 @@ impl<'world> TickPermitCoordinator<'world> {
             tick_counter_before: request.tick_counter_before,
             input_batch: input_batch.bytes,
             lifecycle: Arc::clone(&self.lifecycle),
+            _world_authority: PhantomData,
         })
     }
 
