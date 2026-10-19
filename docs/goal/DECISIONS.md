@@ -128,7 +128,7 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 
 ## ADR-0015 — M3 authority contract for Rust, Hybrid, and Full Java
 
-- **Status:** proposed implementation contract; M3 remains incomplete until the contract is reviewed and the real-world acceptance evidence below passes.
+- **Status:** accepted design contract after PR #61 exact-head strict review (7/10, zero actionable findings); M3 remains incomplete until the real-world acceptance evidence below passes.
 - **Decision:** Keep `PLAN.md` unchanged and apply its existing Rust-first/domain-ownership design through this mode-specific authority contract:
 
   | Mode | World/state authority | Global tick | Player/network session | Persistence |
