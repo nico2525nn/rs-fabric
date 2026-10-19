@@ -1,9 +1,10 @@
 # Goal Blockers and Risks
 
-Updated: 2026-10-19T04:33:34Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+Updated: 2026-10-19T08:33:36Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
+| B-M1 | Critical | Independent review of pushed head `7ccad874` found unbounded reports sharing the snapshot cache, a server-console/client-action label error, and Fabric API metadata not bound to snapshot bytes. Source fixes are in local commit `22162d4a`; the evidence-ledger commit is pending. 172 default and 178 `jvm-callback` Rust library tests, 19 Python tests, release build, Clippy, three real GUI client save/restart/reconnect cycles, and three fresh installed-server cycles pass. The GUI client changed/read the block in all cycles and verified it after restarts 2–3. | Push the implementation and evidence commits, then obtain strict independent review of the exact pushed head. Resolve any finding and rerun affected checks before marking ready or merging. | Open — push and exact-head review |
 | B-M3 | Critical | Phase 4's Rust protocol server and embedded Fabric harness are separate worlds; no single player/network/world authority exists across both. | Specify the real shared-world topology and authority contract under `PLAN.md`; implement and exercise one saveable world before calling Hybrid integrated. | Open |
 | B-M4 | Critical | `StartupMode` only has `FullJava`; ordinary `--select-launch` always chooses it. | Build a conservative production selector that uses exact verified profile inputs and chooses FullJava before world claim when anything is unknown. | Open |
 | B-M5 | Critical | Rust Phase 1 covers a bounded protocol/world flow, not full Minecraft 1.20.1 gameplay and persistence. | Complete the same-seed Java/Rust feature matrix and make unsupported features ineligible for RUST_ONLY. | Open |

@@ -35,6 +35,22 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Impact:** No runner job ran in the observed push run; the failed run is retained as an honest CI incident. The workflow can be dispatched only once its file is on the default branch, per [GitHub's documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). No GitHub Actions pass is claimed.
 - **Reversal:** Use Actions only when a plan milestone explicitly requires hosted-runner/platform coverage or when local validation cannot provide the required evidence, and update this ADR with actual duration and outcome.
 
+## ADR-0009 — Do not synthesize Minecraft account authentication for M1
+
+- **Status:** accepted
+- **Decision:** Keep the M1 GUI test on an isolated, offline-mode server with a real Minecraft client. Do not fabricate account tokens, rewrite Prism authentication state, or present the protocol bot as the required GUI client. If the existing isolated client cannot start, record the failed gate and continue work that does not depend on M1 completion.
+- **Evidence:** The existing licensed Prism profile launched Minecraft 1.20.1 against the isolated offline-mode loopback server. On the current local review-fix tree, three GUI cycles changed and queried the block, observed the saved block after restarts 2–3, and saved player and world data. The report and screenshots are under `/home/nico/.cache/rs-fabric-goal-m1/reports`; no credentials or raw account-bearing launcher logs are committed.
+- **Impact:** M1's GUI gate passes on the local tree, while the exact pushed-head review remains pending. This is a verification boundary, not a change to `PLAN.md` or the FullJava architecture.
+- **Reversal:** Keep this decision unless an alternate authenticated test fixture proves the same real GUI world operations without synthesizing authentication state.
+
+## ADR-0010 — Bind verified Mod bytes and observer evidence to each launch
+
+- **Status:** accepted
+- **Decision:** When installed Mod inputs have a valid fingerprint, copy exactly those fingerprinted files into the private, read-only launch snapshot, verify the snapshot bytes against the fingerprint, verify Fabric API metadata against the copied Mod files, and set the pinned Fabric Loader's `fabric.modsFolder` property to that directory. Reject any launch configuration that attempts to override the property. Store observer reports in a separate private cache directory, give each launch a unique path named in its own server log, and prune completed reports to a maximum of 256.
+- **Evidence:** The exact Fabric Loader 0.19.5 JAR exposes `fabric.modsFolder` and its `FabricLoaderImpl.getModsDirectory0()` reads the property. On the local review-fix tree, unit tests verify immutable snapshot bytes, exclude files added after selection, check the JVM property, reject a caller override, discover a renamed API jar from its Mod metadata, reject API-version mismatch against snapshot bytes, and bound observer-report retention. Default and `jvm-callback` Rust suites, 19 Python tests, Clippy, and the release build pass. Fresh ordinary installed-server and real GUI client three-cycle integrations pass; GUI server logs prove the block changes and reads came from chat commands. The fixes and these updated results are being prepared for the exact-head review on PR #55.
+- **Impact:** This closes the review gaps between selected Mod fingerprints and bytes/metadata loaded by Fabric, prevents an old observer report from satisfying a current run, and keeps report accumulation from filling the launch snapshot cache. FULL_JAVA remains the fallback; this does not enable Rust Only or Hybrid or claim arbitrary Modpack compatibility.
+- **Reversal:** If a supported pinned Loader no longer honors this property, do not fall back to the mutable original Mod directory for a verified profile; add and verify an equivalent immutable Loader input path first.
+
 ## ADR-0004 — Do not close or merge existing draft PRs during M0
 
 - **Status:** accepted
