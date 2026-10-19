@@ -4383,7 +4383,8 @@ mod tests {
         let ready_marker = directory.path().join("unwind-child-ready");
         let stopping_marker = directory.path().join("unwind-child-stopping");
         let saved_marker = directory.path().join("unwind-child-saved");
-        let mut child = Command::new("/bin/bash")
+        let (_sender, receiver) = mpsc::sync_channel(1);
+        let child = Command::new("/bin/bash")
             .arg("-c")
             .arg(
                 "trap 'printf stopping > \"$RS_FABRIC_TEST_UNWIND_STOPPING\"; IFS= read -r token; printf saved > \"$RS_FABRIC_TEST_UNWIND_SAVED\"; exit 0' TERM; printf ready > \"$RS_FABRIC_TEST_UNWIND_READY\"; while :; do sleep 1; done",
@@ -4396,8 +4397,9 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let pid = child.id();
-        let mut child_stdin = child.stdin.take().unwrap();
+        let mut child_guard = ChildAuthorityGuard::new(child, world_authority, receiver);
+        let pid = child_guard.id();
+        let mut child_stdin = child_guard.child_mut().stdin.take().unwrap();
         // This child fixture deliberately enters a shell loop that may be
         // descheduled while Cargo/Gradle live tests are compiling in parallel.
         // Keep the readiness assertion bounded without making it depend on a
@@ -4408,8 +4410,6 @@ mod tests {
         }
         assert!(ready_marker.exists(), "unwind child did not become ready");
 
-        let (_sender, receiver) = mpsc::sync_channel(1);
-        let child_guard = ChildAuthorityGuard::new(child, world_authority, receiver);
         let supervisor = thread::spawn(move || {
             catch_unwind(AssertUnwindSafe(move || {
                 let _child_guard = child_guard;
@@ -4454,6 +4454,88 @@ mod tests {
 
         let reacquired = WorldAuthorityLease::acquire(&world_root)
             .expect("world authority should release only after unwind cleanup reaps the child");
+        drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_authority_guard_reaps_child_when_readiness_assertion_panics() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            panic::{catch_unwind, AssertUnwindSafe},
+            process::{Command, Stdio},
+            sync::mpsc,
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/readiness-unwind").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let started_marker = directory.path().join("readiness-child-started");
+        let ready_marker = directory.path().join("readiness-child-ready");
+        let stopping_marker = directory.path().join("readiness-child-stopping");
+        let saved_marker = directory.path().join("readiness-child-saved");
+        let (_sender, receiver) = mpsc::sync_channel(1);
+        let child = Command::new("/bin/bash")
+            .arg("-c")
+            .arg(
+                "trap 'printf stopping > \"$RS_FABRIC_TEST_STOPPING\"; printf saved > \"$RS_FABRIC_TEST_SAVED\"; exit 0' TERM; printf started > \"$RS_FABRIC_TEST_STARTED\"; while :; do sleep 0.1; done",
+            )
+            .env("RS_FABRIC_TEST_STARTED", &started_marker)
+            .env("RS_FABRIC_TEST_STOPPING", &stopping_marker)
+            .env("RS_FABRIC_TEST_SAVED", &saved_marker)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start child whose readiness assertion will fail");
+        let child_guard = ChildAuthorityGuard::new(child, world_authority, receiver);
+        let pid = child_guard.id();
+
+        let start_deadline = Instant::now() + Duration::from_secs(10);
+        while !started_marker.exists() && Instant::now() < start_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            started_marker.exists(),
+            "readiness test child did not start"
+        );
+
+        let readiness = catch_unwind(AssertUnwindSafe(move || {
+            let _child_guard = child_guard;
+            assert!(
+                ready_marker.exists(),
+                "synthetic readiness assertion failure"
+            );
+        }));
+        assert!(readiness.is_err(), "the readiness assertion did not fail");
+        assert_eq!(
+            fs::read_to_string(&stopping_marker).unwrap(),
+            "stopping",
+            "readiness failure did not stop the child through its graceful handler"
+        );
+        assert_eq!(
+            fs::read_to_string(&saved_marker).unwrap(),
+            "saved",
+            "readiness failure did not let the child finish its save hook"
+        );
+
+        let mut status = 0;
+        // SAFETY: the guard owned and reaped this child after the injected panic.
+        let wait_result = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
+        assert_eq!(wait_result, -1, "readiness failure left the child waitable");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD),
+            "readiness failure did not reap the child"
+        );
+
+        let reacquired = WorldAuthorityLease::acquire(&world_root).expect(
+            "the lease should release only after the child is gracefully stopped and reaped",
+        );
         drop(reacquired);
     }
 
