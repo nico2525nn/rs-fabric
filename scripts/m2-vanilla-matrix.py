@@ -22,6 +22,17 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from process_group_registry import (
+    deferred_termination_signals,
+    process_group_start_ticks,
+    read_process_group_entries,
+    read_process_groups,
+    spawn_registered_process_group,
+)
+
 PROBE_PATH = ROOT / "scripts" / "phase1-smoke.py"
 JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"
@@ -292,6 +303,23 @@ def process_group_members(process_group_id):
     return members
 
 
+def process_session_id(process_id):
+    try:
+        stat = Path(f"/proc/{process_id}/stat").read_text(encoding="ascii")
+    except (FileNotFoundError, ProcessLookupError, PermissionError):
+        return None
+    command_end = stat.rfind(")")
+    if command_end < 0:
+        return None
+    fields = stat[command_end + 2 :].split()
+    if len(fields) < 4:
+        return None
+    try:
+        return int(fields[3])
+    except ValueError:
+        return None
+
+
 def wait_for_process_group_exit(process_group_id, timeout):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -322,43 +350,100 @@ def terminate_process_group(process_group_id, *, grace_seconds=5):
     return {"terminated": True, "remainingPids": []}
 
 
-def stop_grouped_process(process, cleanup_timeout):
-    """Ask a supervised wrapper to clean its own isolated child groups, then reap it."""
-    if process.poll() is None:
+def active_registered_process_groups(manifest_path):
+    if manifest_path is None:
+        return []
+    active_groups = []
+    for process_group_id, expected_start_ticks in read_process_group_entries(manifest_path):
+        members = process_group_members(process_group_id)
+        if not members:
+            continue
         try:
-            process.send_signal(signal.SIGINT)
-        except ProcessLookupError:
-            pass
-    try:
-        process.wait(timeout=cleanup_timeout)
-    except subprocess.TimeoutExpired:
-        terminate_process_group(process.pid, grace_seconds=5)
+            current_start_ticks = process_group_start_ticks(process_group_id)
+        except RuntimeError:
+            # A dead/reused leader PID can coexist with descendants from the
+            # original session. Only those same-session members are ours.
+            if any(process_session_id(member) == process_group_id for member in members):
+                active_groups.append(process_group_id)
+        else:
+            if current_start_ticks == expected_start_ticks:
+                active_groups.append(process_group_id)
+    return active_groups
+
+
+def terminate_registered_process_groups(manifest_path, *, grace_seconds=2):
+    """Stop every still-live isolated group recorded by a nested runner."""
+    active_groups = active_registered_process_groups(manifest_path)
+    for process_group_id in reversed(active_groups):
+        terminate_process_group(process_group_id, grace_seconds=grace_seconds)
+    return active_groups
+
+
+def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
+    """Give a wrapper time to clean up, then reap its and its nested groups."""
+    with deferred_termination_signals():
+        if process.poll() is None:
+            try:
+                process.send_signal(signal.SIGINT)
+            except ProcessLookupError:
+                pass
         try:
-            process.wait(timeout=10)
+            process.wait(timeout=cleanup_timeout)
         except subprocess.TimeoutExpired:
-            process.kill()
+            # The wrapper can be stuck in GUI cleanup. Its child PGIDs are
+            # durably registered before signals are delivered, so the outer
+            # supervisor can reclaim them before killing the wrapper group.
+            terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
+            terminate_process_group(process.pid, grace_seconds=2)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
+
+        # A wrapper may exit without reaching its own finally block, or leave
+        # same-session helpers behind. Reap nested groups first, then its group.
+        terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
+        terminate_process_group(process.pid, grace_seconds=2)
+        if process.poll() is None:
             process.wait(timeout=10)
-    # The wrapper may have exited while leaving members in its own group.
-    terminate_process_group(process.pid, grace_seconds=5)
+        # No registration can race this pass: a live wrapper has been reaped.
+        terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
 
 
-def wait_for_grouped_process(process, timeout, cleanup_timeout, label, output_log):
+def wait_for_grouped_process(
+    process,
+    timeout,
+    cleanup_timeout,
+    label,
+    output_log,
+    nested_group_manifest=None,
+):
     try:
         return_code = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired as error:
-        stop_grouped_process(process, cleanup_timeout)
+        stop_grouped_process(process, cleanup_timeout, nested_group_manifest)
         raise TimeoutError(
             f"{label} exceeded {timeout}s; its process group was stopped; inspect {output_log}"
         ) from error
     except BaseException as interrupted:
         try:
-            stop_grouped_process(process, cleanup_timeout)
+            stop_grouped_process(process, cleanup_timeout, nested_group_manifest)
+        except KeyboardInterrupt:
+            raise
         except BaseException as cleanup_error:
             raise RuntimeError(
                 f"{label} cleanup failed after {type(interrupted).__name__}; "
                 f"inspect {output_log}: {cleanup_error}"
             ) from cleanup_error
         raise
+    orphaned_nested_groups = active_registered_process_groups(nested_group_manifest)
+    if orphaned_nested_groups:
+        terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
+        raise RuntimeError(
+            f"{label} exited while nested process groups remained; they were stopped: "
+            f"{orphaned_nested_groups}; inspect {output_log}"
+        )
     cleanup = terminate_process_group(process.pid, grace_seconds=5)
     if cleanup["terminated"]:
         raise RuntimeError(
@@ -388,6 +473,9 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
                           screenshot_tool):
     report_path = report_directory / "rust-real-client-report.json"
     wrapper_log = report_directory / "rust-real-client-wrapper.log"
+    process_group_manifest = report_directory / "rust-real-client-process-groups.txt"
+    with process_group_manifest.open("x", encoding="ascii"):
+        pass
     command = [
         sys.executable,
         str(REAL_CLIENT_RUNNER),
@@ -407,6 +495,8 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
         str(temp_directory),
         "--report",
         str(report_path),
+        "--process-group-manifest",
+        str(process_group_manifest),
         "--screenshot-tool",
         screenshot_tool,
     ]
@@ -428,6 +518,7 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
             30,
             "real Minecraft client harness",
             wrapper_log,
+            process_group_manifest,
         )
     if not report_path.is_file():
         raise RuntimeError(
