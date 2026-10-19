@@ -1,8 +1,10 @@
 use super::{
-    classpath_content_sha256_for_entries, increment_classpath_entry_count, launch_agent_sha256,
-    mod_file_metadata_snapshot, MAX_CLASSPATH_CONTENT_BYTES, MAX_CLASSPATH_DIRECTORY_DEPTH,
-    MAX_CLASSPATH_ENTRIES, MAX_CLASSPATH_FILE_BYTES, MAX_CLASSPATH_TREE_ENTRIES,
-    MAX_LAUNCH_AGENT_BYTES,
+    classpath_content_sha256_for_entries, encode_hex, increment_classpath_entry_count,
+    launch_agent_sha256, mod_file_metadata_snapshot, ModFileFingerprint,
+    MAX_CLASSPATH_CONTENT_BYTES, MAX_CLASSPATH_DIRECTORY_DEPTH, MAX_CLASSPATH_ENTRIES,
+    MAX_CLASSPATH_FILE_BYTES, MAX_CLASSPATH_TREE_ENTRIES, MAX_LAUNCH_AGENT_BYTES,
+    MAX_MODPACK_BYTES, MAX_MOD_DIRECTORY_DEPTH, MAX_MOD_DIRECTORY_ENTRIES, MAX_MOD_FILES,
+    MAX_MOD_FILE_BYTES,
 };
 use crate::bounded_io::open_regular_file;
 use std::{
@@ -20,7 +22,11 @@ use uuid::Uuid;
 const SNAPSHOT_DIRECTORY_PREFIX: &str = "rs-fabric-launch-";
 const SNAPSHOT_LOCK_NAME: &str = ".lifetime-lock";
 const MAX_CACHE_ROOT_ENTRIES: usize = 4096;
-const MAX_SNAPSHOT_ENTRIES: usize = MAX_CLASSPATH_TREE_ENTRIES + 2 * MAX_CLASSPATH_ENTRIES + 8;
+const MAX_SNAPSHOT_ENTRIES: usize = MAX_CLASSPATH_TREE_ENTRIES
+    + 2 * MAX_CLASSPATH_ENTRIES
+    + 8
+    + MAX_MOD_DIRECTORY_ENTRIES
+    + MAX_MOD_FILES;
 const MAX_PINNED_SERVER_JAR_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(super) struct LaunchArtifactInputs<'a> {
@@ -31,6 +37,7 @@ pub(super) struct LaunchArtifactInputs<'a> {
     pub(super) expected_observer_sha256: &'a str,
     pub(super) expected_native_sha256: &'a str,
     pub(super) pinned_server_jar: Option<(&'a Path, &'a str)>,
+    pub(super) modpack: Option<(&'a Path, &'a [ModFileFingerprint])>,
 }
 
 pub(super) struct LaunchArtifactSnapshot {
@@ -39,6 +46,7 @@ pub(super) struct LaunchArtifactSnapshot {
     observer_agent: PathBuf,
     native_agent: PathBuf,
     pinned_server_jar: Option<PathBuf>,
+    mods_directory: Option<PathBuf>,
     lifetime_lock: Option<File>,
 }
 
@@ -239,6 +247,23 @@ impl LaunchArtifactSnapshot {
             None
         };
 
+        let mods_directory = if let Some((source, files)) = inputs.modpack {
+            let destination = directory.join("mods");
+            fs::create_dir(&destination).map_err(|error| {
+                snapshot_io_error(
+                    format!(
+                        "cannot create verified Modpack snapshot directory {}",
+                        destination.display()
+                    ),
+                    error,
+                )
+            })?;
+            snapshot_modpack(source, &destination, files)?;
+            Some(destination)
+        } else {
+            None
+        };
+
         let agent_directory = directory.join("agents");
         fs::create_dir(&agent_directory).map_err(|error| {
             snapshot_io_error(
@@ -301,6 +326,7 @@ impl LaunchArtifactSnapshot {
             observer_agent: observer_snapshot,
             native_agent: native_snapshot,
             pinned_server_jar,
+            mods_directory,
             lifetime_lock: Some(lifetime_lock),
         })
     }
@@ -367,6 +393,10 @@ impl LaunchArtifactSnapshot {
 
     pub(super) fn pinned_server_jar(&self) -> Option<&Path> {
         self.pinned_server_jar.as_deref()
+    }
+
+    pub(super) fn mods_directory(&self) -> Option<&Path> {
+        self.mods_directory.as_deref()
     }
 
     pub(super) fn lifetime_lock_descriptor(&self) -> Result<i32, String> {
@@ -1009,6 +1039,128 @@ fn copy_directory_tree(
     Ok(())
 }
 
+fn snapshot_modpack(
+    source: &Path,
+    destination: &Path,
+    files: &[ModFileFingerprint],
+) -> Result<(), String> {
+    if files.len() > MAX_MOD_FILES {
+        return Err(format!(
+            "verified Modpack exceeds the {MAX_MOD_FILES}-file snapshot limit"
+        ));
+    }
+    let mut directories = std::collections::HashSet::new();
+    let mut total_bytes = 0_u64;
+    for file in files {
+        let relative_path = Path::new(&file.relative_path);
+        if relative_path.as_os_str().is_empty()
+            || relative_path.is_absolute()
+            || relative_path
+                .components()
+                .any(|component| !matches!(component, std::path::Component::Normal(_)))
+        {
+            return Err(format!(
+                "verified Modpack contains an unsafe relative path: {:?}",
+                file.relative_path
+            ));
+        }
+        if relative_path
+            .to_str()
+            .is_none_or(|path| path.replace(std::path::MAIN_SEPARATOR, "/") != file.relative_path)
+        {
+            return Err(format!(
+                "verified Modpack path is not canonical UTF-8: {:?}",
+                file.relative_path
+            ));
+        }
+        let component_count = relative_path.components().count();
+        let mut directory = PathBuf::new();
+        for component in relative_path
+            .components()
+            .take(component_count.saturating_sub(1))
+        {
+            directory.push(component.as_os_str());
+            if directory.components().count() > MAX_MOD_DIRECTORY_DEPTH {
+                return Err(format!(
+                    "verified Modpack nesting exceeds {MAX_MOD_DIRECTORY_DEPTH}: {:?}",
+                    file.relative_path
+                ));
+            }
+            directories.insert(directory.clone());
+            if directories.len() + files.len() > MAX_MOD_DIRECTORY_ENTRIES {
+                return Err(format!(
+                    "verified Modpack exceeds the {MAX_MOD_DIRECTORY_ENTRIES}-entry snapshot limit"
+                ));
+            }
+        }
+        let source_file = source.join(relative_path);
+        let destination_file = destination.join(relative_path);
+        let parent = destination_file.parent().ok_or_else(|| {
+            format!(
+                "verified Modpack snapshot path has no parent: {}",
+                destination_file.display()
+            )
+        })?;
+        fs::create_dir_all(parent).map_err(|error| {
+            snapshot_io_error(
+                format!(
+                    "cannot create verified Modpack snapshot subdirectory {}",
+                    parent.display()
+                ),
+                error,
+            )
+        })?;
+        copy_regular_file(
+            &source_file,
+            &destination_file,
+            MAX_MOD_FILE_BYTES,
+            &mut total_bytes,
+            MAX_MODPACK_BYTES,
+            "verified Modpack input",
+        )?;
+        let (snapshot_size, snapshot_sha256) = hash_snapshot_file(&destination_file)?;
+        if snapshot_size != file.byte_length || snapshot_sha256 != file.sha256 {
+            return Err(format!(
+                "Modpack input changed after selection; refusing to snapshot different bytes: {}",
+                source_file.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn hash_snapshot_file(path: &Path) -> Result<(u64, String), String> {
+    let mut file = open_regular_file(path, "verified Modpack snapshot").map_err(|error| {
+        format!(
+            "cannot open verified Modpack snapshot {}: {error}",
+            path.display()
+        )
+    })?;
+    let mut hasher = sha2::Sha256::new();
+    let mut bytes_read = 0_u64;
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|error| {
+            format!(
+                "cannot hash verified Modpack snapshot {}: {error}",
+                path.display()
+            )
+        })?;
+        if count == 0 {
+            break;
+        }
+        bytes_read = bytes_read.checked_add(count as u64).ok_or_else(|| {
+            format!(
+                "verified Modpack snapshot size overflow: {}",
+                path.display()
+            )
+        })?;
+        hasher.update(&buffer[..count]);
+    }
+    use sha2::Digest;
+    Ok((bytes_read, encode_hex(&hasher.finalize())))
+}
+
 fn copy_regular_file(
     source: &Path,
     destination: &Path,
@@ -1320,6 +1472,7 @@ mod tests {
                 expected_observer_sha256: &observer_digest,
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
+                modpack: None,
             },
         )
         .unwrap()
@@ -1352,6 +1505,7 @@ mod tests {
                 expected_observer_sha256: &observer_digest,
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: Some((&server_jar, &server_digest)),
+                modpack: None,
             },
         )
         .unwrap();
@@ -1375,6 +1529,75 @@ mod tests {
             fs::read(&snapshot_server_jar).unwrap(),
             b"pinned-server-bundle"
         );
+
+        drop(snapshot);
+        fs::remove_dir_all(source_root).unwrap();
+    }
+
+    #[test]
+    fn verified_modpack_snapshot_is_immutable_and_excludes_later_source_additions() {
+        use sha2::{Digest, Sha256};
+
+        let source_root = unique_temp_directory();
+        let classpath = source_root.join("classpath.jar");
+        let observer = source_root.join("observer.jar");
+        let native = source_root.join("native-agent.so");
+        let mods = source_root.join("mods");
+        fs::create_dir_all(mods.join("nested")).unwrap();
+        let mod_bytes = b"verified mod bytes";
+        fs::write(mods.join("nested/example.jar"), mod_bytes).unwrap();
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let files = [ModFileFingerprint {
+            relative_path: "nested/example.jar".into(),
+            byte_length: mod_bytes.len() as u64,
+            sha256: super::super::encode_hex(&Sha256::digest(mod_bytes)),
+        }];
+        let cache_directory = persistent_user_cache_directory().unwrap();
+        let snapshot = LaunchArtifactSnapshot::create_at(
+            &cache_directory,
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+                modpack: Some((&mods, &files)),
+            },
+        )
+        .unwrap();
+        let snapshot_mods = snapshot.mods_directory().unwrap().to_path_buf();
+        assert_eq!(
+            fs::read(snapshot_mods.join("nested/example.jar")).unwrap(),
+            mod_bytes
+        );
+        assert_eq!(
+            fs::metadata(snapshot_mods.join("nested/example.jar"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o222,
+            0
+        );
+
+        fs::write(
+            mods.join("nested/example.jar"),
+            b"concurrent Modpack rewrite",
+        )
+        .unwrap();
+        fs::write(mods.join("unselected.jar"), b"not in the attested profile").unwrap();
+        assert_eq!(
+            fs::read(snapshot_mods.join("nested/example.jar")).unwrap(),
+            mod_bytes
+        );
+        assert!(!snapshot_mods.join("unselected.jar").exists());
 
         drop(snapshot);
         fs::remove_dir_all(source_root).unwrap();
@@ -1473,6 +1696,7 @@ mod tests {
                 expected_observer_sha256: &observer_digest,
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
+                modpack: None,
             },
         )
         .err()

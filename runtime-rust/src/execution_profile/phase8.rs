@@ -778,6 +778,7 @@ pub(super) fn run_phase8_promotion_smoke_linux(
         expected_observer_sha256: &resolved.observer_agent_sha256,
         expected_native_sha256: native_agent_sha256,
         pinned_server_jar: None,
+        modpack: None,
     })?;
     let startup_inputs = prepare_full_java_startup_inputs(
         &resolved.game_directory,
