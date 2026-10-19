@@ -4398,7 +4398,11 @@ mod tests {
             .unwrap();
         let pid = child.id();
         let mut child_stdin = child.stdin.take().unwrap();
-        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        // This child fixture deliberately enters a shell loop that may be
+        // descheduled while Cargo/Gradle live tests are compiling in parallel.
+        // Keep the readiness assertion bounded without making it depend on a
+        // two-second host scheduling window.
+        let ready_deadline = Instant::now() + Duration::from_secs(10);
         while !ready_marker.exists() && Instant::now() < ready_deadline {
             thread::sleep(Duration::from_millis(5));
         }
@@ -4412,7 +4416,7 @@ mod tests {
                 panic!("simulate a panic while FullJava is being supervised");
             }))
         });
-        let stopping_deadline = Instant::now() + Duration::from_secs(2);
+        let stopping_deadline = Instant::now() + Duration::from_secs(10);
         while !stopping_marker.exists() && Instant::now() < stopping_deadline {
             thread::sleep(Duration::from_millis(5));
         }
