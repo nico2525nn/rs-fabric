@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T10:30:33Z
+Updated: 2026-10-19T10:34:53Z
 
 - Base `main` SHA: `05c7b763fb89dfc756c07524a9efb9587e0efcb7`
 - Working branch / worktree: `goal/m1-loaded-chunk-fixture` / `/run/media/nico/d/学校/app/rs-fabric-m1-loaded-chunk-fixture`
@@ -31,7 +31,7 @@ Updated: 2026-10-19T10:30:33Z
 
 ## Next executable actions
 
-1. Update PR #56's stale body and obtain a clean independent strict review of the latest exact pushed head; after every finding, repeat affected checks and live smokes.
+1. Keep the PR description synchronized with the latest pushed head and reports; obtain a clean independent strict review, and after every finding repeat affected checks and live smokes.
 2. Merge only after the exact-head gate is clear, then verify that main contains the reviewed tree.
 3. Start M2 on its existing dedicated worktree only after the M1 correction is cleanly merged. Continue M2–M12 in dependency order and keep this Goal active through M12 same-RC acceptance.
 
