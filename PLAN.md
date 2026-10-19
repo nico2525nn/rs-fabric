@@ -2006,6 +2006,25 @@ set, the supervisor rejects readiness and stops the child.
 IPv6 literals carrying an interface scope identifier (for example `fe80::1%eth0`) are unsupported
 in authenticated-v2 and are rejected during preflight before world claim.
 
+#### Phase 8 F: supervised Hybrid-to-FullJava promotion proof
+
+Phase 8 F keeps one supervisor and one world-authority lease across the Hybrid worker shutdown and
+the FullJava restart. The worker entry is an authenticated internal command; it receives the same
+sealed launch inputs, profile fingerprint, launch identity, and world identity that the supervisor
+validated before claiming the world. Promotion is allowed only after the worker is stopped and
+reaped and its bounded lifecycle evidence matches the authorized profile, world, saved-state
+sequence, and player identity. FullJava then uses the same held world inode and must report
+authenticated readiness, restore the world state and player inventory, and accept that same player
+again before the supervisor releases authority.
+
+The focused live proof is `python3 scripts/phase8-promotion-smoke.py`. It builds the pinned Minecraft
+1.20.1/Fabric fixture locally, runs the Rust and Gradle checks, and exercises successful promotion
+plus rejection of an unauthenticated second worker, an unpinned or changed profile, and missing
+save proof. A worker that ignores graceful shutdown is force-stopped and reaped; the world authority
+is quarantined until the supervisor exits. This proof is Linux-only and covers the pinned fixture
+profile; it does not claim promotion support for arbitrary modpacks or general automatic promotion
+through the ordinary launch selector.
+
 ### Phase 9
 
 Createを巨大Java islandとして動かす。

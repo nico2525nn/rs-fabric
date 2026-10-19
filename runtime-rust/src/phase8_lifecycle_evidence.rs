@@ -1,6 +1,5 @@
 use uuid::Uuid;
 
-#[cfg(test)]
 const MAX_EVIDENCE_BYTES: usize = 1024;
 const MAGIC: &str = "RSF8L1";
 
@@ -15,7 +14,6 @@ pub struct WorkerSaveEvidence {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg(test)]
 pub struct RestoredWorldEvidence {
     pub world_id: Uuid,
     pub profile_sha256: String,
@@ -24,7 +22,6 @@ pub struct RestoredWorldEvidence {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg(test)]
 pub struct RestoredPlayerEvidence {
     pub world_id: Uuid,
     pub profile_sha256: String,
@@ -33,7 +30,6 @@ pub struct RestoredPlayerEvidence {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[cfg(test)]
 pub struct FullJavaLifecycleEvidence {
     pub world: RestoredWorldEvidence,
     pub player: RestoredPlayerEvidence,
@@ -55,7 +51,6 @@ pub fn encode_worker_save(evidence: &WorkerSaveEvidence) -> Result<Vec<u8>, Stri
     .into_bytes())
 }
 
-#[cfg(test)]
 pub fn decode_worker_save(bytes: &[u8]) -> Result<WorkerSaveEvidence, String> {
     let fields = decode_single_record(bytes, "S", 8)?;
     let world_id = parse_uuid(fields[2], "worker world identity")?;
@@ -99,7 +94,6 @@ pub fn encode_restored_player(evidence: &RestoredPlayerEvidence) -> Result<Vec<u
     .into_bytes())
 }
 
-#[cfg(test)]
 pub fn decode_full_java(bytes: &[u8]) -> Result<FullJavaLifecycleEvidence, String> {
     if bytes.len() > MAX_EVIDENCE_BYTES || !bytes.ends_with(b"\n") {
         return Err("Phase 8 FullJava lifecycle evidence is missing or exceeds its bound".into());
@@ -134,7 +128,6 @@ pub fn decode_full_java(bytes: &[u8]) -> Result<FullJavaLifecycleEvidence, Strin
     Ok(FullJavaLifecycleEvidence { world, player })
 }
 
-#[cfg(test)]
 fn decode_single_record<'a>(
     bytes: &'a [u8],
     record_type: &str,
@@ -151,7 +144,6 @@ fn decode_single_record<'a>(
     parse_fields(&text[..text.len() - 1], record_type, expected_fields)
 }
 
-#[cfg(test)]
 fn parse_fields<'a>(
     line: &'a str,
     record_type: &str,
@@ -166,7 +158,6 @@ fn parse_fields<'a>(
     Ok(fields)
 }
 
-#[cfg(test)]
 fn parse_uuid(value: &str, description: &str) -> Result<Uuid, String> {
     let parsed = Uuid::parse_str(value)
         .map_err(|error| format!("Phase 8 {description} is not a UUID: {error}"))?;
@@ -189,7 +180,6 @@ fn validate_profile_digest(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
 fn parse_profile_digest(value: &str) -> Result<String, String> {
     validate_profile_digest(value)?;
     Ok(value.to_owned())
@@ -210,7 +200,6 @@ fn validate_world_state(sequence: u64, marker: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
 fn parse_positive_u64(value: &str, description: &str) -> Result<u64, String> {
     let parsed = value
         .parse::<u64>()
@@ -223,7 +212,6 @@ fn parse_positive_u64(value: &str, description: &str) -> Result<u64, String> {
     Ok(parsed)
 }
 
-#[cfg(test)]
 fn parse_marker(value: &str, description: &str) -> Result<String, String> {
     validate_world_state(1, value)
         .map_err(|_| format!("Phase 8 {description} marker is invalid"))?;
@@ -237,7 +225,6 @@ fn validate_diamond_count(value: i32) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
 fn parse_diamond_count(value: &str) -> Result<i32, String> {
     let parsed = value
         .parse::<i32>()
