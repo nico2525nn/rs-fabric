@@ -1,7 +1,10 @@
+use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use uuid::Uuid;
+
+use crate::world_authority::WorldAuthorityLease;
 
 /// A Rust grant must arrive strictly before this monotonic deadline.
 pub const TICK_PERMIT_DEADLINE: Duration = Duration::from_secs(2);
@@ -9,15 +12,25 @@ pub const TICK_PERMIT_DEADLINE: Duration = Duration::from_secs(2);
 /// The transaction contract reserves at most 1 MiB for one tick's inputs.
 pub const MAX_TICK_INPUT_BYTES: usize = 1024 * 1024;
 
+#[cfg(test)]
+fn test_world_id() -> Uuid {
+    Uuid::from_u128(0x3ac9_5ed2_5598_4d72_80e7_47fe_0000)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TickGateFault {
     Cancelled,
     InvalidEpoch,
+    InvalidWorldIdentity,
+    InvalidProtocolVersion,
     StaleEpoch,
+    WorldIdentityMismatch,
+    ProtocolVersionMismatch,
     ConcurrentRequest,
     TickCounterMismatch,
     SequenceExhausted,
     SequenceMismatch,
+    IdempotencyKeyMismatch,
     MissingPendingRequest,
     PermitDeadlineExpired,
     InputBatchTooLarge,
@@ -33,19 +46,70 @@ pub enum TickCoordinatorError {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TickRequest {
-    pub epoch: Uuid,
-    pub sequence: u64,
+    identity: TickInputIdentity,
     pub tick_counter_before: u64,
     pub deadline: Instant,
 }
 
+/// Identity binding for one immutable cross-language tick input batch.
+///
+/// A batch is valid only for the persisted world, negotiated protocol, fresh
+/// process epoch, tick sequence, and idempotency key that created its request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TickInputIdentity {
+    world_id: Uuid,
+    protocol_version: u32,
+    epoch: Uuid,
+    sequence: u64,
+    idempotency_key: Uuid,
+}
+
+impl TickRequest {
+    pub fn input_identity(&self) -> TickInputIdentity {
+        self.identity
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.identity.sequence
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.identity.idempotency_key
+    }
+}
+
+impl TickInputIdentity {
+    pub fn world_id(&self) -> Uuid {
+        self.world_id
+    }
+
+    pub fn protocol_version(&self) -> u32 {
+        self.protocol_version
+    }
+
+    pub fn epoch(&self) -> Uuid {
+        self.epoch
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.idempotency_key
+    }
+}
+
 /// A protocol-validated immutable tick input batch.
 ///
-/// The fields and constructor stay private so callers cannot admit raw wire
-/// bytes as validated input. The protocol validator will be the only
-/// production constructor when the cross-language transaction path is wired.
+/// The identity must be extracted from the complete encoded request, including
+/// its protocol metadata and framing. The fields and constructor stay private
+/// so callers cannot label raw wire bytes as validated input. The bounded
+/// protocol validator will be the only production constructor when the
+/// cross-language transaction path is wired.
 #[derive(Debug, Eq, PartialEq)]
 pub struct ValidatedTickInputBatch {
+    identity: TickInputIdentity,
     bytes: Box<[u8]>,
 }
 
@@ -54,9 +118,14 @@ impl ValidatedTickInputBatch {
         &self.bytes
     }
 
+    pub fn identity(&self) -> TickInputIdentity {
+        self.identity
+    }
+
     #[cfg(test)]
-    fn for_test(bytes: Vec<u8>) -> Self {
+    fn for_test(identity: TickInputIdentity, bytes: Vec<u8>) -> Self {
         Self {
+            identity,
             bytes: bytes.into_boxed_slice(),
         }
     }
@@ -65,8 +134,7 @@ impl ValidatedTickInputBatch {
 /// One immutable input batch granted for exactly one Java lifecycle tick.
 #[derive(Debug)]
 pub struct TickPermit {
-    epoch: Uuid,
-    sequence: u64,
+    identity: TickInputIdentity,
     tick_counter_before: u64,
     input_batch: Box<[u8]>,
     lifecycle: Arc<Mutex<PermitLifecycle>>,
@@ -74,8 +142,7 @@ pub struct TickPermit {
 
 impl PartialEq for TickPermit {
     fn eq(&self, other: &Self) -> bool {
-        self.epoch == other.epoch
-            && self.sequence == other.sequence
+        self.identity == other.identity
             && self.tick_counter_before == other.tick_counter_before
             && self.input_batch == other.input_batch
     }
@@ -85,11 +152,23 @@ impl Eq for TickPermit {}
 
 impl TickPermit {
     pub fn epoch(&self) -> Uuid {
-        self.epoch
+        self.identity.epoch
+    }
+
+    pub fn world_id(&self) -> Uuid {
+        self.identity.world_id
+    }
+
+    pub fn protocol_version(&self) -> u32 {
+        self.identity.protocol_version
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.identity.idempotency_key
     }
 
     pub fn sequence(&self) -> u64 {
-        self.sequence
+        self.identity.sequence
     }
 
     pub fn tick_counter_before(&self) -> u64 {
@@ -110,10 +189,7 @@ impl TickPermit {
         let Some(active) = lifecycle.active.as_mut() else {
             return false;
         };
-        if active.epoch != self.epoch
-            || active.sequence != self.sequence
-            || active.phase != PermitPhase::Granted
-        {
+        if active.identity != self.identity || active.phase != PermitPhase::Granted {
             return false;
         }
         active.phase = PermitPhase::Started;
@@ -129,8 +205,7 @@ enum PermitPhase {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct ActivePermit {
-    epoch: Uuid,
-    sequence: u64,
+    identity: TickInputIdentity,
     phase: PermitPhase,
 }
 
@@ -148,8 +223,7 @@ fn lock_lifecycle(lifecycle: &Mutex<PermitLifecycle>) -> MutexGuard<'_, PermitLi
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct InFlightTick {
-    epoch: Uuid,
-    sequence: u64,
+    identity: TickInputIdentity,
     tick_counter_before: u64,
 }
 
@@ -159,7 +233,10 @@ struct InFlightTick {
 /// at its real tick entry; Rust grants at most one permit and cannot issue the
 /// next sequence until the matching Java tick counter acknowledgement arrives.
 #[derive(Debug)]
-pub struct TickPermitCoordinator {
+pub struct TickPermitCoordinator<'world> {
+    world_id: Uuid,
+    protocol_version: u32,
+    _world_authority: PhantomData<&'world WorldAuthorityLease>,
     epoch: Option<Uuid>,
     next_sequence: Option<u64>,
     last_acknowledged_tick_counter: Option<u64>,
@@ -169,37 +246,47 @@ pub struct TickPermitCoordinator {
     failure: Option<TickGateFault>,
 }
 
-impl Default for TickPermitCoordinator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Drop for TickPermitCoordinator {
+impl Drop for TickPermitCoordinator<'_> {
     fn drop(&mut self) {
         self.close_with(TickGateFault::Cancelled);
     }
 }
 
-impl TickPermitCoordinator {
-    pub fn new() -> Self {
-        Self {
-            epoch: Some(Uuid::new_v4()),
-            next_sequence: Some(1),
-            last_acknowledged_tick_counter: None,
-            pending_request: None,
-            in_flight: None,
-            lifecycle: Arc::new(Mutex::new(PermitLifecycle::default())),
-            failure: None,
-        }
+impl<'world> TickPermitCoordinator<'world> {
+    /// Creates a coordinator bound to the active persisted world identity and
+    /// negotiated cross-language protocol version.
+    ///
+    /// The runtime must retain `world_authority` for the full lifetime of the
+    /// server and coordinator.
+    pub fn new(
+        world_authority: &'world WorldAuthorityLease,
+        protocol_version: u32,
+    ) -> Result<Self, TickCoordinatorError> {
+        Self::from_context(world_authority.world_id(), protocol_version, Uuid::new_v4())
     }
 
-    #[cfg(test)]
-    fn from_epoch(epoch: Uuid) -> Result<Self, TickCoordinatorError> {
+    fn from_context(
+        world_id: Uuid,
+        protocol_version: u32,
+        epoch: Uuid,
+    ) -> Result<Self, TickCoordinatorError> {
+        if world_id.is_nil() {
+            return Err(TickCoordinatorError::Fault(
+                TickGateFault::InvalidWorldIdentity,
+            ));
+        }
+        if protocol_version == 0 {
+            return Err(TickCoordinatorError::Fault(
+                TickGateFault::InvalidProtocolVersion,
+            ));
+        }
         if epoch.is_nil() {
             return Err(TickCoordinatorError::Fault(TickGateFault::InvalidEpoch));
         }
         Ok(Self {
+            world_id,
+            protocol_version,
+            _world_authority: PhantomData,
             epoch: Some(epoch),
             next_sequence: Some(1),
             last_acknowledged_tick_counter: None,
@@ -208,6 +295,11 @@ impl TickPermitCoordinator {
             lifecycle: Arc::new(Mutex::new(PermitLifecycle::default())),
             failure: None,
         })
+    }
+
+    #[cfg(test)]
+    fn from_epoch(epoch: Uuid) -> Result<Self, TickCoordinatorError> {
+        Self::from_context(test_world_id(), 1, epoch)
     }
 
     #[cfg(test)]
@@ -270,9 +362,15 @@ impl TickPermitCoordinator {
         let Some(deadline) = now.checked_add(TICK_PERMIT_DEADLINE) else {
             return self.reject(TickGateFault::PermitDeadlineExpired);
         };
-        let request = TickRequest {
+        let identity = TickInputIdentity {
+            world_id: self.world_id,
+            protocol_version: self.protocol_version,
             epoch,
             sequence,
+            idempotency_key: Uuid::new_v4(),
+        };
+        let request = TickRequest {
+            identity,
             tick_counter_before,
             deadline,
         };
@@ -282,11 +380,9 @@ impl TickPermitCoordinator {
 
     pub fn grant(
         &mut self,
-        epoch: Uuid,
-        sequence: u64,
         input_batch: ValidatedTickInputBatch,
     ) -> Result<TickPermit, TickCoordinatorError> {
-        self.grant_with_clock(epoch, sequence, input_batch, Instant::now)
+        self.grant_with_clock(input_batch, Instant::now)
     }
 
     #[cfg(test)]
@@ -297,30 +393,44 @@ impl TickPermitCoordinator {
         now: Instant,
         input_batch: Vec<u8>,
     ) -> Result<TickPermit, TickCoordinatorError> {
+        self.require_admission()?;
+        let Some(request) = self.pending_request else {
+            return self.reject(TickGateFault::MissingPendingRequest);
+        };
+        let mut identity = request.input_identity();
+        identity.epoch = epoch;
+        identity.sequence = sequence;
         self.grant_with_clock(
-            epoch,
-            sequence,
-            ValidatedTickInputBatch::for_test(input_batch),
+            ValidatedTickInputBatch::for_test(identity, input_batch),
             || now,
         )
     }
 
     fn grant_with_clock(
         &mut self,
-        epoch: Uuid,
-        sequence: u64,
         input_batch: ValidatedTickInputBatch,
         now: impl FnOnce() -> Instant,
     ) -> Result<TickPermit, TickCoordinatorError> {
         self.require_admission()?;
-        if self.epoch != Some(epoch) {
+        if input_batch.identity.world_id != self.world_id {
+            return self.reject(TickGateFault::WorldIdentityMismatch);
+        }
+        if input_batch.identity.protocol_version != self.protocol_version {
+            return self.reject(TickGateFault::ProtocolVersionMismatch);
+        }
+        if self.epoch != Some(input_batch.identity.epoch) {
             return self.reject(TickGateFault::StaleEpoch);
         }
         let Some(request) = self.pending_request else {
             return self.reject(TickGateFault::MissingPendingRequest);
         };
-        if request.epoch != epoch || request.sequence != sequence {
+        if request.identity.epoch != input_batch.identity.epoch
+            || request.identity.sequence != input_batch.identity.sequence
+        {
             return self.reject(TickGateFault::SequenceMismatch);
+        }
+        if request.identity.idempotency_key != input_batch.identity.idempotency_key {
+            return self.reject(TickGateFault::IdempotencyKeyMismatch);
         }
         if input_batch.bytes.len() > MAX_TICK_INPUT_BYTES {
             return self.reject(TickGateFault::InputBatchTooLarge);
@@ -334,8 +444,7 @@ impl TickPermitCoordinator {
                 Some(TickGateFault::PermitDeadlineExpired)
             } else {
                 lifecycle.active = Some(ActivePermit {
-                    epoch,
-                    sequence,
+                    identity: input_batch.identity,
                     phase: PermitPhase::Granted,
                 });
                 None
@@ -346,13 +455,11 @@ impl TickPermitCoordinator {
         }
         self.pending_request = None;
         self.in_flight = Some(InFlightTick {
-            epoch,
-            sequence,
+            identity: input_batch.identity,
             tick_counter_before: request.tick_counter_before,
         });
         Ok(TickPermit {
-            epoch,
-            sequence,
+            identity: input_batch.identity,
             tick_counter_before: request.tick_counter_before,
             input_batch: input_batch.bytes,
             lifecycle: Arc::clone(&self.lifecycle),
@@ -395,16 +502,15 @@ impl TickPermitCoordinator {
             self.require_admission()?;
             return self.reject(TickGateFault::MissingPermit);
         };
-        if in_flight.epoch != epoch {
+        if in_flight.identity.epoch != epoch {
             return self.reject(TickGateFault::StaleEpoch);
         }
-        if in_flight.sequence != sequence {
+        if in_flight.identity.sequence != sequence {
             return self.reject(TickGateFault::SequenceMismatch);
         }
         if lock_lifecycle(&self.lifecycle).active
             != Some(ActivePermit {
-                epoch,
-                sequence,
+                identity: in_flight.identity,
                 phase: PermitPhase::Started,
             })
         {
@@ -421,8 +527,7 @@ impl TickPermitCoordinator {
             let mut lifecycle = lock_lifecycle(&self.lifecycle);
             if lifecycle.active
                 != Some(ActivePermit {
-                    epoch,
-                    sequence,
+                    identity: in_flight.identity,
                     phase: PermitPhase::Started,
                 })
             {
@@ -487,14 +592,17 @@ impl TickPermitCoordinator {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::sync::{Arc, Barrier, Mutex};
     use std::time::{Duration, Instant};
 
     use uuid::Uuid;
 
+    use crate::world_authority::WorldAuthorityLease;
+
     use super::{
-        TickCoordinatorError, TickGateFault, TickPermitCoordinator, ValidatedTickInputBatch,
-        MAX_TICK_INPUT_BYTES, TICK_PERMIT_DEADLINE,
+        test_world_id, TickCoordinatorError, TickGateFault, TickPermitCoordinator,
+        ValidatedTickInputBatch, MAX_TICK_INPUT_BYTES, TICK_PERMIT_DEADLINE,
     };
 
     fn epoch() -> Uuid {
@@ -506,21 +614,64 @@ mod tests {
     }
 
     #[test]
+    fn production_constructor_binds_the_world_lease_and_rejects_unnegotiated_version() {
+        let world_root = std::env::temp_dir().join(format!(
+            "rs-fabric-tick-authority-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&world_root).unwrap();
+        let world_authority = WorldAuthorityLease::acquire(&world_root).unwrap();
+        let coordinator = TickPermitCoordinator::new(&world_authority, 7).unwrap();
+        let next_process_epoch = TickPermitCoordinator::new(&world_authority, 7).unwrap();
+
+        assert_eq!(coordinator.world_id, world_authority.world_id());
+        assert_eq!(coordinator.protocol_version, 7);
+        assert!(!coordinator.epoch.unwrap().is_nil());
+        assert_ne!(coordinator.epoch, next_process_epoch.epoch);
+        assert_eq!(
+            TickPermitCoordinator::new(&world_authority, 0).err(),
+            Some(TickCoordinatorError::Fault(
+                TickGateFault::InvalidProtocolVersion
+            ))
+        );
+
+        drop(coordinator);
+        drop(next_process_epoch);
+        drop(world_authority);
+        fs::remove_dir_all(world_root).unwrap();
+    }
+
+    #[test]
+    fn test_coordinator_context_rejects_nil_world_and_epoch() {
+        assert_eq!(
+            TickPermitCoordinator::from_context(Uuid::nil(), 1, epoch()).err(),
+            Some(TickCoordinatorError::Fault(
+                TickGateFault::InvalidWorldIdentity
+            ))
+        );
+        assert_eq!(
+            TickPermitCoordinator::from_context(test_world_id(), 1, Uuid::nil()).err(),
+            Some(TickCoordinatorError::Fault(TickGateFault::InvalidEpoch))
+        );
+    }
+
+    #[test]
     fn one_rust_permit_matches_one_java_tick_before_next_sequence() {
         let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
         let now = start();
         let request = gate.request_tick_at(epoch(), 90, now).unwrap();
-        assert_eq!(request.sequence, 1);
+        assert_eq!(request.sequence(), 1);
 
         let permit = gate
             .grant_at(
                 epoch(),
-                request.sequence,
+                request.sequence(),
                 now + Duration::from_millis(1),
                 vec![1, 2, 3],
             )
             .unwrap();
-        assert_eq!(permit.sequence, 1);
+        assert_eq!(permit.sequence(), 1);
         assert_eq!(permit.tick_counter_before, 90);
         assert_eq!(permit.input_batch(), [1, 2, 3]);
         assert_eq!(
@@ -539,25 +690,25 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 90, now).unwrap();
         assert!(gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
-        gate.acknowledge(epoch(), request.sequence, 91).unwrap();
+        gate.acknowledge(epoch(), request.sequence(), 91).unwrap();
 
         let next = gate
             .request_tick_at(epoch(), 91, now + Duration::from_millis(50))
             .unwrap();
-        assert_eq!(next.sequence, 2);
+        assert_eq!(next.sequence(), 2);
         assert!(gate
             .grant_at(
                 epoch(),
-                next.sequence,
+                next.sequence(),
                 now + Duration::from_millis(50),
                 Vec::new(),
             )
             .unwrap()
             .try_begin_tick());
-        gate.acknowledge(epoch(), next.sequence, 92).unwrap();
+        gate.acknowledge(epoch(), next.sequence(), 92).unwrap();
     }
 
     #[test]
@@ -568,12 +719,12 @@ mod tests {
         let permit = gate
             .grant_at(
                 epoch(),
-                request.sequence,
+                request.sequence(),
                 request.deadline - Duration::from_nanos(1),
                 Vec::new(),
             )
             .unwrap();
-        assert_eq!(permit.sequence, 1);
+        assert_eq!(permit.sequence(), 1);
         assert!(gate.is_admitted());
     }
 
@@ -584,7 +735,7 @@ mod tests {
         let request = gate.request_tick_at(epoch(), 0, now).unwrap();
         assert_eq!(request.deadline, now + TICK_PERMIT_DEADLINE);
         assert_eq!(
-            gate.grant_at(epoch(), request.sequence, request.deadline, Vec::new()),
+            gate.grant_at(epoch(), request.sequence(), request.deadline, Vec::new()),
             Err(TickCoordinatorError::Fault(
                 TickGateFault::PermitDeadlineExpired
             ))
@@ -600,7 +751,7 @@ mod tests {
         assert_eq!(
             gate.grant_at(
                 epoch(),
-                request.sequence,
+                request.sequence(),
                 request.deadline + Duration::from_nanos(1),
                 Vec::new()
             ),
@@ -617,11 +768,10 @@ mod tests {
         gate.pending_request.as_mut().unwrap().deadline = Instant::now() - Duration::from_nanos(1);
 
         assert_eq!(
-            gate.grant(
-                epoch(),
-                request.sequence,
-                ValidatedTickInputBatch::for_test(Vec::new()),
-            ),
+            gate.grant(ValidatedTickInputBatch::for_test(
+                request.input_identity(),
+                Vec::new()
+            ),),
             Err(TickCoordinatorError::Fault(
                 TickGateFault::PermitDeadlineExpired
             ))
@@ -634,11 +784,11 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 10, now).unwrap();
         let _permit = gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap();
 
         assert_eq!(
-            gate.acknowledge(epoch(), request.sequence, 11),
+            gate.acknowledge(epoch(), request.sequence(), 11),
             Err(TickCoordinatorError::Fault(TickGateFault::MissingPermit))
         );
         assert_eq!(gate.failure(), Some(TickGateFault::MissingPermit));
@@ -650,7 +800,7 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 10, now).unwrap();
         let permit = gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap();
 
         gate.close();
@@ -658,7 +808,7 @@ mod tests {
         assert!(!permit.try_begin_tick());
         assert_eq!(gate.in_flight, None);
         assert_eq!(
-            gate.acknowledge(epoch(), request.sequence, 11),
+            gate.acknowledge(epoch(), request.sequence(), 11),
             Err(TickCoordinatorError::AdmissionClosed)
         );
     }
@@ -670,7 +820,7 @@ mod tests {
             let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
             let request = gate.request_tick_at(epoch(), 10, now).unwrap();
             let permit = gate
-                .grant_at(epoch(), request.sequence, now, Vec::new())
+                .grant_at(epoch(), request.sequence(), now, Vec::new())
                 .unwrap();
             (gate, permit)
         };
@@ -685,16 +835,16 @@ mod tests {
         let now = start();
         let first_request = gate.request_tick_at(epoch(), 10, now).unwrap();
         let first = gate
-            .grant_at(epoch(), first_request.sequence, now, Vec::new())
+            .grant_at(epoch(), first_request.sequence(), now, Vec::new())
             .unwrap();
         assert!(first.try_begin_tick());
         assert!(!first.try_begin_tick());
-        gate.acknowledge(epoch(), first_request.sequence, 11)
+        gate.acknowledge(epoch(), first_request.sequence(), 11)
             .unwrap();
 
         let next = gate.request_tick_at(epoch(), 11, now).unwrap();
         let second = gate
-            .grant_at(epoch(), next.sequence, now, Vec::new())
+            .grant_at(epoch(), next.sequence(), now, Vec::new())
             .unwrap();
         assert!(!first.try_begin_tick());
         assert!(second.try_begin_tick());
@@ -706,14 +856,14 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 10, now).unwrap();
         let permit = gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap();
         assert!(permit.try_begin_tick());
 
         gate.close();
 
         assert!(!permit.try_begin_tick());
-        gate.acknowledge(epoch(), request.sequence, 11).unwrap();
+        gate.acknowledge(epoch(), request.sequence(), 11).unwrap();
         assert!(!gate.is_admitted());
         assert_eq!(gate.in_flight, None);
     }
@@ -728,11 +878,10 @@ mod tests {
                 let mut gate = gate.lock().unwrap();
                 let request = gate.request_tick(epoch(), 10).unwrap();
                 Arc::new(
-                    gate.grant(
-                        epoch(),
-                        request.sequence,
-                        ValidatedTickInputBatch::for_test(Vec::new()),
-                    )
+                    gate.grant(ValidatedTickInputBatch::for_test(
+                        request.input_identity(),
+                        Vec::new(),
+                    ))
                     .unwrap(),
                 )
             };
@@ -778,7 +927,7 @@ mod tests {
         assert!(gate.expire_pending_at(request.deadline));
         assert_eq!(gate.failure(), Some(TickGateFault::PermitDeadlineExpired));
         assert_eq!(
-            gate.grant_at(epoch(), request.sequence, request.deadline, Vec::new()),
+            gate.grant_at(epoch(), request.sequence(), request.deadline, Vec::new()),
             Err(TickCoordinatorError::AdmissionClosed)
         );
     }
@@ -810,6 +959,91 @@ mod tests {
     }
 
     #[test]
+    fn validated_batch_cannot_be_replayed_into_a_later_sequence() {
+        let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
+        let now = start();
+        let first_request = gate.request_tick_at(epoch(), 0, now).unwrap();
+        let stale_batch =
+            ValidatedTickInputBatch::for_test(first_request.input_identity(), vec![1, 2, 3]);
+        assert!(gate
+            .grant_at(epoch(), first_request.sequence(), now, vec![1, 2, 3])
+            .unwrap()
+            .try_begin_tick());
+        gate.acknowledge(epoch(), first_request.sequence(), 1)
+            .unwrap();
+
+        let second_request = gate.request_tick_at(epoch(), 1, now).unwrap();
+        assert_eq!(second_request.sequence(), first_request.sequence() + 1);
+        assert_ne!(
+            second_request.idempotency_key(),
+            first_request.idempotency_key()
+        );
+        assert_eq!(
+            gate.grant(stale_batch),
+            Err(TickCoordinatorError::Fault(TickGateFault::SequenceMismatch))
+        );
+        assert_eq!(gate.failure(), Some(TickGateFault::SequenceMismatch));
+    }
+
+    #[test]
+    fn validated_batch_identity_can_be_consumed_only_once() {
+        let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
+        let request = gate.request_tick_at(epoch(), 0, start()).unwrap();
+        let duplicate = ValidatedTickInputBatch::for_test(request.input_identity(), Vec::new());
+        let permit = gate
+            .grant_at(epoch(), request.sequence(), start(), Vec::new())
+            .unwrap();
+        assert!(permit.try_begin_tick());
+        assert_eq!(
+            gate.grant(duplicate),
+            Err(TickCoordinatorError::Fault(
+                TickGateFault::MissingPendingRequest
+            ))
+        );
+        gate.acknowledge(epoch(), request.sequence(), 1).unwrap();
+        assert_eq!(gate.epoch(), None);
+    }
+
+    #[test]
+    fn validated_batch_must_match_persisted_world_and_negotiated_protocol() {
+        let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
+        let request = gate.request_tick_at(epoch(), 0, start()).unwrap();
+        let mut identity = request.input_identity();
+        identity.world_id = Uuid::from_u128(0x3ac9_5ed2_5598_4d72_80e7_47fe_0003);
+        assert_eq!(
+            gate.grant(ValidatedTickInputBatch::for_test(identity, Vec::new())),
+            Err(TickCoordinatorError::Fault(
+                TickGateFault::WorldIdentityMismatch
+            ))
+        );
+
+        let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
+        let request = gate.request_tick_at(epoch(), 0, start()).unwrap();
+        let mut identity = request.input_identity();
+        identity.protocol_version += 1;
+        assert_eq!(
+            gate.grant(ValidatedTickInputBatch::for_test(identity, Vec::new())),
+            Err(TickCoordinatorError::Fault(
+                TickGateFault::ProtocolVersionMismatch
+            ))
+        );
+    }
+
+    #[test]
+    fn validated_batch_must_match_request_idempotency_key() {
+        let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
+        let request = gate.request_tick_at(epoch(), 0, start()).unwrap();
+        let mut identity = request.input_identity();
+        identity.idempotency_key = Uuid::new_v4();
+        assert_eq!(
+            gate.grant(ValidatedTickInputBatch::for_test(identity, Vec::new())),
+            Err(TickCoordinatorError::Fault(
+                TickGateFault::IdempotencyKeyMismatch
+            ))
+        );
+    }
+
+    #[test]
     fn sequence_mismatch_closes_pending_request() {
         let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
         let now = start();
@@ -833,12 +1067,12 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 5, now).unwrap();
         assert!(gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
-        gate.acknowledge(epoch(), request.sequence, 6).unwrap();
+        gate.acknowledge(epoch(), request.sequence(), 6).unwrap();
         assert_eq!(
-            gate.acknowledge(epoch(), request.sequence, 6),
+            gate.acknowledge(epoch(), request.sequence(), 6),
             Err(TickCoordinatorError::Fault(TickGateFault::MissingPermit))
         );
     }
@@ -849,11 +1083,11 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 5, now).unwrap();
         assert!(gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
         assert_eq!(
-            gate.acknowledge(epoch(), request.sequence, 7),
+            gate.acknowledge(epoch(), request.sequence(), 7),
             Err(TickCoordinatorError::Fault(
                 TickGateFault::TickCounterDidNotAdvanceOnce
             ))
@@ -869,7 +1103,7 @@ mod tests {
         assert_eq!(
             gate.grant_at(
                 epoch(),
-                request.sequence,
+                request.sequence(),
                 now,
                 vec![0; MAX_TICK_INPUT_BYTES + 1]
             ),
@@ -888,7 +1122,7 @@ mod tests {
         let permit = gate
             .grant_at(
                 epoch(),
-                request.sequence,
+                request.sequence(),
                 now,
                 vec![0; MAX_TICK_INPUT_BYTES],
             )
@@ -911,10 +1145,10 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), 0, now).unwrap();
         assert!(gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
-        gate.acknowledge(epoch(), request.sequence, 1).unwrap();
+        gate.acknowledge(epoch(), request.sequence(), 1).unwrap();
         assert_eq!(gate.next_sequence, None);
         assert_eq!(
             gate.request_tick_at(epoch(), 1, now),
@@ -931,11 +1165,11 @@ mod tests {
         let now = start();
         let request = gate.request_tick_at(epoch(), u64::MAX, now).unwrap();
         assert!(gate
-            .grant_at(epoch(), request.sequence, now, Vec::new())
+            .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
         assert_eq!(
-            gate.acknowledge(epoch(), request.sequence, 0),
+            gate.acknowledge(epoch(), request.sequence(), 0),
             Err(TickCoordinatorError::Fault(
                 TickGateFault::TickCounterDidNotAdvanceOnce
             ))
@@ -951,7 +1185,7 @@ mod tests {
         assert_eq!(gate.failure(), Some(TickGateFault::Cancelled));
         assert_eq!(gate.epoch(), None);
         assert_eq!(
-            gate.grant_at(epoch(), request.sequence, start(), Vec::new()),
+            gate.grant_at(epoch(), request.sequence(), start(), Vec::new()),
             Err(TickCoordinatorError::AdmissionClosed)
         );
     }
