@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T03:45:20Z
+Updated: 2026-10-19T03:49:40Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
 Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54), current pushed head `58e451bc7165eb3ae8882cc9dc1aa55a07954eff`
@@ -31,7 +31,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## In progress
 
-- Running M0's remaining Create, spatial/benchmark, and promotion checks locally on the pinned base.
+- Running M0's remaining Create, spatial/benchmark, and promotion checks locally on the pinned base. The first Phase 9 invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. Retry with the default private persistent `$HOME/.cache` only for launch snapshots.
 - The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
 - Reviewing the four open draft PRs without closing or merging them.
 
@@ -46,7 +46,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - Source/base under test: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; environment and exact commands are in `VERIFICATION.md`.
 - No-JNI and JNI Rust unit tests, Clippy, frontend build/tests, Python selection tests, and the bounded Phase 1 live client are recorded under `logs/` on the persistent D-drive cache.
-- Phase4 runtime-guard, generated launch-attestation acceptance, and bounded FullJava world-authority/recovery probes passed. Create/spatial/benchmark/promotion live checks remain pending.
+- Phase4 runtime-guard, generated launch-attestation acceptance, and bounded FullJava world-authority/recovery probes passed. Create/spatial/benchmark/promotion live checks remain pending; the first Phase 9 attempt failed its private-cache precondition before starting Minecraft.
 - GitHub run `39195786338` was created on the branch push and failed with zero jobs, zero check runs, and no retrievable log. Local actionlint identified the invalid job-level `runner` context used by that draft; it is now moved into a setup step using `RUNNER_TEMP`/`GITHUB_ENV`. GitHub supplied no run diagnostic, so the exact platform-side failure remains unconfirmed. No Actions rerun or manual dispatch has been made.
 
 ## Next three executable actions
