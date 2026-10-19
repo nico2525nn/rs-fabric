@@ -3,14 +3,28 @@
 
 import argparse
 import collections
+import hashlib
 import json
+import math
 import socket
 import struct
 import time
 import zlib
 
+MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
+MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
+MAX_RESPONSE_PACKET_COUNT = 16384
+MAX_RETAINED_PACKET_DIAGNOSTICS = 64
+MAX_RESPONSE_CHUNK_COUNT = 512
+MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
+MAX_PROBE_TIMEOUT_SECONDS = 120.0
+
 
 def encode_varint(value):
+    if not -(1 << 31) <= value < (1 << 31):
+        raise ValueError("VarInt value is outside the signed 32-bit range")
+    if value < 0:
+        value &= 0xFFFFFFFF
     out = bytearray()
     while True:
         byte = value & 0x7F
@@ -23,21 +37,30 @@ def encode_varint(value):
 
 
 def decode_varint(data, offset=0):
-    value = shift = 0
-    while True:
+    value = 0
+    for index in range(5):
         if offset >= len(data):
             raise EOFError("short VarInt")
         byte = data[offset]
         offset += 1
-        value |= (byte & 0x7F) << shift
+        payload = byte & 0x7F
+        if index == 4 and payload > 0x0F:
+            raise ValueError("VarInt exceeds the signed 32-bit range")
+        value |= payload << (index * 7)
         if not byte & 0x80:
+            if index > 0 and payload == 0:
+                raise ValueError("non-canonical VarInt encoding")
+            if value & (1 << 31):
+                value -= 1 << 32
             return value, offset
-        shift += 7
-        if shift > 35:
-            raise ValueError("VarInt too long")
+    raise ValueError("VarInt too long")
 
 
 def read_exact(sock, count):
+    if not isinstance(count, int) or count < 0 or count > MAX_PROTOCOL_FRAME_BYTES:
+        raise ValueError(
+            f"requested protocol read is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
+        )
     result = bytearray()
     while len(result) < count:
         block = sock.recv(count - len(result))
@@ -49,12 +72,16 @@ def read_exact(sock, count):
 
 def read_socket_varint(sock):
     encoded = bytearray()
-    while True:
+    for _ in range(5):
         encoded.extend(read_exact(sock, 1))
         if not encoded[-1] & 0x80:
-            return decode_varint(encoded)[0]
-        if len(encoded) > 5:
-            raise ValueError("VarInt too long")
+            value, _ = decode_varint(encoded)
+            if value < 0 or value > MAX_PROTOCOL_FRAME_BYTES:
+                raise ValueError(
+                    f"protocol frame length is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
+                )
+            return value
+    raise ValueError("VarInt too long")
 
 
 def packet(body):
@@ -75,6 +102,7 @@ def handshake(host, port, next_state):
 
 
 def verify_status(host, port, timeout):
+    validate_probe_timeout(timeout)
     request = packet(encode_varint(0))
     with socket.create_connection((host, port), timeout=timeout) as sock:
         sock.settimeout(timeout)
@@ -83,11 +111,14 @@ def verify_status(host, port, timeout):
         frame = read_exact(sock, read_socket_varint(sock))
         packet_id, offset = decode_varint(frame)
         json_size, offset = decode_varint(frame, offset)
+        if json_size < 0 or json_size > MAX_PROTOCOL_FRAME_BYTES or json_size != len(frame) - offset:
+            raise ValueError("invalid status JSON length")
         status = json.loads(frame[offset : offset + json_size])
         assert packet_id == 0, f"unexpected status packet {packet_id}"
         assert status["version"]["name"] == "1.20.1", status
         assert status["version"]["protocol"] == 763, status
         print(f"STATUS_OK version={status['version']['name']} protocol=763")
+        return status
 
 
 def read_play_packet(sock, compression_enabled):
@@ -100,15 +131,63 @@ def read_play_packet(sock, compression_enabled):
     compressed_frame = False
     if compression_enabled:
         data_length, offset = decode_varint(wire)
+        if data_length < 0 or data_length > MAX_DECOMPRESSED_PACKET_BYTES:
+            raise ValueError(
+                f"decompressed packet length is outside the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+            )
         compressed_frame = data_length != 0
-        body = wire[offset:] if data_length == 0 else zlib.decompress(wire[offset:])
-        if data_length and len(body) != data_length:
-            raise ValueError("invalid decompressed packet length")
+        body = wire[offset:] if data_length == 0 else decompress_bounded(wire[offset:], data_length)
     else:
         body = wire
 
     packet_id, _ = decode_varint(body)
     return packet_id, body, None, compressed_frame
+
+
+def decompress_bounded(data, expected_length):
+    if expected_length <= 0 or expected_length > MAX_DECOMPRESSED_PACKET_BYTES:
+        raise ValueError(
+            f"decompressed packet length is outside the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+        )
+    decompressor = zlib.decompressobj()
+    try:
+        body = decompressor.decompress(data, MAX_DECOMPRESSED_PACKET_BYTES + 1)
+    except zlib.error as error:
+        raise ValueError("invalid compressed Minecraft packet") from error
+    if len(body) > MAX_DECOMPRESSED_PACKET_BYTES or decompressor.unconsumed_tail:
+        raise ValueError(
+            f"decompressed packet exceeds the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+        )
+    if not decompressor.eof:
+        raise ValueError("compressed Minecraft packet ended before the zlib stream completed")
+    if decompressor.unused_data:
+        raise ValueError("compressed Minecraft packet has trailing data")
+    if len(body) != expected_length:
+        raise ValueError("invalid decompressed packet length")
+    return body
+
+
+def validate_probe_timeout(timeout):
+    if not math.isfinite(timeout) or timeout <= 0 or timeout > MAX_PROBE_TIMEOUT_SECONDS:
+        raise ValueError(
+            f"probe timeout must be positive and at most {MAX_PROBE_TIMEOUT_SECONDS:g} seconds"
+        )
+
+
+def validate_response_budget(packet_count, chunk_count, total_body_bytes):
+    if packet_count > MAX_RESPONSE_PACKET_COUNT:
+        raise ValueError(
+            f"server packet count {packet_count} exceeded the {MAX_RESPONSE_PACKET_COUNT}-packet probe limit"
+        )
+    if chunk_count > MAX_RESPONSE_CHUNK_COUNT:
+        raise ValueError(
+            f"server chunk count {chunk_count} exceeded the {MAX_RESPONSE_CHUNK_COUNT}-chunk probe limit"
+        )
+    if total_body_bytes > MAX_TOTAL_RESPONSE_BODY_BYTES:
+        raise ValueError(
+            f"server response body reached {total_body_bytes} bytes, exceeding the "
+            f"{MAX_TOTAL_RESPONSE_BODY_BYTES}-byte response-body probe limit"
+        )
 
 
 def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
@@ -121,7 +200,47 @@ def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
     sock.sendall(packet(body))
 
 
-def verify_login_and_chunks(host, port, timeout):
+def decode_login_plugin_request(body):
+    packet_id, offset = decode_varint(body)
+    if packet_id != 4:
+        raise ValueError(f"expected Login Plugin Request packet 4, received {packet_id}")
+    message_id, offset = decode_varint(body, offset)
+    channel_size, offset = decode_varint(body, offset)
+    if message_id < 0 or channel_size < 0 or channel_size > 32767 or channel_size > len(body) - offset:
+        raise ValueError(f"invalid Login Plugin Request channel length {channel_size}")
+    channel = body[offset : offset + channel_size].decode("utf-8", errors="strict")
+    offset += channel_size
+    return {"messageId": message_id, "channel": channel, "payloadBytes": len(body) - offset}
+
+
+def client_settings_payload(view_distance=2):
+    locale = b"en_us"
+    return (
+        encode_varint(len(locale))
+        + locale
+        + struct.pack(">b", view_distance)
+        + encode_varint(0)  # chat mode: enabled
+        + b"\x01"  # chat colors
+        + b"\x7f"  # displayed skin parts
+        + encode_varint(1)  # main hand: right
+        + b"\x00"  # text filtering
+        + b"\x01"  # server listing
+    )
+
+
+def expected_chunks_around(spawn_position):
+    center_x = math.floor(spawn_position[0]) // 16
+    center_z = math.floor(spawn_position[2]) // 16
+    return {
+        (center_x + x, center_z + z)
+        for x in range(-4, 5)
+        for z in range(-4, 5)
+        if x * x + z * z <= 16
+    }
+
+
+def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
+    validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -134,9 +253,16 @@ def verify_login_and_chunks(host, port, timeout):
         spawn_position = None
         compression_packets = 0
         compressed_packets = 0
+        login_plugin_requests = []
         keep_alive_responses = 0
         chunk_coordinates = []
+        chunk_hashes = []
         packets = []
+        packet_counts = collections.Counter()
+        response_packet_count = 0
+        settings_sent = False
+        login_state_complete = False
+        total_response_body_bytes = 0
         idle_deadline = time.monotonic() + timeout
         while time.monotonic() < idle_deadline:
             try:
@@ -145,17 +271,68 @@ def verify_login_and_chunks(host, port, timeout):
                 )
             except socket.timeout:
                 break
+            response_packet_count += 1
+            packet_counts[packet_id] += 1
+            if len(packets) < MAX_RETAINED_PACKET_DIAGNOSTICS:
+                packets.append((packet_id, None if body is None else len(body), threshold))
             if packet_id == 3:
                 compression_enabled = True
+                if threshold < 0 or threshold > MAX_DECOMPRESSED_PACKET_BYTES:
+                    raise ValueError("invalid Set Compression threshold")
                 compression_threshold = threshold
                 compression_packets += 1
-                packets.append((packet_id, None, threshold))
+                total_response_body_bytes += len(encode_varint(packet_id) + encode_varint(threshold))
+                validate_response_budget(
+                    response_packet_count,
+                    len(chunk_coordinates),
+                    total_response_body_bytes,
+                )
             else:
                 compressed_packets += compressed_frame
-                packets.append((packet_id, len(body), None))
-                if packet_id == 36:
+                next_chunk_count = len(chunk_coordinates) + (packet_id == 36)
+                total_response_body_bytes += len(body)
+                validate_response_budget(
+                    response_packet_count,
+                    next_chunk_count,
+                    total_response_body_bytes,
+                )
+                if packet_id == 4 and not login_state_complete:
+                    request = decode_login_plugin_request(body)
+                    request["clientResponse"] = "successful=false"
+                    login_plugin_requests.append(request)
+                    send_play_packet(
+                        sock,
+                        2,
+                        encode_varint(request["messageId"]) + b"\x00",
+                        compression_enabled,
+                        compression_threshold,
+                    )
+                    print(
+                        "LOGIN_PLUGIN_REQUEST_DECLINED "
+                        f"message_id={request['messageId']} channel={request['channel']}"
+                    )
+                elif packet_id == 2 and not login_state_complete:
+                    login_state_complete = True
+                elif packet_id == 36:
                     _, offset = decode_varint(body)
-                    chunk_coordinates.append(struct.unpack_from(">ii", body, offset))
+                    coordinates = struct.unpack_from(">ii", body, offset)
+                    chunk_coordinates.append(coordinates)
+                    chunk_hashes.append(
+                        {
+                            "x": coordinates[0],
+                            "z": coordinates[1],
+                            "sha256": hashlib.sha256(body).hexdigest(),
+                        }
+                    )
+                elif packet_id == 40 and not settings_sent:
+                    send_play_packet(
+                        sock,
+                        8,
+                        client_settings_payload(),
+                        compression_enabled,
+                        compression_threshold,
+                    )
+                    settings_sent = True
                 elif packet_id == 60:
                     _, offset = decode_varint(body)
                     spawn_position = struct.unpack_from(">ddd", body, offset)
@@ -183,7 +360,21 @@ def verify_login_and_chunks(host, port, timeout):
                     )
                     keep_alive_responses += 1
 
-        counts = collections.Counter(packet_id for packet_id, _, _ in packets)
+            minimum_chunks = 49
+            if (
+                packet_counts[2]
+                and packet_counts[40]
+                and len(chunk_coordinates) >= minimum_chunks
+                and packet_counts[35]
+                and compression_packets
+                and compressed_packets
+                and keep_alive_responses
+                and spawn_position is not None
+                and settings_sent
+            ):
+                break
+
+        counts = packet_counts
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
@@ -191,27 +382,51 @@ def verify_login_and_chunks(host, port, timeout):
         assert compression_packets, "Set Compression missing"
         assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
-        assert spawn_position == (0.5, 64.0, 0.5), (
-            f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+        assert settings_sent, "Client Information packet was not accepted for Game Join"
+        assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
+            f"invalid server-authoritative spawn position={spawn_position}"
         )
-        expected_chunks = {
-            (x, z)
-            for x in range(-4, 5)
-            for z in range(-4, 5)
-            if x * x + z * z <= 16
-        }
-        assert len(chunk_coordinates) == 49 and set(chunk_coordinates) == expected_chunks, (
-            f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
-            f"unique={len(set(chunk_coordinates))}, "
-            f"missing={sorted(expected_chunks - set(chunk_coordinates))}, "
-            f"unexpected={sorted(set(chunk_coordinates) - expected_chunks)}"
-        )
+        if require_fixed_spawn:
+            assert spawn_position == (0.5, 64.0, 0.5), (
+                f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
+            )
+        expected_chunks = expected_chunks_around(spawn_position)
+        received_chunks = set(chunk_coordinates)
+        if require_fixed_spawn:
+            assert len(chunk_coordinates) == 49 and received_chunks == expected_chunks, (
+                f"visible chunk set mismatch: received={len(chunk_coordinates)}, "
+                f"unique={len(received_chunks)}, "
+                f"missing={sorted(expected_chunks - received_chunks)}, "
+                f"unexpected={sorted(received_chunks - expected_chunks)}"
+            )
+        else:
+            spawn_chunk = (math.floor(spawn_position[0]) // 16, math.floor(spawn_position[2]) // 16)
+            assert chunk_coordinates, "server sent no Chunk Data packets"
+            assert spawn_chunk in received_chunks, (
+                f"server did not stream the spawn chunk {spawn_chunk}; "
+                f"received={sorted(received_chunks)}"
+            )
         print(
             "LOGIN_AND_CHUNKS_OK "
             f"login_success={counts[2]} game_join={counts[40]} chunk_data={counts[36]} "
-            f"spawn_y={spawn_position[1]:g} compression={compression_packets}/"
+            f"spawn_y={spawn_position[1]:g} spawn={spawn_position} compression={compression_packets}/"
             f"compressed_packets={compressed_packets} keepalive={keep_alive_responses}"
         )
+        return {
+            "loginSuccessPackets": counts[2],
+            "gameJoinPackets": counts[40],
+            "spawnPosition": list(spawn_position),
+            "spawnChunk": [math.floor(spawn_position[0]) // 16, math.floor(spawn_position[2]) // 16],
+            "clientViewDistance": 2,
+            "clientInformationSent": settings_sent,
+            "setCompressionPackets": compression_packets,
+            "loginPluginRequests": login_plugin_requests,
+            "compressedPackets": compressed_packets,
+            "keepAliveResponses": keep_alive_responses,
+            "chunkDataPackets": len(chunk_coordinates),
+            "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
+            "chunkBodySha256": chunk_hashes,
+        }
 
 
 def main():
@@ -219,10 +434,21 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--timeout", type=float, default=12.0)
+    parser.add_argument("--allow-variable-spawn", action="store_true")
+    parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
 
-    verify_status(args.host, args.port, args.timeout)
-    verify_login_and_chunks(args.host, args.port, args.timeout)
+    status = verify_status(args.host, args.port, args.timeout)
+    login = verify_login_and_chunks(
+        args.host,
+        args.port,
+        args.timeout,
+        require_fixed_spawn=not args.allow_variable_spawn,
+    )
+    if args.report:
+        json.dump({"status": status, "login": login}, args.report, indent=2)
+        args.report.write("\n")
+        args.report.close()
 
 
 if __name__ == "__main__":
