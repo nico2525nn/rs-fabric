@@ -1,21 +1,21 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T10:21:06Z
+Updated: 2026-10-19T10:30:33Z
 
 - Base `main` SHA: `05c7b763fb89dfc756c07524a9efb9587e0efcb7`
 - Working branch / worktree: `goal/m1-loaded-chunk-fixture` / `/run/media/nico/d/学校/app/rs-fabric-m1-loaded-chunk-fixture`
 - Current milestone: M1 follow-up — deterministic persistence-probe chunk loading
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
-- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, latest code commit `8bcdfb5a`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation. The candidate now uses a distant non-origin probe, verifies the chunk is unloaded before force-loading it on each cycle, and derives the GUI acknowledgement from the shared position. It remains unmerged pending exact-head review.
+- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, latest source commit `db65aba8`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation; the next review found persistence checks were reading the wrong region. The candidate uses a distant probe, verifies unload before every force-load, derives the GUI acknowledgement from the shared position, and derives/reports `region/r.1.-2.mca` from the probe chunk. It remains unmerged pending exact-head review.
 
 ## Progress
 
 - M0 is complete and merged by PR #54. Its seven ledgers, plan copy, baseline checks, and limitations are recorded in this directory.
 - Reviews of PR #55 heads `7ccad874` and `f162e112` found Mod snapshot/metadata binding, action-label, report-retention, and stale-ledger issues. The preceding fixes bind Fabric API metadata to immutable verified Mod bytes, distinguish protocol-client from server-console actions, and bound report retention to 256 entries. Commit `8ddf07da` serializes report allocation and retention and adds a 257-way concurrency/capacity regression; `bf7b74f1` bounds a test-only descriptor-inheritance retry without relaxing its final authority assertion. The latest local review finding was that the Java shutdown hook could outlive the supervisor's report lock. Commit `12c1c61a` passes that lock descriptor through the existing explicit child-FD handoff. Commit `957ca16f` makes the process regression deterministic: the child pauses at an stdin barrier while the reaper runs, then publishes the report before exit.
-- Product source commit `957ca16f` passed three-cycle server and GUI smokes before merge. A post-merge run on the identical tree `05c7b763` failed at `setblock 0 90 0` with `That position is not loaded`; the fixture spawn was `(144,79,-288)`. The strict review also caught that passing chunk indexes to `/forceload add` was wrong for non-origin positions and that the GUI runner still expected the old `0, 90, 0` acknowledgement. The final candidate uses probe `512 90 -768` in chunk `(32,-48)`, first confirms it is unloaded, then force-loads using the chunk's block-column origin and confirms the actual loaded state on every cycle. Final reports are under `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-loaded-chunk-fixture/final-verified/`.
+- Product source commit `957ca16f` passed three-cycle server and GUI smokes before merge. A post-merge run on the identical tree `05c7b763` failed at `setblock 0 90 0` with `That position is not loaded`; the fixture spawn was `(144,79,-288)`. Strict reviews found incorrect non-origin `/forceload` coordinates, a stale GUI acknowledgement, and persistence measurements taken from the wrong region. The current probe is `(512,90,-768)` in chunk `(32,-48)` and region `(1,-2)`. Every cycle confirms unloaded state before force-load and loaded state afterward; reports explicitly identify `region/r.1.-2.mca`. Current reports are under `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-loaded-chunk-fixture/final-region-report/`.
 - The ordinary server smoke also passed three protocol-763 login/disconnect and stop/restart cycles. Server-console block set/verify operations are labeled separately from the protocol client's login/disconnect; duplicate-start refusal, EULA preservation, post-Mixin observer evidence, and unique current-run report paths passed. Final-head report is `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-final-957ca16/server-report.json`.
 - The Rust matrix passes on final product commit `957ca16f`: default tests (175 library, 4 binary, 1 CLI gate passed; 1 ignored), `jvm-callback` tests (181 library, 6 binary passed; 1 ignored), Clippy (exit 0 with existing 25 library / 29 test warning debt), release build, formatting, and whitespace checks. Python tests and syntax checks pass on `957ca16f` (19 unit tests). The exact logs and command environment are in the latest section of `VERIFICATION.md`. GitHub Actions were not run; all results are local.
-- M1 remains open until the follow-up correction is pushed, independently reviewed on its exact SHA with zero findings, and merged. The latest local candidate passes 25 Python tests, syntax checks, and three-cycle installed-server and real GUI client smokes against a non-origin chunk; see `VERIFICATION.md`.
+- M1 remains open until the follow-up correction is independently reviewed on its exact pushed SHA with zero findings and merged. Source head `db65aba8` passes all 26 Python tests, syntax and whitespace checks, and fresh three-cycle installed-server and real Prism GUI smokes. Each report explicitly names `region/r.1.-2.mca`; GUI cycles 2–3 observed the saved block after restart. Exact artifacts and capture times are in `VERIFICATION.md`.
 
 ## Not proved
 
@@ -31,7 +31,7 @@ Updated: 2026-10-19T10:21:06Z
 
 ## Next executable actions
 
-1. Keep the M1 follow-up unmerged until its latest pushed SHA has a clean independent strict review; after every finding, fix it and repeat affected local checks and live smokes.
+1. Update PR #56's stale body and obtain a clean independent strict review of the latest exact pushed head; after every finding, repeat affected checks and live smokes.
 2. Merge only after the exact-head gate is clear, then verify that main contains the reviewed tree.
 3. Start M2 on its existing dedicated worktree only after the M1 correction is cleanly merged. Continue M2–M12 in dependency order and keep this Goal active through M12 same-RC acceptance.
 
