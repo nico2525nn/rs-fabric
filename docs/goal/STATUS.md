@@ -1,9 +1,9 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T04:11:15Z
+Updated: 2026-10-19T04:18:19Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
-Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54), current pushed head `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e`
+Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54). The latest fully tested ledger head before these verification updates was `f8f630f2f5a2b245fb7337f24055f692e3f59fd5`.
 Current milestone: M0 — baseline and risk ledger
 Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
@@ -17,6 +17,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 - `scripts/phase4-smoke.py --include-phase8-runtime-guard` passed through real Fabric/Mixin server startup and the Phase 4–8 guard fixtures: no-op/native dispatch stayed at zero; Hybrid ticks ran against the same `MinecraftServer` identity; Java-owned block-entity, stable-handle and contamination probes passed; the unplanned runtime class definition latched a FullJava requirement, closed dispatch and stopped the server. The concurrent protocol-763 probes passed. This is bounded fixture evidence, not general world-authority or Mod compatibility proof.
 - `scripts/phase8-launch-attestation-smoke.py` passed after explicitly selecting the required Java 25 Gradle host and Java 17 runtime toolchain. Gradle generated the launch configuration and the production Rust resolver accepted its attestation.
 - `scripts/phase8-full-java-smoke.py` passed on Linux: a real Fabric 0.19.5 / Minecraft 1.20.1 server loaded 49 mods, accepted protocol-763 status/login, saved/reconnected player state, passed parent-death checkpoint checks, rejected a duplicate runtime and session-path replacement, and rejected a post-Mixin decoy. These are pinned FullJava safety fixtures, not evidence for Rust Only, Hybrid, Create, or broad compatibility.
+- `scripts/phase8-promotion-smoke.py` passed on PR head `f8f630f2f5a2b245fb7337f24055f692e3f59fd5` with exit code 0. On one pinned Linux fixture, Hybrid saved world state at sequence 41; FullJava reopened the same world inode and restored a player with 3 diamonds while the authority lease remained held across the handoff. The smoke also refused an unpinned profile before world claim, refused a Modpack fingerprint change before FullJava restart, and kept the world closed after injected save-proof rejection. A runtime-class guard latched FullJava and stopped the Hybrid worker. This is one fixed-profile successful run with targeted refusal fixtures; it does not prove three repeated promotions, two allowed Mod profiles, normal-selector promotion, or the complete OS-level write/crash/timeout matrix.
 - `scripts/phase9-create-smoke.py` passed with Create Fabric `6.0.8.1+build.1744-mc1.20.1` at the pinned SHA-512. The dedicated Fabric server loaded Create and measured an actual creative motor/shaft at 16.0 RPM across two network ticks in a new fixture, then found the persisted motor network at 16.0 RPM on restart. The smoke also completed its FullJava authority/path-adversary checks. This proves only the fixed Create FullJava fixture; it does not prove Create Hybrid. The log includes duplicate Night Config class and absent client/FTBChunks mixin target warnings; the fixture still loaded and passed, and the warnings are kept visible for M8 compatibility triage.
 - `scripts/phase10-create-spatial-smoke.py` passed with the same pinned Create hash. Real `com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity` registration was admitted as `create:motor`; three motors across three chunks went through replacement, unclassified-furnace negative coverage, removal, and full contamination cleanup. A second Fabric startup verified the persisted motor type/location and removal checkpoint. Hybrid callback and protocol-763 probes passed concurrently. This remains a fixed type/spatial probe, not general Create Hybrid simulation or one shared Rust/Java game world.
 - `scripts/phase4-smoke.py --phase11-only` passed on PR head `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e` with Create Fabric pinned by SHA-512 `6edaddb93bc87bf8204376d3ceddd3e3dfec1d716556a5925802f2ade59ce5a660ded50088fa94188842ff83fc29445363dfa5d423e425b1574092833b6fa896`. The live Create fixture measured 64- and 1024-member stress reductions, checked raw float-bit parity on finite and non-finite cases, recorded 6,676 native calls, cleaned its fixture, and completed Create Hybrid spatial checks plus concurrent protocol-763 login/chunk traffic. At both sizes the Rust snapshot/JNI candidate was slower than the Create Java method and the Java kernel-only path; it remains disconnected from production. Full numbers and limits are in `PERFORMANCE.md`.
@@ -28,13 +29,13 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## What is NOT proved
 
-- M0's Phase 8 promotion check and independent strict review are not complete. The manual workflow has passed local static validation only; it has not run on GitHub Actions.
+- M0's independent strict review is not complete. The manual workflow has passed local static validation only; it has not run on GitHub Actions.
 - Ordinary RUST_ONLY and HYBRID selection, one integrated world authority, general Vanilla gameplay, general Mod compatibility, Create Hybrid, production promotion through the ordinary selector, comparative server performance, fault recovery coverage, endurance, and release readiness are not proven.
 - No milestone after M0 is complete.
 
 ## In progress
 
-- Running M0's remaining Phase 8 promotion check locally on the pinned base. Phase 11 completed on PR head `b46b7b6a`; its failed first invocation (missing the explicit pinned Create environment) is retained separately from the successful run. Phase 9's first invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. The retry used the default private persistent `$HOME/.cache` only for launch snapshots and passed.
+- Completing M0's independent strict review on the latest PR #54 head. Phase 11 completed on PR head `b46b7b6a`; its failed first invocation (missing the explicit pinned Create environment) is retained separately from the successful run. Phase 8 promotion completed on `f8f630f2`; all logs are on the persistent D-drive cache. Phase 9's first invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. The retry used the default private persistent `$HOME/.cache` only for launch snapshots and passed.
 - The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
 - Reviewing the four open draft PRs without closing or merging them.
 
@@ -45,18 +46,18 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 - Existing draft PRs are stale or stacked; their disposition is recorded in `DECISIONS.md`.
 - D-drive has 74 GiB free (85% used). Existing Rust/Gradle artifacts already consume substantial space; use the shared persistent cache and inspect free space after major builds.
 
-## Tests on current head
+## Tests on baseline product code and PR ledger heads
 
-- Source/base under test: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; environment and exact commands are in `VERIFICATION.md`.
+- The PR changes contain no Rust or Java product implementation. Existing baseline matrix checks use source tree `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; the Phase 11 and Phase 8 live runs used PR ledger heads `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e` and `f8f630f2f5a2b245fb7337f24055f692e3f59fd5`. Exact commands and logs are in `VERIFICATION.md`.
 - No-JNI and JNI Rust unit tests, Clippy, frontend build/tests, Python selection tests, and the bounded Phase 1 live client are recorded under `logs/` on the persistent D-drive cache.
-- Phase4 runtime-guard, generated launch-attestation acceptance, bounded FullJava world-authority/recovery probes, Create FullJava kinetic fixture, Create type/spatial Hybrid fixture with persisted-world reload, and the Phase 11 Create stress benchmark plus concurrent protocol-763 checks passed. Phase 8 promotion remains pending. The first Phase 9 attempt failed its private-cache precondition before Minecraft startup; the retry passed without weakening that check. The first Phase 11 invocation also stopped before its benchmark because its direct command omitted the explicit Create pin; the successful retry supplied the pinned jar and digest.
+- Phase4 runtime-guard, generated launch-attestation acceptance, bounded FullJava world-authority/recovery probes, Create FullJava kinetic fixture, Create type/spatial Hybrid fixture with persisted-world reload, Phase 11 Create stress benchmark, and Phase 8 promotion checks passed locally. Phase 8 tested one pinned promotion and targeted unpinned/profile-change/save-proof refusal cases. The first Phase 9 attempt failed its private-cache precondition before Minecraft startup; the retry passed without weakening that check. The first Phase 11 invocation also stopped before its benchmark because its direct command omitted the explicit Create pin; the successful retry supplied the pinned jar and digest. Current source tree remains the baseline product code from main; PR commits so far update goal ledgers and the manual-only workflow.
 - GitHub run `39195786338` was created on the branch push and failed with zero jobs, zero check runs, and no retrievable log. Local actionlint identified the invalid job-level `runner` context used by that draft; it is now moved into a setup step using `RUNNER_TEMP`/`GITHUB_ENV`. GitHub supplied no run diagnostic, so the exact platform-side failure remains unconfirmed. No Actions rerun or manual dispatch has been made.
 
 ## Next three executable actions
 
-1. Run the pinned Phase 8 promotion probe locally and store its full log in the persistent D-drive cache.
-2. Update the verification and status ledgers, commit and push the result to Draft PR #54.
-3. Obtain the independent strict M0 review, resolve any findings, and rerun applicable checks on the final PR head before considering merge.
+1. Obtain an independent strict review of PR #54 at its current head, including the complete diff against main, the manual workflow, plan fidelity, and evidence accuracy.
+2. Resolve every review finding and rerun the affected local checks on the resulting head.
+3. If review and checks are clean, finalize and merge the M0 ledger PR; keep the Goal active and continue with M1.
 
 ## Recovery notes
 
