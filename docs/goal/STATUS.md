@@ -1,9 +1,9 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T04:27:56Z
+Updated: 2026-10-19T04:33:34Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
-Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54). Exact head `46f8c88fdf95eafe4598d5aa30ba1899f5b3e09c` passed the final local workflow-equivalent matrix; the following ledger update records that run and must receive an exact-head review before merge.
+Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54). Exact head `1564a9b700e63a6d73e5ee5eead2c25ac4e15edb` passed the final local workflow-equivalent matrix and a fresh protocol-763 live smoke. The independent review found two ledger-precision issues; corrections and re-review are in progress before merge.
 Current milestone: M0 — baseline and risk ledger
 Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
@@ -13,7 +13,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 - `cargo test --locked -p rs-fabric-runtime` passed on Linux x86_64, Rust 1.98.1, at this base: 156 library tests, 4 binary tests, and 1 CLI feature-gate test passed; 1 generated-Gradle-input test was intentionally ignored. The durable log is under `rs-fabric-cache/goal-m0-baseline/logs/`.
 - `cargo test --locked --features jvm-callback -p rs-fabric-runtime` passed: 162 library and 6 binary tests passed; 1 generated-input test was intentionally ignored. Clippy completed with exit 0 and reported 26 library / 30 test lints, recorded as existing warning debt.
 - `cargo fmt --all -- --check`, the pinned Fabric frontend's `./gradlew ... clean test build` (55 tasks), and the small Python smoke-selection suite (13 tests) passed.
-- `scripts/phase1-smoke.py` passed against a freshly started local Rust server on a random loopback port: protocol 763 status/login, compression, 49 chunks, and Keep Alive. The harness terminated the process after the check.
+- The protocol-763 client passed on head `1564a9b700e63a6d73e5ee5eead2c25ac4e15edb` against a dedicated Rust server started by `cargo run --locked --manifest-path <repo>/Cargo.toml -p rs-fabric-runtime`, with a random loopback bind and offline-auth test mode. The client reported status/login, compression, 49 chunks, and Keep Alive; the server process group received SIGINT after the client exited successfully. The exact command, port, environment, output, and persistent log are recorded in `VERIFICATION.md`.
 - `scripts/phase4-smoke.py --include-phase8-runtime-guard` passed through real Fabric/Mixin server startup and the Phase 4–8 guard fixtures: no-op/native dispatch stayed at zero; Hybrid ticks ran against the same `MinecraftServer` identity; Java-owned block-entity, stable-handle and contamination probes passed; the unplanned runtime class definition latched a FullJava requirement, closed dispatch and stopped the server. The concurrent protocol-763 probes passed. This is bounded fixture evidence, not general world-authority or Mod compatibility proof.
 - `scripts/phase8-launch-attestation-smoke.py` passed after explicitly selecting the required Java 25 Gradle host and Java 17 runtime toolchain. Gradle generated the launch configuration and the production Rust resolver accepted its attestation.
 - `scripts/phase8-full-java-smoke.py` passed on Linux: a real Fabric 0.19.5 / Minecraft 1.20.1 server loaded 49 mods, accepted protocol-763 status/login, saved/reconnected player state, passed parent-death checkpoint checks, rejected a duplicate runtime and session-path replacement, and rejected a post-Mixin decoy. These are pinned FullJava safety fixtures, not evidence for Rust Only, Hybrid, Create, or broad compatibility.
@@ -30,7 +30,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## What is NOT proved
 
-- GitHub Actions did not run for the final local matrix; the manual workflow has local actionlint evidence only. An independent strict review of exact PR head `46f8c88fdf95eafe4598d5aa30ba1899f5b3e09c` scored 8.8/10 with no actionable findings and rated it merge-ready. Since this ledger is being updated after that review, the resulting exact head still needs a final independent review.
+- GitHub Actions did not run for the final local matrix; the manual workflow has local actionlint evidence only. Independent review of exact PR head `1564a9b700e63a6d73e5ee5eead2c25ac4e15edb` scored 7.5/10 and found two actionable documentation findings: a Phase 1 claim referenced the wrong log, and the Phase 8 blocker summary used ambiguous save-failure wording. The protocol check has now been rerun with durable output; the ledger corrections need review at their resulting exact head.
 - Ordinary RUST_ONLY and HYBRID selection, one integrated world authority, general Vanilla gameplay, general Mod compatibility, Create Hybrid, production promotion through the ordinary selector, comparative server performance, fault recovery coverage, endurance, and release readiness are not proven.
 - No milestone after M0 is complete.
 
@@ -38,7 +38,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - Completing the M0 ledger update, independent exact-head review, and PR integration. Phase 11 completed on PR head `b46b7b6a`; its failed first invocation (missing the explicit pinned Create environment) is retained separately from the successful run. Phase 8 promotion completed on `f8f630f2`; all logs are on the persistent D-drive cache. Phase 9's first invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. The retry used the default private persistent `$HOME/.cache` only for launch snapshots and passed.
 - The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
-- Independent strict review of PR #54 head `2bdeae5d` scored 7.5/10 and found one P2: several verification rows lacked UTC capture timestamps. UTC capture timestamps were added, and review of `46f8c88f` scored 8.8/10 with no actionable findings. The final local matrix has since passed at that head; its evidence is being committed and requires one more exact-head review before merge.
+- Independent strict review of PR #54 head `2bdeae5d` scored 7.5/10 and found one P2: several verification rows lacked UTC capture timestamps; that was fixed and the review of `46f8c88f` scored 8.8/10 with no findings. Review of `1564a9b7` then found the Phase 1 evidence/log mismatch and ambiguous Phase 8 summary wording. A fresh protocol-763 run now passes with its command and markers in a dedicated durable log. The ledgers are being corrected and must be independently reviewed again before merge.
 - Existing PR #9/#35/#37/#39 dispositions are recorded in `DECISIONS.md`; their GitHub state was not changed during M0.
 
 ## Blockers / risks
@@ -57,8 +57,8 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## Next three executable actions
 
-1. Commit and push this final-matrix evidence to PR #54.
-2. Obtain an independent strict review of the exact updated PR head, including the complete diff against main, workflow behavior, plan fidelity, and evidence accuracy; resolve findings and rerun affected local checks.
+1. Commit and push the Phase 1 evidence correction and Phase 8 wording fix to PR #54.
+2. Obtain an independent strict review of the exact updated PR head; resolve any finding and rerun affected local checks.
 3. If review and local checks are clean, mark PR #54 ready and merge the M0 ledger PR; keep the Goal active and continue with M1.
 
 ## Recovery notes
