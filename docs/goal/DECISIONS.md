@@ -1,0 +1,72 @@
+# Goal Decisions
+
+This file records decisions made for the ultra-long Goal. `PLAN.md` remains the architectural source of truth. Decisions here may refine execution or document a justified deviation, but do not silently replace that architecture.
+
+## ADR-0001 — Keep `PLAN.md` canonical
+
+- **Status:** accepted
+- **Decision:** Preserve the existing root `PLAN.md`. Copy the user-provided `PLAN2.md` byte-for-byte to `docs/goal/MASTER_PLAN.md` as the execution plan.
+- **Reason:** The user explicitly designated `PLAN.md` as the architecture source and `plan2.md` as the M0–M12 implementation plan. The source file in the workspace is actually uppercase `PLAN2.md` and is untracked user data.
+- **Impact:** No architecture change is made in M0. Any future conflict must be resolved with an explicit rationale and a minimal change to `PLAN.md` only when material evidence requires it.
+- **Reversal:** Requires a reviewed ADR and user direction; do not rename or delete the source file.
+
+## ADR-0002 — Record the baseline SHA; do not create a baseline tag
+
+- **Status:** accepted
+- **Decision:** Use `672c5d30c30a9efa5a41c5a5832b41658cca9a84` as the baseline reference and do not publish a new baseline tag in M0.
+- **Reason:** The repository is public. Existing tags are `canary`, `nightly`, and versioned releases; no baseline-tag naming or retention policy exists. A documentation-only pointer is sufficient and avoids adding an unrequested public ref.
+- **Impact:** The baseline can still be reproduced by checking out the recorded full SHA.
+- **Reversal:** Add a baseline tag only after a repository tag policy is established.
+
+## ADR-0003 — Keep M0 Actions usage manual and minimal
+
+- **Status:** accepted
+- **Decision:** Add a `workflow_dispatch` fast-check entry point for formatting, lint, Rust unit/features, Gradle build/tests, and the existing small Linux smoke-selection unit suite. Do not add a `pull_request` trigger to this workflow. Run M0 checks locally and record Actions as not run.
+- **Reason:** The user asked to minimize Actions time and run equivalent checks locally. Existing workflows include a 5-minute smoke-selection check and a 30-minute three-OS world-authority matrix; the M0 documentation PR does not change their path-filtered inputs.
+- **Impact:** The new workflow is dispatch-only. It becomes manually runnable after it is present on the default branch; until then, it has only local validation. The manual workflow is not claimed to have passed until it is run.
+- **Reversal:** At the release-candidate stage, run the selected CI checks as required by `MASTER_PLAN.md`; change automatic triggers only with measured duration and budget evidence.
+
+## ADR-0008 — Validate the manual workflow locally and keep Actions idle in M0
+
+- **Status:** accepted
+- **Decision:** Keep `.github/workflows/goal-fast-checks.yml` manual-only, validate it with local `actionlint`, and do not dispatch or rerun it during M0.
+- **Evidence:** Push run `39195786338` for head `58e451bc7165eb3ae8882cc9dc1aa55a07954eff` ended as failure with zero jobs, zero check runs, and no retrievable log. Local `actionlint` 1.7.12 identified `runner.temp` expressions in the job-level `env` as invalid because that context is unavailable there. Those expressions were removed; a setup step now uses the runner's `RUNNER_TEMP` environment variable and appends the resulting paths to `GITHUB_ENV`. The corrected workflow passes local actionlint. The remote run contains no diagnostic, so the linkage between the invalid context and the platform's jobless failure is a strong inference, not a GitHub-confirmed cause.
+- **Reason:** The user asked to minimize Actions time and run equivalent checks locally. Workflow syntax/context errors can be caught locally without spending Actions minutes.
+- **Impact:** No runner job ran in the observed push run; the failed run is retained as an honest CI incident. The workflow can be dispatched only once its file is on the default branch, per [GitHub's documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). No GitHub Actions pass is claimed.
+- **Reversal:** Use Actions only when a plan milestone explicitly requires hosted-runner/platform coverage or when local validation cannot provide the required evidence, and update this ADR with actual duration and outcome.
+
+## ADR-0004 — Do not close or merge existing draft PRs during M0
+
+- **Status:** accepted
+- **Decision:** Keep PR #9, #35, #37, and #39 open as drafts while M0 records their dependencies and staleness. Do not merge any of them as part of M0.
+- **Evidence and disposition:**
+  - **#9** targets `main`, is marked conflicting, and was last updated 2026-10-10. It addresses runtime deoptimization, which remains unfinished in `PLAN.md`; retain it for later rebase and review.
+  - **#35** targets `main`, is marked conflicting, has four commits, and its description identifies it as the replacement promotion work for a stale draft. Promotion remains an M7 dependency; retain it for later comparison/rebase.
+  - **#37** targets `main`, is marked conflicting, and implements the FullJava readiness base. Its own scope says it does not complete Phase 8 or promotion.
+  - **#39** is a one-commit stack on #37's feature branch and is mergeable to that branch, not independently to `main`. Preserve the stack order #37 then #39 if later salvageable.
+- **Impact:** M0 records the graph without altering other branches or public PR state. Every PR must still pass its own exact-head review and tests before merge.
+- **Reversal:** Close or supersede an item only after comparing its current diff with the later main architecture and documenting a specific reason.
+
+## ADR-0005 — Treat missing license as a release blocker
+
+- **Status:** accepted
+- **Decision:** Do not select or add a project license on the owner's behalf. Record the absence as a blocker for distribution/release.
+- **Evidence:** GitHub reports public visibility and `licenseInfo: null`; the main tree contains no top-level `LICENSE` or `COPYING` file.
+- **Impact:** Source visibility does not establish permission to redistribute the project or bundle third-party artifacts. M11 cannot complete until the project owner chooses and approves the applicable licensing terms.
+- **Reversal:** The repository owner supplies an explicit license decision and any required attribution/third-party notices are verified.
+
+## ADR-0006 — Keep main protection and repository settings unchanged
+
+- **Status:** accepted
+- **Decision:** Do not alter GitHub repository settings in M0. The main branch currently reports no branch-protection rule.
+- **Reason:** The task authorizes work through a reviewed PR and merge after strict gates, but does not authorize changing shared repository policy. We can satisfy the no-direct-main rule in this Goal by using the isolated branch and an explicit review/verification gate.
+- **Impact:** GitHub will not enforce the local review gate server-side. Keep the PR draft until the exact head has passed all local checks and independent review; merge only after the gate is recorded.
+- **Reversal:** Add required status/review rules after the owner chooses repository-wide policy and the Actions budget is understood.
+
+## ADR-0007 — Preserve Markdown hard breaks in the plan copy
+
+- **Status:** accepted
+- **Decision:** Keep the byte-for-byte source copy, including its intentional trailing spaces, and mark only `docs/goal/MASTER_PLAN.md`'s end-of-line spaces as non-errors for Git whitespace checks.
+- **Reason:** The source plan uses Markdown's two-space hard line breaks. Removing them would violate the required exact copy; flagging them as whitespace defects would make the standard diff check fail on content intentionally preserved from the user source.
+- **Impact:** `git diff --check` remains strict for every other file and whitespace rule.
+- **Reversal:** If the source plan removes those hard breaks, remove the scoped attribute and this ADR together.
