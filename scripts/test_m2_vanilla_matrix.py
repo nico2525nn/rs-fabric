@@ -175,6 +175,61 @@ time.sleep(60)
                     if m2.process_group_members(process_group_id):
                         m2.terminate_process_group(process_group_id, grace_seconds=1)
 
+    def test_failed_nested_group_cleanup_does_not_skip_other_groups_or_wrapper_reaping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "groups.txt"
+            wrapper = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            real_terminate_process_group = m2.terminate_process_group
+            attempted_groups = []
+
+            def terminate_with_one_persistent_failure(process_group_id, *, grace_seconds=5):
+                attempted_groups.append(process_group_id)
+                if process_group_id == 202:
+                    raise TimeoutError("injected unkillable nested group")
+                if process_group_id == wrapper.pid:
+                    return real_terminate_process_group(
+                        process_group_id,
+                        grace_seconds=grace_seconds,
+                    )
+                return {"terminated": True, "remainingPids": []}
+
+            try:
+                with (
+                    mock.patch.object(
+                        m2,
+                        "active_registered_process_groups",
+                        side_effect=[[201, 202], [201, 202], [202]],
+                    ),
+                    mock.patch.object(
+                        m2,
+                        "terminate_process_group",
+                        side_effect=terminate_with_one_persistent_failure,
+                    ),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "202"):
+                        m2.stop_grouped_process(wrapper, 0.05, manifest)
+
+                self.assertEqual([202, 201], attempted_groups[:2])
+                self.assertIn(wrapper.pid, attempted_groups)
+                self.assertIsNotNone(
+                    wrapper.poll(),
+                    "wrapper was not reaped after nested cleanup failed",
+                )
+                self.assertEqual([], m2.process_group_members(wrapper.pid))
+            finally:
+                if wrapper.poll() is None:
+                    wrapper.kill()
+                    wrapper.wait(timeout=5)
+
     def test_repeated_sigint_during_nested_cleanup_is_deferred_until_reaped(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

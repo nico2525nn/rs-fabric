@@ -374,41 +374,117 @@ def active_registered_process_groups(manifest_path):
 def terminate_registered_process_groups(manifest_path, *, grace_seconds=2):
     """Stop every still-live isolated group recorded by a nested runner."""
     active_groups = active_registered_process_groups(manifest_path)
+    failures = []
     for process_group_id in reversed(active_groups):
-        terminate_process_group(process_group_id, grace_seconds=grace_seconds)
+        try:
+            terminate_process_group(process_group_id, grace_seconds=grace_seconds)
+        except Exception as error:
+            failures.append(f"{process_group_id}: {type(error).__name__}: {error}")
+    if failures:
+        raise RuntimeError(
+            "failed to terminate registered process groups: " + "; ".join(failures)
+        )
     return active_groups
 
 
 def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
     """Give a wrapper time to clean up, then reap its and its nested groups."""
+    cleanup_errors = []
+
+    def attempt_cleanup(description, action):
+        try:
+            return action()
+        except Exception as error:
+            cleanup_errors.append(f"{description}: {type(error).__name__}: {error}")
+            return None
+
+    def cleanup_nested_groups():
+        return terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
+
+    def cleanup_wrapper_group():
+        return terminate_process_group(process.pid, grace_seconds=2)
+
+    def reap_wrapper():
+        try:
+            process.wait(timeout=10)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        except Exception as error:
+            cleanup_errors.append(f"wait for wrapper: {type(error).__name__}: {error}")
+
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        except Exception as error:
+            cleanup_errors.append(f"kill wrapper: {type(error).__name__}: {error}")
+        try:
+            process.wait(timeout=10)
+        except Exception as error:
+            cleanup_errors.append(f"reap wrapper after kill: {type(error).__name__}: {error}")
+
     with deferred_termination_signals():
-        if process.poll() is None:
+        try:
+            wrapper_status = process.poll()
+        except Exception as error:
+            cleanup_errors.append(f"poll wrapper: {type(error).__name__}: {error}")
+            wrapper_status = None
+        if wrapper_status is None:
             try:
                 process.send_signal(signal.SIGINT)
             except ProcessLookupError:
                 pass
+            except Exception as error:
+                cleanup_errors.append(f"send SIGINT to wrapper: {type(error).__name__}: {error}")
         try:
             process.wait(timeout=cleanup_timeout)
         except subprocess.TimeoutExpired:
-            # The wrapper can be stuck in GUI cleanup. Its child PGIDs are
-            # durably registered before signals are delivered, so the outer
-            # supervisor can reclaim them before killing the wrapper group.
-            terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
-            terminate_process_group(process.pid, grace_seconds=2)
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+            pass
+        except Exception as error:
+            cleanup_errors.append(f"initial wait for wrapper: {type(error).__name__}: {error}")
 
-        # A wrapper may exit without reaching its own finally block, or leave
-        # same-session helpers behind. Reap nested groups first, then its group.
-        terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
-        terminate_process_group(process.pid, grace_seconds=2)
-        if process.poll() is None:
-            process.wait(timeout=10)
-        # No registration can race this pass: a live wrapper has been reaped.
-        terminate_registered_process_groups(nested_group_manifest, grace_seconds=2)
+        # Try every nested group before stopping the wrapper. A failed group
+        # must not prevent wrapper termination or reaping.
+        attempt_cleanup("nested groups before wrapper stop", cleanup_nested_groups)
+        attempt_cleanup("wrapper process group", cleanup_wrapper_group)
+        reap_wrapper()
+
+        # Once the wrapper is reaped, no new registrations can race this final
+        # sweep. Retry both scopes because an earlier group may have been stuck.
+        attempt_cleanup("wrapper process group retry", cleanup_wrapper_group)
+        attempt_cleanup("nested groups after wrapper reap", cleanup_nested_groups)
+
+        verification_errors = []
+        residual_groups = attempt_cleanup(
+            "verify nested process groups",
+            lambda: active_registered_process_groups(nested_group_manifest),
+        )
+        if residual_groups is None and nested_group_manifest is not None:
+            verification_errors.append("could not verify nested process groups")
+        if residual_groups:
+            verification_errors.append(f"nested process groups remain active: {residual_groups}")
+        wrapper_residuals = attempt_cleanup(
+            "verify wrapper process group",
+            lambda: process_group_members(process.pid),
+        )
+        if wrapper_residuals:
+            verification_errors.append(f"wrapper process group remains active: {wrapper_residuals}")
+        elif wrapper_residuals is None:
+            verification_errors.append("could not verify wrapper process group")
+        try:
+            final_status = process.poll()
+        except Exception as error:
+            verification_errors.append(
+                f"cannot verify wrapper process {process.pid}: {type(error).__name__}: {error}"
+            )
+            final_status = "unknown"
+        if final_status is None:
+            verification_errors.append(f"wrapper process {process.pid} remains unreaped")
+
+    if verification_errors:
+        details = cleanup_errors + verification_errors
+        raise RuntimeError("grouped process cleanup incomplete: " + "; ".join(details))
 
 
 def wait_for_grouped_process(
