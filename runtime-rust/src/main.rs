@@ -148,9 +148,14 @@ fn selected_runtime_command() -> Result<RuntimeCommand, String> {
         Some("--select-launch") => {
             let config_path = arguments
                 .next()
-                .ok_or_else(|| "--select-launch requires a Fabric launch config path".to_string())?;
+                .ok_or_else(|| {
+                    "--select-launch requires a Fabric launch config or installed server directory"
+                        .to_string()
+                })?;
             if arguments.next().is_some() {
-                return Err("--select-launch accepts exactly one Fabric launch config path".into());
+                return Err(
+                    "--select-launch accepts exactly one Fabric launch input path".into(),
+                );
             }
             if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
                 || env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
@@ -178,7 +183,7 @@ fn selected_runtime_command() -> Result<RuntimeCommand, String> {
             Ok(RuntimeCommand::Phase8HybridWorker)
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }

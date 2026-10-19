@@ -9,6 +9,7 @@ import java.lang.StackWalker;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.ProtectionDomain;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -32,6 +33,22 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             "net/minecraft/server/dedicated/MinecraftDedicatedServer";
     private static final String SERVER_NETWORK_IO_CLASS = "net/minecraft/server/ServerNetworkIo";
     private static final String SERVER_NETWORK_BIND_DESCRIPTOR = "(Ljava/net/InetAddress;I)V";
+    private static final String INTERMEDIARY_LEVEL_STORAGE_CLASS = "net/minecraft/class_32";
+    private static final String INTERMEDIARY_SESSION_CLASS = "net/minecraft/class_32$class_5143";
+    private static final String INTERMEDIARY_LEVEL_SAVE_CLASS = "net/minecraft/class_32$class_7411";
+    private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net/minecraft/class_3176";
+    private static final String INTERMEDIARY_SERVER_NETWORK_IO_CLASS = "net/minecraft/class_3242";
+    private static final String INTERMEDIARY_SERVER_NETWORK_BIND_METHOD = "method_14354";
+    private static final String INTERMEDIARY_SERVER_NETWORK_BIND_DESCRIPTOR = SERVER_NETWORK_BIND_DESCRIPTOR;
+    private static final String INTERMEDIARY_DEDICATED_SETUP_METHOD = "method_3823";
+    private static final String INTERMEDIARY_DEDICATED_SETUP_SERVER_SHA256 =
+            "6695a52c85518bf5980f611d9b821a2a56454041649128bb6b0bae37916249f3";
+    private static final String INTERMEDIARY_LEVEL_STORAGE_SHA256 =
+            "419ee11799f7065097da74ab501d60af00545bab694b372a23dabea2e2c8239c";
+    private static final String INTERMEDIARY_SESSION_SHA256 =
+            "87321b5d24ea2f512c5375e20aa0d4f9f20b5677dbe77c23c1f248e1e25acb3a";
+    private static final String INTERMEDIARY_LEVEL_SAVE_SHA256 =
+            "8f653ab92119ffa57ea3ca1e5d35c075217c2aa3c405fed53380bb1a64844646";
     private static final String AUTHENTICATED_BIND_CALLBACK =
             "dev/rsfabric/bridge/AuthenticatedReadinessBridge";
     private static final String EXPECTED_DEDICATED_SETUP_SERVER_FINGERPRINT =
@@ -43,6 +60,81 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
     private static final String SESSION_DIRECTORY_CLASS =
             "net.minecraft.world.level.storage.LevelStorage$LevelSave";
+    record MinecraftSymbols(
+            String levelStorageClass,
+            String sessionClass,
+            String levelSaveClass,
+            String createSessionMethod,
+            String createSessionDescriptor,
+            String sessionConstructorDescriptor,
+            String sessionDirectoryField,
+            String levelSavePathMethod,
+            String sessionGetDirectoryMethod,
+            String worldSavePathClass,
+            String levelSaveGetPathMethod,
+            String sessionGetWorldDirectoryMethod,
+            String registryKeyClass,
+            String sessionGetIconFileMethod,
+            String worldClass,
+            String overworldField,
+            String netherField,
+            String endField,
+            String dedicatedServerClass,
+            String dedicatedSetupMethod,
+            String serverNetworkIoClass,
+            String serverNetworkBindMethod,
+            String serverNetworkBindDescriptor) {}
+
+    private record PinnedFieldShape(int access, String signature, Object constantValue) {}
+
+    static final MinecraftSymbols NAMED_SYMBOLS = new MinecraftSymbols(
+            LEVEL_STORAGE_CLASS,
+            SESSION_CLASS,
+            LEVEL_SAVE_CLASS,
+            "createSession",
+            CREATE_SESSION_DESCRIPTOR,
+            "(Lnet/minecraft/world/level/storage/LevelStorage;Ljava/lang/String;Ljava/nio/file/Path;)V",
+            "directory",
+            "path",
+            "getDirectory",
+            "net/minecraft/util/WorldSavePath",
+            "getPath",
+            "getWorldDirectory",
+            "net/minecraft/registry/RegistryKey",
+            "getIconFile",
+            "net/minecraft/world/World",
+            "OVERWORLD",
+            "NETHER",
+            "END",
+            DEDICATED_SERVER_CLASS,
+            "setupServer",
+            SERVER_NETWORK_IO_CLASS,
+            "bind",
+            SERVER_NETWORK_BIND_DESCRIPTOR);
+    static final MinecraftSymbols INTERMEDIARY_SYMBOLS = new MinecraftSymbols(
+            INTERMEDIARY_LEVEL_STORAGE_CLASS,
+            INTERMEDIARY_SESSION_CLASS,
+            INTERMEDIARY_LEVEL_SAVE_CLASS,
+            "method_52236",
+            "(Ljava/lang/String;)Lnet/minecraft/class_32$class_5143;",
+            "(Lnet/minecraft/class_32;Ljava/lang/String;Ljava/nio/file/Path;)V",
+            "field_23768",
+            "comp_732",
+            "method_27010",
+            "net/minecraft/class_5218",
+            "method_43423",
+            "method_27424",
+            "net/minecraft/class_5321",
+            "method_27014",
+            "net/minecraft/class_1937",
+            "field_25179",
+            "field_25180",
+            "field_25181",
+            INTERMEDIARY_DEDICATED_SERVER_CLASS,
+            INTERMEDIARY_DEDICATED_SETUP_METHOD,
+            INTERMEDIARY_SERVER_NETWORK_IO_CLASS,
+            INTERMEDIARY_SERVER_NETWORK_BIND_METHOD,
+            INTERMEDIARY_SERVER_NETWORK_BIND_DESCRIPTOR);
     // Yarn 1.20.1 build.10 baseline; Fabric API 0.92.12's registry-sync mixin has
     // the three explicit post-Mixin variants below for constructor/read/save hooks.
     private static final Map<String, String> EXPECTED_SESSION_METHOD_FINGERPRINTS = Map.ofEntries(
@@ -96,6 +188,90 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     "c1af6841d05d1990fd40e9ad735dd5df19e2a2df7a647b587482ce12b0bac487"),
             Map.entry("handler$<fabric-registry-sync-v0>$readWorldProperties\t(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V",
                     "56482a4ec4befd474686c60bdbc973c27068da3145d826b95a769961e8de874e"));
+    // The same Fabric API registry-sync Mixin after the pinned server bundle has been remapped to Yarn's
+    // intermediary names by the normal Fabric Installer launch path. Every untouched method remains
+    // pinned to the raw 1.20.1 intermediary class; only the three Mixin-ed methods and five exact helper
+    // methods below differ. The generated Mixin ordinal is normalized by normalizeMixinMethodName.
+    private static final Map<String, String> EXPECTED_INTERMEDIARY_FABRIC_SESSION_METHOD_FINGERPRINTS =
+            Map.ofEntries(
+                    Map.entry("<init>\t(Lnet/minecraft/class_32;Ljava/lang/String;Ljava/nio/file/Path;)V",
+                            "ccc1646165bb4584bd03c0bbe30ac2df5a686deeb9ea7d834d0d4cf977fed6ba"),
+                    Map.entry("method_27005\t()Ljava/lang/String;",
+                            "fe4ef22ef9a2511b158bbcb2de465ac011cccea1f2af286bb2852b33b7045d39"),
+                    Map.entry("method_27010\t(Lnet/minecraft/class_5218;)Ljava/nio/file/Path;",
+                            "22d76b3c0247f785ed2c28db0f128da0b3f93fcbb5b05967bf1aa5d35a415437"),
+                    Map.entry("method_27424\t(Lnet/minecraft/class_5321;)Ljava/nio/file/Path;",
+                            "c06f871909c390c04d4cd2e7d94917300d66f26922d691db6366775b598180fe"),
+                    Map.entry("method_27017\t()V",
+                            "34af810bbf495a4ee2ab30f353a2599d400e063772432860368127c487603c08"),
+                    Map.entry("method_27427\t()Lnet/minecraft/class_29;",
+                            "ab9c7ced068f27b129ee1ebd855dad1b88550e4f65bb435d397554b6d52fd5dd"),
+                    Map.entry("method_29584\t()Lnet/minecraft/class_34;",
+                            "90ce20ee2126afa853e5507fb95e43e38f1c19ce773ef52b143cfbc0fe95ad1c"),
+                    Map.entry("method_27013\t(Lcom/mojang/serialization/DynamicOps;Lnet/minecraft/class_7712;Lnet/minecraft/class_2378;Lcom/mojang/serialization/Lifecycle;)Lcom/mojang/datafixers/util/Pair;",
+                            "cbea51abd0dc23751d70392df064b63a565cb7508000811cca21f1dc706dc405"),
+                    Map.entry("method_29585\t()Lnet/minecraft/class_7712;",
+                            "9828a00e1b3e46d3e6bd0dcc12966acb5e136073b7db5cccfaccfcbc02281738"),
+                    Map.entry("method_27425\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;)V",
+                            "b8f22cbe949d6aec63382f7ef4b9efbc725fe00a7b6dc5094b8b2404c8307723"),
+                    Map.entry("method_27426\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;Lnet/minecraft/class_2487;)V",
+                            "f1821133da5516681072a09f184c6e5f83ca212ec1b997dd548f295386afe3b7"),
+                    Map.entry("method_27014\t()Ljava/util/Optional;",
+                            "470508fab4a0fa239d11a130630e695c02eeb8092c9b48df83a42c2c26fcf72c"),
+                    Map.entry("method_27015\t()V",
+                            "5928233a734a0b318aa0b8927275691386f8da27c775c338457d62eaedaa0804"),
+                    Map.entry("method_27008\t(Ljava/lang/String;)V",
+                            "118f0e82094470bdef8183a6b2f513437904f426d8a303151f319470dd851a04"),
+                    Map.entry("method_27016\t()J",
+                            "cf169d5ac7ac74b25635e01328bc605cd0a84f9329094b4a2cc6cb0f257e44b8"),
+                    Map.entry("close\t()V",
+                            "9ddd722ef206e984bfc9f548227f4b79ce3570eebfc0026220906b9e17604e4a"),
+                    Map.entry("fabric_readIdMapFile\t(Ljava/io/File;)Z",
+                            "98130058f9b63410fb5db01679b1a2034325a8744a4b725eee0551f73d7a04b9"),
+                    Map.entry("fabric_getWorldIdMapFile\t(I)Ljava/io/File;",
+                            "83cb0a07688d312aa8a4802218bdcddf74c4649145206c23db4148a35fdf2744"),
+                    Map.entry("fabric_saveRegistryData\t()V",
+                            "39afedcd288f1097f39d2800cc2ecd658fdad3c7211b8c2e61128378597c0d54"),
+                    Map.entry("handler$<fabric-registry-sync-v0>$saveWorld\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;Lnet/minecraft/class_2487;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V",
+                            "431ae108b386015ada8ffc57cf28604101a7368b4e6437badc48f74fed51c1a3"),
+                    Map.entry("handler$<fabric-registry-sync-v0>$readWorldProperties\t(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V",
+                            "6c70352e4fda35ee6b6ceb3e6fe9cdae1e50a896309371255114d3cacc89ee62"),
+                    Map.entry("<clinit>\t()V",
+                            "4d57d0a2d17a783c4d81aa0656566a4fdc8040149cee4514a04f5a05a33feda1"));
+    private static final Map<String, PinnedFieldShape> EXPECTED_INTERMEDIARY_FABRIC_SESSION_FIELDS = Map.ofEntries(
+            Map.entry("field_23767\tLnet/minecraft/class_5125;", new PinnedFieldShape(16, null, null)),
+            Map.entry("field_23768\tLnet/minecraft/class_32$class_7411;", new PinnedFieldShape(16, null, null)),
+            Map.entry("field_23769\tLjava/lang/String;", new PinnedFieldShape(18, null, null)),
+            Map.entry("field_24190\tLjava/util/Map;", new PinnedFieldShape(18,
+                    "Ljava/util/Map<Lnet/minecraft/class_5218;Ljava/nio/file/Path;>;", null)),
+            Map.entry("field_23766\tLnet/minecraft/class_32;", new PinnedFieldShape(4112, null, null)),
+            Map.entry("FABRIC_ID_REGISTRY_BACKUPS\tI", new PinnedFieldShape(26, null, 3)),
+            Map.entry("FABRIC_LOGGER\tLorg/slf4j/Logger;", new PinnedFieldShape(26, null, null)),
+            Map.entry("fabric_lastSavedRegistryMap\tLjava/util/Map;", new PinnedFieldShape(2, null, null)),
+            Map.entry("fabric_activeRegistryMap\tLjava/util/Map;", new PinnedFieldShape(2, null, null)));
+    private static final Map<String, Integer> EXPECTED_INTERMEDIARY_FABRIC_SESSION_METHOD_ACCESS = Map.ofEntries(
+            Map.entry("<init>\t(Lnet/minecraft/class_32;Ljava/lang/String;Ljava/nio/file/Path;)V", 0),
+            Map.entry("method_27005\t()Ljava/lang/String;", 1),
+            Map.entry("method_27010\t(Lnet/minecraft/class_5218;)Ljava/nio/file/Path;", 1),
+            Map.entry("method_27424\t(Lnet/minecraft/class_5321;)Ljava/nio/file/Path;", 1),
+            Map.entry("method_27017\t()V", 2),
+            Map.entry("method_27427\t()Lnet/minecraft/class_29;", 1),
+            Map.entry("method_29584\t()Lnet/minecraft/class_34;", 1),
+            Map.entry("method_27013\t(Lcom/mojang/serialization/DynamicOps;Lnet/minecraft/class_7712;Lnet/minecraft/class_2378;Lcom/mojang/serialization/Lifecycle;)Lcom/mojang/datafixers/util/Pair;", 1),
+            Map.entry("method_29585\t()Lnet/minecraft/class_7712;", 1),
+            Map.entry("method_27425\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;)V", 1),
+            Map.entry("method_27426\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;Lnet/minecraft/class_2487;)V", 1),
+            Map.entry("method_27014\t()Ljava/util/Optional;", 1),
+            Map.entry("method_27015\t()V", 1),
+            Map.entry("method_27008\t(Ljava/lang/String;)V", 1),
+            Map.entry("method_27016\t()J", 1),
+            Map.entry("close\t()V", 1),
+            Map.entry("fabric_readIdMapFile\t(Ljava/io/File;)Z", 2),
+            Map.entry("fabric_getWorldIdMapFile\t(I)Ljava/io/File;", 2),
+            Map.entry("fabric_saveRegistryData\t()V", 2),
+            Map.entry("handler$<fabric-registry-sync-v0>$saveWorld\t(Lnet/minecraft/class_5455;Lnet/minecraft/class_5219;Lnet/minecraft/class_2487;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", 1),
+            Map.entry("handler$<fabric-registry-sync-v0>$readWorldProperties\t(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V", 1),
+            Map.entry("<clinit>\t()V", 8));
     private static final Map<String, String> EXPECTED_LEVEL_SAVE_METHOD_FINGERPRINTS = Map.ofEntries(
             Map.entry("<init>\t(Ljava/nio/file/Path;)V",
                     "1a7e395e1ecb2695f913951c7cb2932b05ad39c0adc2b1c6f83ef21aa6e9e000"),
@@ -156,6 +332,58 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }
     }
 
+    private static MinecraftSymbols symbolsForClassName(String className) {
+        if (LEVEL_STORAGE_CLASS.equals(className)
+                || SESSION_CLASS.equals(className)
+                || LEVEL_SAVE_CLASS.equals(className)
+                || DEDICATED_SERVER_CLASS.equals(className)) {
+            return NAMED_SYMBOLS;
+        }
+        if (INTERMEDIARY_LEVEL_STORAGE_CLASS.equals(className)
+                || INTERMEDIARY_SESSION_CLASS.equals(className)
+                || INTERMEDIARY_LEVEL_SAVE_CLASS.equals(className)
+                || INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(className)) {
+            return INTERMEDIARY_SYMBOLS;
+        }
+        throw new IllegalArgumentException("unrecognized pinned Minecraft class name: " + className);
+    }
+
+    private static String expectedIntermediaryWorldPathSha256(String className) {
+        return switch (className) {
+            case INTERMEDIARY_LEVEL_STORAGE_CLASS -> INTERMEDIARY_LEVEL_STORAGE_SHA256;
+            case INTERMEDIARY_SESSION_CLASS -> INTERMEDIARY_SESSION_SHA256;
+            case INTERMEDIARY_LEVEL_SAVE_CLASS -> INTERMEDIARY_LEVEL_SAVE_SHA256;
+            default -> throw new IllegalArgumentException("not a pinned intermediary world-path class");
+        };
+    }
+
+    private static String sha256Hex(byte[] bytes) throws IllegalClassFormatException {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(Character.forDigit((value >>> 4) & 0xf, 16));
+                hex.append(Character.forDigit(value & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            IllegalClassFormatException unavailable = new IllegalClassFormatException(
+                    "the JVM does not provide SHA-256 for the pinned Minecraft class profile");
+            unavailable.initCause(impossible);
+            throw unavailable;
+        }
+    }
+
+    private static void verifyIntermediaryClassSha256(String className, byte[] bytes, String expectedSha256)
+            throws IllegalClassFormatException {
+        String actual = sha256Hex(bytes);
+        if (!expectedSha256.equals(actual)) {
+            throw new IllegalClassFormatException(
+                    "intermediary Minecraft class differs from the captured 1.20.1 / Fabric Loader 0.19.5 profile"
+                            + " (class=" + className + ", sha256=" + actual + ")");
+        }
+    }
+
     @Override
     public byte[] transform(
             Module module,
@@ -164,10 +392,14 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             Class<?> classBeingRedefined,
             ProtectionDomain protectionDomain,
             byte[] classfileBuffer) {
-        boolean dedicatedServer = DEDICATED_SERVER_CLASS.equals(className);
+        boolean dedicatedServer = DEDICATED_SERVER_CLASS.equals(className)
+                || INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(className);
         if (!LEVEL_STORAGE_CLASS.equals(className)
                 && !SESSION_CLASS.equals(className)
                 && !LEVEL_SAVE_CLASS.equals(className)
+                && !INTERMEDIARY_LEVEL_STORAGE_CLASS.equals(className)
+                && !INTERMEDIARY_SESSION_CLASS.equals(className)
+                && !INTERMEDIARY_LEVEL_SAVE_CLASS.equals(className)
                 && !(dedicatedServer && authenticatedBindEnabled)) {
             return null;
         }
@@ -182,14 +414,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             if (dedicatedServer) {
                 if (!isTrustedKnotLoader(loader)) {
                     return failClosed(
-                            "MinecraftDedicatedServer was not presented by the verified Fabric Knot loader");
+                            "Minecraft dedicated server was not presented by the verified Fabric Knot loader");
                 }
                 byte[] transformed = transformDedicatedServerReadiness(classfileBuffer);
                 System.err.println("RS_FABRIC_AUTHENTICATED_V2_SETUP_HOOK_INSTALLED");
                 return transformed;
             }
 
-            if (SESSION_CLASS.equals(className) || LEVEL_SAVE_CLASS.equals(className)) {
+            if (SESSION_CLASS.equals(className)
+                    || LEVEL_SAVE_CLASS.equals(className)
+                    || INTERMEDIARY_SESSION_CLASS.equals(className)
+                    || INTERMEDIARY_LEVEL_SAVE_CLASS.equals(className)) {
                 verifyPinnedWorldPathClass(className, classfileBuffer);
                 return null;
             }
@@ -212,14 +447,30 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             return transformed;
         } catch (Throwable error) {
             return failClosed(dedicatedServer
-                    ? "MinecraftDedicatedServer could not be safely transformed"
-                    : "Minecraft LevelStorage could not be safely transformed");
+                    ? "Minecraft dedicated-server readiness could not be safely transformed"
+                    : "Minecraft world-session authority could not be safely transformed");
         }
     }
 
     /** Verifies the world-path and persistence methods after Mixins, before class definition. */
     static void verifyPinnedWorldPathClass(String className, byte[] classfileBuffer)
             throws IllegalClassFormatException {
+        if (INTERMEDIARY_SESSION_CLASS.equals(className)) {
+            if (!className.equals(new ClassReader(classfileBuffer).getClassName())) {
+                throw new IllegalClassFormatException("class bytes do not match the requested intermediary class");
+            }
+            if (INTERMEDIARY_SESSION_SHA256.equals(sha256Hex(classfileBuffer))) return;
+            verifyPinnedIntermediaryFabricSession(classfileBuffer);
+            return;
+        }
+        if (INTERMEDIARY_LEVEL_SAVE_CLASS.equals(className)) {
+            if (!className.equals(new ClassReader(classfileBuffer).getClassName())) {
+                throw new IllegalClassFormatException("class bytes do not match the requested intermediary class");
+            }
+            verifyIntermediaryClassSha256(
+                    className, classfileBuffer, expectedIntermediaryWorldPathSha256(className));
+            return;
+        }
         Map<String, String> expectedMethods;
         if (SESSION_CLASS.equals(className)) {
             expectedMethods = EXPECTED_SESSION_METHOD_FINGERPRINTS;
@@ -249,6 +500,106 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         if (SESSION_CLASS.equals(className)) {
             verifyPinnedFabricSessionExtensions(classfileBuffer, fabricRegistrySyncVariant);
         }
+    }
+
+    private static void verifyPinnedIntermediaryFabricSession(byte[] classfileBuffer)
+            throws IllegalClassFormatException {
+        String className = INTERMEDIARY_SESSION_CLASS;
+        Set<String> actualMethods = methodSignatures(classfileBuffer, className);
+        if (!EXPECTED_INTERMEDIARY_FABRIC_SESSION_METHOD_FINGERPRINTS.keySet().equals(actualMethods)) {
+            throw new IllegalClassFormatException(
+                    "intermediary Minecraft Session method table differs from the pinned Fabric API registry-sync variant");
+        }
+        Map<String, Integer> actualMethodAccess = methodAccessFlags(classfileBuffer, className);
+        if (!EXPECTED_INTERMEDIARY_FABRIC_SESSION_METHOD_ACCESS.equals(actualMethodAccess)) {
+            throw new IllegalClassFormatException(
+                    "intermediary Minecraft Session method access differs from the pinned Fabric API registry-sync variant");
+        }
+        Map<String, PinnedFieldShape> actualFieldShapes = fieldShapes(classfileBuffer, className);
+        if (!EXPECTED_INTERMEDIARY_FABRIC_SESSION_FIELDS.equals(actualFieldShapes)) {
+            throw new IllegalClassFormatException(
+                    "intermediary Minecraft Session fields differ from the pinned Fabric API registry-sync variant");
+        }
+        for (Map.Entry<String, String> expectedMethod
+                : EXPECTED_INTERMEDIARY_FABRIC_SESSION_METHOD_FINGERPRINTS.entrySet()) {
+            String[] signature = expectedMethod.getKey().split("\\t", 2);
+            String actualFingerprint = fingerprintMethodCode(
+                    classfileBuffer, className, signature[0], signature[1]);
+            if (!expectedMethod.getValue().equals(actualFingerprint)) {
+                throw new IllegalClassFormatException(
+                        "post-Mixin intermediary Minecraft Session." + signature[0] + signature[1]
+                                + " differs from the pinned Fabric API registry-sync contract"
+                                + " (fingerprint=" + actualFingerprint + ")");
+            }
+        }
+    }
+
+    private static Map<String, Integer> methodAccessFlags(byte[] classfileBuffer, String expectedClassName)
+            throws IllegalClassFormatException {
+        Map<String, Integer> methods = new HashMap<>();
+        String[] className = {null};
+        try {
+            new ClassReader(classfileBuffer).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visit(int version, int access, String name, String signature, String superName,
+                        String[] interfaces) {
+                    className[0] = name;
+                }
+
+                @Override
+                public MethodVisitor visitMethod(
+                        int access, String name, String descriptor, String signature, String[] exceptions) {
+                    String key = normalizeMixinMethodName(name) + "\t" + descriptor;
+                    if (methods.putIfAbsent(key, access) != null) {
+                        throw new IllegalStateException("duplicate intermediary Minecraft Session method: " + key);
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException(
+                    "intermediary Minecraft Session method access could not be inspected");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (!expectedClassName.equals(className[0])) {
+            throw new IllegalClassFormatException("class bytes do not match the expected Minecraft world-path class");
+        }
+        return methods;
+    }
+
+    private static Map<String, PinnedFieldShape> fieldShapes(byte[] classfileBuffer, String expectedClassName)
+            throws IllegalClassFormatException {
+        Map<String, PinnedFieldShape> fields = new HashMap<>();
+        String[] className = {null};
+        try {
+            new ClassReader(classfileBuffer).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public void visit(int version, int access, String name, String signature, String superName,
+                        String[] interfaces) {
+                    className[0] = name;
+                }
+
+                @Override
+                public org.objectweb.asm.FieldVisitor visitField(
+                        int access, String name, String descriptor, String signature, Object value) {
+                    String key = name + "\t" + descriptor;
+                    if (fields.putIfAbsent(key, new PinnedFieldShape(access, signature, value)) != null) {
+                        throw new IllegalStateException("duplicate intermediary Minecraft Session field: " + key);
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (RuntimeException | LinkageError error) {
+            IllegalClassFormatException malformed = new IllegalClassFormatException(
+                    "intermediary Minecraft Session fields could not be inspected");
+            malformed.initCause(error);
+            throw malformed;
+        }
+        if (!expectedClassName.equals(className[0])) {
+            throw new IllegalClassFormatException("class bytes do not match the expected Minecraft world-path class");
+        }
+        return fields;
     }
 
     private static void verifyPinnedFabricSessionExtensions(
@@ -302,6 +653,23 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     }
 
     static void verifyPinnedCreateSessionMethod(byte[] classfileBuffer) throws IllegalClassFormatException {
+        String className;
+        try {
+            className = new ClassReader(classfileBuffer).getClassName();
+        } catch (RuntimeException | LinkageError malformed) {
+            IllegalClassFormatException error = new IllegalClassFormatException(
+                    "post-Mixin Minecraft LevelStorage class could not be inspected");
+            error.initCause(malformed);
+            throw error;
+        }
+        if (INTERMEDIARY_LEVEL_STORAGE_CLASS.equals(className)) {
+            verifyIntermediaryClassSha256(
+                    className, classfileBuffer, INTERMEDIARY_LEVEL_STORAGE_SHA256);
+            return;
+        }
+        if (!LEVEL_STORAGE_CLASS.equals(className)) {
+            throw new IllegalClassFormatException("post-Mixin bytes are not a pinned Minecraft LevelStorage class");
+        }
         String actualFingerprint = fingerprintMethodCode(
                 classfileBuffer, LEVEL_STORAGE_CLASS, CREATE_SESSION_METHOD, CREATE_SESSION_DESCRIPTOR);
         if (!EXPECTED_CREATE_SESSION_FINGERPRINT.equals(actualFingerprint)) {
@@ -313,15 +681,42 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
 
     /** Adds B after Minecraft's exact bind and D/S at every return of the pinned setupServer method. */
     static byte[] transformDedicatedServerReadiness(byte[] classfileBuffer) throws IllegalClassFormatException {
-        String setupFingerprint = fingerprintMethodCode(
-                classfileBuffer, DEDICATED_SERVER_CLASS, "setupServer", "()Z");
-        if (!EXPECTED_DEDICATED_SETUP_SERVER_FINGERPRINT.equals(setupFingerprint)) {
-            throw new IllegalClassFormatException(
-                    "post-Mixin MinecraftDedicatedServer.setupServer differs from the pinned 1.20.1 body"
-                            + " (fingerprint=" + setupFingerprint + ")");
+        String className;
+        try {
+            className = new ClassReader(classfileBuffer).getClassName();
+        } catch (RuntimeException | LinkageError malformed) {
+            IllegalClassFormatException error = new IllegalClassFormatException(
+                    "post-Mixin Minecraft dedicated-server class could not be inspected");
+            error.initCause(malformed);
+            throw error;
         }
-        int baseLocal = maxLocalsForMethod(classfileBuffer, DEDICATED_SERVER_CLASS, "setupServer", "()Z");
+        MinecraftSymbols symbols = symbolsForClassName(className);
+        if (INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(className)) {
+            verifyIntermediaryClassSha256(
+                    className, classfileBuffer, INTERMEDIARY_DEDICATED_SETUP_SERVER_SHA256);
+        } else if (DEDICATED_SERVER_CLASS.equals(className)) {
+            String setupFingerprint = fingerprintMethodCode(
+                    classfileBuffer, DEDICATED_SERVER_CLASS, symbols.dedicatedSetupMethod, "()Z");
+            if (!EXPECTED_DEDICATED_SETUP_SERVER_FINGERPRINT.equals(setupFingerprint)) {
+                throw new IllegalClassFormatException(
+                        "post-Mixin MinecraftDedicatedServer.setupServer differs from the pinned 1.20.1 body"
+                                + " (fingerprint=" + setupFingerprint + ")");
+            }
+        } else {
+            throw new IllegalClassFormatException("bytes are not a pinned MinecraftDedicatedServer class");
+        }
+        return rewriteDedicatedServerReadiness(classfileBuffer, symbols);
+    }
+
+    static byte[] rewriteDedicatedServerReadiness(byte[] classfileBuffer, MinecraftSymbols symbols)
+            throws IllegalClassFormatException {
+        String className = symbols.dedicatedServerClass;
+        String methodName = symbols.dedicatedSetupMethod;
+        int baseLocal = maxLocalsForMethod(classfileBuffer, className, methodName, "()Z");
         ClassReader reader = new ClassReader(classfileBuffer);
+        if (!className.equals(reader.getClassName())) {
+            throw new IllegalClassFormatException("Minecraft dedicated-server bytes use the wrong symbol profile");
+        }
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         int[] setupCount = {0};
         int[] bindCount = {0};
@@ -331,10 +726,10 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                if (!"setupServer".equals(name) || !"()Z".equals(descriptor)) return method;
+                if (!methodName.equals(name) || !"()Z".equals(descriptor)) return method;
                 if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
                         || setupCount[0]++ != 0) {
-                    throw new IllegalStateException("MinecraftDedicatedServer.setupServer is not unique and concrete");
+                    throw new IllegalStateException("MinecraftDedicatedServer setup method is not unique and concrete");
                 }
                 return new MethodVisitor(Opcodes.ASM9, method) {
                     @Override
@@ -359,9 +754,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     public void visitMethodInsn(
                             int opcode, String owner, String calledName, String calledDescriptor, boolean isInterface) {
                         boolean minecraftBind = opcode == Opcodes.INVOKEVIRTUAL
-                                && SERVER_NETWORK_IO_CLASS.equals(owner)
-                                && "bind".equals(calledName)
-                                && SERVER_NETWORK_BIND_DESCRIPTOR.equals(calledDescriptor)
+                                && symbols.serverNetworkIoClass.equals(owner)
+                                && symbols.serverNetworkBindMethod.equals(calledName)
+                                && symbols.serverNetworkBindDescriptor.equals(calledDescriptor)
                                 && !isInterface;
                         if (!minecraftBind) {
                             super.visitMethodInsn(opcode, owner, calledName, calledDescriptor, isInterface);
@@ -397,7 +792,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }, ClassReader.EXPAND_FRAMES);
         if (setupCount[0] != 1 || bindCount[0] != 1 || setupReturnCount[0] == 0) {
             throw new IllegalClassFormatException(
-                    "pinned Minecraft setupServer must contain one bind and at least one return"
+                    "pinned Minecraft setupServer must contain one exact bind and at least one return"
                             + " (setup=" + setupCount[0] + ", bind=" + bindCount[0]
                             + ", returns=" + setupReturnCount[0] + ")");
         }
@@ -714,8 +1109,23 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         if (classfileBuffer == null || classfileBuffer.length == 0) {
             throw new IllegalClassFormatException("Minecraft LevelStorage classfile is empty");
         }
+        String className;
+        try {
+            className = new ClassReader(classfileBuffer).getClassName();
+        } catch (RuntimeException | LinkageError malformed) {
+            IllegalClassFormatException error = new IllegalClassFormatException(
+                    "Minecraft LevelStorage class could not be inspected");
+            error.initCause(malformed);
+            throw error;
+        }
+        MinecraftSymbols symbols = symbolsForClassName(className);
         verifyPinnedCreateSessionMethod(classfileBuffer);
+        return rewriteLevelStorageClass(classfileBuffer, worldDirectoryFd, verifiedKnotLoader, symbols);
+    }
 
+    static byte[] rewriteLevelStorageClass(
+            byte[] classfileBuffer, int worldDirectoryFd, boolean verifiedKnotLoader, MinecraftSymbols symbols)
+            throws IllegalClassFormatException {
         try {
             int[] methodMatches = {0};
             int[] constructorMatches = {0};
@@ -724,7 +1134,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             int[] sessionPathVerifierMatches = {0};
             int[] sessionReturns = {0};
             ClassReader reader = new ClassReader(classfileBuffer);
-            if (!LEVEL_STORAGE_CLASS.equals(reader.getClassName())) {
+            if (!symbols.levelStorageClass.equals(reader.getClassName())) {
                 throw new IllegalClassFormatException("class bytes are not Minecraft LevelStorage");
             }
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
@@ -740,7 +1150,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                             && SESSION_PATH_VERIFIER_DESCRIPTOR.equals(descriptor)) {
                         sessionPathVerifierMatches[0]++;
                     }
-                    if (!CREATE_SESSION_METHOD.equals(name) || !CREATE_SESSION_DESCRIPTOR.equals(descriptor)) {
+                    if (!symbols.createSessionMethod.equals(name)
+                            || !symbols.createSessionDescriptor.equals(descriptor)) {
                         return method;
                     }
                     methodMatches[0]++;
@@ -761,7 +1172,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 super.visitInsn(verifiedKnotLoader ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
                                 super.visitMethodInsn(
                                         Opcodes.INVOKESTATIC,
-                                        LEVEL_STORAGE_CLASS,
+                                        symbols.levelStorageClass,
                                         SESSION_PATH_VERIFIER,
                                         SESSION_PATH_VERIFIER_DESCRIPTOR,
                                         false);
@@ -778,9 +1189,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 String calledDescriptor,
                                 boolean isInterface) {
                             if (opcode == Opcodes.INVOKESPECIAL
-                                    && SESSION_CLASS.equals(owner)
+                                    && symbols.sessionClass.equals(owner)
                                     && "<init>".equals(calledName)
-                                    && SESSION_CONSTRUCTOR_DESCRIPTOR.equals(calledDescriptor)) {
+                                    && symbols.sessionConstructorDescriptor.equals(calledDescriptor)) {
                                 constructorMatches[0]++;
                                 super.visitLdcInsn(worldDirectoryFd);
                                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -793,7 +1204,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 super.visitInsn(verifiedKnotLoader ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
                                 super.visitMethodInsn(
                                         Opcodes.INVOKESTATIC,
-                                        LEVEL_STORAGE_CLASS,
+                                        symbols.levelStorageClass,
                                         REDIRECT_HELPER,
                                         REDIRECT_HELPER_DESCRIPTOR,
                                         false);
@@ -835,7 +1246,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                     || sessionPathVerifierMatches[0] != 0 || sessionReturns[0] != 1
                     || sessionPathVerifierCalls[0] != 1) {
                 throw new IllegalClassFormatException(
-                        "Minecraft LevelStorage.createSession bytecode did not match the pinned Yarn 1.20.1 shape"
+                        "Minecraft LevelStorage session factory did not match the pinned 1.20.1 shape"
                                 + " (method matches=" + methodMatches[0]
                                 + ", session constructor matches=" + constructorMatches[0]
                                 + ", redirect helper collisions=" + helperMatches[0]
@@ -858,6 +1269,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         if (classfileBuffer == null || classfileBuffer.length == 0) {
             throw new IllegalClassFormatException("post-Mixin LevelStorage bytes are empty");
         }
+        ClassReader reader;
+        MinecraftSymbols symbols;
+        try {
+            reader = new ClassReader(classfileBuffer);
+            symbols = symbolsForClassName(reader.getClassName());
+        } catch (RuntimeException | LinkageError malformed) {
+            IllegalClassFormatException error = new IllegalClassFormatException(
+                    "post-Mixin LevelStorage profile could not be inspected");
+            error.initCause(malformed);
+            throw error;
+        }
         int[] sessionMethods = {0};
         int[] redirectCalls = {0};
         int[] verifierCalls = {0};
@@ -868,8 +1290,7 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         int[] directoryChecks = {0};
         int[] sameFileChecks = {0};
         try {
-            ClassReader reader = new ClassReader(classfileBuffer);
-            if (!LEVEL_STORAGE_CLASS.equals(reader.getClassName())) {
+            if (!symbols.levelStorageClass.equals(reader.getClassName())) {
                 throw new IllegalClassFormatException("post-Mixin bytes are not Minecraft LevelStorage");
             }
             reader.accept(new ClassVisitor(Opcodes.ASM9) {
@@ -911,7 +1332,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                             }
                         };
                     }
-                    if (!CREATE_SESSION_METHOD.equals(name) || !CREATE_SESSION_DESCRIPTOR.equals(descriptor)) {
+                    if (!symbols.createSessionMethod.equals(name)
+                            || !symbols.createSessionDescriptor.equals(descriptor)) {
                         return null;
                     }
                     sessionMethods[0]++;
@@ -931,19 +1353,19 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                                 String calledDescriptor,
                                 boolean isInterface) {
                             if (opcode == Opcodes.INVOKESPECIAL
-                                    && SESSION_CLASS.equals(owner)
+                                    && symbols.sessionClass.equals(owner)
                                     && "<init>".equals(calledName)
-                                    && SESSION_CONSTRUCTOR_DESCRIPTOR.equals(calledDescriptor)) {
+                                    && symbols.sessionConstructorDescriptor.equals(calledDescriptor)) {
                                 sessionConstructors[0]++;
                             }
                             if (opcode == Opcodes.INVOKESTATIC
-                                    && LEVEL_STORAGE_CLASS.equals(owner)
+                                    && symbols.levelStorageClass.equals(owner)
                                     && REDIRECT_HELPER.equals(calledName)
                                     && REDIRECT_HELPER_DESCRIPTOR.equals(calledDescriptor)) {
                                 redirectCalls[0]++;
                             }
                             if (opcode == Opcodes.INVOKESTATIC
-                                    && LEVEL_STORAGE_CLASS.equals(owner)
+                                    && symbols.levelStorageClass.equals(owner)
                                     && SESSION_PATH_VERIFIER.equals(calledName)
                                     && SESSION_PATH_VERIFIER_DESCRIPTOR.equals(calledDescriptor)) {
                                 verifierCalls[0]++;
@@ -988,9 +1410,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
                 || !"(Ljava/lang/Object;ILjava/lang/Class;)V".equals(caller.getDescriptor())) {
             throw new SecurityException("constructed Session verification was called outside the authenticated callback");
         }
-        if (session == null || levelStorageClass == null
-                || !"net.minecraft.world.level.storage.LevelStorage".equals(levelStorageClass.getName())
-                || !SESSION_CLASS.replace('/', '.').equals(session.getClass().getName())) {
+        if (session == null || levelStorageClass == null) {
+            throw new IllegalStateException("Minecraft returned an empty world Session or LevelStorage class");
+        }
+        MinecraftSymbols symbols;
+        try {
+            symbols = symbolsForClassName(levelStorageClass.getName().replace('.', '/'));
+        } catch (IllegalArgumentException unrecognized) {
+            throw new IllegalStateException("Minecraft returned an unrecognized LevelStorage class", unrecognized);
+        }
+        if (!symbols.levelStorageClass.replace('/', '.').equals(levelStorageClass.getName())
+                || !symbols.sessionClass.replace('/', '.').equals(session.getClass().getName())) {
             throw new IllegalStateException("Minecraft returned an unexpected world Session object");
         }
         try {
@@ -1003,8 +1433,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             if (worldDirectoryFd < 3) {
                 throw new IllegalStateException("world authority descriptor is invalid");
             }
-            verifySessionPathMatchesAuthority(session, authorityDirectory);
-            verifySessionPathResolvers(session, authorityDirectory);
+            verifySessionPathMatchesAuthority(session, authorityDirectory, symbols);
+            verifySessionPathResolvers(session, authorityDirectory, symbols);
             if (verifiedKnotLoader) {
                 PostMixinObserverAgent.reportVerifiedSessionPath();
             }
@@ -1014,11 +1444,20 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
     }
 
     static void verifySessionPathMatchesAuthority(Object session, Path authorityDirectory) {
+        if (session == null) {
+            throw new IllegalArgumentException("constructed Session and authority directory are required");
+        }
+        MinecraftSymbols symbols = symbolsForClassName(session.getClass().getName().replace('.', '/'));
+        verifySessionPathMatchesAuthority(session, authorityDirectory, symbols);
+    }
+
+    static void verifySessionPathMatchesAuthority(
+            Object session, Path authorityDirectory, MinecraftSymbols symbols) {
         if (session == null || authorityDirectory == null) {
             throw new IllegalArgumentException("constructed Session and authority directory are required");
         }
         try {
-            var directoryField = session.getClass().getDeclaredField("directory");
+            var directoryField = session.getClass().getDeclaredField(symbols.sessionDirectoryField);
             if (java.lang.reflect.Modifier.isStatic(directoryField.getModifiers())
                     || (!directoryField.canAccess(session) && !directoryField.trySetAccessible())) {
                 throw new IllegalStateException("Minecraft world Session directory field is not safely readable");
@@ -1028,9 +1467,9 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             if (value instanceof Path path) {
                 sessionDirectory = path;
             } else if (value != null
-                    && SESSION_DIRECTORY_CLASS.equals(value.getClass().getName())
+                    && symbols.levelSaveClass.replace('/', '.').equals(value.getClass().getName())
                     && value.getClass().getClassLoader() == session.getClass().getClassLoader()) {
-                var pathAccessor = value.getClass().getMethod("path");
+                var pathAccessor = value.getClass().getMethod(symbols.levelSavePathMethod);
                 if (pathAccessor.getReturnType() != Path.class) {
                     throw new IllegalStateException("Minecraft LevelSave path accessor has an unexpected type");
                 }
@@ -1052,16 +1491,17 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
         }
     }
 
-    private static void verifySessionPathResolvers(Object session, Path authorityDirectory)
+    private static void verifySessionPathResolvers(
+            Object session, Path authorityDirectory, MinecraftSymbols symbols)
             throws ReflectiveOperationException, java.io.IOException {
-        if (!SESSION_CLASS.replace('/', '.').equals(session.getClass().getName())) {
+        if (!symbols.sessionClass.replace('/', '.').equals(session.getClass().getName())) {
             return;
         }
         ClassLoader loader = session.getClass().getClassLoader();
-        Class<?> worldSavePathClass = Class.forName("net.minecraft.util.WorldSavePath", false, loader);
-        Class<?> levelSaveClass = Class.forName(SESSION_DIRECTORY_CLASS, false, loader);
-        Class<?> registryKeyClass = Class.forName("net.minecraft.registry.RegistryKey", false, loader);
-        var directoryField = session.getClass().getDeclaredField("directory");
+        Class<?> worldSavePathClass = Class.forName(symbols.worldSavePathClass.replace('/', '.'), false, loader);
+        Class<?> levelSaveClass = Class.forName(symbols.levelSaveClass.replace('/', '.'), false, loader);
+        Class<?> registryKeyClass = Class.forName(symbols.registryKeyClass.replace('/', '.'), false, loader);
+        var directoryField = session.getClass().getDeclaredField(symbols.sessionDirectoryField);
         if (java.lang.reflect.Modifier.isStatic(directoryField.getModifiers())
                 || (!directoryField.canAccess(session) && !directoryField.trySetAccessible())) {
             throw new IllegalStateException("Minecraft world Session directory field is not safely readable");
@@ -1072,8 +1512,8 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             throw new IllegalStateException("Minecraft world Session has an unexpected LevelSave instance");
         }
 
-        var sessionDirectory = session.getClass().getMethod("getDirectory", worldSavePathClass);
-        var levelSavePath = levelSaveClass.getMethod("getPath", worldSavePathClass);
+        var sessionDirectory = session.getClass().getMethod(symbols.sessionGetDirectoryMethod, worldSavePathClass);
+        var levelSavePath = levelSaveClass.getMethod(symbols.levelSaveGetPathMethod, worldSavePathClass);
         if (sessionDirectory.getReturnType() != Path.class || levelSavePath.getReturnType() != Path.class) {
             throw new IllegalStateException("Minecraft world path resolver has an unexpected return type");
         }
@@ -1097,19 +1537,22 @@ final class WorldAuthoritySessionTransformer implements ClassFileTransformer {
             throw new IllegalStateException("Minecraft WorldSavePath constants could not be enumerated");
         }
 
-        var sessionWorldDirectory = session.getClass().getMethod("getWorldDirectory", registryKeyClass);
+        var sessionWorldDirectory = session.getClass().getMethod(
+                symbols.sessionGetWorldDirectoryMethod, registryKeyClass);
         if (sessionWorldDirectory.getReturnType() != Path.class) {
             throw new IllegalStateException("Minecraft world-dimension path resolver has an unexpected return type");
         }
-        Class<?> worldClass = Class.forName("net.minecraft.world.World", false, loader);
-        for (String fieldName : new String[] {"OVERWORLD", "NETHER", "END"}) {
+        Class<?> worldClass = Class.forName(symbols.worldClass.replace('/', '.'), false, loader);
+        for (String fieldName : new String[] {
+                symbols.overworldField, symbols.netherField, symbols.endField
+        }) {
             Object worldKey = worldClass.getField(fieldName).get(null);
             Path worldPath = requirePath(
-                    sessionWorldDirectory.invoke(session, worldKey), "Session.getWorldDirectory(" + fieldName + ")");
+                    sessionWorldDirectory.invoke(session, worldKey), "Session world-directory resolver(" + fieldName + ")");
             verifyPathRemainsWithinAuthority(worldPath, authorityDirectory);
         }
 
-        var iconFile = session.getClass().getMethod("getIconFile");
+        var iconFile = session.getClass().getMethod(symbols.sessionGetIconFileMethod);
         Object iconValue = iconFile.invoke(session);
         if (!(iconValue instanceof java.util.Optional<?> icon)) {
             throw new IllegalStateException("Minecraft Session icon path accessor returned an unexpected value");

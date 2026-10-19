@@ -9,6 +9,9 @@ import java.util.List;
 public final class AuthenticatedReadinessBridge {
     private static final String OBSERVER_AGENT_CLASS = "dev.rsfabric.frontend.observer.PostMixinObserverAgent";
     private static final String KNOT_CLASS_LOADER = "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
+    private static final String NAMED_DEDICATED_SERVER_CLASS =
+            "net.minecraft.server.dedicated.MinecraftDedicatedServer";
+    private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net.minecraft.class_3176";
     private static final StackWalker CALLER_WALKER =
             StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
@@ -53,14 +56,19 @@ public final class AuthenticatedReadinessBridge {
                 || !bridgeDescriptor.equals(frames.get(1).getDescriptor())
                 || knotLoader == null
                 || !isTrustedKnotLoader(knotLoader)
-                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer"
-                        .equals(frames.get(2).getClassName())
-                || !"setupServer".equals(frames.get(2).getMethodName())
-                || !"()Z".equals(frames.get(2).getDescriptor())
+                || !isPinnedDedicatedServerSetup(frames.get(2))
                 || (server != null && server.getClass() != frames.get(2).getDeclaringClass())
                 || (bridgeMethod.equals("reportVerifiedAuthenticatedBind") && (server == null || networkIo == null))) {
             throw new SecurityException("authenticated readiness bridge was called outside pinned setupServer");
         }
+    }
+
+    private static boolean isPinnedDedicatedServerSetup(StackWalker.StackFrame frame) {
+        if (frame == null || !"()Z".equals(frame.getDescriptor())) return false;
+        return (NAMED_DEDICATED_SERVER_CLASS.equals(frame.getClassName())
+                        && "setupServer".equals(frame.getMethodName()))
+                || (INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(frame.getClassName())
+                        && "method_3823".equals(frame.getMethodName()));
     }
 
     private static boolean isTrustedKnotLoader(ClassLoader loader) {

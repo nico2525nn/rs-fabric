@@ -1,0 +1,570 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Read,
+    path::{Component, Path, PathBuf},
+};
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use zip::ZipArchive;
+
+use super::{encode_hex, launch_agent_sha256};
+use crate::bounded_io::open_regular_file;
+
+const MAX_LAUNCH_JAR_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_SERVER_JAR_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES: usize = 65_536;
+const MAX_MANIFEST_BYTES: u64 = 128 * 1024;
+const MAX_LAUNCH_PROPERTIES_BYTES: u64 = 64 * 1024;
+const MAX_INSTALLER_SETTINGS_BYTES: u64 = 16 * 1024;
+const MAX_MOD_DESCRIPTOR_BYTES: u64 = 512 * 1024;
+const MINECRAFT_1_20_1_SERVER_SHA256: &str =
+    "3af73a9dc5a102e38147946360dd27d4d70bae7055bf91cf2151cd5d121b79e0";
+const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
+const PINNED_FABRIC_LOADER_SHA256: &str =
+    "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
+
+const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
+const FABRIC_INSTALLER_WRAPPER_MAIN: &str =
+    "net.fabricmc.loader.impl.launch.server.FabricServerLauncher";
+
+#[derive(Debug)]
+pub(super) struct FabricServerInstallation {
+    pub(super) classpath: String,
+    pub(super) main_class: String,
+    pub(super) minecraft_version: String,
+    pub(super) fabric_loader_version: String,
+    pub(super) fabric_api_version: String,
+    pub(super) server_jar: PathBuf,
+    pub(super) server_jar_sha256: String,
+}
+
+pub(super) fn inspect(game_directory: &Path) -> Result<FabricServerInstallation, String> {
+    let game_directory = game_directory
+        .canonicalize()
+        .map_err(|error| format!("cannot resolve Fabric server directory: {error}"))?;
+    let launcher_jar = game_directory.join("fabric-server-launch.jar");
+    let launcher_manifest = read_zip_entry(
+        &launcher_jar,
+        "META-INF/MANIFEST.MF",
+        MAX_MANIFEST_BYTES,
+        "Fabric installer launcher manifest",
+        MAX_LAUNCH_JAR_BYTES,
+    )?;
+    let manifest = parse_manifest(&launcher_manifest)?;
+    let main_class = manifest
+        .get("main-class")
+        .ok_or_else(|| "Fabric installer launcher manifest has no Main-Class".to_string())?;
+    if main_class != FABRIC_INSTALLER_WRAPPER_MAIN {
+        return Err(format!(
+            "unsupported Fabric installer server launcher class: expected {FABRIC_INSTALLER_WRAPPER_MAIN:?}, got {main_class:?}"
+        ));
+    }
+    let classpath_attribute = manifest
+        .get("class-path")
+        .ok_or_else(|| "Fabric installer launcher manifest has no Class-Path".to_string())?;
+    let classpath_entries =
+        resolve_manifest_classpath(&game_directory, &launcher_jar, classpath_attribute)?;
+    let classpath = std::env::join_paths(&classpath_entries)
+        .map_err(|error| format!("cannot encode Fabric installer classpath: {error}"))?
+        .into_string()
+        .map_err(|_| "Fabric installer classpath contains a non-UTF-8 path".to_string())?;
+    let launch_properties = read_zip_entry(
+        &launcher_jar,
+        "fabric-server-launch.properties",
+        MAX_LAUNCH_PROPERTIES_BYTES,
+        "Fabric installer launch properties",
+        MAX_LAUNCH_JAR_BYTES,
+    )?;
+    let launch_properties = parse_properties(&launch_properties)?;
+    let configured_main = launch_properties
+        .get("launch.mainClass")
+        .ok_or_else(|| "Fabric installer launch properties have no launch.mainClass".to_string())?;
+    if configured_main != FABRIC_SERVER_MAIN {
+        return Err(format!(
+            "Fabric installer selects an unsupported server main class: expected {FABRIC_SERVER_MAIN:?}, got {configured_main:?}"
+        ));
+    }
+
+    let loader_jars = classpath_entries
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| name.starts_with("fabric-loader-") && name.ends_with(".jar"))
+                .map(|_| entry)
+        })
+        .collect::<Vec<_>>();
+    let loader_jar = match loader_jars.as_slice() {
+        [loader_jar] => *loader_jar,
+        [] => return Err("Fabric installer classpath does not contain Fabric Loader".into()),
+        _ => return Err("Fabric installer classpath contains multiple Fabric Loaders".into()),
+    };
+    let expected_loader_filename = format!("fabric-loader-{PINNED_FABRIC_LOADER_VERSION}.jar");
+    if loader_jar.file_name().and_then(|name| name.to_str())
+        != Some(expected_loader_filename.as_str())
+    {
+        return Err(format!(
+            "unsupported Fabric Loader artifact; expected {expected_loader_filename:?}, got {}",
+            loader_jar.display()
+        ));
+    }
+    let loader_digest = launch_agent_sha256(loader_jar, "pinned Fabric Loader artifact")?;
+    if loader_digest != PINNED_FABRIC_LOADER_SHA256 {
+        return Err(format!(
+            "Fabric Loader {PINNED_FABRIC_LOADER_VERSION} has an unexpected SHA-256: {loader_digest}"
+        ));
+    }
+    let descriptor = read_zip_entry(
+        loader_jar,
+        "fabric.mod.json",
+        MAX_MOD_DESCRIPTOR_BYTES,
+        "Fabric Loader metadata",
+        MAX_LAUNCH_JAR_BYTES,
+    )?;
+    let (loader_id, fabric_loader_version) = read_mod_identity(&descriptor, loader_jar)?;
+    if loader_id != "fabricloader" || fabric_loader_version != PINNED_FABRIC_LOADER_VERSION {
+        return Err(format!(
+            "Fabric Loader artifact metadata mismatch: expected fabricloader {PINNED_FABRIC_LOADER_VERSION}, got {loader_id} {fabric_loader_version}"
+        ));
+    }
+
+    let server_jar = configured_server_jar(&game_directory)?;
+    let server_jar_bytes = read_regular_artifact(
+        &server_jar,
+        MAX_SERVER_JAR_BYTES,
+        "Mojang Minecraft server bundle",
+    )?;
+    let server_jar_sha256 = encode_hex(&Sha256::digest(&server_jar_bytes));
+    if server_jar_sha256 != MINECRAFT_1_20_1_SERVER_SHA256 {
+        return Err(format!(
+            "Mojang server.jar is not the pinned Minecraft 1.20.1 artifact: SHA-256 {server_jar_sha256}"
+        ));
+    }
+
+    Ok(FabricServerInstallation {
+        classpath,
+        // Start KnotServer directly. The installer wrapper's manifest uses
+        // paths relative to its original install directory, while the Rust
+        // runtime relocates every classpath artifact into a private snapshot.
+        // Its only setup effect is supplying fabric.gameJarPath, which the
+        // runtime sets to the pinned server bundle snapshot itself.
+        main_class: configured_main.clone(),
+        minecraft_version: "1.20.1".into(),
+        fabric_loader_version,
+        fabric_api_version: discover_fabric_api_version(&game_directory)?,
+        server_jar,
+        server_jar_sha256,
+    })
+}
+
+fn configured_server_jar(game_directory: &Path) -> Result<PathBuf, String> {
+    let settings_path = game_directory.join("fabric-server-launcher.properties");
+    let settings_path = require_regular_install_file(
+        game_directory,
+        &settings_path,
+        "Fabric server launcher settings",
+    )?;
+    let settings_bytes = read_regular_artifact(
+        &settings_path,
+        MAX_INSTALLER_SETTINGS_BYTES,
+        "Fabric server launcher settings",
+    )?;
+    let settings = parse_properties(&settings_bytes)?;
+    validate_server_jar_setting(&settings)?;
+    Ok(game_directory.join("server.jar"))
+}
+
+fn validate_server_jar_setting(settings: &BTreeMap<String, String>) -> Result<(), String> {
+    match settings.get("serverJar").map(String::as_str) {
+        Some("server.jar") => Ok(()),
+        Some(other) => Err(format!(
+            "Fabric Installer must select the pinned server.jar, got {other:?}"
+        )),
+        None => Err(
+            "Fabric Installer settings must explicitly name the pinned server.jar; refusing an implicit launcher write"
+                .into(),
+        ),
+    }
+}
+
+fn resolve_manifest_classpath(
+    game_directory: &Path,
+    launcher_jar: &Path,
+    value: &str,
+) -> Result<Vec<PathBuf>, String> {
+    if value.trim().is_empty() {
+        return Err("Fabric installer launcher classpath is empty".into());
+    }
+    require_regular_install_file(game_directory, launcher_jar, "Fabric installer launch JAR")?;
+    let mut result = Vec::new();
+    for reference in value.split_ascii_whitespace() {
+        if reference.contains(['%', '\\', ':', '\0']) {
+            return Err(format!(
+                "Fabric installer classpath entry has unsupported URL encoding or separators: {reference:?}"
+            ));
+        }
+        let relative = Path::new(reference);
+        if relative.as_os_str().is_empty()
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err(format!(
+                "Fabric installer classpath entry is not a safe relative path: {reference:?}"
+            ));
+        }
+        result.push(require_regular_install_file(
+            game_directory,
+            &game_directory.join(relative),
+            "Fabric installer library",
+        )?);
+        if result.len() > super::MAX_CLASSPATH_ENTRIES {
+            return Err(format!(
+                "Fabric installer classpath exceeds the {}-entry limit",
+                super::MAX_CLASSPATH_ENTRIES
+            ));
+        }
+    }
+    let mut unique = result.clone();
+    unique.sort();
+    unique.dedup();
+    if unique.len() != result.len() {
+        return Err("Fabric installer classpath contains duplicate artifacts".into());
+    }
+    Ok(result)
+}
+
+fn require_regular_install_file(
+    game_directory: &Path,
+    path: &Path,
+    description: &str,
+) -> Result<PathBuf, String> {
+    let relative = path.strip_prefix(game_directory).map_err(|_| {
+        format!(
+            "{description} escapes the selected Fabric server directory: {}",
+            path.display()
+        )
+    })?;
+    let mut cursor = game_directory.to_path_buf();
+    for component in relative.components() {
+        let Component::Normal(name) = component else {
+            return Err(format!(
+                "{description} has an unsafe path: {}",
+                path.display()
+            ));
+        };
+        cursor.push(name);
+        let metadata = fs::symlink_metadata(&cursor).map_err(|error| {
+            format!("cannot inspect {description} {}: {error}", cursor.display())
+        })?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!(
+                "{description} must not be a symbolic link: {}",
+                cursor.display()
+            ));
+        }
+    }
+    let metadata = fs::metadata(path)
+        .map_err(|error| format!("cannot inspect {description} {}: {error}", path.display()))?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "{description} is not a regular file: {}",
+            path.display()
+        ));
+    }
+    path.canonicalize()
+        .map_err(|error| format!("cannot resolve {description} {}: {error}", path.display()))
+}
+
+fn read_regular_artifact(
+    path: &Path,
+    maximum_bytes: u64,
+    description: &str,
+) -> Result<Vec<u8>, String> {
+    let mut file = open_regular_file(path, description)?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("cannot inspect {description} {}: {error}", path.display()))?;
+    if metadata.len() > maximum_bytes {
+        return Err(format!(
+            "{description} exceeds the {maximum_bytes}-byte limit: {}",
+            path.display()
+        ));
+    }
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read {description} {}: {error}", path.display()))?;
+    if bytes.len() as u64 != metadata.len() {
+        return Err(format!(
+            "{description} changed while it was read: {}",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
+fn read_zip_entry(
+    path: &Path,
+    name: &str,
+    maximum_bytes: u64,
+    description: &str,
+    maximum_archive_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let file = open_regular_file(path, description)?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("cannot inspect {description} {}: {error}", path.display()))?;
+    if metadata.len() > maximum_archive_bytes {
+        return Err(format!(
+            "{description} archive exceeds the {maximum_archive_bytes}-byte limit: {}",
+            path.display()
+        ));
+    }
+    let mut archive = ZipArchive::new(file)
+        .map_err(|error| format!("invalid {description} archive {}: {error}", path.display()))?;
+    if archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(format!(
+            "{description} archive exceeds the {MAX_ARCHIVE_ENTRIES}-entry metadata limit"
+        ));
+    }
+    let mut matches = 0_usize;
+    for entry in archive.file_names() {
+        let entry = entry.map_err(|error| {
+            format!(
+                "invalid {description} archive entry name in {}: {error}",
+                path.display()
+            )
+        })?;
+        if entry == name {
+            matches += 1;
+        }
+    }
+    if matches != 1 {
+        return Err(format!(
+            "{description} archive must contain exactly one {name:?} entry, found {matches}"
+        ));
+    }
+    let entry = archive
+        .by_name(name)
+        .map_err(|error| format!("cannot open {description} entry {name:?}: {error}"))?;
+    if entry.size() > maximum_bytes {
+        return Err(format!(
+            "{description} entry {name:?} exceeds the {maximum_bytes}-byte limit"
+        ));
+    }
+    let mut bytes = Vec::with_capacity(entry.size() as usize);
+    entry
+        .take(maximum_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read {description} entry {name:?}: {error}"))?;
+    if bytes.len() as u64 > maximum_bytes {
+        return Err(format!(
+            "{description} entry {name:?} exceeds the {maximum_bytes}-byte limit"
+        ));
+    }
+    Ok(bytes)
+}
+
+fn parse_manifest(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|error| format!("Fabric installer manifest is not UTF-8: {error}"))?;
+    let mut logical_lines: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(continuation) = line.strip_prefix(' ') {
+            let previous = logical_lines.last_mut().ok_or_else(|| {
+                "Fabric installer manifest begins with a continuation".to_string()
+            })?;
+            previous.push_str(continuation);
+        } else if line.is_empty() {
+            break;
+        } else {
+            logical_lines.push(line.to_owned());
+        }
+    }
+    let mut attributes = BTreeMap::new();
+    for line in logical_lines {
+        let (name, value) = line.split_once(':').ok_or_else(|| {
+            format!("Fabric installer manifest has a malformed attribute: {line:?}")
+        })?;
+        let key = name.to_ascii_lowercase();
+        let value = value.strip_prefix(' ').unwrap_or(value).to_owned();
+        if key.is_empty() || attributes.insert(key.clone(), value).is_some() {
+            return Err(format!(
+                "Fabric installer manifest repeats or omits attribute {name:?}"
+            ));
+        }
+    }
+    Ok(attributes)
+}
+
+fn parse_properties(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|error| format!("Fabric installer launch properties are not UTF-8: {error}"))?;
+    let mut properties = BTreeMap::new();
+    for line in text.lines().map(|line| line.trim_end_matches('\r')) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
+            continue;
+        }
+        let (key, value) = line.split_once('=').ok_or_else(|| {
+            format!("Fabric installer launch properties contain a malformed row: {line:?}")
+        })?;
+        let key = key.trim();
+        let value = value.trim();
+        if key.is_empty()
+            || properties
+                .insert(key.to_owned(), value.to_owned())
+                .is_some()
+        {
+            return Err(format!(
+                "Fabric installer launch properties repeat or omit {key:?}"
+            ));
+        }
+    }
+    Ok(properties)
+}
+
+fn read_mod_identity(bytes: &[u8], path: &Path) -> Result<(String, String), String> {
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|error| format!("invalid Fabric mod metadata in {}: {error}", path.display()))?;
+    let id = value
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("Fabric mod metadata has no string id: {}", path.display()))?;
+    let version = value
+        .get("version")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            format!(
+                "Fabric mod metadata has no string version: {}",
+                path.display()
+            )
+        })?;
+    Ok((id.to_owned(), version.to_owned()))
+}
+
+fn discover_fabric_api_version(game_directory: &Path) -> Result<String, String> {
+    let mods_directory = game_directory.join("mods");
+    let mods_metadata = match fs::symlink_metadata(&mods_directory) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(format!(
+                "Mod directory must not be a symbolic link: {}",
+                mods_directory.display()
+            ));
+        }
+        Ok(metadata) if !metadata.is_dir() => {
+            return Err(format!(
+                "Mod directory is not a real directory: {}",
+                mods_directory.display()
+            ));
+        }
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("cannot inspect Mod directory: {error}")),
+    };
+    if mods_metadata.is_none() {
+        return Ok("not-installed".into());
+    }
+
+    let mut candidates = Vec::new();
+    for entry in fs::read_dir(&mods_directory)
+        .map_err(|error| format!("cannot enumerate Mod directory: {error}"))?
+    {
+        let entry = entry.map_err(|error| format!("cannot enumerate Mod directory: {error}"))?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with("fabric-api-") && name.ends_with(".jar") {
+            let path =
+                require_regular_install_file(game_directory, &entry.path(), "Fabric API jar")?;
+            let descriptor = read_zip_entry(
+                &path,
+                "fabric.mod.json",
+                MAX_MOD_DESCRIPTOR_BYTES,
+                "Fabric API metadata",
+                super::MAX_MOD_FILE_BYTES,
+            )?;
+            let (id, version) = read_mod_identity(&descriptor, &path)?;
+            if id == "fabric" || id == "fabric-api" {
+                candidates.push(version);
+            }
+        }
+    }
+    candidates.sort();
+    candidates.dedup();
+    match candidates.as_slice() {
+        [] => Ok("not-installed".into()),
+        [version] => Ok(version.clone()),
+        _ => Err("Mod directory contains conflicting Fabric API versions".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        parse_manifest, parse_properties, validate_server_jar_setting,
+        MINECRAFT_1_20_1_SERVER_SHA256,
+    };
+
+    #[test]
+    fn parses_continuation_lines_in_fabric_installer_manifests() {
+        let manifest = b"Manifest-Version: 1.0\r\nMain-Class: net.fabricmc.loader.impl.launch.server.FabricServerLauncher\r\nClass-Path: libraries/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar libraries/org/ow2/asm/asm-analysis/9.10.1/asm-analysis-9.10.1.jar\r\n\r\n";
+        let parsed = parse_manifest(manifest).unwrap();
+        assert_eq!(
+            parsed.get("main-class").unwrap(),
+            "net.fabricmc.loader.impl.launch.server.FabricServerLauncher"
+        );
+        assert_eq!(
+            parsed.get("class-path").unwrap(),
+            "libraries/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar libraries/org/ow2/asm/asm-analysis/9.10.1/asm-analysis-9.10.1.jar"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_installer_manifest_attributes() {
+        let error = parse_manifest(b"Main-Class: one\nmain-class: two\n\n").unwrap_err();
+        assert!(error.contains("repeats"));
+    }
+
+    #[test]
+    fn parses_fabric_installer_properties_without_accepting_duplicates() {
+        let parsed = parse_properties(
+            b"# comment\nlaunch.mainClass=net.fabricmc.loader.impl.launch.knot.KnotServer\n",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.get("launch.mainClass").unwrap(),
+            "net.fabricmc.loader.impl.launch.knot.KnotServer"
+        );
+        assert!(parse_properties(b"launch.mainClass=one\nlaunch.mainClass=two\n").is_err());
+    }
+
+    #[test]
+    fn pins_the_minecraft_1_20_1_server_bundle_digest() {
+        assert_eq!(MINECRAFT_1_20_1_SERVER_SHA256.len(), 64);
+        assert!(MINECRAFT_1_20_1_SERVER_SHA256
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+    }
+
+    #[test]
+    fn installer_settings_must_explicitly_select_the_pinned_server_bundle() {
+        let accepted = parse_properties(b"serverJar=server.jar\n").unwrap();
+        validate_server_jar_setting(&accepted).unwrap();
+
+        for bytes in [
+            b"serverJar=../other.jar\n".as_slice(),
+            b"serverJar=/tmp/other.jar\n".as_slice(),
+            b"".as_slice(),
+        ] {
+            let settings = parse_properties(bytes).unwrap();
+            assert!(validate_server_jar_setting(&settings).is_err());
+        }
+    }
+}

@@ -52,6 +52,11 @@ public final class PostMixinObserverAgent {
     private static final String LEVEL_STORAGE_CLASS = "net.minecraft.world.level.storage.LevelStorage";
     private static final String LEVEL_STORAGE_SESSION_CLASS = LEVEL_STORAGE_CLASS + "$Session";
     private static final String LEVEL_STORAGE_LEVEL_SAVE_CLASS = LEVEL_STORAGE_CLASS + "$LevelSave";
+    private static final String INTERMEDIARY_LEVEL_STORAGE_CLASS = "net.minecraft.class_32";
+    private static final String INTERMEDIARY_LEVEL_STORAGE_SESSION_CLASS =
+            "net.minecraft.class_32$class_5143";
+    private static final String INTERMEDIARY_LEVEL_STORAGE_LEVEL_SAVE_CLASS =
+            "net.minecraft.class_32$class_7411";
     private static final int WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED = 1;
     private static final int WORLD_AUTHORITY_SESSION_VALIDATED = 2;
     private static final int WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED = 4;
@@ -904,12 +909,24 @@ public final class PostMixinObserverAgent {
                 || "net/minecraft/world/level/storage/LevelStorage".equals(name)) {
             return WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED;
         }
+        if (INTERMEDIARY_LEVEL_STORAGE_CLASS.equals(name)
+                || INTERMEDIARY_LEVEL_STORAGE_CLASS.replace('.', '/').equals(name)) {
+            return WORLD_AUTHORITY_LEVEL_STORAGE_VALIDATED;
+        }
         if (LEVEL_STORAGE_SESSION_CLASS.equals(name)
                 || "net/minecraft/world/level/storage/LevelStorage$Session".equals(name)) {
             return WORLD_AUTHORITY_SESSION_VALIDATED;
         }
+        if (INTERMEDIARY_LEVEL_STORAGE_SESSION_CLASS.equals(name)
+                || INTERMEDIARY_LEVEL_STORAGE_SESSION_CLASS.replace('.', '/').equals(name)) {
+            return WORLD_AUTHORITY_SESSION_VALIDATED;
+        }
         if (LEVEL_STORAGE_LEVEL_SAVE_CLASS.equals(name)
                 || "net/minecraft/world/level/storage/LevelStorage$LevelSave".equals(name)) {
+            return WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED;
+        }
+        if (INTERMEDIARY_LEVEL_STORAGE_LEVEL_SAVE_CLASS.equals(name)
+                || INTERMEDIARY_LEVEL_STORAGE_LEVEL_SAVE_CLASS.replace('.', '/').equals(name)) {
             return WORLD_AUTHORITY_LEVEL_SAVE_VALIDATED;
         }
         return 0;
@@ -1008,10 +1025,14 @@ public final class PostMixinObserverAgent {
     }
 
     private static boolean isCreateSessionFrame(StackWalker.StackFrame frame, Class<?> levelStorageClass) {
-        return frame.getDeclaringClass() == levelStorageClass
-                && frame.getClassName().equals(LEVEL_STORAGE_CLASS)
-                && frame.getMethodName().equals("createSession")
-                && frame.getDescriptor().equals(CREATE_SESSION_DESCRIPTOR);
+        if (frame.getDeclaringClass() != levelStorageClass) return false;
+        if (LEVEL_STORAGE_CLASS.equals(frame.getClassName())) {
+            return "createSession".equals(frame.getMethodName())
+                    && CREATE_SESSION_DESCRIPTOR.equals(frame.getDescriptor());
+        }
+        return INTERMEDIARY_LEVEL_STORAGE_CLASS.equals(frame.getClassName())
+                && "method_52236".equals(frame.getMethodName())
+                && "(Ljava/lang/String;)Lnet/minecraft/class_32$class_5143;".equals(frame.getDescriptor());
     }
 
     private static void initializeReadinessProviders() {
@@ -1075,9 +1096,7 @@ public final class PostMixinObserverAgent {
             }
         }
         if (caller == null
-                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(caller.getClassName())
-                || !"setupServer".equals(caller.getMethodName())
-                || !"()Z".equals(caller.getDescriptor())
+                || !isPinnedDedicatedServerSetup(caller)
                 || !trustedKnotCaller
                 || server == null
                 || server.getClass() != caller.getDeclaringClass()
@@ -1098,7 +1117,7 @@ public final class PostMixinObserverAgent {
         provider.reportVerifiedAuthenticatedBind(channel, requestedAddress, requestedPort);
     }
 
-    /** Called only at a return from the exact pinned MinecraftDedicatedServer.setupServer method. */
+    /** Called only at a return from the exact pinned MinecraftDedicatedServer setup method. */
     public static void reportVerifiedServerSetup(boolean started) {
         if (readinessProtocolVersion != Version.AUTHENTICATED_V2) {
             throw new IllegalStateException("server-setup evidence is only valid for authenticated-v2");
@@ -1116,9 +1135,7 @@ public final class PostMixinObserverAgent {
             }
         }
         if (caller == null
-                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(caller.getClassName())
-                || !"setupServer".equals(caller.getMethodName())
-                || !"()Z".equals(caller.getDescriptor())
+                || !isPinnedDedicatedServerSetup(caller)
                 || !trustedKnotCaller) {
             throw new SecurityException("server-setup evidence did not come from the pinned Minecraft setupServer call");
         }
@@ -1150,10 +1167,7 @@ public final class PostMixinObserverAgent {
                 || !bridgeDescriptor.equals(callers.get(3).getDescriptor())
                 || callers.get(2).getDeclaringClass().getClassLoader()
                         != callers.get(3).getDeclaringClass().getClassLoader()
-                || !"net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(
-                        callers.get(4).getClassName())
-                || !"setupServer".equals(callers.get(4).getMethodName())
-                || !"()Z".equals(callers.get(4).getDescriptor())) {
+                || !isPinnedDedicatedServerSetup(callers.get(4))) {
             throw new SecurityException("authenticated V2 callback did not pass through its Knot-visible bridge");
         }
         ClassLoader bridgeLoader = callers.get(2).getDeclaringClass().getClassLoader();
@@ -1169,6 +1183,14 @@ public final class PostMixinObserverAgent {
             throw new SecurityException("authenticated V2 callback bridge used an untrusted class loader");
         }
         return callers;
+    }
+
+    private static boolean isPinnedDedicatedServerSetup(StackWalker.StackFrame frame) {
+        if (frame == null || !"()Z".equals(frame.getDescriptor())) return false;
+        return ("net.minecraft.server.dedicated.MinecraftDedicatedServer".equals(frame.getClassName())
+                        && "setupServer".equals(frame.getMethodName()))
+                || ("net.minecraft.class_3176".equals(frame.getClassName())
+                        && "method_3823".equals(frame.getMethodName()));
     }
 
     /** System-loader callback used by transformed Minecraft property loading. */
@@ -1199,9 +1221,15 @@ public final class PostMixinObserverAgent {
             if (serverType.getClassLoader() != knotLoader) {
                 throw new SecurityException("MinecraftServer was not defined by the verified Knot loader");
             }
-            Object networkIo = serverType.getMethod("getNetworkIo").invoke(server);
+            String serverMethod = server.getClass().getName().equals("net.minecraft.class_3176")
+                    ? "method_3787"
+                    : "getNetworkIo";
+            Object networkIo = serverType.getMethod(serverMethod).invoke(server);
+            String expectedNetworkIoClass = server.getClass().getName().equals("net.minecraft.class_3176")
+                    ? "net.minecraft.class_3242"
+                    : "net.minecraft.server.ServerNetworkIo";
             if (networkIo == null
-                    || networkIo.getClass() != Class.forName("net.minecraft.server.ServerNetworkIo", false, knotLoader)) {
+                    || networkIo.getClass() != Class.forName(expectedNetworkIoClass, false, knotLoader)) {
                 throw new SecurityException("Minecraft returned an unexpected ServerNetworkIo identity");
             }
             return networkIo;
@@ -1212,11 +1240,15 @@ public final class PostMixinObserverAgent {
 
     private static Object singleServerChannel(Object networkIo, ClassLoader knotLoader) {
         try {
-            Class<?> networkIoType = Class.forName("net.minecraft.server.ServerNetworkIo", false, knotLoader);
+            boolean intermediary = "net.minecraft.class_3242".equals(networkIo.getClass().getName());
+            String networkIoClass = intermediary
+                    ? "net.minecraft.class_3242"
+                    : "net.minecraft.server.ServerNetworkIo";
+            Class<?> networkIoType = Class.forName(networkIoClass, false, knotLoader);
             if (networkIo.getClass() != networkIoType) {
                 throw new SecurityException("server bind receiver is not the pinned ServerNetworkIo class");
             }
-            var channelsField = networkIoType.getDeclaredField("channels");
+            var channelsField = networkIoType.getDeclaredField(intermediary ? "field_14106" : "channels");
             if (!java.util.List.class.isAssignableFrom(channelsField.getType())
                     || !channelsField.trySetAccessible()) {
                 throw new SecurityException("pinned ServerNetworkIo channel list is inaccessible or changed type");
