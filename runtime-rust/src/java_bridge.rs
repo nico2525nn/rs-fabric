@@ -10,6 +10,9 @@ use std::{
     thread,
 };
 
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::PermissionsExt;
+
 use crate::create_kinetics::{
     calculate_stress as calculate_create_kinetic_stress, MAX_STRESS_CONTRIBUTIONS,
 };
@@ -78,6 +81,9 @@ struct PromotionWorkerConfig {
     evidence_fd: RawFd,
     dli_config_fd: RawFd,
     server_properties_fd: RawFd,
+    snapshot_lock_fd: RawFd,
+    classpath: String,
+    observer_agent: PathBuf,
     native_agent: PathBuf,
     raw_properties_sha256: String,
     profile_sha256: String,
@@ -121,12 +127,16 @@ impl PromotionWorkerConfig {
         let evidence_fd = descriptor("RS_FABRIC_PHASE8_LIFECYCLE_EVIDENCE_FD")?;
         let dli_config_fd = descriptor("RS_FABRIC_DLI_CONFIG_FD")?;
         let server_properties_fd = descriptor("RS_FABRIC_SERVER_PROPERTIES_FD")?;
+        let classpath_fd = descriptor("RS_FABRIC_LAUNCH_CLASSPATH_FD")?;
+        let snapshot_lock_fd = descriptor("RS_FABRIC_LAUNCH_SNAPSHOT_LOCK_FD")?;
         let mut descriptors = [
             authority_fd,
             readiness_fd,
             evidence_fd,
             dli_config_fd,
             server_properties_fd,
+            classpath_fd,
+            snapshot_lock_fd,
         ];
         descriptors.sort_unstable();
         if descriptors.windows(2).any(|pair| pair[0] == pair[1]) {
@@ -178,6 +188,45 @@ impl PromotionWorkerConfig {
         if properties_seals == -1 || properties_seals & required_seals != required_seals {
             return Err("inherited server.properties descriptor is not immutably sealed".into());
         }
+        let classpath_bytes = read_bounded_snapshot_descriptor_with_limit(
+            classpath_fd,
+            16 * 1024 * 1024,
+            "launch classpath",
+        )?;
+        let classpath = String::from_utf8(classpath_bytes)
+            .map_err(|_| "inherited launch classpath is not valid UTF-8".to_string())?;
+        if classpath.is_empty() {
+            return Err("inherited launch classpath is empty".into());
+        }
+        let snapshot_root = PathBuf::from(required("RS_FABRIC_LAUNCH_SNAPSHOT_ROOT")?)
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve launch snapshot root: {error}"))?;
+        if !snapshot_root.is_absolute()
+            || snapshot_root.starts_with("/tmp")
+            || snapshot_root.starts_with("/var/tmp")
+        {
+            return Err(
+                "launch snapshot root must be persistent and outside system temporary storage"
+                    .into(),
+            );
+        }
+        let lock_path = PathBuf::from(format!("/proc/self/fd/{snapshot_lock_fd}"))
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve launch snapshot lock: {error}"))?;
+        if lock_path != snapshot_root.join(".lifetime-lock") {
+            return Err(
+                "launch snapshot lock descriptor does not belong to the pinned snapshot root"
+                    .into(),
+            );
+        }
+        let root_metadata = std::fs::symlink_metadata(&snapshot_root)
+            .map_err(|error| format!("cannot inspect launch snapshot root: {error}"))?;
+        if !root_metadata.is_dir() || root_metadata.permissions().mode() & 0o222 != 0 {
+            return Err("launch snapshot root is not a read-only directory".into());
+        }
+        let observer_agent = PathBuf::from(required("RS_FABRIC_LAUNCH_OBSERVER_AGENT")?)
+            .canonicalize()
+            .map_err(|error| format!("cannot resolve snapshot observer agent: {error}"))?;
         let evidence_descriptor_flags = unsafe { libc::fcntl(evidence_fd, libc::F_GETFD) };
         if evidence_descriptor_flags == -1
             || unsafe {
@@ -190,6 +239,18 @@ impl PromotionWorkerConfig {
             || unsafe { libc::fcntl(evidence_fd, libc::F_GETFD) } & libc::FD_CLOEXEC == 0
         {
             return Err("cannot prevent lifecycle evidence descriptor inheritance".into());
+        }
+        for (fd, name) in [
+            (classpath_fd, "launch classpath snapshot"),
+            (snapshot_lock_fd, "launch snapshot lifetime lock"),
+        ] {
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            if flags == -1
+                || unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } == -1
+                || unsafe { libc::fcntl(fd, libc::F_GETFD) } & libc::FD_CLOEXEC == 0
+            {
+                return Err(format!("cannot prevent {name} descriptor inheritance"));
+            }
         }
 
         let world_root = PathBuf::from(required("RS_FABRIC_WORLD_ROOT")?);
@@ -226,8 +287,29 @@ impl PromotionWorkerConfig {
         let native_agent = PathBuf::from(required("RS_FABRIC_WORLD_AUTHORITY_AGENT")?)
             .canonicalize()
             .map_err(|error| format!("cannot resolve inherited native agent: {error}"))?;
-        if !native_agent.is_file() || native_agent.to_string_lossy().contains('=') {
+        if !native_agent.is_file()
+            || native_agent.to_string_lossy().contains('=')
+            || !native_agent.starts_with(snapshot_root.join("agents"))
+            || !observer_agent.is_file()
+            || !observer_agent.starts_with(snapshot_root.join("agents"))
+        {
             return Err("inherited native agent path is invalid for JVM option encoding".into());
+        }
+        for entry in std::env::split_paths(std::ffi::OsStr::new(&classpath)) {
+            if !entry.is_absolute()
+                || entry.canonicalize().map_err(|error| {
+                    format!(
+                        "cannot resolve launch snapshot classpath entry {}: {error}",
+                        entry.display()
+                    )
+                })? != entry
+                || !entry.starts_with(&snapshot_root)
+            {
+                return Err(format!(
+                    "launch classpath entry does not identify an artifact under the pinned snapshot root: {}",
+                    entry.display()
+                ));
+            }
         }
         let raw_properties_sha256 = validate_sha256(
             "RS_FABRIC_READINESS_RAW_PROPERTIES_SHA256",
@@ -248,6 +330,9 @@ impl PromotionWorkerConfig {
             evidence_fd,
             dli_config_fd,
             server_properties_fd,
+            snapshot_lock_fd,
+            classpath,
+            observer_agent,
             native_agent,
             raw_properties_sha256,
             profile_sha256: validate_sha256(
@@ -268,6 +353,12 @@ impl PromotionWorkerConfig {
             "RS_FABRIC_PHASE8_LIFECYCLE_EVIDENCE_FD",
             "RS_FABRIC_DLI_CONFIG_FD",
             "RS_FABRIC_SERVER_PROPERTIES_FD",
+            "RS_FABRIC_LAUNCH_CLASSPATH_FD",
+            "RS_FABRIC_LAUNCH_SNAPSHOT_LOCK_FD",
+            "RS_FABRIC_LAUNCH_SNAPSHOT_ROOT",
+            "RS_FABRIC_LAUNCH_CLASSPATH_SHA256",
+            "RS_FABRIC_LAUNCH_OBSERVER_AGENT",
+            "RS_FABRIC_LAUNCH_NATIVE_AGENT",
         ] {
             std::env::remove_var(name);
         }
@@ -279,6 +370,48 @@ impl PromotionWorkerConfig {
 fn read_bounded_snapshot_descriptor(descriptor: RawFd) -> Result<Vec<u8>, String> {
     use crate::java_properties::MAX_PROPERTIES_BYTES;
 
+    read_bounded_snapshot_descriptor_with_limit(
+        descriptor,
+        MAX_PROPERTIES_BYTES,
+        "server.properties",
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn read_bounded_snapshot_descriptor_with_limit(
+    descriptor: RawFd,
+    maximum_bytes: u64,
+    description: &str,
+) -> Result<Vec<u8>, String> {
+    const REQUIRED_SEALS: libc::c_int =
+        libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+    let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: fstat initializes metadata for the descriptor being read.
+    if unsafe { libc::fstat(descriptor, metadata.as_mut_ptr()) } == -1 {
+        return Err(format!(
+            "cannot inspect immutable {description} descriptor: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: successful fstat initialized the complete metadata structure.
+    let metadata = unsafe { metadata.assume_init() };
+    if metadata.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err(format!(
+            "inherited {description} descriptor is not a regular file"
+        ));
+    }
+    if metadata.st_size < 0 || metadata.st_size as u64 > maximum_bytes {
+        return Err(format!(
+            "{description} snapshot exceeds the {maximum_bytes}-byte bound"
+        ));
+    }
+    // SAFETY: F_GET_SEALS reads immutability seals for this valid descriptor.
+    let seals = unsafe { libc::fcntl(descriptor, libc::F_GET_SEALS) };
+    if seals == -1 || seals & REQUIRED_SEALS != REQUIRED_SEALS {
+        return Err(format!(
+            "inherited {description} descriptor is not immutably sealed"
+        ));
+    }
     let mut bytes = Vec::new();
     let mut buffer = [0_u8; 8192];
     loop {
@@ -290,17 +423,22 @@ fn read_bounded_snapshot_descriptor(descriptor: RawFd) -> Result<Vec<u8>, String
         let count =
             unsafe { libc::pread(descriptor, buffer.as_mut_ptr().cast(), buffer.len(), offset) };
         if count == -1 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
             return Err(format!(
-                "cannot read immutable server.properties descriptor: {}",
-                std::io::Error::last_os_error()
+                "cannot read immutable {description} descriptor: {error}"
             ));
         }
         if count == 0 {
             return Ok(bytes);
         }
         let count = count as usize;
-        if bytes.len().saturating_add(count) as u64 > MAX_PROPERTIES_BYTES {
-            return Err("server.properties snapshot exceeds the 1 MiB bound".into());
+        if bytes.len().saturating_add(count) as u64 > maximum_bytes {
+            return Err(format!(
+                "{description} snapshot exceeds the {maximum_bytes}-byte bound"
+            ));
         }
         bytes.extend_from_slice(&buffer[..count]);
     }
@@ -1434,11 +1572,18 @@ impl JavaCallbackRuntime {
                 "unexpected Fabric development launcher main class {main_class:?}"
             ));
         }
-        let classpath = config
+        let configured_classpath = config
             .get("classpath")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| "embedded Fabric launch config has no classpath".to_string())?
             .to_owned();
+        #[cfg(target_os = "linux")]
+        let classpath = promotion_worker
+            .as_ref()
+            .map(|worker| worker.classpath.clone())
+            .unwrap_or(configured_classpath);
+        #[cfg(not(target_os = "linux"))]
+        let classpath = configured_classpath;
         let default_game_directory = config
             .get("workingDirectory")
             .and_then(serde_json::Value::as_str)
@@ -1489,15 +1634,24 @@ impl JavaCallbackRuntime {
         if let Some(worker) = promotion_worker.as_ref() {
             let dli_config_path = format!("/proc/self/fd/{}", worker.dli_config_fd);
             let mut dli_config_matches = 0;
+            let mut observer_agent_matches = 0;
             for option in &mut jvm_options {
                 if option.starts_with("-Dfabric.dli.config=") {
                     *option = format!("-Dfabric.dli.config={dli_config_path}");
                     dli_config_matches += 1;
+                } else if option.starts_with("-javaagent:") {
+                    *option = format!("-javaagent:{}", worker.observer_agent.display());
+                    observer_agent_matches += 1;
                 }
             }
             if dli_config_matches != 1 {
                 return Err(format!(
                     "Phase 8 worker requires exactly one attested Loom config option, found {dli_config_matches}"
+                ));
+            }
+            if observer_agent_matches != 1 {
+                return Err(format!(
+                    "Phase 8 worker requires exactly one attested post-Mixin observer agent option, found {observer_agent_matches}"
                 ));
             }
             let native_agent = worker.native_agent.to_str().ok_or_else(|| {
@@ -1506,13 +1660,14 @@ impl JavaCallbackRuntime {
             jvm_options.insert(
                 0,
                 format!(
-                    "-agentpath:{native_agent}={},{},{},{},{},{}",
+                    "-agentpath:{native_agent}={},{},{},{},{},{},snapshot_fd={}",
                     worker.authority_fd,
                     worker.readiness_fd,
                     worker.dli_config_fd,
                     worker.raw_properties_sha256,
                     worker.server_properties_fd,
-                    worker.evidence_fd
+                    worker.evidence_fd,
+                    worker.snapshot_lock_fd,
                 ),
             );
             jvm_options.extend([
