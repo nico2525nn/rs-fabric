@@ -11,8 +11,20 @@ import struct
 import time
 import zlib
 
+MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
+MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
+MAX_RESPONSE_PACKET_COUNT = 16384
+MAX_RETAINED_PACKET_DIAGNOSTICS = 64
+MAX_RESPONSE_CHUNK_COUNT = 512
+MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
+MAX_PROBE_TIMEOUT_SECONDS = 120.0
+
 
 def encode_varint(value):
+    if not -(1 << 31) <= value < (1 << 31):
+        raise ValueError("VarInt value is outside the signed 32-bit range")
+    if value < 0:
+        value &= 0xFFFFFFFF
     out = bytearray()
     while True:
         byte = value & 0x7F
@@ -25,21 +37,30 @@ def encode_varint(value):
 
 
 def decode_varint(data, offset=0):
-    value = shift = 0
-    while True:
+    value = 0
+    for index in range(5):
         if offset >= len(data):
             raise EOFError("short VarInt")
         byte = data[offset]
         offset += 1
-        value |= (byte & 0x7F) << shift
+        payload = byte & 0x7F
+        if index == 4 and payload > 0x0F:
+            raise ValueError("VarInt exceeds the signed 32-bit range")
+        value |= payload << (index * 7)
         if not byte & 0x80:
+            if index > 0 and payload == 0:
+                raise ValueError("non-canonical VarInt encoding")
+            if value & (1 << 31):
+                value -= 1 << 32
             return value, offset
-        shift += 7
-        if shift > 35:
-            raise ValueError("VarInt too long")
+    raise ValueError("VarInt too long")
 
 
 def read_exact(sock, count):
+    if not isinstance(count, int) or count < 0 or count > MAX_PROTOCOL_FRAME_BYTES:
+        raise ValueError(
+            f"requested protocol read is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
+        )
     result = bytearray()
     while len(result) < count:
         block = sock.recv(count - len(result))
@@ -51,12 +72,16 @@ def read_exact(sock, count):
 
 def read_socket_varint(sock):
     encoded = bytearray()
-    while True:
+    for _ in range(5):
         encoded.extend(read_exact(sock, 1))
         if not encoded[-1] & 0x80:
-            return decode_varint(encoded)[0]
-        if len(encoded) > 5:
-            raise ValueError("VarInt too long")
+            value, _ = decode_varint(encoded)
+            if value < 0 or value > MAX_PROTOCOL_FRAME_BYTES:
+                raise ValueError(
+                    f"protocol frame length is outside the {MAX_PROTOCOL_FRAME_BYTES}-byte bound"
+                )
+            return value
+    raise ValueError("VarInt too long")
 
 
 def packet(body):
@@ -77,6 +102,7 @@ def handshake(host, port, next_state):
 
 
 def verify_status(host, port, timeout):
+    validate_probe_timeout(timeout)
     request = packet(encode_varint(0))
     with socket.create_connection((host, port), timeout=timeout) as sock:
         sock.settimeout(timeout)
@@ -85,6 +111,8 @@ def verify_status(host, port, timeout):
         frame = read_exact(sock, read_socket_varint(sock))
         packet_id, offset = decode_varint(frame)
         json_size, offset = decode_varint(frame, offset)
+        if json_size < 0 or json_size > MAX_PROTOCOL_FRAME_BYTES or json_size != len(frame) - offset:
+            raise ValueError("invalid status JSON length")
         status = json.loads(frame[offset : offset + json_size])
         assert packet_id == 0, f"unexpected status packet {packet_id}"
         assert status["version"]["name"] == "1.20.1", status
@@ -103,15 +131,63 @@ def read_play_packet(sock, compression_enabled):
     compressed_frame = False
     if compression_enabled:
         data_length, offset = decode_varint(wire)
+        if data_length < 0 or data_length > MAX_DECOMPRESSED_PACKET_BYTES:
+            raise ValueError(
+                f"decompressed packet length is outside the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+            )
         compressed_frame = data_length != 0
-        body = wire[offset:] if data_length == 0 else zlib.decompress(wire[offset:])
-        if data_length and len(body) != data_length:
-            raise ValueError("invalid decompressed packet length")
+        body = wire[offset:] if data_length == 0 else decompress_bounded(wire[offset:], data_length)
     else:
         body = wire
 
     packet_id, _ = decode_varint(body)
     return packet_id, body, None, compressed_frame
+
+
+def decompress_bounded(data, expected_length):
+    if expected_length <= 0 or expected_length > MAX_DECOMPRESSED_PACKET_BYTES:
+        raise ValueError(
+            f"decompressed packet length is outside the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+        )
+    decompressor = zlib.decompressobj()
+    try:
+        body = decompressor.decompress(data, MAX_DECOMPRESSED_PACKET_BYTES + 1)
+    except zlib.error as error:
+        raise ValueError("invalid compressed Minecraft packet") from error
+    if len(body) > MAX_DECOMPRESSED_PACKET_BYTES or decompressor.unconsumed_tail:
+        raise ValueError(
+            f"decompressed packet exceeds the {MAX_DECOMPRESSED_PACKET_BYTES}-byte bound"
+        )
+    if not decompressor.eof:
+        raise ValueError("compressed Minecraft packet ended before the zlib stream completed")
+    if decompressor.unused_data:
+        raise ValueError("compressed Minecraft packet has trailing data")
+    if len(body) != expected_length:
+        raise ValueError("invalid decompressed packet length")
+    return body
+
+
+def validate_probe_timeout(timeout):
+    if not math.isfinite(timeout) or timeout <= 0 or timeout > MAX_PROBE_TIMEOUT_SECONDS:
+        raise ValueError(
+            f"probe timeout must be positive and at most {MAX_PROBE_TIMEOUT_SECONDS:g} seconds"
+        )
+
+
+def validate_response_budget(packet_count, chunk_count, total_body_bytes):
+    if packet_count > MAX_RESPONSE_PACKET_COUNT:
+        raise ValueError(
+            f"server packet count {packet_count} exceeded the {MAX_RESPONSE_PACKET_COUNT}-packet probe limit"
+        )
+    if chunk_count > MAX_RESPONSE_CHUNK_COUNT:
+        raise ValueError(
+            f"server chunk count {chunk_count} exceeded the {MAX_RESPONSE_CHUNK_COUNT}-chunk probe limit"
+        )
+    if total_body_bytes > MAX_TOTAL_RESPONSE_BODY_BYTES:
+        raise ValueError(
+            f"server response body reached {total_body_bytes} bytes, exceeding the "
+            f"{MAX_TOTAL_RESPONSE_BODY_BYTES}-byte response-body probe limit"
+        )
 
 
 def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
@@ -130,7 +206,7 @@ def decode_login_plugin_request(body):
         raise ValueError(f"expected Login Plugin Request packet 4, received {packet_id}")
     message_id, offset = decode_varint(body, offset)
     channel_size, offset = decode_varint(body, offset)
-    if channel_size < 0 or channel_size > 32767 or channel_size > len(body) - offset:
+    if message_id < 0 or channel_size < 0 or channel_size > 32767 or channel_size > len(body) - offset:
         raise ValueError(f"invalid Login Plugin Request channel length {channel_size}")
     channel = body[offset : offset + channel_size].decode("utf-8", errors="strict")
     offset += channel_size
@@ -164,6 +240,7 @@ def expected_chunks_around(spawn_position):
 
 
 def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
+    validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -181,8 +258,11 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
         chunk_coordinates = []
         chunk_hashes = []
         packets = []
+        packet_counts = collections.Counter()
+        response_packet_count = 0
         settings_sent = False
         login_state_complete = False
+        total_response_body_bytes = 0
         idle_deadline = time.monotonic() + timeout
         while time.monotonic() < idle_deadline:
             try:
@@ -191,14 +271,31 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
                 )
             except socket.timeout:
                 break
+            response_packet_count += 1
+            packet_counts[packet_id] += 1
+            if len(packets) < MAX_RETAINED_PACKET_DIAGNOSTICS:
+                packets.append((packet_id, None if body is None else len(body), threshold))
             if packet_id == 3:
                 compression_enabled = True
+                if threshold < 0 or threshold > MAX_DECOMPRESSED_PACKET_BYTES:
+                    raise ValueError("invalid Set Compression threshold")
                 compression_threshold = threshold
                 compression_packets += 1
-                packets.append((packet_id, None, threshold))
+                total_response_body_bytes += len(encode_varint(packet_id) + encode_varint(threshold))
+                validate_response_budget(
+                    response_packet_count,
+                    len(chunk_coordinates),
+                    total_response_body_bytes,
+                )
             else:
                 compressed_packets += compressed_frame
-                packets.append((packet_id, len(body), None))
+                next_chunk_count = len(chunk_coordinates) + (packet_id == 36)
+                total_response_body_bytes += len(body)
+                validate_response_budget(
+                    response_packet_count,
+                    next_chunk_count,
+                    total_response_body_bytes,
+                )
                 if packet_id == 4 and not login_state_complete:
                     request = decode_login_plugin_request(body)
                     request["clientResponse"] = "successful=false"
@@ -263,13 +360,12 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
                     )
                     keep_alive_responses += 1
 
-            counts = collections.Counter(packet_id for packet_id, _, _ in packets)
             minimum_chunks = 49
             if (
-                counts[2]
-                and counts[40]
+                packet_counts[2]
+                and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
-                and counts[35]
+                and packet_counts[35]
                 and compression_packets
                 and compressed_packets
                 and keep_alive_responses
@@ -278,7 +374,7 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
             ):
                 break
 
-        counts = collections.Counter(packet_id for packet_id, _, _ in packets)
+        counts = packet_counts
         assert counts[2], f"Login Success missing; packets={packets[:12]}"
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"

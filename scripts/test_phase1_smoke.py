@@ -3,7 +3,10 @@
 
 import importlib.util
 from pathlib import Path
+import struct
 import unittest
+from unittest import mock
+import zlib
 
 
 SCRIPT = Path(__file__).with_name("phase1-smoke.py")
@@ -27,6 +30,110 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIn((-2, -1), chunks)
         self.assertIn((-6, -1), chunks)
         self.assertNotIn((-7, -1), chunks)
+
+    def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):
+        maximum = (1 << 31) - 1
+        self.assertEqual((maximum, 5), phase1.decode_varint(phase1.encode_varint(maximum)))
+        self.assertEqual((-1, 5), phase1.decode_varint(phase1.encode_varint(-1)))
+
+        with self.assertRaisesRegex(ValueError, "VarInt too long"):
+            phase1.decode_varint(b"\x80\x80\x80\x80\x80\x00")
+        with self.assertRaisesRegex(ValueError, "signed 32-bit range"):
+            phase1.decode_varint(b"\xff\xff\xff\xff\x10")
+        with self.assertRaisesRegex(ValueError, "non-canonical"):
+            phase1.decode_varint(b"\x80\x00")
+
+    def test_read_exact_rejects_unbounded_frame_size_before_receiving(self):
+        class NoReadSocket:
+            def recv(self, _count):
+                raise AssertionError("oversized protocol frame must be rejected before recv")
+
+        with self.assertRaisesRegex(ValueError, "protocol read is outside"):
+            phase1.read_exact(NoReadSocket(), phase1.MAX_PROTOCOL_FRAME_BYTES + 1)
+
+    def test_socket_varint_rejects_frame_length_above_bound(self):
+        class BytesSocket:
+            def __init__(self, data):
+                self.data = bytearray(data)
+
+            def recv(self, count):
+                value = bytes(self.data[:count])
+                del self.data[:count]
+                return value
+
+        encoded = phase1.encode_varint(phase1.MAX_PROTOCOL_FRAME_BYTES + 1)
+        with self.assertRaisesRegex(ValueError, "protocol frame length"):
+            phase1.read_socket_varint(BytesSocket(encoded))
+
+    def test_compressed_packet_expansion_is_bounded(self):
+        expanded = b"x" * (phase1.MAX_DECOMPRESSED_PACKET_BYTES + 1)
+        compressed = zlib.compress(expanded)
+
+        with self.assertRaisesRegex(ValueError, "exceeds the .*byte bound"):
+            phase1.decompress_bounded(compressed, phase1.MAX_DECOMPRESSED_PACKET_BYTES)
+
+    def test_response_packet_chunk_and_total_byte_budgets_are_enforced(self):
+        phase1.validate_response_budget(
+            phase1.MAX_RESPONSE_PACKET_COUNT,
+            phase1.MAX_RESPONSE_CHUNK_COUNT,
+            phase1.MAX_TOTAL_RESPONSE_BODY_BYTES,
+        )
+        with self.assertRaisesRegex(ValueError, "packet probe limit"):
+            phase1.validate_response_budget(phase1.MAX_RESPONSE_PACKET_COUNT + 1, 0, 0)
+        with self.assertRaisesRegex(ValueError, "chunk probe limit"):
+            phase1.validate_response_budget(0, phase1.MAX_RESPONSE_CHUNK_COUNT + 1, 0)
+        with self.assertRaisesRegex(ValueError, "response-body probe limit"):
+            phase1.validate_response_budget(0, 0, phase1.MAX_TOTAL_RESPONSE_BODY_BYTES + 1)
+
+    def test_probe_timeout_is_finite_positive_and_bounded(self):
+        for value in (0, -1, float("inf"), float("nan"), phase1.MAX_PROBE_TIMEOUT_SECONDS + 1):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "probe timeout"):
+                phase1.validate_probe_timeout(value)
+        phase1.validate_probe_timeout(phase1.MAX_PROBE_TIMEOUT_SECONDS)
+
+    def test_login_probe_counts_packets_incrementally_through_keepalive(self):
+        def compressed_packet(packet_id, payload=b""):
+            body = phase1.encode_varint(packet_id) + payload
+            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+        frames = [phase1.packet(phase1.encode_varint(3) + phase1.encode_varint(0))]
+        frames.extend((compressed_packet(2), compressed_packet(40)))
+        chunk_payload = struct.pack(">ii", 0, 0)
+        frames.extend(compressed_packet(36, chunk_payload) for _ in range(49))
+        spawn_payload = struct.pack(">dddffB", 0.5, 64.0, 0.5, 0.0, 0.0, 0)
+        frames.append(compressed_packet(60, spawn_payload + phase1.encode_varint(1)))
+        frames.append(compressed_packet(35, b"\x00" * 8))
+
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        fake_socket = ScriptedSocket(b"".join(frames))
+        with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, require_fixed_spawn=False
+            )
+
+        self.assertEqual(49, result["chunkDataPackets"])
+        self.assertEqual([0, 0], result["spawnChunk"])
+        self.assertEqual(1, result["keepAliveResponses"])
 
     def test_client_information_packet_matches_protocol_763_field_order(self):
         payload = phase1.client_settings_payload(view_distance=2)

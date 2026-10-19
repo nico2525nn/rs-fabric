@@ -25,6 +25,7 @@ JAVA_RUNNER = ROOT / "scripts" / "m1-full-java-smoke.py"
 REAL_CLIENT_RUNNER = ROOT / "scripts" / "m2-real-client-smoke.py"
 PROBE_TIMEOUT_SECONDS = 25.0
 JAVA_SERVER_TIMEOUT_SECONDS = 1800
+JAVA_RUNNER_TIMEOUT_SECONDS = JAVA_SERVER_TIMEOUT_SECONDS + 120
 RUST_SERVER_TIMEOUT_SECONDS = 60
 RUST_STOP_TIMEOUT_SECONDS = 45
 WORLD_SEED = 0
@@ -182,6 +183,98 @@ def stop_rust_server(process, log_path):
         }
     if result != 0:
         raise RuntimeError(f"Rust candidate exited with status {result}; inspect {log_path}")
+
+
+def process_group_members(process_group_id):
+    """Return live Linux processes that still belong to the isolated runner group."""
+    members = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        command_end = stat.rfind(")")
+        if command_end < 0:
+            continue
+        fields = stat[command_end + 2 :].split()
+        if len(fields) < 3:
+            continue
+        state = fields[0]
+        try:
+            group_id = int(fields[2])
+        except ValueError:
+            continue
+        if group_id == process_group_id and state not in ("Z", "X"):
+            members.append(int(entry.name))
+    return members
+
+
+def wait_for_process_group_exit(process_group_id, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not process_group_members(process_group_id):
+            return True
+        time.sleep(0.05)
+    return not process_group_members(process_group_id)
+
+
+def terminate_process_group(process_group_id, *, grace_seconds=5):
+    members = process_group_members(process_group_id)
+    if not members:
+        return {"terminated": False, "remainingPids": []}
+    try:
+        os.killpg(process_group_id, signal.SIGTERM)
+    except ProcessLookupError:
+        return {"terminated": True, "remainingPids": []}
+    if not wait_for_process_group_exit(process_group_id, grace_seconds):
+        try:
+            os.killpg(process_group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        if not wait_for_process_group_exit(process_group_id, grace_seconds):
+            remaining = process_group_members(process_group_id)
+            raise TimeoutError(
+                f"runner process group {process_group_id} remains active after SIGKILL: {remaining}"
+            )
+    return {"terminated": True, "remainingPids": []}
+
+
+def wait_for_grouped_process(process, timeout, cleanup_timeout, label, output_log):
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        try:
+            process.send_signal(signal.SIGINT)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=cleanup_timeout)
+        except subprocess.TimeoutExpired:
+            terminate_process_group(process.pid, grace_seconds=5)
+            process.wait(timeout=10)
+        terminate_process_group(process.pid, grace_seconds=5)
+        raise TimeoutError(
+            f"{label} exceeded {timeout}s; its process group was stopped; inspect {output_log}"
+        ) from error
+    cleanup = terminate_process_group(process.pid, grace_seconds=5)
+    if cleanup["terminated"]:
+        raise RuntimeError(
+            f"{label} exited while child processes remained; the process group was cleaned; "
+            f"inspect {output_log}"
+        )
+    return return_code
+
+
+def wait_for_java_runner(process, output_log):
+    return wait_for_grouped_process(
+        process,
+        JAVA_RUNNER_TIMEOUT_SECONDS,
+        60,
+        "Java baseline wrapper",
+        output_log,
+    )
     raise AssertionError("unreachable Rust stop classification")
 
 
@@ -216,22 +309,28 @@ def run_real_client_probe(port, report_directory, prism_root, prism_jdk17_home,
     environment["TMPDIR"] = str(temp_directory)
     environment["PYTHONPYCACHEPREFIX"] = str(temp_directory.parent / "pycache")
     with wrapper_log.open("w", encoding="utf-8") as output:
-        result = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=ROOT,
             env=environment,
             stdout=output,
             stderr=subprocess.STDOUT,
-            check=False,
-            timeout=600,
+            start_new_session=True,
+        )
+        return_code = wait_for_grouped_process(
+            process,
+            600,
+            30,
+            "real Minecraft client harness",
+            wrapper_log,
         )
     if not report_path.is_file():
         raise RuntimeError(
-            f"real Minecraft client harness exited with {result.returncode} without a report; "
+            f"real Minecraft client harness exited with {return_code} without a report; "
             f"inspect {wrapper_log}"
         )
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    report["wrapperExitCode"] = result.returncode
+    report["wrapperExitCode"] = return_code
     report["wrapperLog"] = str(wrapper_log)
     return report
 
@@ -354,29 +453,7 @@ def run_java_baseline(runtime, server_directory, artifacts, fabric_api, jdk17_ho
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-        try:
-            return_code = process.wait(timeout=JAVA_SERVER_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired as error:
-            process.send_signal(signal.SIGINT)
-            try:
-                process.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.wait(timeout=10)
-            raise TimeoutError(
-                f"Java baseline exceeded {JAVA_SERVER_TIMEOUT_SECONDS}s; its process group was stopped; "
-                f"inspect {output_log}"
-            ) from error
+        return_code = wait_for_java_runner(process, output_log)
     if return_code != 0:
         raise RuntimeError(f"Java baseline failed with {return_code}; inspect {output_log}")
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -489,8 +566,6 @@ def main():
     gradle_jdk_home = args.gradle_jdk_home.resolve(strict=True)
     prism_root = args.prism_root.resolve(strict=True)
     prism_jdk17_home = args.prism_jdk17_home.resolve(strict=True)
-    if not os.environ.get("DISPLAY"):
-        raise RuntimeError("M2's real Minecraft client probe needs DISPLAY; invoke under xvfb-run if headless")
     cache_root = assert_persistent_directory(args.cache_root, "cache root")
     temp_directory = assert_persistent_directory(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
