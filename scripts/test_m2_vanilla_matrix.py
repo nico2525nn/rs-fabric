@@ -2,6 +2,7 @@
 """Pure-function coverage for M2's evidence classification."""
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import signal
@@ -117,6 +118,188 @@ except KeyboardInterrupt:
                     runner.wait(timeout=5)
                 if child_group is not None and m2.process_group_members(child_group):
                     m2.terminate_process_group(child_group, grace_seconds=1)
+
+    def test_supervisor_reaps_multiple_nested_groups_when_wrapper_ignores_sigint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            marker = root / "groups.json"
+            runner_code = """
+import importlib.util, json, pathlib, signal, subprocess, sys, time
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_nested", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+manifest = pathlib.Path(sys.argv[2])
+children = [
+    m2.spawn_registered_process_group(
+        [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+        manifest,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(2)
+]
+pathlib.Path(sys.argv[3]).write_text(json.dumps([child.pid for child in children]), encoding="ascii")
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+time.sleep(60)
+"""
+            wrapper = subprocess.Popen(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(manifest), str(marker)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            nested_groups = []
+            try:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not marker.is_file():
+                    if wrapper.poll() is not None:
+                        self.fail("nested-group fixture exited before publishing its process groups")
+                    time.sleep(0.01)
+                self.assertTrue(marker.is_file(), "nested-group fixture did not publish its process groups")
+                nested_groups = json.loads(marker.read_text(encoding="ascii"))
+                self.assertEqual(2, len(nested_groups))
+                self.assertEqual(nested_groups, m2.read_process_groups(manifest))
+
+                m2.stop_grouped_process(wrapper, 0.1, manifest)
+
+                self.assertIsNotNone(wrapper.poll())
+                for process_group_id in nested_groups:
+                    self.assertEqual([], m2.process_group_members(process_group_id))
+            finally:
+                if wrapper.poll() is None:
+                    wrapper.kill()
+                    wrapper.wait(timeout=5)
+                for process_group_id in nested_groups:
+                    if m2.process_group_members(process_group_id):
+                        m2.terminate_process_group(process_group_id, grace_seconds=1)
+
+    def test_repeated_sigint_during_nested_cleanup_is_deferred_until_reaped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            marker = root / "runner.json"
+            runner_code = """
+import importlib.util, json, pathlib, signal, subprocess, sys, time
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_second_interrupt", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+manifest = pathlib.Path(sys.argv[2])
+children = [
+    m2.spawn_registered_process_group(
+        [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+        manifest,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(2)
+]
+wrapper = subprocess.Popen(
+    [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+pathlib.Path(sys.argv[3]).write_text(
+    json.dumps({"children": [child.pid for child in children], "wrapper": wrapper.pid}),
+    encoding="ascii",
+)
+try:
+    m2.wait_for_grouped_process(
+        wrapper, 60, 1, "nested interrupt fixture", pathlib.Path("fixture.log"), manifest
+    )
+except KeyboardInterrupt:
+    raise SystemExit(130)
+"""
+            runner = subprocess.Popen(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(manifest), str(marker)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            nested_groups = []
+            try:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not marker.is_file():
+                    if runner.poll() is not None:
+                        self.fail("nested interrupt fixture exited before publishing its process groups")
+                    time.sleep(0.01)
+                self.assertTrue(marker.is_file(), "nested interrupt fixture did not publish its process groups")
+                fixture = json.loads(marker.read_text(encoding="ascii"))
+                nested_groups = fixture["children"]
+
+                os.kill(runner.pid, signal.SIGINT)
+                time.sleep(0.1)
+                os.kill(runner.pid, signal.SIGINT)
+
+                self.assertEqual(130, runner.wait(timeout=10))
+                self.assertEqual([], m2.process_group_members(fixture["wrapper"]))
+                for process_group_id in nested_groups:
+                    self.assertEqual([], m2.process_group_members(process_group_id))
+            finally:
+                if runner.poll() is None:
+                    runner.kill()
+                    runner.wait(timeout=5)
+                for process_group_id in nested_groups:
+                    if m2.process_group_members(process_group_id):
+                        m2.terminate_process_group(process_group_id, grace_seconds=1)
+
+    def test_registered_spawn_restores_child_termination_mask(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            marker = root / "terminated"
+            ready = root / "handler-ready"
+            command = [
+                sys.executable,
+                "-c",
+                "import pathlib,signal,sys,time; "
+                "signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path(sys.argv[1]).write_text('yes'), sys.exit(0))); "
+                "pathlib.Path(sys.argv[2]).write_text('ready'); "
+                "time.sleep(30)",
+                str(marker),
+                str(ready),
+            ]
+            process = m2.spawn_registered_process_group(
+                command,
+                manifest,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            try:
+                self.assertEqual([process.pid], m2.read_process_groups(manifest))
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not ready.is_file():
+                    if process.poll() is not None:
+                        self.fail("registered child exited before installing its SIGTERM handler")
+                    time.sleep(0.01)
+                self.assertTrue(ready.is_file(), "registered child never installed its SIGTERM handler")
+                os.killpg(process.pid, signal.SIGTERM)
+                self.assertEqual(0, process.wait(timeout=5))
+                self.assertEqual("yes", marker.read_text(encoding="ascii"))
+            finally:
+                if process.poll() is None:
+                    m2.terminate_process_group(process.pid, grace_seconds=1)
+
+    def test_stale_registered_pid_identity_is_not_treated_as_a_live_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "groups.txt"
+            process = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                start_ticks = m2.process_group_start_ticks(process.pid)
+                manifest.write_text(f"{process.pid} {start_ticks + 1}\n", encoding="ascii")
+                self.assertEqual([], m2.active_registered_process_groups(manifest))
+                self.assertTrue(m2.process_group_members(process.pid))
+            finally:
+                m2.terminate_process_group(process.pid, grace_seconds=1)
+                process.wait(timeout=5)
 
     def test_m2_run_directory_retention_preserves_active_evidence_and_stays_bounded(self):
         with tempfile.TemporaryDirectory() as directory:

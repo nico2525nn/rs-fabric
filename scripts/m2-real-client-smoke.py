@@ -19,6 +19,11 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from process_group_registry import spawn_registered_process_group
+
 CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
 PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
 PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
@@ -63,30 +68,40 @@ def parse_display_number(output):
     return display_number
 
 
-def start_private_xvfb(log_path, *, startup_timeout=15):
+def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
     executable = shutil.which("Xvfb")
     if executable is None:
         raise RuntimeError("Xvfb is required for an isolated real-client display")
     read_fd, write_fd = os.pipe()
     process = None
     try:
+        command = [
+            executable,
+            "-displayfd",
+            str(write_fd),
+            "-screen",
+            "0",
+            "1280x720x24",
+            "-nolisten",
+            "tcp",
+        ]
         with log_path.open("wb") as output:
-            process = subprocess.Popen(
-                [
-                    executable,
-                    "-displayfd",
-                    str(write_fd),
-                    "-screen",
-                    "0",
-                    "1280x720x24",
-                    "-nolisten",
-                    "tcp",
-                ],
-                pass_fds=(write_fd,),
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            if manifest_path is None:
+                process = subprocess.Popen(
+                    command,
+                    pass_fds=(write_fd,),
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            else:
+                process = spawn_registered_process_group(
+                    command,
+                    manifest_path,
+                    pass_fds=(write_fd,),
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
         os.close(write_fd)
         write_fd = -1
         deadline = time.monotonic() + startup_timeout
@@ -241,6 +256,11 @@ def main():
     parser.add_argument("--jdk17-home", type=Path, required=True)
     parser.add_argument("--temp-directory", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument(
+        "--process-group-manifest",
+        type=Path,
+        help="run-local registry used by the outer supervisor to reap Xvfb and Prism groups",
+    )
     parser.add_argument("--screenshot-tool", default="xwd")
     parser.add_argument("--flatpak", default="flatpak")
     parser.add_argument("--timeout", type=float, default=180.0)
@@ -295,6 +315,13 @@ def main():
     temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
     assert_persistent(report_path.parent, "report directory")
+    process_group_manifest = None
+    if args.process_group_manifest is not None:
+        process_group_manifest = args.process_group_manifest.resolve()
+        if process_group_manifest.parent != report_path.parent:
+            raise RuntimeError("process-group manifest must be inside the real-client report directory")
+        if not process_group_manifest.is_file():
+            raise RuntimeError("outer supervisor must create the process-group manifest before launch")
     run_id = uuid.uuid4().hex[:12]
     screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
     xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
@@ -331,17 +358,29 @@ def main():
     connection_marker = None
     failure = None
     try:
-        xvfb, display = start_private_xvfb(xvfb_log_path)
+        xvfb, display = start_private_xvfb(
+            xvfb_log_path,
+            manifest_path=process_group_manifest,
+        )
         os.environ["DISPLAY"] = display
         os.environ.pop("XAUTHORITY", None)
         launcher_environment = private_display_environment(os.environ, display, temp_directory)
-        launcher = subprocess.Popen(
-            command,
-            env=launcher_environment,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        if process_group_manifest is None:
+            launcher = subprocess.Popen(
+                command,
+                env=launcher_environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        else:
+            launcher = spawn_registered_process_group(
+                command,
+                process_group_manifest,
+                env=launcher_environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         _window, window_title = client_helpers.wait_for_minecraft_window(
             display, timeout=args.timeout
         )
