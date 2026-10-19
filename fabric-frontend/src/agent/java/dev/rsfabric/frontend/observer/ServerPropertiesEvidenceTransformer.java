@@ -3,6 +3,8 @@ package dev.rsfabric.frontend.observer;
 import dev.rsfabric.bridge.ServerPropertiesEvidence;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -10,6 +12,7 @@ import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,9 +30,27 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
     private static final String LOADER = PREFIX + "ServerPropertiesLoader";
     private static final String ABSTRACT_HANDLER = PREFIX + "AbstractPropertiesHandler";
     private static final String HANDLER = PREFIX + "ServerPropertiesHandler";
+    // The ordinary Fabric Installer runtime remaps the pinned official server bundle to intermediary.
+    private static final String INTERMEDIARY_LOADER = "net/minecraft/class_3807";
+    private static final String INTERMEDIARY_HANDLER = "net/minecraft/class_3806";
+    private static final String INTERMEDIARY_ABSTRACT_HANDLER = "net/minecraft/class_3808";
+    private static final String INTERMEDIARY_PROPERTIES_HANDLER_INTERNAL = "net/minecraft/class_3806";
+    private static final String INTERMEDIARY_LEVEL_STORAGE = "net/minecraft/class_32";
     private static final String MAIN_DESCRIPTOR = "([Ljava/lang/String;)V";
     private static final String CREATE_SESSION_DESCRIPTOR =
             "(Ljava/lang/String;)Lnet/minecraft/world/level/storage/LevelStorage$Session;";
+    private static final String INTERMEDIARY_CREATE_SESSION_DESCRIPTOR =
+            "(Ljava/lang/String;)Lnet/minecraft/class_32$class_5143;";
+    private static final String EXPECTED_INTERMEDIARY_LOADER_SHA256 =
+            "db5a5529b344954b103e227f69fa5c1d0fa003067aa2d85bd2185aef274b6276";
+    private static final String EXPECTED_INTERMEDIARY_HANDLER_SHA256 =
+            "9416f800ded74a0801dc76fabd6a68a4dda3697b00820cda2a188e8cd160246a";
+    private static final String EXPECTED_INTERMEDIARY_ABSTRACT_HANDLER_SHA256 =
+            "d6a5cc974a143cd0ba47713721f4ac9047dd84f42a461a5187c86b9124bdbffb";
+    private static final Map<String, String> EXPECTED_INTERMEDIARY_PROPERTIES_METHOD_SETS = Map.of(
+            INTERMEDIARY_LOADER, "4aa75686a5e52f4f67772b01086de9271a00ebb4a7d4430f24fccd79c39792c5",
+            INTERMEDIARY_HANDLER, "b5ff08777623de34922b82570e49611cad6564db8b84006304634beb57de2f8b",
+            INTERMEDIARY_ABSTRACT_HANDLER, "38a32faa1ceca909d7b7e88ad8eb3c7ba4678342b6a13baa291f87ec5f021831");
     private static final String EXPECTED_SYSTEM_LOADER_METHOD_SET =
             "b0731349ff28597148f615677063bfb464034148eaed3943458cf0656915f29a";
     private static final String EXPECTED_KNOT_LOADER_METHOD_SET =
@@ -50,11 +71,48 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             "aa228847249c3c446e607e701e12191fcf8689f68f32253d25ce2b3a2a857179";
     private static final String EXPECTED_KNOT_MAIN_METHOD_SET_33 =
             "339e339ec44e3d8f8819eca7e4358cdc0d2fee75f2a13d045a2877720bd355cb";
+    private static final String EXPECTED_KNOT_MAIN_METHOD_SET_1678 =
+            "1678e9a8a29fdd43fb9384bd4466e9aa444ac2f9b30925ddbb979542e3eadcdb";
+    private static final String EXPECTED_KNOT_MAIN_METHOD_SET_FABRIC_API_09212 =
+            "b0e1daa2d83b1c8528048a65107b90c5cdb36a83013c832aff6e1f4468f00bfd";
     private static final String EXPECTED_KNOT_MAIN_BODY_AA =
             "cb160a25989b794650e0f007ccb3f2b20d08e3b86927722287d6f0f34cbf6106";
     private static final String EXPECTED_KNOT_MAIN_BODY_33 =
             "ad30b66aef7cc2c988ac91f8158a3042ea8652aa6341ed5625ff9529f18ee43d";
+    private static final String EXPECTED_KNOT_MAIN_BODY_8713 =
+            "87133c4905e7f9e2c205982fc1b15ba6f7f90a124f364fd3edc39c1faf50517a";
+    private static final String EXPECTED_KNOT_MAIN_BODY_FABRIC_API_09212 =
+            "5a765f858f9188909cd646e432aabb88f690900fd45dc88d0b14c19cc2657b9a";
+    private static final String EXPECTED_KNOT_MAIN_SOURCE_SHA256 =
+            "e2ac2f63b6e3ef59a741c095e00fce97aedbea1a40e1b8703c5b98630358fdf4";
     private static final String BRIDGE = "dev/rsfabric/bridge/ServerPropertiesEvidence";
+
+    enum MainSymbolMapping {
+        NAMED(LOADER, "store", HANDLER, "levelName", "net/minecraft/world/level/storage/LevelStorage",
+                "createSession", CREATE_SESSION_DESCRIPTOR),
+        INTERMEDIARY(INTERMEDIARY_LOADER, "method_16719", INTERMEDIARY_HANDLER, "field_16820",
+                INTERMEDIARY_LEVEL_STORAGE, "method_52236", INTERMEDIARY_CREATE_SESSION_DESCRIPTOR);
+
+        private final String loaderOwner;
+        private final String loaderStoreMethod;
+        private final String handlerOwner;
+        private final String levelNameField;
+        private final String levelStorageOwner;
+        private final String createSessionMethod;
+        private final String createSessionDescriptor;
+
+        MainSymbolMapping(String loaderOwner, String loaderStoreMethod, String handlerOwner,
+                String levelNameField, String levelStorageOwner, String createSessionMethod,
+                String createSessionDescriptor) {
+            this.loaderOwner = loaderOwner;
+            this.loaderStoreMethod = loaderStoreMethod;
+            this.handlerOwner = handlerOwner;
+            this.levelNameField = levelNameField;
+            this.levelStorageOwner = levelStorageOwner;
+            this.createSessionMethod = createSessionMethod;
+            this.createSessionDescriptor = createSessionDescriptor;
+        }
+    }
 
     @Override
     public byte[] transform(
@@ -67,7 +125,8 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
         if (!MAIN.equals(className)
                 && !LOADER.equals(className)
                 && !ABSTRACT_HANDLER.equals(className)
-                && !HANDLER.equals(className)) {
+                && !HANDLER.equals(className)
+                && !isIntermediaryPropertiesClass(className)) {
             return null;
         }
         try {
@@ -81,9 +140,24 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
                 if (!systemLoader && !knotLoader) {
                     throw new IllegalClassFormatException("Minecraft Main used an untrusted class loader");
                 }
-                pinMinecraftMain(classfileBuffer, loader);
+                MainSymbolMapping symbolMapping = pinMinecraftMain(classfileBuffer, loader);
                 ServerPropertiesEvidence.registerServerPropertiesEvidenceMainLoader(loader);
-                return transformMinecraftMain(classfileBuffer);
+                return transformMinecraftMain(classfileBuffer, symbolMapping);
+            }
+            if (isIntermediaryPropertiesClass(className)) {
+                if (systemLoader || !knotLoader) {
+                    throw new IllegalClassFormatException(
+                            "intermediary server-properties classes must be defined by the exact Fabric Knot loader");
+                }
+                verifyIntermediaryPropertiesClass(className, classfileBuffer);
+                ServerPropertiesEvidence.registerServerPropertiesEvidencePropertiesLoader(loader);
+                if (INTERMEDIARY_LOADER.equals(className)) {
+                    return transformLoaderStore(classfileBuffer, "method_16719");
+                }
+                if (INTERMEDIARY_ABSTRACT_HANDLER.equals(className)) {
+                    return transformPropertiesInput(classfileBuffer, "method_16727");
+                }
+                return null;
             }
             if (!systemLoader && !knotLoader) {
                 throw new IllegalClassFormatException(
@@ -119,24 +193,136 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
         }
     }
 
-    private static void pinMinecraftMain(byte[] bytes, ClassLoader loader)
+    private static MainSymbolMapping pinMinecraftMain(byte[] bytes, ClassLoader loader)
             throws IllegalClassFormatException {
-        String methodSet = fingerprintMethodSet(MAIN, bytes);
-        String mainBody = fingerprintMinecraftMainBody(bytes);
         if (loader == ClassLoader.getSystemClassLoader()) {
+            String methodSet = fingerprintMethodSet(MAIN, bytes);
+            String mainBody = fingerprintMinecraftMainBody(bytes);
             if (!EXPECTED_SYSTEM_MAIN_METHOD_SET.equals(methodSet)
                     || !EXPECTED_SYSTEM_MAIN_BODY.equals(mainBody)) {
                 throw new IllegalClassFormatException(
-                        "system Minecraft Main differs from the pinned properties-before-world entrypoint");
+                        "system Minecraft Main differs from the pinned properties-before-world entrypoint"
+                                + " (methodSet=" + methodSet + ", mainBody=" + mainBody + ")");
             }
-        } else if (!((EXPECTED_KNOT_MAIN_METHOD_SET_AA.equals(methodSet)
+            verifyMinecraftMainMilestones(bytes, MainSymbolMapping.NAMED);
+            return MainSymbolMapping.NAMED;
+        }
+        return pinKnotMinecraftMain(bytes, knotMainSourceSha256(loader));
+    }
+
+    static MainSymbolMapping pinKnotMinecraftMain(byte[] bytes, String sourceSha256)
+            throws IllegalClassFormatException {
+        if (!EXPECTED_KNOT_MAIN_SOURCE_SHA256.equals(sourceSha256)) {
+            throw new IllegalClassFormatException(
+                    "Knot Minecraft Main source differs from the pinned Minecraft 1.20.1 intermediary class"
+                            + " (sha256=" + sourceSha256 + ")");
+        }
+        String methodSet = fingerprintMethodSet(MAIN, bytes);
+        String mainBody = fingerprintMinecraftMainBody(bytes);
+        if ((EXPECTED_KNOT_MAIN_METHOD_SET_AA.equals(methodSet)
                         && EXPECTED_KNOT_MAIN_BODY_AA.equals(mainBody))
                 || (EXPECTED_KNOT_MAIN_METHOD_SET_33.equals(methodSet)
-                        && EXPECTED_KNOT_MAIN_BODY_33.equals(mainBody)))) {
-            throw new IllegalClassFormatException(
-                    "post-Mixin Minecraft Main differs from the pinned properties-before-world entrypoint");
+                        && EXPECTED_KNOT_MAIN_BODY_33.equals(mainBody))) {
+            verifyMinecraftMainMilestones(bytes, MainSymbolMapping.NAMED);
+            return MainSymbolMapping.NAMED;
         }
+        if (EXPECTED_KNOT_MAIN_METHOD_SET_1678.equals(methodSet)
+                && EXPECTED_KNOT_MAIN_BODY_8713.equals(mainBody)) {
+            verifyMinecraftMainMilestones(bytes, MainSymbolMapping.INTERMEDIARY);
+            return MainSymbolMapping.INTERMEDIARY;
+        }
+        if (EXPECTED_KNOT_MAIN_METHOD_SET_FABRIC_API_09212.equals(methodSet)
+                && EXPECTED_KNOT_MAIN_BODY_FABRIC_API_09212.equals(mainBody)) {
+            MainSymbolMapping postMixinMapping = verifyKnotPostMixinMain(bytes);
+            if (postMixinMapping != null) return postMixinMapping;
+        }
+        throw new IllegalClassFormatException(
+                "post-Mixin Minecraft Main no longer preserves the pinned properties-before-world call order"
+                        + " (methodSet=" + methodSet + ", mainBody=" + mainBody + ")");
+    }
+
+    private static String knotMainSourceSha256(ClassLoader loader) throws IllegalClassFormatException {
+        try (InputStream source = loader.getResourceAsStream(MAIN + ".class")) {
+            if (source == null) {
+                throw new IOException("Knot did not expose the untransformed Main class resource");
+            }
+            byte[] bytes = source.readNBytes(8 * 1024 * 1024 + 1);
+            if (bytes.length > 8 * 1024 * 1024 || source.read() != -1) {
+                throw new IOException("Knot Main source class exceeds the pinned profile limit");
+            }
+            if (!MAIN.equals(new ClassReader(bytes).getClassName())) {
+                throw new IOException("Knot Main source resource has an unexpected class name");
+            }
+            return sha256Hex(bytes);
+        } catch (IOException | RuntimeException | LinkageError failure) {
+            IllegalClassFormatException error = new IllegalClassFormatException(
+                    "pinned Knot Minecraft Main source could not be verified");
+            error.initCause(failure);
+            throw error;
+        }
+    }
+
+    static MainSymbolMapping verifyKnotPostMixinMain(byte[] bytes) {
+        MainSymbolMapping matching = null;
+        for (MainSymbolMapping candidate : MainSymbolMapping.values()) {
+            try {
+                verifyMinecraftMainMilestones(bytes, candidate);
+                if (matching != null) {
+                    return null;
+                }
+                matching = candidate;
+            } catch (IllegalClassFormatException invalidMapping) {
+                // A Knot post-Mixin Main is accepted only for one unique pinned symbol map.
+            }
+        }
+        return matching;
+    }
+
+    private static boolean isIntermediaryPropertiesClass(String className) {
+        return INTERMEDIARY_LOADER.equals(className)
+                || INTERMEDIARY_HANDLER.equals(className)
+                || INTERMEDIARY_ABSTRACT_HANDLER.equals(className);
+    }
+
+    private static String expectedIntermediaryPropertiesSha256(String className) {
+        return switch (className) {
+            case INTERMEDIARY_LOADER -> EXPECTED_INTERMEDIARY_LOADER_SHA256;
+            case INTERMEDIARY_HANDLER -> EXPECTED_INTERMEDIARY_HANDLER_SHA256;
+            case INTERMEDIARY_ABSTRACT_HANDLER -> EXPECTED_INTERMEDIARY_ABSTRACT_HANDLER_SHA256;
+            default -> throw new IllegalArgumentException("not a pinned intermediary properties class");
+        };
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(Character.forDigit((value >>> 4) & 0xf, 16));
+                hex.append(Character.forDigit(value & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("the JVM does not provide SHA-256", impossible);
+        }
+    }
+
+    private static void verifyIntermediaryPropertiesClass(String className, byte[] bytes)
+            throws IllegalClassFormatException {
+        String actual = sha256Hex(bytes);
+        if (expectedIntermediaryPropertiesSha256(className).equals(actual)) return;
+        String methodSet = fingerprintMethodSet(className, bytes);
+        if (!EXPECTED_INTERMEDIARY_PROPERTIES_METHOD_SETS.get(className).equals(methodSet)) {
+            throw new IllegalClassFormatException(
+                    "intermediary server-properties class differs from the pinned Minecraft 1.20.1 profile"
+                            + " (class=" + className + ", sha256=" + actual + ", methodSet=" + methodSet + ")");
+        }
+    }
+
+    static void verifyMinecraftMainMilestones(byte[] bytes, MainSymbolMapping mapping)
+            throws IllegalClassFormatException {
         List<String> milestones = new ArrayList<>();
+        List<String> observedCalls = new ArrayList<>();
         AtomicInteger mainMatches = new AtomicInteger();
         try {
             new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
@@ -150,16 +336,21 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
                         public void visitMethodInsn(
                                 int opcode, String owner, String calledName, String calledDescriptor,
                                 boolean isInterface) {
-                            if (LOADER.equals(owner) && "store".equals(calledName)
+                            if (mapping.loaderStoreMethod.equals(calledName)
+                                    || mapping.createSessionMethod.equals(calledName)) {
+                                observedCalls.add("call=" + owner + "." + calledName + calledDescriptor);
+                            }
+                            if (mapping.loaderOwner.equals(owner)
+                                    && mapping.loaderStoreMethod.equals(calledName)
                                     && "()V".equals(calledDescriptor)) {
                                 if (opcode != Opcodes.INVOKEVIRTUAL || isInterface) {
                                     throw new IllegalStateException("Main no longer uses the pinned loader store call");
                                 }
                                 milestones.add("store");
                             }
-                            if ("net/minecraft/world/level/storage/LevelStorage".equals(owner)
-                                    && "createSession".equals(calledName)
-                                    && CREATE_SESSION_DESCRIPTOR.equals(calledDescriptor)) {
+                            if (mapping.levelStorageOwner.equals(owner)
+                                    && mapping.createSessionMethod.equals(calledName)
+                                    && mapping.createSessionDescriptor.equals(calledDescriptor)) {
                                 if (opcode != Opcodes.INVOKEVIRTUAL || isInterface) {
                                     throw new IllegalStateException("Main no longer uses the pinned session call");
                                 }
@@ -169,8 +360,13 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
 
                         @Override
                         public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
-                            if (opcode == Opcodes.GETFIELD && HANDLER.equals(owner)
-                                    && "levelName".equals(name) && "Ljava/lang/String;".equals(descriptor)) {
+                            if (mapping.levelNameField.equals(name)) {
+                                observedCalls.add("field=" + owner + "." + name + ":" + descriptor);
+                            }
+                            if (opcode == Opcodes.GETFIELD
+                                    && mapping.handlerOwner.equals(owner)
+                                    && mapping.levelNameField.equals(name)
+                                    && "Ljava/lang/String;".equals(descriptor)) {
                                 milestones.add("levelName");
                             }
                         }
@@ -186,11 +382,17 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
         if (mainMatches.get() != 1 || !List.of("store", "levelName", "session").equals(milestones)) {
             throw new IllegalClassFormatException(
                     "Minecraft Main must store properties, gate before levelName, then create one session"
-                            + " (methods=" + mainMatches + ", milestones=" + milestones + ")");
+                            + " (methods=" + mainMatches + ", milestones=" + milestones
+                            + ", observed=" + observedCalls + ")");
         }
     }
 
     static byte[] transformMinecraftMain(byte[] bytes) throws IllegalClassFormatException {
+        return transformMinecraftMain(bytes, MainSymbolMapping.NAMED);
+    }
+
+    static byte[] transformMinecraftMain(byte[] bytes, MainSymbolMapping mapping)
+            throws IllegalClassFormatException {
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         AtomicInteger methodCount = new AtomicInteger();
@@ -207,8 +409,10 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
                 return new MethodVisitor(Opcodes.ASM9, method) {
                     @Override
                     public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
-                        if (opcode == Opcodes.GETFIELD && HANDLER.equals(owner)
-                                && "levelName".equals(name) && "Ljava/lang/String;".equals(descriptor)) {
+                        if (opcode == Opcodes.GETFIELD
+                                && mapping.handlerOwner.equals(owner)
+                                && mapping.levelNameField.equals(name)
+                                && "Ljava/lang/String;".equals(descriptor)) {
                             gateCount.incrementAndGet();
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE,
                                     "requireServerPropertiesEvidenceBeforeWorldUse", "()V", false);
@@ -230,6 +434,11 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
     }
 
     static byte[] transformLoaderStore(byte[] bytes) throws IllegalClassFormatException {
+        return transformLoaderStore(bytes, "store");
+    }
+
+    static byte[] transformLoaderStore(byte[] bytes, String storeMethodName)
+            throws IllegalClassFormatException {
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         AtomicInteger storeMethods = new AtomicInteger();
@@ -239,10 +448,11 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                if (!"store".equals(name) || !"()V".equals(descriptor)) return method;
+                if (!storeMethodName.equals(name) || !"()V".equals(descriptor)) return method;
                 if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
                         || storeMethods.incrementAndGet() != 1) {
-                    throw new IllegalStateException("ServerPropertiesLoader.store()V is not unique and concrete");
+                    throw new IllegalStateException(
+                            "ServerPropertiesLoader store method is not unique and concrete");
                 }
                 return new MethodVisitor(Opcodes.ASM9, method) {
                     @Override
@@ -261,7 +471,7 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             @Override
             public void visitEnd() {
                 if (storeMethods.get() != 1 || normalReturns.get() != 1) {
-                    throw new IllegalStateException("ServerPropertiesLoader.store()V normal return is not unique");
+                    throw new IllegalStateException("ServerPropertiesLoader store normal return is not unique");
                 }
                 super.visitEnd();
             }
@@ -270,6 +480,11 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
     }
 
     static byte[] transformPropertiesInput(byte[] bytes) throws IllegalClassFormatException {
+        return transformPropertiesInput(bytes, "loadProperties");
+    }
+
+    static byte[] transformPropertiesInput(byte[] bytes, String loadPropertiesMethodName)
+            throws IllegalClassFormatException {
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         AtomicInteger methodCount = new AtomicInteger();
@@ -280,7 +495,7 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                if (!"loadProperties".equals(name)
+                if (!loadPropertiesMethodName.equals(name)
                         || !"(Ljava/nio/file/Path;)Ljava/util/Properties;".equals(descriptor)) return method;
                 if ((access & Opcodes.ACC_STATIC) == 0
                         || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
@@ -443,7 +658,8 @@ final class ServerPropertiesEvidenceTransformer implements ClassFileTransformer 
                 }
             }
         }
-        if (HANDLER.equals(className) && methodName.startsWith("redirect$")) {
+        if ((HANDLER.equals(className) || INTERMEDIARY_PROPERTIES_HANDLER_INTERNAL.equals(className))
+                && methodName.startsWith("redirect$")) {
             int end = methodName.indexOf('$', "redirect$".length());
             if (end > "redirect$".length()
                     && "fabric-resource-loader-v0$replaceDefaultDataConfiguration"

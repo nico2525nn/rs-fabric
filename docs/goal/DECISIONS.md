@@ -35,6 +35,22 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Impact:** No runner job ran in the observed push run; the failed run is retained as an honest CI incident. The workflow can be dispatched only once its file is on the default branch, per [GitHub's documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). No GitHub Actions pass is claimed.
 - **Reversal:** Use Actions only when a plan milestone explicitly requires hosted-runner/platform coverage or when local validation cannot provide the required evidence, and update this ADR with actual duration and outcome.
 
+## ADR-0009 — Do not synthesize Minecraft account authentication for M1
+
+- **Status:** accepted
+- **Decision:** Keep the M1 GUI test on an isolated, offline-mode server with a real Minecraft client. Do not fabricate account tokens, rewrite Prism authentication state, or present the protocol bot as the required GUI client. If the existing isolated client cannot start, record the failed gate and continue work that does not depend on M1 completion.
+- **Evidence:** The existing licensed Prism profile launched Minecraft 1.20.1 against the isolated offline-mode loopback server. Product commit `957ca16f` passed three GUI cycles that changed and queried the block, observed the saved block after restarts 2–3, and saved player and world data. The final report is `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-final-957ca16/gui-report.json`; credentials and raw account-bearing launcher logs are not committed.
+- **Impact:** M1's GUI gate passes on the pinned fixture. This is a verification boundary, not a change to `PLAN.md` or the FullJava architecture; PR #55 still requires a clean independent review of its exact pushed head before merge.
+- **Reversal:** Keep this decision unless an alternate authenticated test fixture proves the same real GUI world operations without synthesizing authentication state.
+
+## ADR-0010 — Bind verified Mod bytes and observer evidence to each launch
+
+- **Status:** accepted
+- **Decision:** When installed Mod inputs have a valid fingerprint, copy exactly those fingerprinted files into the private, read-only launch snapshot, verify the snapshot bytes against the fingerprint, verify Fabric API metadata against the copied Mod files, and set the pinned Fabric Loader's `fabric.modsFolder` property to that directory. Reject any launch configuration that attempts to override the property. Store observer reports in a separate private cache directory, give each launch a unique path named in its own server log, and prune completed reports to a maximum of 256.
+- **Evidence:** The exact Fabric Loader 0.19.5 JAR exposes `fabric.modsFolder` and its `FabricLoaderImpl.getModsDirectory0()` reads the property. On product commit `957ca16f`, unit tests verify immutable snapshot bytes, exclude files added after selection, check the JVM property, reject a caller override, discover a renamed API jar from its Mod metadata, reject API-version mismatch against snapshot bytes, and bound observer-report retention. Default and `jvm-callback` Rust suites, 19 Python tests, Clippy, and the release build pass. Fresh ordinary installed-server and real GUI client three-cycle integrations pass; GUI server logs prove the block changes and reads came from chat commands. The fixes and results are recorded in PR #55 and `VERIFICATION.md`. Actions were not run. Before merge, review the exact pushed head independently and resolve any finding.
+- **Impact:** This closes the review gaps between selected Mod fingerprints and bytes/metadata loaded by Fabric, prevents an old observer report from satisfying a current run, and keeps report accumulation from filling the launch snapshot cache. FULL_JAVA remains the fallback; this does not enable Rust Only or Hybrid or claim arbitrary Modpack compatibility.
+- **Reversal:** If a supported pinned Loader no longer honors this property, do not fall back to the mutable original Mod directory for a verified profile; add and verify an equivalent immutable Loader input path first.
+
 ## ADR-0004 — Do not close or merge existing draft PRs during M0
 
 - **Status:** accepted
@@ -70,3 +86,21 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Reason:** The source plan uses Markdown's two-space hard line breaks. Removing them would violate the required exact copy; flagging them as whitespace defects would make the standard diff check fail on content intentionally preserved from the user source.
 - **Impact:** `git diff --check` remains strict for every other file and whitespace rule.
 - **Reversal:** If the source plan removes those hard breaks, remove the scoped attribute and this ADR together.
+
+## ADR-0011 — Keep observer-report reservations alive through Java shutdown
+
+- **Status:** accepted
+- **Decision:** Pass the observer-report reservation descriptor into the supervised FullJava child with the existing explicit inherited-FD handoff. Keep close-on-exec enabled in the supervisor and clear it only for the selected child descriptors. The child retains the shared flock until the JVM exits, including completion of the observer's shutdown hook.
+- **Reason:** The supervisor can die while Java is still running shutdown hooks. If only the supervisor held the reservation, report cleanup could treat the Java child's `.json.tmp` file as abandoned and delete it before publication.
+- **Evidence:** Commit `12c1c61a` adds the child-FD handoff. Commit `957ca16f` makes its process-level regression deterministic: while the child holds the inherited lock and blocks at an stdin barrier with a temporary report present, the reaper runs; releasing the barrier lets the child publish the final report and exit. Both default and `jvm-callback` suites pass on `957ca16f`; the complete local evidence is recorded in `VERIFICATION.md`.
+- **Impact:** Report retention now follows the actual report-writing process lifetime across supervisor exit. This uses the existing Linux descriptor-handoff contract and does not change world authority or selector behavior.
+- **Reversal:** If report publication moves out of the supervised JVM, update the writer lifetime protocol and regression together; never make cleanup rely only on supervisor lifetime.
+
+## ADR-0012 — Keep M1 persistence probes inside the loaded spawn chunk
+
+- **Status:** accepted
+- **Decision:** Locate the M1 smoke block at `0 90 0`, inside the server's startup-loaded spawn chunk, for both server-console and real GUI-client persistence probes.
+- **Reason:** The previous probe coordinate was outside the initial loaded area and caused the server to reject the operation with `That position is not loaded`, making the integration dependent on incidental chunk loading.
+- **Evidence:** Commit `b6e6ca97` changes the shared probe constant. The final product head `957ca16f` passed the local three-cycle server smoke and three-cycle Prism GUI smoke, with the same block checked after restarts 2 and 3; both reports are listed in `VERIFICATION.md`.
+- **Impact:** The smoke tests world edits and persistence deterministically without requiring a command to mutate an unloaded chunk. It remains a test fixture and makes no claim about arbitrary chunk behavior.
+- **Reversal:** If the probe changes to a separate chunk, explicitly load that chunk in the disposable fixture before the first operation and verify reload semantics across restarts.
