@@ -1,9 +1,9 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T04:18:19Z
+Updated: 2026-10-19T04:23:02Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
-Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54). The latest fully tested ledger head before these verification updates was `f8f630f2f5a2b245fb7337f24055f692e3f59fd5`.
+Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54). The latest locally checked ledger head before these evidence updates was `2bdeae5da667eae64ce16294bb88b556333b5c79`.
 Current milestone: M0 — baseline and risk ledger
 Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
@@ -37,7 +37,8 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - Completing M0's independent strict review on the latest PR #54 head. Phase 11 completed on PR head `b46b7b6a`; its failed first invocation (missing the explicit pinned Create environment) is retained separately from the successful run. Phase 8 promotion completed on `f8f630f2`; all logs are on the persistent D-drive cache. Phase 9's first invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. The retry used the default private persistent `$HOME/.cache` only for launch snapshots and passed.
 - The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
-- Reviewing the four open draft PRs without closing or merging them.
+- Independent strict review of PR #54 head `2bdeae5d` scored 7.5/10 and found one P2: several verification rows lacked UTC capture timestamps. UTC log-capture timestamps have now been added across the verification matrix; the PR must be reviewed again at the updated head. No other finding was reported.
+- Existing PR #9/#35/#37/#39 dispositions are recorded in `DECISIONS.md`; their GitHub state was not changed during M0.
 
 ## Blockers / risks
 
@@ -50,7 +51,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - The PR changes contain no Rust or Java product implementation. Existing baseline matrix checks use source tree `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; the Phase 11 and Phase 8 live runs used PR ledger heads `b46b7b6a93fbe89996fa9d6b1cdac9e0363a2e6e` and `f8f630f2f5a2b245fb7337f24055f692e3f59fd5`. Exact commands and logs are in `VERIFICATION.md`.
 - No-JNI and JNI Rust unit tests, Clippy, frontend build/tests, Python selection tests, and the bounded Phase 1 live client are recorded under `logs/` on the persistent D-drive cache.
-- Phase4 runtime-guard, generated launch-attestation acceptance, bounded FullJava world-authority/recovery probes, Create FullJava kinetic fixture, Create type/spatial Hybrid fixture with persisted-world reload, Phase 11 Create stress benchmark, and Phase 8 promotion checks passed locally. Phase 8 tested one pinned promotion and targeted unpinned/profile-change/save-proof refusal cases. The first Phase 9 attempt failed its private-cache precondition before Minecraft startup; the retry passed without weakening that check. The first Phase 11 invocation also stopped before its benchmark because its direct command omitted the explicit Create pin; the successful retry supplied the pinned jar and digest. Current source tree remains the baseline product code from main; PR commits so far update goal ledgers and the manual-only workflow.
+- Phase4 runtime-guard, generated launch-attestation acceptance, bounded FullJava world-authority/recovery probes, Create FullJava kinetic fixture, Create type/spatial Hybrid fixture with persisted-world reload, Phase 11 Create stress benchmark, and Phase 8 promotion checks passed locally. Phase 8 tested one pinned promotion and targeted unpinned/profile-change/save-proof refusal cases. On PR head `2bdeae5d`, actionlint, `cargo fmt --all -- --check`, the 13-test Python selection suite, and syntax compilation of seven smoke runners passed again; their logs end in `-final.log`. The first Phase 9 attempt failed its private-cache precondition before Minecraft startup; the retry passed without weakening that check. The first Phase 11 invocation also stopped before its benchmark because its direct command omitted the explicit Create pin; the successful retry supplied the pinned jar and digest. Current source tree remains the baseline product code from main; PR commits so far update goal ledgers and the manual-only workflow.
 - GitHub run `39195786338` was created on the branch push and failed with zero jobs, zero check runs, and no retrievable log. Local actionlint identified the invalid job-level `runner` context used by that draft; it is now moved into a setup step using `RUNNER_TEMP`/`GITHUB_ENV`. GitHub supplied no run diagnostic, so the exact platform-side failure remains unconfirmed. No Actions rerun or manual dispatch has been made.
 
 ## Next three executable actions
