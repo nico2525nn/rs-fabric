@@ -30,7 +30,13 @@ mod child_supervisor;
 mod launch_snapshot;
 
 #[cfg(target_os = "linux")]
-use self::child_supervisor::{spawn_child_with_readers, ChildAuthorityGuard};
+mod phase8;
+
+#[cfg(target_os = "linux")]
+use self::child_supervisor::{
+    spawn_child_with_readers, ChildAuthorityGuard, CHILD_GRACEFUL_STOP_TIMEOUT,
+    SUPERVISOR_SHUTDOWN_SIGNALS,
+};
 
 #[cfg(target_os = "linux")]
 use self::launch_snapshot::LaunchArtifactSnapshot;
@@ -284,6 +290,7 @@ impl FullJavaReadinessDetector {
 struct FullJavaStartupInputs {
     universe: String,
     temporary_directory: String,
+    native_agent: String,
 }
 
 const MAX_LAUNCH_CONFIG_BYTES: u64 = 16 * 1024 * 1024;
@@ -392,8 +399,10 @@ struct GeneratedLaunchAttestation {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct ResolvedLaunch {
     config: FabricLaunchConfig,
+    launch_config_bytes: Vec<u8>,
     game_directory: PathBuf,
     world_name: String,
+    authorized_server_properties_input: Vec<u8>,
     authorized_raw_properties_digest: [u8; 32],
     dli_launch_config_bytes: Vec<u8>,
     classpath_content_sha256: String,
@@ -402,6 +411,17 @@ struct ResolvedLaunch {
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
     expected_server_bind: Option<ExpectedServerBind>,
+}
+
+#[cfg(target_os = "linux")]
+struct Phase8PromotionStartupProbe {
+    token: String,
+    launch_identity_sha256: String,
+    profile_sha256: String,
+    world_id: uuid::Uuid,
+    expected_sequence: u64,
+    player_uuid: uuid::Uuid,
+    expected_diamonds: i32,
 }
 
 #[derive(Debug)]
@@ -419,17 +439,17 @@ struct ExpectedServerBind {
 }
 
 #[cfg(target_os = "linux")]
-struct DliLaunchConfigSnapshot {
+pub(super) struct SealedBytesSnapshot {
     file: File,
 }
 
 #[cfg(target_os = "linux")]
-impl DliLaunchConfigSnapshot {
-    fn create(bytes: &[u8]) -> Result<Self, String> {
+impl SealedBytesSnapshot {
+    pub(super) fn create(bytes: &[u8], name: &str) -> Result<Self, String> {
         const REQUIRED_SEALS: libc::c_int =
             libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
-        let name = std::ffi::CString::new("rs-fabric-dli-config")
-            .expect("static memfd name has no interior NUL");
+        let name = std::ffi::CString::new(name)
+            .map_err(|_| "sealed snapshot name contains an interior NUL".to_string())?;
         // SAFETY: memfd_create reads the NUL-terminated name and returns one
         // owned descriptor or -1; the descriptor is immediately wrapped below.
         let descriptor = unsafe {
@@ -437,7 +457,7 @@ impl DliLaunchConfigSnapshot {
         };
         if descriptor == -1 {
             return Err(format!(
-                "cannot create immutable Loom config memfd: {}",
+                "cannot create sealed runtime input memfd: {}",
                 std::io::Error::last_os_error()
             ));
         }
@@ -445,29 +465,31 @@ impl DliLaunchConfigSnapshot {
         // into exactly one File owner.
         let mut file = unsafe { File::from_raw_fd(descriptor) };
         file.write_all(bytes)
-            .map_err(|error| format!("cannot write Loom config memfd: {error}"))?;
+            .map_err(|error| format!("cannot write sealed runtime input memfd: {error}"))?;
         // SAFETY: F_ADD_SEALS only changes immutable memfd metadata for this
         // valid descriptor; all requested seals are supported by Linux memfd.
         let sealed = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, REQUIRED_SEALS) };
         if sealed == -1 {
             return Err(format!(
-                "cannot seal Loom config memfd: {}",
+                "cannot seal runtime input memfd: {}",
                 std::io::Error::last_os_error()
             ));
         }
         // SAFETY: F_GET_SEALS reads the immutable-seal mask for this live memfd.
         let actual_seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
         if actual_seals == -1 || actual_seals & REQUIRED_SEALS != REQUIRED_SEALS {
-            return Err("Loom config memfd did not retain all required immutability seals".into());
+            return Err(
+                "sealed runtime input memfd did not retain all required immutability seals".into(),
+            );
         }
         Ok(Self { file })
     }
 
-    fn descriptor_number(&self) -> i32 {
+    pub(super) fn descriptor_number(&self) -> i32 {
         self.file.as_raw_fd()
     }
 
-    fn path(&self) -> PathBuf {
+    pub(super) fn path(&self) -> PathBuf {
         PathBuf::from(format!("/proc/self/fd/{}", self.descriptor_number()))
     }
 }
@@ -481,6 +503,37 @@ pub fn select_and_launch(config_path: &Path) -> Result<LaunchOutcome, String> {
     match mode {
         StartupMode::FullJava => run_full_java(resolved),
     }
+}
+
+pub fn run_phase8_promotion_smoke(config_path: &Path) -> Result<LaunchOutcome, String> {
+    #[cfg(not(feature = "jvm-callback"))]
+    {
+        let _ = config_path;
+        Err("Phase 8 promotion smoke requires the `jvm-callback` Cargo feature".into())
+    }
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    {
+        phase8::run_phase8_promotion_smoke_linux(config_path)
+    }
+    #[cfg(all(feature = "jvm-callback", not(target_os = "linux")))]
+    {
+        let _ = config_path;
+        Err("Phase 8 Hybrid-to-FullJava promotion proof currently requires Linux".into())
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn authenticate_phase8_promotion_worker(
+) -> Result<(WorldAuthorityLease, std::os::unix::net::UnixStream), String> {
+    phase8::validate_phase8_promotion_worker_environment()?;
+    let channel = phase8::authenticate_phase8_promotion_supervisor()?;
+    let authority = phase8::validate_phase8_promotion_worker_entry()?;
+    Ok((authority, channel))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn authenticate_phase8_promotion_worker() -> Result<(), String> {
+    Err("Phase 8 Hybrid promotion workers require Linux".into())
 }
 
 fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
@@ -520,13 +573,19 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
-    let (world_name, authorized_raw_properties_digest, expected_server_bind) =
-        server_properties_snapshot(&properties_path, config.readiness_protocol.version)?;
+    let (
+        world_name,
+        authorized_server_properties_input,
+        authorized_raw_properties_digest,
+        expected_server_bind,
+    ) = server_properties_snapshot_with_input(&properties_path, config.readiness_protocol.version)?;
     world_directory_for_level_name(&game_directory, &world_name)?;
     Ok(ResolvedLaunch {
         config,
+        launch_config_bytes: config_bytes,
         game_directory,
         world_name,
+        authorized_server_properties_input,
         authorized_raw_properties_digest,
         dli_launch_config_bytes: generated_launch_inputs.dli_launch_config_bytes,
         classpath_content_sha256: generated_launch_inputs.classpath_content_sha256,
@@ -724,10 +783,10 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
     Ok(())
 }
 
-fn server_properties_snapshot(
+fn server_properties_snapshot_with_input(
     properties_path: &Path,
     readiness_protocol: ReadinessProtocolVersion,
-) -> Result<(String, [u8; 32], Option<ExpectedServerBind>), String> {
+) -> Result<(String, Vec<u8>, [u8; 32], Option<ExpectedServerBind>), String> {
     let properties_bytes = match fs::symlink_metadata(properties_path) {
         Ok(_) => Some(read_regular_file(
             properties_path,
@@ -749,12 +808,10 @@ fn server_properties_snapshot(
                 .into(),
         );
     }
+    let authorized_server_properties_input = properties_bytes.unwrap_or_default();
     let authorized_raw_properties_digest: [u8; 32] =
-        Sha256::digest(properties_bytes.as_deref().unwrap_or_default()).into();
-    let loaded_properties = match properties_bytes.as_deref() {
-        Some(bytes) => parse_properties(bytes)?,
-        None => parse_properties(&[])?,
-    };
+        Sha256::digest(&authorized_server_properties_input).into();
+    let loaded_properties = parse_properties(&authorized_server_properties_input)?;
     let world_name = loaded_properties
         .get("level-name")?
         .unwrap_or_else(|| "world".into());
@@ -805,9 +862,20 @@ fn server_properties_snapshot(
     };
     Ok((
         world_name,
+        authorized_server_properties_input,
         authorized_raw_properties_digest,
         expected_server_bind,
     ))
+}
+
+#[cfg(test)]
+fn server_properties_snapshot(
+    properties_path: &Path,
+    readiness_protocol: ReadinessProtocolVersion,
+) -> Result<(String, [u8; 32], Option<ExpectedServerBind>), String> {
+    let (world_name, _bytes, digest, bind) =
+        server_properties_snapshot_with_input(properties_path, readiness_protocol)?;
+    Ok((world_name, digest, bind))
 }
 
 fn expected_build_directory(working_directory: &Path) -> Result<PathBuf, String> {
@@ -1647,6 +1715,47 @@ fn run_full_java(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
 
 #[cfg(target_os = "linux")]
 fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
+    let java_executable = java17_executable()?;
+    let native_agent = expected_world_authority_native_agent(&resolved.config.working_directory)?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(
+        &resolved.config.classpath,
+        &expected_observer_agent(&resolved.config.working_directory)?,
+        &native_agent,
+        &resolved.classpath_content_sha256,
+        &resolved.observer_agent_sha256,
+        resolved
+            .world_authority_native_agent_sha256
+            .as_deref()
+            .ok_or_else(|| {
+                "generated world authority native agent has no launch attestation".to_string()
+            })?,
+    )?;
+    let startup_inputs = prepare_full_java_startup_inputs(
+        &resolved.game_directory,
+        artifact_snapshot.native_agent(),
+        std::env::var_os("TMPDIR").map(PathBuf::from),
+    )?;
+    let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
+    let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
+    run_full_java_linux_with_authority(
+        resolved,
+        &java_executable,
+        &startup_inputs,
+        &artifact_snapshot,
+        world_authority,
+        None,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn run_full_java_linux_with_authority(
+    resolved: ResolvedLaunch,
+    java_executable: &Path,
+    startup_inputs: &FullJavaStartupInputs,
+    artifact_snapshot: &LaunchArtifactSnapshot,
+    world_authority: WorldAuthorityLease,
+    promotion_probe: Option<&Phase8PromotionStartupProbe>,
+) -> Result<LaunchOutcome, String> {
     let fingerprint = resolved.fingerprint.as_ref();
     let reason = resolved
         .fingerprint_failure
@@ -1666,41 +1775,77 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         println!("RS_FABRIC_MODPACK_FINGERPRINT_UNAVAILABLE detail={failure:?}");
     }
 
-    let java_executable = java17_executable()?;
-    let native_agent = expected_world_authority_native_agent(&resolved.config.working_directory)?;
-    let startup_inputs = prepare_full_java_startup_inputs(
-        &resolved.game_directory,
-        &native_agent,
-        std::env::var_os("TMPDIR").map(PathBuf::from),
-    )?;
-    let artifact_snapshot = LaunchArtifactSnapshot::create(
-        &resolved.config.classpath,
-        &expected_observer_agent(&resolved.config.working_directory)?,
-        &native_agent,
-        &resolved.classpath_content_sha256,
-        &resolved.observer_agent_sha256,
-        resolved
-            .world_authority_native_agent_sha256
-            .as_deref()
-            .ok_or_else(|| {
-                "generated world authority native agent has no launch attestation".to_string()
-            })?,
-    )?;
-    let dli_snapshot = DliLaunchConfigSnapshot::create(&resolved.dli_launch_config_bytes)?;
+    let dli_snapshot =
+        SealedBytesSnapshot::create(&resolved.dli_launch_config_bytes, "rs-fabric-dli-config")?;
+    let properties_snapshot = (resolved.config.readiness_protocol.version
+        == ReadinessProtocolVersion::AuthenticatedV2)
+        .then(|| {
+            SealedBytesSnapshot::create(
+                &resolved.authorized_server_properties_input,
+                "rs-fabric-server-properties",
+            )
+        })
+        .transpose()?;
     let dli_snapshot_path = dli_snapshot.path();
     let jvm_arguments = jvm_arguments_with_launch_snapshots(
         &resolved.config,
         &dli_snapshot_path,
-        &artifact_snapshot,
+        artifact_snapshot,
     )?;
+    if promotion_probe.is_some() {
+        if resolved.config.readiness_protocol.version != ReadinessProtocolVersion::AuthenticatedV2 {
+            return Err("Phase 8 FullJava promotion requires authenticated-v2 readiness".into());
+        }
+    }
+    let mut jvm_arguments = jvm_arguments;
+    if let Some(probe) = promotion_probe {
+        jvm_arguments.extend([
+            "-Drsfabric.phase8.promotionProbe=true".into(),
+            format!("-Drsfabric.phase8.promotionToken={}", probe.token),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedSequence={}",
+                probe.expected_sequence
+            ),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedPlayerUuid={}",
+                probe.player_uuid
+            ),
+            format!(
+                "-Drsfabric.phase8.promotionExpectedDiamonds={}",
+                probe.expected_diamonds
+            ),
+            format!("-Drsfabric.phase8.promotionWorldId={}", probe.world_id),
+            format!(
+                "-Drsfabric.phase8.promotionProfileSha256={}",
+                probe.profile_sha256
+            ),
+            format!(
+                "-Drsfabric.phase8.promotionLaunchIdentitySha256={}",
+                probe.launch_identity_sha256
+            ),
+        ]);
+    }
     let (readiness_reader, readiness_writer) = child_authority_readiness_pipe()?;
     let prepared_world = prepare_world_root(&resolved.game_directory, &resolved.world_name)?;
-    let world_authority = WorldAuthorityLease::acquire_prepared(prepared_world)?;
-    println!(
-        "RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id={} root={}",
-        world_authority.world_id(),
-        world_authority.world_root().display()
-    );
+    if world_authority.world_id() == uuid::Uuid::nil()
+        || world_authority.world_root() != prepared_world.world_root()
+    {
+        return Err("FULL_JAVA authority does not identify the resolved world directory".into());
+    }
+    world_authority.verify_visible_path()?;
+    if promotion_probe.is_some() {
+        println!(
+            "RS_FABRIC_WORLD_AUTHORITY_REUSED world_id={} root={}",
+            world_authority.world_id(),
+            world_authority.world_root().display()
+        );
+    } else {
+        println!(
+            "RS_FABRIC_WORLD_AUTHORITY_CLAIMED world_id={} root={}",
+            world_authority.world_id(),
+            world_authority.world_root().display()
+        );
+    }
     let handoff = world_authority.prepare_child_handoff()?;
     let authority_fd = handoff.descriptor_number();
     println!(
@@ -1711,16 +1856,36 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
 
     let readiness_fd = readiness_writer.as_raw_fd();
     let dli_config_fd = dli_snapshot.descriptor_number();
+    let properties_fd = properties_snapshot
+        .as_ref()
+        .map(SealedBytesSnapshot::descriptor_number);
     let launch_snapshot_lock_fd = artifact_snapshot.lifetime_lock_descriptor()?;
     let mut agent_options = format!("{authority_fd},{readiness_fd},{dli_config_fd}");
-    let inherited_fds = vec![readiness_fd, dli_config_fd, launch_snapshot_lock_fd];
+    let mut inherited_fds = vec![readiness_fd, dli_config_fd, launch_snapshot_lock_fd];
     let mut arguments = Vec::new();
     if resolved.config.readiness_protocol.version == ReadinessProtocolVersion::AuthenticatedV2 {
         agent_options.push_str(&format!(
             ",{}",
             encode_hex(&resolved.authorized_raw_properties_digest)
         ));
+        let properties_fd = properties_fd.ok_or_else(|| {
+            "authenticated-v2 requires an immutable server.properties snapshot".to_string()
+        })?;
+        agent_options.push_str(&format!(",{properties_fd}"));
+        inherited_fds.push(properties_fd);
+        arguments.push(format!(
+            "-Drsfabric.serverPropertiesInputFd={properties_fd}"
+        ));
     }
+    let (lifecycle_reader, lifecycle_writer) = if promotion_probe.is_some() {
+        let (reader, writer) = phase8::child_lifecycle_evidence_pipe()?;
+        let descriptor = writer.as_raw_fd();
+        agent_options.push_str(&format!(",{descriptor}"));
+        inherited_fds.push(descriptor);
+        (Some(reader), Some(writer))
+    } else {
+        (None, None)
+    };
     agent_options.push_str(&format!(",snapshot_fd={launch_snapshot_lock_fd}"));
     arguments.push(format!(
         "-agentpath:{}={agent_options}",
@@ -1750,17 +1915,49 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .args(arguments)
         .current_dir(&resolved.game_directory);
     clear_java_launcher_injection_environment(&mut command);
+    if let Some(probe) = promotion_probe {
+        command
+            .env("RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA", "1")
+            .env("RS_FABRIC_PHASE8_WORLD_ID", probe.world_id.to_string())
+            .env("RS_FABRIC_PHASE8_PROFILE_SHA256", &probe.profile_sha256)
+            .env(
+                "RS_FABRIC_PHASE8_LAUNCH_IDENTITY_SHA256",
+                &probe.launch_identity_sha256,
+            );
+    }
     command
         .stdin(Stdio::inherit())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let (child_guard, readers) =
-        spawn_child_with_readers(readiness_reader, world_authority, |world_authority| {
-            world_authority.spawn_child_with_inherited_fds(&mut command, &handoff, &inherited_fds)
-        })?;
+    if let Some(probe) = promotion_probe {
+        phase8::verify_phase8_promotion_profile_snapshot(&resolved, &probe.profile_sha256)?;
+    } else {
+        phase8::verify_launch_classpath_snapshot(&resolved)?;
+        phase8::verify_launch_agent_snapshots(&resolved)?;
+    }
+    let child_world_authority = WorldAuthorityLease::inherit_from_descriptor(
+        handoff.descriptor_number(),
+        world_authority.world_root().to_path_buf(),
+        world_authority.world_id(),
+    )?;
+    let (child_guard, readers) = spawn_child_with_readers(
+        readiness_reader,
+        child_world_authority,
+        |child_world_authority| {
+            child_world_authority.spawn_child_with_inherited_fds(
+                &mut command,
+                &handoff,
+                &inherited_fds,
+            )
+        },
+    )?;
     drop(handoff);
     drop(readiness_writer);
+    drop(lifecycle_writer);
+    let mut lifecycle_monitor = lifecycle_reader
+        .zip(promotion_probe)
+        .map(|(reader, probe)| phase8::Phase8FullJavaLifecycleMonitor::new(reader, probe));
     let stdout_reader = readers.stdout;
     let stderr_reader = readers.stderr;
     let readiness_reader = readers.readiness;
@@ -1787,7 +1984,9 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         &mut server_ready,
         resolved.expected_server_bind,
         request_full_java_graceful_shutdown,
+        CHILD_GRACEFUL_STOP_TIMEOUT,
         Child::try_wait,
+        lifecycle_monitor.as_mut(),
     );
     readiness_reader_running.store(false, Ordering::Release);
     drop(stdout);
@@ -1797,7 +1996,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
     drop(stdout_reader);
     drop(stderr_reader);
     drop(readiness_reader);
-    let (status, authenticated_v2_failure) = supervised?;
+    let (status, authenticated_v2_failure, lifecycle_evidence_bytes) = supervised?;
     if let Some(error) = authenticated_v2_failure {
         return Err(format!(
             "FULL_JAVA authenticated-v2 readiness stream failed; Java child was gracefully stopped and reaped: {error}"
@@ -1825,6 +2024,37 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             child_exit_code
         }
     };
+    if let Some(probe) = promotion_probe {
+        let bytes = lifecycle_evidence_bytes.ok_or_else(|| {
+            "Phase 8 FullJava lifecycle evidence reader is unavailable".to_string()
+        })?;
+        let evidence = crate::phase8_lifecycle_evidence::decode_full_java(&bytes)?;
+        if evidence.world.world_id != probe.world_id
+            || evidence.player.world_id != probe.world_id
+            || evidence.world.profile_sha256 != probe.profile_sha256
+            || evidence.player.profile_sha256 != probe.profile_sha256
+            || evidence.world.rust_event_sequence != probe.expected_sequence
+            || evidence.world.mod_state != format!("phase8-promotion:{}", probe.token)
+            || evidence.player.player_uuid != probe.player_uuid
+            || evidence.player.diamond_count != probe.expected_diamonds
+        {
+            return Err(format!(
+                "Phase 8 FullJava lifecycle evidence did not match the saved Hybrid state: {evidence:?}"
+            ));
+        }
+        println!(
+            "RS_FABRIC_PHASE8_PROMOTION_FULL_JAVA_RESTORED world_id={} sequence={} player_uuid={} diamonds={}",
+            evidence.world.world_id,
+            evidence.world.rust_event_sequence,
+            evidence.player.player_uuid,
+            evidence.player.diamond_count
+        );
+        if exit_code != 0 {
+            return Err(format!(
+                "Phase 8 FullJava stopped with exit code {exit_code} after lifecycle proof"
+            ));
+        }
+    }
     try_write_stdout_line(format_args!(
         "RS_FABRIC_FULL_JAVA_LAUNCH_STOPPED exit_code={exit_code}"
     ));
@@ -1891,19 +2121,49 @@ fn supervise_full_java_child(
     server_ready: &mut bool,
     expected_server_bind: Option<ExpectedServerBind>,
     mut request_shutdown: impl FnMut(&Child) -> Result<(), String>,
+    graceful_shutdown_timeout: Duration,
     mut try_wait: impl FnMut(&mut Child) -> std::io::Result<Option<ExitStatus>>,
-) -> Result<(ExitStatus, Option<String>), String> {
+    mut lifecycle_monitor: Option<&mut phase8::Phase8FullJavaLifecycleMonitor>,
+) -> Result<(ExitStatus, Option<String>, Option<Vec<u8>>), String> {
     let mut authenticated_v2_failure = None;
     let mut supervisor_failure = None;
     let mut shutdown_request_error = None;
     let mut child_shutdown_requested = false;
+    let mut shutdown_started = None;
     let status = loop {
+        let shutdown_signals = SUPERVISOR_SHUTDOWN_SIGNALS.load(Ordering::SeqCst);
+        if shutdown_signals > 0 {
+            supervisor_failure.get_or_insert_with(|| {
+                "FULL_JAVA supervisor received a shutdown signal".to_string()
+            });
+            shutdown_started.get_or_insert_with(Instant::now);
+        }
+        if shutdown_signals > 1 {
+            supervisor_failure.get_or_insert_with(|| {
+                "repeated shutdown signal received; forcing FULL_JAVA child exit".to_string()
+            });
+            let status = child.force_stop_reap_and_quarantine_authority();
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_FULL_JAVA_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit"
+            ));
+            break status;
+        }
         match child
             .output_receiver()
             .recv_timeout(Duration::from_millis(50))
         {
             Ok(chunk) => {
-                relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready)
+                let lifecycle_ready = lifecycle_monitor
+                    .as_deref()
+                    .is_none_or(phase8::Phase8FullJavaLifecycleMonitor::is_complete);
+                relay_full_java_child_output_with_gate(
+                    chunk,
+                    stdout,
+                    stderr,
+                    readiness,
+                    server_ready,
+                    lifecycle_ready,
+                );
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => thread::sleep(Duration::from_millis(50)),
@@ -1914,6 +2174,28 @@ fn supervise_full_java_child(
         {
             readiness.authenticated_v2_failure =
                 Some("authenticated-v2 Java startup requested a stop".to_owned());
+        }
+
+        if let Some(monitor) = lifecycle_monitor.as_deref_mut() {
+            let was_complete = monitor.is_complete();
+            match monitor.poll() {
+                Ok(true) if !was_complete => {
+                    let _ = writeln!(
+                        stdout,
+                        "RS_FABRIC_PHASE8_PROMOTION_LIFECYCLE_PROOF_VERIFIED"
+                    );
+                    let _ = stdout.flush();
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    if supervisor_failure.is_none() {
+                        try_write_stderr_line(format_args!(
+                            "RS_FABRIC_PHASE8_PROMOTION_LIFECYCLE_PROOF_REJECTED detail={error}"
+                        ));
+                        supervisor_failure = Some(error);
+                    }
+                }
+            }
         }
 
         if readiness.authenticated_v2_failure.is_none()
@@ -1933,7 +2215,12 @@ fn supervise_full_java_child(
                     match verification {
                         Ok(()) => {
                             readiness.mark_bind_verified();
-                            mark_full_java_server_ready(readiness, server_ready, stdout);
+                            if lifecycle_monitor
+                                .as_deref()
+                                .is_none_or(phase8::Phase8FullJavaLifecycleMonitor::is_complete)
+                            {
+                                mark_full_java_server_ready(readiness, server_ready, stdout);
+                            }
                         }
                         Err(error) => {
                             let failure =
@@ -1948,6 +2235,14 @@ fn supervise_full_java_child(
             }
         }
 
+        if readiness.is_ready()
+            && lifecycle_monitor
+                .as_deref()
+                .is_none_or(phase8::Phase8FullJavaLifecycleMonitor::is_complete)
+        {
+            mark_full_java_server_ready(readiness, server_ready, stdout);
+        }
+
         if authenticated_v2_failure.is_none() {
             if let Some(error) = readiness.authenticated_v2_failure() {
                 authenticated_v2_failure = Some(error.to_owned());
@@ -1957,6 +2252,7 @@ fn supervise_full_java_child(
         if !child_shutdown_requested
             && (authenticated_v2_failure.is_some() || supervisor_failure.is_some())
         {
+            shutdown_started.get_or_insert_with(Instant::now);
             match request_shutdown(child.child()) {
                 Ok(()) => {
                     child_shutdown_requested = true;
@@ -1971,6 +2267,19 @@ fn supervise_full_java_child(
                     shutdown_request_error = Some(error);
                 }
             }
+        }
+
+        if shutdown_started
+            .is_some_and(|started: Instant| started.elapsed() >= graceful_shutdown_timeout)
+        {
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_FULL_JAVA_GRACEFUL_SHUTDOWN_TIMEOUT action=force-stop world_authority=held"
+            ));
+            let status = child.force_stop_reap_and_quarantine_authority();
+            try_write_stderr_line(format_args!(
+                "RS_FABRIC_FULL_JAVA_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit"
+            ));
+            break status;
         }
 
         match try_wait(child.child_mut()) {
@@ -2001,7 +2310,17 @@ fn supervise_full_java_child(
         let remaining = output_drain_deadline.saturating_duration_since(Instant::now());
         match child.output_receiver().recv_timeout(remaining) {
             Ok(chunk) => {
-                relay_full_java_child_output(chunk, stdout, stderr, readiness, server_ready);
+                let lifecycle_ready = lifecycle_monitor
+                    .as_deref()
+                    .is_none_or(phase8::Phase8FullJavaLifecycleMonitor::is_complete);
+                relay_full_java_child_output_with_gate(
+                    chunk,
+                    stdout,
+                    stderr,
+                    readiness,
+                    server_ready,
+                    lifecycle_ready,
+                );
                 if authenticated_v2_failure.is_none() {
                     authenticated_v2_failure =
                         readiness.authenticated_v2_failure().map(str::to_owned);
@@ -2010,6 +2329,11 @@ fn supervise_full_java_child(
             Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
+
+    let lifecycle_evidence = lifecycle_monitor
+        .as_deref_mut()
+        .map(phase8::Phase8FullJavaLifecycleMonitor::finish_after_child_exit)
+        .transpose()?;
 
     // Keep the parent lease through the child's graceful save, exit, reap, and
     // bounded output tail. The guard reaps the child during unwinding.
@@ -2022,7 +2346,7 @@ fn supervise_full_java_child(
             "Java child exited and was reaped after graceful shutdown request failure: {error}"
         ));
     }
-    Ok((status, authenticated_v2_failure))
+    Ok((status, authenticated_v2_failure, lifecycle_evidence))
 }
 
 #[cfg(target_os = "linux")]
@@ -2043,12 +2367,25 @@ fn request_full_java_graceful_shutdown(child: &Child) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
+#[cfg(test)]
 fn relay_full_java_child_output(
     chunk: ChildOutputChunk,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
     readiness: &mut FullJavaReadinessDetector,
     server_ready: &mut bool,
+) {
+    relay_full_java_child_output_with_gate(chunk, stdout, stderr, readiness, server_ready, true);
+}
+
+#[cfg(target_os = "linux")]
+fn relay_full_java_child_output_with_gate(
+    chunk: ChildOutputChunk,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+    readiness: &mut FullJavaReadinessDetector,
+    server_ready: &mut bool,
+    allow_ready_marker: bool,
 ) {
     match chunk.stream {
         ChildOutputStream::Stdout => {
@@ -2076,7 +2413,9 @@ fn relay_full_java_child_output(
     if matches!(chunk.stream, ChildOutputStream::Stderr) {
         readiness.observe(ChildOutputStream::Stderr, &chunk.bytes);
     }
-    mark_full_java_server_ready(readiness, server_ready, stdout);
+    if allow_ready_marker {
+        mark_full_java_server_ready(readiness, server_ready, stdout);
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -2503,6 +2842,7 @@ fn prepare_full_java_startup_inputs(
     Ok(FullJavaStartupInputs {
         universe: universe.to_owned(),
         temporary_directory,
+        native_agent: native_agent.to_owned(),
     })
 }
 
@@ -2530,14 +2870,136 @@ mod tests {
         select_and_launch, select_startup_mode, server_properties_snapshot,
         validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
         GeneratedLaunchAttestation, ModpackFingerprint, ReadinessProtocolManifest,
-        ReadinessProtocolVersion, StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER,
-        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
+        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
+    #[cfg(target_os = "linux")]
+    use super::{classpath_content_sha256_for_entries, CHILD_GRACEFUL_STOP_TIMEOUT};
 
     #[cfg(target_os = "linux")]
     use super::child_supervisor::drain_unwind_output_batch;
 
+    #[cfg(target_os = "linux")]
+    use super::phase8::supervise_phase8_hybrid_worker;
+    #[cfg(target_os = "linux")]
+    use super::phase8::Phase8FullJavaLifecycleMonitor;
+
     use sha2::{Digest, Sha256};
+
+    #[cfg(target_os = "linux")]
+    fn phase8_lifecycle_probe() -> Phase8PromotionStartupProbe {
+        Phase8PromotionStartupProbe {
+            token: "token-1".into(),
+            launch_identity_sha256:
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
+            profile_sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                .into(),
+            world_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(),
+            expected_sequence: 41,
+            player_uuid: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000002").unwrap(),
+            expected_diamonds: 3,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn phase8_lifecycle_pipe() -> (fs::File, std::os::unix::net::UnixStream) {
+        use std::os::fd::OwnedFd;
+
+        let (reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        reader.set_nonblocking(true).unwrap();
+        let reader_fd: OwnedFd = reader.into();
+        (fs::File::from(reader_fd), writer)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn phase8_full_java_readiness_waits_for_matching_world_and_player_restore_records() {
+        use crate::phase8_lifecycle_evidence::{
+            encode_restored_player, encode_restored_world, RestoredPlayerEvidence,
+            RestoredWorldEvidence,
+        };
+        use std::io::Write;
+
+        let probe = phase8_lifecycle_probe();
+        let (reader, mut writer) = phase8_lifecycle_pipe();
+        let mut monitor = Phase8FullJavaLifecycleMonitor::new(reader, &probe);
+        let world = encode_restored_world(&RestoredWorldEvidence {
+            world_id: probe.world_id,
+            profile_sha256: probe.profile_sha256.clone(),
+            rust_event_sequence: probe.expected_sequence,
+            mod_state: format!("phase8-promotion:{}", probe.token),
+        })
+        .unwrap();
+        let player = encode_restored_player(&RestoredPlayerEvidence {
+            world_id: probe.world_id,
+            profile_sha256: probe.profile_sha256.clone(),
+            player_uuid: probe.player_uuid,
+            diamond_count: probe.expected_diamonds,
+        })
+        .unwrap();
+
+        writer.write_all(&world).unwrap();
+        assert!(!monitor.poll().unwrap());
+        assert!(!monitor.is_complete());
+
+        writer.write_all(&player).unwrap();
+        assert!(monitor.poll().unwrap());
+        assert!(monitor.is_complete());
+        drop(writer);
+
+        let evidence = monitor.finish_after_child_exit().unwrap();
+        assert_eq!(evidence, [world, player].concat());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn phase8_full_java_readiness_rejects_mismatched_state_and_trailing_records() {
+        use crate::phase8_lifecycle_evidence::{
+            encode_restored_player, encode_restored_world, RestoredPlayerEvidence,
+            RestoredWorldEvidence,
+        };
+        use std::io::Write;
+
+        let probe = phase8_lifecycle_probe();
+        let (reader, mut writer) = phase8_lifecycle_pipe();
+        let mut mismatched = Phase8FullJavaLifecycleMonitor::new(reader, &probe);
+        let world = encode_restored_world(&RestoredWorldEvidence {
+            world_id: probe.world_id,
+            profile_sha256: probe.profile_sha256.clone(),
+            rust_event_sequence: probe.expected_sequence,
+            mod_state: format!("phase8-promotion:{}", probe.token),
+        })
+        .unwrap();
+        let wrong_player = encode_restored_player(&RestoredPlayerEvidence {
+            world_id: probe.world_id,
+            profile_sha256: probe.profile_sha256.clone(),
+            player_uuid: probe.player_uuid,
+            diamond_count: probe.expected_diamonds - 1,
+        })
+        .unwrap();
+        writer
+            .write_all(&[world.clone(), wrong_player].concat())
+            .unwrap();
+        assert!(mismatched
+            .poll()
+            .unwrap_err()
+            .contains("did not match the saved Hybrid state"));
+        drop(writer);
+
+        let (reader, mut writer) = phase8_lifecycle_pipe();
+        let mut trailing = Phase8FullJavaLifecycleMonitor::new(reader, &probe);
+        let player = encode_restored_player(&RestoredPlayerEvidence {
+            world_id: probe.world_id,
+            profile_sha256: probe.profile_sha256,
+            player_uuid: probe.player_uuid,
+            diamond_count: probe.expected_diamonds,
+        })
+        .unwrap();
+        writer.write_all(&[world, player].concat()).unwrap();
+        assert!(trailing.poll().unwrap());
+        writer.write_all(b"unexpected").unwrap();
+        assert!(trailing.poll().unwrap_err().contains("trailing bytes"));
+    }
 
     #[test]
     fn server_properties_snapshot_hashes_the_exact_bytes_used_for_world_selection() {
@@ -2869,8 +3331,8 @@ mod tests {
         mark_full_java_server_ready, prepare_full_java_startup_inputs,
         relay_full_java_child_output, request_full_java_graceful_shutdown,
         spawn_child_with_readers, supervise_full_java_child, ChildAuthorityGuard, ChildOutputChunk,
-        ChildOutputStream, DliLaunchConfigSnapshot, FullJavaReadinessDetector,
-        LaunchArtifactSnapshot,
+        ChildOutputStream, FullJavaReadinessDetector, LaunchArtifactSnapshot,
+        Phase8PromotionStartupProbe, SealedBytesSnapshot,
     };
 
     #[cfg(target_os = "linux")]
@@ -3415,7 +3877,9 @@ mod tests {
                     }
                     request_full_java_graceful_shutdown(child)
                 },
+                CHILD_GRACEFUL_STOP_TIMEOUT,
                 |child| child.try_wait(),
+                None,
             );
             (result, server_ready)
         });
@@ -3446,7 +3910,8 @@ mod tests {
         child_stdin.flush().unwrap();
 
         let (supervised, server_ready) = supervisor.join().unwrap();
-        let (status, failure) = supervised.unwrap();
+        let (status, failure, lifecycle_evidence) = supervised.unwrap();
+        assert!(lifecycle_evidence.is_none());
         assert!(
             status.success(),
             "gracefully stopped child exited with {status}"
@@ -3461,6 +3926,262 @@ mod tests {
         let reacquired = WorldAuthorityLease::acquire(&world_root)
             .expect("authority should be released only after child save and reap");
         drop(reacquired);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn full_java_shutdown_deadline_force_reaps_sigterm_ignoring_child_and_quarantines_world() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            os::unix::process::ExitStatusExt,
+            process::{Child, Command, Stdio},
+            sync::mpsc,
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let prepared = prepare_world_root(&game_directory, "saves/phase8-ignored-sigterm").unwrap();
+        let world_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = world_authority.world_root().to_path_buf();
+        let handoff = world_authority.prepare_child_handoff().unwrap();
+        let world_fd = handoff.descriptor_number();
+        let ready_marker = directory.path().join("child-ready-ignoring-term");
+
+        let mut command = Command::new("/bin/bash");
+        command
+            .arg("-c")
+            .arg("trap '' TERM; printf ready > \"$RS_FABRIC_TEST_READY_MARKER\"; while :; do read -r -t 1 -u 0 ignored || :; done")
+            .env("RS_FABRIC_TEST_READY_MARKER", &ready_marker)
+            .env("RS_FABRIC_TEST_WORLD_FD", world_fd.to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let spawned = world_authority
+            .spawn_child_with_inherited_fds(&mut command, &handoff, &[])
+            .unwrap();
+        drop(handoff);
+        let child_pid = libc::pid_t::try_from(spawned.id()).unwrap();
+        let (_output_sender, output_receiver) = mpsc::sync_channel(1);
+        let mut child = ChildAuthorityGuard::new(spawned, world_authority, output_receiver);
+
+        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < ready_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            ready_marker.exists(),
+            "child did not install its SIGTERM ignore rule"
+        );
+
+        let mut readiness = FullJavaReadinessDetector::authenticated_v2([0; 32]);
+        readiness.observe_authority_readiness(b"invalid");
+        readiness.finish_authority_readiness();
+        let (completion_sender, completion_receiver) = mpsc::sync_channel(1);
+        let supervisor = thread::spawn(move || {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            let mut server_ready = false;
+            let result = supervise_full_java_child(
+                &mut child,
+                &mut stdout,
+                &mut stderr,
+                &mut readiness,
+                &mut server_ready,
+                None,
+                request_full_java_graceful_shutdown,
+                Duration::from_millis(100),
+                Child::try_wait,
+                None,
+            );
+            let child_status = child.child_mut().try_wait().ok().flatten();
+            completion_sender
+                .send((result, stderr, child_status))
+                .unwrap();
+        });
+
+        let (completion, exceeded_deadline) =
+            match completion_receiver.recv_timeout(Duration::from_secs(3)) {
+                Ok(completion) => (completion, false),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    // Bound a regression test even if the supervisor stops honoring
+                    // its shutdown deadline; reap the fixture before failing below.
+                    unsafe {
+                        libc::kill(child_pid, libc::SIGKILL);
+                    }
+                    (
+                        completion_receiver
+                            .recv_timeout(Duration::from_secs(3))
+                            .expect("supervisor did not reap the externally stopped test child"),
+                        true,
+                    )
+                }
+                Err(error) => panic!("supervisor test thread ended without a result: {error}"),
+            };
+        supervisor.join().unwrap();
+        let (result, _stderr, child_status) = completion;
+
+        assert!(
+            !exceeded_deadline,
+            "supervisor ignored its graceful shutdown deadline"
+        );
+        let (_, authenticated_v2_failure, _) =
+            result.expect("supervisor should report the child exit before readiness failure");
+        assert!(
+            authenticated_v2_failure.is_some(),
+            "invalid readiness unexpectedly succeeded"
+        );
+        let status = child_status.expect("supervisor returned before it reaped the Java child");
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
+
+        let competing_authority = match WorldAuthorityLease::acquire(&world_root) {
+            Ok(_) => panic!("another runtime acquired world authority after forced termination"),
+            Err(error) => error,
+        };
+        assert!(
+            competing_authority.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"),
+            "world authority was released after forced JVM termination: {competing_authority}"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn hybrid_shutdown_deadline_force_reaps_sigint_ignoring_worker_and_quarantines_world() {
+        use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
+        use std::{
+            process::{Child, Command, Stdio},
+            sync::mpsc,
+            time::Instant,
+        };
+
+        let directory = TestDirectory::new();
+        let game_directory = directory.path().join("game");
+        fs::create_dir(&game_directory).unwrap();
+        let world_name = "saves/phase8-hybrid-ignored-sigint";
+        let prepared = prepare_world_root(&game_directory, world_name).unwrap();
+        let parent_authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_root = parent_authority.world_root().to_path_buf();
+        let world_id = parent_authority.world_id();
+        let handoff = parent_authority.prepare_child_handoff().unwrap();
+        let worker_authority = WorldAuthorityLease::inherit_from_descriptor(
+            handoff.descriptor_number(),
+            world_root.clone(),
+            world_id,
+        )
+        .unwrap();
+        let (readiness_reader, readiness_writer) = child_authority_readiness_pipe().unwrap();
+        let ready_marker = directory.path().join("hybrid-worker-ready-ignoring-int");
+        let (child, readers) = spawn_child_with_readers(
+            readiness_reader,
+            worker_authority,
+            |worker_authority| {
+                let mut command = Command::new("/bin/bash");
+                command
+                    .arg("-c")
+                    .arg("trap '' INT; printf ready > \"$RS_FABRIC_TEST_READY_MARKER\"; while :; do read -r -t 1 -u 0 ignored || :; done")
+                    .env("RS_FABRIC_TEST_READY_MARKER", &ready_marker)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                worker_authority.spawn_child_with_inherited_fds(
+                    &mut command,
+                    &handoff,
+                    &[],
+                )
+            },
+        )
+        .unwrap();
+        let child_pid = libc::pid_t::try_from(child.id()).unwrap();
+        drop(handoff);
+
+        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        while !ready_marker.exists() && Instant::now() < ready_deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            ready_marker.exists(),
+            "Hybrid worker did not install its SIGINT ignore rule"
+        );
+
+        let (_fixture, config, _) = launch_fixture();
+        let resolved = ResolvedLaunch {
+            config,
+            launch_config_bytes: Vec::new(),
+            game_directory: game_directory.clone(),
+            world_name: world_name.into(),
+            authorized_server_properties_input: Vec::new(),
+            authorized_raw_properties_digest: [0; 32],
+            dli_launch_config_bytes: Vec::new(),
+            classpath_content_sha256: String::new(),
+            observer_agent_sha256: String::new(),
+            world_authority_native_agent_sha256: None,
+            fingerprint: None,
+            fingerprint_failure: None,
+            expected_server_bind: None,
+        };
+        let (completion_sender, completion_receiver) = mpsc::sync_channel(1);
+        let supervisor = thread::spawn(move || {
+            // Keep the authenticated readiness pipe open so the deliberately
+            // silent worker reaches the bounded startup-failure path.
+            let _readiness_writer = readiness_writer;
+            let result = supervise_phase8_hybrid_worker(
+                child,
+                readers,
+                &resolved,
+                &parent_authority,
+                world_id,
+                &"0".repeat(64),
+                Duration::from_millis(100),
+                Duration::from_millis(100),
+                Child::try_wait,
+            );
+            drop(parent_authority);
+            completion_sender.send(result).unwrap();
+        });
+
+        let (result, exceeded_deadline) =
+            match completion_receiver.recv_timeout(Duration::from_secs(3)) {
+                Ok(result) => (result, false),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    // Keep the regression test bounded if the shutdown deadline is
+                    // removed again; reap the fixture before reporting failure.
+                    unsafe {
+                        libc::kill(child_pid, libc::SIGKILL);
+                    }
+                    (
+                        completion_receiver
+                            .recv_timeout(Duration::from_secs(3))
+                            .expect("Hybrid supervisor did not return after test cleanup signal"),
+                        true,
+                    )
+                }
+                Err(error) => panic!("Hybrid supervisor thread ended without a result: {error}"),
+            };
+        supervisor.join().unwrap();
+
+        assert!(
+            !exceeded_deadline,
+            "Hybrid supervisor ignored its graceful shutdown deadline"
+        );
+        let error = match result {
+            Ok(_) => panic!("silent Hybrid worker unexpectedly completed successfully"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("was force-stopped and its world authority quarantined"),
+            "forced shutdown was not reported: {error}"
+        );
+        let competing_authority = match WorldAuthorityLease::acquire(&world_root) {
+            Ok(_) => {
+                panic!("another runtime acquired world authority after forced Hybrid shutdown")
+            }
+            Err(error) => error,
+        };
+        assert!(
+            competing_authority.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY"),
+            "world authority was released after forced Hybrid termination: {competing_authority}"
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -3533,6 +4254,7 @@ mod tests {
                 &mut server_ready,
                 None,
                 request_full_java_graceful_shutdown,
+                CHILD_GRACEFUL_STOP_TIMEOUT,
                 |child| {
                     if status_check_count_for_supervisor.fetch_add(1, Ordering::SeqCst) == 0 {
                         return Err(std::io::Error::new(
@@ -3542,6 +4264,7 @@ mod tests {
                     }
                     child.try_wait()
                 },
+                None,
             );
             (result, server_ready)
         });
@@ -4032,6 +4755,43 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn classpath_snapshot_rehash_preserves_source_identity_and_checks_relocated_bytes() {
+        let directory = TestDirectory::new();
+        let source = directory.path().join("source.jar");
+        let snapshot = directory.path().join("snapshot.jar");
+        fs::write(&source, b"pinned launch artifact").unwrap();
+        fs::write(&snapshot, b"pinned launch artifact").unwrap();
+
+        let original = classpath_content_sha256_for_entries(
+            std::slice::from_ref(&source),
+            std::slice::from_ref(&source),
+        )
+        .unwrap();
+        let relocated = classpath_content_sha256_for_entries(
+            std::slice::from_ref(&source),
+            std::slice::from_ref(&snapshot),
+        )
+        .unwrap();
+        let incorrect_identity = classpath_content_sha256_for_entries(
+            std::slice::from_ref(&snapshot),
+            std::slice::from_ref(&snapshot),
+        )
+        .unwrap();
+
+        assert_eq!(relocated, original);
+        assert_ne!(incorrect_identity, original);
+
+        fs::write(&snapshot, b"changed launch artifact").unwrap();
+        let changed = classpath_content_sha256_for_entries(
+            std::slice::from_ref(&source),
+            std::slice::from_ref(&snapshot),
+        )
+        .unwrap();
+        assert_ne!(changed, original);
+    }
+
     #[test]
     fn generated_launch_attestation_rejects_changed_observer_agent_bytes() {
         let (_directory, config, config_path) = launch_fixture();
@@ -4218,7 +4978,8 @@ mod tests {
         );
 
         fs::write(launch_config_path, b"concurrent Gradle rewrite").unwrap();
-        let snapshot = DliLaunchConfigSnapshot::create(&verified_bytes).unwrap();
+        let snapshot =
+            SealedBytesSnapshot::create(&verified_bytes, "rs-fabric-dli-config").unwrap();
         assert_ne!(snapshot.path(), launch_config_path);
         assert_eq!(fs::read(snapshot.path()).unwrap(), verified_bytes);
 

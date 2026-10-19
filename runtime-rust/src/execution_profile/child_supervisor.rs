@@ -8,13 +8,86 @@ use std::{
     fs::File,
     io::Read,
     process::{Child, ExitStatus},
-    sync::{atomic::AtomicBool, mpsc, Arc},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
+pub(super) static SUPERVISOR_SHUTDOWN_SIGNALS: AtomicUsize = AtomicUsize::new(0);
+
+pub(super) unsafe extern "C" fn record_supervisor_shutdown_signal(_: libc::c_int) {
+    let _ =
+        SUPERVISOR_SHUTDOWN_SIGNALS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |signals| {
+            Some(signals.saturating_add(1))
+        });
+}
+
+pub(super) struct SupervisorSignalGuard {
+    previous_interrupt: libc::sigaction,
+    previous_terminate: libc::sigaction,
+}
+
+impl SupervisorSignalGuard {
+    pub(super) fn install() -> Result<Self, String> {
+        SUPERVISOR_SHUTDOWN_SIGNALS.store(0, Ordering::SeqCst);
+        // SAFETY: zero is a valid initial sigaction value; the handler and
+        // empty mask are filled before installing it.
+        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        action.sa_sigaction = record_supervisor_shutdown_signal as *const () as usize;
+        action.sa_flags = libc::SA_RESTART;
+        // SAFETY: action is initialized and owned by this function.
+        if unsafe { libc::sigemptyset(&mut action.sa_mask) } == -1 {
+            return Err(format!(
+                "cannot initialize supervisor shutdown signal mask: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: these outputs are initialized by sigaction.
+        let mut previous_interrupt: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut previous_terminate: libc::sigaction = unsafe { std::mem::zeroed() };
+        if unsafe { libc::sigaction(libc::SIGINT, &action, &mut previous_interrupt) } == -1 {
+            return Err(format!(
+                "cannot install supervisor SIGINT handler: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        if unsafe { libc::sigaction(libc::SIGTERM, &action, &mut previous_terminate) } == -1 {
+            let error = std::io::Error::last_os_error();
+            // SAFETY: restore the SIGINT handler installed above.
+            unsafe {
+                libc::sigaction(libc::SIGINT, &previous_interrupt, std::ptr::null_mut());
+            }
+            return Err(format!(
+                "cannot install supervisor SIGTERM handler: {error}"
+            ));
+        }
+        Ok(Self {
+            previous_interrupt,
+            previous_terminate,
+        })
+    }
+}
+
+impl Drop for SupervisorSignalGuard {
+    fn drop(&mut self) {
+        // SAFETY: these are the original handlers returned by sigaction.
+        unsafe {
+            libc::sigaction(
+                libc::SIGTERM,
+                &self.previous_terminate,
+                std::ptr::null_mut(),
+            );
+            libc::sigaction(libc::SIGINT, &self.previous_interrupt, std::ptr::null_mut());
+        }
+        SUPERVISOR_SHUTDOWN_SIGNALS.store(0, Ordering::SeqCst);
+    }
+}
+
 const UNWIND_OUTPUT_DRAIN_BATCH_LIMIT: usize = 32;
-const CHILD_GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+pub(super) const CHILD_GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ChildStopOutcome {
@@ -166,6 +239,22 @@ impl ChildAuthorityGuard {
             self.world_authority.take();
         }
         outcome == ChildStopOutcome::Forced
+    }
+
+    pub(super) fn force_stop_reap_and_quarantine_authority(&mut self) -> ExitStatus {
+        let status = force_stop_and_reap_child(&mut self.child);
+        self.reaped = true;
+        if let Some(world_authority) = self.world_authority.take() {
+            // Once a shutdown deadline expires, there is no proof that the
+            // server completed its save path. Keep the lease until this
+            // supervisor exits, even if the child stopped during the force
+            // request itself.
+            std::mem::forget(world_authority);
+        }
+        try_write_stderr_line(format_args!(
+            "RS_FABRIC_CHILD_WORLD_AUTHORITY_QUARANTINED reason=forced_child_termination release=parent_exit"
+        ));
+        status
     }
 }
 
