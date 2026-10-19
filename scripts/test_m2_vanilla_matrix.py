@@ -301,18 +301,19 @@ except KeyboardInterrupt:
                     if m2.process_group_members(process_group_id):
                         m2.terminate_process_group(process_group_id, grace_seconds=1)
 
-    def test_timeout_cleanup_retries_interrupted_signal_mask_acquisition(self):
+    def test_timeout_cleanup_preserves_mask_after_post_syscall_interrupt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = root / "groups.txt"
             runner_code = """
-import importlib.util, json, pathlib, subprocess, sys
+import importlib.util, json, pathlib, signal, subprocess, sys
 script = pathlib.Path(sys.argv[1])
 spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_mask_entry_interrupt", script)
 m2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m2)
 import process_group_registry
 manifest = pathlib.Path(sys.argv[2])
+original_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
 child = m2.spawn_registered_process_group(
     [sys.executable, "-c", "import time; time.sleep(60)"],
     manifest,
@@ -327,12 +328,12 @@ wrapper = subprocess.Popen(
 )
 real_block = process_group_registry.block_termination_signals
 mask_attempts = []
-def interrupt_first_mask_acquisition():
+def interrupt_after_first_mask_application():
     mask_attempts.append(True)
+    real_block()
     if len(mask_attempts) == 1:
-        raise KeyboardInterrupt("injected during cleanup mask acquisition")
-    return real_block()
-process_group_registry.block_termination_signals = interrupt_first_mask_acquisition
+        raise KeyboardInterrupt("injected after cleanup signal mask application")
+process_group_registry.block_termination_signals = interrupt_after_first_mask_application
 try:
     try:
         m2.wait_for_grouped_process(
@@ -342,6 +343,14 @@ try:
         outcome = f"interrupted:{error}"
     else:
         outcome = "completed"
+    restored_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+    cleanup_state = {
+        "wrapperReturnCode": wrapper.poll(),
+        "wrapperMembers": m2.process_group_members(wrapper.pid),
+        "nestedReturnCode": child.poll(),
+        "nestedMembers": m2.process_group_members(child.pid),
+        "signalMaskRestored": restored_mask == original_mask,
+    }
 finally:
     if wrapper.poll() is None:
         m2.terminate_process_group(wrapper.pid, grace_seconds=1)
@@ -352,10 +361,9 @@ finally:
 print(json.dumps({
     "outcome": outcome,
     "maskAttempts": len(mask_attempts),
-    "wrapperReturnCode": wrapper.poll(),
-    "wrapperMembers": m2.process_group_members(wrapper.pid),
-    "nestedReturnCode": child.poll(),
-    "nestedMembers": m2.process_group_members(child.pid),
+    "cleanupState": cleanup_state,
+    "originalMask": sorted(int(item) for item in original_mask),
+    "observedMask": sorted(int(item) for item in restored_mask),
 }))
 """
             runner = subprocess.run(
@@ -369,12 +377,69 @@ print(json.dumps({
 
             self.assertEqual(0, runner.returncode, runner.stderr)
             result = json.loads(runner.stdout)
-            self.assertEqual("interrupted:injected during cleanup mask acquisition", result["outcome"])
+            self.assertEqual("interrupted:injected after cleanup signal mask application", result["outcome"])
             self.assertEqual(2, result["maskAttempts"], "cleanup must retry mask acquisition after the interrupt")
-            self.assertIsNotNone(result["wrapperReturnCode"], "timeout cleanup did not reap its wrapper")
-            self.assertEqual([], result["wrapperMembers"])
-            self.assertIsNotNone(result["nestedReturnCode"], "timeout cleanup did not terminate the registered group")
-            self.assertEqual([], result["nestedMembers"])
+            cleanup_state = result["cleanupState"]
+            self.assertIsNotNone(cleanup_state["wrapperReturnCode"], "timeout cleanup did not reap its wrapper")
+            self.assertEqual([], cleanup_state["wrapperMembers"])
+            self.assertIsNotNone(cleanup_state["nestedReturnCode"], "timeout cleanup did not reap its registered process")
+            self.assertEqual([], cleanup_state["nestedMembers"])
+            self.assertTrue(cleanup_state["signalMaskRestored"], result)
+            self.assertEqual(result["originalMask"], result["observedMask"])
+
+    def test_registered_spawn_mask_entry_fails_fast_without_leaking_blocked_signals(self):
+        runner_code = """
+import importlib.util, json, pathlib, signal, sys
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_spawn_mask_interrupt", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+import process_group_registry
+original_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+real_block = process_group_registry.block_termination_signals
+mask_attempts = []
+def interrupt_after_mask_application():
+    mask_attempts.append(True)
+    real_block()
+    raise KeyboardInterrupt("injected after registered-spawn mask application")
+process_group_registry.block_termination_signals = interrupt_after_mask_application
+entered = False
+try:
+    with process_group_registry.deferred_termination_signals():
+        entered = True
+except KeyboardInterrupt as error:
+    outcome = f"interrupted:{error}"
+else:
+    outcome = "completed"
+observed_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+print(json.dumps({
+    "outcome": outcome,
+    "entered": entered,
+    "maskAttempts": len(mask_attempts),
+    "maskRestored": observed_mask == original_mask,
+    "originalMask": sorted(int(item) for item in original_mask),
+    "observedMask": sorted(int(item) for item in observed_mask),
+}))
+"""
+        runner = subprocess.run(
+            [sys.executable, "-c", runner_code, str(SCRIPT)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            start_new_session=True,
+        )
+
+        self.assertEqual(0, runner.returncode, runner.stderr)
+        result = json.loads(runner.stdout)
+        self.assertEqual(
+            "interrupted:injected after registered-spawn mask application",
+            result["outcome"],
+        )
+        self.assertFalse(result["entered"], "registered spawn continued after interruption")
+        self.assertEqual(1, result["maskAttempts"])
+        self.assertTrue(result["maskRestored"], result)
+        self.assertEqual(result["originalMask"], result["observedMask"])
 
     def test_pending_sigint_does_not_hide_persistent_nested_cleanup_failure(self):
         with tempfile.TemporaryDirectory() as directory:
