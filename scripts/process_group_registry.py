@@ -11,8 +11,8 @@ MAX_MANIFEST_BYTES = 1024
 
 
 def block_termination_signals():
-    """Block SIGINT/SIGTERM and return the mask to restore after the critical section."""
-    return signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+    """Block SIGINT/SIGTERM for the duration of a critical section."""
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
 
 
 class deferred_termination_signals:
@@ -27,12 +27,22 @@ class deferred_termination_signals:
         self.entry_interrupt = None
 
     def __enter__(self):
+        previous_mask = None
         while True:
             try:
-                self.previous_mask = block_termination_signals()
+                if previous_mask is None:
+                    # Query without changing the mask first. CPython can apply
+                    # SIG_BLOCK and then raise KeyboardInterrupt before returning
+                    # the old mask, so that syscall's return value is not safe to
+                    # use as the only copy of the caller's mask.
+                    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+                self.previous_mask = previous_mask
+                block_termination_signals()
                 break
             except KeyboardInterrupt as interrupt:
                 if not self.defer_entry_interrupts:
+                    if previous_mask is not None:
+                        signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
                     raise
                 if self.entry_interrupt is None:
                     self.entry_interrupt = interrupt
