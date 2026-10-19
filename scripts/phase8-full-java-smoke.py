@@ -391,8 +391,12 @@ def send_login_packet(sock, packet_id, payload, compression_threshold):
     sock.sendall(framed_packet(body))
 
 
-def verify_player_login(port):
-    username = "PhaseESmoke"
+def verify_player_login(
+    port,
+    username="PhaseESmoke",
+    on_game_join=None,
+    hold_until_disconnect=False,
+):
     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
         sock.settimeout(30)
         login_start = encode_varint(0) + encode_string(username) + b"\x00"
@@ -428,12 +432,32 @@ def verify_player_login(port):
                 login_success = True
                 continue
             if packet_id == 40 and login_success:
-                return {
+                result = {
                     "username": username,
                     "loginSuccess": True,
                     "gameJoin": True,
                     "loginPluginQueriesAnswered": login_plugins_answered,
                 }
+                if on_game_join is not None:
+                    on_game_join(username)
+                if not hold_until_disconnect:
+                    return result
+
+                disconnect_deadline = time.monotonic() + 120
+                while time.monotonic() < disconnect_deadline:
+                    sock.settimeout(min(10, disconnect_deadline - time.monotonic()))
+                    try:
+                        if not sock.recv(4096):
+                            result["disconnected"] = True
+                            return result
+                    except TimeoutError:
+                        continue
+                    except ConnectionResetError:
+                        result["disconnected"] = True
+                        return result
+                raise TimeoutError(
+                    "Minecraft did not disconnect the held player before the server-stop deadline"
+                )
         raise TimeoutError(
             f"Minecraft did not complete protocol 763 player login and Game Join; "
             f"login_success={login_success}"
