@@ -354,7 +354,6 @@ impl LaunchArtifactSnapshot {
             .ok_or_else(|| "launch snapshot lifetime lock is unavailable".to_string())
     }
 
-    #[cfg(test)]
     pub(super) fn directory(&self) -> &Path {
         &self.directory
     }
