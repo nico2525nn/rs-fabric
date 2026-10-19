@@ -1,6 +1,6 @@
 # Goal Verification Ledger
 
-All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Historical documentation is not a substitute for retesting a modified head.
+All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries below are chronological snapshots; any pending review/gate state applies only to the SHA and checkpoint named there. The current PR gate/review state is maintained in STATUS.md and the live PR body. Historical documentation is not a substitute for retesting a modified head.
 
 ## Baseline identity
 
