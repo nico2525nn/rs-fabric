@@ -1604,6 +1604,56 @@ mod tests {
     }
 
     #[test]
+    fn verified_modpack_snapshot_rejects_source_bytes_changed_after_fingerprinting() {
+        use sha2::{Digest, Sha256};
+
+        let source_root = unique_temp_directory();
+        let classpath = source_root.join("classpath.jar");
+        let observer = source_root.join("observer.jar");
+        let native = source_root.join("native-agent.so");
+        let mods = source_root.join("mods");
+        fs::create_dir(&mods).unwrap();
+        let expected_bytes = b"fingerprinted mod bytes";
+        fs::write(mods.join("example.jar"), expected_bytes).unwrap();
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let files = [ModFileFingerprint {
+            relative_path: "example.jar".into(),
+            byte_length: expected_bytes.len() as u64,
+            sha256: super::super::encode_hex(&Sha256::digest(expected_bytes)),
+        }];
+        fs::write(mods.join("example.jar"), b"replacement after fingerprint").unwrap();
+
+        let error = LaunchArtifactSnapshot::create_at(
+            &persistent_user_cache_directory().unwrap(),
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+                modpack: Some((&mods, &files)),
+            },
+        )
+        .err()
+        .expect("changed Modpack bytes must not enter a launch snapshot");
+
+        assert!(error.contains("changed after selection"), "{error}");
+        assert_eq!(
+            fs::read(mods.join("example.jar")).unwrap(),
+            b"replacement after fingerprint"
+        );
+        fs::remove_dir_all(source_root).unwrap();
+    }
+
+    #[test]
     fn fallback_copy_stops_after_one_byte_beyond_the_attested_length() {
         let mut source = RepeatingReader;
         let mut destination = Vec::new();
