@@ -1,0 +1,72 @@
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+
+script_path = Path(__file__).with_name("m1-official-client-smoke.py")
+script_spec = importlib.util.spec_from_file_location("m1_official_client_smoke", script_path)
+script_module = importlib.util.module_from_spec(script_spec)
+script_spec.loader.exec_module(script_module)
+
+
+class ActivePrismProfileTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def write_accounts(self, accounts):
+        (self.root / "accounts.json").write_text(
+            json.dumps({"formatVersion": 3, "accounts": accounts}),
+            encoding="utf-8",
+        )
+
+    def test_reads_only_the_active_licensed_profile_metadata(self):
+        self.write_accounts(
+            [
+                {
+                    "active": True,
+                    "type": "MSA",
+                    "profile": {"name": "LicensedPlayer", "id": "12345678-1234-5678-1234-567812345678"},
+                    "utoken": {"access_token": "fixture-token-not-returned"},
+                }
+            ]
+        )
+
+        self.assertEqual(
+            script_module.active_prism_minecraft_profile(self.root), "LicensedPlayer"
+        )
+
+    def test_rejects_ambiguous_or_non_microsoft_active_accounts(self):
+        valid = {
+            "active": True,
+            "type": "MSA",
+            "profile": {"name": "LicensedPlayer", "id": "12345678-1234-5678-1234-567812345678"},
+        }
+        for accounts in ([valid, valid], [{**valid, "type": "Offline"}], []):
+            with self.subTest(accounts=accounts):
+                self.write_accounts(accounts)
+                with self.assertRaisesRegex(RuntimeError, "one existing active Microsoft account"):
+                    script_module.active_prism_minecraft_profile(self.root)
+
+    def test_rejects_invalid_minecraft_profile_identity(self):
+        self.write_accounts(
+            [
+                {
+                    "active": True,
+                    "type": "MSA",
+                    "profile": {"name": "invalid name", "id": "not-a-uuid"},
+                }
+            ]
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "invalid player name"):
+            script_module.active_prism_minecraft_profile(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

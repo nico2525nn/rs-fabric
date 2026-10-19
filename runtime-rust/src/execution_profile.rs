@@ -3,6 +3,7 @@ use std::{
     fs::File,
     io::Write,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     process::{Child, ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -313,6 +314,11 @@ const MAX_MODPACK_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_MOD_DIRECTORY_DEPTH: usize = 16;
 const OBSERVER_OUTPUT_PROPERTY: &str = "rsfabric.observer.output";
 const OBSERVER_REPORT_NAME_PREFIX: &str = "installed-observer-";
+const OBSERVER_REPORT_DIRECTORY_NAME: &str = "rs-fabric-observer-reports";
+const MAX_OBSERVER_REPORTS: usize = 256;
+const MAX_OBSERVER_REPORT_DIRECTORY_ENTRIES: usize = 4096;
+const MAX_STALE_OBSERVER_REPORT_TEMP_AGE: std::time::Duration =
+    std::time::Duration::from_secs(24 * 60 * 60);
 const LOOM_SERVER_LAUNCHER: &str = "net.fabricmc.devlaunchinjector.Main";
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
 const PHASE4_RUN_MARKER: &str = ".rs-fabric-phase4-generated";
@@ -784,11 +790,12 @@ fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, Stri
             game_directory.display()
         )
     })?;
-    let cache_directory = persistent_user_cache_directory()?;
+    let report_directory = installed_observer_report_directory()?;
+    reap_installed_observer_reports(&report_directory)?;
     let game_directory_digest = encode_hex(&Sha256::digest(game_directory.as_bytes()));
     for _ in 0..8 {
         let invocation_id = uuid::Uuid::new_v4();
-        let report_path = cache_directory.join(format!(
+        let report_path = report_directory.join(format!(
             "{OBSERVER_REPORT_NAME_PREFIX}{game_directory_digest}-{invocation_id}.json"
         ));
         match fs::symlink_metadata(&report_path) {
@@ -803,6 +810,135 @@ fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, Stri
         }
     }
     Err("cannot allocate a unique installed observer report path".into())
+}
+
+#[cfg(target_os = "linux")]
+fn installed_observer_report_directory() -> Result<PathBuf, String> {
+    let snapshot_directory = persistent_user_cache_directory()?;
+    let cache_home = snapshot_directory.parent().ok_or_else(|| {
+        format!(
+            "launch snapshot cache has no parent directory: {}",
+            snapshot_directory.display()
+        )
+    })?;
+    let report_directory = cache_home.join(OBSERVER_REPORT_DIRECTORY_NAME);
+    let mut builder = fs::DirBuilder::new();
+    builder.mode(0o700);
+    match builder.create(&report_directory) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot prepare private installed observer report directory {}: {error}",
+                report_directory.display()
+            ));
+        }
+    }
+    let metadata = fs::symlink_metadata(&report_directory).map_err(|error| {
+        format!(
+            "cannot inspect installed observer report directory {}: {error}",
+            report_directory.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink()
+        || !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.permissions().mode() & 0o700 != 0o700
+        || metadata.permissions().mode() & 0o077 != 0
+    {
+        return Err(format!(
+            "installed observer report directory must be a private directory owned by the current user: {}",
+            report_directory.display()
+        ));
+    }
+    Ok(report_directory)
+}
+
+#[cfg(target_os = "linux")]
+fn reap_installed_observer_reports(report_directory: &Path) -> Result<(), String> {
+    let now = SystemTime::now();
+    let mut reports = Vec::new();
+    for (index, entry) in fs::read_dir(report_directory)
+        .map_err(|error| {
+            format!(
+                "cannot scan installed observer report directory {}: {error}",
+                report_directory.display()
+            )
+        })?
+        .enumerate()
+    {
+        if index >= MAX_OBSERVER_REPORT_DIRECTORY_ENTRIES {
+            return Err(format!(
+                "installed observer report directory exceeds {MAX_OBSERVER_REPORT_DIRECTORY_ENTRIES} entries: {}",
+                report_directory.display()
+            ));
+        }
+        let entry = entry.map_err(|error| {
+            format!(
+                "cannot scan installed observer report directory {}: {error}",
+                report_directory.display()
+            )
+        })?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let is_report = name.starts_with(OBSERVER_REPORT_NAME_PREFIX) && name.ends_with(".json");
+        let is_temporary =
+            name.starts_with(OBSERVER_REPORT_NAME_PREFIX) && name.ends_with(".json.tmp");
+        if !is_report && !is_temporary {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| {
+            format!(
+                "cannot inspect installed observer report {}: {error}",
+                path.display()
+            )
+        })?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_file()
+            || metadata.uid() != unsafe { libc::geteuid() }
+        {
+            return Err(format!(
+                "installed observer report must be a regular file owned by the current user under its private directory: {}",
+                path.display()
+            ));
+        }
+        let modified = metadata.modified().map_err(|error| {
+            format!(
+                "cannot read installed observer report timestamp {}: {error}",
+                path.display()
+            )
+        })?;
+        if is_temporary {
+            if now.duration_since(modified).unwrap_or_default()
+                >= MAX_STALE_OBSERVER_REPORT_TEMP_AGE
+            {
+                fs::remove_file(&path).map_err(|error| {
+                    format!(
+                        "cannot remove stale installed observer report temporary {}: {error}",
+                        path.display()
+                    )
+                })?;
+            }
+        } else {
+            reports.push((modified, path));
+        }
+    }
+    reports.sort_by(|(first_time, first_path), (second_time, second_path)| {
+        first_time
+            .cmp(second_time)
+            .then_with(|| first_path.cmp(second_path))
+    });
+    let reports_to_remove = reports.len().saturating_sub(MAX_OBSERVER_REPORTS - 1);
+    for (_, path) in reports.into_iter().take(reports_to_remove) {
+        fs::remove_file(&path).map_err(|error| {
+            format!(
+                "cannot remove retained installed observer report {}: {error}",
+                path.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -2102,6 +2238,9 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             .as_ref()
             .map(|(path, digest)| (path.as_path(), digest.as_str())),
         modpack: mods_directory.as_deref().zip(mod_files),
+        expected_fabric_api_version: (resolved.config.launch_kind == LaunchKind::FabricInstaller
+            && resolved.fingerprint.is_some())
+        .then_some(resolved.config.fabric_api_version.as_str()),
     })?;
     verify_full_java_input_snapshots(&resolved)?;
     let startup_inputs = prepare_full_java_startup_inputs(
@@ -3330,11 +3469,12 @@ mod tests {
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
         installed_observer_report_path, java_major_version, launch_agent_sha256,
-        require_eula_acceptance, resolve_launch, select_and_launch, select_startup_mode,
-        server_properties_snapshot, validate_generated_launch_config, validate_launch_config,
-        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
-        ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
-        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX, PHASE4_RUN_MARKER,
+        reap_installed_observer_reports, require_eula_acceptance, resolve_launch,
+        select_and_launch, select_startup_mode, server_properties_snapshot,
+        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
+        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
+        LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX, PHASE4_RUN_MARKER,
         PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
@@ -5247,6 +5387,10 @@ mod tests {
         let second = installed_observer_report_path(directory.path()).unwrap();
 
         assert_ne!(first, second);
+        assert_eq!(
+            first.parent().unwrap().file_name().unwrap(),
+            std::ffi::OsStr::new(super::OBSERVER_REPORT_DIRECTORY_NAME)
+        );
         assert!(first
             .file_name()
             .unwrap()
@@ -5255,6 +5399,29 @@ mod tests {
             .starts_with(OBSERVER_REPORT_NAME_PREFIX));
         assert!(!first.exists());
         assert!(!second.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installed_observer_report_retention_is_bounded() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = TestDirectory::new();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        for index in 0..(super::MAX_OBSERVER_REPORTS + 17) {
+            fs::write(
+                directory
+                    .path()
+                    .join(format!("{OBSERVER_REPORT_NAME_PREFIX}test-{index}.json")),
+                b"{}",
+            )
+            .unwrap();
+        }
+
+        reap_installed_observer_reports(directory.path()).unwrap();
+
+        let retained = fs::read_dir(directory.path()).unwrap().count();
+        assert_eq!(retained, super::MAX_OBSERVER_REPORTS - 1);
     }
 
     #[test]
@@ -5476,6 +5643,7 @@ mod tests {
             expected_native_sha256: &expected_native_digest,
             pinned_server_jar: None,
             modpack: None,
+            expected_fabric_api_version: None,
         })
         .unwrap();
         let snapshot_classpath = std::env::split_paths(std::ffi::OsStr::new(artifacts.classpath()))
@@ -5622,6 +5790,7 @@ mod tests {
             expected_native_sha256: &native_digest,
             pinned_server_jar: Some((&server_jar, &server_jar_digest)),
             modpack: Some((&mods_directory, mod_files)),
+            expected_fabric_api_version: None,
         })
         .unwrap();
 
@@ -5734,6 +5903,7 @@ mod tests {
             expected_native_sha256: &native_digest,
             pinned_server_jar: None,
             modpack: None,
+            expected_fabric_api_version: None,
         })
         .unwrap();
 

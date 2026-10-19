@@ -38,6 +38,7 @@ pub(super) struct LaunchArtifactInputs<'a> {
     pub(super) expected_native_sha256: &'a str,
     pub(super) pinned_server_jar: Option<(&'a Path, &'a str)>,
     pub(super) modpack: Option<(&'a Path, &'a [ModFileFingerprint])>,
+    pub(super) expected_fabric_api_version: Option<&'a str>,
 }
 
 pub(super) struct LaunchArtifactSnapshot {
@@ -259,6 +260,15 @@ impl LaunchArtifactSnapshot {
                 )
             })?;
             snapshot_modpack(source, &destination, files)?;
+            if let Some(expected_version) = inputs.expected_fabric_api_version {
+                let snapshot_version =
+                    super::fabric_install::discover_fabric_api_version(&destination)?;
+                if snapshot_version != expected_version {
+                    return Err(format!(
+                        "Fabric API metadata changed between installation inspection and the verified Modpack snapshot: inspected {expected_version:?}, snapshot contains {snapshot_version:?}"
+                    ));
+                }
+            }
             Some(destination)
         } else {
             None
@@ -1473,6 +1483,7 @@ mod tests {
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
                 modpack: None,
+                expected_fabric_api_version: None,
             },
         )
         .unwrap()
@@ -1506,6 +1517,7 @@ mod tests {
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: Some((&server_jar, &server_digest)),
                 modpack: None,
+                expected_fabric_api_version: None,
             },
         )
         .unwrap();
@@ -1570,6 +1582,7 @@ mod tests {
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
                 modpack: Some((&mods, &files)),
+                expected_fabric_api_version: None,
             },
         )
         .unwrap();
@@ -1600,6 +1613,64 @@ mod tests {
         assert!(!snapshot_mods.join("unselected.jar").exists());
 
         drop(snapshot);
+        fs::remove_dir_all(source_root).unwrap();
+    }
+
+    #[test]
+    fn verified_modpack_snapshot_rejects_fabric_api_metadata_mismatch() {
+        use sha2::{Digest, Sha256};
+        use std::io::Write;
+
+        let source_root = unique_temp_directory();
+        let classpath = source_root.join("classpath.jar");
+        let observer = source_root.join("observer.jar");
+        let native = source_root.join("native-agent.so");
+        let mods = source_root.join("mods");
+        fs::create_dir(&mods).unwrap();
+        let api_path = mods.join("renamed-api.jar");
+        let mut api_jar = zip::ZipWriter::new(fs::File::create(&api_path).unwrap());
+        api_jar
+            .start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        api_jar
+            .write_all(br#"{"id":"fabric","version":"0.92.12+1.20.1"}"#)
+            .unwrap();
+        api_jar.finish().unwrap();
+        let api_bytes = fs::read(&api_path).unwrap();
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let files = [ModFileFingerprint {
+            relative_path: "renamed-api.jar".into(),
+            byte_length: api_bytes.len() as u64,
+            sha256: super::super::encode_hex(&Sha256::digest(&api_bytes)),
+        }];
+
+        let error = LaunchArtifactSnapshot::create_at(
+            &persistent_user_cache_directory().unwrap(),
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+                modpack: Some((&mods, &files)),
+                expected_fabric_api_version: Some("not-installed"),
+            },
+        )
+        .err()
+        .expect("an API version mismatch must reject the snapshot");
+
+        assert!(
+            error.contains("inspected \"not-installed\", snapshot contains \"0.92.12+1.20.1\""),
+            "{error}"
+        );
         fs::remove_dir_all(source_root).unwrap();
     }
 
@@ -1640,6 +1711,7 @@ mod tests {
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
                 modpack: Some((&mods, &files)),
+                expected_fabric_api_version: None,
             },
         )
         .err()
@@ -1747,6 +1819,7 @@ mod tests {
                 expected_native_sha256: &native_digest,
                 pinned_server_jar: None,
                 modpack: None,
+                expected_fabric_api_version: None,
             },
         )
         .err()
