@@ -361,6 +361,95 @@ finally:
             self.assertIn("nested process groups remain active", runner.stdout)
             self.assertNotIn("interrupt-preempted-cleanup-error", runner.stdout)
 
+    def test_cleanup_diagnostic_is_flushed_before_distinct_pending_signals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "groups.txt"
+            runner_code = """
+import importlib.util, json, os, pathlib, signal, subprocess, sys
+script = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("m2_vanilla_matrix_distinct_interrupts", script)
+m2 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m2)
+manifest = pathlib.Path(sys.argv[2])
+class RecordingStderr:
+    def __init__(self):
+        self.parts = []
+        self.flush_count = 0
+    def write(self, value):
+        self.parts.append(value)
+        return len(value)
+    def flush(self):
+        self.flush_count += 1
+    def getvalue(self):
+        return "".join(self.parts)
+stderr = RecordingStderr()
+sys.stderr = stderr
+signals_observed = []
+def record_signal(signum, _frame):
+    text = stderr.getvalue()
+    signals_observed.append({
+        "signal": signum,
+        "cleanupReported": "grouped process cleanup incomplete" in text,
+        "flushed": stderr.flush_count > 0,
+    })
+signal.signal(signal.SIGINT, record_signal)
+signal.signal(signal.SIGTERM, record_signal)
+child = m2.spawn_registered_process_group(
+    [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+    manifest,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)
+wrapper = subprocess.Popen(
+    [sys.executable, "-c", "import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+real_terminate = m2.terminate_process_group
+def fail_persistent_nested_group(process_group_id, *, grace_seconds=5):
+    if process_group_id == child.pid:
+        os.kill(os.getpid(), signal.SIGINT)
+        os.kill(os.getpid(), signal.SIGTERM)
+        raise TimeoutError("injected persistent nested group")
+    return real_terminate(process_group_id, grace_seconds=grace_seconds)
+m2.terminate_process_group = fail_persistent_nested_group
+try:
+    try:
+        m2.stop_grouped_process(wrapper, 0.05, manifest)
+    except RuntimeError as error:
+        outcome = str(error)
+    else:
+        outcome = "cleanup returned without an error"
+finally:
+    if wrapper.poll() is None:
+        wrapper.kill()
+        wrapper.wait(timeout=5)
+    if m2.process_group_members(child.pid):
+        real_terminate(child.pid, grace_seconds=1)
+print(json.dumps({"outcome": outcome, "diagnostic": stderr.getvalue(), "signals": signals_observed}))
+"""
+            runner = subprocess.run(
+                [sys.executable, "-c", runner_code, str(SCRIPT), str(manifest)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+                start_new_session=True,
+            )
+
+            self.assertEqual(0, runner.returncode, runner.stderr)
+            result = json.loads(runner.stdout)
+            self.assertIn("nested process groups remain active", result["outcome"])
+            self.assertIn("nested process groups remain active", result["diagnostic"])
+            observed_signal_numbers = {entry["signal"] for entry in result["signals"]}
+            self.assertEqual({signal.SIGINT, signal.SIGTERM}, observed_signal_numbers)
+            self.assertTrue(
+                all(entry["cleanupReported"] and entry["flushed"] for entry in result["signals"]),
+                "each distinct pending signal must arrive only after the cleanup diagnosis is flushed",
+            )
+
     def test_registered_spawn_restores_child_termination_mask(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

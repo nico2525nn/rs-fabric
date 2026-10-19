@@ -427,6 +427,7 @@ def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
     verification_errors = []
     verification_complete = False
     deferred_interrupt = None
+    cleanup_failure = None
     try:
         with deferred_termination_signals():
             try:
@@ -485,6 +486,17 @@ def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
             if final_status is None:
                 verification_errors.append(f"wrapper process {process.pid} remains unreaped")
             verification_complete = True
+            if verification_errors:
+                details = cleanup_errors + verification_errors
+                cleanup_failure = RuntimeError(
+                    "grouped process cleanup incomplete: " + "; ".join(details)
+                )
+                # A pending SIGINT and SIGTERM are distinct standard signals and
+                # can both be delivered as the prior mask is restored. Flush the
+                # full diagnosis while both are still blocked so a later handler
+                # exception cannot hide the cleanup failure.
+                sys.stderr.write(f"{cleanup_failure}\n")
+                sys.stderr.flush()
     except KeyboardInterrupt as interrupt:
         # Unmasking can deliver a termination signal from __exit__. Preserve the
         # residual-cleanup diagnosis first, then replay the interrupt if cleanup
@@ -495,11 +507,16 @@ def stop_grouped_process(process, cleanup_timeout, nested_group_manifest=None):
         verification_errors.append("cleanup verification was interrupted by a termination signal")
 
     if verification_errors:
-        details = cleanup_errors + verification_errors
-        error = RuntimeError("grouped process cleanup incomplete: " + "; ".join(details))
+        if cleanup_failure is None:
+            details = cleanup_errors + verification_errors
+            cleanup_failure = RuntimeError(
+                "grouped process cleanup incomplete: " + "; ".join(details)
+            )
+            sys.stderr.write(f"{cleanup_failure}\n")
+            sys.stderr.flush()
         if deferred_interrupt is not None:
-            raise error from deferred_interrupt
-        raise error
+            raise cleanup_failure from deferred_interrupt
+        raise cleanup_failure
     if deferred_interrupt is not None:
         raise deferred_interrupt
 
