@@ -1,12 +1,12 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T10:34:53Z
+Updated: 2026-10-19T10:37:18Z
 
 - Base `main` SHA: `05c7b763fb89dfc756c07524a9efb9587e0efcb7`
 - Working branch / worktree: `goal/m1-loaded-chunk-fixture` / `/run/media/nico/d/学校/app/rs-fabric-m1-loaded-chunk-fixture`
 - Current milestone: M1 follow-up — deterministic persistence-probe chunk loading
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
-- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, latest source commit `db65aba8`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation; the next review found persistence checks were reading the wrong region. The candidate uses a distant probe, verifies unload before every force-load, derives the GUI acknowledgement from the shared position, and derives/reports `region/r.1.-2.mca` from the probe chunk. It remains unmerged pending exact-head review.
+- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, source commit `db65aba8`, current reviewed head `ac2332c01b647a3a7c73ec3eb5ec82ea8a43f629`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation; the next review found persistence checks were reading the wrong region. The candidate uses a distant probe, verifies unload before every force-load, derives the GUI acknowledgement from the shared position, and derives/reports `region/r.1.-2.mca` from the probe chunk. Independent strict review of exact head `ac2332c0` found zero findings and scored 8/10; the reviewer did not run tests or Actions. The PR remains unmerged pending review of this ledger-updated head, merge, and post-merge integration checks.
 
 ## Progress
 
@@ -15,7 +15,7 @@ Updated: 2026-10-19T10:34:53Z
 - Product source commit `957ca16f` passed three-cycle server and GUI smokes before merge. A post-merge run on the identical tree `05c7b763` failed at `setblock 0 90 0` with `That position is not loaded`; the fixture spawn was `(144,79,-288)`. Strict reviews found incorrect non-origin `/forceload` coordinates, a stale GUI acknowledgement, and persistence measurements taken from the wrong region. The current probe is `(512,90,-768)` in chunk `(32,-48)` and region `(1,-2)`. Every cycle confirms unloaded state before force-load and loaded state afterward; reports explicitly identify `region/r.1.-2.mca`. Current reports are under `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-loaded-chunk-fixture/final-region-report/`.
 - The ordinary server smoke also passed three protocol-763 login/disconnect and stop/restart cycles. Server-console block set/verify operations are labeled separately from the protocol client's login/disconnect; duplicate-start refusal, EULA preservation, post-Mixin observer evidence, and unique current-run report paths passed. Final-head report is `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-final-957ca16/server-report.json`.
 - The Rust matrix passes on final product commit `957ca16f`: default tests (175 library, 4 binary, 1 CLI gate passed; 1 ignored), `jvm-callback` tests (181 library, 6 binary passed; 1 ignored), Clippy (exit 0 with existing 25 library / 29 test warning debt), release build, formatting, and whitespace checks. Python tests and syntax checks pass on `957ca16f` (19 unit tests). The exact logs and command environment are in the latest section of `VERIFICATION.md`. GitHub Actions were not run; all results are local.
-- M1 remains open until the follow-up correction is independently reviewed on its exact pushed SHA with zero findings and merged. Source head `db65aba8` passes all 26 Python tests, syntax and whitespace checks, and fresh three-cycle installed-server and real Prism GUI smokes. Each report explicitly names `region/r.1.-2.mca`; GUI cycles 2–3 observed the saved block after restart. Exact artifacts and capture times are in `VERIFICATION.md`.
+- M1 remains open until PR #56's final ledger-updated head is independently reviewed with zero findings and merged, then the merged tree passes server and GUI integration checks. The source commit `db65aba8` passes all 26 Python tests, syntax and whitespace checks, and fresh three-cycle installed-server and real Prism GUI smokes. Each report explicitly names `region/r.1.-2.mca`; GUI cycles 2–3 observed the saved block after restart. Exact artifacts, review result, and capture times are in `VERIFICATION.md`.
 
 ## Not proved
 
@@ -31,8 +31,8 @@ Updated: 2026-10-19T10:34:53Z
 
 ## Next executable actions
 
-1. Keep the PR description synchronized with the latest pushed head and reports; obtain a clean independent strict review, and after every finding repeat affected checks and live smokes.
-2. Merge only after the exact-head gate is clear, then verify that main contains the reviewed tree.
+1. Record this review and synchronize the PR description with the resulting pushed head; obtain a clean independent strict review of that exact final head, and after every finding repeat affected checks and live smokes.
+2. Merge only after the exact-head gate is clear, then verify that main contains the reviewed tree and repeat server/GUI integration checks.
 3. Start M2 on its existing dedicated worktree only after the M1 correction is cleanly merged. Continue M2–M12 in dependency order and keep this Goal active through M12 same-RC acceptance.
 
 ## Recovery notes
