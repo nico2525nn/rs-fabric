@@ -763,19 +763,24 @@ pub(super) fn run_phase8_promotion_smoke_linux(
 
     let java_executable = java17_executable()?;
     let native_agent = expected_world_authority_native_agent(&resolved.config.working_directory)?;
-    let artifact_snapshot = LaunchArtifactSnapshot::create(
-        &resolved.config.classpath,
-        &expected_observer_agent(&resolved.config.working_directory)?,
-        &native_agent,
-        &resolved.classpath_content_sha256,
-        &resolved.observer_agent_sha256,
-        resolved
-            .world_authority_native_agent_sha256
-            .as_deref()
-            .ok_or_else(|| {
-                "generated world authority native agent has no launch attestation".to_string()
-            })?,
-    )?;
+    let native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .ok_or_else(|| {
+            "generated world authority native agent has no launch attestation".to_string()
+        })?;
+    let expected_observer_agent = expected_observer_agent(&resolved.config.working_directory)?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+        classpath: &resolved.config.classpath,
+        observer_agent: &expected_observer_agent,
+        native_agent: &native_agent,
+        expected_classpath_sha256: &resolved.classpath_content_sha256,
+        expected_observer_sha256: &resolved.observer_agent_sha256,
+        expected_native_sha256: native_agent_sha256,
+        pinned_server_jar: None,
+        modpack: None,
+        expected_fabric_api_version: None,
+    })?;
     let startup_inputs = prepare_full_java_startup_inputs(
         &resolved.game_directory,
         artifact_snapshot.native_agent(),

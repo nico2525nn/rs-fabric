@@ -18,6 +18,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.10.9"
 uuid = { version = "1.27.0", features = ["v4", "serde"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 pumpkin-core = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-core" }
 pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", rev = "f15db29d2966727da35a813eb7e0aaa4ba62a6d0", package = "pumpkin-world" }
 log = "0.4"

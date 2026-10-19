@@ -1,9 +1,10 @@
 # Goal Blockers and Risks
 
-Updated: 2026-10-19T04:33:34Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+Updated: 2026-10-19T09:42:04Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
+| B-M1 | Critical | Reviews of PR #55 found and drove fixes for Mod snapshot/metadata binding, report retention, smoke action labels, child-held reservation lifetime, and the loaded-chunk fixture. Product commits `12c1c61a`, `b6e6ca97`, and `957ca16f` address the final source findings. The review of prior head `ce470ed4` found only stale push-state wording in the ledgers; this update corrects it. Final local verification records both Rust feature suites, Clippy, release build, 19 Python tests, and three real installed-server plus three GUI save/restart/reconnect cycles. | Require a clean independent review of the latest exact PR head before merge; resolve each finding and rerun affected local checks. | Open — review gate |
 | B-M3 | Critical | Phase 4's Rust protocol server and embedded Fabric harness are separate worlds; no single player/network/world authority exists across both. | Specify the real shared-world topology and authority contract under `PLAN.md`; implement and exercise one saveable world before calling Hybrid integrated. | Open |
 | B-M4 | Critical | `StartupMode` only has `FullJava`; ordinary `--select-launch` always chooses it. | Build a conservative production selector that uses exact verified profile inputs and chooses FullJava before world claim when anything is unknown. | Open |
 | B-M5 | Critical | Rust Phase 1 covers a bounded protocol/world flow, not full Minecraft 1.20.1 gameplay and persistence. | Complete the same-seed Java/Rust feature matrix and make unsupported features ineligible for RUST_ONLY. | Open |

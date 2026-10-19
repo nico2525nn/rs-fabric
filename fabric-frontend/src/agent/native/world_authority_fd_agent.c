@@ -916,8 +916,13 @@ static void JNICALL verify_constructed_session_path(
         throw_io_failure(environment, "the verified Knot class loader is unavailable");
         return;
     }
-    if (!class_has_signature(
+    const char *expected_session_signature = NULL;
+    if (class_has_signature(
                 agent_jvmti, owner, "Lnet/minecraft/world/level/storage/LevelStorage;")) {
+        expected_session_signature = "Lnet/minecraft/world/level/storage/LevelStorage$Session;";
+    } else if (class_has_signature(agent_jvmti, owner, "Lnet/minecraft/class_32;")) {
+        expected_session_signature = "Lnet/minecraft/class_32$class_5143;";
+    } else {
         throw_io_failure(environment, "constructed Session verification came from an unexpected class");
         return;
     }
@@ -928,9 +933,7 @@ static void JNICALL verify_constructed_session_path(
         return;
     }
     jclass session_class = (*environment)->GetObjectClass(environment, session);
-    if (!class_has_signature(
-                agent_jvmti, session_class,
-                "Lnet/minecraft/world/level/storage/LevelStorage$Session;")) {
+    if (!class_has_signature(agent_jvmti, session_class, expected_session_signature)) {
         throw_io_failure(environment, "Minecraft returned an unexpected world Session object");
         return;
     }
@@ -1135,7 +1138,8 @@ static void JNICALL on_class_prepare(
         }
     }
 
-    if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0) {
+    if (strcmp(signature, "Lnet/minecraft/world/level/storage/LevelStorage;") == 0
+            || strcmp(signature, "Lnet/minecraft/class_32;") == 0) {
         JNINativeMethod session_path_method = {
             .name = "$rsfabric$verifyConstructedSessionPath$8_3",
             .signature = "(Ljava/lang/Object;ILjava/lang/Class;Z)V",

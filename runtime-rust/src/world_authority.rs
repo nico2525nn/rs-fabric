@@ -1945,13 +1945,37 @@ mod tests {
         drop(handoff);
 
         let unleased_directory = fs::File::open(&world_root).unwrap();
-        let error = WorldAuthorityLease::inherit_from_descriptor(
-            unleased_directory.as_raw_fd(),
-            world_root.clone(),
-            world_id,
-        )
-        .err()
-        .unwrap();
+        // Another parallel test can fork while this lease is open. The child
+        // briefly retains the same open-file description until exec closes its
+        // close-on-exec descriptor. Retry only that transient independent-lock
+        // result; the assertion still requires the released world to report no
+        // active parent lease.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let error = loop {
+            match WorldAuthorityLease::inherit_from_descriptor(
+                unleased_directory.as_raw_fd(),
+                world_root.clone(),
+                world_id,
+            ) {
+                Err(error)
+                    if error.contains("does not share the active exclusive directory lease")
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => break error,
+                Ok(lease) if Instant::now() < deadline => {
+                    // The transient lock may have been released between the
+                    // probe and the independent descriptor's lock attempt.
+                    drop(lease);
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Ok(lease) => {
+                    drop(lease);
+                    panic!("an unleased directory descriptor acquired world authority");
+                }
+            }
+        };
 
         assert!(
             error.contains("has no active exclusive directory lease"),

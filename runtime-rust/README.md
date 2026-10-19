@@ -203,3 +203,36 @@ and Windows compatibility backends, the authenticated sidecar lock consumes
 one entry, leaving room for at most 4095 interrupted identity stages. A larger
 root fails closed without publishing an identity. The authoritative
 architecture contract is in [PLAN.md §8.3](../PLAN.md#phase-8).
+
+## Standalone Fabric Installer launch
+
+`--select-launch` accepts either the attested Loom development config used by
+the integration fixtures or an existing server directory produced by the
+official Fabric Installer. For an installed server, point it at the directory
+that contains `fabric-server-launch.jar`, `server.jar`, `libraries/`,
+`eula.txt`, and `server.properties`:
+
+```sh
+export RS_FABRIC_JDK17_HOME=/path/to/jdk-17
+export RS_FABRIC_RUNTIME_ARTIFACTS_DIR=/path/to/rs-fabric/runtime-artifacts
+./rs-fabric-runtime --select-launch /srv/minecraft/fabric-1.20.1
+```
+
+The runtime derives its launch classpath from the launch JAR manifest and
+verifies the embedded Fabric Loader metadata plus the pinned Mojang 1.20.1
+server bundle before it claims the selected world. It snapshots the launch
+classpath and RS-Fabric Java/native agents, fingerprints regular Mod files,
+then verifies those inputs again before Java starts. Unknown profiles always
+select FullJava. The ordinary installer path requires Linux because the
+parent-death save contract and descriptor-based world lease are Linux-only.
+
+RS-Fabric reads `eula.txt`; it never creates, edits, or accepts that file. The
+operator must read Minecraft's EULA and set `eula=true` before launching. A
+missing, false, malformed, or symlinked EULA file is rejected before world
+claim. The runtime does not download or replace server files during launch.
+Install and update Fabric in a separate, operator-controlled step.
+
+For a source checkout, `RS_FABRIC_RUNTIME_ARTIFACTS_DIR` should point to the
+Gradle output directory containing `rs-fabric-frontend-agent.jar` and
+`librs-fabric-world-authority.so`. A release bundle can place the same files in
+`lib/rs-fabric` beside the `bin/` directory and omit the environment override.
