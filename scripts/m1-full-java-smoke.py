@@ -268,6 +268,16 @@ def probe_chunk_coordinates(block_position=BLOCK_POSITION):
     return x // 16, z // 16
 
 
+def probe_region_coordinates(block_position=BLOCK_POSITION):
+    chunk_x, chunk_z = probe_chunk_coordinates(block_position)
+    return chunk_x // 32, chunk_z // 32
+
+
+def probe_region_file_name(block_position=BLOCK_POSITION):
+    region_x, region_z = probe_region_coordinates(block_position)
+    return f"r.{region_x}.{region_z}.mca"
+
+
 def probe_chunk_origin_coordinates(block_position=BLOCK_POSITION):
     chunk_x, chunk_z = probe_chunk_coordinates(block_position)
     return chunk_x * 16, chunk_z * 16
@@ -614,7 +624,7 @@ def main():
             observer_report_path, observer_report = verify_mixin_observer_report(log_text)
 
             world_root = game_directory / world_name
-            region = world_root / "region" / "r.0.0.mca"
+            region = world_root / "region" / probe_region_file_name()
             player_data = world_root / "playerdata" / f"{player_uuid}.dat"
             if not (world_root / "level.dat").is_file() or not region.is_file():
                 raise RuntimeError(f"Minecraft did not persist the world after run {cycle}: {world_root}")
@@ -629,6 +639,7 @@ def main():
                     "statusProtocol": status["version"]["protocol"],
                     "playerUuid": str(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
+                    "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
                     "serverAction": server_action,
                     "clientAction": "protocol_login_then_disconnect",

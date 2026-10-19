@@ -433,7 +433,7 @@ def main():
             observer_report_path, observer_report = smoke.verify_mixin_observer_report(log_text)
 
             world_root = game_directory / world_name
-            region = world_root / "region" / "r.0.0.mca"
+            region = world_root / "region" / smoke.probe_region_file_name()
             player_data = world_root / "playerdata" / f"{player_uuid}.dat"
             if not (world_root / "level.dat").is_file() or not region.is_file() or region.stat().st_size <= 4096:
                 raise RuntimeError(f"Minecraft did not persist a non-empty world after cycle {cycle}: {world_root}")
@@ -457,6 +457,7 @@ def main():
                     "sameWorldBlockVerified": BLOCK_ID,
                     "playerUuid": str(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
+                    "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
                     "postMixinObserverReport": str(observer_report_path),
                     "postMixinProbeObserved": observer_report["probeMarkerObserved"],

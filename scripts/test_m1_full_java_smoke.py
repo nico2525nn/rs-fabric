@@ -72,6 +72,13 @@ class ProbeChunkLoadingTest(unittest.TestCase):
     def test_forceload_uses_the_chunk_origin_in_block_coordinates(self):
         self.assertEqual((144, -288), script_module.probe_chunk_origin_coordinates("151 90 -279"))
 
+    def test_maps_probe_chunk_to_the_correct_region_file_including_negative_coordinates(self):
+        self.assertEqual((1, -2), script_module.probe_region_coordinates("512 90 -768"))
+        self.assertEqual("r.1.-2.mca", script_module.probe_region_file_name("512 90 -768"))
+        self.assertEqual((-1, -1), script_module.probe_region_coordinates("-1 90 -1"))
+        self.assertEqual("r.-1.-1.mca", script_module.probe_region_file_name("-1 90 -1"))
+        self.assertEqual((-1, 0), script_module.probe_region_coordinates("-512 90 0"))
+
     def test_force_loads_then_retries_until_probe_position_is_loaded(self):
         server = FakeServer()
         output = io.StringIO()
