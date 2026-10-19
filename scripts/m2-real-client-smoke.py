@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Connect the existing licensed Minecraft 1.20.1 GUI client to a live loopback server."""
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import importlib.util
+import json
+import math
+import os
+from pathlib import Path
+import select
+import signal
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIRECTORY = ROOT / "scripts"
+if str(SCRIPT_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIRECTORY))
+from process_group_registry import spawn_registered_process_group
+
+CLIENT_RUNNER = ROOT / "scripts" / "m1-official-client-smoke.py"
+PRISM_INSTANCE_MARKER = ".rs-fabric-goal-m1-instance"
+PRISM_INSTANCE_MARKER_CONTENT = "rs-fabric-goal-m1-client-instance-v1\n"
+MAX_CLIENT_TIMEOUT_SECONDS = 240.0
+
+
+def load_client_helpers():
+    spec = importlib.util.spec_from_file_location("m1_official_client_smoke", CLIENT_RUNNER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load the marked Prism client helpers from {CLIENT_RUNNER}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def assert_persistent(path, label):
+    resolved = path.resolve()
+    if resolved == Path("/tmp") or Path("/tmp") in resolved.parents:
+        raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def parse_display_number(output):
+    if not output.endswith(b"\n") or output.count(b"\n") != 1:
+        raise ValueError(f"Xvfb returned an invalid -displayfd value: {output!r}")
+    value = output[:-1]
+    if not value.isdigit():
+        raise ValueError(f"Xvfb returned a nonnumeric -displayfd value: {output!r}")
+    display_number = int(value)
+    if not 0 <= display_number <= 65535:
+        raise ValueError(f"Xvfb returned an out-of-range display number: {display_number}")
+    return display_number
+
+
+def start_private_xvfb(log_path, *, manifest_path=None, startup_timeout=15):
+    executable = shutil.which("Xvfb")
+    if executable is None:
+        raise RuntimeError("Xvfb is required for an isolated real-client display")
+    read_fd, write_fd = os.pipe()
+    process = None
+    try:
+        command = [
+            executable,
+            "-displayfd",
+            str(write_fd),
+            "-screen",
+            "0",
+            "1280x720x24",
+            "-nolisten",
+            "tcp",
+        ]
+        with log_path.open("wb") as output:
+            if manifest_path is None:
+                process = subprocess.Popen(
+                    command,
+                    pass_fds=(write_fd,),
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            else:
+                process = spawn_registered_process_group(
+                    command,
+                    manifest_path,
+                    pass_fds=(write_fd,),
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
+        os.close(write_fd)
+        write_fd = -1
+        deadline = time.monotonic() + startup_timeout
+        received = bytearray()
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"Xvfb exited during startup; inspect {log_path}")
+            ready, _, _ = select.select([read_fd], [], [], min(0.1, deadline - time.monotonic()))
+            if ready:
+                block = os.read(read_fd, 32 - len(received))
+                if not block:
+                    raise RuntimeError(f"Xvfb closed its display number pipe; inspect {log_path}")
+                received.extend(block)
+                if b"\n" in received:
+                    display_number = parse_display_number(bytes(received))
+                    return process, f":{display_number}"
+        raise TimeoutError(f"Xvfb did not allocate a private display within {startup_timeout}s")
+    except BaseException:
+        if process is not None:
+            stop_private_xvfb(process)
+        raise
+    finally:
+        os.close(read_fd)
+        if write_fd >= 0:
+            os.close(write_fd)
+
+
+def stop_private_xvfb(process, *, timeout=5):
+    if process.poll() is None:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=timeout)
+
+
+def process_group_members(process_group_id):
+    members = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        command_end = stat.rfind(")")
+        if command_end < 0:
+            continue
+        fields = stat[command_end + 2 :].split()
+        if len(fields) < 3:
+            continue
+        try:
+            group_id = int(fields[2])
+        except ValueError:
+            continue
+        if group_id == process_group_id and fields[0] not in ("Z", "X"):
+            members.append(int(entry.name))
+    return members
+
+
+def stop_launcher_process_group(process, *, timeout=10):
+    process_group_id = process.pid
+    if process_group_members(process_group_id):
+        try:
+            os.killpg(process_group_id, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process_group_members(process_group_id):
+        time.sleep(0.05)
+    if process_group_members(process_group_id):
+        try:
+            os.killpg(process_group_id, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process_group_members(process_group_id):
+            time.sleep(0.05)
+    remaining = process_group_members(process_group_id)
+    if remaining:
+        raise TimeoutError(
+            f"Prism launcher process group {process_group_id} remains active: {remaining}"
+        )
+    process.wait(timeout=timeout)
+
+
+def private_display_environment(source, display, temp_directory):
+    environment = dict(source)
+    environment["DISPLAY"] = display
+    environment["TMPDIR"] = str(temp_directory)
+    environment.pop("XAUTHORITY", None)
+    return environment
+
+
+def log_checkpoint(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return {"device": stat.st_dev, "inode": stat.st_ino, "size": stat.st_size}
+
+
+def wait_for_connection_log(log_path, host, port, timeout, checkpoint):
+    connection_marker = f"Connecting to {host}, {port}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if log_path.is_file():
+            try:
+                stat = log_path.stat()
+                data_start = 0
+                if checkpoint is not None and (
+                    stat.st_dev == checkpoint["device"]
+                    and stat.st_ino == checkpoint["inode"]
+                    and stat.st_size >= checkpoint["size"]
+                ):
+                    data_start = checkpoint["size"]
+                with log_path.open("rb") as source:
+                    source.seek(data_start)
+                    data = source.read()
+            except OSError:
+                data = b""
+            text = data[-2 * 1024 * 1024 :].decode("utf-8", errors="replace")
+            connection_index = text.find(connection_marker)
+            if connection_index >= 0:
+                return connection_marker
+        time.sleep(0.25)
+    raise TimeoutError(
+        "the real Minecraft client did not log its target loopback connection "
+        f"within {timeout}s; client log={log_path}"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--prism-root", type=Path, required=True)
+    parser.add_argument("--prism-instance", required=True)
+    parser.add_argument("--prism-app-id", default="org.prismlauncher.PrismLauncher")
+    parser.add_argument("--jdk17-home", type=Path, required=True)
+    parser.add_argument("--temp-directory", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument(
+        "--process-group-manifest",
+        type=Path,
+        help="run-local registry used by the outer supervisor to reap Xvfb and Prism groups",
+    )
+    parser.add_argument("--screenshot-tool", default="xwd")
+    parser.add_argument("--flatpak", default="flatpak")
+    parser.add_argument("--timeout", type=float, default=180.0)
+    args = parser.parse_args()
+
+    if args.host != "127.0.0.1" or not 1 <= args.port <= 65535:
+        raise RuntimeError("M2 real-client probes must use a valid loopback server address")
+    if not math.isfinite(args.timeout) or not 0 < args.timeout <= MAX_CLIENT_TIMEOUT_SECONDS:
+        raise RuntimeError(
+            f"real-client timeout must be positive and at most {MAX_CLIENT_TIMEOUT_SECONDS:g} seconds"
+        )
+    for executable in ("xdotool", args.flatpak, args.screenshot_tool, "Xvfb"):
+        if shutil.which(executable) is None:
+            raise RuntimeError(f"required GUI test executable is not on PATH: {executable}")
+
+    prism_root = args.prism_root.resolve(strict=True)
+    prism_instance = prism_root / "instances" / args.prism_instance
+    if not (prism_root / "accounts.json").is_file():
+        raise RuntimeError("Prism root has no configured account list")
+    marker = prism_instance / PRISM_INSTANCE_MARKER
+    if not marker.is_file() or marker.read_text(encoding="utf-8") != PRISM_INSTANCE_MARKER_CONTENT:
+        raise RuntimeError(f"refusing to use an unmarked Prism instance: {prism_instance}")
+    for required in ("instance.cfg", "mmc-pack.json"):
+        if not (prism_instance / required).is_file():
+            raise RuntimeError(f"Prism instance is missing {required}: {prism_instance}")
+
+    client_helpers = load_client_helpers()
+    player_name = client_helpers.active_prism_minecraft_profile(prism_root)
+    instance_settings = {}
+    for line in (prism_instance / "instance.cfg").read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and not key.startswith("["):
+            instance_settings[key] = value
+    jdk17_home = args.jdk17_home.resolve(strict=True)
+    expected_java = jdk17_home / "bin" / "java"
+    if (
+        instance_settings.get("OverrideJavaLocation", "").lower() != "true"
+        or Path(instance_settings.get("JavaPath", "")) != expected_java
+        or not expected_java.is_file()
+        or not os.access(expected_java, os.X_OK)
+    ):
+        raise RuntimeError("Prism instance does not select the pinned Java 17 executable")
+    pack = json.loads((prism_instance / "mmc-pack.json").read_text(encoding="utf-8"))
+    versions = {
+        item.get("version")
+        for item in pack.get("components", [])
+        if item.get("uid") == "net.minecraft"
+    }
+    if versions != {"1.20.1"}:
+        raise RuntimeError(f"Prism instance must pin exactly Minecraft 1.20.1, got {versions!r}")
+
+    temp_directory = assert_persistent(args.temp_directory, "TMPDIR")
+    report_path = args.report.resolve()
+    assert_persistent(report_path.parent, "report directory")
+    process_group_manifest = None
+    if args.process_group_manifest is not None:
+        process_group_manifest = args.process_group_manifest.resolve()
+        if process_group_manifest.parent != report_path.parent:
+            raise RuntimeError("process-group manifest must be inside the real-client report directory")
+        if not process_group_manifest.is_file():
+            raise RuntimeError("outer supervisor must create the process-group manifest before launch")
+    run_id = uuid.uuid4().hex[:12]
+    screenshot_path = report_path.parent / f"m2-real-client-{run_id}.xwd"
+    xvfb_log_path = report_path.parent / f"m2-real-client-xvfb-{run_id}.log"
+    log_path = prism_instance / "minecraft" / "logs" / "latest.log"
+    connection_log_checkpoint = log_checkpoint(log_path)
+    command = [
+        args.flatpak,
+        "run",
+        f"--filesystem={jdk17_home}",
+        f"--filesystem={prism_root}",
+        f"--filesystem={temp_directory}",
+    ]
+    command.extend(
+        [
+            args.prism_app_id,
+            "--dir",
+            str(prism_root),
+            "--launch",
+            args.prism_instance,
+            "--server",
+            f"{args.host}:{args.port}",
+            "--profile",
+            player_name,
+            "--show-window",
+        ]
+    )
+
+    launcher = None
+    xvfb = None
+    display = None
+    original_display = os.environ.get("DISPLAY")
+    original_xauthority = os.environ.get("XAUTHORITY")
+    window_title = None
+    connection_marker = None
+    failure = None
+    try:
+        xvfb, display = start_private_xvfb(
+            xvfb_log_path,
+            manifest_path=process_group_manifest,
+        )
+        os.environ["DISPLAY"] = display
+        os.environ.pop("XAUTHORITY", None)
+        launcher_environment = private_display_environment(os.environ, display, temp_directory)
+        if process_group_manifest is None:
+            launcher = subprocess.Popen(
+                command,
+                env=launcher_environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        else:
+            launcher = spawn_registered_process_group(
+                command,
+                process_group_manifest,
+                env=launcher_environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        _window, window_title = client_helpers.wait_for_minecraft_window(
+            display, timeout=args.timeout
+        )
+        connection_marker = wait_for_connection_log(
+            log_path, args.host, args.port, args.timeout, connection_log_checkpoint
+        )
+        # Valence does not send the Java server's Advancements packet. Wait for
+        # chunk rendering, then retain a screenshot for an explicit visual check.
+        time.sleep(10)
+        client_helpers.capture_gui_screenshot(
+            display, args.screenshot_tool, screenshot_path
+        )
+    except BaseException as error:
+        failure = f"{type(error).__name__}: {error}"
+        try:
+            client_helpers.capture_gui_screenshot(
+                display, args.screenshot_tool, screenshot_path
+            )
+        except Exception:
+            pass
+    finally:
+        if display is not None:
+            try:
+                client_helpers.close_minecraft_window(display, timeout=20)
+            except Exception as error:
+                if failure is None:
+                    failure = f"GUI close failed: {type(error).__name__}: {error}"
+        if launcher is not None:
+            try:
+                stop_launcher_process_group(launcher)
+            except Exception as error:
+                if failure is None:
+                    failure = f"launcher cleanup failed: {type(error).__name__}: {error}"
+        if xvfb is not None:
+            try:
+                stop_private_xvfb(xvfb)
+            except Exception as error:
+                if failure is None:
+                    failure = f"private Xvfb close failed: {type(error).__name__}: {error}"
+        try:
+            if original_display is None:
+                os.environ.pop("DISPLAY", None)
+            else:
+                os.environ["DISPLAY"] = original_display
+            if original_xauthority is None:
+                os.environ.pop("XAUTHORITY", None)
+            else:
+                os.environ["XAUTHORITY"] = original_xauthority
+        except Exception as error:
+            if failure is None:
+                failure = f"environment restoration failed: {type(error).__name__}: {error}"
+
+    report = {
+        "schemaVersion": 1,
+        "capturedAtUtc": datetime.now(timezone.utc).isoformat(),
+        "minecraft": "1.20.1",
+        "protocol": 763,
+        "serverAddress": f"{args.host}:{args.port}",
+        "clientWindowTitle": window_title,
+        "connectionAttemptObserved": bool(window_title),
+        "connectionLogMarker": connection_marker,
+        "clientConnectionObserved": connection_marker is not None,
+        "visualWorldLoadReview": "REQUIRED",
+        "realClientLoginAndWorldLoadPassed": False,
+        "screenshot": str(screenshot_path) if screenshot_path.is_file() else None,
+        "screenshotSha256": sha256_file(screenshot_path) if screenshot_path.is_file() else None,
+        "clientLogSha256": sha256_file(log_path) if log_path.is_file() else None,
+        "clientLogPath": str(log_path),
+        "privateDisplay": display,
+        "privateDisplayLogPath": str(xvfb_log_path),
+        "failure": failure,
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if failure is not None or not report["clientConnectionObserved"] or not report["screenshot"]:
+        raise RuntimeError(f"real Minecraft client probe failed; report={report_path}; {failure}")
+    print(f"M2_REAL_MINECRAFT_CLIENT_SCREENSHOT_CAPTURED report={report_path}")
+
+
+if __name__ == "__main__":
+    main()
