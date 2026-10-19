@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
-# Keep the persistence probe in the server's startup-loaded spawn chunk.
+# Load the probe chunk explicitly; a generated world's spawn is seed-dependent.
 BLOCK_POSITION = "0 90 0"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_RESET_ID = "minecraft:emerald_block"
@@ -207,6 +207,13 @@ def connect_client(host, port, username=PLAYER_NAME):
     raise TimeoutError("Minecraft did not complete protocol-763 login and Game Join")
 
 
+def send_server_command(server, command):
+    if server.process.poll() is not None:
+        raise RuntimeError(f"Minecraft exited before server command {command!r}")
+    server.process.stdin.write(command + "\n")
+    server.process.stdin.flush()
+
+
 def run_server_command(server, command, expected_server_text, timeout=10):
     expected_values = (
         (expected_server_text,)
@@ -214,8 +221,7 @@ def run_server_command(server, command, expected_server_text, timeout=10):
         else tuple(expected_server_text)
     )
     first_new_line = len(server.lines)
-    server.process.stdin.write(command + "\n")
-    server.process.stdin.flush()
+    send_server_command(server, command)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if any(
@@ -229,6 +235,49 @@ def run_server_command(server, command, expected_server_text, timeout=10):
             raise RuntimeError(f"Minecraft exited while running server command {command!r}")
         time.sleep(0.05)
     raise TimeoutError(f"Minecraft did not confirm server command {command!r}")
+
+
+def wait_for_probe_chunk_loaded(server, marker, retry_interval=0.5, timeout=30):
+    if retry_interval <= 0:
+        raise ValueError("probe chunk check retry interval must be positive")
+    command = f"execute if loaded {BLOCK_POSITION} run say {marker}"
+    first_new_line = len(server.lines)
+    deadline = time.monotonic() + timeout
+    next_attempt = 0.0
+    while time.monotonic() < deadline:
+        if any(marker in line for line in server.lines[first_new_line:]):
+            print(f"MINECRAFT_PROBE_CHUNK_LOADED position={BLOCK_POSITION}")
+            return
+        if server.process.poll() is not None:
+            raise RuntimeError("Minecraft exited before the persistence probe chunk loaded")
+        now = time.monotonic()
+        if now >= next_attempt:
+            send_server_command(server, command)
+            next_attempt = now + retry_interval
+        time.sleep(0.05)
+    raise TimeoutError(f"Minecraft did not load the persistence probe position {BLOCK_POSITION!r}")
+
+
+def probe_chunk_coordinates(block_position=BLOCK_POSITION):
+    try:
+        x, _y, z = (int(part) for part in block_position.split())
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(f"invalid three-coordinate block position: {block_position!r}") from error
+    return x // 16, z // 16
+
+
+def ensure_probe_chunk_loaded(server, cycle, retry_interval=0.5, timeout=30):
+    chunk_x, chunk_z = probe_chunk_coordinates()
+    send_server_command(server, f"forceload add {chunk_x} {chunk_z}")
+    print(f"MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk={chunk_x},{chunk_z}")
+    marker = f"RS_FABRIC_M1_PROBE_CHUNK_LOADED_{cycle}"
+    wait_for_probe_chunk_loaded(
+        server,
+        marker,
+        retry_interval=retry_interval,
+        timeout=timeout,
+    )
+    return marker
 
 
 def free_loopback_port():
@@ -507,6 +556,7 @@ def main():
                 raise RuntimeError(f"Mixin did not appear in server output; log={server.log_path}")
             if not any("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line for line in server.lines):
                 raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={server.log_path}")
+            ensure_probe_chunk_loaded(server, cycle)
 
             with socket.create_connection(("127.0.0.1", port), timeout=10) as status_socket:
                 status_socket.settimeout(10)
@@ -590,6 +640,7 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkForceLoaded": True,
             "duplicateStartRefused": duplicate_start_checked,
             "eulaPreservedByteForByte": True,
             "threeStartStopRestartCycles": runs,

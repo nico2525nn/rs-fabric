@@ -19,7 +19,6 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BLOCK_POSITION = "0 90 0"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_GUI_CLIENT_BLOCK_OBSERVED"
@@ -39,6 +38,7 @@ def load_full_java_smoke():
 
 
 smoke = load_full_java_smoke()
+BLOCK_POSITION = smoke.BLOCK_POSITION
 
 
 def find_minecraft_window(display):
@@ -338,6 +338,7 @@ def main():
             )
             active_server = server
             server.wait_ready()
+            smoke.ensure_probe_chunk_loaded(server, cycle)
             if not any("Loading Minecraft 1.20.1 with Fabric Loader" in line for line in server.lines):
                 raise RuntimeError(f"real Fabric Loader did not appear; log={server.log_path}")
             if not any("SpongePowered MIXIN Subsystem Version=" in line for line in server.lines):
@@ -479,6 +480,7 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkForceLoaded": True,
             "eulaPreservedByteForByte": True,
             "threeRealGuiClientSaveRestartReconnectCycles": runs,
         }

@@ -98,9 +98,19 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 
 ## ADR-0012 — Keep M1 persistence probes inside the loaded spawn chunk
 
-- **Status:** accepted
+- **Status:** superseded by ADR-0013
 - **Decision:** Locate the M1 smoke block at `0 90 0`, inside the server's startup-loaded spawn chunk, for both server-console and real GUI-client persistence probes.
-- **Reason:** The previous probe coordinate was outside the initial loaded area and caused the server to reject the operation with `That position is not loaded`, making the integration dependent on incidental chunk loading.
+- **Reason:** This assumption was disproved by a post-merge rerun: world spawn was `(144,79,-288)`, and probe `(0,90,0)` was not loaded. The server returned `That position is not loaded`.
 - **Evidence:** Commit `b6e6ca97` changes the shared probe constant. The final product head `957ca16f` passed the local three-cycle server smoke and three-cycle Prism GUI smoke, with the same block checked after restarts 2 and 3; both reports are listed in `VERIFICATION.md`.
-- **Impact:** The smoke tests world edits and persistence deterministically without requiring a command to mutate an unloaded chunk. It remains a test fixture and makes no claim about arbitrary chunk behavior.
+- **Impact:** The chosen coordinate is retained, but it is not inherently loaded. ADR-0013 adds explicit loading and a runtime loaded-state check before test access.
 - **Reversal:** If the probe changes to a separate chunk, explicitly load that chunk in the disposable fixture before the first operation and verify reload semantics across restarts.
+
+
+## ADR-0013 — Force-load and verify the M1 persistence probe chunk
+
+- **Status:** accepted for the M1 test fixture; merge gate requires independent exact-head review
+- **Decision:** Before each server or GUI persistence cycle, issue `forceload add` for the chunk containing the fixed probe position, then repeat `execute if loaded <probe> run say <unique-marker>` until the server emits the marker or a bounded timeout fails the smoke.
+- **Reason:** World spawn coordinates are generated from the fixture seed. A fixed location at `0 90 0` is not guaranteed to be in the startup-loaded spawn area. The post-merge run at main merge `05c7b763` failed with `That position is not loaded`; `level.dat` recorded spawn `(144,79,-288)`. A prior passing world had hidden this assumption.
+- **Evidence:** Candidate helper uses the Minecraft chunk-coordinate floor division, checks the actual loaded predicate (not a command acknowledgement or sleep), and fails closed on timeout. Its Python regression tests cover coordinate mapping, delayed loading, and never-loaded failure. Three-cycle real installed-server and licensed Prism GUI runs pass with explicit load markers on every cycle; reports and logs are listed in `VERIFICATION.md`.
+- **Impact:** Only the marked disposable M1 fixture is force-loaded; no user world or production selector behavior changes. `PLAN.md` architecture is unchanged. M1 stays open until the isolated follow-up diff passes strict review and merges.
+- **Reversal:** Remove the force-load only if the smoke derives and verifies the actual runtime-loaded probe position through an equally deterministic mechanism.
