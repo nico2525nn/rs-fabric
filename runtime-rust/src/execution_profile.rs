@@ -1889,7 +1889,6 @@ fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
     classpath_content_sha256_for_entries(&entries, &entries)
 }
 
-#[cfg(target_os = "linux")]
 fn classpath_content_sha256_for_entries(
     identity_entries: &[PathBuf],
     content_entries: &[PathBuf],
@@ -3790,6 +3789,7 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    use super::classpath_content_sha256_for_entries;
     #[cfg(target_os = "linux")]
     use super::expected_world_authority_native_agent;
     #[cfg(unix)]
@@ -3798,17 +3798,19 @@ mod tests {
         authenticated_v2_readiness_manifest, classpath_content_sha256,
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        installed_observer_report_lock_path, java_major_version, launch_agent_sha256,
-        reap_installed_observer_reports, require_eula_acceptance,
-        reserve_installed_observer_report_path_at, resolve_launch, select_and_launch,
-        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
-        validate_launch_config, FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind,
-        ModpackFingerprint, ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch,
-        StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX,
-        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        java_major_version, launch_agent_sha256, require_eula_acceptance, resolve_launch,
+        select_and_launch, select_startup_mode, server_properties_snapshot,
+        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
+        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
+        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
-    use super::{classpath_content_sha256_for_entries, CHILD_GRACEFUL_STOP_TIMEOUT};
+    use super::{
+        installed_observer_report_lock_path, reap_installed_observer_reports,
+        reserve_installed_observer_report_path_at, CHILD_GRACEFUL_STOP_TIMEOUT,
+        OBSERVER_REPORT_NAME_PREFIX,
+    };
 
     #[cfg(target_os = "linux")]
     use super::child_supervisor::drain_unwind_output_batch;
@@ -6087,7 +6089,6 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn classpath_snapshot_rehash_preserves_source_identity_and_checks_relocated_bytes() {
         let directory = TestDirectory::new();
