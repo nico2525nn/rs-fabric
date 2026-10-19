@@ -39,6 +39,29 @@ pub struct TickRequest {
     pub deadline: Instant,
 }
 
+/// A protocol-validated immutable tick input batch.
+///
+/// The fields and constructor stay private so callers cannot admit raw wire
+/// bytes as validated input. The protocol validator will be the only
+/// production constructor when the cross-language transaction path is wired.
+#[derive(Debug, Eq, PartialEq)]
+pub struct ValidatedTickInputBatch {
+    bytes: Box<[u8]>,
+}
+
+impl ValidatedTickInputBatch {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    #[cfg(test)]
+    fn for_test(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes: bytes.into_boxed_slice(),
+        }
+    }
+}
+
 /// One immutable input batch granted for exactly one Java lifecycle tick.
 #[derive(Debug)]
 pub struct TickPermit {
@@ -160,11 +183,19 @@ impl Drop for TickPermitCoordinator {
 
 impl TickPermitCoordinator {
     pub fn new() -> Self {
-        Self::with_epoch(Uuid::new_v4())
-            .unwrap_or_else(|_| unreachable!("version-4 UUID cannot be nil"))
+        Self {
+            epoch: Some(Uuid::new_v4()),
+            next_sequence: Some(1),
+            last_acknowledged_tick_counter: None,
+            pending_request: None,
+            in_flight: None,
+            lifecycle: Arc::new(Mutex::new(PermitLifecycle::default())),
+            failure: None,
+        }
     }
 
-    pub fn with_epoch(epoch: Uuid) -> Result<Self, TickCoordinatorError> {
+    #[cfg(test)]
+    fn from_epoch(epoch: Uuid) -> Result<Self, TickCoordinatorError> {
         if epoch.is_nil() {
             return Err(TickCoordinatorError::Fault(TickGateFault::InvalidEpoch));
         }
@@ -177,6 +208,11 @@ impl TickPermitCoordinator {
             lifecycle: Arc::new(Mutex::new(PermitLifecycle::default())),
             failure: None,
         })
+    }
+
+    #[cfg(test)]
+    fn with_epoch(epoch: Uuid) -> Result<Self, TickCoordinatorError> {
+        Self::from_epoch(epoch)
     }
 
     pub fn epoch(&self) -> Option<Uuid> {
@@ -248,7 +284,7 @@ impl TickPermitCoordinator {
         &mut self,
         epoch: Uuid,
         sequence: u64,
-        input_batch: Vec<u8>,
+        input_batch: ValidatedTickInputBatch,
     ) -> Result<TickPermit, TickCoordinatorError> {
         self.grant_with_clock(epoch, sequence, input_batch, Instant::now)
     }
@@ -261,14 +297,19 @@ impl TickPermitCoordinator {
         now: Instant,
         input_batch: Vec<u8>,
     ) -> Result<TickPermit, TickCoordinatorError> {
-        self.grant_with_clock(epoch, sequence, input_batch, || now)
+        self.grant_with_clock(
+            epoch,
+            sequence,
+            ValidatedTickInputBatch::for_test(input_batch),
+            || now,
+        )
     }
 
     fn grant_with_clock(
         &mut self,
         epoch: Uuid,
         sequence: u64,
-        input_batch: Vec<u8>,
+        input_batch: ValidatedTickInputBatch,
         now: impl FnOnce() -> Instant,
     ) -> Result<TickPermit, TickCoordinatorError> {
         self.require_admission()?;
@@ -281,7 +322,7 @@ impl TickPermitCoordinator {
         if request.epoch != epoch || request.sequence != sequence {
             return self.reject(TickGateFault::SequenceMismatch);
         }
-        if input_batch.len() > MAX_TICK_INPUT_BYTES {
+        if input_batch.bytes.len() > MAX_TICK_INPUT_BYTES {
             return self.reject(TickGateFault::InputBatchTooLarge);
         }
 
@@ -313,7 +354,7 @@ impl TickPermitCoordinator {
             epoch,
             sequence,
             tick_counter_before: request.tick_counter_before,
-            input_batch: input_batch.into_boxed_slice(),
+            input_batch: input_batch.bytes,
             lifecycle: Arc::clone(&self.lifecycle),
         })
     }
@@ -321,14 +362,22 @@ impl TickPermitCoordinator {
     /// Closes admission when the Java waiter reaches the deadline without a grant.
     /// The boundary is intentionally inclusive: `now == deadline` is expired.
     pub fn expire_pending(&mut self) -> bool {
-        self.expire_pending_at(Instant::now())
+        let expired = self
+            .pending_request
+            .is_some_and(|request| Instant::now() >= request.deadline);
+        self.finish_expiration(expired)
     }
 
+    #[cfg(test)]
     fn expire_pending_at(&mut self, now: Instant) -> bool {
-        if self
+        let expired = self
             .pending_request
-            .is_some_and(|request| now >= request.deadline)
-        {
+            .is_some_and(|request| now >= request.deadline);
+        self.finish_expiration(expired)
+    }
+
+    fn finish_expiration(&mut self, expired: bool) -> bool {
+        if expired {
             self.close_with(TickGateFault::PermitDeadlineExpired);
             true
         } else {
@@ -444,8 +493,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::{
-        TickCoordinatorError, TickGateFault, TickPermitCoordinator, MAX_TICK_INPUT_BYTES,
-        TICK_PERMIT_DEADLINE,
+        TickCoordinatorError, TickGateFault, TickPermitCoordinator, ValidatedTickInputBatch,
+        MAX_TICK_INPUT_BYTES, TICK_PERMIT_DEADLINE,
     };
 
     fn epoch() -> Uuid {
@@ -568,7 +617,11 @@ mod tests {
         gate.pending_request.as_mut().unwrap().deadline = Instant::now() - Duration::from_nanos(1);
 
         assert_eq!(
-            gate.grant(epoch(), request.sequence, Vec::new()),
+            gate.grant(
+                epoch(),
+                request.sequence,
+                ValidatedTickInputBatch::for_test(Vec::new()),
+            ),
             Err(TickCoordinatorError::Fault(
                 TickGateFault::PermitDeadlineExpired
             ))
@@ -674,7 +727,14 @@ mod tests {
             let permit = {
                 let mut gate = gate.lock().unwrap();
                 let request = gate.request_tick(epoch(), 10).unwrap();
-                Arc::new(gate.grant(epoch(), request.sequence, Vec::new()).unwrap())
+                Arc::new(
+                    gate.grant(
+                        epoch(),
+                        request.sequence,
+                        ValidatedTickInputBatch::for_test(Vec::new()),
+                    )
+                    .unwrap(),
+                )
             };
             let barrier = Arc::new(Barrier::new(3));
 
