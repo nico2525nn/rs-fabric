@@ -1,10 +1,10 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T15:29:55Z
+Updated: 2026-10-19T15:39:14Z
 
 - Base `main` SHA: `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`
 - Working branch / worktree: `goal/m3-single-authority-vertical-slice` / `/run/media/nico/d/学校/app/rs-fabric-m3-world-authority`
-- Current milestone: PR #60 was independently reviewed at exact head `5f443a87ef5eb23521ef88667111616c71f07de6` with zero actionable findings (8/10), then merged by squash as `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`. M3 is active and incomplete. The first exact-head review of Draft PR #61 at `36fc40d1f45413d56f63af03d071b7923c438e28` found six actionable contract/ledger gaps and scored it 4/10. Corrective source candidate `15db28d6d3589f5b54811d9ad82b4cb574a1c8ec` specifies the gated complete tick and ordering, Java physical world-file writer plus Rust commit coordinator, real `ServerPlayerEntity`/Rust-session binding, hard resource limits, and exact-head verification evidence; its local doc checks pass with a retained log. The candidate remains unmerged pending an independent exact-head re-review. M2 tests/build remain recorded below and are not M3 evidence. No new Actions run was used; historical run `39271964772` remains cancelled.
+- Current milestone: PR #60 was independently reviewed at exact head `5f443a87ef5eb23521ef88667111616c71f07de6` with zero actionable findings (8/10), then merged by squash as `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`. M3 is active and incomplete. PR #61 remains OPEN / Draft. Its second independent exact-head review at `077151f78442b536227b9e734f5ad0978e24777c` found four actionable findings and scored it 4/10: Java's normal domain tick was not masked for Rust-owned state; callback-reachable state had no ownership boundary; receipt storage had no aggregate byte cap; and the current head, verification record, and next action were stale. A follow-up revision records per-dispatch owner-mask and callback-reachability rules, a bounded receipt journal, and the review result in the ledgers. The exact check for this follow-up head, push, and a fresh independent review remain pending; no merge is permitted yet. M2 tests/build remain recorded below and are not M3 evidence. No new Actions run was used; historical run `39271964772` remains cancelled.
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
 - Merged M1 follow-up PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), reviewed head `bb1a0afbc33e1fc686967c8a672b7eef8f1296fb`, squash merge `0478f67899d99e9d9c55afb646db3b4162ea9c9c`. Independent exact-head strict review found zero findings and scored 8/10. The probe is `(512,90,-768)` in chunk `(32,-48)` and region `(1,-2)`; both runners check the unloaded/load transition and report `region/r.1.-2.mca`. Server and real Prism GUI integrations were repeated after merge on the same Git tree. Evidence and the build-artifact correction are in `VERIFICATION.md`.
 
@@ -33,7 +33,7 @@ Updated: 2026-10-19T15:29:55Z
 
 ## Next executable actions
 
-1. Push the PR #61 corrective revision and obtain a second independent strict review of its exact final head with zero actionable findings and at least 6/10 before merging.
+1. Run and retain exact-head documentation checks, push the PR #61 revision, update its body with the checked SHA and log, and obtain an independent strict review of that exact final head with zero actionable findings and at least 6/10 before merging.
 2. After the contract is accepted, implement and locally validate its bounded transaction, gated full tick, real player/session adapter, and single Java save pipeline. Prove the vertical slice with a pinned Fabric Mod and a real client on the Rust network path. Keep ordinary Hybrid selection disabled until its complete M3 gate passes.
 3. Continue M3 fault injection and integration, then proceed through M4–M12 in dependency order. Do not close the Goal until all M12 acceptance evidence passes on one release-candidate tree and the independent final review has zero findings and scores at least 6/10.
 
