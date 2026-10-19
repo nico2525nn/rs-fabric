@@ -1,21 +1,21 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T08:33:36Z
+Updated: 2026-10-19T09:03:41Z
 
 - Base `main` SHA: `0cef42e446e686172fa615b81253b618a5e35fda`
 - Working branch / worktree: `goal/m1-fulljava` / `/run/media/nico/d/学校/app/rs-fabric-m1-fulljava`
 - Current milestone: M1 — installed FULL_JAVA launch path
-- Draft PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), currently pushed at `7ccad874e0e5fc4ad40e7eee9e9c62fdad69e391`; verified code fix commit `22162d4a` and evidence-ledger changes are local and need a push and exact-head review.
+- Draft PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55). The last remotely verified head is `f162e1122bb8aa6165b330c23e9da6dfba13de3d`; local commits `8ddf07da` and `bf7b74f1` fix the remaining report-retention race and a parallel test flake. Ledger updates are being prepared before pushing the source and evidence together. Do not merge until a fresh independent review of the exact pushed head has no findings.
 - Last verified merge: PR [#54](https://github.com/nico2525nn/rs-fabric/pull/54), merged at `114962f4b179c7136ca0ef0be232887c47e6310d`; merge commit is the base SHA above.
 
 ## Progress
 
 - M0 is complete and merged by PR #54. Its seven ledgers, plan copy, baseline checks, and limitations are recorded in this directory.
-- Independent review of PR #55 head `7ccad874` found three issues: observer reports accumulated in the launch snapshot cache, server-console world checks were labeled as client reads, and Fabric API metadata could disagree with the copied Mod bytes. The local fixes move reports into a separate private directory with 256-report retention, bind API metadata to the verified snapshot, and report server and client actions separately.
-- The real GUI-client acceptance now passes locally on this worktree. A licensed Minecraft 1.20.1 Prism instance connected through the GUI to the marked installed Fabric server for three cycles. GUI commands changed and queried a block; the same block was queried again after each restart; server logs show successful world and player saves; and each cycle ran real Fabric/Mixin with the pinned probe Mod. Evidence is in `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-review-fix-gui-report.json`, the three `m1-gui-server-run-*.log` files, and the screenshots. No Prism credentials or raw account logs are committed.
-- A fresh ordinary installed-server integration run also passed three protocol-763 login/disconnect and server stop/restart cycles. The server console, not the protocol client, set the initial block and verified its saved state. Duplicate-start refusal, EULA preservation, post-Mixin observer evidence, and per-launch report paths passed. See `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-review-fix-server-report.json`.
-- The current local tree passes default Rust tests (172 library, 4 binary, 1 CLI gate; 1 ignored), `jvm-callback` Rust tests (178 library, 6 binary; 1 ignored), Clippy (exit 0 with the documented existing lint warnings), release build, all 19 Python tests and Python compilation, both real server smokes, and GUI acceptance. GitHub Actions were not run; all checks were local.
-- M1 is not complete yet. The implementation/evidence changes have not been committed or pushed, and an independent strict review of the resulting exact PR head is still required. Keep PR #55 Draft and unmerged until that review has no unresolved findings and all M1 evidence remains valid on the reviewed head.
+- Independent review of PR #55 head `7ccad874` found three issues: observer reports accumulated in the launch snapshot cache, server-console world checks were labeled as client reads, and Fabric API metadata could disagree with the copied Mod bytes. The prior fixes move reports into a separate private directory, bind API metadata to the verified snapshot, and report server and client actions separately. Review of `f162e112` then found that the 256-report policy was not a hard bound under concurrent launches and that the ledger was stale. Commit `8ddf07da` reserves report paths under a shared allocation lock, holds each reservation for the supervised child lifetime, counts active launches against the retention limit, and adds a 257-way concurrent capacity/cleanup regression test. Commit `bf7b74f1` bounds retries for one test-only fork/exec descriptor inheritance race while preserving the final authority assertion.
+- The real GUI-client acceptance now passes locally on this worktree. A licensed Minecraft 1.20.1 Prism instance connected through the GUI to the marked installed Fabric server for three cycles. GUI commands changed and queried a block; cycles 2–3 verified the same block after restart; server logs show successful world and player saves; and each cycle ran real Fabric/Mixin with the pinned probe Mod. Latest evidence is `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-observer-reservation-gui-report.json` with three XWD captures and `m1-gui-server-run-{1,2,3}.log`. No Prism credentials or raw account logs are committed.
+- A fresh ordinary installed-server integration run also passed three protocol-763 login/disconnect and server stop/restart cycles. The server console, not the protocol client, set the initial block and verified its saved state. Duplicate-start refusal, EULA preservation, post-Mixin observer evidence, and per-launch report paths passed. Latest evidence is `/home/nico/.cache/rs-fabric-goal-m1/reports/m1-observer-reservation-server-final-report.json`.
+- The current source tree passes default Rust tests twice (174 library, 4 binary, 1 CLI gate; 1 ignored), `jvm-callback` Rust tests (180 library, 6 binary; 1 ignored), Clippy (exit 0 with 25 library/29 test warnings in existing lint debt), release build, `cargo fmt`, both real server smokes, and three real GUI-client save/restart/reconnect cycles. The Python suite (19 tests and compilation) passed on the preceding source commit; the current changes are Rust-only. GitHub Actions were not run; all checks were local.
+- M1 is not complete yet. The report-reservation source fix and test-hardening commit are local and not yet pushed; ledger updates and a new independent strict review of the resulting exact PR head remain. Keep PR #55 Draft and unmerged until that review has no findings and M1 evidence remains valid on the reviewed head.
 
 ## Not proved
 
@@ -31,8 +31,8 @@ Updated: 2026-10-19T08:33:36Z
 
 ## Next executable actions
 
-1. Commit the evidence-ledger update separately from implementation commit `22162d4a`, then push both commits to PR #55.
-2. Obtain an independent strict review of that exact pushed head. Fix any finding, repeat affected verification, and request another exact-head review before marking the PR ready or merging.
+1. Commit the updated verification/status/blocker ledgers separately, then push the source and ledger commits to PR #55.
+2. Obtain an independent strict review of the exact pushed head. Fix any finding, repeat affected verification, and request another exact-head review before marking the PR ready or merging.
 3. Continue M2 through M12 in dependency order on dedicated work branches/worktrees, updating the durable ledgers after each implementation and verification step. Keep this Goal active until M12's same-release-candidate acceptance is proved.
 
 ## Recovery notes
