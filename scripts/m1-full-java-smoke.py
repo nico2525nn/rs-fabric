@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
-# Keep the persistence probe in the server's startup-loaded spawn chunk.
-BLOCK_POSITION = "0 90 0"
+# Load the probe chunk explicitly; a generated world's spawn is seed-dependent.
+BLOCK_POSITION = "512 90 -768"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_BLOCK_PRESENT"
@@ -207,6 +207,13 @@ def connect_client(host, port, username=PLAYER_NAME):
     raise TimeoutError("Minecraft did not complete protocol-763 login and Game Join")
 
 
+def send_server_command(server, command):
+    if server.process.poll() is not None:
+        raise RuntimeError(f"Minecraft exited before server command {command!r}")
+    server.process.stdin.write(command + "\n")
+    server.process.stdin.flush()
+
+
 def run_server_command(server, command, expected_server_text, timeout=10):
     expected_values = (
         (expected_server_text,)
@@ -214,8 +221,7 @@ def run_server_command(server, command, expected_server_text, timeout=10):
         else tuple(expected_server_text)
     )
     first_new_line = len(server.lines)
-    server.process.stdin.write(command + "\n")
-    server.process.stdin.flush()
+    send_server_command(server, command)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if any(
@@ -229,6 +235,77 @@ def run_server_command(server, command, expected_server_text, timeout=10):
             raise RuntimeError(f"Minecraft exited while running server command {command!r}")
         time.sleep(0.05)
     raise TimeoutError(f"Minecraft did not confirm server command {command!r}")
+
+
+def wait_for_probe_chunk_state(server, marker, loaded, retry_interval=0.5, timeout=30):
+    if retry_interval <= 0:
+        raise ValueError("probe chunk check retry interval must be positive")
+    state = "loaded" if loaded else "unloaded"
+    condition = "if" if loaded else "unless"
+    command = f"execute {condition} loaded {BLOCK_POSITION} run say {marker}"
+    first_new_line = len(server.lines)
+    deadline = time.monotonic() + timeout
+    next_attempt = 0.0
+    while time.monotonic() < deadline:
+        if any(marker in line for line in server.lines[first_new_line:]):
+            print(f"MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state={state} position={BLOCK_POSITION}")
+            return
+        if server.process.poll() is not None:
+            raise RuntimeError(f"Minecraft exited before the persistence probe chunk became {state}")
+        now = time.monotonic()
+        if now >= next_attempt:
+            send_server_command(server, command)
+            next_attempt = now + retry_interval
+        time.sleep(0.05)
+    raise TimeoutError(f"Minecraft did not confirm the persistence probe position was {state}: {BLOCK_POSITION!r}")
+
+
+def probe_chunk_coordinates(block_position=BLOCK_POSITION):
+    try:
+        x, _y, z = (int(part) for part in block_position.split())
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(f"invalid three-coordinate block position: {block_position!r}") from error
+    return x // 16, z // 16
+
+
+def probe_region_coordinates(block_position=BLOCK_POSITION):
+    chunk_x, chunk_z = probe_chunk_coordinates(block_position)
+    return chunk_x // 32, chunk_z // 32
+
+
+def probe_region_file_name(block_position=BLOCK_POSITION):
+    region_x, region_z = probe_region_coordinates(block_position)
+    return f"r.{region_x}.{region_z}.mca"
+
+
+def probe_chunk_origin_coordinates(block_position=BLOCK_POSITION):
+    chunk_x, chunk_z = probe_chunk_coordinates(block_position)
+    return chunk_x * 16, chunk_z * 16
+
+
+def ensure_probe_chunk_loaded(server, cycle, retry_interval=0.5, timeout=30):
+    chunk_x, chunk_z = probe_chunk_coordinates()
+    block_x, block_z = probe_chunk_origin_coordinates()
+    unloaded_marker = f"RS_FABRIC_M1_PROBE_CHUNK_UNLOADED_{cycle}"
+    send_server_command(server, f"forceload remove {block_x} {block_z}")
+    wait_for_probe_chunk_state(
+        server,
+        unloaded_marker,
+        loaded=False,
+        retry_interval=retry_interval,
+        timeout=timeout,
+    )
+    send_server_command(server, f"forceload add {block_x} {block_z}")
+    print(f"MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk={chunk_x},{chunk_z}")
+    loaded_marker = f"RS_FABRIC_M1_PROBE_CHUNK_LOADED_{cycle}"
+    wait_for_probe_chunk_state(
+        server,
+        loaded_marker,
+        loaded=True,
+        retry_interval=retry_interval,
+        timeout=timeout,
+    )
+    return loaded_marker
 
 
 def free_loopback_port():
@@ -507,6 +584,7 @@ def main():
                 raise RuntimeError(f"Mixin did not appear in server output; log={server.log_path}")
             if not any("RS_FABRIC_EXECUTION_MODE_SELECTED mode=FULL_JAVA" in line for line in server.lines):
                 raise RuntimeError(f"ordinary selector did not choose FULL_JAVA; log={server.log_path}")
+            ensure_probe_chunk_loaded(server, cycle)
 
             with socket.create_connection(("127.0.0.1", port), timeout=10) as status_socket:
                 status_socket.settimeout(10)
@@ -546,7 +624,7 @@ def main():
             observer_report_path, observer_report = verify_mixin_observer_report(log_text)
 
             world_root = game_directory / world_name
-            region = world_root / "region" / "r.0.0.mca"
+            region = world_root / "region" / probe_region_file_name()
             player_data = world_root / "playerdata" / f"{player_uuid}.dat"
             if not (world_root / "level.dat").is_file() or not region.is_file():
                 raise RuntimeError(f"Minecraft did not persist the world after run {cycle}: {world_root}")
@@ -561,6 +639,7 @@ def main():
                     "statusProtocol": status["version"]["protocol"],
                     "playerUuid": str(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
+                    "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
                     "serverAction": server_action,
                     "clientAction": "protocol_login_then_disconnect",
@@ -590,6 +669,8 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkResetBeforeForceLoad": True,
+            "probeChunkForceLoaded": True,
             "duplicateStartRefused": duplicate_start_checked,
             "eulaPreservedByteForByte": True,
             "threeStartStopRestartCycles": runs,

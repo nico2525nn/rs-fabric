@@ -68,5 +68,13 @@ class ActivePrismProfileTest(unittest.TestCase):
             script_module.active_prism_minecraft_profile(self.root)
 
 
+class SharedProbePositionTest(unittest.TestCase):
+    def test_server_block_acknowledgement_uses_the_shared_probe_position(self):
+        self.assertEqual(
+            "Changed the block at 512, 90, -768",
+            script_module.SERVER_BLOCK_CHANGE_TEXT,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

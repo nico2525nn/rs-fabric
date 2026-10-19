@@ -98,9 +98,29 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 
 ## ADR-0012 — Keep M1 persistence probes inside the loaded spawn chunk
 
-- **Status:** accepted
+- **Status:** superseded by ADR-0013
 - **Decision:** Locate the M1 smoke block at `0 90 0`, inside the server's startup-loaded spawn chunk, for both server-console and real GUI-client persistence probes.
-- **Reason:** The previous probe coordinate was outside the initial loaded area and caused the server to reject the operation with `That position is not loaded`, making the integration dependent on incidental chunk loading.
+- **Reason:** This assumption was disproved by a post-merge rerun: world spawn was `(144,79,-288)`, and probe `(0,90,0)` was not loaded. The server returned `That position is not loaded`.
 - **Evidence:** Commit `b6e6ca97` changes the shared probe constant. The final product head `957ca16f` passed the local three-cycle server smoke and three-cycle Prism GUI smoke, with the same block checked after restarts 2 and 3; both reports are listed in `VERIFICATION.md`.
-- **Impact:** The smoke tests world edits and persistence deterministically without requiring a command to mutate an unloaded chunk. It remains a test fixture and makes no claim about arbitrary chunk behavior.
+- **Impact:** The chosen coordinate is retained, but it is not inherently loaded. ADR-0013 adds explicit loading and a runtime loaded-state check before test access.
 - **Reversal:** If the probe changes to a separate chunk, explicitly load that chunk in the disposable fixture before the first operation and verify reload semantics across restarts.
+
+
+## ADR-0013 — Reset, force-load, and verify the M1 persistence probe chunk
+
+- **Status:** accepted for the M1 test fixture; merge gate requires independent exact-head review
+- **Decision:** Before each server or GUI persistence cycle, send `forceload remove` for the probe chunk, repeat `execute unless loaded <probe> run say <unique-marker>` until Minecraft confirms it is unloaded, then issue `forceload add` using the chunk's 16-aligned block-column origin. Repeat `execute if loaded <probe> run say <unique-marker>` until Minecraft confirms it is loaded. All state probes are bounded and fail closed.
+- **Reason:** World spawn coordinates are generated from the fixture seed. Probe `(0,90,0)` was not loaded when the marked fixture spawned at `(144,79,-288)`. The first follow-up's origin coordinate accidentally made chunk-index and block-column arguments equal; in Minecraft 1.20.1 the pinned `ColumnPosArgument` converts block-column coordinates to chunk indices. A persistent force-load could also let later test runs pass without actually testing the add operation.
+- **Evidence:** The final non-origin probe `(512,90,-768)` maps to chunk `(32,-48)`. Regression tests cover negative coordinates, conversion back to chunk-origin block coordinates, stale-force-load removal, delayed loaded-state observation, and closed timeout behavior. Three-cycle installed-server and licensed Prism GUI runs confirmed unloaded → force-loaded → loaded on each restart; both exercised saved block state and post-Mixin reports. Final evidence is listed in `VERIFICATION.md`.
+- **Impact:** Only the marked disposable M1 fixture is changed. Its prior probe force-load is removed and the target is force-loaded only after an unloaded-state confirmation. No user world or production selector behavior changes. `PLAN.md` architecture is unchanged. M1 stays open until the isolated follow-up diff passes strict review and merges.
+- **Reversal:** Remove the force-load only if the smoke derives and verifies the actual runtime-loaded probe position through an equally deterministic mechanism.
+
+
+## ADR-0014 — Derive the M1 persistence region from the probe chunk
+
+- **Status:** accepted for the disposable M1 integration fixture; exact-head review pending
+- **Decision:** Calculate region coordinates from the probe's floor-divided chunk coordinates and inspect that region file in both the installed-server and real-client reports. Include the relative region filename beside the byte count.
+- **Reason:** Probe `(512,90,-768)` is in chunk `(32,-48)`, which belongs to region `(1,-2)`. Checking `r.0.0.mca` could pass because unrelated spawn-region data existed, while giving no evidence about the probe's persisted chunk.
+- **Evidence:** Source commit `db65aba8` maps the probe to `region/r.1.-2.mca`; boundary tests include negative coordinates at `-1` and `-512`. Fresh three-cycle reports show the expected region filename and non-empty data while the server verifies the saved block and the real GUI client rechecks it after restarts 2 and 3. See `VERIFICATION.md`.
+- **Impact:** The change is limited to test evidence and the isolated M1 fixture. `PLAN.md`, runtime behavior, selector behavior, and world format are unchanged.
+- **Reversal:** Remove the region-size check only if equivalent evidence decodes the target chunk from the correct world/dimension storage and verifies its state after restart.

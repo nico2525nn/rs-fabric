@@ -19,7 +19,6 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BLOCK_POSITION = "0 90 0"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_GUI_CLIENT_BLOCK_OBSERVED"
@@ -39,6 +38,8 @@ def load_full_java_smoke():
 
 
 smoke = load_full_java_smoke()
+BLOCK_POSITION = smoke.BLOCK_POSITION
+SERVER_BLOCK_CHANGE_TEXT = f"Changed the block at {', '.join(BLOCK_POSITION.split())}"
 
 
 def find_minecraft_window(display):
@@ -338,6 +339,7 @@ def main():
             )
             active_server = server
             server.wait_ready()
+            smoke.ensure_probe_chunk_loaded(server, cycle)
             if not any("Loading Minecraft 1.20.1 with Fabric Loader" in line for line in server.lines):
                 raise RuntimeError(f"real Fabric Loader did not appear; log={server.log_path}")
             if not any("SpongePowered MIXIN Subsystem Version=" in line for line in server.lines):
@@ -411,9 +413,9 @@ def main():
                 f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {BLOCK_OBSERVATION}",
             ]
             send_client_command(display, client_commands[0])
-            wait_for_server_line(server, "Changed the block at 0, 90, 0")
+            wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
             send_client_command(display, client_commands[1])
-            wait_for_server_line(server, "Changed the block at 0, 90, 0")
+            wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
             send_client_command(display, client_commands[2])
             wait_for_server_line(server, BLOCK_OBSERVATION)
 
@@ -431,7 +433,7 @@ def main():
             observer_report_path, observer_report = smoke.verify_mixin_observer_report(log_text)
 
             world_root = game_directory / world_name
-            region = world_root / "region" / "r.0.0.mca"
+            region = world_root / "region" / smoke.probe_region_file_name()
             player_data = world_root / "playerdata" / f"{player_uuid}.dat"
             if not (world_root / "level.dat").is_file() or not region.is_file() or region.stat().st_size <= 4096:
                 raise RuntimeError(f"Minecraft did not persist a non-empty world after cycle {cycle}: {world_root}")
@@ -455,6 +457,7 @@ def main():
                     "sameWorldBlockVerified": BLOCK_ID,
                     "playerUuid": str(player_uuid),
                     "playerDataBytes": player_data.stat().st_size,
+                    "regionFile": str(region.relative_to(world_root)),
                     "regionBytes": region.stat().st_size,
                     "postMixinObserverReport": str(observer_report_path),
                     "postMixinProbeObserved": observer_report["probeMarkerObserved"],
@@ -479,6 +482,8 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkResetBeforeForceLoad": True,
+            "probeChunkForceLoaded": True,
             "eulaPreservedByteForByte": True,
             "threeRealGuiClientSaveRestartReconnectCycles": runs,
         }
