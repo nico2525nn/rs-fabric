@@ -1,0 +1,61 @@
+# Goal Verification Ledger
+
+All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. Historical documentation is not a substitute for retesting a modified head.
+
+## Baseline identity
+
+- Remote: `https://github.com/nico2525nn/rs-fabric`
+- Default branch: `main`
+- Baseline SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84` (`feat(phase8): prove supervised Hybrid promotion [skip ci]`)
+- Fetched and verified against `origin/main` on 2026-10-19 UTC.
+- The previous `rs-fabric-phase4` worktree is clean on `main` at `a269f1a`, 103 commits behind; it was not modified.
+- Baseline tag: none. See ADR-0002.
+
+## Local environment
+
+| Component | Observed value | Storage / notes |
+|---|---|---|
+| OS / architecture | Linux 7.0.0-34-generic, x86_64 | D drive is mounted as FUSE (`fuseblk`) |
+| Rust | `rustc 1.98.1`, `cargo 1.98.1` | Cargo lockfile used |
+| Java runtime/build host | OpenJDK `25.0.4.1` | `/usr/lib/jvm/java-25-openjdk-amd64` |
+| Minecraft toolchain | Temurin `17.0.20.1`; `javac 17.0.20.1` | `/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17` |
+| Gradle | Wrapper `9.8.1`, distribution SHA-256 pinned in `gradle-wrapper.properties` | `GRADLE_USER_HOME` under the persistent D-drive cache |
+| Cargo cache / target | `cargo-home` / `cargo-target` | `/run/media/nico/d/学校/app/rs-fabric-cache` |
+| Temporary files | `tmp` | `/run/media/nico/d/学校/app/rs-fabric-cache/tmp`; do not put large outputs in `/tmp` |
+| Disk | D drive 477 GiB total, 404 GiB used, 74 GiB free (85%); `/tmp` is a 31 GiB tmpfs with 23 GiB free | Check free space before/after heavyweight runs |
+
+## Dependency pins and artifact identities
+
+- Pumpkin `f15db29d2966727da35a813eb7e0aaa4ba62a6d0`; Valence `c4177cab47ae109c848a431756d5d7c0207c05ed`.
+- Minecraft `1.20.1`; Fabric Loader `0.19.5`; Fabric API `0.92.12+1.20.1`; Yarn `1.20.1+build.10`; Loom `1.18.3`; Gradle `9.8.1`; runtime Java `17`; Gradle host Java `25+`.
+- Create Fabric `6.0.8.1+build.1744-mc1.20.1`; its SHA-512 is recorded in `PLAN.md` and `scripts/create_artifact.py`.
+- Gradle wrapper distribution checksum is in `fabric-frontend/gradle/wrapper/gradle-wrapper.properties` and is verified by Gradle Wrapper.
+- Goal plan copy SHA-256: `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`, matching the original untracked `PLAN2.md` byte-for-byte.
+
+## Baseline test matrix
+
+| Check | Exact command / scope | Result on baseline SHA | Persistent log |
+|---|---|---|---|
+| Rust formatting | `cargo fmt --all -- --check` | Pass | `logs/cargo-fmt.log` |
+| Rust unit/integration, default features | `cargo test --locked -p rs-fabric-runtime` | Pass: 156 library + 4 binary + 1 CLI feature-gate; one Gradle-generated-input test intentionally ignored | `logs/cargo-test-no-jni.log` |
+| Rust JNI callback feature | `cargo test --locked --features jvm-callback -p rs-fabric-runtime` | Pass: 162 library + 6 binary; one Gradle-generated-input test intentionally ignored | `logs/cargo-test-jvm-callback.log` |
+| Gradle wrapper version | `./gradlew --no-daemon -Dorg.gradle.java.home=... -Dorg.gradle.java.installations.paths=... --version` | Pass: Gradle 9.8.1, launcher/daemon JDK 25.0.4.1 | `logs/gradle-version.log` |
+| Cargo lint | `cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback` | Exit 0; reports 26 library and 30 test lints. No `-D warnings` threshold is configured; warning debt remains visible in the log. | `logs/cargo-clippy.log` |
+| Gradle unit/build | `./gradlew --no-daemon -Dorg.gradle.java.home=... -Dorg.gradle.java.installations.paths=... clean test build` | Pass: `BUILD SUCCESSFUL`, 55 tasks | `logs/gradle-build.log` |
+| Protocol 763 | `python3 scripts/phase1-smoke.py` against a local `cargo run --locked -p rs-fabric-runtime` loopback server, random port, offline-auth test switch | Pass: status/login, protocol 763, 49 chunks, compression, Keep Alive; child stopped by test harness | `logs/phase1-smoke.log` |
+| Fabric/Mixin/runtime guard | `python3 scripts/phase4-smoke.py --include-phase8-runtime-guard` | Running; see current log | `logs/phase4-runtime-guard.log` |
+| FullJava and Create | `python3 scripts/phase8-full-java-smoke.py`, `python3 scripts/phase9-create-smoke.py` | Pending | `logs/phase8-full-java.log`, `logs/phase9-create.log` |
+| Create spatial / performance | `python3 scripts/phase10-create-spatial-smoke.py`, `python3 scripts/phase4-smoke.py --phase11-only` | Pending | `logs/phase10-create-spatial.log`, `logs/phase11-benchmark.log` |
+| Hybrid promotion | `python3 scripts/phase8-promotion-smoke.py` | Pending | `logs/phase8-promotion.log` |
+| CI selection tests | `python3 -m unittest discover -s scripts -p 'test_phase4_smoke.py'`; Python syntax check | Pass: 13 unit tests and syntax compilation for six smoke runners | `logs/smoke-selection.log` |
+| Goal workflow syntax | Python YAML parse of `.github/workflows/goal-fast-checks.yml` | Generic YAML parse passes; `actionlint` is not installed. GitHub will parse the workflow after branch push; no Actions run is planned for M0. | `logs/goal-workflow-lint.log` |
+
+Every smoke run uses `RS_FABRIC_CACHE_ROOT=/run/media/nico/d/学校/app/rs-fabric-cache`; runners direct Cargo targets, Gradle home, generated worlds, and TMPDIR there. Smoke commands will be checked against each script's actual options before execution. A CI workflow dispatch or Actions status is not implied by local success.
+
+## Existing CI and PR inventory
+
+- `.github/workflows/phase4-smoke-selection.yml`: `pull_request` with narrow path filter and `workflow_dispatch`; 5-minute Ubuntu unit/syntax job.
+- `.github/workflows/world-authority-platform.yml`: `pull_request` for Rust/workflow paths and `workflow_dispatch`; three-OS matrix with 30-minute per-job timeout.
+- The M0 ledger PR changes neither workflow's selected inputs. `goal-fast-checks.yml` is dispatch-only to provide a concise on-demand build/test path without creating another automatic PR run.
+- Draft PR inventory and decision: see `DECISIONS.md` (PRs #9/#35/#37/#39). No draft PR has been merged or closed.
+- GitHub Actions were not run in the baseline audit.
