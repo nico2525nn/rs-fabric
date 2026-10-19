@@ -1,17 +1,3 @@
-#[cfg(target_os = "linux")]
-use std::{
-    fs::File,
-    io::Write,
-    os::fd::{AsRawFd, FromRawFd, OwnedFd},
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
-    process::{Child, ExitStatus, Stdio},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
-    },
-    thread,
-    time::{Duration, Instant},
-};
 use std::{
     fs::{self, Metadata},
     io::Read,
@@ -19,6 +5,20 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     time::SystemTime,
+};
+#[cfg(target_os = "linux")]
+use std::{
+    fs::{File, OpenOptions},
+    io::Write,
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    process::{Child, ExitStatus, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -315,6 +315,8 @@ const MAX_MOD_DIRECTORY_DEPTH: usize = 16;
 const OBSERVER_OUTPUT_PROPERTY: &str = "rsfabric.observer.output";
 const OBSERVER_REPORT_NAME_PREFIX: &str = "installed-observer-";
 const OBSERVER_REPORT_DIRECTORY_NAME: &str = "rs-fabric-observer-reports";
+const OBSERVER_REPORT_ALLOCATION_LOCK_NAME: &str = ".allocation-lock";
+const OBSERVER_REPORT_LOCK_SUFFIX: &str = ".lock";
 const MAX_OBSERVER_REPORTS: usize = 256;
 const MAX_OBSERVER_REPORT_DIRECTORY_ENTRIES: usize = 4096;
 const MAX_STALE_OBSERVER_REPORT_TEMP_AGE: std::time::Duration =
@@ -436,6 +438,7 @@ struct ResolvedLaunch {
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
     expected_server_bind: Option<ExpectedServerBind>,
+    _observer_report_lifetime_lock: Option<std::fs::File>,
 }
 
 #[cfg(target_os = "linux")]
@@ -458,6 +461,12 @@ struct GeneratedLaunchInputs {
     world_authority_native_agent_path: Option<PathBuf>,
     world_authority_native_agent_sha256: Option<String>,
     pinned_server_jar: Option<(PathBuf, String)>,
+    observer_report_lifetime_lock: Option<std::fs::File>,
+}
+
+struct InstalledObserverReportReservation {
+    path: PathBuf,
+    _lifetime_lock: std::fs::File,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -676,6 +685,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         fingerprint,
         fingerprint_failure,
         expected_server_bind,
+        _observer_report_lifetime_lock: generated_launch_inputs.observer_report_lifetime_lock,
     })
 }
 
@@ -685,8 +695,9 @@ fn resolve_installed_fabric_server(
     let installation = fabric_install::inspect(game_directory)?;
     let observer_agent_path = runtime_artifact_path("rs-fabric-frontend-agent.jar")?;
     let bridge_jar_path = runtime_artifact_path("rs-fabric-bridge.jar")?;
-    let observer_report_path = installed_observer_report_path(game_directory)?;
-    let observer_report_path = observer_report_path
+    let observer_report_reservation = installed_observer_report_path(game_directory)?;
+    let observer_report_path = observer_report_reservation
+        .path
         .to_str()
         .ok_or_else(|| "installed observer report path is not valid UTF-8".to_string())?;
     #[cfg(target_os = "linux")]
@@ -742,6 +753,7 @@ fn resolve_installed_fabric_server(
         world_authority_native_agent_path: native_agent_path,
         world_authority_native_agent_sha256,
         pinned_server_jar: Some((installation.server_jar, installation.server_jar_sha256)),
+        observer_report_lifetime_lock: Some(observer_report_reservation._lifetime_lock),
     };
     Ok((config, config_bytes, inputs))
 }
@@ -783,15 +795,26 @@ fn runtime_artifact_path(file_name: &str) -> Result<PathBuf, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, String> {
+fn installed_observer_report_path(
+    game_directory: &Path,
+) -> Result<InstalledObserverReportReservation, String> {
+    let report_directory = installed_observer_report_directory()?;
+    reserve_installed_observer_report_path_at(&report_directory, game_directory)
+}
+
+#[cfg(target_os = "linux")]
+fn reserve_installed_observer_report_path_at(
+    report_directory: &Path,
+    game_directory: &Path,
+) -> Result<InstalledObserverReportReservation, String> {
     let game_directory = game_directory.to_str().ok_or_else(|| {
         format!(
             "installed Fabric server directory is not valid UTF-8: {}",
             game_directory.display()
         )
     })?;
-    let report_directory = installed_observer_report_directory()?;
-    reap_installed_observer_reports(&report_directory)?;
+    let allocation_lock = installed_observer_report_allocation_lock(report_directory)?;
+    reap_installed_observer_reports_locked(report_directory)?;
     let game_directory_digest = encode_hex(&Sha256::digest(game_directory.as_bytes()));
     for _ in 0..8 {
         let invocation_id = uuid::Uuid::new_v4();
@@ -799,7 +822,7 @@ fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, Stri
             "{OBSERVER_REPORT_NAME_PREFIX}{game_directory_digest}-{invocation_id}.json"
         ));
         match fs::symlink_metadata(&report_path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(report_path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Ok(_) => continue,
             Err(error) => {
                 return Err(format!(
@@ -808,8 +831,122 @@ fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, Stri
                 ));
             }
         }
+        let reservation_path = installed_observer_report_lock_path(&report_path)?;
+        let reservation = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(&reservation_path);
+        match reservation {
+            Ok(lifetime_lock) => {
+                if let Err(error) =
+                    lock_observer_report_file(&lifetime_lock, &reservation_path, false)
+                {
+                    drop(lifetime_lock);
+                    let _ = fs::remove_file(&reservation_path);
+                    return Err(error);
+                }
+                drop(allocation_lock);
+                return Ok(InstalledObserverReportReservation {
+                    path: report_path,
+                    _lifetime_lock: lifetime_lock,
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!(
+                    "cannot reserve installed observer report {}: {error}",
+                    reservation_path.display()
+                ));
+            }
+        }
     }
     Err("cannot allocate a unique installed observer report path".into())
+}
+
+#[cfg(target_os = "linux")]
+fn installed_observer_report_allocation_lock(report_directory: &Path) -> Result<File, String> {
+    let path = report_directory.join(OBSERVER_REPORT_ALLOCATION_LOCK_NAME);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(&path)
+        .map_err(|error| {
+            format!(
+                "cannot open installed observer report allocation lock {}: {error}",
+                path.display()
+            )
+        })?;
+    validate_observer_report_lock_file(&file, &path)?;
+    lock_observer_report_file(&file, &path, false)?;
+    Ok(file)
+}
+
+#[cfg(target_os = "linux")]
+fn installed_observer_report_lock_path(report_path: &Path) -> Result<PathBuf, String> {
+    let file_name = report_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| {
+            format!(
+                "installed observer report path is not valid UTF-8: {}",
+                report_path.display()
+            )
+        })?;
+    Ok(report_path.with_file_name(format!("{file_name}{OBSERVER_REPORT_LOCK_SUFFIX}")))
+}
+
+#[cfg(target_os = "linux")]
+fn validate_observer_report_lock_file(file: &File, path: &Path) -> Result<(), String> {
+    let metadata = file.metadata().map_err(|error| {
+        format!(
+            "cannot inspect installed observer report lock {}: {error}",
+            path.display()
+        )
+    })?;
+    if !metadata.is_file()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.permissions().mode() & 0o077 != 0
+    {
+        return Err(format!(
+            "installed observer report lock must be a private regular file owned by the current user: {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn lock_observer_report_file(file: &File, path: &Path, nonblocking: bool) -> Result<bool, String> {
+    let mut operation = libc::LOCK_EX;
+    if nonblocking {
+        operation |= libc::LOCK_NB;
+    }
+    loop {
+        // SAFETY: flock only observes the live descriptor owned by `file`.
+        if unsafe { libc::flock(file.as_raw_fd(), operation) } == 0 {
+            return Ok(true);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(libc::EINTR) {
+            continue;
+        }
+        if nonblocking
+            && (error.raw_os_error() == Some(libc::EWOULDBLOCK)
+                || error.raw_os_error() == Some(libc::EAGAIN))
+        {
+            return Ok(false);
+        }
+        return Err(format!(
+            "cannot lock installed observer report file {}: {error}",
+            path.display()
+        ));
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -854,10 +991,28 @@ fn installed_observer_report_directory() -> Result<PathBuf, String> {
     Ok(report_directory)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(test, target_os = "linux"))]
 fn reap_installed_observer_reports(report_directory: &Path) -> Result<(), String> {
+    let _allocation_lock = installed_observer_report_allocation_lock(report_directory)?;
+    reap_installed_observer_reports_locked(report_directory)
+}
+
+#[cfg(target_os = "linux")]
+struct ObserverReportCandidate {
+    report_path: PathBuf,
+    lock_path: PathBuf,
+    modified: SystemTime,
+    report_exists: bool,
+    lock_exists: bool,
+    active: bool,
+    // Keep a successfully acquired lock until all removals are complete.
+    lock_guard: Option<File>,
+}
+
+#[cfg(target_os = "linux")]
+fn reap_installed_observer_reports_locked(report_directory: &Path) -> Result<(), String> {
     let now = SystemTime::now();
-    let mut reports = Vec::new();
+    let mut report_paths = Vec::new();
     for (index, entry) in fs::read_dir(report_directory)
         .map_err(|error| {
             format!(
@@ -881,37 +1036,39 @@ fn reap_installed_observer_reports(report_directory: &Path) -> Result<(), String
         })?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        let is_report = name.starts_with(OBSERVER_REPORT_NAME_PREFIX) && name.ends_with(".json");
+        let is_report = name.starts_with(OBSERVER_REPORT_NAME_PREFIX)
+            && name.ends_with(".json")
+            && !name.ends_with(".json.lock");
+        let is_lock = name.starts_with(OBSERVER_REPORT_NAME_PREFIX) && name.ends_with(".json.lock");
         let is_temporary =
             name.starts_with(OBSERVER_REPORT_NAME_PREFIX) && name.ends_with(".json.tmp");
-        if !is_report && !is_temporary {
+        if !is_report && !is_lock && !is_temporary {
             continue;
         }
         let path = entry.path();
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            format!(
-                "cannot inspect installed observer report {}: {error}",
-                path.display()
-            )
-        })?;
-        if metadata.file_type().is_symlink()
-            || !metadata.is_file()
-            || metadata.uid() != unsafe { libc::geteuid() }
-        {
-            return Err(format!(
-                "installed observer report must be a regular file owned by the current user under its private directory: {}",
-                path.display()
-            ));
-        }
-        let modified = metadata.modified().map_err(|error| {
-            format!(
-                "cannot read installed observer report timestamp {}: {error}",
-                path.display()
-            )
-        })?;
         if is_temporary {
-            if now.duration_since(modified).unwrap_or_default()
-                >= MAX_STALE_OBSERVER_REPORT_TEMP_AGE
+            let metadata = inspect_observer_report_file(&path, "temporary")?.ok_or_else(|| {
+                format!(
+                    "installed observer report temporary disappeared: {}",
+                    path.display()
+                )
+            })?;
+            let modified = metadata.modified().map_err(|error| {
+                format!(
+                    "cannot read installed observer report timestamp {}: {error}",
+                    path.display()
+                )
+            })?;
+            let report_name = name.strip_suffix(".tmp").ok_or_else(|| {
+                format!("invalid installed observer report temporary name: {name}")
+            })?;
+            let report_path = report_directory.join(report_name);
+            let lock_path = installed_observer_report_lock_path(&report_path)?;
+            let active = observer_report_lock_is_active(&lock_path)?;
+            if !active
+                && (lock_path.exists()
+                    || now.duration_since(modified).unwrap_or_default()
+                        >= MAX_STALE_OBSERVER_REPORT_TEMP_AGE)
             {
                 fs::remove_file(&path).map_err(|error| {
                     format!(
@@ -921,28 +1078,194 @@ fn reap_installed_observer_reports(report_directory: &Path) -> Result<(), String
                 })?;
             }
         } else {
-            reports.push((modified, path));
+            let report_path = if is_lock {
+                let name = name
+                    .strip_suffix(OBSERVER_REPORT_LOCK_SUFFIX)
+                    .ok_or_else(|| {
+                        format!("invalid installed observer report lock name: {name}")
+                    })?;
+                report_directory.join(name)
+            } else {
+                path
+            };
+            if !report_paths.contains(&report_path) {
+                report_paths.push(report_path);
+            }
         }
     }
-    reports.sort_by(|(first_time, first_path), (second_time, second_path)| {
-        first_time
-            .cmp(second_time)
-            .then_with(|| first_path.cmp(second_path))
-    });
-    let reports_to_remove = reports.len().saturating_sub(MAX_OBSERVER_REPORTS - 1);
-    for (_, path) in reports.into_iter().take(reports_to_remove) {
-        fs::remove_file(&path).map_err(|error| {
+
+    let mut candidates = Vec::with_capacity(report_paths.len());
+    for report_path in report_paths {
+        let lock_path = installed_observer_report_lock_path(&report_path)?;
+        let report_metadata = inspect_observer_report_file(&report_path, "report")?;
+        let lock_file = open_existing_observer_report_lock(&lock_path)?;
+        let lock_exists = lock_file.is_some();
+        let lock_metadata =
+            lock_file
+                .as_ref()
+                .map(File::metadata)
+                .transpose()
+                .map_err(|error| {
+                    format!(
+                        "cannot inspect installed observer report lock {}: {error}",
+                        lock_path.display()
+                    )
+                })?;
+        let (active, lock_guard) = match lock_file {
+            Some(lock_file) => {
+                validate_observer_report_lock_file(&lock_file, &lock_path)?;
+                match lock_observer_report_file(&lock_file, &lock_path, true)? {
+                    true => (false, Some(lock_file)),
+                    false => (true, None),
+                }
+            }
+            None => (false, None),
+        };
+        let metadata = report_metadata.as_ref().or(lock_metadata.as_ref());
+        let Some(metadata) = metadata else {
+            continue;
+        };
+        let modified = metadata.modified().map_err(|error| {
             format!(
-                "cannot remove retained installed observer report {}: {error}",
-                path.display()
+                "cannot read installed observer report timestamp {}: {error}",
+                report_path.display()
             )
         })?;
+        candidates.push(ObserverReportCandidate {
+            report_path,
+            lock_path,
+            modified,
+            report_exists: report_metadata.is_some(),
+            lock_exists,
+            active,
+            lock_guard,
+        });
+    }
+
+    // A process that crashed between reserving a report path and starting Java
+    // leaves an unlocked sidecar but no report. It is safe to reclaim at once.
+    for candidate in &mut candidates {
+        if !candidate.report_exists && !candidate.active && candidate.lock_exists {
+            fs::remove_file(&candidate.lock_path).map_err(|error| {
+                format!(
+                    "cannot remove abandoned installed observer report reservation {}: {error}",
+                    candidate.lock_path.display()
+                )
+            })?;
+            candidate.lock_exists = false;
+            candidate.lock_guard.take();
+        }
+    }
+    candidates.retain(|candidate| candidate.report_exists || candidate.active);
+    candidates.sort_by(|first, second| {
+        first
+            .modified
+            .cmp(&second.modified)
+            .then_with(|| first.report_path.cmp(&second.report_path))
+    });
+
+    let active_count = candidates
+        .iter()
+        .filter(|candidate| candidate.active)
+        .count();
+    if active_count > MAX_OBSERVER_REPORTS - 1 {
+        return Err(format!(
+            "installed observer report capacity is exhausted by {active_count} active launches (limit {})",
+            MAX_OBSERVER_REPORTS - 1
+        ));
+    }
+    let mut excess = candidates.len().saturating_sub(MAX_OBSERVER_REPORTS - 1);
+    for candidate in &mut candidates {
+        if excess == 0 {
+            break;
+        }
+        if candidate.active {
+            continue;
+        }
+        if candidate.report_exists {
+            fs::remove_file(&candidate.report_path).map_err(|error| {
+                format!(
+                    "cannot remove retained installed observer report {}: {error}",
+                    candidate.report_path.display()
+                )
+            })?;
+            candidate.report_exists = false;
+        }
+        if candidate.lock_exists {
+            fs::remove_file(&candidate.lock_path).map_err(|error| {
+                format!(
+                    "cannot remove retained installed observer report lock {}: {error}",
+                    candidate.lock_path.display()
+                )
+            })?;
+            candidate.lock_exists = false;
+            candidate.lock_guard.take();
+        }
+        excess -= 1;
+    }
+    if excess != 0 {
+        return Err(format!(
+            "installed observer report capacity cannot be reclaimed under {}",
+            report_directory.display()
+        ));
     }
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+fn inspect_observer_report_file(path: &Path, kind: &str) -> Result<Option<Metadata>, String> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect installed observer report {kind} {}: {error}",
+                path.display()
+            ));
+        }
+    };
+    if metadata.file_type().is_symlink()
+        || !metadata.is_file()
+        || metadata.uid() != unsafe { libc::geteuid() }
+    {
+        return Err(format!(
+            "installed observer report {kind} must be a regular file owned by the current user under its private directory: {}",
+            path.display()
+        ));
+    }
+    Ok(Some(metadata))
+}
+
+#[cfg(target_os = "linux")]
+fn open_existing_observer_report_lock(path: &Path) -> Result<Option<File>, String> {
+    match OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)
+    {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!(
+            "cannot open installed observer report lock {}: {error}",
+            path.display()
+        )),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn observer_report_lock_is_active(path: &Path) -> Result<bool, String> {
+    let Some(file) = open_existing_observer_report_lock(path)? else {
+        return Ok(false);
+    };
+    validate_observer_report_lock_file(&file, path)?;
+    lock_observer_report_file(&file, path, true).map(|acquired| !acquired)
+}
+
 #[cfg(not(target_os = "linux"))]
-fn installed_observer_report_path(_game_directory: &Path) -> Result<PathBuf, String> {
+fn installed_observer_report_path(
+    _game_directory: &Path,
+) -> Result<InstalledObserverReportReservation, String> {
     Err("installed Fabric FullJava launch currently requires Linux".into())
 }
 
@@ -1558,6 +1881,7 @@ fn validate_generated_launch_attestation(
         world_authority_native_agent_path,
         world_authority_native_agent_sha256: world_authority_native_agent_digest,
         pinned_server_jar: None,
+        observer_report_lifetime_lock: None,
     })
 }
 fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
@@ -3468,14 +3792,14 @@ mod tests {
         authenticated_v2_readiness_manifest, classpath_content_sha256,
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        installed_observer_report_path, java_major_version, launch_agent_sha256,
-        reap_installed_observer_reports, require_eula_acceptance, resolve_launch,
-        select_and_launch, select_startup_mode, server_properties_snapshot,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
-        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX, PHASE4_RUN_MARKER,
-        PHASE4_RUN_MARKER_CONTENT,
+        installed_observer_report_lock_path, java_major_version, launch_agent_sha256,
+        reap_installed_observer_reports, require_eula_acceptance,
+        reserve_installed_observer_report_path_at, resolve_launch, select_and_launch,
+        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
+        validate_launch_config, FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind,
+        ModpackFingerprint, ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch,
+        StartupMode, FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX,
+        PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
     use super::{classpath_content_sha256_for_entries, CHILD_GRACEFUL_STOP_TIMEOUT};
@@ -4729,6 +5053,7 @@ mod tests {
             fingerprint: None,
             fingerprint_failure: None,
             expected_server_bind: None,
+            _observer_report_lifetime_lock: None,
         };
         let (completion_sender, completion_receiver) = mpsc::sync_channel(1);
         let supervisor = thread::spawn(move || {
@@ -5382,23 +5707,32 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn installed_observer_report_path_is_unique_for_each_launch_invocation() {
-        let directory = TestDirectory::new();
-        let first = installed_observer_report_path(directory.path()).unwrap();
-        let second = installed_observer_report_path(directory.path()).unwrap();
+        use std::os::unix::fs::PermissionsExt;
 
-        assert_ne!(first, second);
-        assert_eq!(
-            first.parent().unwrap().file_name().unwrap(),
-            std::ffi::OsStr::new(super::OBSERVER_REPORT_DIRECTORY_NAME)
-        );
+        let directory = TestDirectory::new();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let first =
+            reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
+        let second =
+            reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
+
+        assert_ne!(first.path, second.path);
+        assert_eq!(first.path.parent().unwrap(), directory.path());
         assert!(first
+            .path
             .file_name()
             .unwrap()
             .to_str()
             .unwrap()
             .starts_with(OBSERVER_REPORT_NAME_PREFIX));
-        assert!(!first.exists());
-        assert!(!second.exists());
+        assert!(!first.path.exists());
+        assert!(!second.path.exists());
+        assert!(installed_observer_report_lock_path(&first.path)
+            .unwrap()
+            .exists());
+        assert!(installed_observer_report_lock_path(&second.path)
+            .unwrap()
+            .exists());
     }
 
     #[cfg(target_os = "linux")]
@@ -5420,8 +5754,103 @@ mod tests {
 
         reap_installed_observer_reports(directory.path()).unwrap();
 
-        let retained = fs::read_dir(directory.path()).unwrap().count();
+        let retained = fs::read_dir(directory.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.ends_with(".json"))
+            })
+            .count();
         assert_eq!(retained, super::MAX_OBSERVER_REPORTS - 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installed_observer_report_reservations_bound_concurrent_pending_launches() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = TestDirectory::new();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let launch_count = super::MAX_OBSERVER_REPORTS + 1;
+        let barrier = Arc::new(std::sync::Barrier::new(launch_count));
+        let mut threads = Vec::with_capacity(launch_count);
+        for _ in 0..launch_count {
+            let report_directory = directory.path().to_path_buf();
+            let game_directory = directory.path().join("game");
+            let barrier = Arc::clone(&barrier);
+            threads.push(thread::spawn(move || {
+                barrier.wait();
+                reserve_installed_observer_report_path_at(&report_directory, &game_directory)
+            }));
+        }
+
+        let mut reservations = Vec::new();
+        let mut failures = Vec::new();
+        for worker in threads {
+            match worker.join().unwrap() {
+                Ok(reservation) => reservations.push(reservation),
+                Err(error) => failures.push(error),
+            }
+        }
+        assert_eq!(reservations.len(), super::MAX_OBSERVER_REPORTS);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(
+            failures[0].contains("capacity is exhausted"),
+            "{failures:?}"
+        );
+        let unique_paths = reservations
+            .iter()
+            .map(|reservation| reservation.path.clone())
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique_paths.len(), super::MAX_OBSERVER_REPORTS);
+        let reservation_files = fs::read_dir(directory.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".json.lock"))
+            .count();
+        assert_eq!(reservation_files, super::MAX_OBSERVER_REPORTS);
+        assert!(reap_installed_observer_reports(directory.path())
+            .unwrap_err()
+            .contains("capacity is exhausted"));
+
+        drop(reservations);
+        reap_installed_observer_reports(directory.path()).unwrap();
+        let remaining_entries = fs::read_dir(directory.path()).unwrap().count();
+        assert_eq!(
+            remaining_entries, 1,
+            "only the allocation lock should remain"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installed_observer_report_temp_is_kept_until_its_launch_releases_the_reservation() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = TestDirectory::new();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let reservation =
+            reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
+        let report_name = reservation.path.file_name().unwrap().to_string_lossy();
+        let temporary = directory.path().join(format!("{report_name}.tmp"));
+        fs::write(&temporary, b"partial observer report").unwrap();
+
+        reap_installed_observer_reports(directory.path()).unwrap();
+        assert!(
+            temporary.exists(),
+            "a live launch owns its temporary report"
+        );
+
+        drop(reservation);
+        reap_installed_observer_reports(directory.path()).unwrap();
+        assert!(
+            !temporary.exists(),
+            "an abandoned temporary report is reclaimed"
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[test]
