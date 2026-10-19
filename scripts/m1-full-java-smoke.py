@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
-BLOCK_POSITION = "151 90 -279"
+# Keep the persistence probe in the server's startup-loaded spawn chunk.
+BLOCK_POSITION = "0 90 0"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_BLOCK_PRESENT"
