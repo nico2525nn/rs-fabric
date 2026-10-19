@@ -1,10 +1,10 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T15:08:44Z
+Updated: 2026-10-19T15:21:56Z
 
-- Base `main` SHA: `ac8b6a366fc93a5bf40901c4849cb13b0fce2fe1`
-- Working branch / worktree: `goal/m3-world-authority` / `/run/media/nico/d/学校/app/rs-fabric-m3-world-authority`
-- Current milestone: M2 follow-up PR #59 was independently reviewed at exact head `c042d661e92aba228922fbe39727c693ca8ba7e2` with zero actionable findings (8/10), then merged through the PR as `ac8b6a366fc93a5bf40901c4849cb13b0fce2fe1`. The content commit `ac62a492` and final merge commit have the same tree as the reviewed PR head (`4f49cb2e`). After the first squash request returned a base-modified error while creating the content commit, a no-tree-change merge recorded the reviewed PR ancestry; no source changes were duplicated. On that exact tree, post-merge Rust default tests passed (176 library, 4 binary, 1 CLI gate; 1 ignored), JNI tests passed (182 library, 6 binary; 1 ignored), local Linux equivalents of the platform workflow filters passed (32/33/5), and build, format, `git diff --check`, and unchanged-`PLAN.md` checks passed. Logs and hashes are in `VERIFICATION.md`. No new Actions run was used; the earlier run `39271964772` remains cancelled. M3 is now active; terrain parity, broad Vanilla behavior, and single Rust/Fabric world authority remain unproven.
+- Base `main` SHA: `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`
+- Working branch / worktree: `goal/m3-single-authority-vertical-slice` / `/run/media/nico/d/学校/app/rs-fabric-m3-world-authority`
+- Current milestone: PR #60 was independently reviewed at exact head `5f443a87ef5eb23521ef88667111616c71f07de6` with zero actionable findings (8/10), then merged by squash as `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`. The new M3 implementation branch starts directly from that main SHA. M3 is active and incomplete. A read-only independent audit found no existing path that unifies the Rust protocol server's world/session/tick with the Fabric server. Proposed `ADR-0015` distinguishes per-domain state ownership from the single ordered persistence commit authority while preserving `PLAN.md`. The contract PR is being prepared and has not passed review or merge. The existing exact-tree M2 post-merge Rust tests, platform-filter equivalents, build, and format checks remain recorded in `VERIFICATION.md`; they are not M3 evidence. No new Actions run was used; historical run `39271964772` remains cancelled.
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
 - Merged M1 follow-up PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), reviewed head `bb1a0afbc33e1fc686967c8a672b7eef8f1296fb`, squash merge `0478f67899d99e9d9c55afb646db3b4162ea9c9c`. Independent exact-head strict review found zero findings and scored 8/10. The probe is `(512,90,-768)` in chunk `(32,-48)` and region `(1,-2)`; both runners check the unloaded/load transition and report `region/r.1.-2.mca`. Server and real Prism GUI integrations were repeated after merge on the same Git tree. Evidence and the build-artifact correction are in `VERIFICATION.md`.
 
@@ -33,13 +33,13 @@ Updated: 2026-10-19T15:08:44Z
 
 ## Next executable actions
 
-1. Resolve B-M3 in the current isolated worktree: map the real world, tick, player-session, network, callback, and save authorities in each mode against `PLAN.md`; specify bounded/versioned Rust–Java messages and ownership boundaries; then implement one saveable world that a real Minecraft client can observe through the Rust network path.
-2. Fault-inject duplicate writers/ticks, stale generations, callback reordering, thread violations, save failure, restart, and authority handoff; keep each reviewable implementation slice in its own pushed PR with exact-head local build, test, integration, and independent review evidence. Update all goal ledgers after each slice.
-3. Continue M4–M12 in dependency order, keeping unknown Mod behavior on safe Java fallback. Do not close the Goal until all M12 acceptance evidence passes on one release-candidate tree and the independent final review is at least 6/10 with zero findings.
+1. Open the M3 authority-contract PR and complete exact-head independent review; resolve every actionable finding before merging.
+2. Prototype the bounded, versioned world transaction and single Rust-driven tick boundary, then implement a saveable real-world vertical slice with a pinned Fabric Mod and a real client on the Rust network path. Keep ordinary Hybrid selection disabled until its complete M3 gate passes.
+3. Continue M3 fault injection and integration, then proceed through M4–M12 in dependency order. Do not close the Goal until all M12 acceptance evidence passes on one release-candidate tree and the independent final review has zero findings and scores at least 6/10.
 
 ## Recovery notes
 
 - `PLAN.md` remains the architecture source. `docs/goal/MASTER_PLAN.md` is the byte-for-byte M0–M12 plan copy. The original `PLAN2.md` remains untouched.
-- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, and M2 test follow-up PR #59 at `ac8b6a36`. The final M2 merge tree equals PR #59 reviewed head `c042d661`; the intermediate content commit `ac62a492` has the same tree. No direct `main` commit was made. The active isolated M3 worktree was based on the resulting `main` and is clean at the start of M3 implementation.
+- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, M2 test follow-up PR #59 at `ac8b6a36`, and M2 ledger PR #60 at `78ffe4e1`. The M3 implementation worktree is isolated on `goal/m3-single-authority-vertical-slice`; no `main` commit was made directly. The user-root `PLAN2.md` is untracked user data and remains untouched; its SHA-256 matches `docs/goal/MASTER_PLAN.md` exactly.
 - Keep raw Prism logs and account data local. The committed ledger contains test scope and sanitized results only.
 - Keep the Goal active through M12's same-RC acceptance audit.

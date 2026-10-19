@@ -530,3 +530,18 @@ Post-merge checks ran against content commit `ac62a492` in the isolated M3 workt
 | Runtime build | `cargo build --locked -p rs-fabric-runtime` | Pass. | `/home/nico/.cache/rs-fabric-goal-m2/logs/m2-postmerge-ac62-cargo-build.log` — `60f2093730d4a97d07241e8b2ab1fa4227541a2862cf5e808bf75102ebd554c4`. |
 
 `git diff --check` and `git diff --quiet origin/main -- PLAN.md` passed. `gh pr checks 59 --watch=false` reported no hosted checks. No new Actions run was used; all changed-code checks were reproduced locally, and the prior hosted run `39271964772` remains cancelled rather than counted as a pass. This follow-up changes test-fixture deadlines and child ownership only; it adds no M2 gameplay compatibility claim.
+
+## M3 authority audit and contract — base main `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`
+
+The source plan supplied at the repository root is named `PLAN2.md` (untracked user data). Its SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`, identical to `docs/goal/MASTER_PLAN.md`. Root `PLAN.md` remains unchanged and is the architecture source.
+
+An independent read-only audit of exact main `78ffe4e1` found no current production path that shares a live world, tick, or player session between Rust and Fabric:
+
+- `runtime-rust/src/main.rs:95-132` starts Valence networking, a chunk worker, and the Rust tick clock. `runtime-rust/src/pumpkin_adapter.rs:85-96,147-203,249-279` uses a fresh Pumpkin `Level` for generation batches and adapts chunks to per-client `ChunkLayer` views; this is not a persistent mutable world store.
+- `runtime-rust/src/tick.rs:5-64` advances a separate Rust clock. `runtime-rust/src/main.rs:375-422` sends those tick numbers to Java. The embedded Minecraft server is launched on its own Java thread (`fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java:302-353,520-546`), and `Phase4EventProbeMod` manually invokes `ServerTickEvents.END_SERVER_TICK` (`fabric-frontend/src/main/java/dev/rsfabric/frontend/Phase4EventProbeMod.java:255-267`). The probe does not replace or control the normal Minecraft server tick loop.
+- `runtime-rust/src/world_authority.rs:62-68,97-119` and `runtime-rust/src/java_bridge.rs:1743-1772` provide filesystem authority exclusion for the Java world; they do not attach Rust chunk views to that world or transfer game state.
+- `runtime-rust/src/execution_profile.rs:534-542,2205-2208` continues to select `FULL_JAVA` only. No Hybrid admission change is made by the authority-contract PR.
+
+The audit used no product mutation and ran no build, unit, integration, Minecraft, or Actions checks. The independent reviewer recommended a small authority-contract PR before implementation. `ADR-0015` records the mode ownership matrix, embedded-JVM execution-island constraint, bounded/versioned/idempotent message contract, and the real-client/save/reload gate. This is design evidence only: M3 remains open, and the integration tests listed in `ADR-0015` have not run or passed.
+
+The contract PR's documentation checks pass on the prepared branch: `git show --check HEAD`, an unchanged `PLAN.md` comparison against `origin/main`, byte-for-byte `cmp` between `docs/goal/MASTER_PLAN.md` and the untouched root `PLAN2.md`, and Markdown file newline/tab checks. The plan-copy SHA-256 is `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. This PR changes no executable code, so product build/test/integration/Minecraft checks are not applicable to this documentation-only slice; M3 implementation still requires those checks. The changed paths match none of the automatic pull-request workflow filters, and no Actions run was requested.
