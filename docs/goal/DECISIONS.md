@@ -23,8 +23,17 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Status:** accepted
 - **Decision:** Add a `workflow_dispatch` fast-check entry point for formatting, lint, Rust unit/features, Gradle build/tests, and the existing small Linux smoke-selection unit suite. Do not add a `pull_request` trigger to this workflow. Run M0 checks locally and record Actions as not run.
 - **Reason:** The user asked to minimize Actions time and run equivalent checks locally. Existing workflows include a 5-minute smoke-selection check and a 30-minute three-OS world-authority matrix; the M0 documentation PR does not change their path-filtered inputs.
-- **Impact:** The new workflow is available on demand, while the M0 PR does not automatically consume Actions minutes. The manual workflow is not claimed to have passed until it is run.
+- **Impact:** The new workflow is dispatch-only. It becomes manually runnable after it is present on the default branch; until then, it has only local validation. The manual workflow is not claimed to have passed until it is run.
 - **Reversal:** At the release-candidate stage, run the selected CI checks as required by `MASTER_PLAN.md`; change automatic triggers only with measured duration and budget evidence.
+
+## ADR-0008 — Validate the manual workflow locally and keep Actions idle in M0
+
+- **Status:** accepted
+- **Decision:** Keep `.github/workflows/goal-fast-checks.yml` manual-only, validate it with local `actionlint`, and do not dispatch or rerun it during M0.
+- **Evidence:** Push run `39195786338` for head `58e451bc7165eb3ae8882cc9dc1aa55a07954eff` ended as failure with zero jobs, zero check runs, and no retrievable log. Local `actionlint` 1.7.12 identified `runner.temp` expressions in the job-level `env` as invalid because that context is unavailable there. Those expressions were removed; a setup step now uses the runner's `RUNNER_TEMP` environment variable and appends the resulting paths to `GITHUB_ENV`. The corrected workflow passes local actionlint. The remote run contains no diagnostic, so the linkage between the invalid context and the platform's jobless failure is a strong inference, not a GitHub-confirmed cause.
+- **Reason:** The user asked to minimize Actions time and run equivalent checks locally. Workflow syntax/context errors can be caught locally without spending Actions minutes.
+- **Impact:** No runner job ran in the observed push run; the failed run is retained as an honest CI incident. The workflow can be dispatched only once its file is on the default branch, per [GitHub's documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). No GitHub Actions pass is claimed.
+- **Reversal:** Use Actions only when a plan milestone explicitly requires hosted-runner/platform coverage or when local validation cannot provide the required evidence, and update this ADR with actual duration and outcome.
 
 ## ADR-0004 — Do not close or merge existing draft PRs during M0
 

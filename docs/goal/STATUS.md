@@ -1,8 +1,9 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T03:39:29Z
+Updated: 2026-10-19T03:45:20Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
+Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54), current pushed head `58e451bc7165eb3ae8882cc9dc1aa55a07954eff`
 Current milestone: M0 — baseline and risk ledger
 Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
@@ -13,6 +14,9 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 - `cargo test --locked --features jvm-callback -p rs-fabric-runtime` passed: 162 library and 6 binary tests passed; 1 generated-input test was intentionally ignored. Clippy completed with exit 0 and reported 26 library / 30 test lints, recorded as existing warning debt.
 - `cargo fmt --all -- --check`, the pinned Fabric frontend's `./gradlew ... clean test build` (55 tasks), and the small Python smoke-selection suite (13 tests) passed.
 - `scripts/phase1-smoke.py` passed against a freshly started local Rust server on a random loopback port: protocol 763 status/login, compression, 49 chunks, and Keep Alive. The harness terminated the process after the check.
+- `scripts/phase4-smoke.py --include-phase8-runtime-guard` passed through real Fabric/Mixin server startup and the Phase 4–8 guard fixtures: no-op/native dispatch stayed at zero; Hybrid ticks ran against the same `MinecraftServer` identity; Java-owned block-entity, stable-handle and contamination probes passed; the unplanned runtime class definition latched a FullJava requirement, closed dispatch and stopped the server. The concurrent protocol-763 probes passed. This is bounded fixture evidence, not general world-authority or Mod compatibility proof.
+- `scripts/phase8-launch-attestation-smoke.py` passed after explicitly selecting the required Java 25 Gradle host and Java 17 runtime toolchain. Gradle generated the launch configuration and the production Rust resolver accepted its attestation.
+- Local `actionlint` 1.7.12 caught and then cleared the new workflow's invalid `runner.temp` expressions in job-level `env`; the current workflow file passes actionlint. Its release archive SHA-256 matched the published checksum.
 - Gradle Wrapper reports 9.8.1 on JDK 25.0.4.1. Temurin JDK 17.0.20.1 and JDK 25 are available. Caches and temporary files are directed to the D-drive `rs-fabric-cache`.
 - Repository visibility is public; `licenseInfo` is null, no top-level `README` or `LICENSE` is in the main tree, and no GitHub release is listed.
 - The ordinary `--select-launch` selector currently returns `FullJava` unconditionally. Rust protocol, embedded Fabric, and the FullJava child are separate runtime paths; Phase 4 does not prove a single shared Minecraft world.
@@ -20,14 +24,14 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## What is NOT proved
 
-- M0's full baseline matrix, CI behavior, and independent review are not complete.
+- M0's full baseline matrix and independent review are not complete. The manual workflow has passed local static validation only; it has not run on GitHub Actions.
 - Ordinary RUST_ONLY and HYBRID selection, one integrated world authority, general Vanilla gameplay, general Mod compatibility, Create Hybrid, production promotion through the ordinary selector, comparative server performance, fault recovery coverage, endurance, and release readiness are not proven.
 - No milestone after M0 is complete.
 
 ## In progress
 
-- Running M0's existing Rust, Gradle, Minecraft/Fabric, Create, and promotion checks locally on the pinned base.
-- The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. A manually dispatched fast-check workflow is staged. The M0 PR will avoid an automatic Actions run; local results remain separately recorded.
+- Running M0's remaining FullJava, Create, spatial/benchmark, and promotion checks locally on the pinned base.
+- The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
 - Reviewing the four open draft PRs without closing or merging them.
 
 ## Blockers / risks
@@ -41,14 +45,14 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - Source/base under test: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; environment and exact commands are in `VERIFICATION.md`.
 - No-JNI and JNI Rust unit tests, Clippy, frontend build/tests, Python selection tests, and the bounded Phase 1 live client are recorded under `logs/` on the persistent D-drive cache.
-- `phase4-smoke.py --include-phase8-runtime-guard` is running; the remaining FullJava/Create/promotion live checks are pending.
-- GitHub Actions were not run. Existing path filters do not match this goal-ledger-only change; the new fast-check workflow is manual-dispatch only.
+- `phase4-smoke.py --include-phase8-runtime-guard` passed; generated launch-attestation acceptance passed. FullJava/Create/spatial/benchmark/promotion live checks remain pending.
+- GitHub run `39195786338` was created on the branch push and failed with zero jobs, zero check runs, and no retrievable log. Local actionlint identified the invalid job-level `runner` context used by that draft; it is now moved into a setup step using `RUNNER_TEMP`/`GITHUB_ENV`. GitHub supplied no run diagnostic, so the exact platform-side failure remains unconfirmed. No Actions rerun or manual dispatch has been made.
 
 ## Next three executable actions
 
-1. Finish and archive the Phase 4 runtime-guard smoke, then run the Phase 8 FullJava/promotion and Phase 9–11 Create checks.
-2. Push the docs/workflow branch as a Draft PR, then update the ledger with each completed live verification.
-3. Complete the independent strict review, resolve findings, and rerun checks on the final PR head before considering merge.
+1. Run the remaining pinned FullJava, Create, spatial/benchmark, and promotion probes locally, storing complete logs in the persistent D-drive cache.
+2. Update the verification and status ledgers after each result and push the corrected workflow/ledger commit to Draft PR #54.
+3. Obtain the independent strict M0 review, resolve any findings, and rerun applicable checks on the final PR head before considering merge.
 
 ## Recovery notes
 

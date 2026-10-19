@@ -11,11 +11,6 @@ jobs:
     name: Rust, Gradle, and smoke-selection gates
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    env:
-      CARGO_HOME: ${{ runner.temp }}/cargo-home
-      CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
-      TMPDIR: ${{ runner.temp }}/tmp
     steps:
       - uses: actions/checkout@v7
 
@@ -41,7 +36,11 @@ jobs:
 
       - name: Prepare isolated temporary storage and toolchain paths
         run: |
-          mkdir -p "$CARGO_HOME" "$CARGO_TARGET_DIR" "$GRADLE_USER_HOME" "$TMPDIR"
+          mkdir -p "$RUNNER_TEMP/cargo-home" "$RUNNER_TEMP/cargo-target" "$RUNNER_TEMP/gradle-home" "$RUNNER_TEMP/tmp"
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo-home" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/cargo-target" >> "$GITHUB_ENV"
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home" >> "$GITHUB_ENV"
+          echo "TMPDIR=$RUNNER_TEMP/tmp" >> "$GITHUB_ENV"
           echo "RS_FABRIC_JDK17_HOME=${{ steps.jdk17.outputs.path }}" >> "$GITHUB_ENV"
           echo "RS_FABRIC_GRADLE_JDK_HOME=${{ steps.jdk25.outputs.path }}" >> "$GITHUB_ENV"
 
