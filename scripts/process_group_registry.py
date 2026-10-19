@@ -16,14 +16,32 @@ def block_termination_signals():
 
 
 class deferred_termination_signals:
-    """Block termination signals over a spawn-and-register critical section."""
+    """Block termination signals over a critical section.
+
+    Cleanup can opt to defer an interrupt that lands before the mask is acquired,
+    so the critical cleanup body still runs before that interrupt is replayed.
+    """
+
+    def __init__(self, *, defer_entry_interrupts=False):
+        self.defer_entry_interrupts = defer_entry_interrupts
+        self.entry_interrupt = None
 
     def __enter__(self):
-        self.previous_mask = block_termination_signals()
+        while True:
+            try:
+                self.previous_mask = block_termination_signals()
+                break
+            except KeyboardInterrupt as interrupt:
+                if not self.defer_entry_interrupts:
+                    raise
+                if self.entry_interrupt is None:
+                    self.entry_interrupt = interrupt
         return self
 
     def __exit__(self, _exception_type, _exception, _traceback):
         signal.pthread_sigmask(signal.SIG_SETMASK, self.previous_mask)
+        if self.entry_interrupt is not None:
+            raise self.entry_interrupt
         return False
 
     def restore_child_mask(self):
