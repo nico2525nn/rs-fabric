@@ -1,12 +1,13 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T16:12:10Z
+Updated: 2026-10-19T16:19:19Z
 
-- Base `main` SHA: `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`
-- Working branch / worktree: `goal/m3-single-authority-vertical-slice` / `/run/media/nico/d/学校/app/rs-fabric-m3-world-authority`
-- Current milestone: PR #60 was independently reviewed at exact head `5f443a87ef5eb23521ef88667111616c71f07de6` with zero actionable findings (8/10), then merged by squash as `78ffe4e1b826e35d86d231bd5ec845c2b1f71f8b`. M3 is active and incomplete. PR #61 remains OPEN / Draft. Its exact head `b0d4674111915b02a17a76b40e063830bdcef49b` passed the local documentation gate and matched the remote branch and GitHub API; the output/hash are recorded below. The latest independent review scored `b0d46741` 5/10 with one P2: that gate record was not yet present in `VERIFICATION.md`, and the Status/Blockers text lagged the pushed PR body. The reviewer accepted the revised shutdown proof requiring durable flush acknowledgement, the pinned `SERVER_STOPPED` world/player-close event, and successful join/`isAlive == false` for the captured server thread under the retained lease/deadline. This ledger-sync revision records the `b0d46741` gate/review and corrects the stale state. PR #61 must remain open until a fresh exact-head review has zero actionable findings and scores at least 6/10. No executable M3 integration exists yet. M2 tests/build remain recorded below and are not M3 evidence. No new Actions run was used; historical run `39271964772` remains cancelled.
+- Base `main` SHA: `0ed7b4ee1c8039869e9ce1af2a500bbeb623d674`
+- Working branch / worktree: `goal/m3-runtime-integration` / `/run/media/nico/d/学校/app/rs-fabric-m3-runtime`
+- Current milestone: PR #61 is merged as squash commit `0ed7b4ee1c8039869e9ce1af2a500bbeb623d674`. Its exact pushed head `d1b7de49bdedbc95fb0433aa4baac3f963633195` received an independent strict review with zero actionable findings (7/10); the post-merge documentation gate passed on the merged tree and is recorded below. The accepted ADR-0015 is an implementation contract only. M3 remains incomplete: there is no production Rust/Fabric shared world, tick, player/session, or persistence path. PR #62 is the open Draft status-and-verification follow-up; M3 code work is isolated on `goal/m3-runtime-integration` at the merged main base. Keep ordinary Hybrid disabled until the real client/world/save/reload and fault-injection gate passes. No new Actions run was used; historical run `39271964772` remains cancelled.
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
 - Merged M1 follow-up PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), reviewed head `bb1a0afbc33e1fc686967c8a672b7eef8f1296fb`, squash merge `0478f67899d99e9d9c55afb646db3b4162ea9c9c`. Independent exact-head strict review found zero findings and scored 8/10. The probe is `(512,90,-768)` in chunk `(32,-48)` and region `(1,-2)`; both runners check the unloaded/load transition and report `region/r.1.-2.mca`. Server and real Prism GUI integrations were repeated after merge on the same Git tree. Evidence and the build-artifact correction are in `VERIFICATION.md`.
+- Merged M3 authority-contract PR: [#61](https://github.com/nico2525nn/rs-fabric/pull/61), exact reviewed head `d1b7de49bdedbc95fb0433aa4baac3f963633195`, independent strict review 7/10 with zero actionable findings, squash merge `0ed7b4ee1c8039869e9ce1af2a500bbeb623d674`. This contract is design evidence only; M3 runtime acceptance remains open.
 
 ## Progress
 
@@ -33,13 +34,13 @@ Updated: 2026-10-19T16:12:10Z
 
 ## Next executable actions
 
-1. Confirm local, remote branch, and PR API point to the same final SHA, then obtain an independent strict review of that exact head with zero actionable findings and at least 6/10 before merging.
-2. After the contract is accepted, implement and locally validate its bounded transaction, gated full tick, real player/session adapter, and single Java save pipeline. Prove the vertical slice with a pinned Fabric Mod and a real client on the Rust network path. Keep ordinary Hybrid selection disabled until its complete M3 gate passes.
+1. Finish PR #62's exact-head documentation gate and independent strict review; merge only after zero actionable findings and a score of at least 6/10.
+2. Implement and locally validate ADR-0015's bounded transaction, gated full tick, real player/session adapter, and single Java save pipeline. Prove the vertical slice with a pinned Fabric Mod and a real client on the Rust network path. Keep ordinary Hybrid selection disabled until its complete M3 gate passes.
 3. Continue M3 fault injection and integration, then proceed through M4–M12 in dependency order. Do not close the Goal until all M12 acceptance evidence passes on one release-candidate tree and the independent final review has zero findings and scores at least 6/10.
 
 ## Recovery notes
 
 - `PLAN.md` remains the architecture source. `docs/goal/MASTER_PLAN.md` is the byte-for-byte M0–M12 plan copy. The original `PLAN2.md` remains untouched.
-- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, M2 test follow-up PR #59 at `ac8b6a36`, and M2 ledger PR #60 at `78ffe4e1`. The M3 implementation worktree is isolated on `goal/m3-single-authority-vertical-slice`; no `main` commit was made directly. The user-root `PLAN2.md` is untracked user data and remains untouched; its SHA-256 matches `docs/goal/MASTER_PLAN.md` exactly.
+- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, M2 test follow-up PR #59 at `ac8b6a36`, M2 ledger PR #60 at `78ffe4e1`, and M3 authority-contract PR #61 at `0ed7b4ee`. The M3 implementation worktree is isolated on `goal/m3-runtime-integration`; no `main` commit was made directly. The user-root `PLAN2.md` is untracked user data and remains untouched; its SHA-256 matches `docs/goal/MASTER_PLAN.md` exactly.
 - Keep raw Prism logs and account data local. The committed ledger contains test scope and sanitized results only.
 - Keep the Goal active through M12's same-RC acceptance audit.
