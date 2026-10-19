@@ -311,7 +311,6 @@ const MAX_MOD_DIRECTORY_ENTRIES: usize = 65_536;
 const MAX_MOD_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 const MAX_MODPACK_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_MOD_DIRECTORY_DEPTH: usize = 16;
-const MAX_OBSERVER_REPORT_BYTES: u64 = 128 * 1024 * 1024;
 const OBSERVER_OUTPUT_PROPERTY: &str = "rsfabric.observer.output";
 const OBSERVER_REPORT_NAME_PREFIX: &str = "installed-observer-";
 const LOOM_SERVER_LAUNCHER: &str = "net.fabricmc.devlaunchinjector.Main";
@@ -787,50 +786,23 @@ fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, Stri
     })?;
     let cache_directory = persistent_user_cache_directory()?;
     let game_directory_digest = encode_hex(&Sha256::digest(game_directory.as_bytes()));
-    let report_path = cache_directory.join(format!(
-        "{OBSERVER_REPORT_NAME_PREFIX}{game_directory_digest}.json"
-    ));
-    match fs::symlink_metadata(&report_path) {
-        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
-            return Err(format!(
-                "installed observer report path must be a regular non-symlink file: {}",
-                report_path.display()
-            ));
-        }
-        Ok(_) => {
-            let bytes = read_regular_file(
-                &report_path,
-                MAX_OBSERVER_REPORT_BYTES,
-                "previous RS-Fabric post-Mixin observer report",
-            )?;
-            let report: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
-                format!(
-                    "existing observer report is not valid JSON and will not be replaced: {}: {error}",
-                    report_path.display()
-                )
-            })?;
-            if report
-                .get("schemaVersion")
-                .and_then(serde_json::Value::as_u64)
-                != Some(1)
-                || report.get("observer").and_then(serde_json::Value::as_str)
-                    != Some("java.lang.instrument.ClassFileTransformer")
-            {
+    for _ in 0..8 {
+        let invocation_id = uuid::Uuid::new_v4();
+        let report_path = cache_directory.join(format!(
+            "{OBSERVER_REPORT_NAME_PREFIX}{game_directory_digest}-{invocation_id}.json"
+        ));
+        match fs::symlink_metadata(&report_path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(report_path),
+            Ok(_) => continue,
+            Err(error) => {
                 return Err(format!(
-                    "existing observer report is not an RS-Fabric report and will not be replaced: {}",
+                    "cannot inspect unique installed observer report {}: {error}",
                     report_path.display()
                 ));
             }
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(format!(
-                "cannot inspect installed observer report {}: {error}",
-                report_path.display()
-            ));
-        }
     }
-    Ok(report_path)
+    Err("cannot allocate a unique installed observer report path".into())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -998,6 +970,12 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         if argument == "-Dfabric.gameJarPath" || argument.starts_with("-Dfabric.gameJarPath=") {
             return Err(
                 "Fabric launch config cannot override the immutable pinned Minecraft server bundle"
+                    .into(),
+            );
+        }
+        if argument == "-Dfabric.modsFolder" || argument.starts_with("-Dfabric.modsFolder=") {
+            return Err(
+                "Fabric launch config cannot override the immutable verified Modpack snapshot"
                     .into(),
             );
         }
@@ -2104,6 +2082,14 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
         .ok_or_else(|| {
             "generated world authority native agent has no launch attestation".to_string()
         })?;
+    let mods_directory = resolved
+        .fingerprint
+        .as_ref()
+        .map(|_| resolved.game_directory.join("mods"));
+    let mod_files = resolved
+        .fingerprint
+        .as_ref()
+        .map(|fingerprint| fingerprint.files.as_slice());
     let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
         classpath: &resolved.config.classpath,
         observer_agent: &resolved.observer_agent_path,
@@ -2115,6 +2101,7 @@ fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String
             .pinned_server_jar
             .as_ref()
             .map(|(path, digest)| (path.as_path(), digest.as_str())),
+        modpack: mods_directory.as_deref().zip(mod_files),
     })?;
     verify_full_java_input_snapshots(&resolved)?;
     let startup_inputs = prepare_full_java_startup_inputs(
@@ -2490,10 +2477,18 @@ fn jvm_arguments_with_launch_snapshots(
             .ok_or_else(|| {
                 "pinned Minecraft server bundle snapshot path is not valid UTF-8".to_string()
             })?;
-        let mut arguments = Vec::with_capacity(config.jvm_args.len() + 2);
+        let mods_directory = artifacts
+            .mods_directory()
+            .ok_or_else(|| {
+                "Fabric Installer launch has no immutable verified Modpack snapshot".to_string()
+            })?
+            .to_str()
+            .ok_or_else(|| "verified Modpack snapshot path is not valid UTF-8".to_string())?;
+        let mut arguments = Vec::with_capacity(config.jvm_args.len() + 3);
         arguments.push(format!("-javaagent:{observer_agent_path}"));
         arguments.push(format!("-Dfabric.gameJarPath={server_jar_path}"));
         arguments.extend(config.jvm_args.iter().cloned());
+        arguments.push(format!("-Dfabric.modsFolder={mods_directory}"));
         return Ok(arguments);
     }
     let mut matches = 0;
@@ -3331,14 +3326,16 @@ mod tests {
     #[cfg(unix)]
     use super::java17_executable;
     use super::{
-        classpath_content_sha256, clear_java_launcher_injection_environment,
-        compare_classpath_relative_paths, encode_hex, expected_observer_agent, fingerprint_modpack,
-        increment_directory_entry_count, java_major_version, launch_agent_sha256,
+        authenticated_v2_readiness_manifest, classpath_content_sha256,
+        clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
+        expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
+        installed_observer_report_path, java_major_version, launch_agent_sha256,
         require_eula_acceptance, resolve_launch, select_and_launch, select_startup_mode,
         server_properties_snapshot, validate_generated_launch_config, validate_launch_config,
         FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
         ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
-        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, OBSERVER_REPORT_NAME_PREFIX, PHASE4_RUN_MARKER,
+        PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
     use super::{classpath_content_sha256_for_entries, CHILD_GRACEFUL_STOP_TIMEOUT};
@@ -5227,6 +5224,40 @@ mod tests {
     }
 
     #[test]
+    fn fabric_installer_config_cannot_override_the_verified_modpack_folder() {
+        let (_directory, mut config, _) = launch_fixture();
+        config.launch_kind = LaunchKind::FabricInstaller;
+        config.main_class = FABRIC_SERVER_MAIN.into();
+        config.readiness_protocol = authenticated_v2_readiness_manifest();
+        config.jvm_args = vec!["-Dfabric.modsFolder=/unverified/mods".into()];
+        config.program_args = vec!["nogui".into()];
+
+        let error = validate_launch_config(&config).unwrap_err();
+        assert!(
+            error.contains("immutable verified Modpack snapshot"),
+            "{error}"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installed_observer_report_path_is_unique_for_each_launch_invocation() {
+        let directory = TestDirectory::new();
+        let first = installed_observer_report_path(directory.path()).unwrap();
+        let second = installed_observer_report_path(directory.path()).unwrap();
+
+        assert_ne!(first, second);
+        assert!(first
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with(OBSERVER_REPORT_NAME_PREFIX));
+        assert!(!first.exists());
+        assert!(!second.exists());
+    }
+
+    #[test]
     fn embedded_launch_config_validation_does_not_require_the_linux_only_native_agent() {
         let (_directory, config, _) = launch_fixture();
         let native_agent = config
@@ -5444,6 +5475,7 @@ mod tests {
             expected_observer_sha256: &expected_observer_digest,
             expected_native_sha256: &expected_native_digest,
             pinned_server_jar: None,
+            modpack: None,
         })
         .unwrap();
         let snapshot_classpath = std::env::split_paths(std::ffi::OsStr::new(artifacts.classpath()))
@@ -5565,6 +5597,18 @@ mod tests {
             expected_world_authority_native_agent(&config.working_directory).unwrap();
         let server_jar = config.working_directory.join("server.jar");
         fs::write(&server_jar, b"pinned Minecraft server bundle").unwrap();
+        let mods_directory = config.working_directory.join("mods");
+        fs::create_dir(&mods_directory).unwrap();
+        fs::write(mods_directory.join("fixture.jar"), b"verified fixture mod").unwrap();
+        let fingerprint = fingerprint_modpack(
+            &mods_directory,
+            &config.minecraft_version,
+            &config.fabric_loader_version,
+            &config.fabric_api_version,
+        )
+        .unwrap();
+        let mod_files = fingerprint.files.as_slice();
+        let mod_source_bytes = fs::read(mods_directory.join("fixture.jar")).unwrap();
         let classpath_digest = classpath_content_sha256(&config.classpath).unwrap();
         let observer_digest = launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
         let native_digest = launch_agent_sha256(&native_agent, "test native agent").unwrap();
@@ -5577,6 +5621,7 @@ mod tests {
             expected_observer_sha256: &observer_digest,
             expected_native_sha256: &native_digest,
             pinned_server_jar: Some((&server_jar, &server_jar_digest)),
+            modpack: Some((&mods_directory, mod_files)),
         })
         .unwrap();
 
@@ -5594,6 +5639,21 @@ mod tests {
             "-javaagent:{}",
             artifacts.observer_agent().display()
         )));
+        let mods_snapshot = artifacts.mods_directory().unwrap();
+        assert!(arguments.contains(&format!("-Dfabric.modsFolder={}", mods_snapshot.display())));
+        assert_eq!(
+            fs::read(mods_snapshot.join("fixture.jar")).unwrap(),
+            mod_source_bytes
+        );
+        fs::write(
+            mods_directory.join("fixture.jar"),
+            b"concurrent replacement",
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read(mods_snapshot.join("fixture.jar")).unwrap(),
+            mod_source_bytes
+        );
         assert!(!arguments.contains(&format!("-Dfabric.gameJarPath={}", server_jar.display())));
         assert!(!arguments.iter().any(|argument| {
             argument.starts_with("-Dfabric.dli.config=")
@@ -5673,6 +5733,7 @@ mod tests {
             expected_observer_sha256: &observer_digest,
             expected_native_sha256: &native_digest,
             pinned_server_jar: None,
+            modpack: None,
         })
         .unwrap();
 
