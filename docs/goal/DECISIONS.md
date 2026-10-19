@@ -114,3 +114,13 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 - **Evidence:** The final non-origin probe `(512,90,-768)` maps to chunk `(32,-48)`. Regression tests cover negative coordinates, conversion back to chunk-origin block coordinates, stale-force-load removal, delayed loaded-state observation, and closed timeout behavior. Three-cycle installed-server and licensed Prism GUI runs confirmed unloaded → force-loaded → loaded on each restart; both exercised saved block state and post-Mixin reports. Final evidence is listed in `VERIFICATION.md`.
 - **Impact:** Only the marked disposable M1 fixture is changed. Its prior probe force-load is removed and the target is force-loaded only after an unloaded-state confirmation. No user world or production selector behavior changes. `PLAN.md` architecture is unchanged. M1 stays open until the isolated follow-up diff passes strict review and merges.
 - **Reversal:** Remove the force-load only if the smoke derives and verifies the actual runtime-loaded probe position through an equally deterministic mechanism.
+
+
+## ADR-0014 — Derive the M1 persistence region from the probe chunk
+
+- **Status:** accepted for the disposable M1 integration fixture; exact-head review pending
+- **Decision:** Calculate region coordinates from the probe's floor-divided chunk coordinates and inspect that region file in both the installed-server and real-client reports. Include the relative region filename beside the byte count.
+- **Reason:** Probe `(512,90,-768)` is in chunk `(32,-48)`, which belongs to region `(1,-2)`. Checking `r.0.0.mca` could pass because unrelated spawn-region data existed, while giving no evidence about the probe's persisted chunk.
+- **Evidence:** Source commit `db65aba8` maps the probe to `region/r.1.-2.mca`; boundary tests include negative coordinates at `-1` and `-512`. Fresh three-cycle reports show the expected region filename and non-empty data while the server verifies the saved block and the real GUI client rechecks it after restarts 2 and 3. See `VERIFICATION.md`.
+- **Impact:** The change is limited to test evidence and the isolated M1 fixture. `PLAN.md`, runtime behavior, selector behavior, and world format are unchanged.
+- **Reversal:** Remove the region-size check only if equivalent evidence decodes the target chunk from the correct world/dimension storage and verifies its state after restart.
