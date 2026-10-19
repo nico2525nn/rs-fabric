@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T03:49:40Z
+Updated: 2026-10-19T03:53:35Z
 Base main SHA: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 Working branch / worktree: `goal/m0-baseline` / `/run/media/nico/d/学校/app/rs-fabric-m0-baseline`
 Open Draft PR: [#54](https://github.com/nico2525nn/rs-fabric/pull/54), current pushed head `58e451bc7165eb3ae8882cc9dc1aa55a07954eff`
@@ -17,6 +17,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 - `scripts/phase4-smoke.py --include-phase8-runtime-guard` passed through real Fabric/Mixin server startup and the Phase 4–8 guard fixtures: no-op/native dispatch stayed at zero; Hybrid ticks ran against the same `MinecraftServer` identity; Java-owned block-entity, stable-handle and contamination probes passed; the unplanned runtime class definition latched a FullJava requirement, closed dispatch and stopped the server. The concurrent protocol-763 probes passed. This is bounded fixture evidence, not general world-authority or Mod compatibility proof.
 - `scripts/phase8-launch-attestation-smoke.py` passed after explicitly selecting the required Java 25 Gradle host and Java 17 runtime toolchain. Gradle generated the launch configuration and the production Rust resolver accepted its attestation.
 - `scripts/phase8-full-java-smoke.py` passed on Linux: a real Fabric 0.19.5 / Minecraft 1.20.1 server loaded 49 mods, accepted protocol-763 status/login, saved/reconnected player state, passed parent-death checkpoint checks, rejected a duplicate runtime and session-path replacement, and rejected a post-Mixin decoy. These are pinned FullJava safety fixtures, not evidence for Rust Only, Hybrid, Create, or broad compatibility.
+- `scripts/phase9-create-smoke.py` passed with Create Fabric `6.0.8.1+build.1744-mc1.20.1` at the pinned SHA-512. The dedicated Fabric server loaded Create and measured an actual creative motor/shaft at 16.0 RPM across two network ticks in a new fixture, then found the persisted motor network at 16.0 RPM on restart. The smoke also completed its FullJava authority/path-adversary checks. This proves only the fixed Create FullJava fixture; it does not prove Create Hybrid. The log includes duplicate Night Config class and absent client/FTBChunks mixin target warnings; the fixture still loaded and passed, and the warnings are kept visible for M8 compatibility triage.
 - Local `actionlint` 1.7.12 caught and then cleared the new workflow's invalid `runner.temp` expressions in job-level `env`; the current workflow file passes actionlint. Its release archive SHA-256 matched the published checksum.
 - Gradle Wrapper reports 9.8.1 on JDK 25.0.4.1. Temurin JDK 17.0.20.1 and JDK 25 are available. Caches and temporary files are directed to the D-drive `rs-fabric-cache`.
 - Repository visibility is public; `licenseInfo` is null, no top-level `README` or `LICENSE` is in the main tree, and no GitHub release is listed.
@@ -31,7 +32,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 ## In progress
 
-- Running M0's remaining Create, spatial/benchmark, and promotion checks locally on the pinned base. The first Phase 9 invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. Retry with the default private persistent `$HOME/.cache` only for launch snapshots.
+- Running M0's remaining spatial/benchmark and promotion checks locally on the pinned base. Phase 9's first invocation was rejected before Minecraft startup because the mounted D-drive XDG cache parent is mode `0777`; the production snapshot code correctly requires a private cache parent. The retry used the default private persistent `$HOME/.cache` only for launch snapshots and passed.
 - The seven persistent goal ledgers are in place; `MASTER_PLAN.md` matches the untracked source plan by SHA-256. The new fast-check workflow is restricted to `workflow_dispatch`; a push-time zero-job failure was observed because the first draft used an invalid context, then the workflow was corrected and linted locally. No Action job ran and no rerun is planned for M0.
 - Reviewing the four open draft PRs without closing or merging them.
 
@@ -46,7 +47,7 @@ Last verified merge: PR #53 at `672c5d30c30a9efa5a41c5a5832b41658cca9a84`
 
 - Source/base under test: `672c5d30c30a9efa5a41c5a5832b41658cca9a84`; environment and exact commands are in `VERIFICATION.md`.
 - No-JNI and JNI Rust unit tests, Clippy, frontend build/tests, Python selection tests, and the bounded Phase 1 live client are recorded under `logs/` on the persistent D-drive cache.
-- Phase4 runtime-guard, generated launch-attestation acceptance, and bounded FullJava world-authority/recovery probes passed. Create/spatial/benchmark/promotion live checks remain pending; the first Phase 9 attempt failed its private-cache precondition before starting Minecraft.
+- Phase4 runtime-guard, generated launch-attestation acceptance, bounded FullJava world-authority/recovery probes, and the pinned Create kinetic FullJava fixture passed. Spatial/benchmark and promotion live checks remain pending. The first Phase 9 attempt failed its private-cache precondition before Minecraft startup; the retry passed without weakening that check.
 - GitHub run `39195786338` was created on the branch push and failed with zero jobs, zero check runs, and no retrievable log. Local actionlint identified the invalid job-level `runner` context used by that draft; it is now moved into a setup step using `RUNNER_TEMP`/`GITHUB_ENV`. GitHub supplied no run diagnostic, so the exact platform-side failure remains unconfirmed. No Actions rerun or manual dispatch has been made.
 
 ## Next three executable actions
