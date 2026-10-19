@@ -2,8 +2,9 @@
 """Run the same seed-0 Protocol 763 probe against Java and Rust candidates."""
 
 import argparse
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import importlib.util
 import io
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import signal
 import socket
 import subprocess
@@ -30,6 +32,10 @@ RUST_SERVER_TIMEOUT_SECONDS = 60
 RUST_STOP_TIMEOUT_SECONDS = 45
 WORLD_SEED = 0
 RUN_COUNT = 3
+M2_RUN_DIRECTORY_PREFIX = "m2-run-"
+M2_RUN_ACTIVE_LOCK = ".active.lock"
+M2_RUN_RETENTION_LOCK = ".m2-run-retention.lock"
+MAX_M2_RUN_DIRECTORIES = 8
 
 
 def load_probe():
@@ -87,6 +93,81 @@ def assert_persistent_directory(path, label):
         raise RuntimeError(f"{label} must stay on persistent storage, not /tmp: {resolved}")
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved
+
+
+def list_m2_run_directories(report_root):
+    run_directories = []
+    for path in report_root.iterdir():
+        suffix = path.name.removeprefix(M2_RUN_DIRECTORY_PREFIX)
+        if (
+            not path.name.startswith(M2_RUN_DIRECTORY_PREFIX)
+            or len(suffix) != 12
+            or any(character not in "0123456789abcdef" for character in suffix)
+            or path.is_symlink()
+            or not path.is_dir()
+        ):
+            continue
+        run_directories.append(path)
+    return sorted(run_directories, key=lambda path: path.stat().st_mtime_ns)
+
+
+def acquire_m2_run_lock(run_directory):
+    lock = (run_directory / M2_RUN_ACTIVE_LOCK).open("a+")
+    try:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        return None
+    return lock
+
+
+def create_m2_run_directory(report_root):
+    """Reserve one of a bounded number of evidence directories.
+
+    A per-run flock protects evidence while a matrix is active. A separate
+    root flock serializes allocation and pruning across concurrent invocations.
+    Stale evidence is removed only after its run lock can be acquired.
+    """
+    report_root = report_root.resolve(strict=True)
+    retention_lock_path = report_root / M2_RUN_RETENTION_LOCK
+    with retention_lock_path.open("a+") as retention_lock:
+        fcntl.flock(retention_lock.fileno(), fcntl.LOCK_EX)
+        run_directories = list_m2_run_directories(report_root)
+        while len(run_directories) >= MAX_M2_RUN_DIRECTORIES:
+            removed = False
+            for stale_directory in run_directories:
+                active_lock = acquire_m2_run_lock(stale_directory)
+                if active_lock is None:
+                    continue
+                try:
+                    shutil.rmtree(stale_directory)
+                finally:
+                    active_lock.close()
+                run_directories.remove(stale_directory)
+                removed = True
+                break
+            if not removed:
+                raise RuntimeError(
+                    f"cannot allocate an M2 evidence directory: all "
+                    f"{MAX_M2_RUN_DIRECTORIES} retained run directories are active"
+                )
+
+        run_directory = report_root / f"{M2_RUN_DIRECTORY_PREFIX}{uuid.uuid4().hex[:12]}"
+        run_directory.mkdir(parents=False, exist_ok=False)
+        active_lock = acquire_m2_run_lock(run_directory)
+        if active_lock is None:
+            shutil.rmtree(run_directory)
+            raise RuntimeError(f"could not reserve the new M2 evidence directory: {run_directory}")
+        return run_directory, active_lock
+
+
+@contextmanager
+def active_m2_run_directory(report_root):
+    run_directory, active_lock = create_m2_run_directory(report_root)
+    try:
+        yield run_directory
+    finally:
+        active_lock.close()
 
 
 def source_identity():
@@ -241,23 +322,43 @@ def terminate_process_group(process_group_id, *, grace_seconds=5):
     return {"terminated": True, "remainingPids": []}
 
 
-def wait_for_grouped_process(process, timeout, cleanup_timeout, label, output_log):
-    try:
-        return_code = process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired as error:
+def stop_grouped_process(process, cleanup_timeout):
+    """Ask a supervised wrapper to clean its own isolated child groups, then reap it."""
+    if process.poll() is None:
         try:
             process.send_signal(signal.SIGINT)
         except ProcessLookupError:
             pass
-        try:
-            process.wait(timeout=cleanup_timeout)
-        except subprocess.TimeoutExpired:
-            terminate_process_group(process.pid, grace_seconds=5)
-            process.wait(timeout=10)
+    try:
+        process.wait(timeout=cleanup_timeout)
+    except subprocess.TimeoutExpired:
         terminate_process_group(process.pid, grace_seconds=5)
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=10)
+    # The wrapper may have exited while leaving members in its own group.
+    terminate_process_group(process.pid, grace_seconds=5)
+
+
+def wait_for_grouped_process(process, timeout, cleanup_timeout, label, output_log):
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        stop_grouped_process(process, cleanup_timeout)
         raise TimeoutError(
             f"{label} exceeded {timeout}s; its process group was stopped; inspect {output_log}"
         ) from error
+    except BaseException as interrupted:
+        try:
+            stop_grouped_process(process, cleanup_timeout)
+        except BaseException as cleanup_error:
+            raise RuntimeError(
+                f"{label} cleanup failed after {type(interrupted).__name__}; "
+                f"inspect {output_log}: {cleanup_error}"
+            ) from cleanup_error
+        raise
     cleanup = terminate_process_group(process.pid, grace_seconds=5)
     if cleanup["terminated"]:
         raise RuntimeError(
@@ -265,6 +366,10 @@ def wait_for_grouped_process(process, timeout, cleanup_timeout, label, output_lo
             f"inspect {output_log}"
         )
     return return_code
+
+
+def convert_sigterm_to_keyboard_interrupt(signum, _frame):
+    raise KeyboardInterrupt(f"received {signal.Signals(signum).name}")
 
 
 def wait_for_java_runner(process, output_log):
@@ -536,6 +641,7 @@ def compare_protocol_probes(java_cycles, rust_cycles):
 
 
 def main():
+    signal.signal(signal.SIGTERM, convert_sigterm_to_keyboard_interrupt)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True, help="release rs-fabric-runtime binary")
     parser.add_argument("--server-directory", type=Path, required=True, help="marked disposable Fabric fixture")
@@ -570,9 +676,39 @@ def main():
     temp_directory = assert_persistent_directory(args.temp_directory, "TMPDIR")
     report_path = args.report.resolve()
     assert_persistent_directory(report_path.parent, "report directory")
-    report_directory = report_path.parent / f"m2-run-{uuid.uuid4().hex[:12]}"
-    report_directory.mkdir(parents=True, exist_ok=False)
+    with active_m2_run_directory(report_path.parent) as report_directory:
+        run_m2_matrix(
+            args,
+            runtime,
+            server_directory,
+            artifacts,
+            fabric_api,
+            jdk17_home,
+            gradle_jdk_home,
+            prism_root,
+            prism_jdk17_home,
+            cache_root,
+            temp_directory,
+            report_path,
+            report_directory,
+        )
 
+
+def run_m2_matrix(
+    args,
+    runtime,
+    server_directory,
+    artifacts,
+    fabric_api,
+    jdk17_home,
+    gradle_jdk_home,
+    prism_root,
+    prism_jdk17_home,
+    cache_root,
+    temp_directory,
+    report_path,
+    report_directory,
+):
     source = source_identity()
     rust_cycles = [
         run_rust_cycle(
@@ -658,6 +794,7 @@ def main():
         "m2ProtocolProbePassed": protocol_probe_passed,
         "m2RealMinecraftClientPassed": real_client_passed,
         "m2MatrixRunCompleted": True,
+        "runDirectoryRetentionLimit": MAX_M2_RUN_DIRECTORIES,
         "limitations": [
             "This probe covers status/login/compression/keepalive/initial chunk streaming only.",
             "The Java baseline is a real Fabric server; the Rust candidate is the standalone Valence path.",
@@ -681,4 +818,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit(130)
