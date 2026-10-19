@@ -13,6 +13,7 @@ pub mod pumpkin_adapter;
 pub mod readiness_protocol;
 pub mod runtime_guard;
 pub mod tick;
+pub mod tick_authority;
 pub mod type_ownership;
 pub mod world_authority;
 
