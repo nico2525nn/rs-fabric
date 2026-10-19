@@ -3,9 +3,10 @@ name: world-authority-platform
 on:
   pull_request:
     paths:
-      - '.github/workflows/world-authority-platform.yml'
       - 'Cargo.lock'
-      - 'runtime-rust/**'
+      - 'runtime-rust/Cargo.toml'
+      - 'runtime-rust/src/java_bridge.rs'
+      - 'runtime-rust/src/world_authority.rs'
   workflow_dispatch:
 
 permissions:
