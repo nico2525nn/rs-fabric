@@ -26,6 +26,8 @@ use sha2::{Digest, Sha256};
 #[cfg(target_os = "linux")]
 mod child_supervisor;
 
+mod fabric_install;
+
 #[cfg(target_os = "linux")]
 mod launch_snapshot;
 
@@ -39,7 +41,9 @@ use self::child_supervisor::{
 };
 
 #[cfg(target_os = "linux")]
-use self::launch_snapshot::LaunchArtifactSnapshot;
+use self::launch_snapshot::{
+    persistent_user_cache_directory, LaunchArtifactInputs, LaunchArtifactSnapshot,
+};
 
 #[cfg(target_os = "linux")]
 use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
@@ -48,7 +52,7 @@ use crate::{
     java_properties::{parse_properties, MAX_PROPERTIES_BYTES},
     readiness_protocol::{
         AuthenticatedV2Event, AuthenticatedV2PropertiesReceipt, AuthenticatedV2ReadinessDecoder,
-        ReadinessProtocolManifest, ReadinessProtocolVersion,
+        ReadinessCapability, ReadinessProtocolManifest, ReadinessProtocolVersion,
     },
     world_authority::world_directory_for_level_name,
     TARGET_MINECRAFT_VERSION,
@@ -307,6 +311,9 @@ const MAX_MOD_DIRECTORY_ENTRIES: usize = 65_536;
 const MAX_MOD_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 const MAX_MODPACK_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_MOD_DIRECTORY_DEPTH: usize = 16;
+const MAX_OBSERVER_REPORT_BYTES: u64 = 128 * 1024 * 1024;
+const OBSERVER_OUTPUT_PROPERTY: &str = "rsfabric.observer.output";
+const OBSERVER_REPORT_NAME_PREFIX: &str = "installed-observer-";
 const LOOM_SERVER_LAUNCHER: &str = "net.fabricmc.devlaunchinjector.Main";
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
 const PHASE4_RUN_MARKER: &str = ".rs-fabric-phase4-generated";
@@ -358,6 +365,8 @@ struct ModpackFingerprint {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct FabricLaunchConfig {
+    #[serde(default, rename = "launchKind")]
+    launch_kind: LaunchKind,
     #[serde(rename = "mainClass")]
     main_class: String,
     classpath: String,
@@ -375,6 +384,14 @@ struct FabricLaunchConfig {
     fabric_api_version: String,
     #[serde(default, rename = "readinessProtocol")]
     readiness_protocol: ReadinessProtocolManifest,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum LaunchKind {
+    #[default]
+    LoomDevelopment,
+    FabricInstaller,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -406,8 +423,11 @@ struct ResolvedLaunch {
     authorized_raw_properties_digest: [u8; 32],
     dli_launch_config_bytes: Vec<u8>,
     classpath_content_sha256: String,
+    observer_agent_path: PathBuf,
     observer_agent_sha256: String,
+    world_authority_native_agent_path: Option<PathBuf>,
     world_authority_native_agent_sha256: Option<String>,
+    pinned_server_jar: Option<(PathBuf, String)>,
     fingerprint: Option<ModpackFingerprint>,
     fingerprint_failure: Option<String>,
     expected_server_bind: Option<ExpectedServerBind>,
@@ -428,8 +448,11 @@ struct Phase8PromotionStartupProbe {
 struct GeneratedLaunchInputs {
     dli_launch_config_bytes: Vec<u8>,
     classpath_content_sha256: String,
+    observer_agent_path: PathBuf,
     observer_agent_sha256: String,
+    world_authority_native_agent_path: Option<PathBuf>,
     world_authority_native_agent_sha256: Option<String>,
+    pinned_server_jar: Option<(PathBuf, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -537,30 +560,78 @@ pub fn authenticate_phase8_promotion_worker() -> Result<(), String> {
 }
 
 fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
-    let config_bytes =
-        read_regular_file(config_path, MAX_LAUNCH_CONFIG_BYTES, "Fabric launch config")?;
-    let config: FabricLaunchConfig = serde_json::from_slice(&config_bytes)
-        .map_err(|error| format!("invalid Fabric launch config: {error}"))?;
-    validate_launch_config(&config)?;
-    let generated_launch_inputs =
-        validate_generated_launch_config(config_path, &config, &config_bytes)?;
-
-    let game_directory = match std::env::var_os("RS_FABRIC_GAME_DIRECTORY") {
-        Some(directory) => PathBuf::from(directory),
-        None => config.working_directory.clone(),
-    };
-    fs::create_dir_all(&game_directory).map_err(|error| {
+    let input_metadata = fs::symlink_metadata(config_path).map_err(|error| {
         format!(
-            "cannot create Fabric game directory {}: {error}",
-            game_directory.display()
+            "cannot inspect Fabric launch input {}: {error}",
+            config_path.display()
         )
     })?;
-    let game_directory = game_directory.canonicalize().map_err(|error| {
+    let (config, config_bytes, generated_launch_inputs) = if input_metadata.is_dir()
+        && !input_metadata.file_type().is_symlink()
+    {
+        let game_directory = config_path.canonicalize().map_err(|error| {
+            format!(
+                "cannot resolve Fabric server directory {}: {error}",
+                config_path.display()
+            )
+        })?;
+        resolve_installed_fabric_server(&game_directory)?
+    } else {
+        if input_metadata.file_type().is_symlink() || !input_metadata.is_file() {
+            return Err(format!(
+                "Fabric launch input must be a regular config file or a real installed server directory: {}",
+                config_path.display()
+            ));
+        }
+        let config_bytes =
+            read_regular_file(config_path, MAX_LAUNCH_CONFIG_BYTES, "Fabric launch config")?;
+        let config: FabricLaunchConfig = serde_json::from_slice(&config_bytes)
+            .map_err(|error| format!("invalid Fabric launch config: {error}"))?;
+        if config.launch_kind != LaunchKind::LoomDevelopment {
+            return Err(
+                "Fabric installer launches are selected by passing the installed server directory"
+                    .into(),
+            );
+        }
+        validate_launch_config(&config)?;
+        let launch_inputs = validate_generated_launch_config(config_path, &config, &config_bytes)?;
+        (config, config_bytes, launch_inputs)
+    };
+    validate_launch_config(&config)?;
+
+    let configured_game_directory = match (
+        config.launch_kind,
+        std::env::var_os("RS_FABRIC_GAME_DIRECTORY"),
+    ) {
+        (LaunchKind::LoomDevelopment, Some(directory)) => PathBuf::from(directory),
+        (LaunchKind::FabricInstaller, Some(_)) => {
+            return Err(
+                "RS_FABRIC_GAME_DIRECTORY cannot override an installed Fabric server directory"
+                    .into(),
+            );
+        }
+        (_, None) => config.working_directory.clone(),
+    };
+    let game_metadata = fs::symlink_metadata(&configured_game_directory).map_err(|error| {
+        format!(
+            "cannot inspect Fabric game directory {}: {error}",
+            configured_game_directory.display()
+        )
+    })?;
+    if !game_metadata.is_dir() || game_metadata.file_type().is_symlink() {
+        return Err(format!(
+            "Fabric game directory must be a real existing directory: {}",
+            configured_game_directory.display()
+        ));
+    }
+    let game_directory = configured_game_directory.canonicalize().map_err(|error| {
         format!(
             "cannot resolve Fabric game directory {}: {error}",
-            game_directory.display()
+            configured_game_directory.display()
         )
     })?;
+    require_eula_acceptance(&game_directory)?;
+    validate_mod_directory_tree(&game_directory.join("mods"))?;
 
     let fingerprint_result = fingerprint_modpack(
         &game_directory.join("mods"),
@@ -570,6 +641,7 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
     );
     let (fingerprint, fingerprint_failure) = match fingerprint_result {
         Ok(fingerprint) => (Some(fingerprint), None),
+        Err(reason) if reason.contains("changed while fingerprinting") => return Err(reason),
         Err(reason) => (None, Some(reason)),
     };
     let properties_path = game_directory.join("server.properties");
@@ -589,13 +661,266 @@ fn resolve_launch(config_path: &Path) -> Result<ResolvedLaunch, String> {
         authorized_raw_properties_digest,
         dli_launch_config_bytes: generated_launch_inputs.dli_launch_config_bytes,
         classpath_content_sha256: generated_launch_inputs.classpath_content_sha256,
+        observer_agent_path: generated_launch_inputs.observer_agent_path,
         observer_agent_sha256: generated_launch_inputs.observer_agent_sha256,
+        world_authority_native_agent_path: generated_launch_inputs
+            .world_authority_native_agent_path,
         world_authority_native_agent_sha256: generated_launch_inputs
             .world_authority_native_agent_sha256,
+        pinned_server_jar: generated_launch_inputs.pinned_server_jar,
         fingerprint,
         fingerprint_failure,
         expected_server_bind,
     })
+}
+
+fn resolve_installed_fabric_server(
+    game_directory: &Path,
+) -> Result<(FabricLaunchConfig, Vec<u8>, GeneratedLaunchInputs), String> {
+    let installation = fabric_install::inspect(game_directory)?;
+    let observer_agent_path = runtime_artifact_path("rs-fabric-frontend-agent.jar")?;
+    let bridge_jar_path = runtime_artifact_path("rs-fabric-bridge.jar")?;
+    let observer_report_path = installed_observer_report_path(game_directory)?;
+    let observer_report_path = observer_report_path
+        .to_str()
+        .ok_or_else(|| "installed observer report path is not valid UTF-8".to_string())?;
+    #[cfg(target_os = "linux")]
+    let native_agent_path = Some(runtime_artifact_path("librs-fabric-world-authority.so")?);
+    #[cfg(not(target_os = "linux"))]
+    let native_agent_path: Option<PathBuf> = None;
+    let mut classpath_entries =
+        std::env::split_paths(std::ffi::OsStr::new(&installation.classpath)).collect::<Vec<_>>();
+    if classpath_entries.len() >= MAX_CLASSPATH_ENTRIES {
+        return Err(format!(
+            "Fabric Installer classpath plus the RS-Fabric bridge exceeds the {}-entry limit",
+            MAX_CLASSPATH_ENTRIES
+        ));
+    }
+    if classpath_entries.contains(&bridge_jar_path) {
+        return Err("Fabric Installer classpath already contains the RS-Fabric bridge".into());
+    }
+    classpath_entries.push(bridge_jar_path);
+    let classpath = std::env::join_paths(classpath_entries)
+        .map_err(|error| format!("cannot encode Fabric installer runtime classpath: {error}"))?
+        .into_string()
+        .map_err(|_| "Fabric installer runtime classpath is not valid UTF-8".to_string())?;
+    let classpath_sha256 = classpath_content_sha256(&classpath)
+        .map_err(|error| format!("cannot verify Fabric installer runtime classpath: {error}"))?;
+    let config = FabricLaunchConfig {
+        launch_kind: LaunchKind::FabricInstaller,
+        main_class: installation.main_class,
+        classpath,
+        jvm_args: vec![format!(
+            "-D{OBSERVER_OUTPUT_PROPERTY}={}",
+            observer_report_path
+        )],
+        program_args: vec!["nogui".into()],
+        working_directory: game_directory.to_path_buf(),
+        minecraft_version: installation.minecraft_version,
+        fabric_loader_version: installation.fabric_loader_version,
+        fabric_api_version: installation.fabric_api_version,
+        readiness_protocol: authenticated_v2_readiness_manifest(),
+    };
+    let config_bytes = serde_json::to_vec_pretty(&config)
+        .map_err(|error| format!("cannot encode inspected Fabric installation: {error}"))?;
+    let observer_agent_sha256 =
+        launch_agent_sha256(&observer_agent_path, "post-Mixin observer agent")?;
+    let world_authority_native_agent_sha256 = native_agent_path
+        .as_ref()
+        .map(|path| launch_agent_sha256(path, "world authority native agent"))
+        .transpose()?;
+    let inputs = GeneratedLaunchInputs {
+        dli_launch_config_bytes: config_bytes.clone(),
+        classpath_content_sha256: classpath_sha256,
+        observer_agent_path,
+        observer_agent_sha256,
+        world_authority_native_agent_path: native_agent_path,
+        world_authority_native_agent_sha256,
+        pinned_server_jar: Some((installation.server_jar, installation.server_jar_sha256)),
+    };
+    Ok((config, config_bytes, inputs))
+}
+
+fn runtime_artifact_path(file_name: &str) -> Result<PathBuf, String> {
+    let directory = match std::env::var_os("RS_FABRIC_RUNTIME_ARTIFACTS_DIR") {
+        Some(directory) => PathBuf::from(directory),
+        None => {
+            let executable = std::env::current_exe()
+                .map_err(|error| format!("cannot locate RS-Fabric executable: {error}"))?;
+            let binary_directory = executable
+                .parent()
+                .ok_or_else(|| "RS-Fabric executable has no parent directory".to_string())?;
+            binary_directory
+                .parent()
+                .unwrap_or(binary_directory)
+                .join("lib/rs-fabric")
+        }
+    };
+    let path = directory.join(file_name);
+    let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        format!(
+            "cannot inspect required RS-Fabric runtime artifact {}: {error}; set RS_FABRIC_RUNTIME_ARTIFACTS_DIR to the bundled runtime artifact directory",
+            path.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!(
+            "required RS-Fabric runtime artifact must be a regular non-symlink file: {}",
+            path.display()
+        ));
+    }
+    path.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve RS-Fabric runtime artifact {}: {error}",
+            path.display()
+        )
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn installed_observer_report_path(game_directory: &Path) -> Result<PathBuf, String> {
+    let game_directory = game_directory.to_str().ok_or_else(|| {
+        format!(
+            "installed Fabric server directory is not valid UTF-8: {}",
+            game_directory.display()
+        )
+    })?;
+    let cache_directory = persistent_user_cache_directory()?;
+    let game_directory_digest = encode_hex(&Sha256::digest(game_directory.as_bytes()));
+    let report_path = cache_directory.join(format!(
+        "{OBSERVER_REPORT_NAME_PREFIX}{game_directory_digest}.json"
+    ));
+    match fs::symlink_metadata(&report_path) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+            return Err(format!(
+                "installed observer report path must be a regular non-symlink file: {}",
+                report_path.display()
+            ));
+        }
+        Ok(_) => {
+            let bytes = read_regular_file(
+                &report_path,
+                MAX_OBSERVER_REPORT_BYTES,
+                "previous RS-Fabric post-Mixin observer report",
+            )?;
+            let report: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
+                format!(
+                    "existing observer report is not valid JSON and will not be replaced: {}: {error}",
+                    report_path.display()
+                )
+            })?;
+            if report
+                .get("schemaVersion")
+                .and_then(serde_json::Value::as_u64)
+                != Some(1)
+                || report.get("observer").and_then(serde_json::Value::as_str)
+                    != Some("java.lang.instrument.ClassFileTransformer")
+            {
+                return Err(format!(
+                    "existing observer report is not an RS-Fabric report and will not be replaced: {}",
+                    report_path.display()
+                ));
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect installed observer report {}: {error}",
+                report_path.display()
+            ));
+        }
+    }
+    Ok(report_path)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn installed_observer_report_path(_game_directory: &Path) -> Result<PathBuf, String> {
+    Err("installed Fabric FullJava launch currently requires Linux".into())
+}
+
+fn require_eula_acceptance(game_directory: &Path) -> Result<(), String> {
+    let eula_path = game_directory.join("eula.txt");
+    let eula_bytes = read_regular_file(&eula_path, 16 * 1024, "Minecraft EULA settings")
+        .map_err(|error| {
+            format!(
+                "Minecraft EULA is not accepted in {}. Read Minecraft's EULA and set eula=true yourself; RS-Fabric never changes eula.txt. ({error})",
+                eula_path.display()
+            )
+        })?;
+    let eula = parse_properties(&eula_bytes)?;
+    if eula.get("eula")?.as_deref() != Some("true") {
+        return Err(format!(
+            "Minecraft EULA is not accepted in {}. Read Minecraft's EULA and set eula=true yourself; RS-Fabric never changes eula.txt.",
+            eula_path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn validate_mod_directory_tree(mods_directory: &Path) -> Result<(), String> {
+    let root_metadata = match fs::symlink_metadata(mods_directory) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("cannot inspect Mod directory: {error}")),
+    };
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err(format!(
+            "Mod directory must be a real directory without symlinks: {}",
+            mods_directory.display()
+        ));
+    }
+    let mut pending = vec![(mods_directory.to_path_buf(), 0_usize)];
+    let mut directory_entries = 0_usize;
+    while let Some((directory, depth)) = pending.pop() {
+        if depth > MAX_MOD_DIRECTORY_DEPTH {
+            return Err(format!(
+                "Mod directory nesting exceeds the safe path limit of {MAX_MOD_DIRECTORY_DEPTH}: {}",
+                directory.display()
+            ));
+        }
+        let entries = fs::read_dir(&directory).map_err(|error| {
+            format!("cannot read Mod directory {}: {error}", directory.display())
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|error| {
+                format!(
+                    "cannot enumerate Mod directory {}: {error}",
+                    directory.display()
+                )
+            })?;
+            increment_directory_entry_count(&mut directory_entries, MAX_MOD_DIRECTORY_ENTRIES)?;
+            let path = entry.path();
+            let metadata = fs::symlink_metadata(&path)
+                .map_err(|error| format!("cannot inspect Mod input {}: {error}", path.display()))?;
+            if metadata.file_type().is_symlink() {
+                return Err(format!(
+                    "Mod input must not be a symbolic link: {}",
+                    path.display()
+                ));
+            }
+            if metadata.is_dir() {
+                pending.push((path, depth + 1));
+            } else if !metadata.is_file() {
+                return Err(format!(
+                    "Mod input must be a regular file: {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn authenticated_v2_readiness_manifest() -> ReadinessProtocolManifest {
+    ReadinessProtocolManifest {
+        version: ReadinessProtocolVersion::AuthenticatedV2,
+        capabilities: vec![
+            ReadinessCapability::SessionPath,
+            ReadinessCapability::EffectiveProperties,
+            ReadinessCapability::AuthenticatedBind,
+            ReadinessCapability::ServerSetup,
+        ],
+    }
 }
 
 fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
@@ -612,11 +937,25 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
             "Fabric Loader and Fabric API versions must be pinned in the launch config".into(),
         );
     }
-    if config.main_class != LOOM_SERVER_LAUNCHER {
-        return Err(format!(
-            "FULL_JAVA launch requires the Loom server launcher {LOOM_SERVER_LAUNCHER:?}, got {:?}",
-            config.main_class
-        ));
+    match config.launch_kind {
+        LaunchKind::LoomDevelopment if config.main_class != LOOM_SERVER_LAUNCHER => {
+            return Err(format!(
+                "development launch requires the Loom server launcher {LOOM_SERVER_LAUNCHER:?}, got {:?}",
+                config.main_class
+            ));
+        }
+        LaunchKind::FabricInstaller if config.main_class != FABRIC_SERVER_MAIN => {
+            return Err(format!(
+                "Fabric Installer launch requires {FABRIC_SERVER_MAIN:?}, got {:?}",
+                config.main_class
+            ));
+        }
+        _ => {}
+    }
+    if config.launch_kind == LaunchKind::FabricInstaller
+        && config.readiness_protocol.version != ReadinessProtocolVersion::AuthenticatedV2
+    {
+        return Err("Fabric Installer launch requires authenticated-v2 readiness".into());
     }
     if config.classpath.is_empty()
         || config.classpath.contains('\0')
@@ -640,7 +979,9 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         }
         reject_world_root_override(argument)?;
     }
-    let expected_agent = expected_observer_agent(&config.working_directory)?;
+    let expected_agent = (config.launch_kind == LaunchKind::LoomDevelopment)
+        .then(|| expected_observer_agent(&config.working_directory))
+        .transpose()?;
     let mut has_fabric_server_main = false;
     let mut has_observer_agent = false;
     let mut has_server_environment = false;
@@ -651,6 +992,12 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
         {
             return Err(
                 "Fabric launch config cannot override the runtime-selected readiness protocol"
+                    .into(),
+            );
+        }
+        if argument == "-Dfabric.gameJarPath" || argument.starts_with("-Dfabric.gameJarPath=") {
+            return Err(
+                "Fabric launch config cannot override the immutable pinned Minecraft server bundle"
                     .into(),
             );
         }
@@ -710,10 +1057,16 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
             ));
         }
         if let Some(agent) = argument.strip_prefix("-javaagent:") {
+            if config.launch_kind == LaunchKind::FabricInstaller {
+                return Err(
+                    "Fabric Installer config cannot supply Java agents; RS-Fabric supplies its bundled observer"
+                        .into(),
+                );
+            }
             let configured_agent = Path::new(agent).canonicalize().map_err(|error| {
                 format!("cannot resolve configured Java agent {agent:?}: {error}")
             })?;
-            if configured_agent != expected_agent {
+            if Some(configured_agent.as_path()) != expected_agent.as_deref() {
                 return Err(format!(
                     "Fabric launch config includes an unexpected Java agent: {}",
                     configured_agent.display()
@@ -725,6 +1078,9 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
             has_observer_agent = true;
         }
         if let Some(launch_config) = argument.strip_prefix("-Dfabric.dli.config=") {
+            if config.launch_kind == LaunchKind::FabricInstaller {
+                return Err("Fabric Installer launch cannot use a Loom DLI config".into());
+            }
             let configured_launch = Path::new(launch_config).canonicalize().map_err(|error| {
                 format!("cannot resolve Fabric DLI config {launch_config:?}: {error}")
             })?;
@@ -765,20 +1121,39 @@ fn validate_launch_config(config: &FabricLaunchConfig) -> Result<(), String> {
             ));
         }
     }
-    if !has_fabric_server_main {
-        return Err(format!(
-            "Fabric launch config must select {FABRIC_SERVER_MAIN:?} through the Loom launcher"
-        ));
-    }
-    if !has_observer_agent {
-        return Err(
-            "Fabric launch config is missing the generated post-Mixin observer agent".into(),
-        );
-    }
-    if !has_server_environment || !has_loom_config {
-        return Err(
-            "Fabric launch config is missing its generated Loom server environment or launch config".into(),
-        );
+    match config.launch_kind {
+        LaunchKind::LoomDevelopment => {
+            if !has_fabric_server_main {
+                return Err(format!(
+                    "Fabric launch config must select {FABRIC_SERVER_MAIN:?} through the Loom launcher"
+                ));
+            }
+            if !has_observer_agent {
+                return Err(
+                    "Fabric launch config is missing the generated post-Mixin observer agent"
+                        .into(),
+                );
+            }
+            if !has_server_environment || !has_loom_config {
+                return Err(
+                    "Fabric launch config is missing its generated Loom server environment or launch config".into(),
+                );
+            }
+        }
+        LaunchKind::FabricInstaller => {
+            if has_fabric_server_main
+                || has_observer_agent
+                || has_server_environment
+                || has_loom_config
+            {
+                return Err("Fabric Installer launch contains a Loom-only JVM argument".into());
+            }
+            if config.program_args.len() != 1 || config.program_args[0] != "nogui" {
+                return Err(
+                    "Fabric Installer launch may only add the fixed nogui server argument".into(),
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -1023,15 +1398,15 @@ fn validate_generated_launch_attestation(
         );
     }
     #[cfg(target_os = "linux")]
-    let world_authority_native_agent_digest = {
-        let native_agent = expected_world_authority_native_agent(&config.working_directory)?;
-        Some(launch_agent_sha256(
-            &native_agent,
-            "world authority native agent",
-        )?)
-    };
+    let world_authority_native_agent_path = Some(expected_world_authority_native_agent(
+        &config.working_directory,
+    )?);
     #[cfg(not(target_os = "linux"))]
-    let world_authority_native_agent_digest: Option<String> = None;
+    let world_authority_native_agent_path: Option<PathBuf> = None;
+    let world_authority_native_agent_digest = world_authority_native_agent_path
+        .as_ref()
+        .map(|path| launch_agent_sha256(path, "world authority native agent"))
+        .transpose()?;
     if attestation.world_authority_native_agent_sha256 != world_authority_native_agent_digest {
         return Err(
             "generated world authority native agent does not match its build attestation".into(),
@@ -1064,8 +1439,11 @@ fn validate_generated_launch_attestation(
     Ok(GeneratedLaunchInputs {
         dli_launch_config_bytes: dli_bytes,
         classpath_content_sha256: classpath_content_digest,
+        observer_agent_path: observer_agent,
         observer_agent_sha256: observer_agent_digest,
+        world_authority_native_agent_path,
         world_authority_native_agent_sha256: world_authority_native_agent_digest,
+        pinned_server_jar: None,
     })
 }
 fn classpath_content_sha256(classpath: &str) -> Result<String, String> {
@@ -1716,20 +2094,29 @@ fn run_full_java(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
 #[cfg(target_os = "linux")]
 fn run_full_java_linux(resolved: ResolvedLaunch) -> Result<LaunchOutcome, String> {
     let java_executable = java17_executable()?;
-    let native_agent = expected_world_authority_native_agent(&resolved.config.working_directory)?;
-    let artifact_snapshot = LaunchArtifactSnapshot::create(
-        &resolved.config.classpath,
-        &expected_observer_agent(&resolved.config.working_directory)?,
-        &native_agent,
-        &resolved.classpath_content_sha256,
-        &resolved.observer_agent_sha256,
-        resolved
-            .world_authority_native_agent_sha256
-            .as_deref()
-            .ok_or_else(|| {
-                "generated world authority native agent has no launch attestation".to_string()
-            })?,
-    )?;
+    let native_agent = resolved
+        .world_authority_native_agent_path
+        .as_deref()
+        .ok_or_else(|| "FULL_JAVA requires the Linux world-authority native agent".to_string())?;
+    let native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .ok_or_else(|| {
+            "generated world authority native agent has no launch attestation".to_string()
+        })?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+        classpath: &resolved.config.classpath,
+        observer_agent: &resolved.observer_agent_path,
+        native_agent,
+        expected_classpath_sha256: &resolved.classpath_content_sha256,
+        expected_observer_sha256: &resolved.observer_agent_sha256,
+        expected_native_sha256: native_agent_sha256,
+        pinned_server_jar: resolved
+            .pinned_server_jar
+            .as_ref()
+            .map(|(path, digest)| (path.as_path(), digest.as_str())),
+    })?;
+    verify_full_java_input_snapshots(&resolved)?;
     let startup_inputs = prepare_full_java_startup_inputs(
         &resolved.game_directory,
         artifact_snapshot.native_agent(),
@@ -1776,7 +2163,7 @@ fn run_full_java_linux_with_authority(
     }
 
     let dli_snapshot =
-        SealedBytesSnapshot::create(&resolved.dli_launch_config_bytes, "rs-fabric-dli-config")?;
+        SealedBytesSnapshot::create(&resolved.dli_launch_config_bytes, "rs-fabric-launch-config")?;
     let properties_snapshot = (resolved.config.readiness_protocol.version
         == ReadinessProtocolVersion::AuthenticatedV2)
         .then(|| {
@@ -1792,6 +2179,17 @@ fn run_full_java_linux_with_authority(
         &dli_snapshot_path,
         artifact_snapshot,
     )?;
+    if resolved.config.launch_kind == LaunchKind::FabricInstaller {
+        if let Some(report_path) =
+            resolved.config.jvm_args.iter().find_map(|argument| {
+                argument.strip_prefix(&format!("-D{OBSERVER_OUTPUT_PROPERTY}="))
+            })
+        {
+            try_write_stdout_line(format_args!(
+                "RS_FABRIC_CLASS_OBSERVATION_OUTPUT path={report_path}"
+            ));
+        }
+    }
     if promotion_probe.is_some() {
         if resolved.config.readiness_protocol.version != ReadinessProtocolVersion::AuthenticatedV2 {
             return Err("Phase 8 FullJava promotion requires authenticated-v2 readiness".into());
@@ -1889,7 +2287,7 @@ fn run_full_java_linux_with_authority(
     agent_options.push_str(&format!(",snapshot_fd={launch_snapshot_lock_fd}"));
     arguments.push(format!(
         "-agentpath:{}={agent_options}",
-        artifact_snapshot.native_agent().display()
+        startup_inputs.native_agent
     ));
     arguments.extend(jvm_arguments);
     arguments.push(format!(
@@ -1931,10 +2329,10 @@ fn run_full_java_linux_with_authority(
         .stderr(Stdio::piped());
 
     if let Some(probe) = promotion_probe {
+        verify_full_java_input_snapshots(&resolved)?;
         phase8::verify_phase8_promotion_profile_snapshot(&resolved, &probe.profile_sha256)?;
     } else {
-        phase8::verify_launch_classpath_snapshot(&resolved)?;
-        phase8::verify_launch_agent_snapshots(&resolved)?;
+        verify_full_java_input_snapshots(&resolved)?;
     }
     let child_world_authority = WorldAuthorityLease::inherit_from_descriptor(
         handoff.descriptor_number(),
@@ -2082,6 +2480,22 @@ fn jvm_arguments_with_launch_snapshots(
             artifacts.observer_agent().display()
         )
     })?;
+    if config.launch_kind == LaunchKind::FabricInstaller {
+        let server_jar_path = artifacts
+            .pinned_server_jar()
+            .ok_or_else(|| {
+                "Fabric Installer launch has no immutable pinned server.jar snapshot".to_string()
+            })?
+            .to_str()
+            .ok_or_else(|| {
+                "pinned Minecraft server bundle snapshot path is not valid UTF-8".to_string()
+            })?;
+        let mut arguments = Vec::with_capacity(config.jvm_args.len() + 2);
+        arguments.push(format!("-javaagent:{observer_agent_path}"));
+        arguments.push(format!("-Dfabric.gameJarPath={server_jar_path}"));
+        arguments.extend(config.jvm_args.iter().cloned());
+        return Ok(arguments);
+    }
     let mut matches = 0;
     let mut agent_matches = 0;
     let arguments = config
@@ -2110,6 +2524,59 @@ fn jvm_arguments_with_launch_snapshots(
         ));
     }
     Ok(arguments)
+}
+
+#[cfg(target_os = "linux")]
+fn verify_full_java_input_snapshots(resolved: &ResolvedLaunch) -> Result<(), String> {
+    let current_classpath = classpath_content_sha256(&resolved.config.classpath)?;
+    if current_classpath != resolved.classpath_content_sha256 {
+        return Err("FULL_JAVA classpath artifacts changed before Java launch".into());
+    }
+    if launch_agent_sha256(&resolved.observer_agent_path, "post-Mixin observer agent")?
+        != resolved.observer_agent_sha256
+    {
+        return Err("post-Mixin observer agent changed before Java launch".into());
+    }
+    let native_agent_path = resolved
+        .world_authority_native_agent_path
+        .as_deref()
+        .ok_or_else(|| "FULL_JAVA world-authority native agent is unavailable".to_string())?;
+    let native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .ok_or_else(|| "FULL_JAVA world-authority native agent has no pinned digest".to_string())?;
+    if launch_agent_sha256(native_agent_path, "world authority native agent")?
+        != native_agent_sha256
+    {
+        return Err("world authority native agent changed before Java launch".into());
+    }
+    if let Some((server_jar, expected_sha256)) = &resolved.pinned_server_jar {
+        let bytes = read_regular_file(
+            server_jar,
+            64 * 1024 * 1024,
+            "Mojang Minecraft server bundle",
+        )?;
+        if encode_hex(&Sha256::digest(&bytes)) != *expected_sha256 {
+            return Err("Mojang server.jar changed before Java launch".into());
+        }
+    }
+    let mods_directory = resolved.game_directory.join("mods");
+    validate_mod_directory_tree(&mods_directory)?;
+    if let Some(expected) = &resolved.fingerprint {
+        let current = fingerprint_modpack(
+            &mods_directory,
+            &resolved.config.minecraft_version,
+            &resolved.config.fabric_loader_version,
+            &resolved.config.fabric_api_version,
+        )?;
+        if current.digest != expected.digest {
+            return Err(
+                "Modpack files changed after selection; refusing to launch a different profile"
+                    .into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -2866,12 +3333,12 @@ mod tests {
     use super::{
         classpath_content_sha256, clear_java_launcher_injection_environment,
         compare_classpath_relative_paths, encode_hex, expected_observer_agent, fingerprint_modpack,
-        increment_directory_entry_count, java_major_version, launch_agent_sha256, resolve_launch,
-        select_and_launch, select_startup_mode, server_properties_snapshot,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, ModpackFingerprint, ReadinessProtocolManifest,
-        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        increment_directory_entry_count, java_major_version, launch_agent_sha256,
+        require_eula_acceptance, resolve_launch, select_and_launch, select_startup_mode,
+        server_properties_snapshot, validate_generated_launch_config, validate_launch_config,
+        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
+        ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
+        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
     use super::{classpath_content_sha256_for_entries, CHILD_GRACEFUL_STOP_TIMEOUT};
@@ -3331,7 +3798,7 @@ mod tests {
         mark_full_java_server_ready, prepare_full_java_startup_inputs,
         relay_full_java_child_output, request_full_java_graceful_shutdown,
         spawn_child_with_readers, supervise_full_java_child, ChildAuthorityGuard, ChildOutputChunk,
-        ChildOutputStream, FullJavaReadinessDetector, LaunchArtifactSnapshot,
+        ChildOutputStream, FullJavaReadinessDetector, LaunchArtifactInputs, LaunchArtifactSnapshot,
         Phase8PromotionStartupProbe, SealedBytesSnapshot,
     };
 
@@ -4105,6 +4572,9 @@ mod tests {
         );
 
         let (_fixture, config, _) = launch_fixture();
+        let observer_agent_path = expected_observer_agent(&config.working_directory).unwrap();
+        let native_agent_path =
+            expected_world_authority_native_agent(&config.working_directory).unwrap();
         let resolved = ResolvedLaunch {
             config,
             launch_config_bytes: Vec::new(),
@@ -4114,8 +4584,11 @@ mod tests {
             authorized_raw_properties_digest: [0; 32],
             dli_launch_config_bytes: Vec::new(),
             classpath_content_sha256: String::new(),
+            observer_agent_path,
             observer_agent_sha256: String::new(),
+            world_authority_native_agent_path: Some(native_agent_path),
             world_authority_native_agent_sha256: None,
+            pinned_server_jar: None,
             fingerprint: None,
             fingerprint_failure: None,
             expected_server_bind: None,
@@ -4438,6 +4911,48 @@ mod tests {
         fingerprint_modpack(directory.path(), "1.20.1", "0.19.5", "0.92.12+1.20.1").unwrap()
     }
 
+    #[test]
+    fn eula_requires_explicit_acceptance_and_never_modifies_the_file() {
+        let directory = TestDirectory::new();
+        let eula_path = directory.path().join("eula.txt");
+
+        let error = require_eula_acceptance(directory.path()).unwrap_err();
+        assert!(error.contains("Read Minecraft's EULA"), "{error}");
+        assert!(!eula_path.exists(), "a missing EULA file must stay missing");
+
+        fs::write(&eula_path, "# operator decision\neula=false\n").unwrap();
+        let before = fs::read(&eula_path).unwrap();
+        let error = require_eula_acceptance(directory.path()).unwrap_err();
+        assert!(error.contains("not accepted"), "{error}");
+        assert_eq!(fs::read(&eula_path).unwrap(), before);
+
+        fs::write(&eula_path, "# operator decision\neula=true\n").unwrap();
+        let before = fs::read(&eula_path).unwrap();
+        require_eula_acceptance(directory.path()).unwrap();
+        assert_eq!(fs::read(&eula_path).unwrap(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn eula_rejects_a_symlink_without_touching_its_target() {
+        use std::os::unix::fs::symlink;
+
+        let directory = TestDirectory::new();
+        let target = directory.path().join("operator-eula.txt");
+        let eula_path = directory.path().join("eula.txt");
+        fs::write(&target, "eula=true\n").unwrap();
+        symlink(&target, &eula_path).unwrap();
+        let before = fs::read(&target).unwrap();
+
+        let error = require_eula_acceptance(directory.path()).unwrap_err();
+        assert!(error.contains("without following symlinks"), "{error}");
+        assert_eq!(fs::read(&target).unwrap(), before);
+        assert!(fs::symlink_metadata(&eula_path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+
     #[cfg(unix)]
     #[test]
     fn java_version_probe_clears_injected_launcher_options() {
@@ -4526,8 +5041,14 @@ mod tests {
             format!("{PHASE4_RUN_MARKER_CONTENT}\n"),
         )
         .unwrap();
+        fs::write(
+            working_directory.join("eula.txt"),
+            "# isolated Rust test fixture\neula=true\n",
+        )
+        .unwrap();
 
         let config = FabricLaunchConfig {
+            launch_kind: LaunchKind::LoomDevelopment,
             main_class: LOOM_SERVER_LAUNCHER.into(),
             classpath: classpath_entry.to_str().unwrap().to_owned(),
             jvm_args: vec![
@@ -4915,14 +5436,15 @@ mod tests {
             launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
         let expected_native_digest =
             launch_agent_sha256(&native_agent, "test native agent").unwrap();
-        let artifacts = LaunchArtifactSnapshot::create(
-            &config.classpath,
-            &observer_agent,
-            &native_agent,
-            &expected_classpath_digest,
-            &expected_observer_digest,
-            &expected_native_digest,
-        )
+        let artifacts = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+            classpath: &config.classpath,
+            observer_agent: &observer_agent,
+            native_agent: &native_agent,
+            expected_classpath_sha256: &expected_classpath_digest,
+            expected_observer_sha256: &expected_observer_digest,
+            expected_native_sha256: &expected_native_digest,
+            pinned_server_jar: None,
+        })
         .unwrap();
         let snapshot_classpath = std::env::split_paths(std::ffi::OsStr::new(artifacts.classpath()))
             .next()
@@ -5027,6 +5549,60 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn installed_fabric_launch_uses_the_pinned_server_bundle_snapshot() {
+        use sha2::{Digest, Sha256};
+
+        let (_directory, mut config, _) = launch_fixture();
+        config.launch_kind = LaunchKind::FabricInstaller;
+        config.main_class = FABRIC_SERVER_MAIN.into();
+        config.jvm_args = vec![
+            "-Drsfabric.observer.output=/home/test/.cache/rs-fabric/installed-observer.json".into(),
+        ];
+        config.program_args = vec!["nogui".into()];
+
+        let observer_agent = expected_observer_agent(&config.working_directory).unwrap();
+        let native_agent =
+            expected_world_authority_native_agent(&config.working_directory).unwrap();
+        let server_jar = config.working_directory.join("server.jar");
+        fs::write(&server_jar, b"pinned Minecraft server bundle").unwrap();
+        let classpath_digest = classpath_content_sha256(&config.classpath).unwrap();
+        let observer_digest = launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
+        let native_digest = launch_agent_sha256(&native_agent, "test native agent").unwrap();
+        let server_jar_digest = encode_hex(&Sha256::digest(b"pinned Minecraft server bundle"));
+        let artifacts = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+            classpath: &config.classpath,
+            observer_agent: &observer_agent,
+            native_agent: &native_agent,
+            expected_classpath_sha256: &classpath_digest,
+            expected_observer_sha256: &observer_digest,
+            expected_native_sha256: &native_digest,
+            pinned_server_jar: Some((&server_jar, &server_jar_digest)),
+        })
+        .unwrap();
+
+        let arguments =
+            jvm_arguments_with_launch_snapshots(&config, Path::new("unused"), &artifacts).unwrap();
+        let pinned_server_jar = artifacts.pinned_server_jar().unwrap();
+        assert!(arguments.contains(&format!(
+            "-Dfabric.gameJarPath={}",
+            pinned_server_jar.display()
+        )));
+        assert!(arguments.iter().any(|argument| {
+            argument == "-Drsfabric.observer.output=/home/test/.cache/rs-fabric/installed-observer.json"
+        }));
+        assert!(arguments.contains(&format!(
+            "-javaagent:{}",
+            artifacts.observer_agent().display()
+        )));
+        assert!(!arguments.contains(&format!("-Dfabric.gameJarPath={}", server_jar.display())));
+        assert!(!arguments.iter().any(|argument| {
+            argument.starts_with("-Dfabric.dli.config=")
+                || argument.starts_with("-Dfabric.dli.main=")
+        }));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn java_process_loads_class_bytes_from_the_launch_snapshot_after_source_rewrite() {
         let java_home = std::env::var_os("RS_FABRIC_JDK17_HOME")
             .or_else(|| std::env::var_os("JAVA_HOME"))
@@ -5086,14 +5662,18 @@ mod tests {
         fs::write(&observer_agent, b"test observer artifact").unwrap();
         fs::write(&native_agent, b"test native artifact").unwrap();
         let classpath = classpath_directory.to_str().unwrap();
-        let snapshot = LaunchArtifactSnapshot::create(
+        let classpath_digest = classpath_content_sha256(classpath).unwrap();
+        let observer_digest = launch_agent_sha256(&observer_agent, "test observer agent").unwrap();
+        let native_digest = launch_agent_sha256(&native_agent, "test native agent").unwrap();
+        let snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
             classpath,
-            &observer_agent,
-            &native_agent,
-            &classpath_content_sha256(classpath).unwrap(),
-            &launch_agent_sha256(&observer_agent, "test observer agent").unwrap(),
-            &launch_agent_sha256(&native_agent, "test native agent").unwrap(),
-        )
+            observer_agent: &observer_agent,
+            native_agent: &native_agent,
+            expected_classpath_sha256: &classpath_digest,
+            expected_observer_sha256: &observer_digest,
+            expected_native_sha256: &native_digest,
+            pinned_server_jar: None,
+        })
         .unwrap();
 
         let original_class = classpath_directory.join("snapshotprobe/Main.class");

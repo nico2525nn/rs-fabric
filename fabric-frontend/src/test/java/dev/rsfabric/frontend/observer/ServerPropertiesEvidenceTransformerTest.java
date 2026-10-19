@@ -127,6 +127,45 @@ final class ServerPropertiesEvidenceTransformerTest {
     }
 
     @Test
+    void intermediaryLoaderStoreReceiptRunsAtTheUniqueSuccessfulReturn() throws Exception {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "net/minecraft/class_3807", null,
+                "java/lang/Object", null);
+        MethodVisitor store = writer.visitMethod(Opcodes.ACC_PUBLIC, "method_16719", "()V", null, null);
+        store.visitCode();
+        store.visitInsn(Opcodes.NOP);
+        store.visitInsn(Opcodes.RETURN);
+        store.visitMaxs(0, 1);
+        store.visitEnd();
+        writer.visitEnd();
+
+        byte[] transformed = ServerPropertiesEvidenceTransformer.transformLoaderStore(
+                writer.toByteArray(), "method_16719");
+        var events = new ArrayList<String>();
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                    String[] exceptions) {
+                if (!"method_16719".equals(name)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.NOP) events.add("store-body");
+                        if (opcode == Opcodes.RETURN) events.add("return");
+                    }
+
+                    @Override public void visitMethodInsn(int opcode, String owner, String method,
+                            String descriptor, boolean isInterface) {
+                        if (owner.equals(BRIDGE) && method.equals("reportServerPropertiesEvidenceV2")) {
+                            events.add("receipt");
+                        }
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(List.of("store-body", "receipt", "return"), events);
+    }
+
+    @Test
     void mainPreUseGateRunsImmediatelyBeforePinnedLevelNameRead() throws Exception {
         ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, MAIN, null, "java/lang/Object", null);
@@ -166,6 +205,136 @@ final class ServerPropertiesEvidenceTransformerTest {
         }, 0);
 
         assertEquals(List.of("gate", "levelName"), events);
+    }
+
+    @Test
+    void intermediaryMinecraft1201SymbolsKeepThePropertiesGateBeforeWorldSessionCreation() throws Exception {
+        for (var mapping : List.of(ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY)) {
+            byte[] main = mappedMain(mapping, false, false);
+            ServerPropertiesEvidenceTransformer.verifyMinecraftMainMilestones(main, mapping);
+
+            byte[] transformed = ServerPropertiesEvidenceTransformer.transformMinecraftMain(main, mapping);
+            var events = new ArrayList<String>();
+            new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                        String[] exceptions) {
+                    if (!"main".equals(name)) return null;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override public void visitFieldInsn(int opcode, String owner, String field,
+                                String fieldDescriptor) {
+                            if (field.equals("m") || field.equals("field_16820")) events.add("levelName");
+                        }
+
+                        @Override public void visitMethodInsn(int opcode, String owner, String method,
+                                String methodDescriptor, boolean isInterface) {
+                            if (owner.equals(BRIDGE)
+                                    && method.equals("requireServerPropertiesEvidenceBeforeWorldUse")) {
+                                events.add("gate");
+                            }
+                        }
+                    };
+                }
+            }, 0);
+            assertEquals(List.of("gate", "levelName"), events);
+            assertThrows(IllegalClassFormatException.class, () ->
+                    ServerPropertiesEvidenceTransformer.verifyMinecraftMainMilestones(
+                            mappedMain(mapping, true, false), mapping));
+            assertThrows(IllegalClassFormatException.class, () ->
+                    ServerPropertiesEvidenceTransformer.verifyMinecraftMainMilestones(
+                            mappedMain(mapping, false, true), mapping));
+        }
+    }
+
+    @Test
+    void pinnedKnotMainRejectsUnknownMixinMethodsEvenWhenWorldEntryMilestonesRemainOrdered()
+            throws Exception {
+        String pinnedSourceSha256 = "e2ac2f63b6e3ef59a741c095e00fce97aedbea1a40e1b8703c5b98630358fdf4";
+        var mixinTransformed = addMainMixinInjection(mappedMain(
+                ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY, false, false));
+
+        assertDoesNotThrow(() -> ServerPropertiesEvidenceTransformer.verifyMinecraftMainMilestones(
+                mixinTransformed, ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY));
+        assertThrows(IllegalClassFormatException.class, () ->
+                ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(mixinTransformed, pinnedSourceSha256));
+        assertThrows(IllegalClassFormatException.class, () ->
+                ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(
+                        mixinTransformed, "b".repeat(64)));
+        assertThrows(IllegalClassFormatException.class, () ->
+                ServerPropertiesEvidenceTransformer.pinKnotMinecraftMain(
+                        mappedMain(ServerPropertiesEvidenceTransformer.MainSymbolMapping.INTERMEDIARY,
+                                true, false), pinnedSourceSha256));
+    }
+
+    private static byte[] addMainMixinInjection(byte[] bytes) {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                    String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"main".equals(name) || !"([Ljava/lang/String;)V".equals(descriptor)) return method;
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    public void visitCode() {
+                        super.visitCode();
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, MAIN,
+                                "handler$zbg000$fabric-data-generation-api-v1$main", "()V", false);
+                    }
+                };
+            }
+
+            @Override
+            public void visitEnd() {
+                MethodVisitor handler = super.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                        "handler$zbg000$fabric-data-generation-api-v1$main", "()V", null, null);
+                handler.visitCode();
+                handler.visitInsn(Opcodes.RETURN);
+                handler.visitMaxs(0, 0);
+                handler.visitEnd();
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] mappedMain(
+            ServerPropertiesEvidenceTransformer.MainSymbolMapping mapping,
+            boolean sessionBeforeLevelName,
+            boolean wrongLoaderOwner) {
+        String loaderOwner = "net/minecraft/class_3807";
+        String loaderMethod = "method_16719";
+        String handlerOwner = "net/minecraft/class_3806";
+        String handlerField = "field_16820";
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, MAIN, null, "java/lang/Object", null);
+        MethodVisitor main = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "main",
+                "([Ljava/lang/String;)V", null, null);
+        main.visitCode();
+        main.visitInsn(Opcodes.ACONST_NULL);
+        main.visitMethodInsn(Opcodes.INVOKEVIRTUAL, wrongLoaderOwner ? "example/loader" : loaderOwner,
+                loaderMethod, "()V", false);
+        if (sessionBeforeLevelName) mappedCreateSession(main);
+        main.visitInsn(Opcodes.ACONST_NULL);
+        main.visitFieldInsn(Opcodes.GETFIELD, handlerOwner, handlerField, "Ljava/lang/String;");
+        main.visitInsn(Opcodes.POP);
+        if (!sessionBeforeLevelName) mappedCreateSession(main);
+        main.visitInsn(Opcodes.RETURN);
+        main.visitMaxs(2, 1);
+        main.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void mappedCreateSession(MethodVisitor main) {
+        String owner = "net/minecraft/class_32";
+        String method = "method_52236";
+        String descriptor = "(Ljava/lang/String;)Lnet/minecraft/class_32$class_5143;";
+        main.visitInsn(Opcodes.ACONST_NULL);
+        main.visitLdcInsn("world");
+        main.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, method, descriptor, false);
+        main.visitInsn(Opcodes.POP);
     }
 
     @Test
@@ -262,10 +431,49 @@ final class ServerPropertiesEvidenceTransformerTest {
 
     @Test
     void minecraftPropertyInputReadsAreReplacedByTheAuthenticatedSnapshotBridge() throws Exception {
+        byte[] transformed = ServerPropertiesEvidenceTransformer.transformPropertiesInput(
+                propertiesInputClass(ABSTRACT_HANDLER, "loadProperties"));
+        assertPropertyInputCalls(transformed, "loadProperties");
+    }
+
+    @Test
+    void intermediaryMinecraftPropertyInputUsesTheAuthenticatedSnapshotBridge() throws Exception {
+        String intermediaryClass = "net/minecraft/class_3808";
+        String intermediaryMethod = "method_16727";
+        byte[] transformed = ServerPropertiesEvidenceTransformer.transformPropertiesInput(
+                propertiesInputClass(intermediaryClass, intermediaryMethod), intermediaryMethod);
+        assertPropertyInputCalls(transformed, intermediaryMethod);
+    }
+
+    private static void assertPropertyInputCalls(byte[] transformed, String methodName) {
+        var calls = new ArrayList<String>();
+        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                    String[] exceptions) {
+                if (!methodName.equals(name)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override public void visitMethodInsn(int opcode, String owner, String method,
+                            String methodDescriptor, boolean isInterface) {
+                        if (method.equals("newInputStream") || method.equals("newBufferedReader")
+                                || owner.equals(BRIDGE)) {
+                            calls.add(owner + "." + method);
+                        }
+                    }
+                };
+            }
+        }, 0);
+
+        assertEquals(List.of(
+                "dev/rsfabric/bridge/ServerPropertiesEvidence.openServerPropertiesEvidenceInputStream",
+                "dev/rsfabric/bridge/ServerPropertiesEvidence.openServerPropertiesEvidenceReader"), calls);
+    }
+
+    private static byte[] propertiesInputClass(String className, String methodName) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, ABSTRACT_HANDLER, null, "java/lang/Object", null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, className, null, "java/lang/Object", null);
         MethodVisitor loadProperties = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
-                "loadProperties", "(Ljava/nio/file/Path;)Ljava/util/Properties;", null, null);
+                methodName, "(Ljava/nio/file/Path;)Ljava/util/Properties;", null, null);
         loadProperties.visitCode();
         loadProperties.visitVarInsn(Opcodes.ALOAD, 0);
         loadProperties.visitInsn(Opcodes.ICONST_0);
@@ -286,29 +494,7 @@ final class ServerPropertiesEvidenceTransformerTest {
         loadProperties.visitMaxs(0, 1);
         loadProperties.visitEnd();
         writer.visitEnd();
-
-        byte[] transformed = ServerPropertiesEvidenceTransformer.transformPropertiesInput(writer.toByteArray());
-        var calls = new ArrayList<String>();
-        new ClassReader(transformed).accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
-                    String[] exceptions) {
-                if (!"loadProperties".equals(name)) return null;
-                return new MethodVisitor(Opcodes.ASM9) {
-                    @Override public void visitMethodInsn(int opcode, String owner, String method,
-                            String methodDescriptor, boolean isInterface) {
-                        if (method.equals("newInputStream") || method.equals("newBufferedReader")
-                                || owner.equals(BRIDGE)) {
-                            calls.add(owner + "." + method);
-                        }
-                    }
-                };
-            }
-        }, 0);
-
-        assertEquals(List.of(
-                "dev/rsfabric/bridge/ServerPropertiesEvidence.openServerPropertiesEvidenceInputStream",
-                "dev/rsfabric/bridge/ServerPropertiesEvidence.openServerPropertiesEvidenceReader"), calls);
+        return writer.toByteArray();
     }
 
     private static void assertRejected(Consumer<MethodVisitor> methodBody) {

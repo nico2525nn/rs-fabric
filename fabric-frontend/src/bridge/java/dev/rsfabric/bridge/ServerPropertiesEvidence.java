@@ -40,6 +40,9 @@ public final class ServerPropertiesEvidence {
             "net.minecraft.server.dedicated.ServerPropertiesHandler";
     private static final String ABSTRACT_PROPERTIES_HANDLER_CLASS =
             "net.minecraft.server.dedicated.AbstractPropertiesHandler";
+    private static final String INTERMEDIARY_SERVER_PROPERTIES_LOADER_CLASS = "net.minecraft.class_3807";
+    private static final String INTERMEDIARY_SERVER_PROPERTIES_HANDLER_CLASS = "net.minecraft.class_3806";
+    private static final String INTERMEDIARY_ABSTRACT_PROPERTIES_HANDLER_CLASS = "net.minecraft.class_3808";
     private static final String MINECRAFT_MAIN_CLASS = "net.minecraft.server.Main";
     private static final String OBSERVER_AGENT_CLASS = "dev.rsfabric.frontend.observer.PostMixinObserverAgent";
     private static final String SERVER_PROPERTIES_INPUT_FD_PROPERTY =
@@ -58,6 +61,21 @@ public final class ServerPropertiesEvidence {
             new AtomicReference<>();
     private static final AtomicBoolean SERVER_PROPERTIES_EVIDENCE_INPUT_VERIFIED = new AtomicBoolean();
     private static final AtomicInteger SERVER_PROPERTIES_EVIDENCE_STATE = new AtomicInteger();
+    private record ServerPropertiesSymbols(
+            String loaderClass,
+            String loaderStoreMethod,
+            String handlerClass,
+            String abstractHandlerClass,
+            String loaderHandlerField,
+            String propertiesField) {}
+
+    private static final ServerPropertiesSymbols NAMED_PROPERTIES_SYMBOLS = new ServerPropertiesSymbols(
+            SERVER_PROPERTIES_LOADER_CLASS, "store", SERVER_PROPERTIES_HANDLER_CLASS,
+            ABSTRACT_PROPERTIES_HANDLER_CLASS, "propertiesHandler", "properties");
+    private static final ServerPropertiesSymbols INTERMEDIARY_PROPERTIES_SYMBOLS = new ServerPropertiesSymbols(
+            INTERMEDIARY_SERVER_PROPERTIES_LOADER_CLASS, "method_16719",
+            INTERMEDIARY_SERVER_PROPERTIES_HANDLER_CLASS, INTERMEDIARY_ABSTRACT_PROPERTIES_HANDLER_CLASS,
+            "field_16847", "field_16848");
     private static final AtomicReference<FullJavaReadinessProtocol.EffectivePropertiesEvidenceProvider>
             EFFECTIVE_PROPERTIES_PROVIDER = new AtomicReference<>();
     private static native void verifyAuthorizedServerPropertiesInput(String rawInputSha256);
@@ -193,6 +211,40 @@ public final class ServerPropertiesEvidence {
         }
     }
 
+    private static ServerPropertiesSymbols serverPropertiesSymbols(String loaderClassName) {
+        if (SERVER_PROPERTIES_LOADER_CLASS.equals(loaderClassName)) return NAMED_PROPERTIES_SYMBOLS;
+        if (INTERMEDIARY_SERVER_PROPERTIES_LOADER_CLASS.equals(loaderClassName)) {
+            return INTERMEDIARY_PROPERTIES_SYMBOLS;
+        }
+        throw new SecurityException("server-properties loader used an unrecognized Minecraft symbol mapping");
+    }
+
+    private static boolean isSupportedServerPropertiesClassName(String className) {
+        return SERVER_PROPERTIES_LOADER_CLASS.equals(className)
+                || INTERMEDIARY_SERVER_PROPERTIES_LOADER_CLASS.equals(className);
+    }
+
+    private static boolean isExpectedMinecraftPropertiesFrame(
+            StackWalker.StackFrame frame, String namedClass, String namedMethod, String descriptor) {
+        if (frame == null) return false;
+        if (namedClass.equals(frame.getClassName()) && namedMethod.equals(frame.getMethodName())) {
+            return descriptor.equals(frame.getDescriptor());
+        }
+        if (ABSTRACT_PROPERTIES_HANDLER_CLASS.equals(namedClass)
+                && "loadProperties".equals(namedMethod)
+                && INTERMEDIARY_ABSTRACT_PROPERTIES_HANDLER_CLASS.equals(frame.getClassName())
+                && "method_16727".equals(frame.getMethodName())) {
+            return descriptor.equals(frame.getDescriptor());
+        }
+        if (SERVER_PROPERTIES_LOADER_CLASS.equals(namedClass)
+                && "store".equals(namedMethod)
+                && INTERMEDIARY_SERVER_PROPERTIES_LOADER_CLASS.equals(frame.getClassName())
+                && "method_16719".equals(frame.getMethodName())) {
+            return descriptor.equals(frame.getDescriptor());
+        }
+        return false;
+    }
+
     private static boolean isKnotDefinedBridge() {
         ClassLoader definingLoader = ServerPropertiesEvidence.class.getClassLoader();
         return definingLoader != ClassLoader.getSystemClassLoader() && isTrustedKnotLoader(definingLoader);
@@ -215,9 +267,8 @@ public final class ServerPropertiesEvidence {
                 || !bridgeDescriptor.equals(callers.get(1).getDescriptor())
                 || callers.get(2).getDeclaringClass().getClassLoader() != knotLoader
                 || !isTrustedKnotLoader(knotLoader)
-                || !minecraftClass.equals(callers.get(2).getClassName())
-                || !minecraftMethod.equals(callers.get(2).getMethodName())
-                || !minecraftDescriptor.equals(callers.get(2).getDescriptor())) {
+                || !isExpectedMinecraftPropertiesFrame(
+                        callers.get(2), minecraftClass, minecraftMethod, minecraftDescriptor)) {
             throw new SecurityException("Knot-visible server-properties bridge was called outside pinned Minecraft");
         }
     }
@@ -233,10 +284,7 @@ public final class ServerPropertiesEvidence {
 
     private static boolean isMinecraftFrame(
             StackWalker.StackFrame frame, String className, String methodName, String descriptor) {
-        return frame != null
-                && className.equals(frame.getClassName())
-                && methodName.equals(frame.getMethodName())
-                && descriptor.equals(frame.getDescriptor());
+        return isExpectedMinecraftPropertiesFrame(frame, className, methodName, descriptor);
     }
 
     private static boolean isKnotBridgeFrame(
@@ -368,9 +416,9 @@ public final class ServerPropertiesEvidence {
                 || !callbackMethod.equals(callers.get(1).getMethodName())
                 || !callbackDescriptor.equals(callers.get(1).getDescriptor())
                 || !isRegisteredPropertiesLoader(minecraftLoader)
-                || !ABSTRACT_PROPERTIES_HANDLER_CLASS.equals(minecraftCaller.getClassName())
-                || !"loadProperties".equals(minecraftCaller.getMethodName())
-                || !"(Ljava/nio/file/Path;)Ljava/util/Properties;".equals(minecraftCaller.getDescriptor())) {
+                || !isExpectedMinecraftPropertiesFrame(
+                        minecraftCaller, ABSTRACT_PROPERTIES_HANDLER_CLASS, "loadProperties",
+                        "(Ljava/nio/file/Path;)Ljava/util/Properties;")) {
             throw new SecurityException("server.properties bytes were requested outside Minecraft's pinned loader"
                     + " (callerLoader=" + describeLoader(minecraftLoader)
                     + ", bridgeLoader=" + describeLoader(ServerPropertiesEvidence.class.getClassLoader())
@@ -440,6 +488,11 @@ public final class ServerPropertiesEvidence {
         ClassLoader propertiesLoaderClassLoader = propertiesLoader == null
                 ? null
                 : propertiesLoader.getClass().getClassLoader();
+        boolean supportedPropertiesLoader = propertiesLoader != null
+                && isSupportedServerPropertiesClassName(propertiesLoader.getClass().getName());
+        ServerPropertiesSymbols symbols = supportedPropertiesLoader
+                ? serverPropertiesSymbols(propertiesLoader.getClass().getName())
+                : null;
         boolean delegatedThroughKnotBridge = callers.size() == 6
                 && isObserverCallbackFrame(
                         callers.get(1), "reportServerPropertiesEvidenceV2", "(Ljava/lang/Object;)V")
@@ -468,13 +521,12 @@ public final class ServerPropertiesEvidence {
                 || !"(Ljava/lang/Object;)V".equals(callers.get(0).getDescriptor())
                 || !isRegisteredPropertiesLoader(propertiesLoaderClassLoader)
                 || !pinnedMainLoader
-                || propertiesLoader == null
-                || !SERVER_PROPERTIES_LOADER_CLASS.equals(propertiesLoader.getClass().getName())
+                || !supportedPropertiesLoader
+                || symbols == null
                 || storeCaller == null
                 || storeCaller.getDeclaringClass().getClassLoader() != propertiesLoaderClassLoader
-                || !SERVER_PROPERTIES_LOADER_CLASS.equals(storeCaller.getClassName())
-                || !"store".equals(storeCaller.getMethodName())
-                || !"()V".equals(storeCaller.getDescriptor())
+                || !isExpectedMinecraftPropertiesFrame(
+                        storeCaller, SERVER_PROPERTIES_LOADER_CLASS, "store", "()V")
                 || mainCaller == null
                 || !MINECRAFT_MAIN_CLASS.equals(mainCaller.getClassName())
                 || !"main".equals(mainCaller.getMethodName())
@@ -564,13 +616,14 @@ public final class ServerPropertiesEvidence {
 
     private static Properties loadedServerProperties(Object propertiesLoader, ClassLoader expectedLoader) {
         try {
-            Class<?> loaderType = Class.forName(SERVER_PROPERTIES_LOADER_CLASS, false, expectedLoader);
-            Class<?> handlerType = Class.forName(SERVER_PROPERTIES_HANDLER_CLASS, false, expectedLoader);
-            Class<?> abstractHandlerType = Class.forName(ABSTRACT_PROPERTIES_HANDLER_CLASS, false, expectedLoader);
+            ServerPropertiesSymbols symbols = serverPropertiesSymbols(propertiesLoader.getClass().getName());
+            Class<?> loaderType = Class.forName(symbols.loaderClass(), false, expectedLoader);
+            Class<?> handlerType = Class.forName(symbols.handlerClass(), false, expectedLoader);
+            Class<?> abstractHandlerType = Class.forName(symbols.abstractHandlerClass(), false, expectedLoader);
             if (propertiesLoader.getClass() != loaderType) {
                 throw new SecurityException("Minecraft's active server properties loader has an unexpected identity");
             }
-            Field handlerField = loaderType.getDeclaredField("propertiesHandler");
+            Field handlerField = loaderType.getDeclaredField(symbols.loaderHandlerField());
             if (handlerField.getType() != handlerType
                     || Modifier.isStatic(handlerField.getModifiers())
                     || !handlerField.trySetAccessible()) {
@@ -581,7 +634,7 @@ public final class ServerPropertiesEvidence {
                     || !abstractHandlerType.isAssignableFrom(handler.getClass())) {
                 throw new SecurityException("Minecraft's active server properties handler has an unexpected identity");
             }
-            Field propertiesField = abstractHandlerType.getDeclaredField("properties");
+            Field propertiesField = abstractHandlerType.getDeclaredField(symbols.propertiesField());
             if (propertiesField.getType() != Properties.class
                     || Modifier.isStatic(propertiesField.getModifiers())
                     || !propertiesField.trySetAccessible()) {

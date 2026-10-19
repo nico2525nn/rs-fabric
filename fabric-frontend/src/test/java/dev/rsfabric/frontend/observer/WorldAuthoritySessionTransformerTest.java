@@ -104,6 +104,42 @@ final class WorldAuthoritySessionTransformerTest {
     }
 
     @Test
+    void intermediaryDedicatedServerSetupUsesTheMappedBindAndTerminalCallbacks() throws Exception {
+        byte[] rewritten = WorldAuthoritySessionTransformer.rewriteDedicatedServerReadiness(
+                intermediaryDedicatedServerClass("net/minecraft/class_3242", "method_14354"),
+                WorldAuthoritySessionTransformer.INTERMEDIARY_SYMBOLS);
+        List<String> calls = new ArrayList<>();
+        int[] terminalCallbacks = {0};
+        new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!"method_3823".equals(name) || !"()Z".equals(descriptor)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if ("net/minecraft/class_3242".equals(owner)
+                                && "method_14354".equals(calledName)) calls.add("bind");
+                        if ("dev/rsfabric/bridge/AuthenticatedReadinessBridge".equals(owner)
+                                && "reportVerifiedAuthenticatedBind".equals(calledName)) calls.add("receipt");
+                        if ("dev/rsfabric/bridge/AuthenticatedReadinessBridge".equals(owner)
+                                && "reportVerifiedServerSetup".equals(calledName)) terminalCallbacks[0]++;
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(List.of("bind", "receipt"), calls);
+        assertEquals(1, terminalCallbacks[0]);
+
+        byte[] wrongBind = intermediaryDedicatedServerClass("example/ServerNetworkIo", "method_14354");
+        assertThrows(IllegalClassFormatException.class, () ->
+                WorldAuthoritySessionTransformer.rewriteDedicatedServerReadiness(
+                        wrongBind, WorldAuthoritySessionTransformer.INTERMEDIARY_SYMBOLS));
+    }
+
+    @Test
     void leavesDedicatedServerUntouchedWhenAuthenticatedBindIsDisabled() {
         WorldAuthoritySessionTransformer transformer = new WorldAuthoritySessionTransformer(197, false, false);
         byte[] bytes = new byte[] {1, 2, 3};
@@ -159,6 +195,26 @@ final class WorldAuthoritySessionTransformerTest {
                 }
             }
         }
+    }
+
+    @Test
+    void intermediarySessionRejectsUnregisteredPostMixinCodeAndFields() {
+        String intermediarySession = "net/minecraft/class_32$class_5143";
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, intermediarySession, null,
+                "java/lang/Object", new String[] {"java/lang/AutoCloseable"});
+        writer.visitField(Opcodes.ACC_PRIVATE, "unexpectedWorldPath", "Ljava/nio/file/Path;", null, null)
+                .visitEnd();
+        MethodVisitor close = writer.visitMethod(Opcodes.ACC_PUBLIC, "close", "()V", null, null);
+        close.visitCode();
+        close.visitInsn(Opcodes.RETURN);
+        close.visitMaxs(0, 1);
+        close.visitEnd();
+        writer.visitEnd();
+
+        assertThrows(IllegalClassFormatException.class, () ->
+                WorldAuthoritySessionTransformer.verifyPinnedWorldPathClass(
+                        intermediarySession, writer.toByteArray()));
     }
 
     @Test
@@ -335,15 +391,15 @@ final class WorldAuthoritySessionTransformerTest {
         Path decoy = Files.createDirectory(directory.resolve("decoy"));
 
         WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
-                new SessionPathFixture(sameInode), authority);
+                new SessionPathFixture(sameInode), authority, WorldAuthoritySessionTransformer.NAMED_SYMBOLS);
         assertThrows(
                 IllegalStateException.class,
                 () -> WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
-                        new SessionPathFixture(decoy), authority));
+                        new SessionPathFixture(decoy), authority, WorldAuthoritySessionTransformer.NAMED_SYMBOLS));
         assertThrows(
                 IllegalStateException.class,
                 () -> WorldAuthoritySessionTransformer.verifySessionPathMatchesAuthority(
-                        new Object(), authority));
+                        new Object(), authority, WorldAuthoritySessionTransformer.NAMED_SYMBOLS));
     }
 
     @Test
@@ -402,6 +458,78 @@ final class WorldAuthoritySessionTransformerTest {
             assertNotNull(rewritten);
             WorldAuthoritySessionTransformer.verifyGuardedLevelStorage(rewritten);
         }
+    }
+
+    @Test
+    void intermediaryLevelStorageUsesPinnedSymbolsForTheDescriptorGuard() throws Exception {
+        byte[] rewritten = WorldAuthoritySessionTransformer.rewriteLevelStorageClass(
+                intermediaryLevelStorageClass(),
+                197,
+                true,
+                WorldAuthoritySessionTransformer.INTERMEDIARY_SYMBOLS);
+        WorldAuthoritySessionTransformer.verifyGuardedLevelStorage(rewritten);
+        var calls = new ArrayList<String>();
+        new ClassReader(rewritten).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(
+                    int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (!"method_52236".equals(name)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String calledName, String calledDescriptor,
+                            boolean isInterface) {
+                        if ("net/minecraft/class_32$class_5143".equals(owner)
+                                && "<init>".equals(calledName)) calls.add("session-constructor");
+                        if ("net/minecraft/class_32".equals(owner)
+                                && "$rsfabric$redirectWorldSessionPath$8_3".equals(calledName)) {
+                            calls.add("path-guard");
+                        }
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(List.of("path-guard", "session-constructor"), calls);
+    }
+
+    private static byte[] intermediaryDedicatedServerClass(String bindOwner, String bindMethod) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "net/minecraft/class_3176", null,
+                "java/lang/Object", null);
+        MethodVisitor setup = writer.visitMethod(Opcodes.ACC_PROTECTED, "method_3823", "()Z", null, null);
+        setup.visitCode();
+        setup.visitInsn(Opcodes.ACONST_NULL);
+        setup.visitInsn(Opcodes.ACONST_NULL);
+        setup.visitIntInsn(Opcodes.BIPUSH, 255);
+        setup.visitMethodInsn(Opcodes.INVOKEVIRTUAL, bindOwner, bindMethod,
+                "(Ljava/net/InetAddress;I)V", false);
+        setup.visitInsn(Opcodes.ICONST_1);
+        setup.visitInsn(Opcodes.IRETURN);
+        setup.visitMaxs(0, 1);
+        setup.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] intermediaryLevelStorageClass() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "net/minecraft/class_32", null,
+                "java/lang/Object", null);
+        MethodVisitor createSession = writer.visitMethod(Opcodes.ACC_PUBLIC, "method_52236",
+                "(Ljava/lang/String;)Lnet/minecraft/class_32$class_5143;", null, null);
+        createSession.visitCode();
+        createSession.visitTypeInsn(Opcodes.NEW, "net/minecraft/class_32$class_5143");
+        createSession.visitInsn(Opcodes.DUP);
+        createSession.visitVarInsn(Opcodes.ALOAD, 0);
+        createSession.visitVarInsn(Opcodes.ALOAD, 1);
+        createSession.visitInsn(Opcodes.ACONST_NULL);
+        createSession.visitMethodInsn(Opcodes.INVOKESPECIAL, "net/minecraft/class_32$class_5143", "<init>",
+                "(Lnet/minecraft/class_32;Ljava/lang/String;Ljava/nio/file/Path;)V", false);
+        createSession.visitInsn(Opcodes.ARETURN);
+        createSession.visitMaxs(5, 2);
+        createSession.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private static byte[] levelStorageClass() throws Exception {

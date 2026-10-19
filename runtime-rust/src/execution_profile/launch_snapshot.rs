@@ -21,56 +21,45 @@ const SNAPSHOT_DIRECTORY_PREFIX: &str = "rs-fabric-launch-";
 const SNAPSHOT_LOCK_NAME: &str = ".lifetime-lock";
 const MAX_CACHE_ROOT_ENTRIES: usize = 4096;
 const MAX_SNAPSHOT_ENTRIES: usize = MAX_CLASSPATH_TREE_ENTRIES + 2 * MAX_CLASSPATH_ENTRIES + 8;
+const MAX_PINNED_SERVER_JAR_BYTES: u64 = 64 * 1024 * 1024;
+
+pub(super) struct LaunchArtifactInputs<'a> {
+    pub(super) classpath: &'a str,
+    pub(super) observer_agent: &'a Path,
+    pub(super) native_agent: &'a Path,
+    pub(super) expected_classpath_sha256: &'a str,
+    pub(super) expected_observer_sha256: &'a str,
+    pub(super) expected_native_sha256: &'a str,
+    pub(super) pinned_server_jar: Option<(&'a Path, &'a str)>,
+}
 
 pub(super) struct LaunchArtifactSnapshot {
     directory: PathBuf,
     classpath: String,
     observer_agent: PathBuf,
     native_agent: PathBuf,
+    pinned_server_jar: Option<PathBuf>,
     lifetime_lock: Option<File>,
 }
 
 impl LaunchArtifactSnapshot {
-    pub(super) fn create(
-        classpath: &str,
-        observer_agent: &Path,
-        native_agent: &Path,
-        expected_classpath_sha256: &str,
-        expected_observer_sha256: &str,
-        expected_native_sha256: &str,
-    ) -> Result<Self, String> {
+    pub(super) fn create(inputs: LaunchArtifactInputs<'_>) -> Result<Self, String> {
         let cache_directory = persistent_user_cache_directory()?;
-        Self::create_at(
-            &cache_directory,
-            classpath,
-            observer_agent,
-            native_agent,
-            expected_classpath_sha256,
-            expected_observer_sha256,
-            expected_native_sha256,
-        )
+        Self::create_at(&cache_directory, inputs)
     }
 
-    fn create_at(
-        parent: &Path,
-        classpath: &str,
-        observer_agent: &Path,
-        native_agent: &Path,
-        expected_classpath_sha256: &str,
-        expected_observer_sha256: &str,
-        expected_native_sha256: &str,
-    ) -> Result<Self, String> {
+    fn create_at(parent: &Path, inputs: LaunchArtifactInputs<'_>) -> Result<Self, String> {
         let (directory, lifetime_lock) = create_private_directory(parent)?;
-        let result = Self::create_in_directory(
-            directory.clone(),
-            lifetime_lock,
-            classpath,
-            observer_agent,
-            native_agent,
-            expected_classpath_sha256,
-            expected_observer_sha256,
-            expected_native_sha256,
-        );
+        Self::create_at_in_directory(directory, lifetime_lock, inputs)
+    }
+
+    fn create_at_in_directory(
+        directory: PathBuf,
+        lifetime_lock: File,
+        inputs: LaunchArtifactInputs<'_>,
+    ) -> Result<Self, String> {
+        let directory_for_cleanup = directory.clone();
+        let result = Self::create_in_directory(directory.clone(), lifetime_lock, inputs);
         match result {
             Ok(snapshot) => match snapshot.seal_read_only() {
                 Ok(()) => Ok(snapshot),
@@ -80,7 +69,7 @@ impl LaunchArtifactSnapshot {
                 }
             },
             Err(error) => {
-                cleanup_snapshot_directory(&directory);
+                cleanup_snapshot_directory(&directory_for_cleanup);
                 Err(error)
             }
         }
@@ -89,14 +78,10 @@ impl LaunchArtifactSnapshot {
     fn create_in_directory(
         directory: PathBuf,
         lifetime_lock: File,
-        classpath: &str,
-        observer_agent: &Path,
-        native_agent: &Path,
-        expected_classpath_sha256: &str,
-        expected_observer_sha256: &str,
-        expected_native_sha256: &str,
+        inputs: LaunchArtifactInputs<'_>,
     ) -> Result<Self, String> {
-        let source_entries = std::env::split_paths(OsStr::new(classpath)).collect::<Vec<_>>();
+        let source_entries =
+            std::env::split_paths(OsStr::new(inputs.classpath)).collect::<Vec<_>>();
         if source_entries.is_empty() || source_entries.len() > MAX_CLASSPATH_ENTRIES {
             return Err(format!(
                 "classpath has {} entries; expected 1 to {MAX_CLASSPATH_ENTRIES}",
@@ -199,7 +184,7 @@ impl LaunchArtifactSnapshot {
 
         let snapshot_digest =
             classpath_content_sha256_for_entries(&source_entries, &snapshot_entries)?;
-        if snapshot_digest != expected_classpath_sha256 {
+        if snapshot_digest != inputs.expected_classpath_sha256 {
             return Err(
                 "generated Fabric classpath changed while its launch snapshot was created".into(),
             );
@@ -222,6 +207,38 @@ impl LaunchArtifactSnapshot {
             .into_string()
             .map_err(|_| "snapshot Fabric classpath is not valid UTF-8".to_string())?;
 
+        let pinned_server_jar = if let Some((source, expected_sha256)) = inputs.pinned_server_jar {
+            let game_directory = directory.join("game");
+            fs::create_dir(&game_directory).map_err(|error| {
+                snapshot_io_error(
+                    format!(
+                        "cannot create pinned server bundle snapshot {}",
+                        game_directory.display()
+                    ),
+                    error,
+                )
+            })?;
+            let snapshot = game_directory.join("server.jar");
+            copy_regular_file(
+                source,
+                &snapshot,
+                MAX_PINNED_SERVER_JAR_BYTES,
+                &mut total_bytes,
+                MAX_CLASSPATH_CONTENT_BYTES,
+                "pinned Mojang Minecraft server bundle",
+            )?;
+            let digest = launch_agent_sha256(&snapshot, "pinned Mojang Minecraft server bundle")?;
+            if digest != expected_sha256 {
+                return Err(
+                    "Mojang server.jar changed while its immutable launch snapshot was created"
+                        .into(),
+                );
+            }
+            Some(snapshot)
+        } else {
+            None
+        };
+
         let agent_directory = directory.join("agents");
         fs::create_dir(&agent_directory).map_err(|error| {
             snapshot_io_error(
@@ -234,7 +251,7 @@ impl LaunchArtifactSnapshot {
         })?;
         let observer_snapshot = agent_directory.join("rs-fabric-frontend-agent.jar");
         copy_regular_file(
-            observer_agent,
+            inputs.observer_agent,
             &observer_snapshot,
             MAX_LAUNCH_AGENT_BYTES,
             &mut total_bytes,
@@ -242,7 +259,7 @@ impl LaunchArtifactSnapshot {
             "post-Mixin observer agent",
         )?;
         let observer_digest = launch_agent_sha256(&observer_snapshot, "post-Mixin observer agent")?;
-        if observer_digest != expected_observer_sha256 {
+        if observer_digest != inputs.expected_observer_sha256 {
             return Err(
                 "post-Mixin observer agent changed while its launch snapshot was created".into(),
             );
@@ -250,7 +267,7 @@ impl LaunchArtifactSnapshot {
 
         let native_snapshot = agent_directory.join("librs-fabric-world-authority.so");
         copy_regular_file(
-            native_agent,
+            inputs.native_agent,
             &native_snapshot,
             MAX_LAUNCH_AGENT_BYTES,
             &mut total_bytes,
@@ -258,7 +275,7 @@ impl LaunchArtifactSnapshot {
             "world authority native agent",
         )?;
         let native_digest = launch_agent_sha256(&native_snapshot, "world authority native agent")?;
-        if native_digest != expected_native_sha256 {
+        if native_digest != inputs.expected_native_sha256 {
             return Err(
                 "world authority native agent changed while its launch snapshot was created".into(),
             );
@@ -283,6 +300,7 @@ impl LaunchArtifactSnapshot {
             classpath,
             observer_agent: observer_snapshot,
             native_agent: native_snapshot,
+            pinned_server_jar,
             lifetime_lock: Some(lifetime_lock),
         })
     }
@@ -345,6 +363,10 @@ impl LaunchArtifactSnapshot {
 
     pub(super) fn native_agent(&self) -> &Path {
         &self.native_agent
+    }
+
+    pub(super) fn pinned_server_jar(&self) -> Option<&Path> {
+        self.pinned_server_jar.as_deref()
     }
 
     pub(super) fn lifetime_lock_descriptor(&self) -> Result<i32, String> {
@@ -782,7 +804,7 @@ fn snapshot_io_error(context: String, error: io::Error) -> String {
     format!("{context}: {error}")
 }
 
-fn persistent_user_cache_directory() -> Result<PathBuf, String> {
+pub(super) fn persistent_user_cache_directory() -> Result<PathBuf, String> {
     let cache_home = match std::env::var_os("XDG_CACHE_HOME") {
         Some(path) if Path::new(&path).is_absolute() => PathBuf::from(path),
         Some(path) => {
@@ -1290,14 +1312,72 @@ mod tests {
         let cache_directory = persistent_user_cache_directory().unwrap();
         LaunchArtifactSnapshot::create_at(
             &cache_directory,
-            classpath_text,
-            &observer,
-            &native,
-            &classpath_digest,
-            &observer_digest,
-            &native_digest,
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+            },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn pinned_minecraft_server_bundle_uses_a_read_only_immutable_snapshot() {
+        let source_root = unique_temp_directory();
+        let classpath = source_root.join("classpath.jar");
+        let observer = source_root.join("observer.jar");
+        let native = source_root.join("native-agent.so");
+        let server_jar = source_root.join("server.jar");
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        fs::write(&server_jar, b"pinned-server-bundle").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let server_digest = launch_agent_sha256(&server_jar, "test server bundle").unwrap();
+        let cache_directory = persistent_user_cache_directory().unwrap();
+        let snapshot = LaunchArtifactSnapshot::create_at(
+            &cache_directory,
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: Some((&server_jar, &server_digest)),
+            },
+        )
+        .unwrap();
+        let snapshot_server_jar = snapshot.pinned_server_jar().unwrap().to_path_buf();
+
+        assert_eq!(
+            fs::read(&snapshot_server_jar).unwrap(),
+            b"pinned-server-bundle"
+        );
+        assert_eq!(
+            fs::metadata(&snapshot_server_jar)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o222,
+            0,
+            "pinned server bundle snapshot must be read-only"
+        );
+        fs::write(&server_jar, b"replacement-server-bundle").unwrap();
+        assert_eq!(
+            fs::read(&snapshot_server_jar).unwrap(),
+            b"pinned-server-bundle"
+        );
+
+        drop(snapshot);
+        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1385,12 +1465,15 @@ mod tests {
         let native_digest = launch_agent_sha256(&native, "test native").unwrap();
         let error = LaunchArtifactSnapshot::create_at(
             &preferred_root,
-            classpath_text,
-            &observer,
-            &native,
-            &classpath_digest,
-            &observer_digest,
-            &native_digest,
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+            },
         )
         .err()
         .expect("insecure snapshot parent must be rejected");
