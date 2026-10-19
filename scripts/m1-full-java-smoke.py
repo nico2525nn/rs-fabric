@@ -22,7 +22,7 @@ FIXTURE_MARKER = ".rs-fabric-goal-m1-fixture"
 FIXTURE_MARKER_CONTENT = "rs-fabric-goal-m1-fixture-v1\n"
 PLAYER_NAME = "M1Player"
 # Load the probe chunk explicitly; a generated world's spawn is seed-dependent.
-BLOCK_POSITION = "0 90 0"
+BLOCK_POSITION = "512 90 -768"
 BLOCK_ID = "minecraft:diamond_block"
 BLOCK_RESET_ID = "minecraft:emerald_block"
 BLOCK_OBSERVATION = "RS_FABRIC_M1_BLOCK_PRESENT"
@@ -237,25 +237,27 @@ def run_server_command(server, command, expected_server_text, timeout=10):
     raise TimeoutError(f"Minecraft did not confirm server command {command!r}")
 
 
-def wait_for_probe_chunk_loaded(server, marker, retry_interval=0.5, timeout=30):
+def wait_for_probe_chunk_state(server, marker, loaded, retry_interval=0.5, timeout=30):
     if retry_interval <= 0:
         raise ValueError("probe chunk check retry interval must be positive")
-    command = f"execute if loaded {BLOCK_POSITION} run say {marker}"
+    state = "loaded" if loaded else "unloaded"
+    condition = "if" if loaded else "unless"
+    command = f"execute {condition} loaded {BLOCK_POSITION} run say {marker}"
     first_new_line = len(server.lines)
     deadline = time.monotonic() + timeout
     next_attempt = 0.0
     while time.monotonic() < deadline:
         if any(marker in line for line in server.lines[first_new_line:]):
-            print(f"MINECRAFT_PROBE_CHUNK_LOADED position={BLOCK_POSITION}")
+            print(f"MINECRAFT_PROBE_CHUNK_STATE_CONFIRMED state={state} position={BLOCK_POSITION}")
             return
         if server.process.poll() is not None:
-            raise RuntimeError("Minecraft exited before the persistence probe chunk loaded")
+            raise RuntimeError(f"Minecraft exited before the persistence probe chunk became {state}")
         now = time.monotonic()
         if now >= next_attempt:
             send_server_command(server, command)
             next_attempt = now + retry_interval
         time.sleep(0.05)
-    raise TimeoutError(f"Minecraft did not load the persistence probe position {BLOCK_POSITION!r}")
+    raise TimeoutError(f"Minecraft did not confirm the persistence probe position was {state}: {BLOCK_POSITION!r}")
 
 
 def probe_chunk_coordinates(block_position=BLOCK_POSITION):
@@ -266,18 +268,34 @@ def probe_chunk_coordinates(block_position=BLOCK_POSITION):
     return x // 16, z // 16
 
 
+def probe_chunk_origin_coordinates(block_position=BLOCK_POSITION):
+    chunk_x, chunk_z = probe_chunk_coordinates(block_position)
+    return chunk_x * 16, chunk_z * 16
+
+
 def ensure_probe_chunk_loaded(server, cycle, retry_interval=0.5, timeout=30):
     chunk_x, chunk_z = probe_chunk_coordinates()
-    send_server_command(server, f"forceload add {chunk_x} {chunk_z}")
-    print(f"MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk={chunk_x},{chunk_z}")
-    marker = f"RS_FABRIC_M1_PROBE_CHUNK_LOADED_{cycle}"
-    wait_for_probe_chunk_loaded(
+    block_x, block_z = probe_chunk_origin_coordinates()
+    unloaded_marker = f"RS_FABRIC_M1_PROBE_CHUNK_UNLOADED_{cycle}"
+    send_server_command(server, f"forceload remove {block_x} {block_z}")
+    wait_for_probe_chunk_state(
         server,
-        marker,
+        unloaded_marker,
+        loaded=False,
         retry_interval=retry_interval,
         timeout=timeout,
     )
-    return marker
+    send_server_command(server, f"forceload add {block_x} {block_z}")
+    print(f"MINECRAFT_PROBE_CHUNK_FORCELOAD_REQUESTED chunk={chunk_x},{chunk_z}")
+    loaded_marker = f"RS_FABRIC_M1_PROBE_CHUNK_LOADED_{cycle}"
+    wait_for_probe_chunk_state(
+        server,
+        loaded_marker,
+        loaded=True,
+        retry_interval=retry_interval,
+        timeout=timeout,
+    )
+    return loaded_marker
 
 
 def free_loopback_port():
@@ -640,6 +658,7 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkResetBeforeForceLoad": True,
             "probeChunkForceLoaded": True,
             "duplicateStartRefused": duplicate_start_checked,
             "eulaPreservedByteForByte": True,

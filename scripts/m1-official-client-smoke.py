@@ -39,6 +39,7 @@ def load_full_java_smoke():
 
 smoke = load_full_java_smoke()
 BLOCK_POSITION = smoke.BLOCK_POSITION
+SERVER_BLOCK_CHANGE_TEXT = f"Changed the block at {', '.join(BLOCK_POSITION.split())}"
 
 
 def find_minecraft_window(display):
@@ -412,9 +413,9 @@ def main():
                 f"/execute if block {BLOCK_POSITION} {BLOCK_ID} run say {BLOCK_OBSERVATION}",
             ]
             send_client_command(display, client_commands[0])
-            wait_for_server_line(server, "Changed the block at 0, 90, 0")
+            wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
             send_client_command(display, client_commands[1])
-            wait_for_server_line(server, "Changed the block at 0, 90, 0")
+            wait_for_server_line(server, SERVER_BLOCK_CHANGE_TEXT)
             send_client_command(display, client_commands[2])
             wait_for_server_line(server, BLOCK_OBSERVATION)
 
@@ -480,6 +481,7 @@ def main():
             "serverBundleSha256": hashlib.sha256((game_directory / "server.jar").read_bytes()).hexdigest(),
             "world": world_name,
             "worldBlock": {"position": BLOCK_POSITION, "id": BLOCK_ID},
+            "probeChunkResetBeforeForceLoad": True,
             "probeChunkForceLoaded": True,
             "eulaPreservedByteForByte": True,
             "threeRealGuiClientSaveRestartReconnectCycles": runs,
