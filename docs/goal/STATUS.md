@@ -1,12 +1,12 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-19T10:37:18Z
+Updated: 2026-10-19T10:39:33Z
 
 - Base `main` SHA: `05c7b763fb89dfc756c07524a9efb9587e0efcb7`
 - Working branch / worktree: `goal/m1-loaded-chunk-fixture` / `/run/media/nico/d/学校/app/rs-fabric-m1-loaded-chunk-fixture`
 - Current milestone: M1 follow-up — deterministic persistence-probe chunk loading
 - Merged PR: [#55](https://github.com/nico2525nn/rs-fabric/pull/55), squash merge `05c7b763fb89dfc756c07524a9efb9587e0efcb7`. Independent strict review of head `bff0b5db6a777038c832687ca6dfd6c51bb19a8a` found zero remaining findings and scored the PR 8/10; the reviewer did not run tests or Actions.
-- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, source commit `db65aba8`, current reviewed head `ac2332c01b647a3a7c73ec3eb5ec82ea8a43f629`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation; the next review found persistence checks were reading the wrong region. The candidate uses a distant probe, verifies unload before every force-load, derives the GUI acknowledgement from the shared position, and derives/reports `region/r.1.-2.mca` from the probe chunk. Independent strict review of exact head `ac2332c0` found zero findings and scored 8/10; the reviewer did not run tests or Actions. The PR remains unmerged pending review of this ledger-updated head, merge, and post-merge integration checks.
+- Follow-up Draft PR: [#56](https://github.com/nico2525nn/rs-fabric/pull/56), branch `goal/m1-loaded-chunk-fixture`, source commit `db65aba8`, latest reviewed head `4a57c409b1b869a35d5f8e9a9b9dcbc1abbd1d73`. Strict review found that origin coordinates masked both `/forceload add` block-coordinate semantics and a stale GUI log expectation; the next review found persistence checks were reading the wrong region. The candidate uses a distant probe, verifies unload before every force-load, derives the GUI acknowledgement from the shared position, and derives/reports `region/r.1.-2.mca` from the probe chunk. Independent strict review of exact head `4a57c409` found zero findings and scored 8/10; 26 Python tests, `py_compile`, and `git show --check` passed on that same head. The reviewer did not run tests or Actions. The PR remains unmerged pending review of this ledger-updated head, merge, and post-merge integration checks.
 
 ## Progress
 
@@ -31,7 +31,7 @@ Updated: 2026-10-19T10:37:18Z
 
 ## Next executable actions
 
-1. Record this review and synchronize the PR description with the resulting pushed head; obtain a clean independent strict review of that exact final head, and after every finding repeat affected checks and live smokes.
+1. Record the latest review and exact-head local checks, synchronize the PR description with the resulting pushed head, and obtain a clean independent strict review of that exact final head.
 2. Merge only after the exact-head gate is clear, then verify that main contains the reviewed tree and repeat server/GUI integration checks.
 3. Start M2 on its existing dedicated worktree only after the M1 correction is cleanly merged. Continue M2–M12 in dependency order and keep this Goal active through M12 same-RC acceptance.
 
