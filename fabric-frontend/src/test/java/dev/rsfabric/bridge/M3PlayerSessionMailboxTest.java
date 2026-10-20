@@ -130,6 +130,29 @@ final class M3PlayerSessionMailboxTest {
         assertFalse(mailbox.closeRequested(2));
     }
 
+    @Test
+    void reconnectUsesFreshGenerationAndRejectsTrafficFromTheClosedSession() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] firstSessionFrame = {2, 0, 1};
+
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(1, firstSessionFrame));
+        assertTrue(mailbox.requestClose(1));
+        mailbox.finishClose(1);
+        assertTrue(mailbox.closed(1));
+        assertEquals(0, mailbox.activeGeneration());
+
+        assertTrue(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
+        assertEquals(2, mailbox.activeGeneration());
+        assertNull(mailbox.failure(1));
+        assertFalse(mailbox.offerInbound(1, new byte[] {2, 0, 2}));
+        assertNull(mailbox.pollInbound(1));
+        assertFalse(mailbox.requestClose(1));
+        assertTrue(mailbox.offerInbound(2, new byte[] {2, 0, 3}));
+        assertArrayEquals(new byte[] {2, 0, 3}, mailbox.pollInbound(2));
+        assertEquals(0, mailbox.inboundBytes());
+    }
+
     private static byte[] frameAtLimit() {
         int payloadLength = M3PlayerSessionMailbox.MAX_FRAME_BYTES - 3;
         byte[] frame = new byte[M3PlayerSessionMailbox.MAX_FRAME_BYTES];

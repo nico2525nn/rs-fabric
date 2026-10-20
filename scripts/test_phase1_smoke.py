@@ -2,9 +2,11 @@
 """Unit coverage for the shared Protocol 763 comparison probe."""
 
 import importlib.util
+import io
 from pathlib import Path
 import struct
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 import zlib
 
@@ -13,6 +15,21 @@ SCRIPT = Path(__file__).with_name("phase1-smoke.py")
 SPEC = importlib.util.spec_from_file_location("phase1_smoke", SCRIPT)
 phase1 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(phase1)
+
+
+def valid_login_response_frames():
+    def compressed_packet(packet_id, payload=b""):
+        body = phase1.encode_varint(packet_id) + payload
+        return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+    frames = [phase1.packet(phase1.encode_varint(3) + phase1.encode_varint(0))]
+    frames.extend((compressed_packet(2), compressed_packet(40)))
+    chunk_payload = struct.pack(">ii", 0, 0)
+    frames.extend(compressed_packet(36, chunk_payload) for _ in range(49))
+    spawn_payload = struct.pack(">dddffB", 0.5, 64.0, 0.5, 0.0, 0.0, 0)
+    frames.append(compressed_packet(60, spawn_payload + phase1.encode_varint(1)))
+    frames.append(compressed_packet(35, b"\x00" * 8))
+    return frames
 
 
 class Phase1ProbeHelpersTest(unittest.TestCase):
@@ -309,18 +326,6 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         phase1.validate_probe_timeout(phase1.MAX_PROBE_TIMEOUT_SECONDS)
 
     def test_login_probe_counts_packets_incrementally_through_keepalive(self):
-        def compressed_packet(packet_id, payload=b""):
-            body = phase1.encode_varint(packet_id) + payload
-            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
-
-        frames = [phase1.packet(phase1.encode_varint(3) + phase1.encode_varint(0))]
-        frames.extend((compressed_packet(2), compressed_packet(40)))
-        chunk_payload = struct.pack(">ii", 0, 0)
-        frames.extend(compressed_packet(36, chunk_payload) for _ in range(49))
-        spawn_payload = struct.pack(">dddffB", 0.5, 64.0, 0.5, 0.0, 0.0, 0)
-        frames.append(compressed_packet(60, spawn_payload + phase1.encode_varint(1)))
-        frames.append(compressed_packet(35, b"\x00" * 8))
-
         class ScriptedSocket:
             def __init__(self, incoming):
                 self.incoming = bytearray(incoming)
@@ -342,7 +347,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 del self.incoming[:count]
                 return data
 
-        fake_socket = ScriptedSocket(b"".join(frames))
+        fake_socket = ScriptedSocket(b"".join(valid_login_response_frames()))
         with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
             result = phase1.verify_login_and_chunks(
                 "127.0.0.1", 25565, 5, require_fixed_spawn=False
@@ -380,6 +385,59 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             [phase1.packet(phase1.encode_varint(18) + keep_alive_id)],
             sock.sent,
         )
+
+    def test_bounded_open_hold_runs_only_after_protocol_validation(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        sock = ScriptedSocket(b"".join(valid_login_response_frames()))
+        output = io.StringIO()
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=sock),
+            mock.patch.object(phase1.time, "sleep") as sleep,
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                hold_open_seconds=8,
+            )
+
+        self.assertEqual(49, result["chunkDataPackets"])
+        sleep.assert_called_once_with(8)
+        self.assertIn("M3_CLIENT_HOLD_OPEN_COMPLETE", output.getvalue())
+
+    def test_open_hold_duration_rejects_conflicting_or_unbounded_values(self):
+        with self.assertRaisesRegex(ValueError, "between zero and 30 seconds"):
+            phase1.verify_login_and_chunks("127.0.0.1", 25565, 5, hold_open_seconds=31)
+        with self.assertRaisesRegex(ValueError, "cannot be combined"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                hold_open_until_disconnect=True,
+                hold_open_seconds=1,
+            )
 
     def test_client_information_packet_matches_protocol_763_field_order(self):
         payload = phase1.client_settings_payload(view_distance=2)

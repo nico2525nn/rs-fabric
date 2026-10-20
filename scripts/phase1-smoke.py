@@ -478,8 +478,13 @@ def verify_login_and_chunks(
     break_block_state_id=None,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
+    hold_open_seconds=0.0,
 ):
     validate_probe_timeout(timeout)
+    if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
+        raise ValueError("hold-open duration must be between zero and 30 seconds")
+    if hold_open_until_disconnect and hold_open_seconds:
+        raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -716,6 +721,10 @@ def verify_login_and_chunks(
                 f"position={expect_block_update} packet_id={block_updates[0]['packetId']} "
                 f"state_id={block_updates[0]['stateId']} observations={len(block_updates)}"
             )
+        if hold_open_seconds:
+            print(f"M3_CLIENT_HOLD_OPEN seconds={hold_open_seconds:g}", flush=True)
+            time.sleep(hold_open_seconds)
+            print("M3_CLIENT_HOLD_OPEN_COMPLETE", flush=True)
         return {
             "loginSuccessPackets": counts[2],
             "gameJoinPackets": counts[40],
@@ -769,6 +778,12 @@ def main():
         action="store_true",
         help="hold a verified Protocol 763 play session open until the server closes it",
     )
+    parser.add_argument(
+        "--hold-open-seconds",
+        type=float,
+        default=0.0,
+        help="hold the verified Protocol 763 play socket open for a bounded duration",
+    )
     parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
 
@@ -795,6 +810,13 @@ def main():
                 raise SystemExit("--m3-break-block must be auto or an x,y,z integer triple")
         if args.hold_open_until_disconnect:
             raise SystemExit("--m3-break-block cannot be combined with --hold-open-until-disconnect")
+    try:
+        if not math.isfinite(args.hold_open_seconds) or not 0.0 <= args.hold_open_seconds <= 30.0:
+            raise ValueError("hold-open duration must be between zero and 30 seconds")
+        if args.hold_open_until_disconnect and args.hold_open_seconds:
+            raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
 
@@ -815,6 +837,7 @@ def main():
             break_block_state_id=break_block_state_id,
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
+            hold_open_seconds=args.hold_open_seconds,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:
