@@ -1,0 +1,303 @@
+package dev.rsfabric.bridge;
+
+import java.util.ArrayDeque;
+import java.util.UUID;
+
+/** Bounded, generation-scoped packet handoff between the Rust transport and Fabric's server thread. */
+final class M3PlayerSessionMailbox {
+    static final int MAX_FRAME_BYTES = 2 * 1024 * 1024;
+    static final int MAX_QUEUED_FRAMES = 128;
+    static final int MAX_QUEUED_BYTES = 8 * 1024 * 1024;
+    static final int MAX_OUTBOUND_QUEUED_FRAMES = 1024;
+    static final int MAX_OUTBOUND_QUEUED_BYTES = 16 * 1024 * 1024;
+    static final int MAX_PROFILE_PROPERTIES_JSON_CHARS = 1024 * 1024;
+
+    private final ArrayDeque<byte[]> inbound = new ArrayDeque<>();
+    private final ArrayDeque<byte[]> outbound = new ArrayDeque<>();
+    private long inboundBytes;
+    private long outboundBytes;
+    private long lastGeneration;
+    private Descriptor active;
+    private boolean closeRequested;
+    private long closedGeneration;
+    private long failureGeneration;
+    private String failure;
+
+    synchronized boolean open(
+            long generation,
+            String uuid,
+            String username,
+            String propertiesJson,
+            String remoteAddress) {
+        if (generation <= lastGeneration || active != null || closeRequested) {
+            return false;
+        }
+        if (generation <= 0
+                || uuid == null
+                || username == null
+                || propertiesJson == null
+                || remoteAddress == null
+                || propertiesJson.length() > MAX_PROFILE_PROPERTIES_JSON_CHARS
+                || !username.matches("[A-Za-z0-9_]{1,16}")
+                || !isIpLiteral(remoteAddress)) {
+            return false;
+        }
+        final UUID parsedUuid;
+        try {
+            parsedUuid = UUID.fromString(uuid);
+        } catch (IllegalArgumentException invalidUuid) {
+            return false;
+        }
+        if (!parsedUuid.toString().equalsIgnoreCase(uuid)) {
+            return false;
+        }
+
+        active = new Descriptor(generation, parsedUuid.toString(), username, propertiesJson, remoteAddress);
+        lastGeneration = generation;
+        closedGeneration = 0;
+        failureGeneration = 0;
+        failure = null;
+        clearQueues();
+        return true;
+    }
+
+    synchronized Descriptor descriptor(long generation) {
+        return active != null && active.generation == generation ? active : null;
+    }
+
+    synchronized long activeGeneration() {
+        return active == null ? 0 : active.generation;
+    }
+
+    synchronized boolean closed(long generation) {
+        return generation > 0 && generation == closedGeneration;
+    }
+
+    synchronized boolean offerInbound(long generation, byte[] frame) {
+        if (active == null || active.generation != generation || closeRequested || failure != null) {
+            return false;
+        }
+        if (!validFrame(frame)) {
+            fail("invalid inbound Minecraft frame");
+            return false;
+        }
+        if (!hasCapacity(inbound, inboundBytes, frame.length, MAX_QUEUED_FRAMES, MAX_QUEUED_BYTES)) {
+            fail("Rust-to-Java player-session queue capacity exceeded queued_frames=" + inbound.size()
+                    + " queued_bytes=" + inboundBytes + " incoming_frame_bytes=" + frame.length);
+            return false;
+        }
+        byte[] copy = frame.clone();
+        inbound.addLast(copy);
+        inboundBytes += copy.length;
+        return true;
+    }
+
+    synchronized byte[] pollInbound(long generation) {
+        if (active == null || active.generation != generation || closeRequested || failure != null) {
+            return null;
+        }
+        byte[] frame = inbound.pollFirst();
+        if (frame != null) {
+            inboundBytes -= frame.length;
+        }
+        return frame;
+    }
+
+    synchronized boolean offerOutbound(long generation, byte[] frame) {
+        if (active == null || active.generation != generation || closeRequested || failure != null) {
+            return false;
+        }
+        if (!validFrame(frame)) {
+            fail("invalid Java-to-Rust player-session frame");
+            return false;
+        }
+        if (!hasCapacity(
+                outbound,
+                outboundBytes,
+                frame.length,
+                MAX_OUTBOUND_QUEUED_FRAMES,
+                MAX_OUTBOUND_QUEUED_BYTES)) {
+            fail("Java-to-Rust player-session queue capacity exceeded queued_frames=" + outbound.size()
+                    + " queued_bytes=" + outboundBytes + " incoming_frame_bytes=" + frame.length);
+            return false;
+        }
+        byte[] copy = frame.clone();
+        outbound.addLast(copy);
+        outboundBytes += copy.length;
+        return true;
+    }
+
+    synchronized byte[] pollOutbound(long generation) {
+        if (active == null || active.generation != generation || failure != null) {
+            return null;
+        }
+        byte[] frame = outbound.pollFirst();
+        if (frame != null) {
+            outboundBytes -= frame.length;
+        }
+        return frame;
+    }
+
+    synchronized boolean requestClose(long generation) {
+        if (active == null || active.generation != generation) {
+            return generation == closedGeneration;
+        }
+        closeRequested = true;
+        clearQueues();
+        return true;
+    }
+
+    synchronized boolean closeRequested(long generation) {
+        return active != null && active.generation == generation && closeRequested;
+    }
+
+    synchronized void finishClose(long generation) {
+        if (active != null && active.generation == generation) {
+            closedGeneration = generation;
+            active = null;
+            closeRequested = false;
+            clearQueues();
+        }
+    }
+
+    synchronized void fail(long generation, String message) {
+        if (active == null || active.generation != generation || failure != null) {
+            return;
+        }
+        fail(message);
+    }
+
+    synchronized String failure(long generation) {
+        return failureGeneration == generation ? failure : null;
+    }
+
+    synchronized long inboundBytes() {
+        return inboundBytes;
+    }
+
+    synchronized long outboundBytes() {
+        return outboundBytes;
+    }
+
+    synchronized int inboundFrames() {
+        return inbound.size();
+    }
+
+    synchronized int outboundFrames() {
+        return outbound.size();
+    }
+
+    private boolean hasCapacity(
+            ArrayDeque<byte[]> queue,
+            long queuedBytes,
+            int frameBytes,
+            int maxFrames,
+            int maxBytes) {
+        return frameBytes <= MAX_FRAME_BYTES
+                && queue.size() < maxFrames
+                && queuedBytes <= maxBytes - frameBytes;
+    }
+
+    private static boolean validFrame(byte[] frame) {
+        if (frame == null || frame.length < 2 || frame.length > MAX_FRAME_BYTES) {
+            return false;
+        }
+        int[] length = readVarInt(frame, 0);
+        if (length == null || length[0] < 1 || length[1] + length[0] != frame.length) {
+            return false;
+        }
+        int[] packetId = readVarInt(frame, length[1]);
+        return packetId != null && packetId[0] >= 0 && packetId[1] <= frame.length;
+    }
+
+    /** Returns value and next offset for one canonical, nonnegative protocol VarInt. */
+    private static int[] readVarInt(byte[] bytes, int offset) {
+        int value = 0;
+        for (int index = 0; index < 5; index++) {
+            int position = offset + index;
+            if (position >= bytes.length) {
+                return null;
+            }
+            int current = bytes[position] & 0xff;
+            int payload = current & 0x7f;
+            if (index == 4 && payload > 0x07) {
+                return null;
+            }
+            value |= payload << (index * 7);
+            if ((current & 0x80) == 0) {
+                if (index > 0 && payload == 0) {
+                    return null;
+                }
+                return new int[] {value, position + 1};
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIpLiteral(String value) {
+        if (value.length() > 45 || value.isEmpty()) {
+            return false;
+        }
+        boolean hasColon = false;
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (character == ':') {
+                hasColon = true;
+            } else if (character != '.'
+                    && !(character >= '0' && character <= '9')
+                    && !(character >= 'a' && character <= 'f')
+                    && !(character >= 'A' && character <= 'F')) {
+                return false;
+            }
+        }
+        if (hasColon) {
+            return true;
+        }
+        String[] octets = value.split("\\.", -1);
+        if (octets.length != 4) {
+            return false;
+        }
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) {
+                return false;
+            }
+            try {
+                if (Integer.parseInt(octet) > 255) {
+                    return false;
+                }
+            } catch (NumberFormatException invalidOctet) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void clearQueues() {
+        inbound.clear();
+        outbound.clear();
+        inboundBytes = 0;
+        outboundBytes = 0;
+    }
+
+    private void fail(String message) {
+        failureGeneration = active.generation;
+        failure = message == null || message.isBlank() ? "player-session bridge failed" : message;
+        clearQueues();
+    }
+
+    static final class Descriptor {
+        final long generation;
+        final String uuid;
+        final String username;
+        final String propertiesJson;
+        final String remoteAddress;
+
+        Descriptor(long generation, String uuid, String username, String propertiesJson, String remoteAddress) {
+            this.generation = generation;
+            this.uuid = uuid;
+            this.username = username;
+            this.propertiesJson = propertiesJson;
+            this.remoteAddress = remoteAddress;
+        }
+    }
+}

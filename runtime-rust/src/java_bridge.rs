@@ -33,7 +33,7 @@ use crate::{
 use jni::{
     errors::ThrowRuntimeExAndDefault,
     jni_sig, jni_str,
-    objects::{Global, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
+    objects::{Global, JByteArray, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
     strings::JNIString,
     sys::{jboolean, jfloat, jint, jlong},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
@@ -1996,6 +1996,139 @@ impl JavaCallbackRuntime {
             .as_ref()
             .map(M3TickGate::failure)
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_open_player_session(
+        &self,
+        generation: u64,
+        uuid: &str,
+        username: &str,
+        properties_json: &str,
+        remote_address: &str,
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("open an M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let uuid = environment.new_string(uuid)?;
+                let username = environment.new_string(username)?;
+                let properties = environment.new_string(properties_json)?;
+                let remote_address = environment.new_string(remote_address)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("openM3PlayerSession"),
+                        jni_sig!("(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"),
+                        &[
+                            JValue::Long(generation as jlong),
+                            JValue::Object(&uuid),
+                            JValue::Object(&username),
+                            JValue::Object(&properties),
+                            JValue::Object(&remote_address),
+                        ],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot open M3 Java player session: {error}"))
+    }
+
+    pub fn m3_send_player_packet(&self, generation: u64, frame: &[u8]) -> Result<bool, String> {
+        self.require_jni_owner_thread("send an M3 packet to Java")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let frame = environment.byte_array_from_slice(frame)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("enqueueM3PlayerPacket"),
+                        jni_sig!("(J[B)Z"),
+                        &[JValue::Long(generation as jlong), JValue::Object(&frame)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot enqueue an M3 Java-bound packet: {error}"))
+    }
+
+    pub fn m3_poll_player_packet(&self, generation: u64) -> Result<Option<Vec<u8>>, String> {
+        self.require_jni_owner_thread("poll an M3 Java player packet")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<Vec<u8>>> {
+                let packet = environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("pollM3PlayerPacket"),
+                        jni_sig!("(J)[B"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .l()?;
+                if packet.is_null() {
+                    Ok(None)
+                } else {
+                    let packet = JByteArray::cast_local(environment, packet)?;
+                    environment.convert_byte_array(&packet).map(Some)
+                }
+            })
+            .map_err(|error| format!("cannot poll an M3 Java player packet: {error}"))
+    }
+
+    pub fn m3_close_player_session(&self, generation: u64) -> Result<bool, String> {
+        self.require_jni_owner_thread("close an M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("closeM3PlayerSession"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot request M3 Java player close: {error}"))
+    }
+
+    pub fn m3_player_session_failure(&self, generation: u64) -> Result<Option<String>, String> {
+        self.require_jni_owner_thread("inspect the M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<String>> {
+                let failure = environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("m3PlayerSessionFailure"),
+                        jni_sig!("(J)Ljava/lang/String;"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .l()?;
+                if failure.is_null() {
+                    Ok(None)
+                } else {
+                    JString::cast_local(environment, failure)?
+                        .try_to_string(environment)
+                        .map(Some)
+                }
+            })
+            .map_err(|error| format!("cannot inspect the M3 Java player session: {error}"))
+    }
+
+    pub fn m3_player_session_closed(&self, generation: u64) -> Result<bool, String> {
+        self.require_jni_owner_thread("verify M3 Java player close")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("m3PlayerSessionClosed"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot verify M3 Java player close: {error}"))
     }
 
     /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.

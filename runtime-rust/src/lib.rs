@@ -6,6 +6,8 @@ pub mod execution_profile;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
 pub mod java_properties;
+#[cfg(feature = "jvm-callback")]
+pub mod m3_player_transport;
 pub mod m3_tick_gate;
 pub mod object_handles;
 #[cfg(target_os = "linux")]

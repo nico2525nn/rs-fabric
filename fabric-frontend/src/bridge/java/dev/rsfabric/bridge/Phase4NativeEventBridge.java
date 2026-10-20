@@ -29,6 +29,7 @@ public final class Phase4NativeEventBridge {
             new AtomicReference<>();
     private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
             new RuntimeDispatchAdmission();
+    private static final M3PlayerSessionMailbox M3_PLAYER_SESSION = new M3PlayerSessionMailbox();
     private static final ThreadLocal<Long> ACTIVE_RUST_DISPATCH_SEQUENCE = new ThreadLocal<>();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
@@ -57,6 +58,78 @@ public final class Phase4NativeEventBridge {
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    /** Opens the one generation-scoped Rust transport session admitted to the M3 Java player. */
+    public static boolean openM3PlayerSession(
+            long generation,
+            String uuid,
+            String username,
+            String propertiesJson,
+            String remoteAddress) {
+        return m3TickGateEnabled()
+                && M3_PLAYER_SESSION.open(generation, uuid, username, propertiesJson, remoteAddress);
+    }
+
+    public static long m3PlayerSessionGeneration() {
+        return M3_PLAYER_SESSION.activeGeneration();
+    }
+
+    /** Returns UUID, username, authenticated profile properties JSON, and IP for a pending Java bind. */
+    public static String[] m3PlayerSessionDescriptor(long generation) {
+        M3PlayerSessionMailbox.Descriptor descriptor = M3_PLAYER_SESSION.descriptor(generation);
+        return descriptor == null
+                ? null
+                : new String[] {
+                        descriptor.uuid,
+                        descriptor.username,
+                        descriptor.propertiesJson,
+                        descriptor.remoteAddress
+                };
+    }
+
+    /** Enqueues one already-framed, uncompressed Protocol 763 play packet from Rust. */
+    public static boolean enqueueM3PlayerPacket(long generation, byte[] frame) {
+        return M3_PLAYER_SESSION.offerInbound(generation, frame);
+    }
+
+    /** Takes one Rust-to-Java frame on the Minecraft server thread. */
+    public static byte[] takeM3PlayerPacket(long generation) {
+        return M3_PLAYER_SESSION.pollInbound(generation);
+    }
+
+    /** Publishes one framed Java play packet for the authenticated Rust transport. */
+    public static boolean publishM3PlayerPacket(long generation, byte[] frame) {
+        return M3_PLAYER_SESSION.offerOutbound(generation, frame);
+    }
+
+    /** Takes one Java-to-Rust frame on the Rust/JNI owner thread. */
+    public static byte[] pollM3PlayerPacket(long generation) {
+        return M3_PLAYER_SESSION.pollOutbound(generation);
+    }
+
+    public static boolean m3PlayerSessionCloseRequested(long generation) {
+        return M3_PLAYER_SESSION.closeRequested(generation);
+    }
+
+    public static boolean closeM3PlayerSession(long generation) {
+        return M3_PLAYER_SESSION.requestClose(generation);
+    }
+
+    public static void finishM3PlayerSessionClose(long generation) {
+        M3_PLAYER_SESSION.finishClose(generation);
+    }
+
+    public static boolean m3PlayerSessionClosed(long generation) {
+        return M3_PLAYER_SESSION.closed(generation);
+    }
+
+    public static void failM3PlayerSession(long generation, String message) {
+        M3_PLAYER_SESSION.fail(generation, message);
+    }
+
+    public static String m3PlayerSessionFailure(long generation) {
+        return M3_PLAYER_SESSION.failure(generation);
     }
 
     public static long requestM3Tick(Object server, int tickCounterBefore) {
