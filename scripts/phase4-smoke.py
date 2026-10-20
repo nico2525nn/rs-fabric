@@ -39,6 +39,9 @@ M3_PLAYER_RECONNECT_MODE = "m3-player-reconnect"
 M3_PLAYER_PERSISTENCE_SEED_MODE = "m3-player-persistence-seed"
 M3_PLAYER_PERSISTENCE_RELOAD_MODE = "m3-player-persistence-reload"
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
+M3_PERSISTED_DIAMOND_COUNT = 3
+M3_PLAYER_INVENTORY_SLOT = 0
+M3_PLAYER_SCREEN_SLOT = 36
 M3_PLAYER_PERSISTENCE_MODES = frozenset(
     (M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE)
 )
@@ -301,6 +304,199 @@ def m3_player_persistence_probe(lines, phase):
     if state_id <= 0:
         raise AssertionError(f"M3 player-persistence {phase} reported an invalid glass state ID")
     return (x, y, z), state_id
+
+
+def m3_player_persistence_expected_item_id(lines):
+    return m3_player_persistence_expected_registry(lines)["item_id"]
+
+
+def m3_player_persistence_expected_packet_id(lines):
+    return m3_player_persistence_expected_registry(lines)["packet_id"]
+
+
+def m3_player_persistence_expected_registry(lines):
+    matches = [
+        line for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_EXPECTED_DIAMOND ")
+    ]
+    if len(matches) != 1:
+        raise AssertionError(f"M3 player persistence expected one diamond registry ID; found {len(matches)}")
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_PERSISTENCE_EXPECTED_DIAMOND packet_id=(\d+) item_id=(\d+) count=3 "
+        r"inventory_slot=0 screen_slot=36\s*",
+        matches[0].rstrip("\r\n"),
+    )
+    if not match:
+        raise AssertionError(f"M3 inventory registry evidence is malformed: {matches[0].rstrip()}")
+    packet_id, item_id = map(int, match.groups())
+    if not 0 <= packet_id <= 255 or not 0 <= item_id <= (1 << 31) - 1:
+        raise AssertionError("M3 inventory packet/item registry ID is outside its valid bound")
+    return {"packet_id": packet_id, "item_id": item_id}
+
+
+def m3_player_persistence_player(lines, phase):
+    if phase not in ("seed", "reload"):
+        raise ValueError(f"unsupported M3 player-persistence phase: {phase}")
+    matches = [
+        line for line in lines
+        if line.startswith(f"RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase={phase} ")
+    ]
+    if len(matches) != 1:
+        raise AssertionError(f"M3 playerdata {phase} requires one exact Java inventory observation; found {len(matches)}")
+    match = re.fullmatch(
+        rf"RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase={phase} uuid=([0-9a-f-]{{36}}) packet_id=(\d+) "
+        r"inventory_slot=0 screen_slot=36 item=minecraft:diamond item_id=(\d+) count=3 "
+        r"empty_other_slots=true exact_player=true\s*",
+        matches[0].rstrip("\r\n"),
+    )
+    if not match:
+        raise AssertionError(f"M3 Java playerdata evidence is malformed: {matches[0].rstrip()}")
+    player_uuid, packet_id, item_id = match.groups()
+    try:
+        if str(uuid.UUID(player_uuid)) != player_uuid:
+            raise ValueError("UUID is not canonical lowercase form")
+    except ValueError as error:
+        raise AssertionError(f"M3 Java playerdata evidence contains a malformed UUID: {player_uuid}") from error
+    packet_id, item_id = int(packet_id), int(item_id)
+    expected_registry = m3_player_persistence_expected_registry(lines)
+    if item_id != expected_registry["item_id"] or packet_id != expected_registry["packet_id"]:
+        raise AssertionError("M3 Java playerdata packet/item ID differs from the live Minecraft registries")
+    return {
+        "player_uuid": player_uuid,
+        "packet_id": packet_id,
+        "item_id": item_id,
+        "item_count": M3_PERSISTED_DIAMOND_COUNT,
+        "inventory_slot": M3_PLAYER_INVENTORY_SLOT,
+        "screen_slot": M3_PLAYER_SCREEN_SLOT,
+    }
+
+
+def m3_player_persistence_client_inventory(output, expected_packet_id, expected_item_id, expected_item_count):
+    lines = [line for line in output.splitlines() if line.startswith("INVENTORY_SYNC_RECEIVED ")]
+    if not lines:
+        raise AssertionError("Rust Protocol 763 client did not observe a persisted Inventory Contents packet")
+    match = re.fullmatch(
+        r"INVENTORY_SYNC_RECEIVED packet_id=(\d+) window_id=(\d+) revision=(\d+) slot_count=(\d+) "
+        r"slot=(\d+) item_id=(\d+) count=(\d+) observations=(\d+)\s*",
+        lines[-1],
+    )
+    if not match:
+        raise AssertionError(f"M3 inventory client evidence is malformed: {lines[-1]}")
+    packet_id, window_id, revision, slot_count, slot, item_id, count, observations = map(int, match.groups())
+    if (
+        packet_id != expected_packet_id
+        or window_id != 0
+        or slot_count != 46
+        or slot != M3_PLAYER_SCREEN_SLOT
+        or item_id != expected_item_id
+        or count != expected_item_count
+        or observations < 1
+    ):
+        raise AssertionError(
+            "M3 persistence requires the exact Protocol 763 player inventory snapshot: "
+            f"expected_packet_id={expected_packet_id} window_id=0 slot=36 "
+            f"item_id={expected_item_id} count={expected_item_count} actual={lines[-1]}"
+        )
+    return {
+        "packet_id": packet_id,
+        "window_id": window_id,
+        "revision": revision,
+        "slot_count": slot_count,
+        "slot": slot,
+        "item_id": item_id,
+        "count": count,
+        "observations": observations,
+    }
+
+
+def validate_m3_player_persistence_manifest(manifest):
+    expected_keys = {
+        "schema", "position", "block", "state_id", "world_identity_sha256", "region_file",
+        "region_sha256", "player_uuid", "playerdata_file", "playerdata_sha256", "diamond_packet_id",
+        "diamond_item_id",
+        "diamond_count", "inventory_slot", "screen_slot",
+    }
+    if not isinstance(manifest, dict) or set(manifest) != expected_keys:
+        raise ValueError("M3 persistence manifest has an unexpected schema")
+    position = manifest["position"]
+    integer_fields = (
+        "schema", "state_id", "diamond_packet_id", "diamond_item_id", "diamond_count", "inventory_slot", "screen_slot"
+    )
+    if any(
+        not isinstance(manifest[name], int) or isinstance(manifest[name], bool)
+        for name in integer_fields
+    ):
+        raise ValueError("M3 persistence manifest integer fields are invalid")
+    if (
+        manifest["schema"] != 2
+        or manifest["block"] != "minecraft:glass"
+        or manifest["state_id"] <= 0
+        or not isinstance(position, list)
+        or len(position) != 3
+        or any(not isinstance(value, int) or isinstance(value, bool) for value in position)
+        or abs(position[0]) > 30_000_000
+        or not -64 <= position[1] <= 319
+        or abs(position[2]) > 30_000_000
+        or not isinstance(manifest["world_identity_sha256"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", manifest["world_identity_sha256"])
+        or not isinstance(manifest["region_file"], str)
+        or not re.fullmatch(r"r\.-?\d+\.-?\d+\.mca", manifest["region_file"])
+        or not isinstance(manifest["region_sha256"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_sha256"])
+        or not isinstance(manifest["player_uuid"], str)
+        or not isinstance(manifest["playerdata_file"], str)
+        or not isinstance(manifest["playerdata_sha256"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", manifest["playerdata_sha256"])
+        or manifest["diamond_item_id"] < 0
+        or manifest["diamond_item_id"] > (1 << 31) - 1
+        or not 0 <= manifest["diamond_packet_id"] <= 255
+        or manifest["diamond_count"] != M3_PERSISTED_DIAMOND_COUNT
+        or manifest["inventory_slot"] != M3_PLAYER_INVENTORY_SLOT
+        or manifest["screen_slot"] != M3_PLAYER_SCREEN_SLOT
+    ):
+        raise ValueError("M3 persistence manifest contains invalid data")
+    try:
+        canonical_uuid = str(uuid.UUID(manifest["player_uuid"]))
+    except ValueError as error:
+        raise ValueError("M3 persistence manifest player UUID is invalid") from error
+    if canonical_uuid != manifest["player_uuid"] or manifest["playerdata_file"] != f"{canonical_uuid}.dat":
+        raise ValueError("M3 persistence manifest playerdata path does not match its canonical UUID")
+    return manifest
+
+
+def read_m3_player_persistence_manifest(path):
+    path = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 2048:
+            raise ValueError("M3 persistence manifest is not a bounded regular file")
+        contents = os.read(descriptor, 2049)
+        after = os.fstat(descriptor)
+        if (
+            len(contents) != before.st_size
+            or len(contents) > 2048
+            or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+        ):
+            raise ValueError("M3 persistence manifest changed or exceeded its bound while reading")
+    finally:
+        os.close(descriptor)
+
+    def reject_duplicate_keys(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError(f"M3 persistence manifest contains duplicate key {key!r}")
+            value[key] = item
+        return value
+
+    try:
+        manifest = json.loads(contents.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("M3 persistence manifest is not valid UTF-8 JSON") from error
+    return validate_m3_player_persistence_manifest(manifest)
 
 
 def m3_player_persistence_client_state(output, position):
@@ -808,6 +1004,7 @@ def launch_scenario(
     existing_run_directory=None,
 ):
     persistence_manifest = None
+    persistence_manifest_data = None
     persistence_position = None
     persistence_seed_state_id = None
     if mode == "noop":
@@ -856,33 +1053,14 @@ def launch_scenario(
         java_port = int(port_match.group(1))
         persistence_manifest = run_directory / ".rs-fabric-m3-player-persistence.json"
         reject_symlink_path(cache_root, persistence_manifest)
-        if not persistence_manifest.is_file() or persistence_manifest.stat().st_size > 1024:
-            raise RuntimeError(f"M3 persistence seed manifest is missing or oversized: {persistence_manifest}")
-        manifest = json.loads(persistence_manifest.read_text(encoding="utf-8"))
-        if not isinstance(manifest, dict) or set(manifest) != {
-            "schema", "position", "block", "state_id", "world_identity_sha256",
-            "region_file", "region_sha256"
-        }:
-            raise RuntimeError(f"M3 persistence seed manifest has an unexpected schema: {persistence_manifest}")
+        if not persistence_manifest.is_file():
+            raise RuntimeError(f"M3 persistence seed manifest is missing: {persistence_manifest}")
+        try:
+            manifest = read_m3_player_persistence_manifest(persistence_manifest)
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"M3 persistence seed manifest is invalid: {persistence_manifest}") from error
+        persistence_manifest_data = manifest
         position = manifest["position"]
-        if (
-            manifest["schema"] != 1
-            or manifest["block"] != "minecraft:glass"
-            or not isinstance(manifest["state_id"], int)
-            or isinstance(manifest["state_id"], bool)
-            or manifest["state_id"] <= 0
-            or not isinstance(position, list)
-            or len(position) != 3
-            or any(not isinstance(value, int) or isinstance(value, bool) for value in position)
-            or abs(position[0]) > 30_000_000
-            or not -64 <= position[1] <= 319
-            or abs(position[2]) > 30_000_000
-            or not isinstance(manifest["world_identity_sha256"], str)
-            or not re.fullmatch(r"[0-9a-f]{64}", manifest["world_identity_sha256"])
-            or not isinstance(manifest["region_sha256"], str)
-            or not re.fullmatch(r"[0-9a-f]{64}", manifest["region_sha256"])
-        ):
-            raise RuntimeError(f"M3 persistence seed manifest contains invalid data: {persistence_manifest}")
         persistence_position = tuple(position)
         persistence_seed_state_id = manifest["state_id"]
         world_identity = run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json"
@@ -901,10 +1079,21 @@ def launch_scenario(
             or sha256_file(region_file) != manifest["region_sha256"]
         ):
             raise RuntimeError("M3 persistence region file changed or is missing before restart")
+        playerdata_file = (
+            run_directory / "phase8-custom-world" / "playerdata" / manifest["playerdata_file"]
+        )
+        reject_symlink_path(cache_root, playerdata_file)
+        if (
+            not playerdata_file.is_file()
+            or sha256_file(playerdata_file) != manifest["playerdata_sha256"]
+        ):
+            raise RuntimeError("M3 persisted playerdata changed or is missing before restart")
         print(
             f"M3_PLAYER_PERSISTENCE_SCENARIO_REUSED position={persistence_position} "
             f"world_identity_sha256={manifest['world_identity_sha256']} "
-            f"region_file={region_file.name} region_sha256={manifest['region_sha256']}",
+            f"region_file={region_file.name} region_sha256={manifest['region_sha256']} "
+            f"player_uuid={manifest['player_uuid']} playerdata_file={manifest['playerdata_file']} "
+            f"playerdata_sha256={manifest['playerdata_sha256']}",
             flush=True,
         )
     else:
@@ -1049,6 +1238,10 @@ def launch_scenario(
     reader = threading.Thread(target=stream_output, args=(process, lines), daemon=True)
     reader.start()
     m3_player_persistence_client_output = None
+    m3_player_persistence_item_id = None
+    m3_player_persistence_packet_id = None
+    m3_player_persistence_player_evidence = None
+    m3_player_persistence_inventory_evidence = None
     observed_persistence_position = None
     observed_persistence_state_id = None
     completed_marker = {
@@ -1235,6 +1428,16 @@ def launch_scenario(
                         persistence_phase = (
                             "seed" if mode == M3_PLAYER_PERSISTENCE_SEED_MODE else "reload"
                         )
+                        m3_player_persistence_item_id = m3_player_persistence_expected_item_id(seen)
+                        m3_player_persistence_packet_id = m3_player_persistence_expected_packet_id(seen)
+                        if (
+                            persistence_manifest_data is not None
+                            and (
+                                m3_player_persistence_item_id != persistence_manifest_data["diamond_item_id"]
+                                or m3_player_persistence_packet_id != persistence_manifest_data["diamond_packet_id"]
+                            )
+                        ):
+                            raise AssertionError("M3 item or packet registry ID changed across the process restart")
                         observed_persistence_position, observed_persistence_state_id = (
                             m3_player_persistence_probe(seen, persistence_phase)
                         )
@@ -1313,6 +1516,12 @@ def launch_scenario(
                                     "--allow-uncompressed",
                                     "--expect-block-update",
                                     ",".join(str(value) for value in observed_persistence_position),
+                                    "--expect-inventory-packet-id",
+                                    str(m3_player_persistence_packet_id),
+                                    "--expect-inventory-item-id",
+                                    str(m3_player_persistence_item_id),
+                                    "--expect-inventory-item-count",
+                                    str(M3_PERSISTED_DIAMOND_COUNT),
                                 ]
                             )
                         if hold_open_seconds is not None:
@@ -1440,6 +1649,14 @@ def launch_scenario(
                                         "Rust Protocol 763 client observed a different persisted block state: "
                                         f"expected={expected_initial_state_id} actual={actual_state_id}"
                                     )
+                                m3_player_persistence_inventory_evidence = (
+                                    m3_player_persistence_client_inventory(
+                                        client_result.stdout,
+                                        m3_player_persistence_packet_id,
+                                        m3_player_persistence_item_id,
+                                        M3_PERSISTED_DIAMOND_COUNT,
+                                    )
+                                )
                                 m3_player_persistence_client_output = client_result.stdout
             finally:
                 # Always release an M3 permit wait or the Phase 4 protocol gate.
@@ -1881,9 +2098,22 @@ def launch_scenario(
                 elif mode in M3_PLAYER_PERSISTENCE_MODES:
                     phase = "seed" if mode == M3_PLAYER_PERSISTENCE_SEED_MODE else "reload"
                     observed_position, observed_state_id = m3_player_persistence_probe(seen, phase)
+                    m3_player_persistence_player_evidence = m3_player_persistence_player(seen, phase)
                     if (
                         observed_position != observed_persistence_position
                         or observed_state_id != observed_persistence_state_id
+                        or m3_player_persistence_item_id != m3_player_persistence_player_evidence["item_id"]
+                        or m3_player_persistence_packet_id != m3_player_persistence_player_evidence["packet_id"]
+                        or m3_player_persistence_inventory_evidence is None
+                        or m3_player_persistence_inventory_evidence["item_id"]
+                        != m3_player_persistence_player_evidence["item_id"]
+                        or m3_player_persistence_inventory_evidence["count"]
+                        != m3_player_persistence_player_evidence["item_count"]
+                        or (
+                            persistence_manifest_data is not None
+                            and m3_player_persistence_player_evidence["player_uuid"]
+                            != persistence_manifest_data["player_uuid"]
+                        )
                         or m3_player_persistence_client_output is None
                         or m3_player_persistence_client_state(
                             m3_player_persistence_client_output,
@@ -1895,8 +2125,10 @@ def launch_scenario(
                         "exact_world_state=true exact_player=true" not in combined
                     ):
                         raise AssertionError(
-                            "the Rust-connected client did not observe the exact Java world state during "
-                            f"M3 {phase}: position={observed_position} state_id={observed_state_id}"
+                            "M3 Java playerdata and Rust Protocol 763 client evidence did not match the "
+                            f"exact persisted world/player state during {phase}: position={observed_position} "
+                            f"state_id={observed_state_id} player={m3_player_persistence_player_evidence} "
+                            f"inventory={m3_player_persistence_inventory_evidence}"
                         )
         elif mode == "phase8-guard":
             callback_line = next(
@@ -2284,20 +2516,37 @@ def launch_scenario(
                 raise AssertionError(f"M3 persistence world artifact is missing after stop: {path}")
         identity_digest = sha256_file(world_identity)
         region_digest = sha256_file(region_file)
+        if m3_player_persistence_player_evidence is None:
+            raise AssertionError("M3 playerdata scenario stopped without exact Java player evidence")
+        playerdata_file_name = f"{m3_player_persistence_player_evidence['player_uuid']}.dat"
+        playerdata_file = world_root / "playerdata" / playerdata_file_name
+        reject_symlink_path(cache_root, playerdata_file)
+        if not playerdata_file.is_file():
+            raise AssertionError(f"M3 playerdata artifact is missing after stop: {playerdata_file}")
+        playerdata_digest = sha256_file(playerdata_file)
         if mode == M3_PLAYER_PERSISTENCE_SEED_MODE:
             persistence_manifest = run_directory / ".rs-fabric-m3-player-persistence.json"
             reject_symlink_path(cache_root, persistence_manifest)
             if persistence_manifest.exists():
                 raise RuntimeError(f"refusing to overwrite M3 persistence seed evidence: {persistence_manifest}")
             manifest = {
-                "schema": 1,
+                "schema": 2,
                 "position": list(observed_persistence_position),
                 "block": "minecraft:glass",
                 "state_id": observed_persistence_state_id,
                 "world_identity_sha256": identity_digest,
                 "region_file": region_file.name,
                 "region_sha256": region_digest,
+                "player_uuid": m3_player_persistence_player_evidence["player_uuid"],
+                "playerdata_file": playerdata_file_name,
+                "playerdata_sha256": playerdata_digest,
+                "diamond_packet_id": m3_player_persistence_player_evidence["packet_id"],
+                "diamond_item_id": m3_player_persistence_player_evidence["item_id"],
+                "diamond_count": m3_player_persistence_player_evidence["item_count"],
+                "inventory_slot": m3_player_persistence_player_evidence["inventory_slot"],
+                "screen_slot": m3_player_persistence_player_evidence["screen_slot"],
             }
+            validate_m3_player_persistence_manifest(manifest)
             temporary_manifest = persistence_manifest.with_suffix(".json.tmp")
             reject_symlink_path(cache_root, temporary_manifest)
             temporary_manifest.write_text(
@@ -2308,20 +2557,29 @@ def launch_scenario(
             print(
                 f"M3_PLAYER_PERSISTENCE_SEED_SAVED position={observed_persistence_position} "
                 f"state_id={observed_persistence_state_id} world_identity_sha256={identity_digest} "
-                f"region_file={region_file.name} region_sha256={region_digest}",
+                f"region_file={region_file.name} region_sha256={region_digest} "
+                f"player_uuid={m3_player_persistence_player_evidence['player_uuid']} "
+                f"playerdata_file={playerdata_file_name} playerdata_sha256={playerdata_digest} "
+                f"diamond_packet_id={m3_player_persistence_player_evidence['packet_id']} "
+                f"diamond_item_id={m3_player_persistence_player_evidence['item_id']} count={M3_PERSISTED_DIAMOND_COUNT}",
                 flush=True,
             )
         else:
-            if persistence_manifest is None:
+            if persistence_manifest is None or persistence_manifest_data is None:
                 raise AssertionError("M3 persistence reload lost its seed manifest path")
-            if not world_identity.is_file() or identity_digest != json.loads(
-                persistence_manifest.read_text(encoding="utf-8")
-            )["world_identity_sha256"]:
+            if not world_identity.is_file() or identity_digest != persistence_manifest_data["world_identity_sha256"]:
                 raise AssertionError("M3 world identity changed while reloading the persisted block")
+            if m3_player_persistence_player_evidence["player_uuid"] != persistence_manifest_data["player_uuid"]:
+                raise AssertionError("M3 player UUID changed while reloading the persisted playerdata")
             print(
                 f"M3_PLAYER_PERSISTENCE_RELOAD_VERIFIED position={observed_persistence_position} "
                 f"state_id={observed_persistence_state_id} world_identity_sha256={identity_digest} "
-                f"region_file={region_file.name} region_sha256={region_digest}",
+                f"region_file={region_file.name} region_sha256={region_digest} "
+                f"player_uuid={m3_player_persistence_player_evidence['player_uuid']} "
+                f"playerdata_file={playerdata_file_name} playerdata_sha256_before="
+                f"{persistence_manifest_data['playerdata_sha256']} playerdata_sha256_after={playerdata_digest} "
+                f"diamond_packet_id={m3_player_persistence_player_evidence['packet_id']} "
+                f"diamond_item_id={m3_player_persistence_player_evidence['item_id']} count={M3_PERSISTED_DIAMOND_COUNT}",
                 flush=True,
             )
     if mode == "noop":
