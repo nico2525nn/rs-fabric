@@ -20,6 +20,8 @@ markers_are_ordered = smoke_module.markers_are_ordered
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
+m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
+m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
 
@@ -155,20 +157,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
             (-3, 155, 8),
             m3_player_interaction_target_position(
                 ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
-                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass "
+                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass state_id=95 "
                  "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
             ),
         )
+        self.assertEqual(
+            ((-3, 155, 8), 95),
+            m3_player_interaction_target(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
+                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass state_id=95 "
+                 "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
+            ),
+        )
+
+    def test_m3_player_expected_glass_state_id_requires_exact_startup_evidence(self):
+        self.assertEqual(
+            95,
+            m3_player_expected_glass_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=95"]
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "invalid"):
+            m3_player_expected_glass_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=0"]
+            )
+        with self.assertRaisesRegex(AssertionError, "did not report"):
+            m3_player_expected_glass_state_id([])
 
     def test_m3_player_target_rejects_wrong_position_or_malformed_evidence(self):
         with self.assertRaisesRegex(AssertionError, "bound player's view ray"):
             m3_player_interaction_target_position(
                 ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
-                 "position=BlockPos{x=0, y=154, z=2} block=minecraft:glass "
+                 "position=BlockPos{x=0, y=154, z=2} block=minecraft:glass state_id=95 "
                  "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
             )
         with self.assertRaisesRegex(AssertionError, "malformed"):
             m3_player_interaction_target_position(["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET broken"])
+        with self.assertRaisesRegex(AssertionError, "invalid glass state ID"):
+            m3_player_interaction_target(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
+                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass state_id=0 "
+                 "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
+            )
 
     def test_m3_player_action_trace_requires_one_uuid_and_session_generation(self):
         start = "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=7 uuid=12345678-1234-1234-1234-123456789abc action=START_DESTROY_BLOCK"
