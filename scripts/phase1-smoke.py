@@ -279,6 +279,7 @@ def verify_login_and_chunks(
     require_fixed_spawn=True,
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
     expect_block_update=None,
+    allow_uncompressed=False,
 ):
     validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
@@ -408,13 +409,13 @@ def verify_login_and_chunks(
                     keep_alive_responses += 1
 
             minimum_chunks = 49
+            compression_ready = allow_uncompressed or (compression_packets and compressed_packets)
             if (
                 packet_counts[2]
                 and packet_counts[40]
                 and len(chunk_coordinates) >= minimum_chunks
                 and packet_counts[35]
-                and compression_packets
-                and compressed_packets
+                and compression_ready
                 and keep_alive_responses
                 and spawn_position is not None
                 and settings_sent
@@ -427,8 +428,12 @@ def verify_login_and_chunks(
         assert counts[40], f"Game Join missing; packets={packets[:20]}"
         assert counts[36], f"Chunk Data missing; packets={packets[:40]}"
         assert counts[35], f"Keep Alive missing; packets={packets[:40]}"
-        assert compression_packets, "Set Compression missing"
-        assert compressed_packets, "no compressed packet frame received"
+        if allow_uncompressed:
+            assert not compression_packets, "uncompressed transport unexpectedly received Set Compression"
+            assert not compressed_packets, "uncompressed transport unexpectedly received a compressed frame"
+        else:
+            assert compression_packets, "Set Compression missing"
+            assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
         assert settings_sent, "Client Information packet was not accepted for Game Join"
         if expect_block_update is not None:
@@ -496,6 +501,11 @@ def main():
     parser.add_argument("--timeout", type=float, default=12.0)
     parser.add_argument("--allow-variable-spawn", action="store_true")
     parser.add_argument(
+        "--allow-uncompressed",
+        action="store_true",
+        help="accept a transport that deliberately disables protocol compression on both sides",
+    )
+    parser.add_argument(
         "--expect-block-update",
         help="require a live Block Update packet for an x,y,z position (M3 transaction fixture)",
     )
@@ -528,6 +538,7 @@ def main():
             else MAX_RESPONSE_PACKET_COUNT
         ),
         expect_block_update=expected_block_update,
+        allow_uncompressed=args.allow_uncompressed,
     )
     if args.report:
         json.dump({"status": status, "login": login}, args.report, indent=2)

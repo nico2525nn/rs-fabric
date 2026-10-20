@@ -97,6 +97,16 @@ fn main() {
 
     #[cfg(feature = "jvm-callback")]
     if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
+        if harness.mode == Phase4SmokeMode::M3RustPlayerSession {
+            rs_fabric_runtime::m3_player_transport::run(runtime, network_settings())
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+            runtime
+                .flush_m3_tick_gate_observation()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+            return;
+        }
         if harness.mode.is_m3_tick_gate() {
             run_m3_tick_gate_harness(runtime, harness.mode)
                 .unwrap_or_else(|error| phase4_smoke_failure(error));
@@ -234,9 +244,10 @@ fn start_optional_java_runtime(
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
             Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
+            Ok("m3-rust-player-session") => Phase4SmokeMode::M3RustPlayerSession,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, or `m3-tick-gate-deny`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, or `m3-rust-player-session`"
                 ));
             }
             Err(_) => {
@@ -312,6 +323,7 @@ enum Phase4SmokeMode {
     Phase8RuntimeGuard,
     M3TickGate,
     M3TickGateDeny,
+    M3RustPlayerSession,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -327,6 +339,7 @@ impl Phase4SmokeMode {
             Self::Phase8RuntimeGuard => "phase8-guard",
             Self::M3TickGate => "m3-tick-gate",
             Self::M3TickGateDeny => "m3-tick-gate-deny",
+            Self::M3RustPlayerSession => "m3-rust-player-session",
         }
     }
 
@@ -343,7 +356,10 @@ impl Phase4SmokeMode {
     }
 
     fn is_m3_tick_gate(self) -> bool {
-        matches!(self, Self::M3TickGate | Self::M3TickGateDeny)
+        matches!(
+            self,
+            Self::M3TickGate | Self::M3TickGateDeny | Self::M3RustPlayerSession
+        )
     }
 }
 
@@ -1081,6 +1097,11 @@ fn drive_phase4_harness(
         }
         Phase4SmokeMode::M3TickGate | Phase4SmokeMode::M3TickGateDeny => {
             phase4_smoke_failure("M3 tick-gate modes must bypass the Valence app loop".into());
+        }
+        Phase4SmokeMode::M3RustPlayerSession => {
+            phase4_smoke_failure(
+                "M3 Rust player transport must use its isolated event-loop driver".into(),
+            );
         }
     }
     harness.complete = true;

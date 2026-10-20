@@ -537,6 +537,7 @@ def launch_scenario(
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
         "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
         "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+        "m3-rust-player-session": "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
     }[mode]
     try:
         read_until(
@@ -620,6 +621,7 @@ def launch_scenario(
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_READY",
             "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+            "m3-rust-player-session": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
         }[mode]
         ready = read_until(
             process,
@@ -669,6 +671,15 @@ def launch_scenario(
                         ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
                     )
                     client_command.extend(["--expect-block-update", "0,80,0"])
+                elif mode == "m3-rust-player-session":
+                    client_command.extend(
+                        [
+                            "--timeout", "60",
+                            "--allow-variable-spawn",
+                            "--fabric-server-budget",
+                            "--allow-uncompressed",
+                        ]
+                    )
                 subprocess.run(
                     client_command,
                     cwd=repository,
@@ -736,9 +747,9 @@ def launch_scenario(
                 )
         elif mode.startswith("m3-"):
             gate_counts = re.search(
-                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?) "
+                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-player-session) "
                 r"rust_grants=(\d+) java_acks=(\d+) failure=([^\s]+)",
-                completion,
+                combined,
             )
             observer_line = next(
                 (line for line in seen if "RS_FABRIC_M3_TICK_OBSERVER start=" in line), None
@@ -751,7 +762,7 @@ def launch_scenario(
                 )
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
-            if mode == "m3-tick-gate":
+            if mode != "m3-tick-gate-deny":
                 marker_chunk_prepared = combined.find(
                     "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 loaded=true"
                 )
@@ -797,6 +808,65 @@ def launch_scenario(
                     f"expired Rust permit was not cancelled before the first Minecraft tick: "
                     f"{completion} / {observer_line}"
                 )
+            if mode == "m3-rust-player-session":
+                for marker in (
+                    "RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED",
+                    "RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED",
+                    "RS_FABRIC_M3_RUST_PLAYER_BOUND",
+                    "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED",
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED",
+                ):
+                    if marker not in combined:
+                        raise AssertionError(f"Rust-to-Java player-session evidence is missing {marker}")
+                authenticated = re.search(
+                    r"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=(\d+) "
+                    r"uuid=([0-9a-f-]+) username=(\S+)",
+                    combined,
+                )
+                bound = re.search(
+                    r"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=(\d+) uuid=([0-9a-f-]+) "
+                    r"username=(\S+) players=(\d+) remote=(\S+) handler=(\S+)",
+                    combined,
+                )
+                closed = re.search(
+                    r"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=(\d+) players=(\d+) "
+                    r"reason=Rust_transport_closed",
+                    combined,
+                )
+                session = re.search(
+                    r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) "
+                    r"uuid=([0-9a-f-]+) username=(\S+) rust_packets_to_java=(\d+) "
+                    r"java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
+                    r"rust_disconnect=true java_close=true",
+                    completion,
+                )
+                if (
+                    not authenticated
+                    or not bound
+                    or not closed
+                    or not session
+                    or authenticated.groups() != bound.groups()[:3]
+                    or authenticated.groups() != session.groups()[:3]
+                    or int(bound.group(4)) != 1
+                    or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
+                    or closed.group(1) != bound.group(1)
+                    or int(closed.group(2)) != 0
+                    or int(session.group(4)) == 0
+                    or int(session.group(5)) == 0
+                    or int(session.group(6)) == 0
+                ):
+                    raise AssertionError(
+                        "Rust authentication, the exact live Java player, packet traffic, and player cleanup "
+                        "did not share one session identity: "
+                        f"authenticated={authenticated and authenticated.groups()} "
+                        f"bound={bound and bound.groups()} closed={closed and closed.groups()} "
+                        f"session={session and session.groups()}"
+                    )
+                if "compression=disabled" not in combined or "java_close=true" not in completion:
+                    raise AssertionError(
+                        "M3 Rust player session did not report the uncompressed shared transport and Java close: "
+                        f"{ready} / {completion}"
+                    )
         elif mode == "phase8-guard":
             callback_line = next(
                 (line for line in seen if "RS_FABRIC_PHASE4_EVENT_DELIVERED" in line), None
@@ -1192,8 +1262,9 @@ def selected_smoke_modes(
     phase11_only=False,
     m3_tick_gate=False,
     m3_tick_gate_deny=False,
+    m3_rust_player_session=False,
 ):
-    if m3_tick_gate or m3_tick_gate_deny:
+    if m3_tick_gate or m3_tick_gate_deny or m3_rust_player_session:
         if any((include_phase5, include_phase6, include_phase7, include_phase10,
                 include_phase11, include_phase8_runtime_guard, phase10_only, phase11_only)):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
@@ -1202,6 +1273,8 @@ def selected_smoke_modes(
             modes.append("m3-tick-gate")
         if m3_tick_gate_deny:
             modes.append("m3-tick-gate-deny")
+        if m3_rust_player_session:
+            modes.append("m3-rust-player-session")
         return tuple(modes)
     if phase11_only:
         if not include_phase11:
@@ -1246,6 +1319,7 @@ def run_smoke(
     phase11_only=False,
     m3_tick_gate=False,
     m3_tick_gate_deny=False,
+    m3_rust_player_session=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -1258,6 +1332,7 @@ def run_smoke(
         phase11_only,
         m3_tick_gate,
         m3_tick_gate_deny,
+        m3_rust_player_session,
     )
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
@@ -1508,6 +1583,11 @@ if __name__ == "__main__":
         action="store_true",
         help="withhold the first M3 permit and prove cancellation before Fabric START/END tick events",
     )
+    parser.add_argument(
+        "--m3-rust-player-session",
+        action="store_true",
+        help="connect a Protocol 763 client through Valence and bind it to Java's real ServerPlayerEntity",
+    )
     arguments = parser.parse_args()
     run_smoke(
         include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
@@ -1520,4 +1600,5 @@ if __name__ == "__main__":
         phase11_only=arguments.phase11_only,
         m3_tick_gate=arguments.m3_tick_gate,
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
+        m3_rust_player_session=arguments.m3_rust_player_session,
     )
