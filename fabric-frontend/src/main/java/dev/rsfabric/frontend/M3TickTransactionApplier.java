@@ -17,6 +17,29 @@ public final class M3TickTransactionApplier {
 
     private M3TickTransactionApplier() {}
 
+    /**
+     * Prepares the opt-in smoke fixture's fixed marker location before its first gated tick.
+     * Production transaction application still requires an already-loaded chunk and never loads
+     * one on demand.
+     */
+    public static void prepareMarkerChunk(MinecraftServer server) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 marker fixture must be prepared on the server thread");
+        }
+        ServerWorld world = server.getOverworld();
+        if (world == null) {
+            throw new IllegalStateException("M3 marker fixture has no overworld");
+        }
+        world.getChunk(MARKER_POSITION.getX() >> 4, MARKER_POSITION.getZ() >> 4);
+        if (!world.isChunkLoaded(MARKER_POSITION)) {
+            throw new IllegalStateException("M3 marker fixture chunk failed to load before the first tick");
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=%d chunk_z=%d loaded=true%n",
+                MARKER_POSITION.getX() >> 4,
+                MARKER_POSITION.getZ() >> 4);
+    }
+
     public static boolean apply(
             MinecraftServer server, String encoded, long expectedSequence, int expectedTickCounterBefore) {
         final M3TickTransaction transaction;

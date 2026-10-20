@@ -752,6 +752,10 @@ def launch_scenario(
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
             if mode == "m3-tick-gate":
+                marker_chunk_prepared = combined.find(
+                    "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 loaded=true"
+                )
+                first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
                 transaction_line = next(
                     (line for line in seen if "RS_FABRIC_M3_TRANSACTION_SUMMARY" in line), None
                 )
@@ -767,6 +771,9 @@ def launch_scenario(
                     or start_ticks != java_acks
                     or end_ticks != java_acks
                     or gate_counts.group(4) != "None"
+                    or marker_chunk_prepared < 0
+                    or first_marker_application < 0
+                    or marker_chunk_prepared > first_marker_application
                     or not transaction_summary
                     or int(transaction_summary.group(1)) != java_acks
                     or int(transaction_summary.group(2)) != java_acks
