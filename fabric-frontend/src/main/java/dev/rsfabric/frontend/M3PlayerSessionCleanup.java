@@ -21,10 +21,16 @@ final class M3PlayerSessionCleanup {
     private M3PlayerSessionCleanup() {}
 
     static Throwable run(Operations operations) {
+        return run(operations, true);
+    }
+
+    static Throwable run(Operations operations, boolean handleDisconnection) {
         Throwable failure = null;
         failure = attempt(failure, "disconnect connection", operations::disconnect);
         failure = attempt(failure, "drain embedded channel tasks", operations::drainPendingTasks);
-        failure = attempt(failure, "handle connection disconnection", operations::handleDisconnection);
+        if (handleDisconnection) {
+            failure = attempt(failure, "handle connection disconnection", operations::handleDisconnection);
+        }
         failure = attempt(failure, "remove Java player", operations::removePlayer);
         failure = attempt(failure, "release embedded channel", operations::releaseChannel);
         if (failure != null) {

@@ -231,7 +231,7 @@ pub fn run(
     app.finish();
     app.cleanup();
     println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_players=1 authenticated_client_limit={} required_sessions={required_sessions} compression=disabled",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_players=1 authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} compression=disabled",
         required_sessions,
     );
 
@@ -257,7 +257,24 @@ pub fn run(
                 .active
                 .as_ref()
             {
-                let _ = runtime.m3_close_player_session(active.generation);
+                match runtime.m3_close_player_session(active.generation) {
+                    Ok(true) => println!(
+                        "RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation={}",
+                        active.generation
+                    ),
+                    Ok(false) => {
+                        return Err(format!(
+                            "{failure}; Java rejected close for failed Rust player-session generation {}",
+                            active.generation
+                        ));
+                    }
+                    Err(close_failure) => {
+                        return Err(format!(
+                            "{failure}; cannot request Java close for failed Rust player-session generation {}: {close_failure}",
+                            active.generation
+                        ));
+                    }
+                }
             }
             return Err(failure);
         }
@@ -671,21 +688,52 @@ fn collect_player_packets(
                 return;
             }
         };
-        if state.inbound_to_java.len() >= MAX_SESSION_QUEUE_FRAMES
-            || state.inbound_bytes > MAX_SESSION_QUEUE_BYTES.saturating_sub(frame.len())
-        {
-            state.failure = Some(format!(
-                "Rust-to-Java player-session queue exceeded its {}-frame/{}-byte bound",
-                MAX_SESSION_QUEUE_FRAMES, MAX_SESSION_QUEUE_BYTES
-            ));
-            state.inbound_to_java.clear();
-            state.inbound_bytes = 0;
+        if enqueue_inbound_frame(&mut state, generation, frame).is_err() {
             return;
         }
-        state.inbound_bytes += frame.len();
-        state.inbound_packet_count += 1;
-        state.inbound_to_java.push_back(frame);
     }
+}
+
+fn enqueue_inbound_frame(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    frame: Vec<u8>,
+) -> Result<(), String> {
+    let frame_count = state.inbound_to_java.len();
+    let queued_bytes = state.inbound_bytes;
+    let frame_bytes = frame.len();
+    let overflow_reason = if frame_count >= MAX_SESSION_QUEUE_FRAMES {
+        Some("frame-limit")
+    } else if frame_bytes > MAX_SESSION_QUEUE_BYTES.saturating_sub(queued_bytes) {
+        Some("byte-limit")
+    } else {
+        None
+    };
+    if let Some(reason) = overflow_reason {
+        let failure = format!(
+            "RS_FABRIC_M3_RUST_PLAYER_PACKET_QUEUE_OVERFLOW generation={generation} reason={reason} queued_frames={frame_count} queued_bytes={queued_bytes} incoming_frame_bytes={frame_bytes} max_frames={MAX_SESSION_QUEUE_FRAMES} max_bytes={MAX_SESSION_QUEUE_BYTES}"
+        );
+        eprintln!("{failure}");
+        state.failure = Some(failure.clone());
+        // No prefix of an over-capacity batch may reach Java. Once the bound is
+        // crossed, discard the pending batch and fail the whole player session.
+        state.inbound_to_java.clear();
+        state.inbound_bytes = 0;
+        return Err(failure);
+    }
+    if !valid_frame(&frame) {
+        let failure =
+            format!("invalid Rust-to-Java player-session frame for generation {generation}");
+        state.failure = Some(failure.clone());
+        state.inbound_to_java.clear();
+        state.inbound_bytes = 0;
+        return Err(failure);
+    }
+
+    state.inbound_bytes += frame_bytes;
+    state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
+    state.inbound_to_java.push_back(frame);
+    Ok(())
 }
 
 fn open_java_session_if_needed(app: &mut App, runtime: &JavaCallbackRuntime) -> Result<(), String> {
@@ -995,8 +1043,9 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_nonnegative_varint, encode_frame, encode_varint, parse_required_sessions,
-        valid_frame,
+        decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
+        parse_required_sessions, valid_frame, M3PlayerTransportState, MAX_PROTOCOL_FRAME_BYTES,
+        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
 
     #[test]
@@ -1029,5 +1078,47 @@ mod tests {
         assert!(parse_required_sessions(Some("0")).is_err());
         assert!(parse_required_sessions(Some("17")).is_err());
         assert!(parse_required_sessions(Some("many")).is_err());
+    }
+
+    #[test]
+    fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
+        let mut state = M3PlayerTransportState::new(1);
+        let frame = encode_frame(0, &[]).unwrap();
+        for _ in 0..MAX_SESSION_QUEUE_FRAMES {
+            enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
+        }
+
+        assert_eq!(state.inbound_to_java.len(), MAX_SESSION_QUEUE_FRAMES);
+        assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_FRAMES * frame.len());
+        assert_eq!(state.inbound_packet_count, MAX_SESSION_QUEUE_FRAMES as u64);
+
+        let error = enqueue_inbound_frame(&mut state, 7, frame).unwrap_err();
+        assert!(error.contains("reason=frame-limit"), "{error}");
+        assert!(error.contains("queued_frames=128"), "{error}");
+        assert_eq!(state.failure.as_deref(), Some(error.as_str()));
+        assert!(state.inbound_to_java.is_empty());
+        assert_eq!(state.inbound_bytes, 0);
+    }
+
+    #[test]
+    fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
+        let mut state = M3PlayerTransportState::new(1);
+        let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
+        assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
+        assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);
+
+        for _ in 0..4 {
+            enqueue_inbound_frame(&mut state, 9, largest_frame.clone()).unwrap();
+        }
+        assert_eq!(state.inbound_to_java.len(), 4);
+        assert_eq!(state.inbound_bytes, MAX_SESSION_QUEUE_BYTES);
+
+        let error =
+            enqueue_inbound_frame(&mut state, 9, encode_frame(0, &[]).unwrap()).unwrap_err();
+        assert!(error.contains("reason=byte-limit"), "{error}");
+        assert!(error.contains("queued_bytes=8388608"), "{error}");
+        assert_eq!(state.failure.as_deref(), Some(error.as_str()));
+        assert!(state.inbound_to_java.is_empty());
+        assert_eq!(state.inbound_bytes, 0);
     }
 }

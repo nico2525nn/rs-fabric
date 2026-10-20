@@ -510,6 +510,27 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_queue_recovery=True, include_phase5=True)
 
+    def test_m3_player_queue_overflow_selects_only_its_fault_injection_scenario(self):
+        self.assertEqual(
+            (smoke_module.M3_PLAYER_QUEUE_OVERFLOW_MODE,),
+            selected_smoke_modes(m3_player_queue_overflow=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated scenarios"):
+            selected_smoke_modes(m3_player_queue_overflow=True, include_phase5=True)
+
+    def test_m3_player_queue_frame_limit_comes_from_the_runtime_readiness_log(self):
+        self.assertEqual(
+            (128, 8 * 1024 * 1024),
+            smoke_module.m3_player_packet_queue_frame_limit(
+                [
+                    "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:12345 "
+                    "inbound_queue_max_frames=128 inbound_queue_max_bytes=8388608 compression=disabled"
+                ]
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "did not advertise"):
+            smoke_module.m3_player_packet_queue_frame_limit([])
+
     def test_m3_player_reconnect_evidence_requires_fresh_fully_cleaned_generations(self):
         lines = [
             "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",

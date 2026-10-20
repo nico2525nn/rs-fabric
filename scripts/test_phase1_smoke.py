@@ -424,6 +424,34 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             ):
                 phase1.verify_login_and_chunks("127.0.0.1", 25565, 5, username=username)
 
+    def test_m3_queue_overflow_burst_contains_exactly_the_requested_valid_player_actions(self):
+        burst = phase1.m3_player_action_overflow_burst(129, False, None)
+        offset = 0
+        sequences = []
+        while offset < len(burst):
+            frame_length, body_offset = phase1.decode_varint(burst, offset)
+            frame_end = body_offset + frame_length
+            self.assertLessEqual(frame_end, len(burst))
+            packet_id, payload_offset = phase1.decode_varint(burst, body_offset)
+            action, payload_offset = phase1.decode_varint(burst, payload_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            self.assertEqual(1, action)
+            self.assertEqual(1, burst[payload_offset + 8])
+            sequence, sequence_end = phase1.decode_varint(burst, payload_offset + 9)
+            self.assertEqual(frame_end, sequence_end)
+            sequences.append(sequence)
+            offset = frame_end
+        self.assertEqual(list(range(1, 130)), sequences)
+
+    def test_m3_queue_overflow_burst_requires_bounded_count_and_disconnect_hold(self):
+        for count in (0, 1025):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "between 1 and 1024"):
+                phase1.m3_player_action_overflow_burst(count, False, None)
+        with self.assertRaisesRegex(ValueError, "hold-open-until-disconnect"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, m3_queue_overflow_packet_count=129
+            )
+
     def test_login_probe_waits_for_the_exact_persisted_inventory_packet(self):
         class ScriptedSocket:
             def __init__(self, incoming):
