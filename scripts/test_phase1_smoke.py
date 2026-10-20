@@ -43,6 +43,12 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             {"packetId": 10, "stateId": 1234},
             phase1.decode_block_update(body, position),
         )
+        wrong_packet_id_body = (
+            phase1.encode_varint(11)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1234)
+        )
+        self.assertIsNone(phase1.decode_block_update(wrong_packet_id_body, position))
         self.assertIsNone(phase1.decode_block_update(body, (1, 80, 0)))
         self.assertIsNone(phase1.decode_block_update(body + b"\x00", position))
 
