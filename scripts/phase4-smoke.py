@@ -38,6 +38,7 @@ M3_PLAYER_ACTION_MODE = "m3-player-action"
 M3_PLAYER_RECONNECT_MODE = "m3-player-reconnect"
 M3_PLAYER_QUEUE_RECOVERY_MODE = "m3-player-queue-recovery"
 M3_PLAYER_QUEUE_OVERFLOW_MODE = "m3-player-queue-overflow"
+M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE = "m3-player-queue-byte-overflow"
 M3_PLAYER_PERSISTENCE_SEED_MODE = "m3-player-persistence-seed"
 M3_PLAYER_PERSISTENCE_RELOAD_MODE = "m3-player-persistence-reload"
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
@@ -63,6 +64,7 @@ M3_FAILURE_MODES = frozenset(
         "m3-player-session-bind-failure",
         "m3-rust-transport-failure",
         M3_PLAYER_QUEUE_OVERFLOW_MODE,
+        M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE,
         "m3-whitelist-deny",
         M3_PRESTART_FAILURE_MODE,
     )
@@ -226,7 +228,14 @@ def free_loopback_port():
         return listener.getsockname()[1]
 
 
-def m3_failure_client(host, port, timeout=90, queue_overflow_packet_count=None):
+def m3_failure_client(
+    host,
+    port,
+    timeout=90,
+    queue_overflow_packet_count=None,
+    queue_overflow_book_update_packet_id=None,
+    queue_overflow_byte_limit=None,
+):
     """Hold the shared Protocol 763 verification client open until server shutdown."""
     command = [
         sys.executable,
@@ -245,6 +254,15 @@ def m3_failure_client(host, port, timeout=90, queue_overflow_packet_count=None):
     if queue_overflow_packet_count is not None:
         command.extend(
             ["--m3-queue-overflow-packet-count", str(queue_overflow_packet_count)]
+        )
+    if queue_overflow_book_update_packet_id is not None:
+        command.extend(
+            [
+                "--m3-queue-overflow-book-update-packet-id",
+                str(queue_overflow_book_update_packet_id),
+                "--m3-queue-overflow-byte-limit",
+                str(queue_overflow_byte_limit),
+            ]
         )
     print(f"M3_FAILURE_CLIENT_START address={host}:{port} timeout={timeout}", flush=True)
     client = subprocess.run(
@@ -274,6 +292,13 @@ def m3_failure_client(host, port, timeout=90, queue_overflow_packet_count=None):
             "the Protocol 763 client did not send the exact bounded queue-overflow burst: "
             f"expected={queue_overflow_packet_count} output={client.stdout[-4000:]}"
         )
+    if queue_overflow_book_update_packet_id is not None and (
+        "M3_CLIENT_PACKET_QUEUE_BYTE_OVERFLOW_BURST_SENT " not in client.stdout
+    ):
+        raise RuntimeError(
+            "the Protocol 763 client did not report its Book Update byte-overflow burst: "
+            f"packet_id={queue_overflow_book_update_packet_id} output={client.stdout[-4000:]}"
+        )
     return client.stdout
 
 
@@ -289,6 +314,16 @@ def m3_player_packet_queue_frame_limit(lines):
                 raise AssertionError(f"Rust advertised an invalid M3 player-session queue bound: {line}")
             return frame_limit, byte_limit
     raise AssertionError("M3 Rust transport did not advertise its bounded player-session packet queue")
+
+
+def m3_player_queue_probe_book_update_packet_id(lines):
+    for line in lines:
+        if "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING " not in line:
+            continue
+        match = re.search(r"queue_probe_book_update_packet_id=(\d+)", line)
+        if match:
+            return int(match.group(1))
+    raise AssertionError("M3 Rust transport did not advertise its Protocol 763 Book Update packet ID")
 
 
 def m3_marker_position(lines):
@@ -1258,7 +1293,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS", None)
     if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE):
         environment["RS_FABRIC_PHASE4_M3_REQUIRED_SESSIONS"] = "2"
-    if mode == M3_PLAYER_QUEUE_OVERFLOW_MODE:
+    if mode in (M3_PLAYER_QUEUE_OVERFLOW_MODE, M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE):
         environment["RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION"] = "1"
     if mode == M3_PLAYER_ACTION_MODE:
         environment["RS_FABRIC_M3_PLAYER_ACTION_PROBE"] = "1"
@@ -1344,6 +1379,7 @@ def launch_scenario(
         M3_PLAYER_RECONNECT_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE",
         M3_PLAYER_QUEUE_RECOVERY_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE",
         M3_PLAYER_QUEUE_OVERFLOW_MODE: "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
+        M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE: "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
         M3_PLAYER_PERSISTENCE_SEED_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         M3_PLAYER_PERSISTENCE_RELOAD_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         "m3-player-session-failure": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
@@ -1440,6 +1476,7 @@ def launch_scenario(
             M3_PLAYER_RECONNECT_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_QUEUE_RECOVERY_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_QUEUE_OVERFLOW_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+            M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_PERSISTENCE_SEED_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_PERSISTENCE_RELOAD_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             # LISTENING is emitted before the first Mixin wait and would be
@@ -1505,13 +1542,20 @@ def launch_scenario(
                 server_port = java_port if mode == "m3-tick-gate" else rust_port
                 if mode in M3_FAILURE_MODES:
                     overflow_packet_count = None
+                    overflow_book_update_packet_id = None
+                    overflow_byte_limit = None
                     if mode == M3_PLAYER_QUEUE_OVERFLOW_MODE:
                         frame_limit, _byte_limit = m3_player_packet_queue_frame_limit(seen)
                         overflow_packet_count = frame_limit + 1
+                    elif mode == M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE:
+                        _frame_limit, overflow_byte_limit = m3_player_packet_queue_frame_limit(seen)
+                        overflow_book_update_packet_id = m3_player_queue_probe_book_update_packet_id(seen)
                     m3_failure_client_output = m3_failure_client(
                         "127.0.0.1",
                         rust_port,
                         queue_overflow_packet_count=overflow_packet_count,
+                        queue_overflow_book_update_packet_id=overflow_book_update_packet_id,
+                        queue_overflow_byte_limit=overflow_byte_limit,
                     )
                 else:
                     expected_initial_state_id = (
@@ -2092,7 +2136,7 @@ def launch_scenario(
                         f"failure={bridge_failure and bridge_failure.groups()} closed={closed and closed.groups()} "
                         f"bound={bound and bound.groups()} output={combined[-8000:]}"
                     )
-            elif mode == M3_PLAYER_QUEUE_OVERFLOW_MODE:
+            elif mode in (M3_PLAYER_QUEUE_OVERFLOW_MODE, M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE):
                 queue_overflow = re.search(
                     r"RS_FABRIC_M3_RUST_PLAYER_PACKET_QUEUE_OVERFLOW generation=(\d+) reason=([^\s]+) "
                     r"queued_frames=(\d+) queued_bytes=(\d+) incoming_frame_bytes=(\d+) "
@@ -2109,25 +2153,70 @@ def launch_scenario(
                     r"trigger=valid-player-action",
                     combined,
                 )
-                if (
+                common_failure = (
                     not queue_overflow
                     or queue_overflow.group(1) != bound.group(1)
                     or not drain_pause
                     or drain_pause.group(1) != bound.group(1)
                     or f"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation={bound.group(1)}"
                     not in combined
-                    or queue_overflow.group(2) != "frame-limit"
-                    or int(queue_overflow.group(3)) != frame_limit
-                    or int(queue_overflow.group(4)) > byte_limit
-                    or int(queue_overflow.group(5)) <= 0
                     or int(queue_overflow.group(6)) != frame_limit
                     or int(queue_overflow.group(7)) != byte_limit
-                    or not burst
-                    or int(burst.group(1)) != frame_limit + 1
                     or shutdown.group(2) != "saved-and-stopped"
-                ):
+                )
+                if mode == M3_PLAYER_QUEUE_OVERFLOW_MODE:
+                    burst = re.search(
+                        r"M3_CLIENT_PACKET_QUEUE_OVERFLOW_BURST_SENT packets=(\d+) bytes=(\d+)",
+                        m3_failure_client_output or "",
+                    )
+                    failed = (
+                        common_failure
+                        or queue_overflow.group(2) != "frame-limit"
+                        or int(queue_overflow.group(3)) != frame_limit
+                        or int(queue_overflow.group(4)) > byte_limit
+                        or int(queue_overflow.group(5)) <= 0
+                        or not burst
+                        or int(burst.group(1)) != frame_limit + 1
+                    )
+                    boundary_name = "frame"
+                else:
+                    burst = re.search(
+                        r"M3_CLIENT_PACKET_QUEUE_BYTE_OVERFLOW_BURST_SENT player_action_packets=(\d+) "
+                        r"player_action_frame_bytes=(\d+) book_update_packets=(\d+) "
+                        r"book_update_frame_bytes=(\d+) requested_wire_bytes=(\d+) "
+                        r"completed_frames=(\d+) write_interrupted=(true|false)",
+                        m3_failure_client_output or "",
+                    )
+                    book_updates = re.findall(
+                        r"RS_FABRIC_M3_TEST_BOOK_UPDATE_PACKET generation=(\d+) payload_bytes=(\d+)",
+                        combined,
+                    )
+                    failed = (
+                        common_failure
+                        or queue_overflow.group(2) != "byte-limit"
+                        or int(queue_overflow.group(3)) >= frame_limit
+                        or int(queue_overflow.group(4)) > byte_limit
+                        or int(queue_overflow.group(4)) + int(queue_overflow.group(5)) <= byte_limit
+                        or not burst
+                        or int(burst.group(1)) != 1
+                        or int(burst.group(2)) <= 0
+                        or int(burst.group(3)) != len(book_updates)
+                        or int(queue_overflow.group(3)) != int(burst.group(3))
+                        or int(queue_overflow.group(5)) != int(burst.group(4))
+                        or int(queue_overflow.group(4))
+                        != int(burst.group(2)) + (int(burst.group(3)) - 1) * int(burst.group(4))
+                        or int(burst.group(5))
+                        != int(burst.group(2)) + int(burst.group(3)) * int(burst.group(4))
+                        or not book_updates
+                        or any(generation != bound.group(1) for generation, _ in book_updates)
+                        or any(int(payload_bytes) < 1_000_000 for _, payload_bytes in book_updates)
+                        or int(burst.group(6)) <= 0
+                        or (burst.group(7) == "false" and int(burst.group(6)) != int(burst.group(3)) + 1)
+                    )
+                    boundary_name = "byte"
+                if failed:
                     raise AssertionError(
-                        "a real Protocol 763 burst did not cross the advertised M3 frame bound and fail closed "
+                        f"a real Protocol 763 burst did not cross the advertised M3 {boundary_name} bound and fail closed "
                         f"after saving the active world: overflow={queue_overflow and queue_overflow.groups()} "
                         f"advertised={frame_limit}/{byte_limit} burst={burst and burst.groups()} "
                         f"shutdown={shutdown and shutdown.groups()} output={combined[-8000:]}"
@@ -2863,6 +2952,7 @@ def selected_smoke_modes(
     m3_prestart_transport_failure=False,
     m3_player_queue_recovery=False,
     m3_player_queue_overflow=False,
+    m3_player_queue_byte_overflow=False,
 ):
     if (
         m3_tick_gate
@@ -2872,6 +2962,7 @@ def selected_smoke_modes(
         or m3_player_reconnect
         or m3_player_queue_recovery
         or m3_player_queue_overflow
+        or m3_player_queue_byte_overflow
         or m3_player_persistence
         or m3_player_session_failure
         or m3_player_session_setup_failure
@@ -2908,6 +2999,8 @@ def selected_smoke_modes(
             modes.append(M3_PLAYER_QUEUE_RECOVERY_MODE)
         if m3_player_queue_overflow:
             modes.append(M3_PLAYER_QUEUE_OVERFLOW_MODE)
+        if m3_player_queue_byte_overflow:
+            modes.append(M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE)
         if m3_player_persistence:
             modes.extend((M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE))
         if m3_player_session_failure:
@@ -2978,6 +3071,7 @@ def run_smoke(
     m3_prestart_transport_failure=False,
     m3_player_queue_recovery=False,
     m3_player_queue_overflow=False,
+    m3_player_queue_byte_overflow=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -3002,6 +3096,7 @@ def run_smoke(
         m3_prestart_transport_failure,
         m3_player_queue_recovery,
         m3_player_queue_overflow,
+        m3_player_queue_byte_overflow,
     )
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
@@ -3297,6 +3392,11 @@ if __name__ == "__main__":
         help="send one real Protocol 763 packet burst beyond the advertised Rust-to-Java session queue bound and verify fail-closed save/cleanup",
     )
     parser.add_argument(
+        "--m3-player-queue-byte-overflow",
+        action="store_true",
+        help="send valid maximum-size Protocol 763 Book Updates to cross the Rust-to-Java queue byte bound below its frame limit",
+    )
+    parser.add_argument(
         "--m3-player-persistence",
         action="store_true",
         help="save a Fabric world change and verify the same block after a process restart through the Rust player transport",
@@ -3348,6 +3448,7 @@ if __name__ == "__main__":
         m3_player_reconnect=arguments.m3_player_reconnect,
         m3_player_queue_recovery=arguments.m3_player_queue_recovery,
         m3_player_queue_overflow=arguments.m3_player_queue_overflow,
+        m3_player_queue_byte_overflow=arguments.m3_player_queue_byte_overflow,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,
         m3_player_session_setup_failure=arguments.m3_player_session_setup_failure,

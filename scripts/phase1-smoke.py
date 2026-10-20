@@ -26,6 +26,9 @@ PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbo
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
+M3_BOOK_UPDATE_MAX_PAGES = 200
+M3_BOOK_UPDATE_MAX_PAGE_CHARS = 8192
+M3_QUEUE_MAX_FRAMES = 128
 
 
 def validate_offline_username(username):
@@ -266,6 +269,38 @@ def m3_player_action_overflow_burst(packet_count, compression_enabled, compressi
             )
         )
     return bytes(frames)
+
+
+def m3_player_book_update_byte_overflow_frames(packet_id, byte_limit):
+    """Build valid, maximum-sized 1.20.1 Book Update packets that cross only the byte bound."""
+    if not isinstance(packet_id, int) or not 0 <= packet_id <= 0x7FFFFFFF:
+        raise ValueError("M3 Book Update packet ID must be a nonnegative protocol VarInt")
+    if not isinstance(byte_limit, int) or not 1 <= byte_limit <= 128 * 1024 * 1024:
+        raise ValueError("M3 packet queue byte limit must be between 1 and 128 MiB")
+
+    player_action = encode_play_packet(
+        PLAYER_ACTION_PACKET_ID,
+        player_action_payload(1, (0, 80, 0), 1, 1),
+        False,
+        None,
+    )
+    page = b"x" * M3_BOOK_UPDATE_MAX_PAGE_CHARS
+    page_entry = encode_varint(len(page)) + page
+    book_payload = (
+        encode_varint(0)
+        + encode_varint(M3_BOOK_UPDATE_MAX_PAGES)
+        + page_entry * M3_BOOK_UPDATE_MAX_PAGES
+        + b"\x00"
+    )
+    book_update = encode_play_packet(packet_id, book_payload, False, None)
+    if len(book_update) > MAX_PROTOCOL_FRAME_BYTES:
+        raise ValueError("maximum Book Update exceeds the bounded Protocol 763 packet frame")
+
+    byte_overflow_count = (byte_limit - len(player_action)) // len(book_update) + 1
+    if byte_overflow_count <= 0 or byte_overflow_count + 1 >= M3_QUEUE_MAX_FRAMES:
+        raise ValueError("the advertised byte limit cannot be isolated below the queue frame limit")
+
+    return [player_action, *([book_update] * byte_overflow_count)], len(book_update)
 
 
 def player_action_payload(action, position, direction, sequence):
@@ -586,6 +621,8 @@ def verify_login_and_chunks(
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
     m3_queue_overflow_packet_count=None,
+    m3_queue_overflow_book_update_packet_id=None,
+    m3_queue_overflow_byte_limit=None,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -600,6 +637,15 @@ def verify_login_and_chunks(
             raise ValueError("M3 queue-overflow packets require --hold-open-until-disconnect")
         if break_block_position is not None:
             raise ValueError("M3 queue-overflow packets cannot be combined with a block-break action")
+    if (m3_queue_overflow_book_update_packet_id is None) != (m3_queue_overflow_byte_limit is None):
+        raise ValueError("M3 byte-overflow packet ID and byte limit must be provided together")
+    if m3_queue_overflow_book_update_packet_id is not None:
+        if m3_queue_overflow_packet_count is not None:
+            raise ValueError("M3 frame and byte queue-overflow probes cannot be combined")
+        if not hold_open_until_disconnect:
+            raise ValueError("M3 queue byte-overflow packets require --hold-open-until-disconnect")
+        if break_block_position is not None:
+            raise ValueError("M3 queue byte-overflow packets cannot be combined with a block-break action")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
     username_bytes = username.encode("ascii")
@@ -829,13 +875,41 @@ def verify_login_and_chunks(
                 f"packets={m3_queue_overflow_packet_count} bytes={len(burst)}",
                 flush=True,
             )
-        if hold_open_until_disconnect:
-            wait_for_server_close(
-                sock,
-                timeout,
-                compression_enabled,
-                compression_threshold,
+        if m3_queue_overflow_book_update_packet_id is not None:
+            frames, book_update_frame_bytes = m3_player_book_update_byte_overflow_frames(
+                m3_queue_overflow_book_update_packet_id,
+                m3_queue_overflow_byte_limit,
             )
+            completed_frames = 0
+            write_interrupted = False
+            for frame in frames:
+                try:
+                    sock.sendall(frame)
+                except (BrokenPipeError, ConnectionResetError):
+                    write_interrupted = True
+                    break
+                completed_frames += 1
+            byte_overflow_packet_count = len(frames) - 1
+            requested_wire_bytes = sum(len(frame) for frame in frames)
+            print(
+                "M3_CLIENT_PACKET_QUEUE_BYTE_OVERFLOW_BURST_SENT "
+                f"player_action_packets=1 player_action_frame_bytes={len(frames[0])} "
+                f"book_update_packets={byte_overflow_packet_count} "
+                f"book_update_frame_bytes={book_update_frame_bytes} requested_wire_bytes={requested_wire_bytes} "
+                f"completed_frames={completed_frames} write_interrupted={str(write_interrupted).lower()}",
+                flush=True,
+            )
+        if hold_open_until_disconnect:
+            try:
+                wait_for_server_close(
+                    sock,
+                    timeout,
+                    compression_enabled,
+                    compression_threshold,
+                )
+            except (ConnectionResetError, EOFError):
+                if m3_queue_overflow_book_update_packet_id is None:
+                    raise
             print("M3_FAILURE_CLIENT_DISCONNECTED after_login=true", flush=True)
         if require_fixed_spawn:
             assert spawn_position == (0.5, 64.0, 0.5), (
@@ -962,6 +1036,16 @@ def main():
         help="coalesce this many valid Player Action packets into one bounded M3 queue-overflow probe",
     )
     parser.add_argument(
+        "--m3-queue-overflow-book-update-packet-id",
+        type=int,
+        help="Protocol 763 Book Update packet ID for the isolated M3 queue byte-limit probe",
+    )
+    parser.add_argument(
+        "--m3-queue-overflow-byte-limit",
+        type=int,
+        help="advertised Rust-to-Java queue byte limit for the isolated M3 Book Update probe",
+    )
+    parser.add_argument(
         "--hold-open-seconds",
         type=float,
         default=0.0,
@@ -1009,6 +1093,21 @@ def main():
                 raise ValueError("--m3-queue-overflow-packet-count requires --hold-open-until-disconnect")
             if break_block_position is not None:
                 raise ValueError("--m3-queue-overflow-packet-count cannot be combined with --m3-break-block")
+        if (args.m3_queue_overflow_book_update_packet_id is None) != (args.m3_queue_overflow_byte_limit is None):
+            raise ValueError(
+                "M3 Book Update packet ID and queue byte limit must be provided together"
+            )
+        if args.m3_queue_overflow_book_update_packet_id is not None:
+            if args.m3_queue_overflow_packet_count is not None:
+                raise ValueError("M3 frame and byte queue-overflow probes cannot be combined")
+            if not args.hold_open_until_disconnect:
+                raise ValueError("M3 queue byte-overflow packets require --hold-open-until-disconnect")
+            if break_block_position is not None:
+                raise ValueError("M3 queue byte-overflow packets cannot be combined with --m3-break-block")
+            m3_player_book_update_byte_overflow_frames(
+                args.m3_queue_overflow_book_update_packet_id,
+                args.m3_queue_overflow_byte_limit,
+            )
     except ValueError as error:
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
@@ -1055,6 +1154,8 @@ def main():
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,
             m3_queue_overflow_packet_count=args.m3_queue_overflow_packet_count,
+            m3_queue_overflow_book_update_packet_id=args.m3_queue_overflow_book_update_packet_id,
+            m3_queue_overflow_byte_limit=args.m3_queue_overflow_byte_limit,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:

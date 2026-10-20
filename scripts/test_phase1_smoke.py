@@ -452,6 +452,53 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 "127.0.0.1", 25565, 5, m3_queue_overflow_packet_count=129
             )
 
+    def test_m3_book_update_byte_overflow_frames_cross_only_the_byte_bound(self):
+        byte_limit = 8 * 1024 * 1024
+        frames, book_frame_bytes = phase1.m3_player_book_update_byte_overflow_frames(47, byte_limit)
+        self.assertEqual(7, len(frames))
+        self.assertEqual(book_frame_bytes, len(frames[1]))
+        self.assertTrue(all(frame == frames[1] for frame in frames[1:]))
+
+        queued_bytes = len(frames[0]) + (len(frames) - 2) * book_frame_bytes
+        self.assertLess(queued_bytes, byte_limit)
+        self.assertGreater(queued_bytes + book_frame_bytes, byte_limit)
+        self.assertLess(len(frames), phase1.M3_QUEUE_MAX_FRAMES)
+
+        frame_length, frame_prefix = phase1.decode_varint(frames[1])
+        self.assertEqual(len(frames[1]) - frame_prefix, frame_length)
+        packet_id, offset = phase1.decode_varint(frames[1], frame_prefix)
+        self.assertEqual(47, packet_id)
+        payload = frames[1][offset:]
+        slot, offset = phase1.decode_varint(payload)
+        page_count, offset = phase1.decode_varint(payload, offset)
+        self.assertEqual(0, slot)
+        self.assertEqual(phase1.M3_BOOK_UPDATE_MAX_PAGES, page_count)
+        for _ in range(page_count):
+            page_bytes, offset = phase1.decode_varint(payload, offset)
+            self.assertEqual(phase1.M3_BOOK_UPDATE_MAX_PAGE_CHARS, page_bytes)
+            self.assertEqual(b"x" * page_bytes, payload[offset : offset + page_bytes])
+            offset += page_bytes
+        self.assertEqual(b"\x00", payload[offset:])
+
+        with self.assertRaisesRegex(ValueError, "packet ID"):
+            phase1.m3_player_book_update_byte_overflow_frames(-1, byte_limit)
+        with self.assertRaisesRegex(ValueError, "byte limit"):
+            phase1.m3_player_book_update_byte_overflow_frames(47, 0)
+
+    def test_m3_book_update_byte_probe_requires_bounded_disconnect_session(self):
+        with self.assertRaisesRegex(ValueError, "provided together"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1", 25565, 5, m3_queue_overflow_book_update_packet_id=47
+            )
+        with self.assertRaisesRegex(ValueError, "hold-open-until-disconnect"):
+            phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                m3_queue_overflow_book_update_packet_id=47,
+                m3_queue_overflow_byte_limit=8 * 1024 * 1024,
+            )
+
     def test_login_probe_waits_for_the_exact_persisted_inventory_packet(self):
         class ScriptedSocket:
             def __init__(self, incoming):
