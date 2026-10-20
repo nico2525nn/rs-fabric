@@ -30,4 +30,27 @@ final class FrontendMixinConfigPluginTest {
             }
         }
     }
+
+    @Test
+    void m3PlayerActionProbeIsAbsentUnlessItsDedicatedPropertyIsEnabled() {
+        String property = "rsfabric.m3.playerInteractionProbe";
+        String previousValue = System.getProperty(property);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.server.network.ServerPlayNetworkHandler";
+        String probeMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixin";
+
+        try {
+            System.clearProperty(property);
+            assertFalse(plugin.shouldApplyMixin(target, probeMixin));
+
+            System.setProperty(property, "true");
+            assertTrue(plugin.shouldApplyMixin(target, probeMixin));
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousValue);
+            }
+        }
+    }
 }

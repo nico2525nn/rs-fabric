@@ -52,6 +52,121 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIsNone(phase1.decode_block_update(body, (1, 80, 0)))
         self.assertIsNone(phase1.decode_block_update(body + b"\x00", position))
 
+    def test_player_action_payload_uses_protocol_763_field_order(self):
+        position = (-12, 71, 34)
+
+        self.assertEqual(
+            phase1.encode_varint(2)
+            + phase1.encoded_block_position(position)
+            + b"\x01"
+            + phase1.encode_varint(127),
+            phase1.player_action_payload(2, position, 1, 127),
+        )
+
+    def test_player_action_payload_rejects_invalid_action_face_and_sequence(self):
+        for action, direction, sequence in ((3, 1, 1), (0, 6, 1), (0, 1, 0), (0, 1, 1 << 31)):
+            with self.subTest(action=action, direction=direction, sequence=sequence), self.assertRaises(ValueError):
+                phase1.player_action_payload(action, (0, 64, 2), direction, sequence)
+
+    def test_player_action_target_uses_the_server_authoritative_position_and_rotation(self):
+        self.assertEqual(
+            (-3, 155, 8),
+            phase1.player_action_target_from_view((-2.5, 154.0, 6.5), (0.0, 0.0)),
+        )
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            phase1.player_action_target_from_view((-2.5, 154.0, 6.5), (float("nan"), 0.0))
+
+    def test_player_block_break_requires_both_acks_and_air_update(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = ScriptedSocket()
+        with mock.patch.object(phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 20):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+            )
+
+        self.assertEqual([1, 2], result["acknowledgedSequences"])
+        self.assertTrue(result["glassUpdateObserved"])
+        self.assertEqual(0, result["finalStateId"])
+        self.assertEqual(3, result["packetsObserved"])
+        self.assertEqual(2, len(sock.sent))
+        sent_actions = []
+        for frame in sock.sent:
+            frame_length, body_offset = phase1.decode_varint(frame)
+            self.assertEqual(len(frame) - body_offset, frame_length)
+            packet_id, payload_offset = phase1.decode_varint(frame, body_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            action, _ = phase1.decode_varint(frame, payload_offset)
+            sent_actions.append(action)
+        self.assertEqual([0, 2], sent_actions)
+
+    def test_player_block_break_rejects_out_of_reach_target_before_sending(self):
+        class NoSendSocket:
+            def sendall(self, _data):
+                raise AssertionError("out-of-reach block action must not be sent")
+
+        with self.assertRaisesRegex(ValueError, "outside the six-block server reach"):
+            phase1.perform_m3_player_block_break(
+                NoSendSocket(),
+                (0, 64, 20),
+                spawn_position=(0.5, 64.0, 0.5),
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+            )
+
+    def test_player_block_break_requires_glass_update_before_sending_start(self):
+        class NoSendSocket:
+            def sendall(self, _data):
+                raise AssertionError("block action must wait until the client observes its target block")
+
+        with self.assertRaisesRegex(ValueError, "must observe the non-air target Block Update"):
+            phase1.perform_m3_player_block_break(
+                NoSendSocket(),
+                (0, 65, 2),
+                spawn_position=(0.5, 64.0, 0.5),
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 0}],
+            )
+
     def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):
         maximum = (1 << 31) - 1
         self.assertEqual((maximum, 5), phase1.decode_varint(phase1.encode_varint(maximum)))
