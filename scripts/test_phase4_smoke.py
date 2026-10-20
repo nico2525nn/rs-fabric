@@ -21,6 +21,10 @@ server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
+m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
+m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
+m3_persistence_region_file = smoke_module.m3_persistence_region_file
+reject_symlink_path = smoke_module.reject_symlink_path
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
@@ -137,6 +141,20 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
+    def test_owned_scenario_reuse_paths_reject_symlink_components(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            owned = root / "owned"
+            owned.mkdir()
+            target = root / "outside"
+            target.write_text("fixture", encoding="utf-8")
+            link = owned / "level.dat"
+            link.symlink_to(target)
+
+            with self.assertRaisesRegex(RuntimeError, "symbolic link"):
+                reject_symlink_path(root, link)
+
     def test_m3_marker_uses_the_live_world_spawn_chunk_and_accepts_negative_coordinates(self):
         self.assertEqual(
             (206, 80, -388),
@@ -184,6 +202,70 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(AssertionError, "did not report"):
             m3_player_expected_glass_state_id([])
+
+    def test_m3_player_persistence_probe_requires_exact_seed_and_read_only_reload_evidence(self):
+        self.assertEqual(
+            ((-530, 80, 1025), 95),
+            m3_player_persistence_probe(
+                [
+                    "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=seed "
+                    "position=BlockPos{x=-530, y=80, z=1025} previous=Block{minecraft:stone} "
+                    "block=minecraft:glass state_id=95 changed=true"
+                ],
+                "seed",
+            ),
+        )
+        self.assertEqual(
+            ((-530, 80, 1025), 95),
+            m3_player_persistence_probe(
+                [
+                    "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=reload "
+                    "position=BlockPos{x=-530, y=80, z=1025} "
+                    "block=minecraft:glass state_id=95 loaded=true write=false"
+                ],
+                "reload",
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "found 0"):
+            m3_player_persistence_probe([], "reload")
+        with self.assertRaisesRegex(AssertionError, "found 2"):
+            line = (
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=seed "
+                "position=BlockPos{x=0, y=80, z=0} previous=Block{minecraft:air} "
+                "block=minecraft:glass state_id=95 changed=true"
+            )
+            m3_player_persistence_probe([line, line], "seed")
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_persistence_probe(
+                ["RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=reload write=true"],
+                "reload",
+            )
+
+    def test_m3_player_persistence_client_state_and_region_file_are_position_specific(self):
+        self.assertEqual(
+            95,
+            m3_player_persistence_client_state(
+                "BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) packet_id=10 state_id=95 observations=1",
+                (-530, 80, 1025),
+            ),
+        )
+        for packet_id, observations in ((11, 1), (10, 2)):
+            with self.subTest(packet_id=packet_id, observations=observations):
+                with self.assertRaisesRegex(AssertionError, "requires one exact Protocol 763"):
+                    m3_player_persistence_client_state(
+                        f"BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) "
+                        f"packet_id={packet_id} state_id=95 observations={observations}",
+                        (-530, 80, 1025),
+                    )
+        self.assertEqual(
+            Path("/cache/run/phase8-custom-world/region/r.-2.2.mca"),
+            m3_persistence_region_file("/cache/run", (-530, 80, 1025)),
+        )
+        with self.assertRaisesRegex(AssertionError, "did not observe"):
+            m3_player_persistence_client_state(
+                "BLOCK_UPDATE_RECEIVED position=(-529, 80, 1025) packet_id=12 state_id=95 observations=1",
+                (-530, 80, 1025),
+            )
 
     def test_m3_player_target_rejects_wrong_position_or_malformed_evidence(self):
         with self.assertRaisesRegex(AssertionError, "bound player's view ray"):
@@ -278,6 +360,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_action=True, include_phase5=True)
+
+    def test_m3_player_persistence_requires_seed_then_process_restart_scenarios(self):
+        self.assertEqual(
+            ("m3-player-persistence-seed", "m3-player-persistence-reload"),
+            selected_smoke_modes(m3_player_persistence=True),
+        )
+        with self.assertRaises(ValueError):
+            selected_smoke_modes(m3_player_persistence=True, include_phase10=True)
 
     def test_m3_player_reconnect_selects_only_its_real_protocol_scenario(self):
         self.assertEqual(
