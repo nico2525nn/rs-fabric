@@ -2,6 +2,7 @@ package dev.rsfabric.frontend;
 
 import java.util.concurrent.atomic.AtomicLong;
 
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.server.MinecraftServer;
@@ -47,6 +48,11 @@ public final class M3TickTransactionApplier {
                 position);
 
         interactionPosition = null;
+        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
+                    Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
+        }
     }
 
     /** Places the opt-in interaction fixture relative to the exact Java player's actual view. */
@@ -66,14 +72,17 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("M3 player-interaction target chunk failed to load");
         }
         world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
-        if (!world.getBlockState(target).isOf(Blocks.GLASS)) {
+        BlockState installedState = world.getBlockState(target);
+        if (!installedState.isOf(Blocks.GLASS)) {
             throw new IllegalStateException("M3 player-interaction glass target was not installed");
         }
+        int installedStateId = Block.STATE_IDS.getRawId(installedState);
         interactionPosition = target;
         System.out.printf(
-                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass "
+                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
                         + "player_x=%.3f player_y=%.3f player_z=%.3f yaw=%.3f pitch=%.3f loaded=true%n",
                 target,
+                installedStateId,
                 player.getX(),
                 player.getY(),
                 player.getZ(),

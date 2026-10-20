@@ -111,6 +111,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 sock,
                 position,
                 spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
                 timeout=5,
                 compression_enabled=False,
                 compression_threshold=None,
@@ -120,6 +121,8 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
         self.assertEqual([1, 2], result["acknowledgedSequences"])
         self.assertTrue(result["glassUpdateObserved"])
+        self.assertEqual(95, result["expectedInitialStateId"])
+        self.assertEqual([0], [update["stateId"] for update in result["postStopBlockUpdates"]])
         self.assertEqual(0, result["finalStateId"])
         self.assertEqual(3, result["packetsObserved"])
         self.assertEqual(2, len(sock.sent))
@@ -143,6 +146,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 NoSendSocket(),
                 (0, 64, 20),
                 spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
                 timeout=5,
                 compression_enabled=False,
                 compression_threshold=None,
@@ -150,22 +154,84 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
             )
 
-    def test_player_block_break_requires_glass_update_before_sending_start(self):
+    def test_player_block_break_requires_exact_prepared_glass_update_before_sending_start(self):
         class NoSendSocket:
             def sendall(self, _data):
                 raise AssertionError("block action must wait until the client observes its target block")
 
-        with self.assertRaisesRegex(ValueError, "must observe the non-air target Block Update"):
+        with self.assertRaisesRegex(ValueError, "exact prepared glass state"):
             phase1.perform_m3_player_block_break(
                 NoSendSocket(),
                 (0, 65, 2),
                 spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
                 timeout=5,
                 compression_enabled=False,
                 compression_threshold=None,
                 max_response_packet_count=10,
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 0}],
             )
+
+        with self.assertRaisesRegex(ValueError, "exact prepared glass state"):
+            phase1.perform_m3_player_block_break(
+                NoSendSocket(),
+                (0, 65, 2),
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 96}],
+            )
+
+    def test_air_update_before_stop_cannot_complete_player_block_break(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = ScriptedSocket()
+        with mock.patch.object(
+            phase1.time,
+            "monotonic",
+            side_effect=[0.0, 0.1, 0.1, 0.2, 0.8, 0.9, 0.9, 1.0, 1.1, 6.0],
+        ), self.assertRaisesRegex(TimeoutError, "air Block Update after STOP"):
+            phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+            )
+        self.assertEqual(2, len(sock.sent))
 
     def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):
         maximum = (1 << 31) - 1

@@ -261,20 +261,23 @@ def m3_marker_position(lines):
     raise AssertionError("M3 tick-gate server did not report its prepared live marker position")
 
 
-def m3_player_interaction_target_position(lines):
+def m3_player_interaction_target(lines):
     for line in lines:
         if "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET " not in line:
             continue
         match = re.search(
             r"RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
-            r"block=minecraft:glass player_x=(-?[\d.]+) player_y=(-?[\d.]+) player_z=(-?[\d.]+) "
+            r"block=minecraft:glass state_id=(\d+) player_x=(-?[\d.]+) player_y=(-?[\d.]+) player_z=(-?[\d.]+) "
             r"yaw=(-?[\d.]+) pitch=(-?[\d.]+) loaded=true",
             line,
         )
         if not match:
             raise AssertionError(f"M3 player-interaction target evidence is malformed: {line.rstrip()}")
         x, y, z = map(int, match.groups()[:3])
-        player_x, player_y, player_z, yaw, pitch = map(float, match.groups()[3:])
+        state_id = int(match.group(4))
+        player_x, player_y, player_z, yaw, pitch = map(float, match.groups()[4:])
+        if state_id <= 0:
+            raise AssertionError(f"M3 player-interaction target has an invalid glass state ID: {line.rstrip()}")
         yaw_radians = math.radians(yaw)
         pitch_radians = math.radians(pitch)
         look = (
@@ -294,8 +297,29 @@ def m3_player_interaction_target_position(lines):
             raise AssertionError(
                 f"M3 player-interaction target does not match the bound player's view ray: {line.rstrip()}"
             )
-        return x, y, z
+        return (x, y, z), state_id
     raise AssertionError("M3 player-action server did not report its prepared glass target")
+
+
+def m3_player_expected_glass_state_id(lines):
+    for line in lines:
+        if "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE " not in line:
+            continue
+        match = re.search(
+            r"RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=(\d+)",
+            line,
+        )
+        if not match:
+            raise AssertionError(f"M3 expected glass-state evidence is malformed: {line.rstrip()}")
+        state_id = int(match.group(1))
+        if state_id <= 0:
+            raise AssertionError(f"M3 expected glass-state ID is invalid: {line.rstrip()}")
+        return state_id
+    raise AssertionError("M3 player-action server did not report its expected glass state ID")
+
+
+def m3_player_interaction_target_position(lines):
+    return m3_player_interaction_target(lines)[0]
 
 
 def m3_player_action_identity_matches(start_action, stop_action, world_change, action_summary):
@@ -907,6 +931,7 @@ def launch_scenario(
                             ]
                         )
                     elif mode == M3_PLAYER_ACTION_MODE:
+                        expected_initial_state_id = m3_player_expected_glass_state_id(seen)
                         client_command.extend(
                             [
                                 "--timeout", "60",
@@ -915,6 +940,8 @@ def launch_scenario(
                                 "--allow-uncompressed",
                                 "--m3-break-block",
                                 "auto",
+                                "--m3-break-block-state-id",
+                                str(expected_initial_state_id),
                             ]
                         )
                     client_result = subprocess.run(
@@ -1314,7 +1341,12 @@ def launch_scenario(
                         f"{ready} / {completion}"
                     )
                 if mode == M3_PLAYER_ACTION_MODE:
-                    target = m3_player_interaction_target_position(seen)
+                    target, actual_initial_state_id = m3_player_interaction_target(seen)
+                    if actual_initial_state_id != expected_initial_state_id:
+                        raise AssertionError(
+                            "M3 player target state changed after session bind: "
+                            f"expected={expected_initial_state_id} actual={actual_initial_state_id}"
+                        )
                     action_lines = [
                         line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line
                     ]
@@ -1345,10 +1377,13 @@ def launch_scenario(
                         or "players=1" not in stop_action
                         or target_text not in start_action
                         or target_text not in stop_action
-                        or "from=minecraft:glass to=minecraft:air same_world=true players=1" not in world_change
+                        or f"block=minecraft:glass state_id={expected_initial_state_id}" not in start_action
+                        or f"block=minecraft:glass state_id={expected_initial_state_id}" not in stop_action
+                        or f"from=minecraft:glass from_state_id={expected_initial_state_id} "
+                        "to=minecraft:air to_state_id=0 same_world=true players=1" not in world_change
                         or "start_packets=1 stop_packets=1 world_change=true" not in action_summary
                         or "M3_PLAYER_BLOCK_BREAK_OK" not in m3_player_action_client_output
-                        or "glass_update=True" not in m3_player_action_client_output
+                        or f"glass_update=True initial_state_id={expected_initial_state_id}" not in m3_player_action_client_output
                         or f"position={target}" not in m3_player_action_client_output
                     ):
                         raise AssertionError(

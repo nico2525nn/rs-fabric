@@ -9,6 +9,9 @@ import com.mojang.authlib.properties.Property;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
@@ -56,6 +59,7 @@ public final class M3PlayerSessionBridge {
     private static int observedStartDestroyPackets;
     private static int observedStopDestroyPackets;
     private static long observedPlayerActionGeneration;
+    private static int observedTargetStateId = -1;
     private static boolean interactionWorldChangeObserved;
 
     private M3PlayerSessionBridge() {}
@@ -177,6 +181,7 @@ public final class M3PlayerSessionBridge {
         observedStartDestroyPackets = 0;
         observedStopDestroyPackets = 0;
         observedPlayerActionGeneration = 0;
+        observedTargetStateId = -1;
         interactionWorldChangeObserved = false;
     }
 
@@ -207,7 +212,16 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException(
                     "M3 player action targeted an unexpected block: " + packet.getPos());
         }
+        BlockState targetState = server.getOverworld().getBlockState(target);
+        if (!targetState.isOf(Blocks.GLASS)) {
+            throw new IllegalStateException(
+                    "M3 player action target was not glass when its packet arrived: " + targetState);
+        }
+        int targetStateId = Block.STATE_IDS.getRawId(targetState);
         if (action.equals("START_DESTROY_BLOCK")) {
+            if (observedStartDestroyPackets != 0 || observedStopDestroyPackets != 0) {
+                throw new IllegalStateException("M3 player action probe received duplicate or reordered START packet");
+            }
             Vec3d eye = player.getEyePos();
             Vec3d lookEnd = eye.add(player.getRotationVec(1.0F).multiply(6.0));
             BlockPos lookedAt = server.getOverworld()
@@ -222,6 +236,16 @@ public final class M3PlayerSessionBridge {
                 throw new IllegalStateException(
                         "M3 player action target is not on the bound player's six-block view ray: " + lookedAt);
             }
+            observedTargetStateId = targetStateId;
+        } else {
+            if (observedStartDestroyPackets != 1 || observedStopDestroyPackets != 0) {
+                throw new IllegalStateException("M3 player action probe received STOP without one preceding START");
+            }
+            if (observedTargetStateId != targetStateId) {
+                throw new IllegalStateException(
+                        "M3 player action target state changed between START and STOP: start="
+                                + observedTargetStateId + " stop=" + targetStateId);
+            }
         }
         if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
             throw new IllegalStateException("M3 player actions crossed Rust session generations");
@@ -234,12 +258,13 @@ public final class M3PlayerSessionBridge {
         }
         System.out.printf(
                 "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=%d uuid=%s action=%s sequence=%d "
-                        + "position=%s exact_handler=true players=%d%n",
+                        + "position=%s block=minecraft:glass state_id=%d exact_handler=true players=%d%n",
                 generation,
                 player.getUuid(),
                 action,
                 packet.getSequence(),
                 target,
+                targetStateId,
                 server.getPlayerManager().getCurrentPlayerCount());
     }
 
@@ -269,12 +294,16 @@ public final class M3PlayerSessionBridge {
             return;
         }
         interactionWorldChangeObserved = true;
+        int airStateId = Block.STATE_IDS.getRawId(state);
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
-                        + "from=minecraft:glass to=minecraft:air same_world=true players=1%n",
+                        + "from=minecraft:glass from_state_id=%d to=minecraft:air to_state_id=%d "
+                        + "same_world=true players=1%n",
                 observedPlayerActionGeneration,
                 player.getUuid(),
-                target);
+                target,
+                observedTargetStateId,
+                airStateId);
     }
 
     private static void bind(MinecraftServer server, long generation) throws Exception {
