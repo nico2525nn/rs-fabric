@@ -2,7 +2,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 
 use crate::{
     tick_authority::{
-        empty_noop_batch_for_tick_gate, TickCoordinatorError, TickGateFault, TickPermit,
+        block_marker_batch_for_tick_gate, TickCoordinatorError, TickGateFault, TickPermit,
         TickPermitCoordinator, TickRequest,
     },
     world_authority::WorldAuthorityLease,
@@ -15,15 +15,19 @@ struct GateState<'world> {
     pending_request: Option<TickRequest>,
     response: Option<Option<u64>>,
     permit: Option<TickPermit<'world>>,
+    tick_started: bool,
+    transaction_taken: bool,
     acknowledged_ticks: u64,
 }
 
-/// Cross-thread mailbox for the opt-in, empty-input M3 admission fixture.
+/// Cross-thread mailbox for the opt-in M3 transaction fixture.
 ///
 /// The Minecraft server thread is the only source of tick requests. The Rust
-/// process thread may grant one bounded no-op transaction and the Java thread
-/// must acknowledge that exact sequence after the real `MinecraftServer.tick`
-/// returns. This mailbox does not own a clock or world state.
+/// process thread grants one bounded versioned block-marker transaction, which
+/// the live Java world applies on its owner thread before the real
+/// `MinecraftServer.tick` body. The Java thread must acknowledge that exact
+/// sequence after the tick returns. This mailbox does not own a clock or world
+/// state and remains an opt-in fixture, not a production Hybrid runtime.
 pub struct M3TickGate<'world> {
     state: Mutex<GateState<'world>>,
     wake: Condvar,
@@ -40,6 +44,8 @@ impl<'world> M3TickGate<'world> {
                 pending_request: None,
                 response: None,
                 permit: None,
+                tick_started: false,
+                transaction_taken: false,
                 acknowledged_ticks: 0,
             }),
             wake: Condvar::new(),
@@ -84,8 +90,9 @@ impl<'world> M3TickGate<'world> {
         }
     }
 
-    /// Services one real Minecraft request. The no-op batch is framed and
-    /// validated against the request identity before it reaches the coordinator.
+    /// Services one real Minecraft request. The bounded fixture transaction is
+    /// framed and validated against the request identity before it reaches the
+    /// coordinator.
     pub fn service_pending_request(&self) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
         let Some(request) = state.pending_request else {
@@ -94,7 +101,7 @@ impl<'world> M3TickGate<'world> {
         if state.response.is_some() {
             return Ok(false);
         }
-        let batch = match empty_noop_batch_for_tick_gate(request) {
+        let batch = match block_marker_batch_for_tick_gate(request) {
             Ok(batch) => batch,
             Err(fault) => {
                 state.pending_request = None;
@@ -114,6 +121,8 @@ impl<'world> M3TickGate<'world> {
         };
         let sequence = permit.sequence();
         state.permit = Some(permit);
+        state.tick_started = false;
+        state.transaction_taken = false;
         state.pending_request = None;
         state.response = Some(Some(sequence));
         self.wake.notify_all();
@@ -131,7 +140,26 @@ impl<'world> M3TickGate<'world> {
             state.permit = None;
             return false;
         }
+        state.tick_started = true;
         true
+    }
+
+    /// Transfers the one granted transaction to the live Java tick exactly
+    /// once. A completed tick cannot be acknowledged without consuming it.
+    pub fn take_started_transaction(&self, sequence: u64) -> Option<Box<[u8]>> {
+        let mut state = lock_state(&self.state);
+        if !state.tick_started || state.transaction_taken {
+            return None;
+        }
+        let permit = state.permit.as_ref()?;
+        if permit.sequence() != sequence {
+            state.coordinator.close();
+            state.permit = None;
+            return None;
+        }
+        let bytes = permit.input_batch().into();
+        state.transaction_taken = true;
+        Some(bytes)
     }
 
     /// Acknowledges a completed Java tick and releases its single-use permit.
@@ -141,6 +169,11 @@ impl<'world> M3TickGate<'world> {
             return false;
         };
         if permit.sequence() != sequence {
+            state.coordinator.close();
+            state.permit = None;
+            return false;
+        }
+        if !state.transaction_taken {
             state.coordinator.close();
             state.permit = None;
             return false;
@@ -155,6 +188,8 @@ impl<'world> M3TickGate<'world> {
             return false;
         }
         state.permit = None;
+        state.tick_started = false;
+        state.transaction_taken = false;
         state.acknowledged_ticks = state.acknowledged_ticks.saturating_add(1);
         true
     }
@@ -169,6 +204,8 @@ impl<'world> M3TickGate<'world> {
             state.pending_request = None;
             state.response = Some(None);
             state.permit = None;
+            state.tick_started = false;
+            state.transaction_taken = false;
             self.wake.notify_all();
         }
         clean
@@ -238,12 +275,50 @@ mod tests {
             let sequence = waiter.join().unwrap().unwrap();
             assert_eq!(sequence, 1);
             assert!(gate.begin_tick(sequence));
+            let transaction = gate.take_started_transaction(sequence).unwrap();
+            let transaction = std::str::from_utf8(&transaction).unwrap();
+            assert!(transaction.starts_with("RSFT|2|763|"));
+            assert!(transaction
+                .ends_with("|1|SET_BLOCK|minecraft:overworld|0|80|0|minecraft:gold_block"));
+            assert!(gate.take_started_transaction(sequence).is_none());
             assert!(gate.acknowledge_tick(sequence, 1));
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.failure(), None);
             assert!(gate.close_after_server_stop());
             assert_eq!(gate.failure(), None);
         });
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn tick_cannot_be_acknowledged_until_its_transaction_is_taken_once() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-transaction-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-transaction").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(!gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.acknowledged_ticks(), 0);
+            assert_eq!(gate.failure(), Some(TickGateFault::Cancelled));
+        });
+
         drop(gate);
         drop(authority);
         fs::remove_dir_all(directory).unwrap();

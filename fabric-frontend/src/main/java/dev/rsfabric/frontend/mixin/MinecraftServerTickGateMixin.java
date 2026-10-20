@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.frontend.M3TickTransactionApplier;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -41,6 +42,14 @@ public abstract class MinecraftServerTickGateMixin {
                 : null;
         if (sequence <= 0 || !Boolean.TRUE.equals(begun)) {
             rsfabric$stopAndCancelM3Tick(callbackInfo, sequence <= 0 ? "permit-denied" : "permit-invalid");
+            return;
+        }
+        Object requestedTransaction = rsfabric$invokeBridge(
+                "takeM3TickTransaction", new Class<?>[] {Object.class, long.class}, this, sequence);
+        if (!(requestedTransaction instanceof String encodedTransaction)
+                || !M3TickTransactionApplier.apply(
+                        (MinecraftServer) (Object) this, encodedTransaction, sequence, ticks)) {
+            rsfabric$stopAndCancelM3Tick(callbackInfo, "transaction-rejected");
             return;
         }
         rsfabric$m3TickSequence = sequence;

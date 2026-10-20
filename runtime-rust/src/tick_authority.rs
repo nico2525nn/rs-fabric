@@ -135,101 +135,72 @@ impl ValidatedTickInputBatch {
     }
 }
 
-/// Builds and validates the empty transaction used by the isolated M3 tick-gate
-/// fixture. This is deliberately a no-op batch: it carries no player input and
-/// cannot mutate world state. Production transaction transport has a separate
-/// acceptance gate and must not treat this fixture as a Hybrid implementation.
-pub(crate) fn empty_noop_batch_for_tick_gate(
+/// Builds and validates the bounded block-marker transaction used by the
+/// isolated M3 tick-gate fixture. It deliberately carries no player/network
+/// input and is not a production gameplay transaction constructor.
+pub(crate) fn block_marker_batch_for_tick_gate(
     request: TickRequest,
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
-    const MAGIC: &[u8; 4] = b"RSFT";
-    const FORMAT_VERSION: u16 = 1;
-    const EMPTY_EVENT_COUNT: u16 = 0;
-
-    let mut bytes = Vec::with_capacity(4 + 2 + 4 + 16 + 16 + 8 + 16 + 4 + 2);
-    bytes.extend_from_slice(MAGIC);
-    bytes.extend_from_slice(&FORMAT_VERSION.to_be_bytes());
-    bytes.extend_from_slice(&request.identity.protocol_version.to_be_bytes());
-    bytes.extend_from_slice(request.identity.world_id.as_bytes());
-    bytes.extend_from_slice(request.identity.epoch.as_bytes());
-    bytes.extend_from_slice(&request.identity.sequence.to_be_bytes());
-    bytes.extend_from_slice(request.identity.idempotency_key.as_bytes());
-    bytes.extend_from_slice(&request.tick_counter_before.to_be_bytes());
-    bytes.extend_from_slice(&EMPTY_EVENT_COUNT.to_be_bytes());
-
+    const FORMAT_VERSION: &str = "2";
+    const MARKER_BLOCK_POSITION: (i32, i32, i32) = (0, 80, 0);
+    let block_id = if request.identity.sequence % 2 == 1 {
+        "minecraft:gold_block"
+    } else {
+        "minecraft:iron_block"
+    };
+    let text = format!(
+        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|1|SET_BLOCK|minecraft:overworld|{}|{}|{}|{}",
+        request.identity.protocol_version,
+        request.identity.world_id,
+        request.identity.epoch,
+        request.identity.sequence,
+        request.identity.idempotency_key,
+        request.tick_counter_before,
+        MARKER_BLOCK_POSITION.0,
+        MARKER_BLOCK_POSITION.1,
+        MARKER_BLOCK_POSITION.2,
+        block_id,
+    );
+    let bytes = text.into_bytes();
     if bytes.len() > MAX_TICK_INPUT_BYTES {
         return Err(TickGateFault::InputBatchTooLarge);
     }
-    let mut cursor = 0;
-    let take = |cursor: &mut usize, length: usize| -> Option<&[u8]> {
-        let end = cursor.checked_add(length)?;
-        let value = bytes.get(*cursor..end)?;
-        *cursor = end;
-        Some(value)
-    };
-    if take(&mut cursor, MAGIC.len()) != Some(MAGIC.as_slice())
-        || take(&mut cursor, 2) != Some(FORMAT_VERSION.to_be_bytes().as_slice())
-    {
+    let text = std::str::from_utf8(&bytes).map_err(|_| TickGateFault::InvalidProtocolVersion)?;
+    let fields: Vec<_> = text.split('|').collect();
+    if fields.len() != 15 || fields[0] != "RSFT" || fields[1] != FORMAT_VERSION {
         return Err(TickGateFault::InvalidProtocolVersion);
     }
-    let protocol = u32::from_be_bytes(
-        take(&mut cursor, 4)
-            .ok_or(TickGateFault::MissingPendingRequest)?
-            .try_into()
-            .map_err(|_| TickGateFault::InvalidProtocolVersion)?,
-    );
-    let world_id =
-        uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
-    let epoch = uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
-    let sequence = u64::from_be_bytes(
-        take(&mut cursor, 8)
-            .ok_or(TickGateFault::MissingPendingRequest)?
-            .try_into()
-            .map_err(|_| TickGateFault::SequenceMismatch)?,
-    );
-    let idempotency_key =
-        uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
-    let tick_counter_before = u32::from_be_bytes(
-        take(&mut cursor, 4)
-            .ok_or(TickGateFault::MissingPendingRequest)?
-            .try_into()
-            .map_err(|_| TickGateFault::TickCounterMismatch)?,
-    );
-    let event_count = u16::from_be_bytes(
-        take(&mut cursor, 2)
-            .ok_or(TickGateFault::MissingPendingRequest)?
-            .try_into()
-            .map_err(|_| TickGateFault::InvalidProtocolVersion)?,
-    );
-    if cursor != bytes.len() || event_count != EMPTY_EVENT_COUNT {
-        return Err(TickGateFault::InputBatchTooLarge);
-    }
-    if protocol != request.identity.protocol_version {
+    if fields[2] != request.identity.protocol_version.to_string() {
         return Err(TickGateFault::ProtocolVersionMismatch);
     }
-    if world_id != request.identity.world_id {
+    if fields[3] != request.identity.world_id.to_string() {
         return Err(TickGateFault::WorldIdentityMismatch);
     }
-    if epoch != request.identity.epoch || sequence != request.identity.sequence {
+    if fields[4] != request.identity.epoch.to_string()
+        || fields[5] != request.identity.sequence.to_string()
+    {
         return Err(TickGateFault::SequenceMismatch);
     }
-    if idempotency_key != request.identity.idempotency_key {
+    if fields[6] != request.identity.idempotency_key.to_string() {
         return Err(TickGateFault::IdempotencyKeyMismatch);
     }
-    if tick_counter_before != request.tick_counter_before {
+    if fields[7] != request.tick_counter_before.to_string() {
         return Err(TickGateFault::TickCounterMismatch);
+    }
+    if fields[8] != "1"
+        || fields[9] != "SET_BLOCK"
+        || fields[10] != "minecraft:overworld"
+        || fields[11] != MARKER_BLOCK_POSITION.0.to_string()
+        || fields[12] != MARKER_BLOCK_POSITION.1.to_string()
+        || fields[13] != MARKER_BLOCK_POSITION.2.to_string()
+        || fields[14] != block_id
+    {
+        return Err(TickGateFault::InputBatchTooLarge);
     }
     Ok(ValidatedTickInputBatch {
         identity: request.identity,
         bytes: bytes.into_boxed_slice(),
     })
-}
-
-fn uuid_from_wire(bytes: &[u8]) -> Result<Uuid, TickGateFault> {
-    let bytes: [u8; 16] = bytes
-        .try_into()
-        .map_err(|_| TickGateFault::InvalidWorldIdentity)?;
-    Ok(Uuid::from_bytes(bytes))
 }
 
 /// One immutable input batch granted for exactly one Java lifecycle tick.
