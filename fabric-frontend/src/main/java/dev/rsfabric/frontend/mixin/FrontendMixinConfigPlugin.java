@@ -13,6 +13,8 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String PHASE10_MIXIN = "WorldChunkContaminationMixin";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_TICK_GATE_MIXIN = "MinecraftServerTickGateMixin";
+    private static final String M3_PLAYER_ACTION_PROPERTY = "rsfabric.m3.playerInteractionProbe";
+    private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
 
     @Override
     public void onLoad(String mixinPackage) {}
@@ -29,6 +31,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.endsWith(M3_TICK_GATE_MIXIN)) {
             return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+        }
+        if (mixinClassName.endsWith(M3_PLAYER_ACTION_MIXIN)) {
+            return Boolean.getBoolean(M3_PLAYER_ACTION_PROPERTY);
         }
         return true;
     }

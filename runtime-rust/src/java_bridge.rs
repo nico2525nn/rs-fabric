@@ -1781,6 +1781,9 @@ impl JavaCallbackRuntime {
         }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
+            if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
+                jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
+            }
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
             {

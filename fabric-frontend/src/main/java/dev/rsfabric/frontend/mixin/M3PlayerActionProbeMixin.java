@@ -1,0 +1,22 @@
+package dev.rsfabric.frontend.mixin;
+
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Opt-in observation of real player-action packets on the Java handler bound to the Rust session. */
+@Mixin(ServerPlayNetworkHandler.class)
+public abstract class M3PlayerActionProbeMixin {
+    @Inject(
+            method = "onPlayerAction(Lnet/minecraft/network/packet/c2s/play/PlayerActionC2SPacket;)V",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$observeM3PlayerAction(PlayerActionC2SPacket packet, CallbackInfo callbackInfo) {
+        M3PlayerSessionBridge.observePlayerAction((ServerPlayNetworkHandler) (Object) this, packet);
+    }
+}

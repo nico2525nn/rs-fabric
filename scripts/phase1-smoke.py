@@ -17,6 +17,8 @@ MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
+PLAYER_ACTION_PACKET_ID = 29  # Minecraft 1.20.1 / Protocol 763 serverbound Play packet.
+PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
@@ -235,6 +237,171 @@ def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
     sock.sendall(packet(body))
 
 
+def player_action_payload(action, position, direction, sequence):
+    if action not in (0, 1, 2):
+        raise ValueError("Protocol 763 Player Action must be start, abort, or stop destroy block")
+    if not 0 <= direction <= 5:
+        raise ValueError("Protocol 763 block face must be between 0 and 5")
+    if not 1 <= sequence <= (1 << 31) - 1:
+        raise ValueError("Protocol 763 Player Action sequence must be a positive VarInt")
+    return (
+        encode_varint(action)
+        + encoded_block_position(position)
+        + bytes((direction,))
+        + encode_varint(sequence)
+    )
+
+
+def player_action_target_from_view(position, rotation):
+    if len(position) != 3 or len(rotation) != 2:
+        raise ValueError("M3 player view requires a position triple and yaw/pitch pair")
+    if not all(math.isfinite(value) for value in (*position, *rotation)):
+        raise ValueError("M3 player view contains a non-finite position or angle")
+    yaw = math.radians(rotation[0])
+    pitch = math.radians(rotation[1])
+    look = (
+        -math.sin(yaw) * math.cos(pitch),
+        -math.sin(pitch),
+        math.cos(yaw) * math.cos(pitch),
+    )
+    eye_position = (position[0], position[1] + 1.62, position[2])
+    point = tuple(eye_position[index] + 2.3 * look[index] for index in range(3))
+    return tuple(math.floor(value) for value in point)
+
+
+def perform_m3_player_block_break(
+    sock,
+    position,
+    spawn_position,
+    expected_initial_state_id,
+    timeout,
+    compression_enabled,
+    compression_threshold,
+    max_response_packet_count,
+    initial_block_updates=None,
+):
+    if len(position) != 3 or not all(isinstance(value, int) for value in position):
+        raise ValueError("M3 player break target must be an x,y,z integer triple")
+    initial_block_updates = [] if initial_block_updates is None else list(initial_block_updates)
+    if not isinstance(expected_initial_state_id, int) or expected_initial_state_id <= 0:
+        raise ValueError("M3 player break requires the server's exact non-air initial block-state ID")
+    if not initial_block_updates or initial_block_updates[-1]["stateId"] != expected_initial_state_id:
+        raise ValueError(
+            "M3 client must observe the exact prepared glass state as its last target update before breaking it: "
+            f"expected={expected_initial_state_id} updates={initial_block_updates[-8:]}"
+        )
+    target_center = tuple(value + 0.5 for value in position)
+    eye_position = (spawn_position[0], spawn_position[1] + 1.62, spawn_position[2])
+    distance_squared = sum((target_center[index] - eye_position[index]) ** 2 for index in range(3))
+    if distance_squared > 36.0:
+        raise ValueError(
+            f"M3 player break target {position} is outside the six-block server reach from {spawn_position}"
+        )
+
+    send_play_packet(
+        sock,
+        PLAYER_ACTION_PACKET_ID,
+        player_action_payload(0, position, 1, 1),
+        compression_enabled,
+        compression_threshold,
+    )
+    start_sent_at = time.monotonic()
+    stop_sent = False
+    stop_delay_seconds = 0.75
+    deadline = start_sent_at + timeout
+    action_ack_sequences = set()
+    post_stop_block_updates = []
+    packet_count = 0
+    total_body_bytes = 0
+    while time.monotonic() < deadline:
+        if not stop_sent and time.monotonic() - start_sent_at >= stop_delay_seconds:
+            send_play_packet(
+                sock,
+                PLAYER_ACTION_PACKET_ID,
+                player_action_payload(2, position, 1, 2),
+                compression_enabled,
+                compression_threshold,
+            )
+            stop_sent = True
+        remaining = deadline - time.monotonic()
+        sock.settimeout(min(0.1, max(0.01, remaining)))
+        try:
+            packet_id, body, threshold, _compressed_frame = read_play_packet(sock, compression_enabled)
+        except socket.timeout:
+            continue
+        packet_count += 1
+        total_body_bytes += 0 if body is None else len(body)
+        validate_response_budget(
+            packet_count,
+            0,
+            total_body_bytes,
+            max_response_packet_count,
+        )
+        if packet_id == 3:
+            compression_enabled = True
+            compression_threshold = threshold
+        elif packet_id == 35:
+            _, offset = decode_varint(body)
+            keep_alive_id = body[offset : offset + 8]
+            if len(keep_alive_id) != 8:
+                raise ValueError("short keep-alive id during the M3 player action")
+            send_play_packet(
+                sock,
+                18,
+                keep_alive_id,
+                compression_enabled,
+                compression_threshold,
+            )
+        elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
+            _, offset = decode_varint(body)
+            sequence, end = decode_varint(body, offset)
+            if sequence not in (1, 2) or end != len(body):
+                raise ValueError(f"invalid M3 player-action acknowledgement sequence={sequence}")
+            action_ack_sequences.add(sequence)
+        elif packet_id == BLOCK_UPDATE_PACKET_ID:
+            update = decode_block_update(body, position)
+            if stop_sent and update is not None:
+                post_stop_block_updates.append(update)
+        if stop_sent and action_ack_sequences == {1, 2} and post_stop_block_updates:
+            if post_stop_block_updates[-1]["stateId"] == 0:
+                break
+    sock.settimeout(timeout)
+    if not stop_sent or action_ack_sequences != {1, 2}:
+        raise TimeoutError(
+            "M3 player break did not receive both Java Player Action acknowledgements: "
+            f"stop_sent={stop_sent} ack_sequences={sorted(action_ack_sequences)}"
+        )
+    if not post_stop_block_updates or post_stop_block_updates[-1]["stateId"] != 0:
+        raise TimeoutError(
+            f"the Java-owned world did not send an air Block Update after STOP for M3 break target {position}: "
+            f"updates={post_stop_block_updates[-8:]}"
+        )
+    result = {
+        "position": list(position),
+        "startSequence": 1,
+        "stopSequence": 2,
+        "acknowledgedSequences": sorted(action_ack_sequences),
+        "initialBlockUpdates": initial_block_updates,
+        "glassUpdateObserved": any(
+            update["stateId"] == expected_initial_state_id for update in initial_block_updates
+        ),
+        "expectedInitialStateId": expected_initial_state_id,
+        "postStopBlockUpdates": post_stop_block_updates,
+        "blockUpdates": post_stop_block_updates,
+        "finalStateId": post_stop_block_updates[-1]["stateId"],
+        "packetsObserved": packet_count,
+    }
+    print(
+        "M3_PLAYER_BLOCK_BREAK_OK "
+        f"position={position} glass_update={result['glassUpdateObserved']} "
+        f"initial_state_id={expected_initial_state_id} "
+        f"start_ack=true stop_ack=true air_update=true "
+        f"state_id={result['finalStateId']} packets={packet_count}",
+        flush=True,
+    )
+    return result
+
+
 def decode_login_plugin_request(body):
     packet_id, offset = decode_varint(body)
     if packet_id != 4:
@@ -307,6 +474,8 @@ def verify_login_and_chunks(
     require_fixed_spawn=True,
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
     expect_block_update=None,
+    break_block_position=None,
+    break_block_state_id=None,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
 ):
@@ -321,6 +490,7 @@ def verify_login_and_chunks(
         compression_enabled = False
         compression_threshold = None
         spawn_position = None
+        spawn_rotation = None
         compression_packets = 0
         compressed_packets = 0
         login_plugin_requests = []
@@ -328,6 +498,7 @@ def verify_login_and_chunks(
         chunk_coordinates = []
         chunk_hashes = []
         block_updates = []
+        player_action_block_updates = []
         packets = []
         packet_counts = collections.Counter()
         response_packet_count = 0
@@ -373,6 +544,10 @@ def verify_login_and_chunks(
                     update = decode_block_update(body, expect_block_update)
                     if update is not None:
                         block_updates.append(update)
+                if isinstance(break_block_position, tuple):
+                    action_update = decode_block_update(body, break_block_position)
+                    if action_update is not None:
+                        player_action_block_updates.append(action_update)
                 if packet_id == 4 and not login_state_complete:
                     request = decode_login_plugin_request(body)
                     request["clientResponse"] = "successful=false"
@@ -413,9 +588,13 @@ def verify_login_and_chunks(
                 elif packet_id == 60:
                     _, offset = decode_varint(body)
                     spawn_position = struct.unpack_from(">ddd", body, offset)
+                    spawn_rotation = struct.unpack_from(">ff", body, offset + 24)
                     offset += 32  # Three doubles and two floats precede flags.
                     flags = body[offset]
                     assert not flags & 0b0000_0010, "spawn Y must be absolute"
+                    if break_block_position == "auto":
+                        assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
+                        break_block_position = player_action_target_from_view(spawn_position, spawn_rotation)
                     teleport_id, _ = decode_varint(body, offset + 1)
                     send_play_packet(
                         sock,
@@ -449,6 +628,10 @@ def verify_login_and_chunks(
                 and spawn_position is not None
                 and settings_sent
                 and (expect_block_update is None or block_updates)
+                and (
+                    break_block_position is None
+                    or any(update["stateId"] != 0 for update in player_action_block_updates)
+                )
             ):
                 break
 
@@ -470,6 +653,29 @@ def verify_login_and_chunks(
                 f"no live Block Update for {expect_block_update} reached the Protocol 763 client; "
                 f"packet_counts={dict(packet_counts)}"
             )
+        if break_block_position is not None and not any(
+            update["stateId"] != 0 for update in player_action_block_updates
+        ):
+            raise AssertionError(
+                f"Java did not send the prepared glass Block Update to the Protocol 763 player at "
+                f"{break_block_position}; updates={player_action_block_updates[-8:]}"
+            )
+        assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
+            f"invalid server-authoritative spawn position={spawn_position}"
+        )
+        player_action = None
+        if break_block_position is not None:
+            player_action = perform_m3_player_block_break(
+                sock,
+                break_block_position,
+                spawn_position,
+                break_block_state_id,
+                timeout,
+                compression_enabled,
+                compression_threshold,
+                max_response_packet_count,
+                player_action_block_updates,
+            )
         if hold_open_until_disconnect:
             wait_for_server_close(
                 sock,
@@ -478,9 +684,6 @@ def verify_login_and_chunks(
                 compression_threshold,
             )
             print("M3_FAILURE_CLIENT_DISCONNECTED after_login=true", flush=True)
-        assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
-            f"invalid server-authoritative spawn position={spawn_position}"
-        )
         if require_fixed_spawn:
             assert spawn_position == (0.5, 64.0, 0.5), (
                 f"unexpected spawn position={spawn_position}; expected (0.5, 64.0, 0.5)"
@@ -528,6 +731,7 @@ def verify_login_and_chunks(
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
             "blockUpdates": block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
+            "playerAction": player_action,
         }
 
 
@@ -545,6 +749,15 @@ def main():
     parser.add_argument(
         "--expect-block-update",
         help="require a live Block Update packet for an x,y,z position (M3 transaction fixture)",
+    )
+    parser.add_argument(
+        "--m3-break-block",
+        help="send a real Protocol 763 start/stop block-break sequence through the Rust transport",
+    )
+    parser.add_argument(
+        "--m3-break-block-state-id",
+        type=int,
+        help="expected exact initial protocol block-state ID reported by the prepared Java interaction target",
     )
     parser.add_argument(
         "--fabric-server-budget",
@@ -568,6 +781,23 @@ def main():
         if len(expected_block_update) != 3:
             raise SystemExit("--expect-block-update must be an x,y,z integer triple")
 
+    break_block_position = None
+    break_block_state_id = args.m3_break_block_state_id
+    if args.m3_break_block is not None:
+        if args.m3_break_block == "auto":
+            break_block_position = "auto"
+        else:
+            try:
+                break_block_position = tuple(int(value) for value in args.m3_break_block.split(","))
+            except ValueError as error:
+                raise SystemExit("--m3-break-block must be auto or an x,y,z integer triple") from error
+            if len(break_block_position) != 3:
+                raise SystemExit("--m3-break-block must be auto or an x,y,z integer triple")
+        if args.hold_open_until_disconnect:
+            raise SystemExit("--m3-break-block cannot be combined with --hold-open-until-disconnect")
+    if (break_block_position is None) != (break_block_state_id is None):
+        raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+
     status = verify_status(args.host, args.port, args.timeout)
     try:
         login = verify_login_and_chunks(
@@ -581,6 +811,8 @@ def main():
                 else MAX_RESPONSE_PACKET_COUNT
             ),
             expect_block_update=expected_block_update,
+            break_block_position=break_block_position,
+            break_block_state_id=break_block_state_id,
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
         )
