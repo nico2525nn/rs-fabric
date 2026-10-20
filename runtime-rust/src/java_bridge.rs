@@ -2350,6 +2350,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_begin_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeTakeM3TickTransaction"),
+                            jni_str!("(Ljava/lang/Object;J)Ljava/lang/String;"),
+                            m3_take_tick_transaction as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeAcknowledgeM3Tick"),
                             jni_str!("(Ljava/lang/Object;JI)Z"),
                             m3_acknowledge_tick as *mut std::ffi::c_void,
@@ -2712,6 +2717,48 @@ extern "system" fn m3_begin_tick<'local>(
             }
             Ok(admitted)
         })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_take_tick_transaction<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+) -> jni::objects::JString<'local> {
+    unowned_env
+        .with_env(
+            |environment| -> jni::errors::Result<jni::objects::JString<'local>> {
+                let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                    return environment.new_string("");
+                };
+                let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                    callbacks.fail(
+                        "M3 transaction callback arrived with no configured coordinator".into(),
+                    );
+                    return environment.new_string("");
+                };
+                if server.is_null()
+                    || sequence <= 0
+                    || !callbacks.server_started.load(Ordering::Acquire)
+                    || callbacks.server_stopped.load(Ordering::Acquire)
+                {
+                    callbacks.fail(
+                        "M3 transaction callback arrived outside the live server lifecycle".into(),
+                    );
+                    return environment.new_string("");
+                }
+                let Some(bytes) = gate.take_started_transaction(sequence as u64) else {
+                    callbacks.fail("M3 transaction was missing, stale, or already consumed".into());
+                    return environment.new_string("");
+                };
+                let Ok(payload) = std::str::from_utf8(&bytes) else {
+                    callbacks.fail("M3 transaction was not valid UTF-8".into());
+                    return environment.new_string("");
+                };
+                environment.new_string(payload)
+            },
+        )
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
