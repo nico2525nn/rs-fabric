@@ -67,6 +67,18 @@ struct M3PlayerTransportState {
 pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Result<(), String> {
     network.max_players = 1;
     network.max_connections = 16;
+    let inject_transport_failure_after_acknowledgements =
+        env::var("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS")
+            .ok()
+            .map(|value| {
+                value.parse::<u64>().map_err(|error| {
+                    format!("invalid M3 transport-failure injection threshold {value:?}: {error}")
+                })
+            })
+            .transpose()?;
+    if inject_transport_failure_after_acknowledgements == Some(0) {
+        return Err("M3 transport-failure injection threshold must be positive".into());
+    }
 
     let bind_address = network.address;
     let mut app = App::new();
@@ -113,6 +125,19 @@ pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Resul
             return Err(failure);
         }
         if runtime.phase4_server_stopped() {
+            // The Java bridge has already asked Minecraft to stop after this
+            // failed session. Read its generation-scoped failure once at the
+            // terminal boundary instead of polling JNI on every transport loop.
+            if let Some(active) = app
+                .world()
+                .resource::<M3PlayerTransportState>()
+                .active
+                .as_ref()
+            {
+                if let Some(failure) = java_player_session_failure(runtime, active.generation)? {
+                    return Err(format!("M3 Java player session failed: {failure}"));
+                }
+            }
             break;
         }
         if started_at.elapsed() > Duration::from_secs(MAX_RUN_SECONDS) {
@@ -137,6 +162,25 @@ pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Resul
         handle_rust_disconnect(&mut app, runtime)?;
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
+        if inject_transport_failure_after_acknowledgements
+            .is_some_and(|threshold| acknowledged >= threshold)
+        {
+            if let Some(active) = app
+                .world()
+                .resource::<M3PlayerTransportState>()
+                .active
+                .as_ref()
+                .filter(|active| active.java_opened && !active.rust_disconnected)
+            {
+                println!(
+                    "RS_FABRIC_M3_RUST_TRANSPORT_FAILURE_INJECTED generation={} acknowledged_ticks={acknowledged}",
+                    active.generation
+                );
+                return Err(format!(
+                    "injected M3 Rust transport failure after {acknowledged} acknowledged Fabric ticks with an active Java player session"
+                ));
+            }
+        }
         if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS && !ready_reported {
             if runtime.m3_tick_gate_failure()?.is_some() {
                 return Err(format!(
@@ -288,14 +332,20 @@ fn capture_new_clients(world: &mut World) {
 
         let generation = {
             let mut state = world.resource_mut::<M3PlayerTransportState>();
-            let Some(generation) = state.next_generation.checked_add(1) else {
-                state.failure = Some("M3 player-session generation exhausted".into());
-                drop(state);
-                drop(client);
-                continue;
-            };
-            state.next_generation = generation;
-            generation
+            match state.next_generation.checked_add(1) {
+                Some(generation) => {
+                    state.next_generation = generation;
+                    Some(generation)
+                }
+                None => {
+                    state.failure = Some("M3 player-session generation exhausted".into());
+                    None
+                }
+            }
+        };
+        let Some(generation) = generation else {
+            drop(client);
+            continue;
         };
         let client_entity = world.spawn((client, M3SessionRoute { generation })).id();
         world.resource_mut::<M3PlayerTransportState>().active = Some(ActiveSession {
@@ -428,12 +478,26 @@ fn transfer_rust_packets_to_java(
             break;
         };
         if !runtime.m3_send_player_packet(generation, &frame)? {
+            if let Some(failure) = java_player_session_failure(runtime, generation)? {
+                return Err(format!("M3 Java player session failed: {failure}"));
+            }
             return Err(format!(
                 "Java rejected Rust packet for player-session generation {generation}"
             ));
         }
     }
     Ok(())
+}
+
+fn java_player_session_failure(
+    runtime: &JavaCallbackRuntime,
+    generation: u64,
+) -> Result<Option<String>, String> {
+    let failure = runtime.m3_player_session_failure(generation)?;
+    if failure.is_some() {
+        println!("RS_FABRIC_M3_JAVA_PLAYER_SESSION_FAILURE_OBSERVED generation={generation}");
+    }
+    Ok(failure)
 }
 
 fn transfer_java_packets_to_rust(

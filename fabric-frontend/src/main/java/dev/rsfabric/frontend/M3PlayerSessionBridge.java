@@ -25,6 +25,7 @@ import java.util.UUID;
 /** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
 public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
+    private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final int MAX_PACKETS_PER_TICK = 128;
     private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
@@ -40,6 +41,7 @@ public final class M3PlayerSessionBridge {
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
     private static AddressEmbeddedChannel boundChannel;
+    private static boolean injectedBindFailure;
 
     private M3PlayerSessionBridge() {}
 
@@ -61,6 +63,14 @@ public final class M3PlayerSessionBridge {
                 bind(server, generation);
             } else if (boundServer != server || boundGeneration != generation) {
                 throw new IllegalStateException("a different server or session generation attempted to reuse the Java player");
+            }
+
+            if (Boolean.getBoolean(INJECT_BIND_FAILURE_PROPERTY) && !injectedBindFailure) {
+                injectedBindFailure = true;
+                System.err.printf(
+                        "RS_FABRIC_M3_PLAYER_SESSION_FAILURE_INJECTED generation=%d%n",
+                        generation);
+                throw new IllegalStateException("injected M3 player-session failure after Java bind");
             }
 
             String failure = (String) invoke(SESSION_FAILURE, generation);

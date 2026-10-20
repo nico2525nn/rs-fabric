@@ -98,8 +98,11 @@ fn main() {
     #[cfg(feature = "jvm-callback")]
     if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
         if harness.mode == Phase4SmokeMode::M3RustPlayerSession {
-            rs_fabric_runtime::m3_player_transport::run(runtime, network_settings())
-                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            if let Err(error) =
+                rs_fabric_runtime::m3_player_transport::run(runtime, network_settings())
+            {
+                phase4_m3_player_session_failure(runtime, error);
+            }
             println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
             runtime
                 .flush_m3_tick_gate_observation()
@@ -1146,6 +1149,55 @@ fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u
 fn phase4_smoke_failure(message: String) -> ! {
     eprintln!("PHASE4_SMOKE_FAILED {message}");
     std::process::exit(1)
+}
+
+#[cfg(feature = "jvm-callback")]
+fn phase4_m3_player_session_failure(
+    runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
+    message: String,
+) -> ! {
+    const GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+    let mut shutdown = "server-not-started";
+    let mut shutdown_detail = None;
+
+    if runtime.phase4_server_stopped() {
+        shutdown = "already-stopped";
+    } else if runtime.phase4_server_lifecycle_observed() {
+        let mut stop_request_accepted = false;
+        let stop_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
+        while !runtime.phase4_server_stopped() && Instant::now() < stop_deadline {
+            if !stop_request_accepted && runtime.phase4_server_started() {
+                match runtime.request_fabric_server_stop() {
+                    Ok(()) => stop_request_accepted = true,
+                    Err(error) => shutdown_detail = Some(error),
+                }
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        if runtime.phase4_server_stopped() {
+            shutdown = "saved-and-stopped";
+        } else {
+            shutdown = "stop-timeout";
+        }
+    }
+
+    let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks().ok();
+    let observation_flush = if runtime.phase4_server_stopped() {
+        runtime.flush_m3_tick_gate_observation().err()
+    } else {
+        None
+    };
+    eprintln!(
+        "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped={} shutdown={} acknowledged_ticks={:?} stop_error={:?} observation_error={:?}",
+        runtime.phase4_server_stopped(),
+        shutdown,
+        acknowledged_ticks,
+        shutdown_detail,
+        observation_flush,
+    );
+    phase4_smoke_failure(format!(
+        "{message}; M3 server shutdown={shutdown}, acknowledged_ticks={acknowledged_ticks:?}, stop_error={shutdown_detail:?}, observation_error={observation_flush:?}"
+    ));
 }
 
 fn network_settings() -> NetworkSettings {
