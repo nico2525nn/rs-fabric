@@ -200,6 +200,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(m3_player_session_failure=True),
         )
         self.assertEqual(
+            ("m3-player-session-setup-failure",),
+            selected_smoke_modes(m3_player_session_setup_failure=True),
+        )
+        self.assertEqual(
+            ("m3-player-session-bind-failure",),
+            selected_smoke_modes(m3_player_session_bind_failure=True),
+        )
+        self.assertEqual(
             ("m3-rust-transport-failure",),
             selected_smoke_modes(m3_rust_transport_failure=True),
         )
