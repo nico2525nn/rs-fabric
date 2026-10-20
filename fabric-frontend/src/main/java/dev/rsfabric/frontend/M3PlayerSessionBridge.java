@@ -26,6 +26,10 @@ import java.util.UUID;
 public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
+    private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
+            "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
+    private static final String INJECT_BIND_CONNECT_FAILURE_PROPERTY =
+            "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect";
     private static final int MAX_PACKETS_PER_TICK = 128;
     private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
@@ -42,6 +46,8 @@ public final class M3PlayerSessionBridge {
     private static ClientConnection boundConnection;
     private static AddressEmbeddedChannel boundChannel;
     private static boolean injectedBindFailure;
+    private static boolean injectedBindSetupFailure;
+    private static boolean injectedBindConnectFailure;
 
     private M3PlayerSessionBridge() {}
 
@@ -174,51 +180,56 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("Minecraft rejected the Rust-authenticated player: " + reason);
         }
         ServerPlayerEntity player = server.getPlayerManager().createPlayer(profile);
-        ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
-        AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
-
+        // Retain the exact player as soon as it exists. Any later connection or Netty setup
+        // failure must still let the outer failure path remove this player before closing the
+        // generation.
         boundServer = server;
         boundGeneration = generation;
         boundPlayer = player;
-        boundConnection = connection;
-        boundChannel = channel;
-        try {
-            server.getPlayerManager().onPlayerConnect(connection, player);
-            connection.tick();
-            channel.runPendingTasks();
-            channel.flushOutbound();
-            boundServer = server;
-            boundGeneration = generation;
-            boundPlayer = player;
-            boundConnection = connection;
-            boundChannel = channel;
-            publishOutbound(generation);
-            if (server.getPlayerManager().getPlayer(uuid) != player
-                    || player.networkHandler == null
-                    || connection.getPacketListener() != player.networkHandler
-                    || !connection.isOpen()) {
-                throw new IllegalStateException("PlayerManager did not retain the exact Rust-bound Java player and handler"
-                        + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(uuid) == player)
-                        + " playerHandlerPresent=" + (player.networkHandler != null)
-                        + " connectionHandlerMatches=" + (connection.getPacketListener() == player.networkHandler)
-                        + " connectionOpen=" + connection.isOpen()
-                        + " channelActive=" + channel.isActive());
-            }
-            System.out.printf(
-                    "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=%d uuid=%s username=%s players=%d remote=%s handler=%s%n",
-                    generation,
-                    uuid,
-                    descriptor[1],
-                    server.getPlayerManager().getCurrentPlayerCount(),
-                    connection.getAddress(),
-                    player.networkHandler.getClass().getName());
-        } catch (Throwable error) {
-            Throwable cleanupFailure = close(server, "Java player bind failed", false);
-            if (cleanupFailure != null) {
-                error.addSuppressed(cleanupFailure);
-            }
-            throw error;
+        if (Boolean.getBoolean(INJECT_BIND_SETUP_FAILURE_PROPERTY) && !injectedBindSetupFailure) {
+            injectedBindSetupFailure = true;
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_BIND_FAILURE_INJECTED generation=%d stage=after-player-creation%n",
+                    generation);
+            throw new IllegalStateException("injected M3 player-session bind failure after Java player creation");
         }
+
+        ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
+        boundConnection = connection;
+        AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
+        boundChannel = channel;
+
+        server.getPlayerManager().onPlayerConnect(connection, player);
+        if (Boolean.getBoolean(INJECT_BIND_CONNECT_FAILURE_PROPERTY) && !injectedBindConnectFailure) {
+            injectedBindConnectFailure = true;
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_BIND_FAILURE_INJECTED generation=%d stage=after-player-connect%n",
+                    generation);
+            throw new IllegalStateException("injected M3 player-session bind failure after Java player connect");
+        }
+        connection.tick();
+        channel.runPendingTasks();
+        channel.flushOutbound();
+        publishOutbound(generation);
+        if (server.getPlayerManager().getPlayer(uuid) != player
+                || player.networkHandler == null
+                || connection.getPacketListener() != player.networkHandler
+                || !connection.isOpen()) {
+            throw new IllegalStateException("PlayerManager did not retain the exact Rust-bound Java player and handler"
+                    + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(uuid) == player)
+                    + " playerHandlerPresent=" + (player.networkHandler != null)
+                    + " connectionHandlerMatches=" + (connection.getPacketListener() == player.networkHandler)
+                    + " connectionOpen=" + connection.isOpen()
+                    + " channelActive=" + channel.isActive());
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=%d uuid=%s username=%s players=%d remote=%s handler=%s%n",
+                generation,
+                uuid,
+                descriptor[1],
+                server.getPlayerManager().getCurrentPlayerCount(),
+                connection.getAddress(),
+                player.networkHandler.getClass().getName());
     }
 
     private static void applyProfileProperties(GameProfile profile, String propertiesJson) {

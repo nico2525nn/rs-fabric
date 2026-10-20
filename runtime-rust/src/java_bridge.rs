@@ -1786,6 +1786,20 @@ impl JavaCallbackRuntime {
             {
                 jvm_options.push("-Drsfabric.m3.injectPlayerSessionFailureAfterBind=true".into());
             }
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push(
+                    "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation=true".into(),
+                );
+            }
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push(
+                    "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect=true".into(),
+                );
+            }
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 

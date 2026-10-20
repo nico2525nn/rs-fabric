@@ -35,6 +35,8 @@ M3_PRESTART_FAILURE_MODE = "m3-prestart-transport-failure"
 M3_FAILURE_MODES = frozenset(
     (
         "m3-player-session-failure",
+        "m3-player-session-setup-failure",
+        "m3-player-session-bind-failure",
         "m3-rust-transport-failure",
         "m3-whitelist-deny",
         M3_PRESTART_FAILURE_MODE,
@@ -602,10 +604,16 @@ def launch_scenario(
     environment["RS_FABRIC_JNI_CHECK"] = "1"
     environment.pop("RS_FABRIC_JVM_CALLBACK_JAR", None)
     environment.pop("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE", None)
+    environment.pop("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE", None)
+    environment.pop("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE", None)
     environment.pop("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS", None)
     environment.pop("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_BEFORE_SERVER_START", None)
     if mode == "m3-player-session-failure":
         environment["RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE"] = "1"
+    elif mode == "m3-player-session-setup-failure":
+        environment["RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE"] = "1"
+    elif mode == "m3-player-session-bind-failure":
+        environment["RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE"] = "1"
     elif mode == "m3-rust-transport-failure":
         environment["RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS"] = "80"
     elif mode == M3_PRESTART_FAILURE_MODE:
@@ -654,6 +662,8 @@ def launch_scenario(
         "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
         "m3-rust-player-session": "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         "m3-player-session-failure": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
+        "m3-player-session-setup-failure": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
+        "m3-player-session-bind-failure": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
         "m3-rust-transport-failure": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
         "m3-whitelist-deny": "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
         M3_PRESTART_FAILURE_MODE: "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
@@ -745,6 +755,8 @@ def launch_scenario(
             # consumed as unrelated startup output. READY is published only
             # after the live Fabric tick gate has acknowledged 40 ticks.
             "m3-player-session-failure": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+            "m3-player-session-setup-failure": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+            "m3-player-session-bind-failure": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             "m3-rust-transport-failure": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             "m3-whitelist-deny": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PRESTART_FAILURE_MODE: "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
@@ -760,7 +772,13 @@ def launch_scenario(
         )
         custom_level_data = run_directory / "phase8-custom-world" / "level.dat"
         default_level_data = run_directory / "world" / "level.dat"
-        if mode not in ("m3-tick-gate-deny", "m3-player-session-failure", M3_PRESTART_FAILURE_MODE) and (
+        if mode not in (
+            "m3-tick-gate-deny",
+            "m3-player-session-failure",
+            "m3-player-session-setup-failure",
+            "m3-player-session-bind-failure",
+            M3_PRESTART_FAILURE_MODE,
+        ) and (
             not custom_level_data.is_file() or default_level_data.exists()
         ):
             raise AssertionError(
@@ -929,6 +947,10 @@ def launch_scenario(
                 raise AssertionError(f"pre-start M3 failure should exit 1 after saving, got {status}")
         elif mode in M3_FAILURE_MODES:
             whitelist_denial = mode == "m3-whitelist-deny"
+            bind_failure = mode in (
+                "m3-player-session-setup-failure",
+                "m3-player-session-bind-failure",
+            )
             shutdown = re.search(
                 r"RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE server_stopped=(true|false) "
                 r"shutdown=([^\s]+) acknowledged_ticks=Some\((\d+)\)",
@@ -959,7 +981,7 @@ def launch_scenario(
                 or shutdown.group(2) not in ("already-stopped", "saved-and-stopped")
                 or not transaction
                 or not observer
-                or (not whitelist_denial and not bound)
+                or (not whitelist_denial and not bind_failure and not bound)
                 or (not whitelist_denial and not closed)
                 or (whitelist_denial and (bound or closed))
                 or (bound and int(bound.group(4)) != 1)
@@ -1016,6 +1038,43 @@ def launch_scenario(
                 ):
                     raise AssertionError(
                         "Java player failure injection was not observed by Rust after the committed tick was acknowledged"
+                    )
+            elif bind_failure:
+                expected_stage = (
+                    "after-player-creation"
+                    if mode == "m3-player-session-setup-failure"
+                    else "after-player-connect"
+                )
+                injected = re.search(
+                    r"RS_FABRIC_M3_PLAYER_SESSION_BIND_FAILURE_INJECTED generation=(\d+) stage=([^\s]+)",
+                    combined,
+                )
+                failure_observed = re.search(
+                    r"RS_FABRIC_M3_JAVA_PLAYER_SESSION_FAILURE_OBSERVED generation=(\d+)", combined
+                )
+                bridge_failure = re.search(
+                    r"RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=(\d+) error=([^\s]+) message=(.+)",
+                    combined,
+                )
+                if (
+                    not injected
+                    or injected.group(2) != expected_stage
+                    or not failure_observed
+                    or failure_observed.group(1) != injected.group(1)
+                    or not bridge_failure
+                    or bridge_failure.group(1) != injected.group(1)
+                    or "injected M3 player-session bind failure" not in bridge_failure.group(3)
+                    or not closed
+                    or closed.group(1) != injected.group(1)
+                    or int(closed.group(2)) != 0
+                    or bound
+                ):
+                    raise AssertionError(
+                        "the injected M3 bind-stage failure was not retained before generation close "
+                        "or did not remove the partial Java player: "
+                        f"injected={injected and injected.groups()} observed={failure_observed and failure_observed.groups()} "
+                        f"failure={bridge_failure and bridge_failure.groups()} closed={closed and closed.groups()} "
+                        f"bound={bound and bound.groups()} output={combined[-8000:]}"
                     )
             else:
                 rust_failure = re.search(
@@ -1556,6 +1615,8 @@ def selected_smoke_modes(
     m3_tick_gate_deny=False,
     m3_rust_player_session=False,
     m3_player_session_failure=False,
+    m3_player_session_setup_failure=False,
+    m3_player_session_bind_failure=False,
     m3_rust_transport_failure=False,
     m3_whitelist_deny=False,
     m3_prestart_transport_failure=False,
@@ -1565,6 +1626,8 @@ def selected_smoke_modes(
         or m3_tick_gate_deny
         or m3_rust_player_session
         or m3_player_session_failure
+        or m3_player_session_setup_failure
+        or m3_player_session_bind_failure
         or m3_rust_transport_failure
         or m3_whitelist_deny
         or m3_prestart_transport_failure
@@ -1591,6 +1654,10 @@ def selected_smoke_modes(
             modes.append("m3-rust-player-session")
         if m3_player_session_failure:
             modes.append("m3-player-session-failure")
+        if m3_player_session_setup_failure:
+            modes.append("m3-player-session-setup-failure")
+        if m3_player_session_bind_failure:
+            modes.append("m3-player-session-bind-failure")
         if m3_rust_transport_failure:
             modes.append("m3-rust-transport-failure")
         if m3_whitelist_deny:
@@ -1643,6 +1710,8 @@ def run_smoke(
     m3_tick_gate_deny=False,
     m3_rust_player_session=False,
     m3_player_session_failure=False,
+    m3_player_session_setup_failure=False,
+    m3_player_session_bind_failure=False,
     m3_rust_transport_failure=False,
     m3_whitelist_deny=False,
     m3_prestart_transport_failure=False,
@@ -1660,6 +1729,8 @@ def run_smoke(
         m3_tick_gate_deny,
         m3_rust_player_session,
         m3_player_session_failure,
+        m3_player_session_setup_failure,
+        m3_player_session_bind_failure,
         m3_rust_transport_failure,
         m3_whitelist_deny,
         m3_prestart_transport_failure,
@@ -1924,6 +1995,16 @@ if __name__ == "__main__":
         help="inject a Java player-session failure after binding and prove the admitted tick still saves and ACKs",
     )
     parser.add_argument(
+        "--m3-player-session-setup-failure",
+        action="store_true",
+        help="inject a failure after Java player creation and prove failure reporting and cleanup before connection setup",
+    )
+    parser.add_argument(
+        "--m3-player-session-bind-failure",
+        action="store_true",
+        help="inject a failure inside PlayerManager binding and prove failure reporting before generation close",
+    )
+    parser.add_argument(
         "--m3-rust-transport-failure",
         action="store_true",
         help="inject a Rust transport failure with a live Java player and prove graceful save and server shutdown",
@@ -1952,6 +2033,8 @@ if __name__ == "__main__":
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
         m3_player_session_failure=arguments.m3_player_session_failure,
+        m3_player_session_setup_failure=arguments.m3_player_session_setup_failure,
+        m3_player_session_bind_failure=arguments.m3_player_session_bind_failure,
         m3_rust_transport_failure=arguments.m3_rust_transport_failure,
         m3_whitelist_deny=arguments.m3_whitelist_deny,
         m3_prestart_transport_failure=arguments.m3_prestart_transport_failure,
