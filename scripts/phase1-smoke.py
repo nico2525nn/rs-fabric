@@ -245,6 +245,29 @@ def expected_chunks_around(spawn_position):
     }
 
 
+def encoded_block_position(position):
+    x, y, z = position
+    if not -(1 << 25) <= x < (1 << 25) or not -(1 << 25) <= z < (1 << 25):
+        raise ValueError("block update X/Z coordinate is outside Minecraft's packed position range")
+    if not -(1 << 11) <= y < (1 << 11):
+        raise ValueError("block update Y coordinate is outside Minecraft's packed position range")
+    packed = ((x & 0x3FFFFFF) << 38) | ((z & 0x3FFFFFF) << 12) | (y & 0xFFF)
+    return packed.to_bytes(8, "big")
+
+
+def decode_block_update(body, expected_position):
+    """Recognizes the fixed-position Block Update packet payload shape."""
+    packet_id, offset = decode_varint(body)
+    if len(body) - offset < 9:
+        return None
+    if body[offset : offset + 8] != encoded_block_position(expected_position):
+        return None
+    state_id, end = decode_varint(body, offset + 8)
+    if state_id < 0 or end != len(body):
+        return None
+    return {"packetId": packet_id, "stateId": state_id}
+
+
 def verify_login_and_chunks(
     host,
     port,
@@ -252,6 +275,7 @@ def verify_login_and_chunks(
     *,
     require_fixed_spawn=True,
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
+    expect_block_update=None,
 ):
     validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
@@ -270,6 +294,7 @@ def verify_login_and_chunks(
         keep_alive_responses = 0
         chunk_coordinates = []
         chunk_hashes = []
+        block_updates = []
         packets = []
         packet_counts = collections.Counter()
         response_packet_count = 0
@@ -311,6 +336,10 @@ def verify_login_and_chunks(
                     total_response_body_bytes,
                     max_response_packet_count,
                 )
+                if expect_block_update is not None:
+                    update = decode_block_update(body, expect_block_update)
+                    if update is not None:
+                        block_updates.append(update)
                 if packet_id == 4 and not login_state_complete:
                     request = decode_login_plugin_request(body)
                     request["clientResponse"] = "successful=false"
@@ -386,6 +415,7 @@ def verify_login_and_chunks(
                 and keep_alive_responses
                 and spawn_position is not None
                 and settings_sent
+                and (expect_block_update is None or block_updates)
             ):
                 break
 
@@ -398,6 +428,11 @@ def verify_login_and_chunks(
         assert compressed_packets, "no compressed packet frame received"
         assert keep_alive_responses, "no Keep Alive response sent"
         assert settings_sent, "Client Information packet was not accepted for Game Join"
+        if expect_block_update is not None:
+            assert block_updates, (
+                f"no live Block Update for {expect_block_update} reached the Protocol 763 client; "
+                f"packet_counts={dict(packet_counts)}"
+            )
         assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
             f"invalid server-authoritative spawn position={spawn_position}"
         )
@@ -427,6 +462,12 @@ def verify_login_and_chunks(
             f"spawn_y={spawn_position[1]:g} spawn={spawn_position} compression={compression_packets}/"
             f"compressed_packets={compressed_packets} keepalive={keep_alive_responses}"
         )
+        if block_updates:
+            print(
+                "BLOCK_UPDATE_RECEIVED "
+                f"position={expect_block_update} packet_id={block_updates[0]['packetId']} "
+                f"state_id={block_updates[0]['stateId']} observations={len(block_updates)}"
+            )
         return {
             "loginSuccessPackets": counts[2],
             "gameJoinPackets": counts[40],
@@ -441,6 +482,7 @@ def verify_login_and_chunks(
             "chunkDataPackets": len(chunk_coordinates),
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
+            "blockUpdates": block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
         }
 
 
@@ -451,12 +493,25 @@ def main():
     parser.add_argument("--timeout", type=float, default=12.0)
     parser.add_argument("--allow-variable-spawn", action="store_true")
     parser.add_argument(
+        "--expect-block-update",
+        help="require a live Block Update packet for an x,y,z position (M3 transaction fixture)",
+    )
+    parser.add_argument(
         "--fabric-server-budget",
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
     )
     parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
+
+    expected_block_update = None
+    if args.expect_block_update is not None:
+        try:
+            expected_block_update = tuple(int(value) for value in args.expect_block_update.split(","))
+        except ValueError as error:
+            raise SystemExit("--expect-block-update must be an x,y,z integer triple") from error
+        if len(expected_block_update) != 3:
+            raise SystemExit("--expect-block-update must be an x,y,z integer triple")
 
     status = verify_status(args.host, args.port, args.timeout)
     login = verify_login_and_chunks(
@@ -469,6 +524,7 @@ def main():
             if args.fabric_server_budget
             else MAX_RESPONSE_PACKET_COUNT
         ),
+        expect_block_update=expected_block_update,
     )
     if args.report:
         json.dump({"status": status, "login": login}, args.report, indent=2)
