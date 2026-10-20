@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-20T09:34:00Z
+Updated: 2026-10-20T09:36:48Z
 
 - Base `main` SHA: `e75902a323d194a2a1e4d6dd3d730f517a694f1d` (PR #70 merge; tree `747211f957a505b1867739b8f095aa29c619fbac`)
 - Working branch / worktree: `goal/m3-player-world-actions` / `/run/media/nico/d/学校/app/rs-fabric-m3-player-world-actions`, dedicated and based on the merged PR #70 head.
@@ -38,7 +38,7 @@ Updated: 2026-10-20T09:34:00Z
 - This M3 player-action slice uses one offline Protocol 763 test identity and does not prove Mojang online authentication, GUI-client gameplay, restart persistence, reconnect generation handling, a sole physical writer, or full M3 acceptance.
 - Rust Only or Hybrid as the ordinary production mode; a unified Rust/Fabric world; general Vanilla behavior; broad unknown Modpack compatibility; Create Hybrid; comparative performance; the M7 failure matrix; M10 soaks/cross-platform guarantees; release packaging or licensing.
 - M3–M12 acceptance on their final pushed/merged heads and the same M12 release candidate. No short Phase, GUI run, or long process run substitutes for later milestone evidence.
-- The Rust-authenticated session smoke is one connection and one clean disconnect. The current local matrix proves post-bind Java-session and Rust-transport failures plus cleanup after player creation and after `PlayerManager.onPlayerConnect`; it does not prove player-driven mutation of the Java-owned world, durable reload/reconnect, sole-writer enforcement, the full failure matrix, or M3 acceptance.
+- The Rust-authenticated player-action smoke is one offline test identity, one connection, one block break, and one clean disconnect. It now proves one player-driven mutation of Java-owned world state. The local M3 matrix also proves post-bind Java-session and Rust-transport failure cleanup, including cleanup after player creation and `PlayerManager.onPlayerConnect`; it does not prove durable reload/reconnect, sole-writer enforcement, the complete failure matrix, or M3 acceptance.
 - GitHub automatically created hosted checks for PR #67, but all jobs failed before any step started because of the account billing/spending-limit restriction. No CI tests ran. Equivalent Rust/JNI, Java, Python, and real-Minecraft checks ran locally; no hosted rerun was initiated.
 
 ## Environment and evidence
