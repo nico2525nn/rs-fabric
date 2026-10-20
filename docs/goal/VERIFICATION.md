@@ -910,3 +910,50 @@ Fresh independent strict review matched private PR [#68](https://github.com/nico
 After merge, the current M3 implementation worktree `goal/m3-rust-player-transport` was fast-forwarded from PR #67 merge `e7d6a0ee4ef94295d41aa6764422169af7cb79bc` to `ceeb67203490878a6405a1fc8286f107be68380e`; it was clean before the ledger correction. `STATUS.md` now names the current main SHA, active implementation worktree, merged PR #68 review state, and the actual next M3 action. `BLOCKERS.md` records PR #68's reviewed merge and retains the unresolved Rust-player/session/world/save requirements. This ledger-only correction has no executable source changes, so product build, test, Minecraft integration, and Actions results are not inferred from the documentation gate below.
 
 At `2026-10-20T03:03:55Z`, the exact base plus the two-file `STATUS.md`/`BLOCKERS.md` working diff passed `git diff --check`, unchanged `PLAN.md` comparison against `origin/main`, byte-for-byte comparison of `docs/goal/MASTER_PLAN.md` with untouched user-root `PLAN2.md`, and final-newline/LF checks. The captured command output is `/home/nico/.cache/rs-fabric-goal-m3/logs/pr-69-post-merge-ledger-gate-ceeb6720.log`, SHA-256 `810f2ffba1b976d43c9b83634aa9fd5972389d6453109ce7ece5a5b434d2e548`. The subsequent verification-entry edit is also documentation-only and must be included in the pushed exact-head check. Ordinary Hybrid remains disabled; M3 and M4–M12 remain open.
+
+## M3 Valence-authenticated Rust transport to Java player — exact source head `c09e4892f5831aa55cde382603c43e1a8bf8744b`
+
+Product source commit `c09e4892f5831aa55cde382603c43e1a8bf8744b` (tree `45a1beb8e3063a194e666d51f327311034e3f725`) is isolated on `goal/m3-rust-valence-transport`, based on current `origin/main` `cde12c09673e03909b5dfcfb974ada79a4c80ba6`. The commit message includes GitHub's `[skip ci]` marker to keep validation local. The exact committed tree was exercised by the complete local M3 smoke on 2026-10-20. The worktree was clean at the product source head; generated Gradle/Minecraft artifacts remained under the worktree's ignored build directory and persistent caches.
+
+| Gate | Exact command / scope | Result | Persistent evidence |
+|---|---|---|---|
+| Gradle bridge, Fabric and Java tests/build | The formal Phase 4 smoke invokes the repository's Gradle tasks `bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig` with build-host OpenJDK 25 and runtime/toolchain Java 17. | Pass: 63 actionable tasks, 35 executed and 28 up-to-date. The later clean Gradle run below executed all test/build tasks against this exact commit. | Complete smoke log below. |
+| Exact-head clean Gradle `test build` | From `fabric-frontend/`: `TMPDIR=... GRADLE_USER_HOME=... JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_JDK17_HOME=... ./gradlew --no-daemon -Dorg.gradle.java.installations.paths=... clean test build`. | Pass on exact source commit `c09e4892f5831aa55cde382603c43e1a8bf8744b`: all 55 actionable tasks executed; Java unit tests and full artifacts rebuilt cleanly in 53s. Captured `2026-10-20T04:09Z`. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-player-session-c09e4892-clean-gradle.log`, SHA-256 `a006d98a80ec08146c8e19af51e15ad75ed988a75475a3525e007b1998a3adf6`. |
+| Phase 2 Fabric/Mixin runtime | Same formal smoke starts the generated Minecraft 1.20.1/Fabric Loader 0.19.5 server, observes the post-Mixin probe, then lets it save and stop normally. | Pass: `PHASE2_POST_MIXIN_OK`, `PHASE4_STANDALONE_LOOM_OK`, normal stop, and all three dimensions saved; clean standalone build completed in 49s. | Same complete smoke log; observer artifact `fabric-frontend/build/phase2-observations.json` (ignored build output). |
+| Rust `jvm-callback` tests | `cargo test --locked -p rs-fabric-runtime --features jvm-callback` under persistent `CARGO_HOME`, `CARGO_TARGET_DIR`, and `TMPDIR`. | Pass: 219 library, 6 binary, and 1 compile-fail doctest passed; 1 generated-input library test intentionally ignored. | Same complete smoke log. |
+| Rust default tests | `cargo test --locked -p rs-fabric-runtime` with the same persistent environment. | Pass: 211 library, 4 binary, 1 CLI feature-gate test, and 1 compile-fail doctest passed; 1 generated-input library test intentionally ignored. | Same complete smoke log. |
+| Python syntax, Rust format and smoke harness tests | `cargo fmt --all -- --check`; `python3 -m py_compile scripts/phase1-smoke.py scripts/phase4-smoke.py scripts/test_phase1_smoke.py scripts/test_phase4_smoke.py`; `PYTHONPATH=scripts python3 -m unittest test_phase1_smoke test_phase4_smoke`. | Pass on the exact product source tree: Rust format and Python syntax clean; 30 tests passed, including compressed and explicitly uncompressed Protocol 763 response validation. Captured `2026-10-20T04:09Z`. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-player-session-c09e4892-format-python.log`, SHA-256 `e573117499ea24db41bd5b28e6a86f7ca72cbe5fb67eb71d1024f2ba1fac61cc`. |
+| Real Rust/Valence ↔ Java/Fabric session | `python3 -u scripts/phase4-smoke.py --m3-rust-player-session`, using Rust Valence v0.2.0-alpha.1 / Minecraft Protocol 763, Fabric Loader 0.19.5, Minecraft 1.20.1, Java 17 runtime, and the opt-in M3 tick-gate fixture. | Pass: authenticated UUID/name reached the exact Java `ServerPlayerEntity` and `ServerPlayNetworkHandler`; PlayerManager count was 1; Protocol 763 login success, Game Join, 453 chunk packets and KeepAlive completed without compression; Rust disconnect removed the Java player (count 0); Java saved all dimensions and stopped. 3 client frames reached Java; Java returned 20,195 frames / 16,243,018 bytes. Tick gate, Java acknowledgement, and observed Fabric START/END each ended at 350, with no failure. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-player-session-c09e4892-exact-head.log`, SHA-256 `21fa582db19b2befa972a695ce6fefa3f2393549b439090521c5cc56f4d1aa36`. The log contains `PHASE4_M3-RUST-PLAYER-SESSION_PROTOCOL_763_CONCURRENT_OK` and `PHASE4_M3-RUST-PLAYER-SESSION_FABRIC_OBSERVER_OK`. |
+| Whitespace and architecture plan | `git diff --check`; compare `PLAN.md` and `docs/goal/MASTER_PLAN.md` against the base and user-root source. | Pass. `PLAN.md` SHA-256 is `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. | Exact source identity and full local log above. |
+
+Formal exact-head command and persistent environment:
+
+```text
+TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+CARGO_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home \
+CARGO_TARGET_DIR=/run/media/nico/d/学校/app/rs-fabric-cache/phase4-cargo-target \
+GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+RS_FABRIC_CACHE_ROOT=/home/nico/.cache/rs-fabric-goal-m3 \
+RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache \
+python3 -u scripts/phase4-smoke.py --m3-rust-player-session
+```
+
+The exact-source Gradle test/build gate used:
+
+```text
+TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+./gradlew --no-daemon \
+  -Dorg.gradle.java.installations.paths=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  clean test build
+```
+
+Rust formatting and Python syntax/unit gates used persistent `TMPDIR`/`CARGO_HOME`/`CARGO_TARGET_DIR`/`PYTHONPYCACHEPREFIX`; their exact expanded commands and output are preserved in the local log above.
+
+No GitHub Actions run was started. The run establishes one bounded offline loopback login/disconnect and a real Java-player binding, not player-driven world mutation, persisted player/world state across restart, reconnect-generation behavior, the sole physical save participant, broad Mod compatibility, or M3 exit acceptance. The Java embedded peer reports `/127.0.0.1:0`: the pinned Valence public `Client`/`Ip` API exposes an IP address but no source port; behavior of Mods that inspect the peer port remains unverified. The separate ledger-only commit and exact pushed PR head still require local documentation gates and independent strict review before merge. Ordinary Hybrid stays disabled; continue the full M3 matrix and M4–M12 without treating this smoke as completion.
