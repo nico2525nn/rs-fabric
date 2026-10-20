@@ -352,6 +352,7 @@ public final class M3PlayerSessionBridge {
 
         server.getPlayerManager().onPlayerConnect(connection, player);
         M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
+        M3TickTransactionApplier.publishPlayerPersistenceProbe(server, player);
         if (Boolean.getBoolean(INJECT_BIND_CONNECT_FAILURE_PROPERTY) && !injectedBindConnectFailure) {
             injectedBindConnectFailure = true;
             System.err.printf(

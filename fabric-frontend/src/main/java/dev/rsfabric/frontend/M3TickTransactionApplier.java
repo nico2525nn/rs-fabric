@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -13,7 +14,10 @@ import net.minecraft.util.math.Vec3d;
 
 /** Applies only the deliberately narrow M3 marker operation on the live server thread. */
 public final class M3TickTransactionApplier {
+    private static final String PLAYER_PERSISTENCE_PROBE = "rsfabric.m3.playerPersistenceProbe";
+    private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static volatile BlockPos markerPosition;
+    private static volatile BlockPos persistencePosition;
     private static volatile BlockPos interactionPosition;
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
@@ -37,6 +41,7 @@ public final class M3TickTransactionApplier {
         BlockPos spawn = world.getSpawnPos();
         BlockPos position = new BlockPos(spawn.getX(), 80, spawn.getZ());
         markerPosition = position;
+        persistencePosition = null;
         world.getChunk(position.getX() >> 4, position.getZ() >> 4);
         if (!world.isChunkLoaded(position)) {
             throw new IllegalStateException("M3 marker fixture chunk failed to load before the first tick");
@@ -47,12 +52,118 @@ public final class M3TickTransactionApplier {
                 position.getZ() >> 4,
                 position);
 
+        String persistenceMode = System.getProperty(PLAYER_PERSISTENCE_PROBE, "");
+        if (persistenceMode.equals("seed")) {
+            BlockPos savedBlockPosition = persistenceProbePosition(position);
+            if (!world.isChunkLoaded(savedBlockPosition)) {
+                throw new IllegalStateException("M3 persistence seed marker chunk is not loaded");
+            }
+            BlockState previous = world.getBlockState(savedBlockPosition);
+            if (previous.isOf(Blocks.GLASS)
+                    || !world.setBlockState(savedBlockPosition, Blocks.GLASS.getDefaultState(), 3)
+                    || !world.getBlockState(savedBlockPosition).isOf(Blocks.GLASS)) {
+                throw new IllegalStateException("M3 persistence seed did not change the live marker to glass");
+            }
+            persistencePosition = savedBlockPosition;
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=seed position=%s previous=%s "
+                            + "block=minecraft:glass state_id=%d changed=true%n",
+                    savedBlockPosition,
+                    previous.getBlock(),
+                    Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
+        } else if (persistenceMode.equals("reload")) {
+            BlockPos expectedPosition = parsePersistencePosition(System.getProperty(PLAYER_PERSISTENCE_POSITION));
+            if (position.equals(expectedPosition)) {
+                throw new IllegalStateException("M3 persistence marker must not overlap the tick transaction position");
+            }
+            if ((position.getX() >> 4) != (expectedPosition.getX() >> 4)
+                    || (position.getZ() >> 4) != (expectedPosition.getZ() >> 4)) {
+                throw new IllegalStateException("M3 persistence marker must remain in the prepared live chunk");
+            }
+            persistencePosition = expectedPosition;
+            if (!world.isChunkLoaded(expectedPosition)) {
+                throw new IllegalStateException("M3 persistence reload marker chunk is not loaded");
+            }
+            if (!expectedPosition.equals(persistenceProbePosition(position))) {
+                throw new IllegalStateException(
+                        "M3 persistence reload position changed across restart: expected="
+                                + persistenceProbePosition(position) + " actual=" + expectedPosition);
+            }
+            BlockState loaded = world.getBlockState(expectedPosition);
+            if (!loaded.isOf(Blocks.GLASS)) {
+                throw new IllegalStateException(
+                        "M3 persistence reload did not load the saved glass state: position="
+                                + expectedPosition + " actual=" + loaded);
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=reload position=%s "
+                            + "block=minecraft:glass state_id=%d loaded=true write=false%n",
+                    expectedPosition,
+                    Block.STATE_IDS.getRawId(loaded));
+        } else if (!persistenceMode.isEmpty()) {
+            throw new IllegalStateException("unknown M3 player-persistence probe mode: " + persistenceMode);
+        }
+
         interactionPosition = null;
-        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || !persistenceMode.isEmpty()) {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
+    }
+
+    public static void publishPlayerPersistenceProbe(MinecraftServer server, ServerPlayerEntity player) {
+        String persistenceMode = System.getProperty(PLAYER_PERSISTENCE_PROBE, "");
+        if (persistenceMode.isEmpty()) {
+            return;
+        }
+        if (server == null
+                || player == null
+                || !server.isOnThread()
+                || player.getWorld() != server.getOverworld()
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
+            throw new IllegalStateException("M3 persistence update requires the exact live Rust-bound player");
+        }
+        BlockPos position = persistencePosition;
+        ServerWorld world = server.getOverworld();
+        if (position == null || !world.isChunkLoaded(position)) {
+            throw new IllegalStateException("M3 persistence update marker chunk is not loaded");
+        }
+        BlockState state = world.getBlockState(position);
+        if (!state.isOf(Blocks.GLASS)) {
+            throw new IllegalStateException("M3 persistence update no longer matches the Java world state");
+        }
+        player.networkHandler.sendPacket(new BlockUpdateS2CPacket(position, state));
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_CLIENT_UPDATE_SENT phase=%s position=%s "
+                        + "block=minecraft:glass state_id=%d exact_world_state=true exact_player=true%n",
+                persistenceMode,
+                position,
+                Block.STATE_IDS.getRawId(state));
+    }
+
+    private static BlockPos parsePersistencePosition(String value) {
+        if (value == null) {
+            throw new IllegalStateException("M3 persistence reload position is missing");
+        }
+        String[] coordinates = value.split(",", -1);
+        if (coordinates.length != 3) {
+            throw new IllegalStateException("M3 persistence reload position must be an x,y,z triplet");
+        }
+        try {
+            return new BlockPos(
+                    Integer.parseInt(coordinates[0]),
+                    Integer.parseInt(coordinates[1]),
+                    Integer.parseInt(coordinates[2]));
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("M3 persistence reload position contains a non-integer", error);
+        }
+    }
+
+    static BlockPos persistenceProbePosition(BlockPos markerPosition) {
+        int localX = markerPosition.getX() & 15;
+        return markerPosition.add(localX <= 13 ? 2 : -2, 0, 0);
     }
 
     /** Places the opt-in interaction fixture relative to the exact Java player's actual view. */
@@ -168,6 +279,7 @@ public final class M3TickTransactionApplier {
 
     public static void reset() {
         markerPosition = null;
+        persistencePosition = null;
         interactionPosition = null;
         APPLIED_TRANSACTIONS.set(0);
         LAST_SEQUENCE.set(0);

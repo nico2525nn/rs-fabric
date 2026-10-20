@@ -48,6 +48,57 @@ const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
 const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
 const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
+const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
+const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
+
+fn m3_player_persistence_jvm_options(
+    mode: Option<&str>,
+    position: Option<&str>,
+) -> Result<Vec<String>, String> {
+    match mode {
+        None if position.is_none() => Ok(Vec::new()),
+        None => Err(format!(
+            "{M3_PLAYER_PERSISTENCE_POSITION_ENV} requires {M3_PLAYER_PERSISTENCE_MODE_ENV}"
+        )),
+        Some("seed") if position.is_none() => {
+            Ok(vec!["-Drsfabric.m3.playerPersistenceProbe=seed".into()])
+        }
+        Some("seed") => Err(format!(
+            "{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be omitted during seed"
+        )),
+        Some("reload") => {
+            let position = position.ok_or_else(|| {
+                format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} is required during reload")
+            })?;
+            let coordinates = position
+                .split(',')
+                .map(str::parse::<i32>)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| {
+                    format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be x,y,z integers")
+                })?;
+            if coordinates.len() != 3
+                || !(-30_000_000..=30_000_000).contains(&coordinates[0])
+                || !(-64..=319).contains(&coordinates[1])
+                || !(-30_000_000..=30_000_000).contains(&coordinates[2])
+            {
+                return Err(format!(
+                    "{M3_PLAYER_PERSISTENCE_POSITION_ENV} is outside the Minecraft 1.20.1 world bounds"
+                ));
+            }
+            Ok(vec![
+                "-Drsfabric.m3.playerPersistenceProbe=reload".into(),
+                format!(
+                    "-Drsfabric.m3.playerPersistencePosition={},{},{}",
+                    coordinates[0], coordinates[1], coordinates[2]
+                ),
+            ])
+        }
+        Some(_) => Err(format!(
+            "{M3_PLAYER_PERSISTENCE_MODE_ENV} must be `seed` or `reload`"
+        )),
+    }
+}
 
 static PHASE4_CALLBACK_STATE: OnceLock<Arc<Phase4CallbackState>> = OnceLock::new();
 static EMBEDDED_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
@@ -1789,6 +1840,24 @@ impl JavaCallbackRuntime {
                     jvm_options.push("-Drsfabric.m3.playerInteractionPreexistingGlass=true".into());
                 }
             }
+            let persistence_mode = std::env::var_os(M3_PLAYER_PERSISTENCE_MODE_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_PLAYER_PERSISTENCE_MODE_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+            let persistence_position = std::env::var_os(M3_PLAYER_PERSISTENCE_POSITION_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+            jvm_options.extend(m3_player_persistence_jvm_options(
+                persistence_mode.as_deref(),
+                persistence_position.as_deref(),
+            )?);
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
             {
@@ -4018,6 +4087,55 @@ fn throw_phase6_operation_error(
         jni_str!("java/lang/IllegalStateException"),
         JNIString::new(message),
     )
+}
+
+#[cfg(test)]
+mod m3_player_persistence_probe_tests {
+    use super::m3_player_persistence_jvm_options;
+
+    #[test]
+    fn persistence_probe_options_are_opt_in_and_require_mode_specific_inputs() {
+        assert_eq!(
+            m3_player_persistence_jvm_options(None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_persistence_jvm_options(Some("seed"), None).unwrap(),
+            ["-Drsfabric.m3.playerPersistenceProbe=seed"]
+        );
+        assert_eq!(
+            m3_player_persistence_jvm_options(Some("reload"), Some("-206,80,388")).unwrap(),
+            [
+                "-Drsfabric.m3.playerPersistenceProbe=reload",
+                "-Drsfabric.m3.playerPersistencePosition=-206,80,388"
+            ]
+        );
+        assert!(m3_player_persistence_jvm_options(None, Some("0,80,0")).is_err());
+        assert!(m3_player_persistence_jvm_options(Some("seed"), Some("0,80,0")).is_err());
+        assert!(m3_player_persistence_jvm_options(Some("reload"), None).is_err());
+        assert!(m3_player_persistence_jvm_options(Some("unknown"), None).is_err());
+    }
+
+    #[test]
+    fn persistence_reload_position_must_be_an_exact_in_bounds_triplet() {
+        for position in [
+            "0,80",
+            "0,80,0,1",
+            "0,not-a-number,0",
+            "30000001,80,0",
+            "-2147483648,80,0",
+            "2147483647,80,0",
+            "0,80,-2147483648",
+            "0,80,2147483647",
+            "0,320,0",
+            "0,-65,0",
+        ] {
+            assert!(
+                m3_player_persistence_jvm_options(Some("reload"), Some(position)).is_err(),
+                "position {position:?} must be rejected"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
