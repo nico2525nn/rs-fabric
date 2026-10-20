@@ -6,6 +6,7 @@ pub mod execution_profile;
 #[cfg(feature = "jvm-callback")]
 pub mod java_bridge;
 pub mod java_properties;
+pub mod m3_tick_gate;
 pub mod object_handles;
 #[cfg(target_os = "linux")]
 pub(crate) mod phase8_lifecycle_evidence;

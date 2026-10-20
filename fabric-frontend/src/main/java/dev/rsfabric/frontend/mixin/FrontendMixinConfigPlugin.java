@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String PHASE10_PROPERTY = "rsfabric.phase10.contamination";
     private static final String PHASE10_MIXIN = "WorldChunkContaminationMixin";
+    private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_TICK_GATE_MIXIN = "MinecraftServerTickGateMixin";
 
     @Override
     public void onLoad(String mixinPackage) {}
@@ -22,7 +24,13 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return !mixinClassName.endsWith(PHASE10_MIXIN) || Boolean.getBoolean(PHASE10_PROPERTY);
+        if (mixinClassName.endsWith(PHASE10_MIXIN)) {
+            return Boolean.getBoolean(PHASE10_PROPERTY);
+        }
+        if (mixinClassName.endsWith(M3_TICK_GATE_MIXIN)) {
+            return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+        }
+        return true;
     }
 
     @Override
