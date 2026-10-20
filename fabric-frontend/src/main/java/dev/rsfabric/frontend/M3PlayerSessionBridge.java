@@ -78,7 +78,10 @@ public final class M3PlayerSessionBridge {
                 throw new IllegalStateException(failure);
             }
             if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
-                close(server, "Rust transport closed");
+                Throwable cleanupFailure = close(server, "Rust transport closed", false);
+                if (cleanupFailure != null) {
+                    throw new IllegalStateException("Rust player-session close failed", cleanupFailure);
+                }
                 return true;
             }
 
@@ -130,14 +133,20 @@ public final class M3PlayerSessionBridge {
                     generation,
                     cause.getClass().getName(),
                     String.valueOf(cause.getMessage()).replace('\n', ' '));
-            close(server, "Rust player-session bridge failed");
+            Throwable cleanupFailure = close(server, "Rust player-session bridge failed", false);
+            if (cleanupFailure != null) {
+                cause.addSuppressed(cleanupFailure);
+            }
             return false;
         }
     }
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
-        close(server, "Minecraft server stopped");
+        Throwable failure = close(server, "Minecraft server stopped", true);
+        if (failure != null) {
+            throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
+        }
     }
 
     private static void bind(MinecraftServer server, long generation) throws Exception {
@@ -204,7 +213,10 @@ public final class M3PlayerSessionBridge {
                     connection.getAddress(),
                     player.networkHandler.getClass().getName());
         } catch (Throwable error) {
-            close(server, "Java player bind failed");
+            Throwable cleanupFailure = close(server, "Java player bind failed", false);
+            if (cleanupFailure != null) {
+                error.addSuppressed(cleanupFailure);
+            }
             throw error;
         }
     }
@@ -284,49 +296,97 @@ public final class M3PlayerSessionBridge {
         return prefix.toString();
     }
 
-    private static void close(MinecraftServer server, String reason) {
+    private static Throwable close(MinecraftServer server, String reason, boolean terminal) {
         long generation = boundGeneration;
         if (generation == 0) {
-            return;
+            return null;
         }
-        try {
-            if (boundConnection != null && boundConnection.isOpen()) {
-                boundConnection.disconnect(Text.literal(reason));
-                if (boundChannel != null) {
-                    boundChannel.runPendingTasks();
+        MinecraftServer sessionServer = boundServer;
+        ServerPlayerEntity player = boundPlayer;
+        ClientConnection connection = boundConnection;
+        AddressEmbeddedChannel channel = boundChannel;
+        Throwable failure = M3PlayerSessionCleanup.run(new M3PlayerSessionCleanup.Operations() {
+            @Override
+            public void disconnect() {
+                if (connection != null && connection.isOpen()) {
+                    connection.disconnect(Text.literal(reason));
                 }
-                boundConnection.handleDisconnection();
             }
-            if (server == boundServer && boundPlayer != null
-                    && server.getPlayerManager().getPlayer(boundPlayer.getUuid()) == boundPlayer) {
-                server.getPlayerManager().remove(boundPlayer);
+
+            @Override
+            public void drainPendingTasks() {
+                if (channel != null) {
+                    channel.runPendingTasks();
+                }
             }
-            if (boundChannel != null) {
-                boundChannel.finishAndReleaseAll();
+
+            @Override
+            public void handleDisconnection() {
+                if (connection != null) {
+                    connection.handleDisconnection();
+                }
             }
+
+            @Override
+            public void removePlayer() {
+                if (server == null || server != sessionServer || player == null) {
+                    return;
+                }
+                if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
+                    server.getPlayerManager().remove(player);
+                }
+            }
+
+            @Override
+            public void releaseChannel() {
+                if (channel != null) {
+                    channel.finishAndReleaseAll();
+                }
+            }
+
+            @Override
+            public void reportFailure(String message) throws Throwable {
+                invoke(FAIL_SESSION, generation, message);
+            }
+
+            @Override
+            public void finishGeneration() throws Throwable {
+                invoke(FINISH_CLOSE, generation);
+            }
+        });
+
+        if (failure == null) {
+            clearBoundSession(generation);
             System.out.printf(
                     "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=%d players=%d reason=%s%n",
                     generation,
-                    server == boundServer ? server.getPlayerManager().getCurrentPlayerCount() : -1,
+                    server == sessionServer && server != null ? server.getPlayerManager().getCurrentPlayerCount() : -1,
                     reason.replace(' ', '_'));
-            invoke(FINISH_CLOSE, generation);
-        } catch (Throwable error) {
-            try {
-                invoke(FAIL_SESSION, generation, "Java player-session close failed: " + error.getClass().getName());
-            } catch (Throwable ignored) {
-                error.addSuppressed(ignored);
+        } else {
+            // Keep references available for a later retry at SERVER_STOPPED.
+            // At that terminal boundary every cleanup step has been attempted,
+            // so release Java references and let the caller report failure.
+            if (terminal) {
+                clearBoundSession(generation);
             }
             System.err.printf(
-                    "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=%d error=%s%n",
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=%d terminal=%s error=%s%n",
                     generation,
-                    error.getClass().getName());
-        } finally {
-            boundServer = null;
-            boundGeneration = 0;
-            boundPlayer = null;
-            boundConnection = null;
-            boundChannel = null;
+                    terminal,
+                    M3PlayerSessionCleanup.describe(failure));
         }
+        return failure;
+    }
+
+    private static void clearBoundSession(long generation) {
+        if (boundGeneration != generation) {
+            return;
+        }
+        boundServer = null;
+        boundGeneration = 0;
+        boundPlayer = null;
+        boundConnection = null;
+        boundChannel = null;
     }
 
     private static Method bridgeMethod(String name, Class<?>... parameters) {
