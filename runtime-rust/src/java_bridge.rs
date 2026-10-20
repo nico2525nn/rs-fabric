@@ -1921,6 +1921,23 @@ impl JavaCallbackRuntime {
             .is_some_and(|callbacks| callbacks.server_lifecycle_observed.load(Ordering::Acquire))
     }
 
+    pub fn phase4_launcher_alive(&self) -> Result<bool, String> {
+        self.require_jni_owner_thread("observe the embedded Fabric launcher")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("isLauncherAlive"),
+                        jni_sig!("()Z"),
+                        &[],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot observe embedded Fabric launcher: {error}"))
+    }
+
     pub fn phase4_server_stopped(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
@@ -2474,6 +2491,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                 let methods = unsafe {
                     [
                         NativeMethod::from_raw_parts(
+                            jni_str!("onServerStarting"),
+                            jni_str!("(Ljava/lang/Object;)V"),
+                            phase4_server_starting as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onServerStarted"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_started as *mut std::ffi::c_void,
@@ -2695,15 +2717,19 @@ extern "system" fn phase4_server_started<'local>(
                 )?;
                 return Ok(());
             };
+            // The Java bridge has already retained the MinecraftServer and its
+            // owner thread before it calls native code. Record that lifecycle
+            // boundary before any reflective metadata lookup can fail, so an
+            // error handler can still ask the captured server to stop.
+            callbacks
+                .server_lifecycle_observed
+                .store(true, Ordering::Release);
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
                 .and_then(|()| {
                     if callbacks.server_started.swap(true, Ordering::AcqRel) {
                         Err("Fabric server-started lifecycle callback was repeated".into())
                     } else {
-                        callbacks
-                            .server_lifecycle_observed
-                            .store(true, Ordering::Release);
                         callbacks.server_stopped.store(false, Ordering::Release);
                         callbacks
                             .server_stop_requested
@@ -2711,6 +2737,33 @@ extern "system" fn phase4_server_started<'local>(
                         Ok(())
                     }
                 });
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_server_starting<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 4 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            callbacks
+                .server_lifecycle_observed
+                .store(true, Ordering::Release);
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity));
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }
@@ -2736,10 +2789,12 @@ extern "system" fn phase4_server_stopped<'local>(
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
                 .and_then(|()| {
-                    if !callbacks.server_started.swap(false, Ordering::AcqRel) {
-                        Err("Fabric server-stopped lifecycle callback had no matching start".into())
+                    if !callbacks.server_lifecycle_observed.load(Ordering::Acquire) {
+                        Err("Fabric server-stopped lifecycle callback had no matching capture".into())
+                    } else if callbacks.server_stopped.swap(true, Ordering::AcqRel) {
+                        Err("Fabric server-stopped lifecycle callback was repeated".into())
                     } else {
-                        callbacks.server_stopped.store(true, Ordering::Release);
+                        callbacks.server_started.store(false, Ordering::Release);
                         if callbacks
                             .m3_tick_gate
                             .as_ref()

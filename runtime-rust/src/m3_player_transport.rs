@@ -30,6 +30,52 @@ const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_RUN_SECONDS: u64 = 900;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FailureInjection {
+    None,
+    BeforeServerStart,
+    AfterAcknowledgements(u64),
+}
+
+pub fn parse_failure_injection(
+    before_server_start: Option<&str>,
+    after_acknowledgements: Option<&str>,
+) -> Result<FailureInjection, String> {
+    let before_server_start = match before_server_start {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(value) => {
+            return Err(format!(
+                "invalid M3 pre-start transport-failure injection value {value:?}; expected `0` or `1`"
+            ));
+        }
+    };
+    let after_acknowledgements = after_acknowledgements
+        .map(|value| {
+            value.parse::<u64>().map_err(|error| {
+                format!("invalid M3 transport-failure injection threshold {value:?}: {error}")
+            })
+        })
+        .transpose()?;
+    if after_acknowledgements == Some(0) {
+        return Err("M3 transport-failure injection threshold must be positive".into());
+    }
+    if before_server_start && after_acknowledgements.is_some() {
+        return Err(
+            "M3 pre-start and acknowledgement-count transport failure injections are mutually exclusive"
+                .into(),
+        );
+    }
+
+    Ok(if before_server_start {
+        FailureInjection::BeforeServerStart
+    } else if let Some(threshold) = after_acknowledgements {
+        FailureInjection::AfterAcknowledgements(threshold)
+    } else {
+        FailureInjection::None
+    })
+}
+
 #[derive(Component)]
 struct M3SessionRoute {
     generation: u64,
@@ -64,20 +110,18 @@ struct M3PlayerTransportState {
 }
 
 /// Runs the normal Valence authentication/transport path while Java owns the sole Minecraft player and world.
-pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Result<(), String> {
+pub fn run(
+    runtime: &JavaCallbackRuntime,
+    mut network: NetworkSettings,
+    failure_injection: FailureInjection,
+) -> Result<(), String> {
     network.max_players = 1;
     network.max_connections = 16;
-    let inject_transport_failure_after_acknowledgements =
-        env::var("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS")
-            .ok()
-            .map(|value| {
-                value.parse::<u64>().map_err(|error| {
-                    format!("invalid M3 transport-failure injection threshold {value:?}: {error}")
-                })
-            })
-            .transpose()?;
-    if inject_transport_failure_after_acknowledgements == Some(0) {
-        return Err("M3 transport-failure injection threshold must be positive".into());
+    if failure_injection == FailureInjection::BeforeServerStart {
+        println!("RS_FABRIC_M3_PRESTART_FAILURE_INJECTED");
+        return Err(
+            "injected M3 Rust transport failure before the Fabric server-start callback".into(),
+        );
     }
 
     let bind_address = network.address;
@@ -162,8 +206,7 @@ pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Resul
         handle_rust_disconnect(&mut app, runtime)?;
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
-        if inject_transport_failure_after_acknowledgements
-            .is_some_and(|threshold| acknowledged >= threshold)
+        if matches!(failure_injection, FailureInjection::AfterAcknowledgements(threshold) if acknowledged >= threshold)
         {
             if let Some(active) = app
                 .world()
@@ -286,6 +329,43 @@ pub fn run(runtime: &JavaCallbackRuntime, mut network: NetworkSettings) -> Resul
         runtime.m3_tick_gate_acknowledged_ticks()?,
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod failure_injection_tests {
+    use super::{parse_failure_injection, FailureInjection};
+
+    #[test]
+    fn failure_injection_defaults_to_none() {
+        assert_eq!(
+            parse_failure_injection(None, None).unwrap(),
+            FailureInjection::None
+        );
+        assert_eq!(
+            parse_failure_injection(Some("0"), None).unwrap(),
+            FailureInjection::None
+        );
+    }
+
+    #[test]
+    fn failure_injection_accepts_prestart_and_positive_ack_thresholds() {
+        assert_eq!(
+            parse_failure_injection(Some("1"), None).unwrap(),
+            FailureInjection::BeforeServerStart
+        );
+        assert_eq!(
+            parse_failure_injection(None, Some("80")).unwrap(),
+            FailureInjection::AfterAcknowledgements(80)
+        );
+    }
+
+    #[test]
+    fn failure_injection_rejects_invalid_or_ambiguous_settings() {
+        assert!(parse_failure_injection(Some("true"), None).is_err());
+        assert!(parse_failure_injection(None, Some("bad")).is_err());
+        assert!(parse_failure_injection(None, Some("0")).is_err());
+        assert!(parse_failure_injection(Some("1"), Some("80")).is_err());
+    }
 }
 
 fn capture_new_clients(world: &mut World) {

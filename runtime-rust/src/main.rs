@@ -25,6 +25,12 @@ use valence::{
 };
 
 #[cfg(feature = "jvm-callback")]
+struct M3PlayerSessionConfig {
+    network: NetworkSettings,
+    failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
+}
+
+#[cfg(feature = "jvm-callback")]
 // Keep outbound JNI on the Rust app thread that creates JavaCallbackRuntime.
 struct JavaBridgeMainThread(std::marker::PhantomData<std::rc::Rc<()>>);
 
@@ -50,6 +56,19 @@ fn main() {
         eprintln!("runtime launch selection failed: Phase 8 worker command and authenticated worker environment do not match");
         std::process::exit(2);
     }
+
+    #[cfg(feature = "jvm-callback")]
+    let m3_player_session_config = match preflight_m3_player_session(matches!(
+        &command,
+        RuntimeCommand::Embedded | RuntimeCommand::Phase8HybridWorker
+    )) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("M3 transport configuration rejected before JVM startup: {error}");
+            std::process::exit(2);
+        }
+    };
+
     match command {
         RuntimeCommand::SelectLaunch(config_path) => match select_and_launch(&config_path) {
             Ok(LaunchOutcome::FullJava { exit_code, .. }) => std::process::exit(exit_code),
@@ -98,9 +117,13 @@ fn main() {
     #[cfg(feature = "jvm-callback")]
     if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
         if harness.mode == Phase4SmokeMode::M3RustPlayerSession {
-            if let Err(error) =
-                rs_fabric_runtime::m3_player_transport::run(runtime, network_settings())
-            {
+            let config = m3_player_session_config
+                .expect("M3 player-session settings were validated before JVM startup");
+            if let Err(error) = rs_fabric_runtime::m3_player_transport::run(
+                runtime,
+                config.network,
+                config.failure_injection,
+            ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
             println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
@@ -1157,29 +1180,71 @@ fn phase4_m3_player_session_failure(
     message: String,
 ) -> ! {
     const GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
-    let mut shutdown = "server-not-started";
     let mut shutdown_detail = None;
 
-    if runtime.phase4_server_stopped() {
-        shutdown = "already-stopped";
-    } else if runtime.phase4_server_lifecycle_observed() {
+    let shutdown = if runtime.phase4_server_stopped() {
+        "already-stopped"
+    } else {
         let mut stop_request_accepted = false;
-        let stop_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
-        while !runtime.phase4_server_stopped() && Instant::now() < stop_deadline {
-            if !stop_request_accepted && runtime.phase4_server_started() {
-                match runtime.request_fabric_server_stop() {
-                    Ok(()) => stop_request_accepted = true,
-                    Err(error) => shutdown_detail = Some(error),
+        let mut waiting_notice_printed = false;
+        let mut wait_notice_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
+        loop {
+            if runtime.phase4_server_stopped() {
+                break "saved-and-stopped";
+            }
+
+            let launcher_alive = match runtime.phase4_launcher_alive() {
+                Ok(alive) => alive,
+                Err(error) => {
+                    shutdown_detail = Some(error);
+                    true
                 }
+            };
+            match m3_failure_recovery_action(
+                runtime.phase4_server_lifecycle_observed(),
+                launcher_alive,
+                stop_request_accepted,
+            ) {
+                M3FailureRecoveryAction::RequestServerStop => {
+                    if !stop_request_accepted {
+                        match runtime.request_fabric_server_stop() {
+                            Ok(()) => stop_request_accepted = true,
+                            Err(error) => shutdown_detail = Some(error),
+                        }
+                    }
+                }
+                M3FailureRecoveryAction::AwaitServerOrLauncher => {
+                    if !waiting_notice_printed {
+                        println!("RS_FABRIC_M3_ERROR_WAITING_FOR_SERVER_START_OR_LAUNCH_FAILURE");
+                        waiting_notice_printed = true;
+                    }
+                }
+                M3FailureRecoveryAction::AwaitServerStop => {}
+                M3FailureRecoveryAction::LauncherExitedBeforeServerStart => {
+                    break if runtime.phase4_failure().is_some() {
+                        "launch-failed-before-server-started"
+                    } else {
+                        "launcher-ended-before-server-started"
+                    };
+                }
+                M3FailureRecoveryAction::LauncherExitedAfterServerCapture => {
+                    break "launcher-ended-before-server-stop-callback";
+                }
+            }
+
+            if Instant::now() >= wait_notice_deadline {
+                eprintln!(
+                    "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} launcher_alive={} stop_request_accepted={} detail={:?}",
+                    runtime.phase4_server_lifecycle_observed(),
+                    launcher_alive,
+                    stop_request_accepted,
+                    shutdown_detail,
+                );
+                wait_notice_deadline = Instant::now() + GRACEFUL_STOP_TIMEOUT;
             }
             std::thread::sleep(Duration::from_millis(25));
         }
-        if runtime.phase4_server_stopped() {
-            shutdown = "saved-and-stopped";
-        } else {
-            shutdown = "stop-timeout";
-        }
-    }
+    };
 
     let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks().ok();
     let observation_flush = if runtime.phase4_server_stopped() {
@@ -1200,11 +1265,65 @@ fn phase4_m3_player_session_failure(
     ));
 }
 
+#[cfg(feature = "jvm-callback")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum M3FailureRecoveryAction {
+    RequestServerStop,
+    AwaitServerOrLauncher,
+    AwaitServerStop,
+    LauncherExitedBeforeServerStart,
+    LauncherExitedAfterServerCapture,
+}
+
+#[cfg(feature = "jvm-callback")]
+fn m3_failure_recovery_action(
+    server_lifecycle_observed: bool,
+    launcher_alive: bool,
+    stop_request_accepted: bool,
+) -> M3FailureRecoveryAction {
+    match (server_lifecycle_observed, launcher_alive) {
+        (true, true) if stop_request_accepted => M3FailureRecoveryAction::AwaitServerStop,
+        (true, true) => M3FailureRecoveryAction::RequestServerStop,
+        (false, true) => M3FailureRecoveryAction::AwaitServerOrLauncher,
+        (true, false) => M3FailureRecoveryAction::LauncherExitedAfterServerCapture,
+        (false, false) => M3FailureRecoveryAction::LauncherExitedBeforeServerStart,
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn preflight_m3_player_session(
+    embedded_command_requested: bool,
+) -> Result<Option<M3PlayerSessionConfig>, String> {
+    let embedded_runtime_requested = env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some();
+    let player_session_mode =
+        env::var("RS_FABRIC_PHASE4_MODE").as_deref() == Ok("m3-rust-player-session");
+    if !embedded_command_requested || !embedded_runtime_requested || !player_session_mode {
+        return Ok(None);
+    }
+
+    let network = try_network_settings()?;
+    let failure_injection = rs_fabric_runtime::m3_player_transport::parse_failure_injection(
+        env::var("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_BEFORE_SERVER_START")
+            .ok()
+            .as_deref(),
+        env::var("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS")
+            .ok()
+            .as_deref(),
+    )?;
+    Ok(Some(M3PlayerSessionConfig {
+        network,
+        failure_injection,
+    }))
+}
+
 fn network_settings() -> NetworkSettings {
+    try_network_settings().unwrap_or_else(|error| panic!("invalid network configuration: {error}"))
+}
+
+fn try_network_settings() -> Result<NetworkSettings, String> {
     let bind = env::var("RS_FABRIC_BIND").ok();
     let offline_auth = env::var("RS_FABRIC_OFFLINE_AUTH").is_ok_and(|value| value == "1");
     make_network_settings(bind.as_deref(), offline_auth)
-        .unwrap_or_else(|error| panic!("invalid network configuration: {error}"))
 }
 
 fn make_network_settings(
@@ -1242,7 +1361,10 @@ mod tests {
     use super::make_network_settings;
 
     #[cfg(feature = "jvm-callback")]
-    use super::{embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out};
+    use super::{
+        embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
+        m3_failure_recovery_action, M3FailureRecoveryAction,
+    };
 
     #[test]
     fn online_auth_preserves_valence_default_bind() {
@@ -1287,5 +1409,30 @@ mod tests {
         assert!(!embedded_fabric_server_stop_timed_out(6_000, 0));
         assert!(embedded_fabric_server_stop_timed_out(6_001, 0));
         assert!(!embedded_fabric_server_stop_timed_out(3, 4));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_failure_recovery_waits_for_start_or_launcher_exit_then_stops_captured_server() {
+        assert_eq!(
+            m3_failure_recovery_action(false, true, false),
+            M3FailureRecoveryAction::AwaitServerOrLauncher
+        );
+        assert_eq!(
+            m3_failure_recovery_action(true, true, false),
+            M3FailureRecoveryAction::RequestServerStop
+        );
+        assert_eq!(
+            m3_failure_recovery_action(true, true, true),
+            M3FailureRecoveryAction::AwaitServerStop
+        );
+        assert_eq!(
+            m3_failure_recovery_action(false, false, false),
+            M3FailureRecoveryAction::LauncherExitedBeforeServerStart
+        );
+        assert_eq!(
+            m3_failure_recovery_action(true, false, true),
+            M3FailureRecoveryAction::LauncherExitedAfterServerCapture
+        );
     }
 }
