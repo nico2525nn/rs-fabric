@@ -16,7 +16,7 @@ use valence::{
     event_loop::{EventLoopPlugin, EventLoopPostUpdate, PacketEvent},
     network::{NetworkPlugin, NetworkSettings},
     prelude::IntoSystemConfigs,
-    protocol::{encode::WritePacket, profile::Property},
+    protocol::{encode::WritePacket, packets::play::BookUpdateC2s, profile::Property, Packet},
     CompressionThreshold, ServerPlugin, ServerSettings, UniqueId,
 };
 
@@ -249,8 +249,9 @@ pub fn run(
     app.finish();
     app.cleanup();
     println!(
-        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_players=1 authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} compression=disabled",
+        "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address={bind_address} protocol=763 authentication=valence active_java_players=1 authenticated_client_limit={} required_sessions={required_sessions} inbound_queue_max_frames={MAX_SESSION_QUEUE_FRAMES} inbound_queue_max_bytes={MAX_SESSION_QUEUE_BYTES} queue_probe_book_update_packet_id={} compression=disabled",
         required_sessions,
+        BookUpdateC2s::ID,
     );
 
     let protocol_gate = env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from);
@@ -694,6 +695,12 @@ fn collect_player_packets(
         }
         if !matches!(routes.get(packet.client), Ok(route) if route.generation == generation) {
             continue;
+        }
+        if state.packet_drain_paused && packet.decode::<BookUpdateC2s>().is_some() {
+            println!(
+                "RS_FABRIC_M3_TEST_BOOK_UPDATE_PACKET generation={generation} payload_bytes={}",
+                packet.data.len()
+            );
         }
         if state.pause_packet_drain_after_player_action
             && !state.packet_drain_paused

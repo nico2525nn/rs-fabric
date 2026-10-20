@@ -518,6 +518,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "isolated scenarios"):
             selected_smoke_modes(m3_player_queue_overflow=True, include_phase5=True)
 
+    def test_m3_player_queue_byte_overflow_selects_only_its_fault_injection_scenario(self):
+        self.assertEqual(
+            (smoke_module.M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE,),
+            selected_smoke_modes(m3_player_queue_byte_overflow=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated scenarios"):
+            selected_smoke_modes(m3_player_queue_byte_overflow=True, include_phase5=True)
+
     def test_m3_player_queue_frame_limit_comes_from_the_runtime_readiness_log(self):
         self.assertEqual(
             (128, 8 * 1024 * 1024),
@@ -530,6 +538,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(AssertionError, "did not advertise"):
             smoke_module.m3_player_packet_queue_frame_limit([])
+
+    def test_m3_byte_limit_probe_uses_the_live_valence_packet_registry_id(self):
+        self.assertEqual(
+            47,
+            smoke_module.m3_player_queue_probe_book_update_packet_id(
+                [
+                    "RS_FABRIC_M3_RUST_TRANSPORT_LISTENING address=127.0.0.1:12345 "
+                    "inbound_queue_max_frames=128 inbound_queue_max_bytes=8388608 "
+                    "queue_probe_book_update_packet_id=47 compression=disabled"
+                ]
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "did not advertise"):
+            smoke_module.m3_player_queue_probe_book_update_packet_id([])
 
     def test_m3_player_reconnect_evidence_requires_fresh_fully_cleaned_generations(self):
         lines = [
