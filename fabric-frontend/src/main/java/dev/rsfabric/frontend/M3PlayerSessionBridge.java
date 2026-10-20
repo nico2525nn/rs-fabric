@@ -558,14 +558,11 @@ public final class M3PlayerSessionBridge {
     }
 
     private static void tickBoundConnection(ClientConnection connection) {
-        try {
-            connection.tick();
-        } finally {
-            if (connection == boundConnection && !connection.isOpen()) {
-                // ClientConnection.tick() dispatches the listener's disconnect callback
-                // when the channel closes. Cleanup must not dispatch it a second time.
-                boundConnectionDisconnectionHandled = true;
-            }
+        connection.tick();
+        if (connection == boundConnection && !connection.isOpen()) {
+            // ClientConnection.tick() dispatches the listener's disconnect callback
+            // when the channel closes. Cleanup must not dispatch it a second time.
+            boundConnectionDisconnectionHandled = true;
         }
     }
 
