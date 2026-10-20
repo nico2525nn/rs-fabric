@@ -28,6 +28,7 @@ use valence::{
 struct M3PlayerSessionConfig {
     network: NetworkSettings,
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
+    required_sessions: u64,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -123,6 +124,7 @@ fn main() {
                 runtime,
                 config.network,
                 config.failure_injection,
+                config.required_sessions,
             ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
@@ -1317,9 +1319,15 @@ fn preflight_m3_player_session(
             .ok()
             .as_deref(),
     )?;
+    let required_sessions = rs_fabric_runtime::m3_player_transport::parse_required_sessions(
+        env::var("RS_FABRIC_PHASE4_M3_REQUIRED_SESSIONS")
+            .ok()
+            .as_deref(),
+    )?;
     Ok(Some(M3PlayerSessionConfig {
         network,
         failure_injection,
+        required_sessions,
     }))
 }
 

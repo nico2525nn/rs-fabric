@@ -71,6 +71,26 @@ public final class M3TickTransactionApplier {
         if (!world.isChunkLoaded(target)) {
             throw new IllegalStateException("M3 player-interaction target chunk failed to load");
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerInteractionPreexistingGlass")) {
+            world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
+            if (!world.getBlockState(target).isOf(Blocks.GLASS)) {
+                throw new IllegalStateException("M3 pre-existing-glass fixture injection failed");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXISTING_GLASS_INJECTED position=%s%n",
+                    target);
+        }
+        BlockState previousState = world.getBlockState(target);
+        boolean replacedExistingGlass = previousState.isOf(Blocks.GLASS);
+        if (replacedExistingGlass) {
+            // Some generated modpack structures can already occupy the player's exact look
+            // target. Reinstalling the same state is a no-op and sends no Block Update, so force
+            // a real state transition before creating the smoke fixture.
+            world.setBlockState(target, Blocks.AIR.getDefaultState(), 3);
+            if (!world.getBlockState(target).isAir()) {
+                throw new IllegalStateException("M3 player-interaction glass target could not be cleared");
+            }
+        }
         world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
         BlockState installedState = world.getBlockState(target);
         if (!installedState.isOf(Blocks.GLASS)) {
@@ -78,6 +98,11 @@ public final class M3TickTransactionApplier {
         }
         int installedStateId = Block.STATE_IDS.getRawId(installedState);
         interactionPosition = target;
+        if (replacedExistingGlass) {
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET_REPLACED_EXISTING_GLASS position=%s%n",
+                    target);
+        }
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
                         + "player_x=%.3f player_y=%.3f player_z=%.3f yaw=%.3f pitch=%.3f loaded=true%n",
