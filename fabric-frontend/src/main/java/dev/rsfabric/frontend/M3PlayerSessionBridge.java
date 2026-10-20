@@ -53,6 +53,7 @@ public final class M3PlayerSessionBridge {
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
     private static AddressEmbeddedChannel boundChannel;
+    private static boolean boundConnectionDisconnectionHandled;
     private static boolean injectedBindFailure;
     private static boolean injectedBindSetupFailure;
     private static boolean injectedBindConnectFailure;
@@ -115,7 +116,7 @@ public final class M3PlayerSessionBridge {
                 processed++;
             }
 
-            boundConnection.tick();
+            tickBoundConnection(boundConnection);
             boundChannel.runPendingTasks();
             boundChannel.flushOutbound();
             publishOutbound(generation);
@@ -347,6 +348,7 @@ public final class M3PlayerSessionBridge {
 
         ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
         boundConnection = connection;
+        boundConnectionDisconnectionHandled = false;
         AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
         boundChannel = channel;
 
@@ -361,7 +363,7 @@ public final class M3PlayerSessionBridge {
                     generation);
             throw new IllegalStateException("injected M3 player-session bind failure after Java player connect");
         }
-        connection.tick();
+        tickBoundConnection(connection);
         channel.runPendingTasks();
         channel.flushOutbound();
         publishOutbound(generation);
@@ -487,7 +489,7 @@ public final class M3PlayerSessionBridge {
 
             @Override
             public void handleDisconnection() {
-                if (connection != null) {
+                if (connection != null && !boundConnectionDisconnectionHandled) {
                     connection.handleDisconnection();
                 }
             }
@@ -518,7 +520,7 @@ public final class M3PlayerSessionBridge {
             public void finishGeneration() throws Throwable {
                 invoke(FINISH_CLOSE, generation);
             }
-        });
+        }, !terminal);
 
         if (failure == null) {
             clearBoundSession(generation);
@@ -552,6 +554,19 @@ public final class M3PlayerSessionBridge {
         boundPlayer = null;
         boundConnection = null;
         boundChannel = null;
+        boundConnectionDisconnectionHandled = false;
+    }
+
+    private static void tickBoundConnection(ClientConnection connection) {
+        try {
+            connection.tick();
+        } finally {
+            if (connection == boundConnection && !connection.isOpen()) {
+                // ClientConnection.tick() dispatches the listener's disconnect callback
+                // when the channel closes. Cleanup must not dispatch it a second time.
+                boundConnectionDisconnectionHandled = true;
+            }
+        }
     }
 
     private static Method bridgeMethod(String name, Class<?>... parameters) {
