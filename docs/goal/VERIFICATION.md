@@ -842,7 +842,7 @@ GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
 
 `PLAN.md` remained unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. `docs/goal/MASTER_PLAN.md` remains byte-identical to untouched `/run/media/nico/d/学校/app/rs-fabric/PLAN2.md` at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
 
-Independent review of exact ledger head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` scored 6/10 and found one P2: the cited integrated smoke log was incorrectly described as a clean `test build`, and the available clean Gradle log predated the added Mixin. The corrected clean build above ran after review on that exact source tree and passed all 55 actionable tasks. No source or workflow findings were reported. The ledger correction and synchronized PR body are being prepared for an exact-head follow-up review; PR #66 remains Draft until that review has no actionable findings.
+Independent review of exact ledger head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` scored 6/10 and found one P2: the cited integrated smoke log was incorrectly described as a clean `test build`, and the available clean Gradle log predated the added Mixin. The corrected clean build above ran after review on that exact source tree and passed all 55 actionable tasks. No source or workflow findings were reported. The corrected evidence is now committed to the ledger and synchronized in the PR body. Exact-head follow-up review of that corrected branch is pending; PR #66 remains Draft until the review has no actionable findings.
 
 ### Evidence limits and next M3 work
 
