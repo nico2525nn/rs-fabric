@@ -44,7 +44,7 @@ public final class M3PlayerSessionBridge {
     private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
     private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
     private static final Method CLOSE_REQUESTED = bridgeMethod("m3PlayerSessionCloseRequested", long.class);
-    private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class);
+    private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
 
@@ -139,7 +139,7 @@ public final class M3PlayerSessionBridge {
                 }
                 if (boundGeneration != generation) {
                     try {
-                        invoke(FINISH_CLOSE, generation);
+                        invoke(FINISH_CLOSE, generation, -1);
                         System.out.printf(
                                 "RS_FABRIC_M3_RUST_PLAYER_SESSION_REJECTED_CLOSED generation=%d%n",
                                 generation);
@@ -472,6 +472,7 @@ public final class M3PlayerSessionBridge {
         ServerPlayerEntity player = boundPlayer;
         ClientConnection connection = boundConnection;
         AddressEmbeddedChannel channel = boundChannel;
+        int[] playerCountAtClose = {-1};
         Throwable failure = M3PlayerSessionCleanup.run(new M3PlayerSessionCleanup.Operations() {
             @Override
             public void disconnect() {
@@ -518,17 +519,21 @@ public final class M3PlayerSessionBridge {
 
             @Override
             public void finishGeneration() throws Throwable {
-                invoke(FINISH_CLOSE, generation);
+                playerCountAtClose[0] = server == sessionServer && server != null
+                        ? server.getPlayerManager().getCurrentPlayerCount()
+                        : -1;
+                invoke(FINISH_CLOSE, generation, playerCountAtClose[0]);
             }
         }, !terminal);
 
         if (failure == null) {
             clearBoundSession(generation);
-            System.out.printf(
-                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=%d players=%d reason=%s%n",
-                    generation,
-                    server == sessionServer && server != null ? server.getPlayerManager().getCurrentPlayerCount() : -1,
-                    reason.replace(' ', '_'));
+            if (terminal) {
+                System.out.println(
+                        "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=" + generation
+                                + " players=" + playerCountAtClose[0]
+                                + " reason=" + reason.replace(' ', '_'));
+            }
         } else {
             // Keep references available for a later retry at SERVER_STOPPED.
             // At that terminal boundary every cleanup step has been attempted,

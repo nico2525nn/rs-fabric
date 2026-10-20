@@ -20,7 +20,7 @@ final class M3PlayerSessionMailboxTest {
         assertFalse(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertFalse(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertEquals(1, mailbox.activeGeneration());
-        mailbox.finishClose(1);
+        mailbox.finishClose(1, 0);
         assertFalse(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertTrue(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
     }
@@ -35,7 +35,7 @@ final class M3PlayerSessionMailboxTest {
         assertFalse(mailbox.offerInbound(1, new byte[] {2, (byte) 0x80, 0}));
         assertEquals("invalid inbound Minecraft frame", mailbox.failure(1));
         assertNull(mailbox.pollInbound(1));
-        mailbox.finishClose(1);
+        mailbox.finishClose(1, 0);
         assertEquals("invalid inbound Minecraft frame", mailbox.failure(1));
     }
 
@@ -125,7 +125,7 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.closeRequested(2));
         assertFalse(mailbox.offerInbound(2, new byte[] {2, 0, 1}));
         assertNull(mailbox.pollInbound(2));
-        mailbox.finishClose(2);
+        mailbox.finishClose(2, 0);
         assertEquals(0, mailbox.activeGeneration());
         assertFalse(mailbox.closeRequested(2));
     }
@@ -138,8 +138,9 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.open(1, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
         assertTrue(mailbox.offerInbound(1, firstSessionFrame));
         assertTrue(mailbox.requestClose(1));
-        mailbox.finishClose(1);
+        mailbox.finishClose(1, 0);
         assertTrue(mailbox.closed(1));
+        assertEquals(0, mailbox.closedPlayerCount(1));
         assertEquals(0, mailbox.activeGeneration());
 
         assertTrue(mailbox.open(2, PLAYER_UUID, "Player_1", "[]", "127.0.0.1"));
@@ -151,6 +152,19 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.offerInbound(2, new byte[] {2, 0, 3}));
         assertArrayEquals(new byte[] {2, 0, 3}, mailbox.pollInbound(2));
         assertEquals(0, mailbox.inboundBytes());
+        assertEquals(Integer.MIN_VALUE, mailbox.closedPlayerCount(2));
+    }
+
+    @Test
+    void reportsThePlayerCountCapturedAfterGenerationCleanup() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertEquals(Integer.MIN_VALUE, mailbox.closedPlayerCount(1));
+
+        mailbox.finishClose(1, 0);
+
+        assertEquals(0, mailbox.closedPlayerCount(1));
+        assertEquals(Integer.MIN_VALUE, mailbox.closedPlayerCount(2));
     }
 
     private static byte[] frameAtLimit() {

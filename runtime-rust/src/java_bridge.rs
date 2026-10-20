@@ -2250,21 +2250,25 @@ impl JavaCallbackRuntime {
             .map_err(|error| format!("cannot inspect the M3 Java player session: {error}"))
     }
 
-    pub fn m3_player_session_closed(&self, generation: u64) -> Result<bool, String> {
+    pub fn m3_player_session_closed_player_count(
+        &self,
+        generation: u64,
+    ) -> Result<Option<i32>, String> {
         self.require_jni_owner_thread("verify M3 Java player close")?;
         let bridge_class = self.require_bridge_class()?;
         self.java_vm
-            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<i32>> {
                 environment
                     .call_static_method(
                         bridge_class,
-                        jni_str!("m3PlayerSessionClosed"),
-                        jni_sig!("(J)Z"),
+                        jni_str!("m3PlayerSessionClosedPlayerCount"),
+                        jni_sig!("(J)I"),
                         &[JValue::Long(generation as jlong)],
                     )?
-                    .z()
+                    .i()
+                    .map(|player_count| (player_count != i32::MIN).then_some(player_count))
             })
-            .map_err(|error| format!("cannot verify M3 Java player close: {error}"))
+            .map_err(|error| format!("cannot inspect M3 Java player count after close: {error}"))
     }
 
     /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.

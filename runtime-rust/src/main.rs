@@ -29,6 +29,7 @@ struct M3PlayerSessionConfig {
     network: NetworkSettings,
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
     required_sessions: u64,
+    pause_packet_drain_after_player_action: bool,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -125,6 +126,7 @@ fn main() {
                 config.network,
                 config.failure_injection,
                 config.required_sessions,
+                config.pause_packet_drain_after_player_action,
             ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
@@ -1324,10 +1326,17 @@ fn preflight_m3_player_session(
             .ok()
             .as_deref(),
     )?;
+    let pause_packet_drain_after_player_action =
+        rs_fabric_runtime::m3_player_transport::parse_queue_drain_pause(
+            env::var("RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION")
+                .ok()
+                .as_deref(),
+        )?;
     Ok(Some(M3PlayerSessionConfig {
         network,
         failure_injection,
         required_sessions,
+        pause_packet_drain_after_player_action,
     }))
 }
 

@@ -1250,6 +1250,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS", None)
     environment.pop("RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_BEFORE_SERVER_START", None)
     environment.pop("RS_FABRIC_PHASE4_M3_REQUIRED_SESSIONS", None)
+    environment.pop("RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION", None)
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -1257,6 +1258,8 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS", None)
     if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE):
         environment["RS_FABRIC_PHASE4_M3_REQUIRED_SESSIONS"] = "2"
+    if mode == M3_PLAYER_QUEUE_OVERFLOW_MODE:
+        environment["RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION"] = "1"
     if mode == M3_PLAYER_ACTION_MODE:
         environment["RS_FABRIC_M3_PLAYER_ACTION_PROBE"] = "1"
         if force_preexisting_glass:
@@ -2101,9 +2104,16 @@ def launch_scenario(
                     r"M3_CLIENT_PACKET_QUEUE_OVERFLOW_BURST_SENT packets=(\d+) bytes=(\d+)",
                     m3_failure_client_output or "",
                 )
+                drain_pause = re.search(
+                    r"RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation=(\d+) "
+                    r"trigger=valid-player-action",
+                    combined,
+                )
                 if (
                     not queue_overflow
                     or queue_overflow.group(1) != bound.group(1)
+                    or not drain_pause
+                    or drain_pause.group(1) != bound.group(1)
                     or f"RS_FABRIC_M3_RUST_PLAYER_CLOSE_REQUEST_ACCEPTED generation={bound.group(1)}"
                     not in combined
                     or queue_overflow.group(2) != "frame-limit"
