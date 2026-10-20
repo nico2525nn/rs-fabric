@@ -25,6 +25,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String BRIDGE_CLASS = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
+    private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
     private static final String SOURCE_REQUIREMENT_PROPERTY = "rsfabric.phase8.sourceRequirementProbe";
     private static final long SOURCE_REQUIREMENT_SEQUENCE = 41;
@@ -45,6 +46,8 @@ public final class Phase4EventProbeMod implements ModInitializer {
             "rsfabric.phase8.promotionForceSaveProofFailure";
     private static final ThreadLocal<Long> RUST_DISPATCH_TICK = new ThreadLocal<>();
     private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
+    private static final AtomicLong M3_START_TICKS = new AtomicLong();
+    private static final AtomicLong M3_END_TICKS = new AtomicLong();
     private static volatile boolean serverCaptured;
 
     @Override
@@ -64,6 +67,12 @@ public final class Phase4EventProbeMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
+
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            ServerTickEvents.START_SERVER_TICK.register(server -> M3_START_TICKS.incrementAndGet());
+            ServerTickEvents.END_SERVER_TICK.register(server -> M3_END_TICKS.incrementAndGet());
+            System.out.println("RS_FABRIC_M3_TICK_OBSERVER_REGISTERED");
+        }
 
         if (!Boolean.getBoolean(EVENT_PROPERTY)) {
             System.out.printf("RS_FABRIC_PHASE4_EVENT_INTEREST_ZERO mod=%s%n", EVENT_PROPERTY);
@@ -96,6 +105,12 @@ public final class Phase4EventProbeMod implements ModInitializer {
             verifyPromotionSave(server);
         }
         try {
+            if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_TICK_OBSERVER start=%d end=%d%n",
+                        M3_START_TICKS.get(),
+                        M3_END_TICKS.get());
+            }
             invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
         } finally {
             serverCaptured = false;

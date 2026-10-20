@@ -1,0 +1,92 @@
+package dev.rsfabric.frontend.mixin;
+
+import net.minecraft.server.MinecraftServer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
+
+/** Opt-in M3 fixture gate; the mixin plugin excludes it from ordinary Fabric launches. */
+@Mixin(MinecraftServer.class)
+public abstract class MinecraftServerTickGateMixin {
+    @Unique
+    private static final String rsfabric$m3BridgeClass = "dev.rsfabric.bridge.Phase4NativeEventBridge";
+
+    @Shadow
+    private int ticks;
+
+    @Shadow
+    public abstract void stop(boolean waitForServer);
+
+    @Unique
+    private long rsfabric$m3TickSequence;
+
+    @Inject(
+            method = "tick(Ljava/util/function/BooleanSupplier;)V",
+            at = @At("HEAD"),
+            cancellable = true,
+            require = 1,
+            expect = 1)
+    private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        Object requested = rsfabric$invokeBridge("requestM3Tick", new Class<?>[] {Object.class, int.class}, this, ticks);
+        long sequence = requested instanceof Long value ? value : 0;
+        Object begun = sequence > 0
+                ? rsfabric$invokeBridge("beginM3Tick", new Class<?>[] {Object.class, long.class}, this, sequence)
+                : null;
+        if (sequence <= 0 || !Boolean.TRUE.equals(begun)) {
+            rsfabric$stopAndCancelM3Tick(callbackInfo, sequence <= 0 ? "permit-denied" : "permit-invalid");
+            return;
+        }
+        rsfabric$m3TickSequence = sequence;
+    }
+
+    @Inject(
+            method = "tick(Ljava/util/function/BooleanSupplier;)V",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$acknowledgeM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        long sequence = rsfabric$m3TickSequence;
+        rsfabric$m3TickSequence = 0;
+        if (sequence <= 0) {
+            return;
+        }
+        Object acknowledged = rsfabric$invokeBridge(
+                "acknowledgeM3Tick", new Class<?>[] {Object.class, long.class, int.class}, this, sequence, ticks);
+        if (!Boolean.TRUE.equals(acknowledged)) {
+            System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=%d%n", ticks);
+            stop(false);
+        }
+    }
+
+    @Unique
+    private void rsfabric$stopAndCancelM3Tick(CallbackInfo callbackInfo, String reason) {
+        System.out.printf("RS_FABRIC_M3_TICK_CANCELLED reason=%s ticks=%d%n", reason, ticks);
+        stop(false);
+        callbackInfo.cancel();
+    }
+
+    @Unique
+    private Object rsfabric$invokeBridge(String methodName, Class<?>[] parameterTypes, Object... arguments) {
+        try {
+            Class<?> bridge = Class.forName(rsfabric$m3BridgeClass, true, ClassLoader.getSystemClassLoader());
+            Method method = bridge.getMethod(methodName, parameterTypes);
+            return method.invoke(null, arguments);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_BRIDGE_FAILURE method=%s error=%s%n",
+                    methodName,
+                    cause.getClass().getName());
+            return null;
+        }
+    }
+}

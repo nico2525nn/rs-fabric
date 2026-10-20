@@ -1,6 +1,9 @@
 use std::{env, net::SocketAddr, str::FromStr};
 
 #[cfg(feature = "jvm-callback")]
+use std::time::{Duration, Instant};
+
+#[cfg(feature = "jvm-callback")]
 use std::path::PathBuf;
 
 #[cfg(feature = "jvm-callback")]
@@ -91,6 +94,20 @@ fn main() {
         eprintln!("JVM callback startup failed: {error}");
         std::process::exit(1);
     });
+
+    #[cfg(feature = "jvm-callback")]
+    if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
+        if harness.mode.is_m3_tick_gate() {
+            run_m3_tick_gate_harness(runtime, harness.mode)
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+            runtime
+                .flush_m3_tick_gate_observation()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+            return;
+        }
+    }
 
     let network = network_settings();
     let mut app = App::new();
@@ -215,9 +232,11 @@ fn start_optional_java_runtime(
             Ok("phase7") => Phase4SmokeMode::Phase7,
             Ok("phase10") => Phase4SmokeMode::Phase10,
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
+            Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
+            Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, or `phase8-guard`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, or `m3-tick-gate-deny`"
                 ));
             }
             Err(_) => {
@@ -232,17 +251,21 @@ fn start_optional_java_runtime(
             rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
                 &std::path::PathBuf::from(config_path),
                 game_directory.as_deref(),
-                mode != Phase4SmokeMode::Noop,
-                matches!(
-                    mode,
-                    Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6 | Phase4SmokeMode::Phase7
-                ),
-                mode == Phase4SmokeMode::Phase6,
-                mode == Phase4SmokeMode::Phase7,
-                mode == Phase4SmokeMode::Phase10,
-                mode == Phase4SmokeMode::Phase8RuntimeGuard,
-                mode == Phase4SmokeMode::Phase8RuntimeGuard,
-                mode == Phase4SmokeMode::Phase8RuntimeGuard && phase8_promotion_worker,
+                rs_fabric_runtime::java_bridge::EmbeddedFabricProbes {
+                    tick_dispatch: mode.uses_tick_dispatch(),
+                    phase5: matches!(
+                        mode,
+                        Phase4SmokeMode::Phase5 | Phase4SmokeMode::Phase6 | Phase4SmokeMode::Phase7
+                    ),
+                    phase6: mode == Phase4SmokeMode::Phase6,
+                    phase7: mode == Phase4SmokeMode::Phase7,
+                    phase10: mode == Phase4SmokeMode::Phase10,
+                    phase8_world_state: mode == Phase4SmokeMode::Phase8RuntimeGuard,
+                    phase8_runtime_requirement: mode == Phase4SmokeMode::Phase8RuntimeGuard,
+                    phase8_promotion: mode == Phase4SmokeMode::Phase8RuntimeGuard
+                        && phase8_promotion_worker,
+                    m3_tick_gate: mode.is_m3_tick_gate(),
+                },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
         return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
@@ -287,6 +310,8 @@ enum Phase4SmokeMode {
     Phase7,
     Phase10,
     Phase8RuntimeGuard,
+    M3TickGate,
+    M3TickGateDeny,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -300,6 +325,8 @@ impl Phase4SmokeMode {
             Self::Phase7 => "phase7",
             Self::Phase10 => "phase10",
             Self::Phase8RuntimeGuard => "phase8-guard",
+            Self::M3TickGate => "m3-tick-gate",
+            Self::M3TickGateDeny => "m3-tick-gate-deny",
         }
     }
 
@@ -313,6 +340,95 @@ impl Phase4SmokeMode {
                 | Self::Phase10
                 | Self::Phase8RuntimeGuard
         )
+    }
+
+    fn is_m3_tick_gate(self) -> bool {
+        matches!(self, Self::M3TickGate | Self::M3TickGateDeny)
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn run_m3_tick_gate_harness(
+    runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
+    mode: Phase4SmokeMode,
+) -> Result<(), String> {
+    const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
+    let deny_grant = mode == Phase4SmokeMode::M3TickGateDeny;
+    let started_at = Instant::now();
+    let protocol_gate = env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from);
+    let mut ready_reported = false;
+    let mut stop_requested = false;
+
+    println!("RS_FABRIC_M3_TICK_GATE_STARTED mode={}", mode.as_str());
+    loop {
+        if let Some(failure) = runtime.phase4_failure() {
+            return Err(format!("M3 JNI callback failed: {failure}"));
+        }
+
+        if runtime.phase4_server_started() && !deny_grant {
+            runtime.m3_tick_gate_service_pending()?;
+            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
+            if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS && !ready_reported {
+                if runtime.m3_tick_gate_failure()?.is_some() {
+                    return Err(format!(
+                        "M3 coordinator failed before the ready boundary: {:?}",
+                        runtime.m3_tick_gate_failure()?
+                    ));
+                }
+                println!(
+                    "RS_FABRIC_M3_TICK_GATE_READY rust_grants={acknowledged} java_acks={acknowledged}"
+                );
+                ready_reported = true;
+            }
+            let gate_released = protocol_gate.as_ref().is_none_or(|path| path.is_file());
+            if ready_reported && gate_released && !stop_requested {
+                runtime.request_fabric_server_stop()?;
+                stop_requested = true;
+                println!("RS_FABRIC_M3_TICK_GATE_STOP_REQUESTED");
+            }
+        }
+
+        if runtime.phase4_server_stopped() {
+            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
+            let gate_failure = runtime.m3_tick_gate_failure()?;
+            if deny_grant {
+                if acknowledged != 0
+                    || gate_failure
+                        != Some(
+                            rs_fabric_runtime::tick_authority::TickGateFault::PermitDeadlineExpired,
+                        )
+                {
+                    return Err(format!(
+                        "injected denial did not cancel before tick mutation: acknowledged={acknowledged}, failure={gate_failure:?}"
+                    ));
+                }
+            } else if acknowledged < REQUIRED_ACKNOWLEDGED_TICKS
+                || gate_failure.is_some()
+                || !stop_requested
+            {
+                return Err(format!(
+                    "M3 tick gate stopped outside its acknowledged boundary: acknowledged={acknowledged}, failure={gate_failure:?}, stop_requested={stop_requested}"
+                ));
+            }
+            println!(
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?}",
+                mode.as_str(),
+                acknowledged,
+                acknowledged,
+                gate_failure
+            );
+            return Ok(());
+        }
+
+        if started_at.elapsed() > Duration::from_secs(900) {
+            return Err(format!(
+                "M3 tick-gate run exceeded 900 seconds: started={} stopped={} acknowledged={}",
+                runtime.phase4_server_started(),
+                runtime.phase4_server_stopped(),
+                runtime.m3_tick_gate_acknowledged_ticks()?
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -962,6 +1078,9 @@ fn drive_phase4_harness(
                 dispatcher.hybrid_ticks(),
                 dispatcher.native_ticks()
             );
+        }
+        Phase4SmokeMode::M3TickGate | Phase4SmokeMode::M3TickGateDeny => {
+            phase4_smoke_failure("M3 tick-gate modes must bypass the Valence app loop".into());
         }
     }
     harness.complete = true;

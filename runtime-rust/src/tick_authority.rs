@@ -47,7 +47,7 @@ pub enum TickCoordinatorError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TickRequest {
     identity: TickInputIdentity,
-    pub tick_counter_before: u64,
+    pub tick_counter_before: u32,
     pub deadline: Instant,
 }
 
@@ -75,6 +75,10 @@ impl TickRequest {
 
     pub fn idempotency_key(&self) -> Uuid {
         self.identity.idempotency_key
+    }
+
+    pub(crate) fn remaining_until_deadline(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
     }
 }
 
@@ -131,6 +135,103 @@ impl ValidatedTickInputBatch {
     }
 }
 
+/// Builds and validates the empty transaction used by the isolated M3 tick-gate
+/// fixture. This is deliberately a no-op batch: it carries no player input and
+/// cannot mutate world state. Production transaction transport has a separate
+/// acceptance gate and must not treat this fixture as a Hybrid implementation.
+pub(crate) fn empty_noop_batch_for_tick_gate(
+    request: TickRequest,
+) -> Result<ValidatedTickInputBatch, TickGateFault> {
+    const MAGIC: &[u8; 4] = b"RSFT";
+    const FORMAT_VERSION: u16 = 1;
+    const EMPTY_EVENT_COUNT: u16 = 0;
+
+    let mut bytes = Vec::with_capacity(4 + 2 + 4 + 16 + 16 + 8 + 16 + 4 + 2);
+    bytes.extend_from_slice(MAGIC);
+    bytes.extend_from_slice(&FORMAT_VERSION.to_be_bytes());
+    bytes.extend_from_slice(&request.identity.protocol_version.to_be_bytes());
+    bytes.extend_from_slice(request.identity.world_id.as_bytes());
+    bytes.extend_from_slice(request.identity.epoch.as_bytes());
+    bytes.extend_from_slice(&request.identity.sequence.to_be_bytes());
+    bytes.extend_from_slice(request.identity.idempotency_key.as_bytes());
+    bytes.extend_from_slice(&request.tick_counter_before.to_be_bytes());
+    bytes.extend_from_slice(&EMPTY_EVENT_COUNT.to_be_bytes());
+
+    if bytes.len() > MAX_TICK_INPUT_BYTES {
+        return Err(TickGateFault::InputBatchTooLarge);
+    }
+    let mut cursor = 0;
+    let take = |cursor: &mut usize, length: usize| -> Option<&[u8]> {
+        let end = cursor.checked_add(length)?;
+        let value = bytes.get(*cursor..end)?;
+        *cursor = end;
+        Some(value)
+    };
+    if take(&mut cursor, MAGIC.len()) != Some(MAGIC.as_slice())
+        || take(&mut cursor, 2) != Some(FORMAT_VERSION.to_be_bytes().as_slice())
+    {
+        return Err(TickGateFault::InvalidProtocolVersion);
+    }
+    let protocol = u32::from_be_bytes(
+        take(&mut cursor, 4)
+            .ok_or(TickGateFault::MissingPendingRequest)?
+            .try_into()
+            .map_err(|_| TickGateFault::InvalidProtocolVersion)?,
+    );
+    let world_id =
+        uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
+    let epoch = uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
+    let sequence = u64::from_be_bytes(
+        take(&mut cursor, 8)
+            .ok_or(TickGateFault::MissingPendingRequest)?
+            .try_into()
+            .map_err(|_| TickGateFault::SequenceMismatch)?,
+    );
+    let idempotency_key =
+        uuid_from_wire(take(&mut cursor, 16).ok_or(TickGateFault::MissingPendingRequest)?)?;
+    let tick_counter_before = u32::from_be_bytes(
+        take(&mut cursor, 4)
+            .ok_or(TickGateFault::MissingPendingRequest)?
+            .try_into()
+            .map_err(|_| TickGateFault::TickCounterMismatch)?,
+    );
+    let event_count = u16::from_be_bytes(
+        take(&mut cursor, 2)
+            .ok_or(TickGateFault::MissingPendingRequest)?
+            .try_into()
+            .map_err(|_| TickGateFault::InvalidProtocolVersion)?,
+    );
+    if cursor != bytes.len() || event_count != EMPTY_EVENT_COUNT {
+        return Err(TickGateFault::InputBatchTooLarge);
+    }
+    if protocol != request.identity.protocol_version {
+        return Err(TickGateFault::ProtocolVersionMismatch);
+    }
+    if world_id != request.identity.world_id {
+        return Err(TickGateFault::WorldIdentityMismatch);
+    }
+    if epoch != request.identity.epoch || sequence != request.identity.sequence {
+        return Err(TickGateFault::SequenceMismatch);
+    }
+    if idempotency_key != request.identity.idempotency_key {
+        return Err(TickGateFault::IdempotencyKeyMismatch);
+    }
+    if tick_counter_before != request.tick_counter_before {
+        return Err(TickGateFault::TickCounterMismatch);
+    }
+    Ok(ValidatedTickInputBatch {
+        identity: request.identity,
+        bytes: bytes.into_boxed_slice(),
+    })
+}
+
+fn uuid_from_wire(bytes: &[u8]) -> Result<Uuid, TickGateFault> {
+    let bytes: [u8; 16] = bytes
+        .try_into()
+        .map_err(|_| TickGateFault::InvalidWorldIdentity)?;
+    Ok(Uuid::from_bytes(bytes))
+}
+
 /// One immutable input batch granted for exactly one Java lifecycle tick.
 /// Its type lifetime keeps the active world lease alive for the permit's full
 /// lifetime and prevents widening a permit beyond that authority boundary.
@@ -146,7 +247,7 @@ impl ValidatedTickInputBatch {
 #[derive(Debug)]
 pub struct TickPermit<'world> {
     identity: TickInputIdentity,
-    tick_counter_before: u64,
+    tick_counter_before: u32,
     input_batch: Box<[u8]>,
     lifecycle: Arc<Mutex<PermitLifecycle>>,
     _world_authority: PhantomData<&'world WorldAuthorityLease>,
@@ -183,7 +284,7 @@ impl TickPermit<'_> {
         self.identity.sequence
     }
 
-    pub fn tick_counter_before(&self) -> u64 {
+    pub fn tick_counter_before(&self) -> u32 {
         self.tick_counter_before
     }
 
@@ -236,7 +337,7 @@ fn lock_lifecycle(lifecycle: &Mutex<PermitLifecycle>) -> MutexGuard<'_, PermitLi
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct InFlightTick {
     identity: TickInputIdentity,
-    tick_counter_before: u64,
+    tick_counter_before: u32,
 }
 
 /// Serializes Rust-issued tick permits against the one Java server tick loop.
@@ -251,7 +352,7 @@ pub struct TickPermitCoordinator<'world> {
     _world_authority: PhantomData<&'world WorldAuthorityLease>,
     epoch: Option<Uuid>,
     next_sequence: Option<u64>,
-    last_acknowledged_tick_counter: Option<u64>,
+    last_acknowledged_tick_counter: Option<u32>,
     pending_request: Option<TickRequest>,
     in_flight: Option<InFlightTick>,
     lifecycle: Arc<Mutex<PermitLifecycle>>,
@@ -334,7 +435,7 @@ impl<'world> TickPermitCoordinator<'world> {
     pub fn request_tick(
         &mut self,
         epoch: Uuid,
-        tick_counter_before: u64,
+        tick_counter_before: u32,
     ) -> Result<TickRequest, TickCoordinatorError> {
         self.request_tick_with_clock(epoch, tick_counter_before, Instant::now)
     }
@@ -343,7 +444,7 @@ impl<'world> TickPermitCoordinator<'world> {
     fn request_tick_at(
         &mut self,
         epoch: Uuid,
-        tick_counter_before: u64,
+        tick_counter_before: u32,
         now: Instant,
     ) -> Result<TickRequest, TickCoordinatorError> {
         self.request_tick_with_clock(epoch, tick_counter_before, || now)
@@ -352,7 +453,7 @@ impl<'world> TickPermitCoordinator<'world> {
     fn request_tick_with_clock(
         &mut self,
         epoch: Uuid,
-        tick_counter_before: u64,
+        tick_counter_before: u32,
         now: impl FnOnce() -> Instant,
     ) -> Result<TickRequest, TickCoordinatorError> {
         self.require_admission()?;
@@ -509,7 +610,7 @@ impl<'world> TickPermitCoordinator<'world> {
         &mut self,
         epoch: Uuid,
         sequence: u64,
-        tick_counter_after: u64,
+        tick_counter_after: u32,
     ) -> Result<(), TickCoordinatorError> {
         let Some(in_flight) = self.in_flight else {
             self.require_admission()?;
@@ -529,9 +630,9 @@ impl<'world> TickPermitCoordinator<'world> {
         {
             return self.reject(TickGateFault::MissingPermit);
         }
-        let Some(expected_tick_counter) = in_flight.tick_counter_before.checked_add(1) else {
-            return self.reject(TickGateFault::TickCounterDidNotAdvanceOnce);
-        };
+        // Minecraft 1.20.1 stores this counter in an `int`; preserve its raw
+        // 32-bit progression across Java's specified integer wraparound.
+        let expected_tick_counter = in_flight.tick_counter_before.wrapping_add(1);
         if tick_counter_after != expected_tick_counter {
             return self.reject(TickGateFault::TickCounterDidNotAdvanceOnce);
         }
@@ -564,6 +665,33 @@ impl<'world> TickPermitCoordinator<'world> {
     /// Invalidates this process epoch and discards every pending grant.
     pub fn close(&mut self) {
         self.close_with(TickGateFault::Cancelled);
+    }
+
+    /// Ends an orderly server lifecycle without recording a failure.
+    ///
+    /// An outstanding request or permit makes the shutdown incomplete and
+    /// closes admission with `Cancelled`; an already closed epoch keeps its
+    /// original failure for diagnostics.
+    pub fn close_cleanly(&mut self) -> bool {
+        if self.epoch.is_none() {
+            return true;
+        }
+        if self.pending_request.is_some() || self.in_flight.is_some() {
+            self.close_with(TickGateFault::Cancelled);
+            return false;
+        }
+
+        let mut lifecycle = lock_lifecycle(&self.lifecycle);
+        if lifecycle.active.is_some() {
+            drop(lifecycle);
+            self.close_with(TickGateFault::Cancelled);
+            return false;
+        }
+        lifecycle.closed = true;
+        self.epoch = None;
+        self.next_sequence = None;
+        self.last_acknowledged_tick_counter = None;
+        true
     }
 
     fn require_admission(&self) -> Result<(), TickCoordinatorError> {
@@ -1173,21 +1301,19 @@ mod tests {
     }
 
     #[test]
-    fn tick_counter_overflow_closes_without_wrapping() {
+    fn minecraft_tick_counter_wraps_without_reusing_tick_sequence() {
         let mut gate = TickPermitCoordinator::with_epoch(epoch()).unwrap();
         let now = start();
-        let request = gate.request_tick_at(epoch(), u64::MAX, now).unwrap();
+        let request = gate.request_tick_at(epoch(), u32::MAX, now).unwrap();
         assert!(gate
             .grant_at(epoch(), request.sequence(), now, Vec::new())
             .unwrap()
             .try_begin_tick());
-        assert_eq!(
-            gate.acknowledge(epoch(), request.sequence(), 0),
-            Err(TickCoordinatorError::Fault(
-                TickGateFault::TickCounterDidNotAdvanceOnce
-            ))
-        );
-        assert_eq!(gate.epoch(), None);
+        gate.acknowledge(epoch(), request.sequence(), 0).unwrap();
+        assert_eq!(gate.last_acknowledged_tick_counter, Some(0));
+        assert_eq!(gate.next_sequence, Some(2));
+        let next = gate.request_tick_at(epoch(), 0, now).unwrap();
+        assert_eq!(next.sequence(), 2);
     }
 
     #[test]
