@@ -24,7 +24,9 @@ use crate::{
         JavaContaminationMap, JavaContaminationSnapshot, CREATE_BLOCK_ENTITY_MASK,
         JAVA_BLOCK_ENTITY_MASK,
     },
+    m3_tick_gate::M3TickGate,
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
+    tick_authority::TickGateFault,
     type_ownership::OwnershipDecision,
     world_authority::WorldAuthorityLease,
 };
@@ -33,7 +35,7 @@ use jni::{
     jni_sig, jni_str,
     objects::{Global, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
     strings::JNIString,
-    sys::{jfloat, jint, jlong},
+    sys::{jboolean, jfloat, jint, jlong},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
 };
 #[cfg(target_os = "linux")]
@@ -789,6 +791,7 @@ struct Phase4CallbackState {
     phase7_probe: bool,
     phase10_probe: bool,
     phase8_world_state_probe: bool,
+    m3_tick_gate: Option<M3TickGate<'static>>,
     phase8_promotion_context: Option<Phase8PromotionContext>,
     phase8_promotion_saved_state: Mutex<Option<Phase8PromotionSavedState>>,
     phase8_promotion_save_failure: Mutex<Option<String>>,
@@ -809,6 +812,7 @@ impl Phase4CallbackState {
         phase10_probe: bool,
         phase8_world_state_probe: bool,
         phase8_promotion_context: Option<Phase8PromotionContext>,
+        m3_tick_gate: Option<M3TickGate<'static>>,
     ) -> Self {
         Self {
             server_started: AtomicBool::new(false),
@@ -827,6 +831,7 @@ impl Phase4CallbackState {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_tick_gate,
             phase8_promotion_context,
             phase8_promotion_saved_state: Mutex::new(None),
             phase8_promotion_save_failure: Mutex::new(None),
@@ -1490,6 +1495,20 @@ pub struct JavaCallbackRuntime {
     jni_owner_thread: thread::ThreadId,
 }
 
+/// Mutually constrained probes selected for an embedded Fabric fixture launch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EmbeddedFabricProbes {
+    pub tick_dispatch: bool,
+    pub phase5: bool,
+    pub phase6: bool,
+    pub phase7: bool,
+    pub phase10: bool,
+    pub phase8_world_state: bool,
+    pub phase8_runtime_requirement: bool,
+    pub phase8_promotion: bool,
+    pub m3_tick_gate: bool,
+}
+
 impl JavaCallbackRuntime {
     pub fn start(callback_jar: &Path) -> Result<Self, String> {
         if !callback_jar.is_file() {
@@ -1522,15 +1541,19 @@ impl JavaCallbackRuntime {
     pub fn start_embedded_fabric(
         config_path: &Path,
         game_directory: Option<&Path>,
-        tick_probe: bool,
-        phase5_probe: bool,
-        phase6_probe: bool,
-        phase7_probe: bool,
-        phase10_probe: bool,
-        phase8_world_state_probe: bool,
-        phase8_runtime_requirement_probe: bool,
-        phase8_promotion_probe: bool,
+        probes: EmbeddedFabricProbes,
     ) -> Result<Self, String> {
+        let EmbeddedFabricProbes {
+            tick_dispatch: tick_probe,
+            phase5: phase5_probe,
+            phase6: phase6_probe,
+            phase7: phase7_probe,
+            phase10: phase10_probe,
+            phase8_world_state: phase8_world_state_probe,
+            phase8_runtime_requirement: phase8_runtime_requirement_probe,
+            phase8_promotion: phase8_promotion_probe,
+            m3_tick_gate: m3_tick_gate_probe,
+        } = probes;
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
@@ -1548,6 +1571,18 @@ impl JavaCallbackRuntime {
             return Err(
                 "Phase 8 promotion requires guarded tick dispatch, world state, and runtime requirement probes".into(),
             );
+        }
+        if m3_tick_gate_probe
+            && (tick_probe
+                || phase5_probe
+                || phase6_probe
+                || phase7_probe
+                || phase10_probe
+                || phase8_world_state_probe
+                || phase8_runtime_requirement_probe
+                || phase8_promotion_probe)
+        {
+            return Err("M3 tick-gate probe is isolated from every Phase 4–10 event probe".into());
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -1735,6 +1770,9 @@ impl JavaCallbackRuntime {
         {
             jvm_options.push("-Drsfabric.phase8.promotionForceSaveProofFailure=true".into());
         }
+        if m3_tick_gate_probe {
+            jvm_options.push("-Drsfabric.m3.tickGate=true".into());
+        }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
@@ -1794,16 +1832,31 @@ impl JavaCallbackRuntime {
             });
         #[cfg(not(target_os = "linux"))]
         let promotion_context = None;
+        retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
+        let m3_tick_gate = if m3_tick_gate_probe {
+            Some(
+                M3TickGate::new(
+                    EMBEDDED_WORLD_AUTHORITY
+                        .get()
+                        .expect("world authority was retained immediately above"),
+                )
+                .map_err(|error| {
+                    format!("cannot initialize M3 tick-gate coordinator: {error:?}")
+                })?,
+            )
+        } else {
+            None
+        };
         let callbacks = Arc::new(Phase4CallbackState::new(
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
             promotion_context,
+            m3_tick_gate,
         ));
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
-        retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
@@ -1906,6 +1959,67 @@ impl JavaCallbackRuntime {
         self.phase4_callbacks
             .as_ref()
             .and_then(|callbacks| callbacks.failure())
+    }
+
+    pub fn m3_tick_gate_service_pending(&self) -> Result<bool, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate needs embedded Fabric".to_string())?;
+        let gate = callbacks
+            .m3_tick_gate
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())?;
+        gate.service_pending_request()
+            .map_err(|fault| format!("M3 tick grant rejected: {fault:?}"))
+    }
+
+    pub fn m3_tick_gate_acknowledged_ticks(&self) -> Result<u64, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::acknowledged_ticks)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_tick_gate_failure(&self) -> Result<Option<TickGateFault>, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::failure)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.
+    pub fn flush_m3_tick_gate_observation(&self) -> Result<(), String> {
+        self.require_jni_owner_thread("flush the M3 tick-gate observation")?;
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick-gate smoke needs embedded Fabric".to_string())?;
+        if callbacks.m3_tick_gate.is_none() || !self.embedded_fabric {
+            return Err("M3 observation flush requires the isolated M3 fixture".into());
+        }
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                environment.call_static_method(
+                    bridge_class,
+                    jni_str!("flushM3TickGateObservation"),
+                    jni_sig!("()V"),
+                    &[],
+                )?;
+                Ok(())
+            })
+            .map_err(|error| format!("cannot flush the M3 tick-gate observation: {error}"))
     }
 
     pub fn phase4_server_class(&self) -> Option<String> {
@@ -2226,6 +2340,21 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_tick_listener_registered as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeRequestM3Tick"),
+                            jni_str!("(Ljava/lang/Object;I)J"),
+                            m3_request_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3Tick"),
+                            jni_str!("(Ljava/lang/Object;J)Z"),
+                            m3_begin_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeAcknowledgeM3Tick"),
+                            jni_str!("(Ljava/lang/Object;JI)Z"),
+                            m3_acknowledge_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
@@ -2454,6 +2583,16 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback had no matching start".into())
                     } else {
                         callbacks.server_stopped.store(true, Ordering::Release);
+                        if callbacks
+                            .m3_tick_gate
+                            .as_ref()
+                            .is_some_and(|gate| !gate.close_after_server_stop())
+                        {
+                            return Err(
+                                "M3 server stopped with an unanswered or unacknowledged tick permit"
+                                    .into(),
+                            );
+                        }
                         let mut handles = callbacks
                             .phase6_handles
                             .lock()
@@ -2513,6 +2652,97 @@ extern "system" fn phase4_tick_listener_registered<'local>(mut unowned_env: EnvU
                 )?;
             }
             Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_request_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_counter_before: jint,
+) -> jlong {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jlong> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(0);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 tick request arrived outside the live server lifecycle".into());
+                return Ok(0);
+            }
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 tick request arrived with no configured coordinator".into());
+                return Ok(0);
+            };
+            Ok(gate
+                .request_and_wait(tick_counter_before as u32)
+                .and_then(|sequence| jlong::try_from(sequence).ok())
+                .unwrap_or(0))
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 begin callback arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            let admitted = !server.is_null()
+                && sequence > 0
+                && callbacks.server_started.load(Ordering::Acquire)
+                && !callbacks.server_stopped.load(Ordering::Acquire)
+                && gate.begin_tick(sequence as u64);
+            if !admitted {
+                callbacks
+                    .fail("M3 tick permit could not be claimed at the Java tick boundary".into());
+            }
+            Ok(admitted)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_acknowledge_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    tick_counter_after: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 acknowledgement arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            let acknowledged = !server.is_null()
+                && sequence > 0
+                && callbacks.server_started.load(Ordering::Acquire)
+                && !callbacks.server_stopped.load(Ordering::Acquire)
+                && gate.acknowledge_tick(sequence as u64, tick_counter_after as u32);
+            if !acknowledged {
+                callbacks.fail(format!(
+                    "M3 Java tick acknowledgement failed: sequence={sequence}, tick_after={tick_counter_after}, coordinator_failure={:?}",
+                    gate.failure()
+                ));
+            }
+            Ok(acknowledged)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

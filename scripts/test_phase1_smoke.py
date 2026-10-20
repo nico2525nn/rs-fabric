@@ -85,6 +85,21 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "response-body probe limit"):
             phase1.validate_response_budget(0, 0, phase1.MAX_TOTAL_RESPONSE_BODY_BYTES + 1)
 
+    def test_fabric_server_packet_profile_is_separately_bounded(self):
+        phase1.validate_response_budget(
+            phase1.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
+            phase1.MAX_RESPONSE_CHUNK_COUNT,
+            phase1.MAX_TOTAL_RESPONSE_BODY_BYTES,
+            phase1.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
+        )
+        with self.assertRaisesRegex(ValueError, "65536-packet probe limit"):
+            phase1.validate_response_budget(
+                phase1.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT + 1,
+                0,
+                0,
+                phase1.FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT,
+            )
+
     def test_probe_timeout_is_finite_positive_and_bounded(self):
         for value in (0, -1, float("inf"), float("nan"), phase1.MAX_PROBE_TIMEOUT_SECONDS + 1):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "probe timeout"):

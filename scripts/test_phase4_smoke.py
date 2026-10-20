@@ -127,6 +127,16 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_success_and_denial_are_isolated_scenarios(self):
+        self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
+        self.assertEqual(("m3-tick-gate-deny",), selected_smoke_modes(m3_tick_gate_deny=True))
+        self.assertEqual(
+            ("m3-tick-gate", "m3-tick-gate-deny"),
+            selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),
+        )
+        with self.assertRaises(ValueError):
+            selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
+
     def test_phase8_guard_includes_every_prior_phase_scenario(self):
         self.assertEqual(
             ("noop", "tick", "phase5", "phase6", "phase7", "phase8-guard"),

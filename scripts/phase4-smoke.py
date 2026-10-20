@@ -535,6 +535,8 @@ def launch_scenario(
         "phase11": "PHASE10_CREATE_TYPE_SPATIAL_OK",
         "phase10-restart": "PHASE10_CREATE_TYPE_SPATIAL_OK",
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
+        "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+        "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
     }[mode]
     try:
         read_until(
@@ -585,6 +587,16 @@ def launch_scenario(
                 60,
                 "zero-interest probe initialization",
             )
+        elif mode.startswith("m3-"):
+            read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: "RS_FABRIC_M3_TICK_OBSERVER_REGISTERED" in line,
+                60,
+                "real Minecraft tick-gate observer registration",
+            )
         else:
             read_until(
                 process,
@@ -606,6 +618,8 @@ def launch_scenario(
             "phase11": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase10-restart": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
+            "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_READY",
+            "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
         }[mode]
         ready = read_until(
             process,
@@ -618,7 +632,9 @@ def launch_scenario(
         )
         custom_level_data = run_directory / "phase8-custom-world" / "level.dat"
         default_level_data = run_directory / "world" / "level.dat"
-        if not custom_level_data.is_file() or default_level_data.exists():
+        if mode != "m3-tick-gate-deny" and (
+            not custom_level_data.is_file() or default_level_data.exists()
+        ):
             raise AssertionError(
                 "Minecraft must load and save the same custom level-name root claimed by Rust; "
                 f"custom={custom_level_data}, default={default_level_data}"
@@ -630,37 +646,48 @@ def launch_scenario(
         ):
             if not start_dispatches_match or int(start_dispatches_match.group(1)) < 40:
                 raise AssertionError(f"tick path was not ready after 40 event dispatches: {ready}")
-        elif not start_native_ticks_match:
+        elif not mode.startswith("m3-") and not start_native_ticks_match:
             raise AssertionError(f"no-op path did not report its active native ticks: {ready}")
 
-        try:
-            subprocess.run(
-                [
+        if mode == "m3-tick-gate-deny":
+            completion = ready
+        else:
+            try:
+                server_port = java_port if mode == "m3-tick-gate" else rust_port
+                client_command = [
                     sys.executable,
                     str(repository / "scripts" / "phase1-smoke.py"),
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    str(rust_port),
-                ],
-                cwd=repository,
-                env=environment,
-                check=True,
-                timeout=300,
-            )
-        finally:
-            # Always release the embedded server, even when the protocol client fails.
-            protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
+                    str(server_port),
+                ]
+                if mode == "m3-tick-gate":
+                    # Vanilla sends its first keep-alive later and sends more
+                    # per-tick packets than the bounded Rust Only fixture.
+                    client_command.extend(
+                        ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
+                    )
+                subprocess.run(
+                    client_command,
+                    cwd=repository,
+                    env=environment,
+                    check=True,
+                    timeout=300,
+                )
+            finally:
+                # Always release an M3 permit wait or the Phase 4 protocol gate.
+                protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
 
-        completion = read_until(
-            process,
-            reader,
-            lines,
-            seen,
-            lambda line: completed_marker in line,
-            900,
-            f"{mode} guarded-dispatch proof",
-        )
+            completion = read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: completed_marker in line,
+                900,
+                f"{mode} guarded-dispatch proof",
+            )
         combined = "".join(seen)
         if mode == "phase11":
             if "Calling other JNI functions in the scope of Get/ReleasePrimitiveArrayCritical" in combined:
@@ -705,6 +732,49 @@ def launch_scenario(
             ):
                 raise AssertionError(
                     f"native Rust ticking did not continue during protocol traffic: {ready} / {completion}"
+                )
+        elif mode.startswith("m3-"):
+            gate_counts = re.search(
+                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?) "
+                r"rust_grants=(\d+) java_acks=(\d+) failure=([^\s]+)",
+                completion,
+            )
+            observer_line = next(
+                (line for line in seen if "RS_FABRIC_M3_TICK_OBSERVER start=" in line), None
+            )
+            observer_counts = re.search(r"start=(\d+) end=(\d+)", observer_line or "")
+            if not gate_counts or not observer_line or not observer_counts:
+                raise AssertionError(
+                    f"M3 gate or actual Fabric START/END observer evidence is incomplete: "
+                    f"{completion} / {observer_line}"
+                )
+            rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
+            start_ticks, end_ticks = map(int, observer_counts.groups())
+            if mode == "m3-tick-gate":
+                if (
+                    rust_grants < 40
+                    or java_acks != rust_grants
+                    or start_ticks != java_acks
+                    or end_ticks != java_acks
+                    or gate_counts.group(4) != "None"
+                    or "RS_FABRIC_M3_TICK_CANCELLED" in combined
+                    or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
+                ):
+                    raise AssertionError(
+                        f"Rust grants did not match each completed real Minecraft tick: "
+                        f"{completion} / {observer_line}"
+                    )
+            elif (
+                rust_grants != 0
+                or java_acks != 0
+                or start_ticks != 0
+                or end_ticks != 0
+                or gate_counts.group(4) != "Some(PermitDeadlineExpired)"
+                or "RS_FABRIC_M3_TICK_CANCELLED reason=permit-denied ticks=0" not in combined
+            ):
+                raise AssertionError(
+                    f"expired Rust permit was not cancelled before the first Minecraft tick: "
+                    f"{completion} / {observer_line}"
                 )
         elif mode == "phase8-guard":
             callback_line = next(
@@ -1099,7 +1169,19 @@ def selected_smoke_modes(
     include_phase8_runtime_guard=False,
     phase10_only=False,
     phase11_only=False,
+    m3_tick_gate=False,
+    m3_tick_gate_deny=False,
 ):
+    if m3_tick_gate or m3_tick_gate_deny:
+        if any((include_phase5, include_phase6, include_phase7, include_phase10,
+                include_phase11, include_phase8_runtime_guard, phase10_only, phase11_only)):
+            raise ValueError("M3 tick-gate modes run as isolated scenarios")
+        modes = []
+        if m3_tick_gate:
+            modes.append("m3-tick-gate")
+        if m3_tick_gate_deny:
+            modes.append("m3-tick-gate-deny")
+        return tuple(modes)
     if phase11_only:
         if not include_phase11:
             raise ValueError("--phase11-only requires --include-phase11")
@@ -1141,6 +1223,8 @@ def run_smoke(
     include_phase8_runtime_guard=False,
     phase10_only=False,
     phase11_only=False,
+    m3_tick_gate=False,
+    m3_tick_gate_deny=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -1151,6 +1235,8 @@ def run_smoke(
         include_phase8_runtime_guard,
         phase10_only,
         phase11_only,
+        m3_tick_gate,
+        m3_tick_gate_deny,
     )
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
@@ -1391,6 +1477,16 @@ if __name__ == "__main__":
         action="store_true",
         help="run Phase 5–7 scenarios and verify Phase 8 runtime invalidation before normal stop",
     )
+    parser.add_argument(
+        "--m3-tick-gate",
+        action="store_true",
+        help="gate real MinecraftServer ticks on Rust permits, then connect a Protocol 763 client",
+    )
+    parser.add_argument(
+        "--m3-tick-gate-deny",
+        action="store_true",
+        help="withhold the first M3 permit and prove cancellation before Fabric START/END tick events",
+    )
     arguments = parser.parse_args()
     run_smoke(
         include_phase5=arguments.include_phase5 or arguments.include_phase6 or arguments.include_phase7,
@@ -1401,4 +1497,6 @@ if __name__ == "__main__":
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
         phase10_only=arguments.phase10_only,
         phase11_only=arguments.phase11_only,
+        m3_tick_gate=arguments.m3_tick_gate,
+        m3_tick_gate_deny=arguments.m3_tick_gate_deny,
     )

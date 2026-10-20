@@ -121,6 +121,9 @@ public final class PostMixinObserverAgent {
     private static volatile SessionPathEvidenceProvider sessionPathEvidenceProvider;
     private static volatile AuthenticatedBindEvidenceProvider authenticatedBindEvidenceProvider;
     private static volatile ServerSetupEvidenceProvider serverSetupEvidenceProvider;
+    private static volatile Path activeObservationReport;
+    private static volatile PostMixinClassFileTransformer activePostMixinTransformer;
+    private static final Object OBSERVATION_REPORT_WRITE_LOCK = new Object();
     private static final int MAXIMUM_GAME_TRANSFORMER_SOURCE_BYTES = 16 * 1024 * 1024;
 
     private PostMixinObserverAgent() {}
@@ -1676,6 +1679,8 @@ public final class PostMixinObserverAgent {
                 maximumClasses);
 
         instrumentation.addTransformer(transformer, false);
+        activeObservationReport = output;
+        activePostMixinTransformer = transformer;
         if (worldAuthorityFd != null) {
             int descriptor;
             try {
@@ -1709,6 +1714,21 @@ public final class PostMixinObserverAgent {
                 includePrefixes, probeClass, maximumClasses);
     }
 
+    /** Writes the completed embedded M3 fixture snapshot before its Rust-owned process exits. */
+    public static void flushM3TickGateObservation() {
+        if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
+            throw new IllegalStateException("M3 observation flush is unavailable outside the isolated M3 fixture");
+        }
+        Path output = activeObservationReport;
+        PostMixinClassFileTransformer transformer = activePostMixinTransformer;
+        if (output == null || transformer == null) {
+            throw new IllegalStateException("post-Mixin observer did not initialize before the M3 fixture");
+        }
+        if (!writeReport(output, transformer.reportJson())) {
+            throw new IllegalStateException("post-Mixin observer could not publish the current M3 fixture report");
+        }
+    }
+
     private static List<String> parsePrefixes(String value) {
         List<String> prefixes = Arrays.stream(value.split("[,;]"))
                 .map(String::trim)
@@ -1733,29 +1753,37 @@ public final class PostMixinObserverAgent {
         return maximum;
     }
 
-    private static void writeReport(Path output, String reportJson) {
-        Path parent = output.getParent();
-        Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
-        try {
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.writeString(temporary, reportJson, StandardCharsets.UTF_8);
+    private static boolean writeReport(Path output, String reportJson) {
+        synchronized (OBSERVATION_REPORT_WRITE_LOCK) {
+            Path parent = output.getParent();
+            Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
             try {
-                Files.move(temporary, output,
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
-            }
-            System.err.printf("RS Fabric class observation written: %s%n", output);
-        } catch (IOException error) {
-            System.err.printf("RS Fabric class observation failed: %s%n", error);
-            error.printStackTrace(System.err);
-            try {
-                Files.deleteIfExists(temporary);
-            } catch (IOException cleanupError) {
-                error.addSuppressed(cleanupError);
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                Files.writeString(temporary, reportJson, StandardCharsets.UTF_8);
+                try {
+                    Files.move(temporary, output,
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
+                }
+                if (!Files.isRegularFile(output)
+                        || !Files.readString(output, StandardCharsets.UTF_8).equals(reportJson)) {
+                    throw new IOException("published post-Mixin report did not match the current snapshot");
+                }
+                System.err.printf("RS Fabric class observation written: %s%n", output);
+                return true;
+            } catch (IOException error) {
+                System.err.printf("RS Fabric class observation failed: %s%n", error);
+                error.printStackTrace(System.err);
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException cleanupError) {
+                    error.addSuppressed(cleanupError);
+                }
+                return false;
             }
         }
     }
