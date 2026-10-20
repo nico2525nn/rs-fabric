@@ -809,7 +809,7 @@ The M3-only `MinecraftServerTickGateMixin` is selected through `FrontendMixinCon
 
 | Check | Result | Persistent evidence |
 |---|---|---|
-| Gradle `clean test build` through `scripts/phase4-smoke.py` | Pass: `BUILD SUCCESSFUL`, 63 actionable tasks; the new `FrontendMixinConfigPluginTest` passes and proves the gate Mixin is absent from ordinary launches and selected by the explicit property. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-tick-gates-mixin-isolated.log`, SHA-256 `214ee23857c30e767c1e2a09dc6c51f3de03f8506259ced6bec8a39731e95491`; test XML `fabric-frontend/build/test-results/test/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml` |
+| Gradle clean `test build` on reviewed PR head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` (product sources remain `3316589534873e2a79b88bae65a602c1b130fc74`) | Pass: `BUILD SUCCESSFUL`, all 55 actionable tasks executed after `clean`; the `FrontendMixinConfigPluginTest` passed and proves the gate Mixin is absent from ordinary launches and selected by the explicit property. The earlier integrated runner was incremental; it did compile/test the added Mixin, but did not perform `clean` or `build`. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-head-769b77ac-gradle-clean-test-build.log`, SHA-256 `967a58c764b7427aaedec99edcfff973d1d9930d0275cad666885073777ead10`; test XML `fabric-frontend/build/test-results/test/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml` |
 | Standalone Loom Phase 2 runtime | Pass: transformed `MinecraftServer` was observed after Mixin application and the standalone Fabric server saved/stopped. The M3-only injector remained disabled in this launch. | Same formal log; transformed class size 100,861 bytes, SHA-256 `d99d47710c1ec26f27f70718b2cab726be8c6e7374a22e27a87b78a7cb7f4e14`, marker `rs-fabric-phase2-post-mixin-v1` |
 | Rust default tests | Pass: 210 library, 4 binary, 1 CLI gate, and 1 compile-fail doctest; 1 intentionally ignored. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-rust-default.log`, SHA-256 `b5f94dfa78b6e92d99fdde59bd8f610a7daa37546374f22122b9dc0797940407` |
 | Rust `jvm-callback` tests | Pass: 216 library, 6 binary, and 1 compile-fail doctest; 1 intentionally ignored. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-rust-jvm.log`, SHA-256 `28c53417865666d92363f07e1796637e5475d89f2d31835de1986fbd4a519f0a` |
@@ -829,7 +829,20 @@ RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
 python3 -u scripts/phase4-smoke.py --m3-tick-gate --m3-tick-gate-deny
 ```
 
+The reviewer-requested clean Gradle rerun was invoked from `fabric-frontend/` with:
+
+```text
+TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+./gradlew --no-daemon \
+  -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 \
+  -Dorg.gradle.java.installations.paths=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  clean test build
+```
+
 `PLAN.md` remained unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. `docs/goal/MASTER_PLAN.md` remains byte-identical to untouched `/run/media/nico/d/学校/app/rs-fabric/PLAN2.md` at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+Independent review of exact ledger head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` scored 6/10 and found one P2: the cited integrated smoke log was incorrectly described as a clean `test build`, and the available clean Gradle log predated the added Mixin. The corrected clean build above ran after review on that exact source tree and passed all 55 actionable tasks. No source or workflow findings were reported. The ledger correction and synchronized PR body are being prepared for an exact-head follow-up review; PR #66 remains Draft until that review has no actionable findings.
 
 ### Evidence limits and next M3 work
 
