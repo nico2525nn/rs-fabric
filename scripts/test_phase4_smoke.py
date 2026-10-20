@@ -16,6 +16,8 @@ smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
+markers_are_ordered = smoke_module.markers_are_ordered
+server_properties = smoke_module.server_properties
 
 
 def nbt_string(value):
@@ -128,6 +130,26 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_stop_completion_follows_java_release_and_rust_cleanup(self):
+        self.assertTrue(
+            markers_are_ordered(
+                "java refs released rust callback complete scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+        self.assertFalse(
+            markers_are_ordered(
+                "rust callback complete java refs released scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+        self.assertFalse(
+            markers_are_ordered(
+                "java refs released scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+
     def test_m3_failure_allows_only_one_already_granted_tick_to_drain(self):
         self.assertTrue(m3_failure_drain_is_bounded(80, 80))
         self.assertTrue(m3_failure_drain_is_bounded(80, 81))
@@ -154,11 +176,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(m3_rust_transport_failure=True),
         )
         self.assertEqual(
+            ("m3-whitelist-deny",),
+            selected_smoke_modes(m3_whitelist_deny=True),
+        )
+        self.assertEqual(
             ("m3-prestart-transport-failure",),
             selected_smoke_modes(m3_prestart_transport_failure=True),
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_session_failure=True, include_phase5=True)
+
+    def test_whitelist_regression_scenario_enables_minecraft_whitelist(self):
+        self.assertNotIn("white-list=true", server_properties(25566))
+        self.assertIn("white-list=true", server_properties(25566, whitelist_enabled=True))
 
     def test_failure_client_uses_the_real_protocol_probe_and_holds_it_open(self):
         completed = mock.Mock(returncode=0, stdout="M3_FAILURE_CLIENT_DISCONNECTED after_login=true\n")

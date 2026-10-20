@@ -114,6 +114,16 @@ public final class M3PlayerSessionBridge {
                 } catch (Throwable ignored) {
                     cause.addSuppressed(ignored);
                 }
+                if (boundGeneration != generation) {
+                    try {
+                        invoke(FINISH_CLOSE, generation);
+                        System.out.printf(
+                                "RS_FABRIC_M3_RUST_PLAYER_SESSION_REJECTED_CLOSED generation=%d%n",
+                                generation);
+                    } catch (Throwable ignored) {
+                        cause.addSuppressed(ignored);
+                    }
+                }
             }
             System.err.printf(
                     "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=%d error=%s message=%s%n",
@@ -142,11 +152,21 @@ public final class M3PlayerSessionBridge {
 
         GameProfile profile = new GameProfile(uuid, descriptor[1]);
         applyProfileProperties(profile, descriptor[2]);
+        SocketAddress remoteAddress = new InetSocketAddress(InetAddress.getByName(descriptor[3]), 0);
+        Text joinFailure = server.getPlayerManager().checkCanJoin(remoteAddress, profile);
+        if (joinFailure != null) {
+            String reason = joinFailure.getString().replace('\n', ' ');
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_LOGIN_REJECTED generation=%d uuid=%s players=%d reason=%s%n",
+                    generation,
+                    uuid,
+                    server.getPlayerManager().getCurrentPlayerCount(),
+                    reason);
+            throw new IllegalStateException("Minecraft rejected the Rust-authenticated player: " + reason);
+        }
         ServerPlayerEntity player = server.getPlayerManager().createPlayer(profile);
         ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
-        AddressEmbeddedChannel channel = new AddressEmbeddedChannel(
-                connection,
-                new InetSocketAddress(InetAddress.getByName(descriptor[3]), 0));
+        AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
 
         boundServer = server;
         boundGeneration = generation;

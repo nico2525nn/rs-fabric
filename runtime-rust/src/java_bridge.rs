@@ -782,6 +782,7 @@ struct Phase4CallbackState {
     server_started: AtomicBool,
     server_lifecycle_observed: AtomicBool,
     server_stopped: AtomicBool,
+    server_stop_callback_complete: AtomicBool,
     server_stop_requested: AtomicBool,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
@@ -819,6 +820,7 @@ impl Phase4CallbackState {
             server_started: AtomicBool::new(false),
             server_lifecycle_observed: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
+            server_stop_callback_complete: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
@@ -891,6 +893,11 @@ impl Phase4CallbackState {
 
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
+    }
+
+    fn server_stop_pending(&self) -> bool {
+        self.server_stopped.load(Ordering::Acquire)
+            && !self.server_stop_callback_complete.load(Ordering::Acquire)
     }
 
     fn invalidate_runtime_requirement(&self, kind: &str, subject: &str) -> bool {
@@ -1939,9 +1946,17 @@ impl JavaCallbackRuntime {
     }
 
     pub fn phase4_server_stopped(&self) -> bool {
+        self.phase4_callbacks.as_ref().is_some_and(|callbacks| {
+            callbacks
+                .server_stop_callback_complete
+                .load(Ordering::Acquire)
+        })
+    }
+
+    pub fn phase4_server_stop_pending(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
-            .is_some_and(|callbacks| callbacks.server_stopped.load(Ordering::Acquire))
+            .is_some_and(|callbacks| callbacks.server_stop_pending())
     }
 
     pub fn phase4_dispatch_enabled(&self) -> bool {
@@ -2506,6 +2521,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_server_stopped as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("onServerStopCallbackComplete"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)V"),
+                            phase4_server_stop_callback_complete as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onTickListenerRegistered"),
                             jni_str!("()V"),
                             phase4_tick_listener_registered as *mut std::ffi::c_void,
@@ -2732,6 +2752,9 @@ extern "system" fn phase4_server_started<'local>(
                     } else {
                         callbacks.server_stopped.store(false, Ordering::Release);
                         callbacks
+                            .server_stop_callback_complete
+                            .store(false, Ordering::Release);
+                        callbacks
                             .server_stop_requested
                             .store(false, Ordering::Release);
                         Ok(())
@@ -2762,6 +2785,9 @@ extern "system" fn phase4_server_starting<'local>(
             callbacks
                 .server_lifecycle_observed
                 .store(true, Ordering::Release);
+            callbacks
+                .server_stop_callback_complete
+                .store(false, Ordering::Release);
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity));
             if let Err(message) = outcome {
@@ -2836,6 +2862,75 @@ extern "system" fn phase4_server_stopped<'local>(
                 });
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_server_stop_callback_complete<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+    failure: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 4 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let stop_callback_started = callbacks.server_stopped.load(Ordering::Acquire);
+            // Enter the pending terminal state before publishing a hook failure;
+            // the owner loop must wait for the rest of Java and JNI cleanup.
+            callbacks.server_started.store(false, Ordering::Release);
+            callbacks.server_stopped.store(true, Ordering::Release);
+            let reported_failure = match jstring_to_rust(
+                environment,
+                &failure,
+                "Fabric server-stop callback failure",
+            ) {
+                Ok(failure) if !failure.is_empty() => {
+                    callbacks.fail(format!("Fabric server-stop cleanup failed: {failure}"));
+                    Some(failure)
+                }
+                Ok(_) => None,
+                Err(error) => {
+                    let message = format!("cannot read Fabric server-stop cleanup failure: {error}");
+                    callbacks.fail(message.clone());
+                    Some(message)
+                }
+            };
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+                .and_then(|()| {
+                    if !stop_callback_started {
+                        Err("Fabric bridge completed server-stop cleanup without the stopped callback".into())
+                    } else if callbacks.server_stop_callback_complete.load(Ordering::Acquire) {
+                        Err("Fabric server-stop completion callback was repeated".into())
+                    } else {
+                        Ok(())
+                    }
+                });
+            if let Err(message) = &outcome {
+                callbacks.fail(message.clone());
+            }
+            println!("RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE");
+            callbacks
+                .server_stop_callback_complete
+                .store(true, Ordering::Release);
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            if let Some(message) = reported_failure {
+                throw_phase4_callback_error(
+                    environment,
+                    callbacks,
+                    format!("Fabric server-stop cleanup failed: {message}"),
+                )?;
             }
             Ok(())
         })
@@ -4035,5 +4130,29 @@ mod jni_owner_thread_tests {
         assert!(error.contains("cannot dispatch a Fabric tick"), "{error}");
         assert!(error.contains(&format!("{foreign_thread:?}")), "{error}");
         assert!(error.contains(&format!("{owner_thread:?}")), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod phase4_stop_lifecycle_tests {
+    use std::sync::atomic::Ordering;
+
+    use super::Phase4CallbackState;
+
+    #[test]
+    fn stop_is_pending_until_the_post_cleanup_callback_completes() {
+        let callbacks = Phase4CallbackState::new(false, false, false, None, None);
+
+        assert!(!callbacks.server_stop_pending());
+        callbacks.server_stopped.store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert!(!callbacks
+            .server_stop_callback_complete
+            .load(Ordering::Acquire));
+
+        callbacks
+            .server_stop_callback_complete
+            .store(true, Ordering::Release);
+        assert!(!callbacks.server_stop_pending());
     }
 }
