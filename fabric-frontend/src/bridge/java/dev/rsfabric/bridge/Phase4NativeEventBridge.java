@@ -675,8 +675,8 @@ public final class Phase4NativeEventBridge {
         if (SERVER.get() != null || SERVER_THREAD.get() != null || serverStarted || serverStopped) {
             throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer before startup");
         }
-        SERVER.set(server);
         SERVER_THREAD.set(Thread.currentThread());
+        SERVER.set(server);
         serverStarted = false;
         serverStopped = false;
         System.out.printf(
