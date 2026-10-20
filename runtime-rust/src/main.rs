@@ -1193,7 +1193,7 @@ fn phase4_m3_player_session_failure(
                 break "saved-and-stopped";
             }
 
-            let launcher_alive = match runtime.phase4_launcher_alive() {
+            let startup_or_server_alive = match runtime.phase4_startup_or_server_alive() {
                 Ok(alive) => alive,
                 Err(error) => {
                     shutdown_detail = Some(error);
@@ -1202,7 +1202,7 @@ fn phase4_m3_player_session_failure(
             };
             match m3_failure_recovery_action(
                 runtime.phase4_server_lifecycle_observed(),
-                launcher_alive,
+                startup_or_server_alive,
                 stop_request_accepted,
             ) {
                 M3FailureRecoveryAction::RequestServerStop => {
@@ -1234,9 +1234,9 @@ fn phase4_m3_player_session_failure(
 
             if Instant::now() >= wait_notice_deadline {
                 eprintln!(
-                    "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} launcher_alive={} stop_request_accepted={} detail={:?}",
+                    "RS_FABRIC_M3_ERROR_SHUTDOWN_STILL_WAITING lifecycle_observed={} startup_or_server_alive={} stop_request_accepted={} detail={:?}",
                     runtime.phase4_server_lifecycle_observed(),
-                    launcher_alive,
+                    startup_or_server_alive,
                     stop_request_accepted,
                     shutdown_detail,
                 );

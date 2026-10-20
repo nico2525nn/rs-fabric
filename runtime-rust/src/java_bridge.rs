@@ -1921,15 +1921,15 @@ impl JavaCallbackRuntime {
             .is_some_and(|callbacks| callbacks.server_lifecycle_observed.load(Ordering::Acquire))
     }
 
-    pub fn phase4_launcher_alive(&self) -> Result<bool, String> {
-        self.require_jni_owner_thread("observe the embedded Fabric launcher")?;
+    pub fn phase4_startup_or_server_alive(&self) -> Result<bool, String> {
+        self.require_jni_owner_thread("observe the embedded Fabric startup/server thread")?;
         let bridge_class = self.require_bridge_class()?;
         self.java_vm
             .attach_current_thread(|environment| -> jni::errors::Result<bool> {
                 environment
                     .call_static_method(
                         bridge_class,
-                        jni_str!("isLauncherAlive"),
+                        jni_str!("isStartupOrServerThreadAlive"),
                         jni_sig!("()Z"),
                         &[],
                     )?
