@@ -6,6 +6,7 @@ import collections
 import hashlib
 import json
 import math
+import re
 import socket
 import struct
 import time
@@ -25,6 +26,11 @@ PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbo
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
+
+
+def validate_offline_username(username):
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,16}", username):
+        raise ValueError("offline username must contain 1–16 ASCII letters, digits, or underscores")
 
 
 def encode_varint(value):
@@ -545,6 +551,7 @@ def verify_login_and_chunks(
     port,
     timeout,
     *,
+    username="Phase1Smoke",
     require_fixed_spawn=True,
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
     expect_block_update=None,
@@ -558,14 +565,17 @@ def verify_login_and_chunks(
     hold_open_seconds=0.0,
 ):
     validate_probe_timeout(timeout)
+    validate_offline_username(username)
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
-    username = b"Phase1Smoke"
-    login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
+    username_bytes = username.encode("ascii")
+    login_start = packet(
+        encode_varint(0) + encode_varint(len(username_bytes)) + username_bytes + b"\x00"
+    )
     with socket.create_connection((host, port), timeout=timeout) as sock:
         sock.settimeout(timeout)
         # Deliberately coalesce handshake and login start into one TCP write.
@@ -855,6 +865,11 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--timeout", type=float, default=12.0)
+    parser.add_argument(
+        "--username",
+        default="Phase1Smoke",
+        help="bounded offline test identity (1–16 ASCII letters, digits, or underscores)",
+    )
     parser.add_argument("--allow-variable-spawn", action="store_true")
     parser.add_argument(
         "--allow-uncompressed",
@@ -907,6 +922,10 @@ def main():
     )
     parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
+    try:
+        validate_offline_username(args.username)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
 
     expected_block_update = None
     if args.expect_block_update is not None:
@@ -965,6 +984,7 @@ def main():
             args.host,
             args.port,
             args.timeout,
+            username=args.username,
             require_fixed_spawn=not args.allow_variable_spawn,
             max_response_packet_count=(
                 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
