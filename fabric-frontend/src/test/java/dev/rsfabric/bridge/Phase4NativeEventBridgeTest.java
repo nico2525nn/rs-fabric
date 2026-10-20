@@ -4,11 +4,39 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class Phase4NativeEventBridgeTest {
+    @Test
+    void serverThreadHandoffRemainsInFlightUntilTheEarlyMixinCapture() throws Exception {
+        CountDownLatch threadStarted = new CountDownLatch(1);
+        CountDownLatch releaseThread = new CountDownLatch(1);
+        Thread serverThread = new Thread(() -> {
+            threadStarted.countDown();
+            try {
+                releaseThread.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, "Server thread");
+
+        serverThread.start();
+        try {
+            assertTrue(threadStarted.await(5, TimeUnit.SECONDS));
+            assertTrue(Phase4NativeEventBridge.hasLiveUncapturedMinecraftServerThread());
+        } finally {
+            releaseThread.countDown();
+            serverThread.join(5_000);
+        }
+
+        assertFalse(serverThread.isAlive());
+        assertFalse(Phase4NativeEventBridge.hasLiveUncapturedMinecraftServerThread());
+    }
+
     @Test
     void capturedServerThreadAffinityUsesThreadIdentityAndRejectsOtherThreads() throws Exception {
         Thread owner = Thread.currentThread();

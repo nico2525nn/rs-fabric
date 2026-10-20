@@ -94,32 +94,93 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void captureServer(MinecraftServer server) {
+        // Capture the live server and its owner thread before the M3 fixture
+        // prepares its marker chunk; preparation failures still need to enter
+        // the normal Minecraft stop/save path.
+        invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
+        serverCaptured = true;
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3TickTransactionApplier.reset();
             M3TickTransactionApplier.prepareMarkerChunk(server);
         }
-        invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
-        serverCaptured = true;
     }
 
     private static void releaseServer(MinecraftServer server) {
-        Phase10ContaminationTracker.clearAtServerStop(server);
+        Throwable failure = null;
+        failure = captureStopFailure(failure, () -> Phase10ContaminationTracker.clearAtServerStop(server));
         if (Boolean.getBoolean(PROMOTION_PROBE_PROPERTY)
                 && Boolean.getBoolean(PROMOTION_WORKER_PROPERTY)) {
-            verifyPromotionSave(server);
+            failure = captureStopFailure(failure, () -> verifyPromotionSave(server));
         }
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            failure = captureStopFailure(failure, () -> M3PlayerSessionBridge.serverStopped(server));
+            failure = captureStopFailure(failure, () -> M3TickTransactionApplier.reportSummary(server));
+            failure = captureStopFailure(
+                    failure,
+                    () -> System.out.printf(
+                            "RS_FABRIC_M3_TICK_OBSERVER start=%d end=%d%n",
+                            M3_START_TICKS.get(),
+                            M3_END_TICKS.get()));
+        }
+        failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
+        serverCaptured = false;
+        String failureDetails = describeStopFailure(failure);
+        failure = captureStopFailure(
+                failure,
+                () -> invokeBridge(
+                        "serverStopCallbackComplete",
+                        new Class<?>[] {Object.class, String.class},
+                        server,
+                        failureDetails));
+        if (failure != null) {
+            rethrowStopFailure(failure);
+        }
+    }
+
+    private static Throwable captureStopFailure(Throwable previousFailure, Runnable cleanup) {
         try {
-            if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
-                M3TickTransactionApplier.reportSummary(server);
-                System.out.printf(
-                        "RS_FABRIC_M3_TICK_OBSERVER start=%d end=%d%n",
-                        M3_START_TICKS.get(),
-                        M3_END_TICKS.get());
+            cleanup.run();
+        } catch (Throwable failure) {
+            if (previousFailure == null) {
+                return failure;
             }
-            invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
-        } finally {
-            serverCaptured = false;
+            if (previousFailure != failure) {
+                previousFailure.addSuppressed(failure);
+            }
         }
+        return previousFailure;
+    }
+
+    private static String describeStopFailure(Throwable failure) {
+        if (failure == null) {
+            return "";
+        }
+        StringBuilder details = new StringBuilder();
+        appendStopFailure(details, failure);
+        for (Throwable suppressed : failure.getSuppressed()) {
+            appendStopFailure(details, suppressed);
+        }
+        return details.toString();
+    }
+
+    private static void appendStopFailure(StringBuilder details, Throwable failure) {
+        if (!details.isEmpty()) {
+            details.append("; ");
+        }
+        details.append(failure.getClass().getName());
+        if (failure.getMessage() != null && !failure.getMessage().isBlank()) {
+            details.append(": ").append(failure.getMessage());
+        }
+    }
+
+    private static void rethrowStopFailure(Throwable failure) {
+        if (failure instanceof RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        throw new IllegalStateException("Fabric server-stop cleanup failed", failure);
     }
 
     private static void verifyPromotedWorldState(MinecraftServer server) {

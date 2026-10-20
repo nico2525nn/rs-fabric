@@ -33,7 +33,7 @@ use crate::{
 use jni::{
     errors::ThrowRuntimeExAndDefault,
     jni_sig, jni_str,
-    objects::{Global, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
+    objects::{Global, JByteArray, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
     strings::JNIString,
     sys::{jboolean, jfloat, jint, jlong},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
@@ -780,7 +780,9 @@ impl Phase6JavaObjectHandles {
 
 struct Phase4CallbackState {
     server_started: AtomicBool,
+    server_lifecycle_observed: AtomicBool,
     server_stopped: AtomicBool,
+    server_stop_callback_complete: AtomicBool,
     server_stop_requested: AtomicBool,
     listener_interest: AtomicU64,
     event_dispatches: AtomicU64,
@@ -816,7 +818,9 @@ impl Phase4CallbackState {
     ) -> Self {
         Self {
             server_started: AtomicBool::new(false),
+            server_lifecycle_observed: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
+            server_stop_callback_complete: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
             listener_interest: AtomicU64::new(0),
             event_dispatches: AtomicU64::new(0),
@@ -889,6 +893,11 @@ impl Phase4CallbackState {
 
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
+    }
+
+    fn server_stop_pending(&self) -> bool {
+        self.server_stopped.load(Ordering::Acquire)
+            && !self.server_stop_callback_complete.load(Ordering::Acquire)
     }
 
     fn invalidate_runtime_requirement(&self, kind: &str, subject: &str) -> bool {
@@ -1772,6 +1781,25 @@ impl JavaCallbackRuntime {
         }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push("-Drsfabric.m3.injectPlayerSessionFailureAfterBind=true".into());
+            }
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_SETUP_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push(
+                    "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation=true".into(),
+                );
+            }
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_BIND_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push(
+                    "-Drsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect=true".into(),
+                );
+            }
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -1908,10 +1936,41 @@ impl JavaCallbackRuntime {
             .is_some_and(|callbacks| callbacks.server_started.load(Ordering::Acquire))
     }
 
-    pub fn phase4_server_stopped(&self) -> bool {
+    pub fn phase4_server_lifecycle_observed(&self) -> bool {
         self.phase4_callbacks
             .as_ref()
-            .is_some_and(|callbacks| callbacks.server_stopped.load(Ordering::Acquire))
+            .is_some_and(|callbacks| callbacks.server_lifecycle_observed.load(Ordering::Acquire))
+    }
+
+    pub fn phase4_startup_or_server_alive(&self) -> Result<bool, String> {
+        self.require_jni_owner_thread("observe the embedded Fabric startup/server thread")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("isStartupOrServerThreadAlive"),
+                        jni_sig!("()Z"),
+                        &[],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot observe embedded Fabric launcher: {error}"))
+    }
+
+    pub fn phase4_server_stopped(&self) -> bool {
+        self.phase4_callbacks.as_ref().is_some_and(|callbacks| {
+            callbacks
+                .server_stop_callback_complete
+                .load(Ordering::Acquire)
+        })
+    }
+
+    pub fn phase4_server_stop_pending(&self) -> bool {
+        self.phase4_callbacks
+            .as_ref()
+            .is_some_and(|callbacks| callbacks.server_stop_pending())
     }
 
     pub fn phase4_dispatch_enabled(&self) -> bool {
@@ -1996,6 +2055,139 @@ impl JavaCallbackRuntime {
             .as_ref()
             .map(M3TickGate::failure)
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_open_player_session(
+        &self,
+        generation: u64,
+        uuid: &str,
+        username: &str,
+        properties_json: &str,
+        remote_address: &str,
+    ) -> Result<bool, String> {
+        self.require_jni_owner_thread("open an M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let uuid = environment.new_string(uuid)?;
+                let username = environment.new_string(username)?;
+                let properties = environment.new_string(properties_json)?;
+                let remote_address = environment.new_string(remote_address)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("openM3PlayerSession"),
+                        jni_sig!("(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"),
+                        &[
+                            JValue::Long(generation as jlong),
+                            JValue::Object(&uuid),
+                            JValue::Object(&username),
+                            JValue::Object(&properties),
+                            JValue::Object(&remote_address),
+                        ],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot open M3 Java player session: {error}"))
+    }
+
+    pub fn m3_send_player_packet(&self, generation: u64, frame: &[u8]) -> Result<bool, String> {
+        self.require_jni_owner_thread("send an M3 packet to Java")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let frame = environment.byte_array_from_slice(frame)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("enqueueM3PlayerPacket"),
+                        jni_sig!("(J[B)Z"),
+                        &[JValue::Long(generation as jlong), JValue::Object(&frame)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot enqueue an M3 Java-bound packet: {error}"))
+    }
+
+    pub fn m3_poll_player_packet(&self, generation: u64) -> Result<Option<Vec<u8>>, String> {
+        self.require_jni_owner_thread("poll an M3 Java player packet")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<Vec<u8>>> {
+                let packet = environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("pollM3PlayerPacket"),
+                        jni_sig!("(J)[B"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .l()?;
+                if packet.is_null() {
+                    Ok(None)
+                } else {
+                    let packet = JByteArray::cast_local(environment, packet)?;
+                    environment.convert_byte_array(&packet).map(Some)
+                }
+            })
+            .map_err(|error| format!("cannot poll an M3 Java player packet: {error}"))
+    }
+
+    pub fn m3_close_player_session(&self, generation: u64) -> Result<bool, String> {
+        self.require_jni_owner_thread("close an M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("closeM3PlayerSession"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot request M3 Java player close: {error}"))
+    }
+
+    pub fn m3_player_session_failure(&self, generation: u64) -> Result<Option<String>, String> {
+        self.require_jni_owner_thread("inspect the M3 Java player session")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<Option<String>> {
+                let failure = environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("m3PlayerSessionFailure"),
+                        jni_sig!("(J)Ljava/lang/String;"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .l()?;
+                if failure.is_null() {
+                    Ok(None)
+                } else {
+                    JString::cast_local(environment, failure)?
+                        .try_to_string(environment)
+                        .map(Some)
+                }
+            })
+            .map_err(|error| format!("cannot inspect the M3 Java player session: {error}"))
+    }
+
+    pub fn m3_player_session_closed(&self, generation: u64) -> Result<bool, String> {
+        self.require_jni_owner_thread("verify M3 Java player close")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("m3PlayerSessionClosed"),
+                        jni_sig!("(J)Z"),
+                        &[JValue::Long(generation as jlong)],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot verify M3 Java player close: {error}"))
     }
 
     /// Flushes the post-Mixin snapshot after the isolated M3 server-stop evidence is emitted.
@@ -2088,7 +2280,10 @@ impl JavaCallbackRuntime {
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err("embedded Fabric server stop was already requested".into());
+            // A stop request is a monotonic lifecycle transition. Callers may
+            // retry while recovering from a transport error; once the first
+            // request was accepted, repeating it is safely idempotent.
+            return Ok(());
         }
         let result = self
             .java_vm
@@ -2325,6 +2520,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                 let methods = unsafe {
                     [
                         NativeMethod::from_raw_parts(
+                            jni_str!("onServerStarting"),
+                            jni_str!("(Ljava/lang/Object;)V"),
+                            phase4_server_starting as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onServerStarted"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_started as *mut std::ffi::c_void,
@@ -2333,6 +2533,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("onServerStopped"),
                             jni_str!("(Ljava/lang/Object;)V"),
                             phase4_server_stopped as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("onServerStopCallbackComplete"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)V"),
+                            phase4_server_stop_callback_complete as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onTickListenerRegistered"),
@@ -2546,6 +2751,13 @@ extern "system" fn phase4_server_started<'local>(
                 )?;
                 return Ok(());
             };
+            // The Java bridge has already retained the MinecraftServer and its
+            // owner thread before it calls native code. Record that lifecycle
+            // boundary before any reflective metadata lookup can fail, so an
+            // error handler can still ask the captured server to stop.
+            callbacks
+                .server_lifecycle_observed
+                .store(true, Ordering::Release);
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
                 .and_then(|()| {
@@ -2554,11 +2766,44 @@ extern "system" fn phase4_server_started<'local>(
                     } else {
                         callbacks.server_stopped.store(false, Ordering::Release);
                         callbacks
+                            .server_stop_callback_complete
+                            .store(false, Ordering::Release);
+                        callbacks
                             .server_stop_requested
                             .store(false, Ordering::Release);
                         Ok(())
                     }
                 });
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_server_starting<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 4 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            callbacks
+                .server_lifecycle_observed
+                .store(true, Ordering::Release);
+            callbacks
+                .server_stop_callback_complete
+                .store(false, Ordering::Release);
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity));
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
             }
@@ -2584,10 +2829,12 @@ extern "system" fn phase4_server_stopped<'local>(
             let outcome = lifecycle_server_details(environment, &bridge, &server)
                 .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
                 .and_then(|()| {
-                    if !callbacks.server_started.swap(false, Ordering::AcqRel) {
-                        Err("Fabric server-stopped lifecycle callback had no matching start".into())
+                    if !callbacks.server_lifecycle_observed.load(Ordering::Acquire) {
+                        Err("Fabric server-stopped lifecycle callback had no matching capture".into())
+                    } else if callbacks.server_stopped.swap(true, Ordering::AcqRel) {
+                        Err("Fabric server-stopped lifecycle callback was repeated".into())
                     } else {
-                        callbacks.server_stopped.store(true, Ordering::Release);
+                        callbacks.server_started.store(false, Ordering::Release);
                         if callbacks
                             .m3_tick_gate
                             .as_ref()
@@ -2629,6 +2876,75 @@ extern "system" fn phase4_server_stopped<'local>(
                 });
             if let Err(message) = outcome {
                 throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn phase4_server_stop_callback_complete<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+    failure: JString<'local>,
+) {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<()> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                environment.throw_new(
+                    jni_str!("java/lang/IllegalStateException"),
+                    JNIString::new("Phase 4 Rust callback state is unavailable"),
+                )?;
+                return Ok(());
+            };
+            let stop_callback_started = callbacks.server_stopped.load(Ordering::Acquire);
+            // Enter the pending terminal state before publishing a hook failure;
+            // the owner loop must wait for the rest of Java and JNI cleanup.
+            callbacks.server_started.store(false, Ordering::Release);
+            callbacks.server_stopped.store(true, Ordering::Release);
+            let reported_failure = match jstring_to_rust(
+                environment,
+                &failure,
+                "Fabric server-stop callback failure",
+            ) {
+                Ok(failure) if !failure.is_empty() => {
+                    callbacks.fail(format!("Fabric server-stop cleanup failed: {failure}"));
+                    Some(failure)
+                }
+                Ok(_) => None,
+                Err(error) => {
+                    let message = format!("cannot read Fabric server-stop cleanup failure: {error}");
+                    callbacks.fail(message.clone());
+                    Some(message)
+                }
+            };
+            let outcome = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+                .and_then(|()| {
+                    if !stop_callback_started {
+                        Err("Fabric bridge completed server-stop cleanup without the stopped callback".into())
+                    } else if callbacks.server_stop_callback_complete.load(Ordering::Acquire) {
+                        Err("Fabric server-stop completion callback was repeated".into())
+                    } else {
+                        Ok(())
+                    }
+                });
+            if let Err(message) = &outcome {
+                callbacks.fail(message.clone());
+            }
+            println!("RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE");
+            callbacks
+                .server_stop_callback_complete
+                .store(true, Ordering::Release);
+            if let Err(message) = outcome {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+            }
+            if let Some(message) = reported_failure {
+                throw_phase4_callback_error(
+                    environment,
+                    callbacks,
+                    format!("Fabric server-stop cleanup failed: {message}"),
+                )?;
             }
             Ok(())
         })
@@ -3828,5 +4144,29 @@ mod jni_owner_thread_tests {
         assert!(error.contains("cannot dispatch a Fabric tick"), "{error}");
         assert!(error.contains(&format!("{foreign_thread:?}")), "{error}");
         assert!(error.contains(&format!("{owner_thread:?}")), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod phase4_stop_lifecycle_tests {
+    use std::sync::atomic::Ordering;
+
+    use super::Phase4CallbackState;
+
+    #[test]
+    fn stop_is_pending_until_the_post_cleanup_callback_completes() {
+        let callbacks = Phase4CallbackState::new(false, false, false, None, None);
+
+        assert!(!callbacks.server_stop_pending());
+        callbacks.server_stopped.store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert!(!callbacks
+            .server_stop_callback_complete
+            .load(Ordering::Acquire));
+
+        callbacks
+            .server_stop_callback_complete
+            .store(true, Ordering::Release);
+        assert!(!callbacks.server_stop_pending());
     }
 }

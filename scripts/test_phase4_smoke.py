@@ -15,6 +15,11 @@ smoke_module = importlib.util.module_from_spec(smoke_module_spec)
 smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 read_compressed_nbt = smoke_module.read_compressed_nbt
+m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
+markers_are_ordered = smoke_module.markers_are_ordered
+server_properties = smoke_module.server_properties
+m3_marker_position = smoke_module.m3_marker_position
+parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 
 
 def nbt_string(value):
@@ -127,6 +132,58 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_marker_uses_the_live_world_spawn_chunk_and_accepts_negative_coordinates(self):
+        self.assertEqual(
+            (206, 80, -388),
+            m3_marker_position(
+                ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=12 chunk_z=-25 "
+                 "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
+            ),
+        )
+
+    def test_m3_marker_rejects_wrong_chunk_evidence(self):
+        with self.assertRaisesRegex(AssertionError, "does not contain"):
+            m3_marker_position(
+                ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 "
+                 "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
+            )
+
+    def test_m3_transaction_summary_parses_dynamic_position_and_final_block(self):
+        self.assertEqual(
+            (350, 350, (206, 80, -388), "minecraft:iron_block"),
+            parse_m3_transaction_summary(
+                "RS_FABRIC_M3_TRANSACTION_SUMMARY applied=350 last_sequence=350 "
+                "position=BlockPos{x=206, y=80, z=-388} block=minecraft:iron_block"
+            ),
+        )
+        self.assertIsNone(parse_m3_transaction_summary("malformed M3 transaction summary"))
+
+    def test_m3_stop_completion_follows_java_release_and_rust_cleanup(self):
+        self.assertTrue(
+            markers_are_ordered(
+                "java refs released rust callback complete scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+        self.assertFalse(
+            markers_are_ordered(
+                "rust callback complete java refs released scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+        self.assertFalse(
+            markers_are_ordered(
+                "java refs released scenario complete",
+                ("java refs released", "rust callback complete", "scenario complete"),
+            )
+        )
+
+    def test_m3_failure_allows_only_one_already_granted_tick_to_drain(self):
+        self.assertTrue(m3_failure_drain_is_bounded(80, 80))
+        self.assertTrue(m3_failure_drain_is_bounded(80, 81))
+        self.assertFalse(m3_failure_drain_is_bounded(80, 79))
+        self.assertFalse(m3_failure_drain_is_bounded(80, 82))
+
     def test_m3_success_and_denial_are_isolated_scenarios(self):
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
         self.assertEqual(("m3-tick-gate-deny",), selected_smoke_modes(m3_tick_gate_deny=True))
@@ -136,6 +193,49 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
+
+    def test_m3_failure_injection_scenarios_are_isolated(self):
+        self.assertEqual(
+            ("m3-player-session-failure",),
+            selected_smoke_modes(m3_player_session_failure=True),
+        )
+        self.assertEqual(
+            ("m3-player-session-setup-failure",),
+            selected_smoke_modes(m3_player_session_setup_failure=True),
+        )
+        self.assertEqual(
+            ("m3-player-session-bind-failure",),
+            selected_smoke_modes(m3_player_session_bind_failure=True),
+        )
+        self.assertEqual(
+            ("m3-rust-transport-failure",),
+            selected_smoke_modes(m3_rust_transport_failure=True),
+        )
+        self.assertEqual(
+            ("m3-whitelist-deny",),
+            selected_smoke_modes(m3_whitelist_deny=True),
+        )
+        self.assertEqual(
+            ("m3-prestart-transport-failure",),
+            selected_smoke_modes(m3_prestart_transport_failure=True),
+        )
+        with self.assertRaises(ValueError):
+            selected_smoke_modes(m3_player_session_failure=True, include_phase5=True)
+
+    def test_whitelist_regression_scenario_enables_minecraft_whitelist(self):
+        self.assertNotIn("white-list=true", server_properties(25566))
+        self.assertIn("white-list=true", server_properties(25566, whitelist_enabled=True))
+
+    def test_failure_client_uses_the_real_protocol_probe_and_holds_it_open(self):
+        completed = mock.Mock(returncode=0, stdout="M3_FAILURE_CLIENT_DISCONNECTED after_login=true\n")
+        with mock.patch.object(smoke_module.subprocess, "run", return_value=completed) as run:
+            output = smoke_module.m3_failure_client("127.0.0.1", 25565, timeout=60)
+
+        command = run.call_args.args[0]
+        self.assertIn("phase1-smoke.py", command[1])
+        self.assertIn("--hold-open-until-disconnect", command)
+        self.assertIn("--allow-uncompressed", command)
+        self.assertIn("M3_FAILURE_CLIENT_DISCONNECTED", output)
 
     def test_phase8_guard_includes_every_prior_phase_scenario(self):
         self.assertEqual(
