@@ -22,6 +22,7 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String MINECRAFT_SERVER_THREAD_NAME = "Server thread";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
@@ -29,6 +30,7 @@ public final class Phase4NativeEventBridge {
             new AtomicReference<>();
     private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
             new RuntimeDispatchAdmission();
+    private static final M3PlayerSessionMailbox M3_PLAYER_SESSION = new M3PlayerSessionMailbox();
     private static final ThreadLocal<Long> ACTIVE_RUST_DISPATCH_SEQUENCE = new ThreadLocal<>();
     private static volatile Thread launcherThread;
     private static volatile boolean serverStarted;
@@ -39,7 +41,11 @@ public final class Phase4NativeEventBridge {
 
     public static native void onServerStarted(Object server);
 
+    public static native void onServerStarting(Object server);
+
     public static native void onServerStopped(Object server);
+
+    public static native void onServerStopCallbackComplete(Object server, String failure);
 
     public static native void onTickListenerRegistered();
 
@@ -57,6 +63,78 @@ public final class Phase4NativeEventBridge {
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    /** Opens the one generation-scoped Rust transport session admitted to the M3 Java player. */
+    public static boolean openM3PlayerSession(
+            long generation,
+            String uuid,
+            String username,
+            String propertiesJson,
+            String remoteAddress) {
+        return m3TickGateEnabled()
+                && M3_PLAYER_SESSION.open(generation, uuid, username, propertiesJson, remoteAddress);
+    }
+
+    public static long m3PlayerSessionGeneration() {
+        return M3_PLAYER_SESSION.activeGeneration();
+    }
+
+    /** Returns UUID, username, authenticated profile properties JSON, and IP for a pending Java bind. */
+    public static String[] m3PlayerSessionDescriptor(long generation) {
+        M3PlayerSessionMailbox.Descriptor descriptor = M3_PLAYER_SESSION.descriptor(generation);
+        return descriptor == null
+                ? null
+                : new String[] {
+                        descriptor.uuid,
+                        descriptor.username,
+                        descriptor.propertiesJson,
+                        descriptor.remoteAddress
+                };
+    }
+
+    /** Enqueues one already-framed, uncompressed Protocol 763 play packet from Rust. */
+    public static boolean enqueueM3PlayerPacket(long generation, byte[] frame) {
+        return M3_PLAYER_SESSION.offerInbound(generation, frame);
+    }
+
+    /** Takes one Rust-to-Java frame on the Minecraft server thread. */
+    public static byte[] takeM3PlayerPacket(long generation) {
+        return M3_PLAYER_SESSION.pollInbound(generation);
+    }
+
+    /** Publishes one framed Java play packet for the authenticated Rust transport. */
+    public static boolean publishM3PlayerPacket(long generation, byte[] frame) {
+        return M3_PLAYER_SESSION.offerOutbound(generation, frame);
+    }
+
+    /** Takes one Java-to-Rust frame on the Rust/JNI owner thread. */
+    public static byte[] pollM3PlayerPacket(long generation) {
+        return M3_PLAYER_SESSION.pollOutbound(generation);
+    }
+
+    public static boolean m3PlayerSessionCloseRequested(long generation) {
+        return M3_PLAYER_SESSION.closeRequested(generation);
+    }
+
+    public static boolean closeM3PlayerSession(long generation) {
+        return M3_PLAYER_SESSION.requestClose(generation);
+    }
+
+    public static void finishM3PlayerSessionClose(long generation) {
+        M3_PLAYER_SESSION.finishClose(generation);
+    }
+
+    public static boolean m3PlayerSessionClosed(long generation) {
+        return M3_PLAYER_SESSION.closed(generation);
+    }
+
+    public static void failM3PlayerSession(long generation, String message) {
+        M3_PLAYER_SESSION.fail(generation, message);
+    }
+
+    public static String m3PlayerSessionFailure(long generation) {
+        return M3_PLAYER_SESSION.failure(generation);
     }
 
     public static long requestM3Tick(Object server, int tickCounterBefore) {
@@ -455,12 +533,18 @@ public final class Phase4NativeEventBridge {
     public static void serverStarted(Object server) {
         minecraftServerRuntimeClass(server);
         requireServerLifecycleThread(server);
-        if (!SERVER.compareAndSet(null, server)) {
-            throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer object");
-        }
-        if (!SERVER_THREAD.compareAndSet(null, Thread.currentThread())) {
-            SERVER.compareAndSet(server, null);
-            throw new IllegalStateException("Fabric runtime replaced or recaptured the Minecraft server thread");
+        Object capturedServer = SERVER.get();
+        Thread capturedThread = SERVER_THREAD.get();
+        if (capturedServer == null && capturedThread == null) {
+            if (!SERVER.compareAndSet(null, server)) {
+                throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer object");
+            }
+            if (!SERVER_THREAD.compareAndSet(null, Thread.currentThread())) {
+                SERVER.compareAndSet(server, null);
+                throw new IllegalStateException("Fabric runtime replaced or recaptured the Minecraft server thread");
+            }
+        } else if (capturedServer != server || capturedThread != Thread.currentThread()) {
+            throw new IllegalStateException("Fabric runtime changed the MinecraftServer after early capture");
         }
         serverStopped = false;
         serverStarted = true;
@@ -474,25 +558,49 @@ public final class Phase4NativeEventBridge {
     }
 
     public static void serverStopped(Object server) {
-        if (SERVER.get() != server || !serverStarted || serverStopped) {
+        if (SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread() || serverStopped) {
             throw new IllegalStateException("Fabric server stop lifecycle did not match the captured server");
         }
         serverStarted = false;
         serverStopped = true;
-        try {
-            onServerStopped(server);
-        } finally {
-            boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
-            boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
-            boolean serverReleased = SERVER.compareAndSet(server, null);
-            Thread serverThread = SERVER_THREAD.getAndSet(null);
-            if (materializerReleased) {
-                System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
-            }
-            System.out.printf(
-                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
-                    serverReleased, serverThread != null, dispatcherReleased, materializerReleased);
+        if (!releaseServerReferences(server)) {
+            throw new IllegalStateException("Fabric bridge retained or replaced server lifecycle references at stop");
         }
+        // Release Rust lifecycle-owned JNI state only after Java dropped every
+        // static server/session reference.
+        onServerStopped(server);
+    }
+
+    private static boolean releaseServerReferences(Object server) {
+        boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
+        boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
+        boolean serverReleased = SERVER.compareAndSet(server, null);
+        Thread serverThread = SERVER_THREAD.getAndSet(null);
+        if (materializerReleased) {
+            System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
+        }
+        System.out.printf(
+                "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
+                serverReleased, serverThread == Thread.currentThread(), dispatcherReleased, materializerReleased);
+        return serverReleased && serverThread == Thread.currentThread();
+    }
+
+    public static void serverStopCallbackComplete(Object server, String failure) {
+        if (SERVER.get() == server && SERVER_THREAD.get() == Thread.currentThread()) {
+            releaseServerReferences(server);
+        }
+        boolean referencesReleased = SERVER.get() == null
+                && SERVER_THREAD.get() == null
+                && JAVA_OBJECT_MATERIALIZER.get() == null
+                && RUST_EVENT_DISPATCHER.get() == null;
+        String completionFailure = failure;
+        if (!referencesReleased) {
+            String referenceFailure = "Fabric server-stop completion retained bridge lifecycle references";
+            completionFailure = completionFailure == null || completionFailure.isBlank()
+                    ? referenceFailure
+                    : completionFailure + "; " + referenceFailure;
+        }
+        onServerStopCallbackComplete(server, completionFailure == null ? "" : completionFailure);
     }
 
     public static void phase8PromotionSavedStateVerified(
@@ -584,6 +692,54 @@ public final class Phase4NativeEventBridge {
         launcherThread.start();
     }
 
+    /** Captures the exact Minecraft server thread before world startup can fail. */
+    public static synchronized void serverStarting(Object server) {
+        if (!Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            throw new IllegalStateException("early server capture is available only for the M3 tick gate");
+        }
+        minecraftServerRuntimeClass(server);
+        if (SERVER.get() != null || SERVER_THREAD.get() != null || serverStarted || serverStopped) {
+            throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer before startup");
+        }
+        SERVER_THREAD.set(Thread.currentThread());
+        SERVER.set(server);
+        serverStarted = false;
+        serverStopped = false;
+        System.out.printf(
+                "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting bridge_class=%s bridge_loader=%s runtime_class=%s identity=%d thread=%s%n",
+                Integer.toHexString(System.identityHashCode(Phase4NativeEventBridge.class)),
+                Phase4NativeEventBridge.class.getClassLoader(),
+                server.getClass().getName(),
+                System.identityHashCode(server),
+                Thread.currentThread().getName());
+        onServerStarting(server);
+    }
+
+    /** Reports an in-flight Fabric launch or the Minecraft thread handoff before Mixin capture. */
+    public static boolean isStartupOrServerThreadAlive() {
+        Thread current = launcherThread;
+        Thread serverThread = SERVER_THREAD.get();
+        if ((current != null && current.isAlive()) || (serverThread != null && serverThread.isAlive())) {
+            return true;
+        }
+        if (SERVER.get() != null) {
+            return false;
+        }
+        // Minecraft starts this dedicated thread immediately before entering
+        // MinecraftServer.runServer(), where the Mixin captures its exact
+        // object/thread. Keep startup pending during that scheduling handoff.
+        return hasLiveUncapturedMinecraftServerThread();
+    }
+
+    static boolean hasLiveUncapturedMinecraftServerThread() {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (MINECRAFT_SERVER_THREAD_NAME.equals(thread.getName()) && thread.isAlive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void reportLaunchFailure(Throwable error) {
         launchFailure = error.toString();
         onLaunchFailure(launchFailure);
@@ -591,8 +747,8 @@ public final class Phase4NativeEventBridge {
 
     public static synchronized void requestStop() {
         Object server = SERVER.get();
-        if (server == null || !serverStarted || serverStopped) {
-            throw new IllegalStateException("cannot stop Fabric server outside its running lifecycle");
+        if (server == null || serverStopped || SERVER_THREAD.get() == null) {
+            throw new IllegalStateException("cannot stop Fabric server outside its captured lifecycle");
         }
         try {
             Method execute = server.getClass().getMethod("execute", Runnable.class);

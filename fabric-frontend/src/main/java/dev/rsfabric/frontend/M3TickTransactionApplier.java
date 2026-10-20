@@ -10,7 +10,7 @@ import net.minecraft.util.math.BlockPos;
 
 /** Applies only the deliberately narrow M3 marker operation on the live server thread. */
 public final class M3TickTransactionApplier {
-    private static final BlockPos MARKER_POSITION = new BlockPos(0, 80, 0);
+    private static volatile BlockPos markerPosition;
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
@@ -18,9 +18,9 @@ public final class M3TickTransactionApplier {
     private M3TickTransactionApplier() {}
 
     /**
-     * Prepares the opt-in smoke fixture's fixed marker location before its first gated tick.
-     * Production transaction application still requires an already-loaded chunk and never loads
-     * one on demand.
+     * Prepares the opt-in smoke fixture's marker in the live world-spawn chunk before its first
+     * gated tick. Production transaction application still requires an already-loaded chunk and
+     * never loads one on demand.
      */
     public static void prepareMarkerChunk(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {
@@ -30,14 +30,18 @@ public final class M3TickTransactionApplier {
         if (world == null) {
             throw new IllegalStateException("M3 marker fixture has no overworld");
         }
-        world.getChunk(MARKER_POSITION.getX() >> 4, MARKER_POSITION.getZ() >> 4);
-        if (!world.isChunkLoaded(MARKER_POSITION)) {
+        BlockPos spawn = world.getSpawnPos();
+        BlockPos position = new BlockPos(spawn.getX(), 80, spawn.getZ());
+        markerPosition = position;
+        world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        if (!world.isChunkLoaded(position)) {
             throw new IllegalStateException("M3 marker fixture chunk failed to load before the first tick");
         }
         System.out.printf(
-                "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=%d chunk_z=%d loaded=true%n",
-                MARKER_POSITION.getX() >> 4,
-                MARKER_POSITION.getZ() >> 4);
+                "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=%d chunk_z=%d position=%s loaded=true%n",
+                position.getX() >> 4,
+                position.getZ() >> 4,
+                position);
     }
 
     public static boolean apply(
@@ -58,7 +62,8 @@ public final class M3TickTransactionApplier {
         }
 
         ServerWorld world = server.getOverworld();
-        if (world == null || !world.isChunkLoaded(MARKER_POSITION)) {
+        BlockPos position = markerPosition;
+        if (world == null || position == null || !world.isChunkLoaded(position)) {
             System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=marker-chunk-not-loaded");
             return false;
         }
@@ -67,8 +72,8 @@ public final class M3TickTransactionApplier {
             case "minecraft:iron_block" -> Blocks.IRON_BLOCK.getDefaultState();
             default -> throw new IllegalStateException("validated M3 transaction escaped its block allowlist");
         };
-        world.setBlockState(MARKER_POSITION, desiredState, 3);
-        if (!world.getBlockState(MARKER_POSITION).equals(desiredState)) {
+        world.setBlockState(position, desiredState, 3);
+        if (!world.getBlockState(position).equals(desiredState)) {
             System.err.printf(
                     "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=state-not-visible-after-apply%n",
                     transaction.sequence());
@@ -84,13 +89,14 @@ public final class M3TickTransactionApplier {
                     applied,
                     transaction.sequence(),
                     transaction.dimension(),
-                    MARKER_POSITION,
+                    position,
                     transaction.blockId());
         }
         return true;
     }
 
     public static void reset() {
+        markerPosition = null;
         APPLIED_TRANSACTIONS.set(0);
         LAST_SEQUENCE.set(0);
         LAST_BLOCK_ID = "unapplied";
@@ -104,7 +110,7 @@ public final class M3TickTransactionApplier {
                 "RS_FABRIC_M3_TRANSACTION_SUMMARY applied=%d last_sequence=%d position=%s block=%s%n",
                 APPLIED_TRANSACTIONS.get(),
                 LAST_SEQUENCE.get(),
-                MARKER_POSITION,
+                markerPosition,
                 LAST_BLOCK_ID);
     }
 }

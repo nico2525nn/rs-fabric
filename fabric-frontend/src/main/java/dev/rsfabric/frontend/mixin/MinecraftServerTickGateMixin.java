@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3TickTransactionApplier;
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,6 +30,24 @@ public abstract class MinecraftServerTickGateMixin {
     private long rsfabric$m3TickSequence;
 
     @Inject(
+            method = "runServer()V",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$captureM3ServerBeforeStartup(CallbackInfo callbackInfo) {
+        try {
+            Class<?> bridge = Class.forName(rsfabric$m3BridgeClass, true, ClassLoader.getSystemClassLoader());
+            Method capture = bridge.getMethod("serverStarting", Object.class);
+            capture.invoke(null, this);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            throw new IllegalStateException("could not capture the M3 MinecraftServer before startup", cause);
+        }
+    }
+
+    @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
             at = @At("HEAD"),
             cancellable = true,
@@ -53,6 +72,19 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         rsfabric$m3TickSequence = sequence;
+        if (!M3PlayerSessionBridge.serverTick((MinecraftServer) (Object) this)) {
+            // The permit has been consumed and its transaction applied. The
+            // player bridge closes its failed connection before returning, but
+            // cancelling here would persist that transaction without a
+            // matching completed tick or acknowledgement. Stop after this
+            // admitted tick finishes so the RETURN injection can acknowledge
+            // the world state that was actually committed.
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_FAILED_TICK_CONTINUES ticks=%d sequence=%d%n",
+                    ticks,
+                    sequence);
+            stop(false);
+        }
     }
 
     @Inject(

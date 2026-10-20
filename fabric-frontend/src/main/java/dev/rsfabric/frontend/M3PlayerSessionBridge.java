@@ -1,0 +1,446 @@
+package dev.rsfabric.frontend;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.UUID;
+
+/** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
+public final class M3PlayerSessionBridge {
+    private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
+    private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
+    private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
+            "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
+    private static final String INJECT_BIND_CONNECT_FAILURE_PROPERTY =
+            "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect";
+    private static final int MAX_PACKETS_PER_TICK = 128;
+    private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
+    private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
+    private static final Method TAKE_INBOUND = bridgeMethod("takeM3PlayerPacket", long.class);
+    private static final Method PUBLISH_OUTBOUND = bridgeMethod("publishM3PlayerPacket", long.class, byte[].class);
+    private static final Method CLOSE_REQUESTED = bridgeMethod("m3PlayerSessionCloseRequested", long.class);
+    private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class);
+    private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
+    private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
+
+    private static MinecraftServer boundServer;
+    private static long boundGeneration;
+    private static ServerPlayerEntity boundPlayer;
+    private static ClientConnection boundConnection;
+    private static AddressEmbeddedChannel boundChannel;
+    private static boolean injectedBindFailure;
+    private static boolean injectedBindSetupFailure;
+    private static boolean injectedBindConnectFailure;
+
+    private M3PlayerSessionBridge() {}
+
+    /** Called only after the Mixin has consumed a matching Rust tick permit. */
+    public static boolean serverTick(MinecraftServer server) {
+        long generation = 0;
+        try {
+            if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
+                return true;
+            }
+            generation = (Long) invoke(SESSION_GENERATION);
+            if (generation <= 0) {
+                if (boundGeneration != 0) {
+                    throw new IllegalStateException("Rust player session disappeared before its Java player closed");
+                }
+                return true;
+            }
+            if (boundGeneration == 0) {
+                bind(server, generation);
+            } else if (boundServer != server || boundGeneration != generation) {
+                throw new IllegalStateException("a different server or session generation attempted to reuse the Java player");
+            }
+
+            if (Boolean.getBoolean(INJECT_BIND_FAILURE_PROPERTY) && !injectedBindFailure) {
+                injectedBindFailure = true;
+                System.err.printf(
+                        "RS_FABRIC_M3_PLAYER_SESSION_FAILURE_INJECTED generation=%d%n",
+                        generation);
+                throw new IllegalStateException("injected M3 player-session failure after Java bind");
+            }
+
+            String failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+            if (Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation))) {
+                Throwable cleanupFailure = close(server, "Rust transport closed", false);
+                if (cleanupFailure != null) {
+                    throw new IllegalStateException("Rust player-session close failed", cleanupFailure);
+                }
+                return true;
+            }
+
+            int processed = 0;
+            while (processed < MAX_PACKETS_PER_TICK) {
+                byte[] frame = (byte[]) invoke(TAKE_INBOUND, generation);
+                if (frame == null) {
+                    break;
+                }
+                boundChannel.writeInbound(Unpooled.wrappedBuffer(frame));
+                boundChannel.runPendingTasks();
+                processed++;
+            }
+
+            boundConnection.tick();
+            boundChannel.runPendingTasks();
+            boundChannel.flushOutbound();
+            publishOutbound(generation);
+            boundChannel.checkException();
+
+            failure = (String) invoke(SESSION_FAILURE, generation);
+            if (failure != null) {
+                throw new IllegalStateException(failure);
+            }
+            return true;
+        } catch (Throwable error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            if (generation > 0) {
+                try {
+                    invoke(FAIL_SESSION, generation, cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                } catch (Throwable ignored) {
+                    cause.addSuppressed(ignored);
+                }
+                if (boundGeneration != generation) {
+                    try {
+                        invoke(FINISH_CLOSE, generation);
+                        System.out.printf(
+                                "RS_FABRIC_M3_RUST_PLAYER_SESSION_REJECTED_CLOSED generation=%d%n",
+                                generation);
+                    } catch (Throwable ignored) {
+                        cause.addSuppressed(ignored);
+                    }
+                }
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_RUST_PLAYER_SESSION_FAILED generation=%d error=%s message=%s%n",
+                    generation,
+                    cause.getClass().getName(),
+                    String.valueOf(cause.getMessage()).replace('\n', ' '));
+            Throwable cleanupFailure = close(server, "Rust player-session bridge failed", false);
+            if (cleanupFailure != null) {
+                cause.addSuppressed(cleanupFailure);
+            }
+            return false;
+        }
+    }
+
+    /** Ensures the session's Java player and embedded packet path are released during normal stop. */
+    public static void serverStopped(MinecraftServer server) {
+        Throwable failure = close(server, "Minecraft server stopped", true);
+        if (failure != null) {
+            throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
+        }
+    }
+
+    private static void bind(MinecraftServer server, long generation) throws Exception {
+        String[] descriptor = (String[]) invoke(SESSION_DESCRIPTOR, generation);
+        if (descriptor == null || descriptor.length != 4) {
+            throw new IllegalStateException("Rust player-session descriptor is missing or malformed");
+        }
+        UUID uuid = UUID.fromString(descriptor[0]);
+        if (server.getPlayerManager().getPlayer(uuid) != null) {
+            throw new IllegalStateException("the authenticated UUID already has a Java ServerPlayerEntity");
+        }
+
+        GameProfile profile = new GameProfile(uuid, descriptor[1]);
+        applyProfileProperties(profile, descriptor[2]);
+        SocketAddress remoteAddress = new InetSocketAddress(InetAddress.getByName(descriptor[3]), 0);
+        Text joinFailure = server.getPlayerManager().checkCanJoin(remoteAddress, profile);
+        if (joinFailure != null) {
+            String reason = joinFailure.getString().replace('\n', ' ');
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_LOGIN_REJECTED generation=%d uuid=%s players=%d reason=%s%n",
+                    generation,
+                    uuid,
+                    server.getPlayerManager().getCurrentPlayerCount(),
+                    reason);
+            throw new IllegalStateException("Minecraft rejected the Rust-authenticated player: " + reason);
+        }
+        ServerPlayerEntity player = server.getPlayerManager().createPlayer(profile);
+        // Retain the exact player as soon as it exists. Any later connection or Netty setup
+        // failure must still let the outer failure path remove this player before closing the
+        // generation.
+        boundServer = server;
+        boundGeneration = generation;
+        boundPlayer = player;
+        if (Boolean.getBoolean(INJECT_BIND_SETUP_FAILURE_PROPERTY) && !injectedBindSetupFailure) {
+            injectedBindSetupFailure = true;
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_BIND_FAILURE_INJECTED generation=%d stage=after-player-creation%n",
+                    generation);
+            throw new IllegalStateException("injected M3 player-session bind failure after Java player creation");
+        }
+
+        ClientConnection connection = new ClientConnection(NetworkSide.SERVERBOUND);
+        boundConnection = connection;
+        AddressEmbeddedChannel channel = new AddressEmbeddedChannel(connection, remoteAddress);
+        boundChannel = channel;
+
+        server.getPlayerManager().onPlayerConnect(connection, player);
+        if (Boolean.getBoolean(INJECT_BIND_CONNECT_FAILURE_PROPERTY) && !injectedBindConnectFailure) {
+            injectedBindConnectFailure = true;
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_BIND_FAILURE_INJECTED generation=%d stage=after-player-connect%n",
+                    generation);
+            throw new IllegalStateException("injected M3 player-session bind failure after Java player connect");
+        }
+        connection.tick();
+        channel.runPendingTasks();
+        channel.flushOutbound();
+        publishOutbound(generation);
+        if (server.getPlayerManager().getPlayer(uuid) != player
+                || player.networkHandler == null
+                || connection.getPacketListener() != player.networkHandler
+                || !connection.isOpen()) {
+            throw new IllegalStateException("PlayerManager did not retain the exact Rust-bound Java player and handler"
+                    + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(uuid) == player)
+                    + " playerHandlerPresent=" + (player.networkHandler != null)
+                    + " connectionHandlerMatches=" + (connection.getPacketListener() == player.networkHandler)
+                    + " connectionOpen=" + connection.isOpen()
+                    + " channelActive=" + channel.isActive());
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_RUST_PLAYER_BOUND generation=%d uuid=%s username=%s players=%d remote=%s handler=%s%n",
+                generation,
+                uuid,
+                descriptor[1],
+                server.getPlayerManager().getCurrentPlayerCount(),
+                connection.getAddress(),
+                player.networkHandler.getClass().getName());
+    }
+
+    private static void applyProfileProperties(GameProfile profile, String propertiesJson) {
+        JsonElement parsed = JsonParser.parseString(propertiesJson);
+        if (!parsed.isJsonArray()) {
+            throw new IllegalArgumentException("authenticated Rust profile properties are not a JSON array");
+        }
+        JsonArray properties = parsed.getAsJsonArray();
+        if (properties.size() > 256) {
+            throw new IllegalArgumentException("authenticated Rust profile contains too many properties");
+        }
+        for (JsonElement propertyElement : properties) {
+            if (!propertyElement.isJsonObject()) {
+                throw new IllegalArgumentException("authenticated Rust profile property is not an object");
+            }
+            JsonObject property = propertyElement.getAsJsonObject();
+            String name = requireProperty(property, "name");
+            String value = requireProperty(property, "value");
+            String signature = property.has("signature") && !property.get("signature").isJsonNull()
+                    ? property.get("signature").getAsString()
+                    : null;
+            if (name.length() > 64 || value.length() > 65536 || (signature != null && signature.length() > 65536)) {
+                throw new IllegalArgumentException("authenticated Rust profile property exceeded its bound");
+            }
+            profile.getProperties().put(
+                    name,
+                    signature == null
+                            ? new Property(name, value)
+                            : new Property(name, value, signature));
+        }
+    }
+
+    private static String requireProperty(JsonObject property, String name) {
+        JsonElement value = property.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("authenticated Rust profile property is missing string " + name);
+        }
+        return value.getAsString();
+    }
+
+    private static void publishOutbound(long generation) throws ReflectiveOperationException {
+        Object message;
+        while ((message = boundChannel.readOutbound()) != null) {
+            if (!(message instanceof ByteBuf frame)) {
+                throw new IllegalStateException("Minecraft Netty pipeline emitted a non-ByteBuf outbound message");
+            }
+            try {
+                int frameLength = frame.readableBytes();
+                if (frameLength < 2 || frameLength > 2 * 1024 * 1024) {
+                    throw new IllegalStateException("Minecraft emitted a player packet outside the bounded frame size");
+                }
+                byte[] bytes = new byte[frameLength];
+                frame.readBytes(bytes);
+                if (!Boolean.TRUE.equals(invoke(PUBLISH_OUTBOUND, generation, bytes))) {
+                    String mailboxFailure = (String) invoke(SESSION_FAILURE, generation);
+                    throw new IllegalStateException("Rust rejected a Java player-session outbound frame"
+                            + " bytes=" + frameLength
+                            + " prefix=" + framePrefix(bytes)
+                            + " mailboxFailure=" + mailboxFailure);
+                }
+            } finally {
+                frame.release();
+            }
+        }
+    }
+
+    private static String framePrefix(byte[] frame) {
+        StringBuilder prefix = new StringBuilder();
+        for (int index = 0; index < Math.min(frame.length, 8); index++) {
+            if (index > 0) {
+                prefix.append(':');
+            }
+            prefix.append(String.format("%02x", frame[index] & 0xff));
+        }
+        return prefix.toString();
+    }
+
+    private static Throwable close(MinecraftServer server, String reason, boolean terminal) {
+        long generation = boundGeneration;
+        if (generation == 0) {
+            return null;
+        }
+        MinecraftServer sessionServer = boundServer;
+        ServerPlayerEntity player = boundPlayer;
+        ClientConnection connection = boundConnection;
+        AddressEmbeddedChannel channel = boundChannel;
+        Throwable failure = M3PlayerSessionCleanup.run(new M3PlayerSessionCleanup.Operations() {
+            @Override
+            public void disconnect() {
+                if (connection != null && connection.isOpen()) {
+                    connection.disconnect(Text.literal(reason));
+                }
+            }
+
+            @Override
+            public void drainPendingTasks() {
+                if (channel != null) {
+                    channel.runPendingTasks();
+                }
+            }
+
+            @Override
+            public void handleDisconnection() {
+                if (connection != null) {
+                    connection.handleDisconnection();
+                }
+            }
+
+            @Override
+            public void removePlayer() {
+                if (server == null || server != sessionServer || player == null) {
+                    return;
+                }
+                if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
+                    server.getPlayerManager().remove(player);
+                }
+            }
+
+            @Override
+            public void releaseChannel() {
+                if (channel != null) {
+                    channel.finishAndReleaseAll();
+                }
+            }
+
+            @Override
+            public void reportFailure(String message) throws Throwable {
+                invoke(FAIL_SESSION, generation, message);
+            }
+
+            @Override
+            public void finishGeneration() throws Throwable {
+                invoke(FINISH_CLOSE, generation);
+            }
+        });
+
+        if (failure == null) {
+            clearBoundSession(generation);
+            System.out.printf(
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=%d players=%d reason=%s%n",
+                    generation,
+                    server == sessionServer && server != null ? server.getPlayerManager().getCurrentPlayerCount() : -1,
+                    reason.replace(' ', '_'));
+        } else {
+            // Keep references available for a later retry at SERVER_STOPPED.
+            // At that terminal boundary every cleanup step has been attempted,
+            // so release Java references and let the caller report failure.
+            if (terminal) {
+                clearBoundSession(generation);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_RUST_PLAYER_CLOSE_FAILED generation=%d terminal=%s error=%s%n",
+                    generation,
+                    terminal,
+                    M3PlayerSessionCleanup.describe(failure));
+        }
+        return failure;
+    }
+
+    private static void clearBoundSession(long generation) {
+        if (boundGeneration != generation) {
+            return;
+        }
+        boundServer = null;
+        boundGeneration = 0;
+        boundPlayer = null;
+        boundConnection = null;
+        boundChannel = null;
+    }
+
+    private static Method bridgeMethod(String name, Class<?>... parameters) {
+        try {
+            Class<?> bridge = Class.forName(SYSTEM_BRIDGE, true, ClassLoader.getSystemClassLoader());
+            return bridge.getMethod(name, parameters);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            throw new ExceptionInInitializerError(error);
+        }
+    }
+
+    private static Object invoke(Method method, Object... arguments) throws ReflectiveOperationException {
+        try {
+            return method.invoke(null, arguments);
+        } catch (InvocationTargetException invocation) {
+            Throwable cause = invocation.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error fatal) {
+                throw fatal;
+            }
+            throw invocation;
+        }
+    }
+
+    private static final class AddressEmbeddedChannel extends EmbeddedChannel {
+        private final SocketAddress remoteAddress;
+
+        private AddressEmbeddedChannel(ClientConnection connection, SocketAddress remoteAddress) throws Exception {
+            super(false, false);
+            this.remoteAddress = remoteAddress;
+            ClientConnection.addHandlers(pipeline(), NetworkSide.SERVERBOUND);
+            pipeline().addLast("rsfabric-player-connection", connection);
+            register();
+            if (!isActive() || connection.isChannelAbsent()) {
+                throw new IllegalStateException("Minecraft's embedded player connection did not become active");
+            }
+        }
+
+        @Override
+        protected SocketAddress remoteAddress0() {
+            return remoteAddress;
+        }
+    }
+}
