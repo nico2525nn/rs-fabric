@@ -121,12 +121,12 @@ public final class Phase4NativeEventBridge {
         return M3_PLAYER_SESSION.requestClose(generation);
     }
 
-    public static void finishM3PlayerSessionClose(long generation) {
-        M3_PLAYER_SESSION.finishClose(generation);
+    public static void finishM3PlayerSessionClose(long generation, int playerCount) {
+        M3_PLAYER_SESSION.finishClose(generation, playerCount);
     }
 
-    public static boolean m3PlayerSessionClosed(long generation) {
-        return M3_PLAYER_SESSION.closed(generation);
+    public static int m3PlayerSessionClosedPlayerCount(long generation) {
+        return M3_PLAYER_SESSION.closedPlayerCount(generation);
     }
 
     public static void failM3PlayerSession(long generation, String message) {

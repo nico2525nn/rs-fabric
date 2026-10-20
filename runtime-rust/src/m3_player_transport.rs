@@ -92,6 +92,16 @@ pub fn parse_required_sessions(value: Option<&str>) -> Result<u64, String> {
     Ok(sessions)
 }
 
+pub fn parse_queue_drain_pause(value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("0") => Ok(false),
+        Some("1") => Ok(true),
+        Some(value) => Err(format!(
+            "invalid M3 player-queue drain-pause value {value:?}; expected `0` or `1`"
+        )),
+    }
+}
+
 fn configure_network_session_capacity(
     network: &mut NetworkSettings,
     required_sessions: u64,
@@ -168,6 +178,8 @@ struct CompletedSession {
 #[derive(Resource)]
 struct M3PlayerTransportState {
     required_sessions: u64,
+    pause_packet_drain_after_player_action: bool,
+    packet_drain_paused: bool,
     next_generation: u64,
     active: Option<ActiveSession>,
     completed_sessions: Vec<CompletedSession>,
@@ -180,9 +192,11 @@ struct M3PlayerTransportState {
 }
 
 impl M3PlayerTransportState {
-    fn new(required_sessions: u64) -> Self {
+    fn new(required_sessions: u64, pause_packet_drain_after_player_action: bool) -> Self {
         Self {
             required_sessions,
+            pause_packet_drain_after_player_action,
+            packet_drain_paused: false,
             next_generation: 0,
             active: None,
             completed_sessions: Vec::with_capacity(required_sessions as usize),
@@ -202,6 +216,7 @@ pub fn run(
     mut network: NetworkSettings,
     failure_injection: FailureInjection,
     required_sessions: u64,
+    pause_packet_drain_after_player_action: bool,
 ) -> Result<(), String> {
     configure_network_session_capacity(&mut network, required_sessions)?;
     if failure_injection == FailureInjection::BeforeServerStart {
@@ -218,7 +233,10 @@ pub fn run(
         ..ServerSettings::default()
     })
     .insert_resource(network)
-    .insert_resource(M3PlayerTransportState::new(required_sessions))
+    .insert_resource(M3PlayerTransportState::new(
+        required_sessions,
+        pause_packet_drain_after_player_action,
+    ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
     .add_systems(
         PreUpdate,
@@ -677,6 +695,17 @@ fn collect_player_packets(
         if !matches!(routes.get(packet.client), Ok(route) if route.generation == generation) {
             continue;
         }
+        if state.pause_packet_drain_after_player_action
+            && !state.packet_drain_paused
+            && packet
+                .decode::<valence::protocol::packets::play::PlayerActionC2s>()
+                .is_some()
+        {
+            state.packet_drain_paused = true;
+            println!(
+                "RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation={generation} trigger=valid-player-action"
+            );
+        }
         let frame = match encode_frame(packet.id, &packet.data) {
             Ok(frame) => frame,
             Err(error) => {
@@ -781,6 +810,13 @@ fn transfer_rust_packets_to_java(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
 ) -> Result<(), String> {
+    if app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .packet_drain_paused
+    {
+        return Ok(());
+    }
     let generation = app
         .world()
         .resource::<M3PlayerTransportState>()
@@ -926,9 +962,12 @@ fn retire_closed_session(app: &mut App, runtime: &JavaCallbackRuntime) -> Result
     if let Some(failure) = java_player_session_failure(runtime, generation)? {
         return Err(format!("M3 Java player session failed: {failure}"));
     }
-    if !runtime.m3_player_session_closed(generation)? {
+    let Some(player_count) = runtime.m3_player_session_closed_player_count(generation)? else {
         return Ok(());
-    }
+    };
+    println!(
+        "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation={generation} players={player_count} reason=Rust_transport_closed"
+    );
 
     let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
     let Some(active) = state.active.take() else {
@@ -1044,8 +1083,8 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
-        parse_required_sessions, valid_frame, M3PlayerTransportState, MAX_PROTOCOL_FRAME_BYTES,
-        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        parse_queue_drain_pause, parse_required_sessions, valid_frame, M3PlayerTransportState,
+        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
 
     #[test]
@@ -1081,8 +1120,16 @@ mod tests {
     }
 
     #[test]
+    fn queue_drain_pause_is_explicit_and_boolean() {
+        assert!(!parse_queue_drain_pause(None).unwrap());
+        assert!(!parse_queue_drain_pause(Some("0")).unwrap());
+        assert!(parse_queue_drain_pause(Some("1")).unwrap());
+        assert!(parse_queue_drain_pause(Some("true")).is_err());
+    }
+
+    #[test]
     fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
-        let mut state = M3PlayerTransportState::new(1);
+        let mut state = M3PlayerTransportState::new(1, false);
         let frame = encode_frame(0, &[]).unwrap();
         for _ in 0..MAX_SESSION_QUEUE_FRAMES {
             enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
@@ -1102,7 +1149,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
-        let mut state = M3PlayerTransportState::new(1);
+        let mut state = M3PlayerTransportState::new(1, false);
         let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
         assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
         assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);
