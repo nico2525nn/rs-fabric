@@ -16,6 +16,7 @@ MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
+BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
 MAX_PROBE_TIMEOUT_SECONDS = 120.0
@@ -256,8 +257,10 @@ def encoded_block_position(position):
 
 
 def decode_block_update(body, expected_position):
-    """Recognizes the fixed-position Block Update packet payload shape."""
+    """Recognizes a Protocol 763 Block Update at the fixed target position."""
     packet_id, offset = decode_varint(body)
+    if packet_id != BLOCK_UPDATE_PACKET_ID:
+        return None
     if len(body) - offset < 9:
         return None
     if body[offset : offset + 8] != encoded_block_position(expected_position):
