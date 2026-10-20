@@ -1,8 +1,10 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class M3TickTransactionTest {
@@ -59,6 +61,19 @@ final class M3TickTransactionTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(encoded(1, 7).replace(WORLD_ID, "00000000-0000-0000-0000-00000000000g"), 1, 7));
+    }
+
+    @Test
+    void persistenceProbeStaysDistinctInsideTheMarkerChunkAtPositiveAndNegativeEdges() {
+        for (int x : new int[] {-33, -32, -31, -19, -18, -17, -16, -3, -2, -1, 0, 13, 14, 15, 16, 29, 30, 31}) {
+            BlockPos marker = new BlockPos(x, 80, -16);
+            BlockPos probe = M3TickTransactionApplier.persistenceProbePosition(marker);
+
+            assertNotEquals(marker, probe, "x=" + x);
+            assertEquals(Math.floorDiv(marker.getX(), 16), Math.floorDiv(probe.getX(), 16), "x=" + x);
+            assertEquals(marker.getY(), probe.getY(), "x=" + x);
+            assertEquals(marker.getZ(), probe.getZ(), "x=" + x);
+        }
     }
 
     private static String encoded(long sequence, int tickCounterBefore) {
