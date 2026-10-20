@@ -22,6 +22,7 @@ final class M3PlayerSessionMailbox {
     private Descriptor active;
     private boolean closeRequested;
     private long closedGeneration;
+    private int closedPlayerCount = Integer.MIN_VALUE;
     private long failureGeneration;
     private String failure;
 
@@ -57,6 +58,7 @@ final class M3PlayerSessionMailbox {
         active = new Descriptor(generation, parsedUuid.toString(), username, propertiesJson, remoteAddress);
         lastGeneration = generation;
         closedGeneration = 0;
+        closedPlayerCount = Integer.MIN_VALUE;
         failureGeneration = 0;
         failure = null;
         clearQueues();
@@ -73,6 +75,12 @@ final class M3PlayerSessionMailbox {
 
     synchronized boolean closed(long generation) {
         return generation > 0 && generation == closedGeneration;
+    }
+
+    synchronized int closedPlayerCount(long generation) {
+        return generation > 0 && generation == closedGeneration
+                ? closedPlayerCount
+                : Integer.MIN_VALUE;
     }
 
     synchronized boolean offerInbound(long generation, byte[] frame) {
@@ -153,9 +161,10 @@ final class M3PlayerSessionMailbox {
         return active != null && active.generation == generation && closeRequested;
     }
 
-    synchronized void finishClose(long generation) {
+    synchronized void finishClose(long generation, int playerCount) {
         if (active != null && active.generation == generation) {
             closedGeneration = generation;
+            closedPlayerCount = playerCount;
             active = null;
             closeRequested = false;
             clearQueues();
