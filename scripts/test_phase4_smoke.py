@@ -18,6 +18,8 @@ read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 markers_are_ordered = smoke_module.markers_are_ordered
 server_properties = smoke_module.server_properties
+m3_marker_position = smoke_module.m3_marker_position
+parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 
 
 def nbt_string(value):
@@ -130,6 +132,32 @@ class CompressedNbtReaderTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_m3_marker_uses_the_live_world_spawn_chunk_and_accepts_negative_coordinates(self):
+        self.assertEqual(
+            (206, 80, -388),
+            m3_marker_position(
+                ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=12 chunk_z=-25 "
+                 "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
+            ),
+        )
+
+    def test_m3_marker_rejects_wrong_chunk_evidence(self):
+        with self.assertRaisesRegex(AssertionError, "does not contain"):
+            m3_marker_position(
+                ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 "
+                 "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
+            )
+
+    def test_m3_transaction_summary_parses_dynamic_position_and_final_block(self):
+        self.assertEqual(
+            (350, 350, (206, 80, -388), "minecraft:iron_block"),
+            parse_m3_transaction_summary(
+                "RS_FABRIC_M3_TRANSACTION_SUMMARY applied=350 last_sequence=350 "
+                "position=BlockPos{x=206, y=80, z=-388} block=minecraft:iron_block"
+            ),
+        )
+        self.assertIsNone(parse_m3_transaction_summary("malformed M3 transaction summary"))
+
     def test_m3_stop_completion_follows_java_release_and_rust_cleanup(self):
         self.assertTrue(
             markers_are_ordered(

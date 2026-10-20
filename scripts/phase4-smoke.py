@@ -238,6 +238,37 @@ def m3_failure_client(host, port, timeout=90):
     return client.stdout
 
 
+def m3_marker_position(lines):
+    for line in lines:
+        if "RS_FABRIC_M3_MARKER_CHUNK_PREPARED " not in line:
+            continue
+        match = re.search(
+            r"RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=(-?\d+) chunk_z=(-?\d+) "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} loaded=true",
+            line,
+        )
+        if not match:
+            raise AssertionError(f"M3 marker preparation evidence is malformed: {line.rstrip()}")
+        chunk_x, chunk_z, x, y, z = map(int, match.groups())
+        if (chunk_x, chunk_z) != (x // 16, z // 16):
+            raise AssertionError(f"M3 marker chunk does not contain its position: {line.rstrip()}")
+        return x, y, z
+    raise AssertionError("M3 tick-gate server did not report its prepared live marker position")
+
+
+def parse_m3_transaction_summary(line):
+    match = re.search(
+        r"RS_FABRIC_M3_TRANSACTION_SUMMARY applied=(\d+) last_sequence=(\d+) "
+        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"block=(minecraft:(?:gold|iron)_block)",
+        line,
+    )
+    if not match:
+        return None
+    applied, last_sequence, x, y, z = map(int, match.groups()[:5])
+    return applied, last_sequence, (x, y, z), match.group(6)
+
+
 def reject_symlink_path(root, target):
     root = Path(os.path.abspath(root))
     target = Path(os.path.abspath(target))
@@ -777,10 +808,13 @@ def launch_scenario(
                     if mode == "m3-tick-gate":
                         # Vanilla sends its first keep-alive later and sends more
                         # per-tick packets than the bounded Rust Only fixture.
+                        marker_position = m3_marker_position(seen)
                         client_command.extend(
                             ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
                         )
-                        client_command.extend(["--expect-block-update", "0,80,0"])
+                        client_command.extend(
+                            ["--expect-block-update", ",".join(map(str, marker_position))]
+                        )
                     elif mode == "m3-rust-player-session":
                         client_command.extend(
                             [
@@ -903,11 +937,8 @@ def launch_scenario(
             transaction_line = next(
                 (line for line in seen if "RS_FABRIC_M3_TRANSACTION_SUMMARY" in line), None
             )
-            transaction = re.search(
-                r"RS_FABRIC_M3_TRANSACTION_SUMMARY applied=(\d+) last_sequence=(\d+) "
-                r"position=BlockPos\{x=0, y=80, z=0\} block=(minecraft:(?:gold|iron)_block)",
-                transaction_line or "",
-            )
+            transaction = parse_m3_transaction_summary(transaction_line or "")
+            expected_marker_position = m3_marker_position(seen)
             observer_line = next(
                 (line for line in seen if "RS_FABRIC_M3_TICK_OBSERVER start=" in line), None
             )
@@ -935,8 +966,9 @@ def launch_scenario(
                 or (bound and bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler")
                 or (closed and bound and closed.group(1) != bound.group(1))
                 or (closed and int(closed.group(2)) != 0)
-                or int(transaction.group(1)) != int(shutdown.group(3))
-                or int(transaction.group(2)) != int(shutdown.group(3))
+                or transaction[0] != int(shutdown.group(3))
+                or transaction[1] != int(shutdown.group(3))
+                or transaction[2] != expected_marker_position
                 or int(observer.group(1)) != int(shutdown.group(3))
                 or int(observer.group(2)) != int(shutdown.group(3))
                 or "ThreadedAnvilChunkStorage: All dimensions are saved" not in combined
@@ -946,7 +978,7 @@ def launch_scenario(
                 raise AssertionError(
                     "the injected M3 failure did not finish and save exactly the granted Fabric ticks "
                     f"before the Java player/session closed: shutdown={shutdown and shutdown.groups()} "
-                    f"transaction={transaction and transaction.groups()} observer={observer and observer.groups()} "
+                    f"transaction={transaction} observer={observer and observer.groups()} "
                     f"bound={bound and bound.groups()} closed={closed and closed.groups()} "
                     f"output={combined[-8000:]}"
                 )
@@ -1026,18 +1058,13 @@ def launch_scenario(
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
             if mode != "m3-tick-gate-deny":
-                marker_chunk_prepared = combined.find(
-                    "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 loaded=true"
-                )
+                expected_marker_position = m3_marker_position(seen)
+                marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
                 first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
                 transaction_line = next(
                     (line for line in seen if "RS_FABRIC_M3_TRANSACTION_SUMMARY" in line), None
                 )
-                transaction_summary = re.search(
-                    r"RS_FABRIC_M3_TRANSACTION_SUMMARY applied=(\d+) last_sequence=(\d+) "
-                    r"position=BlockPos\{x=0, y=80, z=0\} block=(minecraft:(?:gold|iron)_block)",
-                    transaction_line or "",
-                )
+                transaction_summary = parse_m3_transaction_summary(transaction_line or "")
                 expected_final_block = "minecraft:gold_block" if java_acks % 2 else "minecraft:iron_block"
                 if (
                     rust_grants < 40
@@ -1048,10 +1075,11 @@ def launch_scenario(
                     or marker_chunk_prepared < 0
                     or first_marker_application < 0
                     or marker_chunk_prepared > first_marker_application
-                    or not transaction_summary
-                    or int(transaction_summary.group(1)) != java_acks
-                    or int(transaction_summary.group(2)) != java_acks
-                    or transaction_summary.group(3) != expected_final_block
+                    or transaction_summary is None
+                    or transaction_summary[0] != java_acks
+                    or transaction_summary[1] != java_acks
+                    or transaction_summary[2] != expected_marker_position
+                    or transaction_summary[3] != expected_final_block
                     or "RS_FABRIC_M3_TICK_CANCELLED" in combined
                     or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
                 ):
