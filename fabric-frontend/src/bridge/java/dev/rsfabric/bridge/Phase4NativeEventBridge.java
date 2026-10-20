@@ -45,6 +45,8 @@ public final class Phase4NativeEventBridge {
 
     public static native void onServerStopped(Object server);
 
+    public static native void onServerStopCallbackComplete(Object server, String failure);
+
     public static native void onTickListenerRegistered();
 
     public static native void onLaunchFailure(String message);
@@ -561,20 +563,44 @@ public final class Phase4NativeEventBridge {
         }
         serverStarted = false;
         serverStopped = true;
-        try {
-            onServerStopped(server);
-        } finally {
-            boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
-            boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
-            boolean serverReleased = SERVER.compareAndSet(server, null);
-            Thread serverThread = SERVER_THREAD.getAndSet(null);
-            if (materializerReleased) {
-                System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
-            }
-            System.out.printf(
-                    "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
-                    serverReleased, serverThread != null, dispatcherReleased, materializerReleased);
+        if (!releaseServerReferences(server)) {
+            throw new IllegalStateException("Fabric bridge retained or replaced server lifecycle references at stop");
         }
+        // Release Rust lifecycle-owned JNI state only after Java dropped every
+        // static server/session reference.
+        onServerStopped(server);
+    }
+
+    private static boolean releaseServerReferences(Object server) {
+        boolean materializerReleased = JAVA_OBJECT_MATERIALIZER.getAndSet(null) != null;
+        boolean dispatcherReleased = RUST_EVENT_DISPATCHER.getAndSet(null) != null;
+        boolean serverReleased = SERVER.compareAndSet(server, null);
+        Thread serverThread = SERVER_THREAD.getAndSet(null);
+        if (materializerReleased) {
+            System.out.println("RS_FABRIC_PHASE6_MATERIALIZER_RELEASED");
+        }
+        System.out.printf(
+                "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=%s server_thread=%s rust_dispatcher=%s java_materializer=%s%n",
+                serverReleased, serverThread == Thread.currentThread(), dispatcherReleased, materializerReleased);
+        return serverReleased && serverThread == Thread.currentThread();
+    }
+
+    public static void serverStopCallbackComplete(Object server, String failure) {
+        if (SERVER.get() == server && SERVER_THREAD.get() == Thread.currentThread()) {
+            releaseServerReferences(server);
+        }
+        boolean referencesReleased = SERVER.get() == null
+                && SERVER_THREAD.get() == null
+                && JAVA_OBJECT_MATERIALIZER.get() == null
+                && RUST_EVENT_DISPATCHER.get() == null;
+        String completionFailure = failure;
+        if (!referencesReleased) {
+            String referenceFailure = "Fabric server-stop completion retained bridge lifecycle references";
+            completionFailure = completionFailure == null || completionFailure.isBlank()
+                    ? referenceFailure
+                    : completionFailure + "; " + referenceFailure;
+        }
+        onServerStopCallbackComplete(server, completionFailure == null ? "" : completionFailure);
     }
 
     public static void phase8PromotionSavedStateVerified(

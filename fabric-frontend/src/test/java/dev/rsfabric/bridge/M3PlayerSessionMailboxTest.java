@@ -99,6 +99,24 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void retainsLargeBoundedJoinBurstBeyondTheOldFrameLimit() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+
+        // Model a frame-count burst beyond the old limit while staying within
+        // the production queue's fixed byte budget.
+        byte[] packetFrame = frameOfSize(9 * 1024);
+        for (int index = 0; index < 1500; index++) {
+            assertTrue(mailbox.offerOutbound(1, packetFrame), "frame " + index);
+        }
+
+        assertEquals(1500, mailbox.outboundFrames());
+        assertEquals(1500L * packetFrame.length, mailbox.outboundBytes());
+        assertTrue(mailbox.outboundBytes() < M3PlayerSessionMailbox.MAX_OUTBOUND_QUEUED_BYTES);
+        assertNull(mailbox.failure(1));
+    }
+
+    @Test
     void closeRequestRejectsFurtherTrafficUntilServerThreadFinishes() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         assertTrue(mailbox.open(2, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
@@ -128,6 +146,15 @@ final class M3PlayerSessionMailboxTest {
             throw new AssertionError("maximum test frame did not use the expected three-byte length prefix");
         }
         frame[offset] = 0;
+        return frame;
+    }
+
+    private static byte[] frameOfSize(int frameSize) {
+        int payloadLength = frameSize - 2;
+        byte[] frame = new byte[frameSize];
+        frame[0] = (byte) ((payloadLength & 0x7f) | 0x80);
+        frame[1] = (byte) (payloadLength >>> 7);
+        frame[2] = 0;
         return frame;
     }
 }

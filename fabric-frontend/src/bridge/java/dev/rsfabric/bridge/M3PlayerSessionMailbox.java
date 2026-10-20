@@ -8,7 +8,9 @@ final class M3PlayerSessionMailbox {
     static final int MAX_FRAME_BYTES = 2 * 1024 * 1024;
     static final int MAX_QUEUED_FRAMES = 128;
     static final int MAX_QUEUED_BYTES = 8 * 1024 * 1024;
-    static final int MAX_OUTBOUND_QUEUED_FRAMES = 1024;
+    // PlayerManager.onPlayerConnect can emit a large chunk bootstrap before the
+    // Rust owner loop gets another chance to drain this generation-scoped queue.
+    static final int MAX_OUTBOUND_QUEUED_FRAMES = 4096;
     static final int MAX_OUTBOUND_QUEUED_BYTES = 16 * 1024 * 1024;
     static final int MAX_PROFILE_PROPERTIES_JSON_CHARS = 1024 * 1024;
 

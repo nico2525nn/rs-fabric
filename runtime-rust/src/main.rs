@@ -404,6 +404,10 @@ fn run_m3_tick_gate_harness(
     println!("RS_FABRIC_M3_TICK_GATE_STARTED mode={}", mode.as_str());
     loop {
         if let Some(failure) = runtime.phase4_failure() {
+            if runtime.phase4_server_stop_pending() {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
+            }
             return Err(format!("M3 JNI callback failed: {failure}"));
         }
 
@@ -593,6 +597,9 @@ fn drive_phase4_harness(
         return;
     }
     if let Some(failure) = runtime.phase4_failure() {
+        if runtime.phase4_server_stop_pending() {
+            return;
+        }
         phase4_smoke_failure(format!("Rust Fabric event callback failed: {failure}"));
     }
     let started = runtime.phase4_server_started();
