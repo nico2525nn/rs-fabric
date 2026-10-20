@@ -5,7 +5,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -54,6 +56,7 @@ public final class M3TickTransactionApplier {
 
         String persistenceMode = System.getProperty(PLAYER_PERSISTENCE_PROBE, "");
         if (persistenceMode.equals("seed")) {
+            reportExpectedPersistenceItem();
             BlockPos savedBlockPosition = persistenceProbePosition(position);
             if (!world.isChunkLoaded(savedBlockPosition)) {
                 throw new IllegalStateException("M3 persistence seed marker chunk is not loaded");
@@ -72,6 +75,7 @@ public final class M3TickTransactionApplier {
                     previous.getBlock(),
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         } else if (persistenceMode.equals("reload")) {
+            reportExpectedPersistenceItem();
             BlockPos expectedPosition = parsePersistencePosition(System.getProperty(PLAYER_PERSISTENCE_POSITION));
             if (position.equals(expectedPosition)) {
                 throw new IllegalStateException("M3 persistence marker must not overlap the tick transaction position");
@@ -110,6 +114,22 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
+    }
+
+    private static void reportExpectedPersistenceItem() {
+        int itemId = Registries.ITEM.getRawId(Items.DIAMOND);
+        if (itemId < 0) {
+            throw new IllegalStateException("M3 persistence diamond is absent from the live item registry");
+        }
+        int packetId = M3PlayerPersistenceProbe.inventoryPacketId();
+        if (packetId < 0) {
+            throw new IllegalStateException("M3 InventoryS2CPacket is absent from the clientbound PLAY registry");
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_EXPECTED_DIAMOND packet_id=%d item_id=%d count=3 "
+                        + "inventory_slot=0 screen_slot=36%n",
+                packetId,
+                itemId);
     }
 
     public static void publishPlayerPersistenceProbe(MinecraftServer server, ServerPlayerEntity player) {

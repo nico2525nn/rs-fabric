@@ -32,6 +32,24 @@ def valid_login_response_frames():
     return frames
 
 
+def inventory_contents_body(item_id=None, item_count=None, slot=36, window_id=0, slot_count=46):
+    body = bytearray(
+        phase1.encode_varint(19)
+        + bytes([window_id])
+        + phase1.encode_varint(7)
+        + phase1.encode_varint(slot_count)
+    )
+    for index in range(slot_count):
+        if item_id is not None and index == slot:
+            body.extend(b"\x01")
+            body.extend(phase1.encode_varint(item_id))
+            body.extend(bytes([item_count, 0]))
+        else:
+            body.extend(b"\x00")
+    body.extend(b"\x00")  # Empty carried ItemStack.
+    return bytes(body)
+
+
 class Phase1ProbeHelpersTest(unittest.TestCase):
     def test_expected_chunk_view_is_centered_on_rust_spawn(self):
         chunks = phase1.expected_chunks_around((0.5, 64.0, 0.5))
@@ -68,6 +86,42 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIsNone(phase1.decode_block_update(wrong_packet_id_body, position))
         self.assertIsNone(phase1.decode_block_update(body, (1, 80, 0)))
         self.assertIsNone(phase1.decode_block_update(body + b"\x00", position))
+
+    def test_inventory_decoder_requires_exact_persisted_item_and_player_screen_slot(self):
+        item_id = 731
+        body = inventory_contents_body(item_id, 3)
+
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": 36,
+                "itemId": item_id,
+                "itemCount": 3,
+            },
+            phase1.decode_inventory_contents(body, 19, item_id, 3),
+        )
+        self.assertIsNone(phase1.decode_inventory_contents(inventory_contents_body(), 19, item_id, 3))
+
+        for wrong in (
+            inventory_contents_body(item_id + 1, 3),
+            inventory_contents_body(item_id, 2),
+            inventory_contents_body(item_id, 3, slot=35),
+        ):
+            with self.subTest(packet=wrong), self.assertRaisesRegex(ValueError, "did not contain exactly"):
+                phase1.decode_inventory_contents(wrong, 19, item_id, 3)
+        with self.assertRaisesRegex(ValueError, "window ID"):
+            phase1.decode_inventory_contents(inventory_contents_body(item_id, 3, window_id=1), 19, item_id, 3)
+        with self.assertRaisesRegex(ValueError, "slot count"):
+            phase1.decode_inventory_contents(inventory_contents_body(item_id, 3, slot_count=45), 19, item_id, 3)
+        with self.assertRaisesRegex(ValueError, "trailing bytes"):
+            phase1.decode_inventory_contents(body + b"\x00", 19, item_id, 3)
+        with self.assertRaisesRegex(ValueError, "presence flag"):
+            malformed = bytearray(inventory_contents_body())
+            malformed[4] = 2
+            phase1.decode_inventory_contents(malformed, 19, item_id, 3)
 
     def test_player_action_payload_uses_protocol_763_field_order(self):
         position = (-12, 71, 34)
@@ -356,6 +410,52 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual(49, result["chunkDataPackets"])
         self.assertEqual([0, 0], result["spawnChunk"])
         self.assertEqual(1, result["keepAliveResponses"])
+
+    def test_login_probe_waits_for_the_exact_persisted_inventory_packet(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def settimeout(self, _timeout):
+                pass
+
+            def sendall(self, _data):
+                pass
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+        item_id = 731
+        body = inventory_contents_body(item_id, 3)
+        compressed = phase1.encode_varint(len(body)) + zlib.compress(body)
+        inventory_frame = phase1.packet(compressed)
+        sock = ScriptedSocket(b"".join(valid_login_response_frames()) + inventory_frame)
+        output = io.StringIO()
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=sock),
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_inventory_packet_id=19,
+                expect_inventory_item_id=item_id,
+                expect_inventory_item_count=3,
+            )
+
+        self.assertEqual(1, len(result["inventoryUpdates"]))
+        self.assertEqual(item_id, result["inventoryUpdates"][0]["itemId"])
+        self.assertIn("INVENTORY_SYNC_RECEIVED packet_id=19 window_id=0", output.getvalue())
 
     def test_held_player_answers_keepalive_until_the_server_closes(self):
         class ScriptedSocket:
