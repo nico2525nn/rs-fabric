@@ -31,6 +31,27 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIn((-6, -1), chunks)
         self.assertNotIn((-7, -1), chunks)
 
+    def test_block_update_decoder_matches_the_packed_live_position_and_state(self):
+        position = (0, 80, 0)
+        body = (
+            phase1.encode_varint(10)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1234)
+        )
+
+        self.assertEqual(
+            {"packetId": 10, "stateId": 1234},
+            phase1.decode_block_update(body, position),
+        )
+        wrong_packet_id_body = (
+            phase1.encode_varint(11)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1234)
+        )
+        self.assertIsNone(phase1.decode_block_update(wrong_packet_id_body, position))
+        self.assertIsNone(phase1.decode_block_update(body, (1, 80, 0)))
+        self.assertIsNone(phase1.decode_block_update(body + b"\x00", position))
+
     def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):
         maximum = (1 << 31) - 1
         self.assertEqual((maximum, 5), phase1.decode_varint(phase1.encode_varint(maximum)))

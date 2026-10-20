@@ -51,6 +51,8 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeBeginM3Tick(Object server, long sequence);
 
+    private static native String nativeTakeM3TickTransaction(Object server, long sequence);
+
     private static native boolean nativeAcknowledgeM3Tick(Object server, long sequence, int tickCounterAfter);
 
     public static boolean m3TickGateEnabled() {
@@ -69,6 +71,13 @@ public final class Phase4NativeEventBridge {
             return false;
         }
         return nativeBeginM3Tick(server, sequence);
+    }
+
+    public static String takeM3TickTransaction(Object server, long sequence) {
+        if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
+            return "";
+        }
+        return nativeTakeM3TickTransaction(server, sequence);
     }
 
     public static boolean acknowledgeM3Tick(Object server, long sequence, int tickCounterAfter) {

@@ -94,6 +94,10 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void captureServer(MinecraftServer server) {
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            M3TickTransactionApplier.reset();
+            M3TickTransactionApplier.prepareMarkerChunk(server);
+        }
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
     }
@@ -106,6 +110,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         }
         try {
             if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+                M3TickTransactionApplier.reportSummary(server);
                 System.out.printf(
                         "RS_FABRIC_M3_TICK_OBSERVER start=%d end=%d%n",
                         M3_START_TICKS.get(),
