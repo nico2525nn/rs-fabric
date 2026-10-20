@@ -21,6 +21,7 @@ public final class Phase4NativeEventBridge {
     private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
+    private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
@@ -45,6 +46,37 @@ public final class Phase4NativeEventBridge {
     public static native void onLaunchFailure(String message);
 
     private static native void onRuntimeRequirement(String kind, String subject);
+
+    private static native long nativeRequestM3Tick(Object server, int tickCounterBefore);
+
+    private static native boolean nativeBeginM3Tick(Object server, long sequence);
+
+    private static native boolean nativeAcknowledgeM3Tick(Object server, long sequence, int tickCounterAfter);
+
+    public static boolean m3TickGateEnabled() {
+        return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    public static long requestM3Tick(Object server, int tickCounterBefore) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+            return 0;
+        }
+        return nativeRequestM3Tick(server, tickCounterBefore);
+    }
+
+    public static boolean beginM3Tick(Object server, long sequence) {
+        if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
+            return false;
+        }
+        return nativeBeginM3Tick(server, sequence);
+    }
+
+    public static boolean acknowledgeM3Tick(Object server, long sequence, int tickCounterAfter) {
+        if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
+            return false;
+        }
+        return nativeAcknowledgeM3Tick(server, sequence, tickCounterAfter);
+    }
 
     private static native void onPhase8PromotionSavedState(
             long sequence, String modState, String playerUuid, int diamondCount);
@@ -565,6 +597,24 @@ public final class Phase4NativeEventBridge {
             });
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("could not schedule embedded Fabric server stop", error);
+        }
+    }
+
+    /** Flushes the M3 post-Mixin snapshot after Minecraft has completed its stop lifecycle. */
+    public static void flushM3TickGateObservation() {
+        if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
+            throw new IllegalStateException("M3 observation flush is unavailable outside the isolated M3 fixture");
+        }
+        try {
+            Class<?> observer = Class.forName(
+                    "dev.rsfabric.frontend.observer.PostMixinObserverAgent",
+                    true,
+                    ClassLoader.getSystemClassLoader());
+            observer.getMethod("flushM3TickGateObservation").invoke(null);
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("post-Mixin M3 observation flush failed", error.getCause());
+        } catch (ReflectiveOperationException | LinkageError error) {
+            throw new IllegalStateException("post-Mixin observer cannot flush the M3 snapshot", error);
         }
     }
 

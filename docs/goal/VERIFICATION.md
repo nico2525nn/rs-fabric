@@ -800,3 +800,50 @@ PR #64 was independently reviewed on exact head `20884de5b92eb73b6288ccec5955075
 | `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp RS_FABRIC_CACHE_ROOT=/run/media/nico/d/学校/app/rs-fabric-cache RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 scripts/phase4-smoke.py` | Pass on real Minecraft/Fabric/Mixin fixtures. Standalone Loom Phase 2 confirms the post-Mixin marker and saves/stops cleanly. Embedded No-op and Hybrid runs pass Protocol 763 status/login/49 chunks/keepalive; Hybrid delivers 220 callbacks and saves/stops cleanly. Tick totals remain separate (`hybrid_ticks=416`, `native_ticks=662`); this does not exercise the M3 coordinator or prove one world/player/save authority. | `/home/nico/.cache/rs-fabric-goal-m3/logs/post-merge-main-3a01838-phase4-smoke.log`; `629f11e7e3b68e2d9ca4bb1a995add5b6d05ce88297cd1cda8516b142ba7bee8` |
 
 The M3 coordinator PR is now merged, but M3 is not complete. The validator/transaction transport, real `MinecraftServer.tick` permit gate, same player/session, authoritative shared world state, and Java-only physical persistence boundary are still missing. The observable clock mismatch is retained as a blocker rather than being relabeled as a pass. `PLAN.md` remained unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` remains byte-identical to user-root `PLAN2.md` at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+## M3 live tick-admission fixture — PR #66 source commit `33165895`
+
+PR [#66](https://github.com/nico2525nn/rs-fabric/pull/66) is a Draft on private branch `goal/m3-live-tick-gate`, based on `main` at `64033d48ee7d1892dfc042def738c8e6c8c5c102`. Its tested product-source commit is `3316589534873e2a79b88bae65a602c1b130fc74`; the later ledger commit changes no product files. No `main` commit was made. No GitHub Actions were run. Build artifacts, caches, logs, and `TMPDIR` remained on persistent storage. This source slice remains an opt-in no-op fixture and does not complete M3.
+
+The M3-only `MinecraftServerTickGateMixin` is selected through `FrontendMixinConfigPlugin` only when `rsfabric.m3.tickGate=true`; its HEAD and RETURN injectors require exactly one target. The regular `MinecraftServerProbeMixin` remains available to the existing post-Mixin observer without enabling M3. Rust owns the fixture permit coordinator and retains the existing `WorldAuthorityLease`; the server-thread Java callback requests one grant before the real tick body and acknowledges the exact counter increment after the body. The fixture transaction is a locally built, bounded, identity-checked empty no-op batch. Clean stop closes admission; an unanswered request wakes/fails closed, and incomplete acknowledgement is cancelled.
+
+| Check | Result | Persistent evidence |
+|---|---|---|
+| Gradle clean `test build` on reviewed PR head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` (product sources remain `3316589534873e2a79b88bae65a602c1b130fc74`) | Pass: `BUILD SUCCESSFUL`, all 55 actionable tasks executed after `clean`; the `FrontendMixinConfigPluginTest` passed and proves the gate Mixin is absent from ordinary launches and selected by the explicit property. The earlier integrated runner was incremental; it did compile/test the added Mixin, but did not perform `clean` or `build`. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-head-769b77ac-gradle-clean-test-build.log`, SHA-256 `967a58c764b7427aaedec99edcfff973d1d9930d0275cad666885073777ead10`; test XML `fabric-frontend/build/test-results/test/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml` |
+| Standalone Loom Phase 2 runtime | Pass: transformed `MinecraftServer` was observed after Mixin application and the standalone Fabric server saved/stopped. The M3-only injector remained disabled in this launch. | Same formal log; transformed class size 100,861 bytes, SHA-256 `d99d47710c1ec26f27f70718b2cab726be8c6e7374a22e27a87b78a7cb7f4e14`, marker `rs-fabric-phase2-post-mixin-v1` |
+| Rust default tests | Pass: 210 library, 4 binary, 1 CLI gate, and 1 compile-fail doctest; 1 intentionally ignored. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-rust-default.log`, SHA-256 `b5f94dfa78b6e92d99fdde59bd8f610a7daa37546374f22122b9dc0797940407` |
+| Rust `jvm-callback` tests | Pass: 216 library, 6 binary, and 1 compile-fail doctest; 1 intentionally ignored. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-rust-jvm.log`, SHA-256 `28c53417865666d92363f07e1796637e5475d89f2d31835de1986fbd4a519f0a` |
+| Rust Clippy | Plain Clippy exited 0. Existing repository lint warnings remain (including unrelated pre-existing `java_bridge.rs` findings); the filtered output contained no diagnostics in the new gate module or newly changed Rust lines. A repository-wide `-D warnings` gate remains constrained by the tracked baseline lint debt. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-clippy.jsonl`, SHA-256 `cbaf7b5040778742cb1b119332d404b18f621b82e1ef9c41c5804e782ddfa335` |
+| Python smoke/helper suite | Pass: 71 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr-current-python-tests.log`, SHA-256 `8b2b7dd4dc41f4ff0d75cab2dc414606499c7a6dceb12439766424d6ffb22b20` |
+| Real Minecraft/Fabric/Mixin success | Pass. A Protocol 763 client logged in directly to the embedded Java server. The server completed 369 real ticks; Rust grants = Java acknowledgements = Fabric `START_SERVER_TICK` = `END_SERVER_TICK` = 369. Minecraft saved the world and followed its normal stop lifecycle. The server thread did not run a second Valence clock in this fixture. | Same formal log; `RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-tick-gate rust_grants=369 java_acks=369 failure=None`; final observer report `fabric-frontend/build/phase2-observations.json`, 1,329,789 bytes, SHA-256 `5854180a4a3d2a261bc7c569524b228324cb6ac0b6fd8668dc25c74e03a665ea` |
+| Real Minecraft/Fabric/Mixin deadline denial | Pass. Rust withheld the first grant for the fixed 2-second request deadline; the Mixin stopped at tick counter 0 before vanilla tick mutation and before Fabric START/END (`0/0`). The coordinator reports `PermitDeadlineExpired`; Minecraft saved and stopped. The post-Mixin snapshot was explicitly written for this run and validated after shutdown. | Same formal log; `RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-tick-gate-deny rust_grants=0 java_acks=0 failure=Some(PermitDeadlineExpired)` and `PHASE4_M3-TICK-GATE-DENY_FABRIC_OBSERVER_OK` |
+| Formatting and whitespace | Pass: `cargo fmt --all -- --check`; `git diff --check`. | Captured locally on source commit `3316589534873e2a79b88bae65a602c1b130fc74` |
+
+Formal local command:
+
+```text
+TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+RS_FABRIC_CACHE_ROOT=/run/media/nico/d/学校/app/rs-fabric-cache \
+RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+python3 -u scripts/phase4-smoke.py --m3-tick-gate --m3-tick-gate-deny
+```
+
+The reviewer-requested clean Gradle rerun was invoked from `fabric-frontend/` with:
+
+```text
+TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp \
+GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+./gradlew --no-daemon \
+  -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 \
+  -Dorg.gradle.java.installations.paths=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  clean test build
+```
+
+`PLAN.md` remained unchanged at SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`. `docs/goal/MASTER_PLAN.md` remains byte-identical to untouched `/run/media/nico/d/学校/app/rs-fabric/PLAN2.md` at SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`.
+
+Independent review of exact ledger head `769b77ac7c5bf57fe681e57cffba3b59094a6c3f` scored 6/10 and found one P2: the cited integrated smoke log was incorrectly described as a clean `test build`, and the available clean Gradle log predated the added Mixin. The corrected clean build above ran after review on that exact source tree and passed all 55 actionable tasks. No source or workflow findings were reported. The corrected evidence is now committed to the ledger and synchronized in the PR body. Exact-head follow-up review of that corrected branch is pending; PR #66 remains Draft until the review has no actionable findings.
+
+### Evidence limits and next M3 work
+
+The Protocol 763 test client connected directly to embedded Java, not through Rust's network path. The no-op batch carries no input and mutates no player, block, inventory, entity, or shared world state. These runs do not prove that a Rust-connected player operates on the same live `ServerPlayerEntity`, that Java Mods observe Rust state, that there is one authoritative save participant, or that restart/reconnect restores a committed cross-language mutation. They therefore do not satisfy M3's exit criteria and cannot justify enabling ordinary Hybrid. The next dependency step is a bounded versioned transaction carrying real player input into the retained Java-owned state, followed by same-player/network, save/restart, and planned fault-injection proof.

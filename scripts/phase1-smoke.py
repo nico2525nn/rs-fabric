@@ -14,6 +14,7 @@ import zlib
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
+FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
@@ -174,10 +175,15 @@ def validate_probe_timeout(timeout):
         )
 
 
-def validate_response_budget(packet_count, chunk_count, total_body_bytes):
-    if packet_count > MAX_RESPONSE_PACKET_COUNT:
+def validate_response_budget(
+    packet_count,
+    chunk_count,
+    total_body_bytes,
+    max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
+):
+    if packet_count > max_response_packet_count:
         raise ValueError(
-            f"server packet count {packet_count} exceeded the {MAX_RESPONSE_PACKET_COUNT}-packet probe limit"
+            f"server packet count {packet_count} exceeded the {max_response_packet_count}-packet probe limit"
         )
     if chunk_count > MAX_RESPONSE_CHUNK_COUNT:
         raise ValueError(
@@ -239,7 +245,14 @@ def expected_chunks_around(spawn_position):
     }
 
 
-def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
+def verify_login_and_chunks(
+    host,
+    port,
+    timeout,
+    *,
+    require_fixed_spawn=True,
+    max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
+):
     validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
@@ -286,6 +299,7 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
                     response_packet_count,
                     len(chunk_coordinates),
                     total_response_body_bytes,
+                    max_response_packet_count,
                 )
             else:
                 compressed_packets += compressed_frame
@@ -295,6 +309,7 @@ def verify_login_and_chunks(host, port, timeout, *, require_fixed_spawn=True):
                     response_packet_count,
                     next_chunk_count,
                     total_response_body_bytes,
+                    max_response_packet_count,
                 )
                 if packet_id == 4 and not login_state_complete:
                     request = decode_login_plugin_request(body)
@@ -435,6 +450,11 @@ def main():
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--timeout", type=float, default=12.0)
     parser.add_argument("--allow-variable-spawn", action="store_true")
+    parser.add_argument(
+        "--fabric-server-budget",
+        action="store_true",
+        help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
+    )
     parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
 
@@ -444,6 +464,11 @@ def main():
         args.port,
         args.timeout,
         require_fixed_spawn=not args.allow_variable_spawn,
+        max_response_packet_count=(
+            FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
+            if args.fabric_server_budget
+            else MAX_RESPONSE_PACKET_COUNT
+        ),
     )
     if args.report:
         json.dump({"status": status, "login": login}, args.report, indent=2)
