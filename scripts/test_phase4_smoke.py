@@ -153,6 +153,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ("m3-rust-transport-failure",),
             selected_smoke_modes(m3_rust_transport_failure=True),
         )
+        self.assertEqual(
+            ("m3-prestart-transport-failure",),
+            selected_smoke_modes(m3_prestart_transport_failure=True),
+        )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_session_failure=True, include_phase5=True)
 

@@ -40,6 +40,8 @@ public final class Phase4NativeEventBridge {
 
     public static native void onServerStarted(Object server);
 
+    public static native void onServerStarting(Object server);
+
     public static native void onServerStopped(Object server);
 
     public static native void onTickListenerRegistered();
@@ -528,12 +530,18 @@ public final class Phase4NativeEventBridge {
     public static void serverStarted(Object server) {
         minecraftServerRuntimeClass(server);
         requireServerLifecycleThread(server);
-        if (!SERVER.compareAndSet(null, server)) {
-            throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer object");
-        }
-        if (!SERVER_THREAD.compareAndSet(null, Thread.currentThread())) {
-            SERVER.compareAndSet(server, null);
-            throw new IllegalStateException("Fabric runtime replaced or recaptured the Minecraft server thread");
+        Object capturedServer = SERVER.get();
+        Thread capturedThread = SERVER_THREAD.get();
+        if (capturedServer == null && capturedThread == null) {
+            if (!SERVER.compareAndSet(null, server)) {
+                throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer object");
+            }
+            if (!SERVER_THREAD.compareAndSet(null, Thread.currentThread())) {
+                SERVER.compareAndSet(server, null);
+                throw new IllegalStateException("Fabric runtime replaced or recaptured the Minecraft server thread");
+            }
+        } else if (capturedServer != server || capturedThread != Thread.currentThread()) {
+            throw new IllegalStateException("Fabric runtime changed the MinecraftServer after early capture");
         }
         serverStopped = false;
         serverStarted = true;
@@ -547,7 +555,7 @@ public final class Phase4NativeEventBridge {
     }
 
     public static void serverStopped(Object server) {
-        if (SERVER.get() != server || !serverStarted || serverStopped) {
+        if (SERVER.get() != server || SERVER_THREAD.get() != Thread.currentThread() || serverStopped) {
             throw new IllegalStateException("Fabric server stop lifecycle did not match the captured server");
         }
         serverStarted = false;
@@ -657,6 +665,36 @@ public final class Phase4NativeEventBridge {
         launcherThread.start();
     }
 
+    /** Captures the exact Minecraft server thread before world startup can fail. */
+    public static synchronized void serverStarting(Object server) {
+        if (!Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            throw new IllegalStateException("early server capture is available only for the M3 tick gate");
+        }
+        minecraftServerRuntimeClass(server);
+        if (SERVER.get() != null || SERVER_THREAD.get() != null || serverStarted || serverStopped) {
+            throw new IllegalStateException("Fabric runtime replaced or recaptured the MinecraftServer before startup");
+        }
+        SERVER.set(server);
+        SERVER_THREAD.set(Thread.currentThread());
+        serverStarted = false;
+        serverStopped = false;
+        System.out.printf(
+                "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting bridge_class=%s bridge_loader=%s runtime_class=%s identity=%d thread=%s%n",
+                Integer.toHexString(System.identityHashCode(Phase4NativeEventBridge.class)),
+                Phase4NativeEventBridge.class.getClassLoader(),
+                server.getClass().getName(),
+                System.identityHashCode(server),
+                Thread.currentThread().getName());
+        onServerStarting(server);
+    }
+
+    /** Reports whether the asynchronous Fabric main/launcher thread is still active. */
+    public static boolean isLauncherAlive() {
+        Thread current = launcherThread;
+        Thread serverThread = SERVER_THREAD.get();
+        return (current != null && current.isAlive()) || (serverThread != null && serverThread.isAlive());
+    }
+
     private static void reportLaunchFailure(Throwable error) {
         launchFailure = error.toString();
         onLaunchFailure(launchFailure);
@@ -664,8 +702,8 @@ public final class Phase4NativeEventBridge {
 
     public static synchronized void requestStop() {
         Object server = SERVER.get();
-        if (server == null || !serverStarted || serverStopped) {
-            throw new IllegalStateException("cannot stop Fabric server outside its running lifecycle");
+        if (server == null || serverStopped || SERVER_THREAD.get() == null) {
+            throw new IllegalStateException("cannot stop Fabric server outside its captured lifecycle");
         }
         try {
             Method execute = server.getClass().getMethod("execute", Runnable.class);

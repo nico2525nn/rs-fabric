@@ -94,12 +94,15 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void captureServer(MinecraftServer server) {
+        // Capture the live server and its owner thread before the M3 fixture
+        // prepares its marker chunk; preparation failures still need to enter
+        // the normal Minecraft stop/save path.
+        invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
+        serverCaptured = true;
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3TickTransactionApplier.reset();
             M3TickTransactionApplier.prepareMarkerChunk(server);
         }
-        invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
-        serverCaptured = true;
     }
 
     private static void releaseServer(MinecraftServer server) {

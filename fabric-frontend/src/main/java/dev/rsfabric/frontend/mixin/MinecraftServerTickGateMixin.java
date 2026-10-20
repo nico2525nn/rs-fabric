@@ -30,6 +30,24 @@ public abstract class MinecraftServerTickGateMixin {
     private long rsfabric$m3TickSequence;
 
     @Inject(
+            method = "runServer()V",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$captureM3ServerBeforeStartup(CallbackInfo callbackInfo) {
+        try {
+            Class<?> bridge = Class.forName(rsfabric$m3BridgeClass, true, ClassLoader.getSystemClassLoader());
+            Method capture = bridge.getMethod("serverStarting", Object.class);
+            capture.invoke(null, this);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            throw new IllegalStateException("could not capture the M3 MinecraftServer before startup", cause);
+        }
+    }
+
+    @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
             at = @At("HEAD"),
             cancellable = true,
