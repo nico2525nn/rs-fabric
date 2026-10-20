@@ -11,9 +11,14 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -48,6 +53,10 @@ public final class M3PlayerSessionBridge {
     private static boolean injectedBindFailure;
     private static boolean injectedBindSetupFailure;
     private static boolean injectedBindConnectFailure;
+    private static int observedStartDestroyPackets;
+    private static int observedStopDestroyPackets;
+    private static long observedPlayerActionGeneration;
+    private static boolean interactionWorldChangeObserved;
 
     private M3PlayerSessionBridge() {}
 
@@ -149,10 +158,123 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=%d start_packets=%d stop_packets=%d "
+                            + "world_change=%s%n",
+                    observedPlayerActionGeneration,
+                    observedStartDestroyPackets,
+                    observedStopDestroyPackets,
+                    interactionWorldChangeObserved);
+        }
         Throwable failure = close(server, "Minecraft server stopped", true);
         if (failure != null) {
             throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
         }
+    }
+
+    public static void resetPlayerActionProbe() {
+        observedStartDestroyPackets = 0;
+        observedStopDestroyPackets = 0;
+        observedPlayerActionGeneration = 0;
+        interactionWorldChangeObserved = false;
+    }
+
+    /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
+    public static void observePlayerAction(
+            ServerPlayNetworkHandler handler, PlayerActionC2SPacket packet) {
+        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+            return;
+        }
+        String action = packet.getAction().name();
+        if (!action.equals("START_DESTROY_BLOCK") && !action.equals("STOP_DESTROY_BLOCK")) {
+            return;
+        }
+        MinecraftServer server = boundServer;
+        ServerPlayerEntity player = boundPlayer;
+        long generation = boundGeneration;
+        if (server == null
+                || player == null
+                || generation <= 0
+                || player.networkHandler != handler
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || player.getWorld() != server.getOverworld()) {
+            throw new IllegalStateException(
+                    "M3 player action did not arrive through the exact Rust-bound Java player/world");
+        }
+        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        if (target == null || !target.equals(packet.getPos())) {
+            throw new IllegalStateException(
+                    "M3 player action targeted an unexpected block: " + packet.getPos());
+        }
+        if (action.equals("START_DESTROY_BLOCK")) {
+            Vec3d eye = player.getEyePos();
+            Vec3d lookEnd = eye.add(player.getRotationVec(1.0F).multiply(6.0));
+            BlockPos lookedAt = server.getOverworld()
+                    .raycast(new RaycastContext(
+                            eye,
+                            lookEnd,
+                            RaycastContext.ShapeType.OUTLINE,
+                            RaycastContext.FluidHandling.NONE,
+                            player))
+                    .getBlockPos();
+            if (!lookedAt.equals(target)) {
+                throw new IllegalStateException(
+                        "M3 player action target is not on the bound player's six-block view ray: " + lookedAt);
+            }
+        }
+        if (observedPlayerActionGeneration != 0 && observedPlayerActionGeneration != generation) {
+            throw new IllegalStateException("M3 player actions crossed Rust session generations");
+        }
+        observedPlayerActionGeneration = generation;
+        if (action.equals("START_DESTROY_BLOCK")) {
+            observedStartDestroyPackets++;
+        } else {
+            observedStopDestroyPackets++;
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=%d uuid=%s action=%s sequence=%d "
+                        + "position=%s exact_handler=true players=%d%n",
+                generation,
+                player.getUuid(),
+                action,
+                packet.getSequence(),
+                target,
+                server.getPlayerManager().getCurrentPlayerCount());
+    }
+
+    /** Called only after vanilla's server tick body has processed the packet and world interaction. */
+    public static void afterServerTick(MinecraftServer server) {
+        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || interactionWorldChangeObserved) {
+            return;
+        }
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 player-interaction verification must run on the server thread");
+        }
+        ServerPlayerEntity player = boundPlayer;
+        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        if (player == null || target == null) {
+            return;
+        }
+        if (observedStartDestroyPackets == 0 || observedStopDestroyPackets == 0) {
+            return;
+        }
+        if (player.getWorld() != server.getOverworld()
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
+            throw new IllegalStateException("M3 player/world authority changed during a block interaction");
+        }
+        var state = server.getOverworld().getBlockState(target);
+        if (!state.isAir()) {
+            return;
+        }
+        interactionWorldChangeObserved = true;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
+                        + "from=minecraft:glass to=minecraft:air same_world=true players=1%n",
+                observedPlayerActionGeneration,
+                player.getUuid(),
+                target);
     }
 
     private static void bind(MinecraftServer server, long generation) throws Exception {
@@ -200,6 +322,7 @@ public final class M3PlayerSessionBridge {
         boundChannel = channel;
 
         server.getPlayerManager().onPlayerConnect(connection, player);
+        M3TickTransactionApplier.preparePlayerInteractionTarget(server, player);
         if (Boolean.getBoolean(INJECT_BIND_CONNECT_FAILURE_PROPERTY) && !injectedBindConnectFailure) {
             injectedBindConnectFailure = true;
             System.err.printf(

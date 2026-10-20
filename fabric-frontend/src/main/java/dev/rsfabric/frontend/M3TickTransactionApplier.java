@@ -5,12 +5,15 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 /** Applies only the deliberately narrow M3 marker operation on the live server thread. */
 public final class M3TickTransactionApplier {
     private static volatile BlockPos markerPosition;
+    private static volatile BlockPos interactionPosition;
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
@@ -42,6 +45,40 @@ public final class M3TickTransactionApplier {
                 position.getX() >> 4,
                 position.getZ() >> 4,
                 position);
+
+        interactionPosition = null;
+    }
+
+    /** Places the opt-in interaction fixture relative to the exact Java player's actual view. */
+    public static void preparePlayerInteractionTarget(MinecraftServer server, ServerPlayerEntity player) {
+        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+            return;
+        }
+        if (server == null || player == null || !server.isOnThread() || player.getWorld() != server.getOverworld()) {
+            throw new IllegalStateException("M3 player-interaction target requires its live overworld player");
+        }
+        ServerWorld world = server.getOverworld();
+        Vec3d eye = player.getEyePos();
+        Vec3d look = player.getRotationVec(1.0F);
+        BlockPos target = BlockPos.ofFloored(eye.add(look.multiply(2.3)));
+        world.getChunk(target.getX() >> 4, target.getZ() >> 4);
+        if (!world.isChunkLoaded(target)) {
+            throw new IllegalStateException("M3 player-interaction target chunk failed to load");
+        }
+        world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
+        if (!world.getBlockState(target).isOf(Blocks.GLASS)) {
+            throw new IllegalStateException("M3 player-interaction glass target was not installed");
+        }
+        interactionPosition = target;
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass "
+                        + "player_x=%.3f player_y=%.3f player_z=%.3f yaw=%.3f pitch=%.3f loaded=true%n",
+                target,
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYaw(),
+                player.getPitch());
     }
 
     public static boolean apply(
@@ -97,9 +134,14 @@ public final class M3TickTransactionApplier {
 
     public static void reset() {
         markerPosition = null;
+        interactionPosition = null;
         APPLIED_TRANSACTIONS.set(0);
         LAST_SEQUENCE.set(0);
         LAST_BLOCK_ID = "unapplied";
+    }
+
+    public static BlockPos interactionPosition() {
+        return interactionPosition;
     }
 
     public static void reportSummary(MinecraftServer server) {
