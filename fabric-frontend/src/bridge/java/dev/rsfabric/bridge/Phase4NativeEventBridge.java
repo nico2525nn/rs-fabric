@@ -22,6 +22,7 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String MINECRAFT_SERVER_THREAD_NAME = "Server thread";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
@@ -688,11 +689,29 @@ public final class Phase4NativeEventBridge {
         onServerStarting(server);
     }
 
-    /** Reports whether the asynchronous Fabric main/launcher thread is still active. */
-    public static boolean isLauncherAlive() {
+    /** Reports an in-flight Fabric launch or the Minecraft thread handoff before Mixin capture. */
+    public static boolean isStartupOrServerThreadAlive() {
         Thread current = launcherThread;
         Thread serverThread = SERVER_THREAD.get();
-        return (current != null && current.isAlive()) || (serverThread != null && serverThread.isAlive());
+        if ((current != null && current.isAlive()) || (serverThread != null && serverThread.isAlive())) {
+            return true;
+        }
+        if (SERVER.get() != null) {
+            return false;
+        }
+        // Minecraft starts this dedicated thread immediately before entering
+        // MinecraftServer.runServer(), where the Mixin captures its exact
+        // object/thread. Keep startup pending during that scheduling handoff.
+        return hasLiveUncapturedMinecraftServerThread();
+    }
+
+    static boolean hasLiveUncapturedMinecraftServerThread() {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (MINECRAFT_SERVER_THREAD_NAME.equals(thread.getName()) && thread.isAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void reportLaunchFailure(Throwable error) {
