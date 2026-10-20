@@ -74,6 +74,18 @@ final class M3PlayerSessionCleanupTest {
         assertEquals(CLEANUP_STEPS, operations.attempts);
     }
 
+    @Test
+    void terminalServerStopSkipsDisconnectCallbackAlreadyHandledByMinecraft() {
+        RecordingOperations operations = new RecordingOperations((String) null, false);
+
+        Throwable failure = M3PlayerSessionCleanup.run(operations, false);
+
+        assertNull(failure);
+        assertEquals(
+                List.of("disconnect", "drainPendingTasks", "removePlayer", "releaseChannel", "finishGeneration"),
+                operations.attempts);
+    }
+
     private static final class RecordingOperations implements M3PlayerSessionCleanup.Operations {
         private final List<String> attempts = new ArrayList<>();
         private final Set<String> failingSteps;
