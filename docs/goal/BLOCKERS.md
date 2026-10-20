@@ -1,6 +1,6 @@
 # Goal Blockers and Risks
 
-Updated: 2026-10-20T02:07:22Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+Updated: 2026-10-20T02:09:40Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
@@ -23,4 +23,5 @@ Updated: 2026-10-20T02:07:22Z. These are work items, not reasons to stop the Goa
 - D drive: 74 GiB free at baseline, 85% used. Existing shared caches/build targets are large. Keep outputs on D, do not delete caches belonging to other worktrees, and recheck free space before builds/soaks.
 - `/tmp` is a 31 GiB tmpfs; current goal commands set `TMPDIR=/home/nico/.cache/rs-fabric-goal-m2/tmp` on persistent ext4 storage. Build outputs and external caches remain on persistent disks.
 - Java 17 and Java 25 are installed. Exact paths and Gradle pins are in `VERIFICATION.md`.
+- GitHub automatically created four PR checks for PR #67, but every hosted job failed before starting because the account has a billing/spending-limit restriction. Local Rust/JNI, Java, Python, and real-Minecraft equivalents passed; do not initiate retries while this account restriction remains.
 - Existing normal-feature Rust compilation emits dead-code warnings when `jvm-callback` is disabled. This is observed baseline output; it is not evidence of test failure. Reassess warnings with feature-aware Clippy and tests, without hiding substantive diagnostics.
