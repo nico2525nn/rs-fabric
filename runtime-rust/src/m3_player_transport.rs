@@ -616,16 +616,26 @@ fn capture_new_clients(world: &mut World) {
 fn cleanup_disconnected_queued_clients(world: &mut World) {
     let disconnected = {
         let mut query = world
-            .query_filtered::<(Entity, &M3QueuedClient), (With<ClientMarker>, Without<Client>)>();
+            .query_filtered::<
+                (Entity, &M3QueuedClient, &UniqueId, &Username),
+                (With<ClientMarker>, Without<Client>),
+            >();
         query
             .iter(world)
-            .map(|(entity, queued)| (entity, queued.waiting_for_generation))
+            .map(|(entity, queued, uuid, username)| {
+                (
+                    entity,
+                    queued.waiting_for_generation,
+                    uuid.0,
+                    username.0.clone(),
+                )
+            })
             .collect::<Vec<_>>()
     };
 
-    for (entity, waiting_for_generation) in disconnected {
+    for (entity, waiting_for_generation, uuid, username) in disconnected {
         println!(
-            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUE_CLEANED waiting_for_generation={waiting_for_generation} reason=client_disconnected"
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUE_CLEANED waiting_for_generation={waiting_for_generation} uuid={uuid} username={username} reason=client_disconnected"
         );
         let _ = world.despawn(entity);
     }

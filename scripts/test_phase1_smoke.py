@@ -383,6 +383,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         class ScriptedSocket:
             def __init__(self, incoming):
                 self.incoming = bytearray(incoming)
+                self.sent = []
 
             def __enter__(self):
                 return self
@@ -393,8 +394,8 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             def settimeout(self, _timeout):
                 pass
 
-            def sendall(self, _data):
-                pass
+            def sendall(self, data):
+                self.sent.append(data)
 
             def recv(self, count):
                 data = bytes(self.incoming[:count])
@@ -404,12 +405,24 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         fake_socket = ScriptedSocket(b"".join(valid_login_response_frames()))
         with mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket):
             result = phase1.verify_login_and_chunks(
-                "127.0.0.1", 25565, 5, require_fixed_spawn=False
+                "127.0.0.1",
+                25565,
+                5,
+                username="QueueDrop",
+                require_fixed_spawn=False,
             )
 
         self.assertEqual(49, result["chunkDataPackets"])
         self.assertEqual([0, 0], result["spawnChunk"])
         self.assertEqual(1, result["keepAliveResponses"])
+        self.assertTrue(any(b"QueueDrop" in sent for sent in fake_socket.sent))
+
+    def test_offline_client_username_is_bounded_to_protocol_identity_characters(self):
+        for username in ("", "has space", "punctuation!", "é", "A" * 17, None):
+            with self.subTest(username=username), self.assertRaisesRegex(
+                ValueError, "offline username"
+            ):
+                phase1.verify_login_and_chunks("127.0.0.1", 25565, 5, username=username)
 
     def test_login_probe_waits_for_the_exact_persisted_inventory_packet(self):
         class ScriptedSocket:
