@@ -237,13 +237,35 @@ def validate_response_budget(
 
 
 def send_play_packet(sock, packet_id, payload, compression_enabled, threshold):
+    sock.sendall(encode_play_packet(packet_id, payload, compression_enabled, threshold))
+
+
+def encode_play_packet(packet_id, payload, compression_enabled, threshold):
     body = encode_varint(packet_id) + payload
     if compression_enabled:
         if len(body) >= threshold:
             body = encode_varint(len(body)) + zlib.compress(body)
         else:
             body = b"\x00" + body
-    sock.sendall(packet(body))
+    return packet(body)
+
+
+def m3_player_action_overflow_burst(packet_count, compression_enabled, compression_threshold):
+    """Build one bounded Protocol 763 write that crosses the Rust queue frame limit."""
+    if not isinstance(packet_count, int) or not 1 <= packet_count <= 1024:
+        raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
+    frames = bytearray()
+    for sequence in range(1, packet_count + 1):
+        payload = player_action_payload(1, (0, 80, 0), 1, sequence)
+        frames.extend(
+            encode_play_packet(
+                PLAYER_ACTION_PACKET_ID,
+                payload,
+                compression_enabled,
+                compression_threshold,
+            )
+        )
+    return bytes(frames)
 
 
 def player_action_payload(action, position, direction, sequence):
@@ -563,6 +585,7 @@ def verify_login_and_chunks(
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
+    m3_queue_overflow_packet_count=None,
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
@@ -570,6 +593,13 @@ def verify_login_and_chunks(
         raise ValueError("hold-open duration must be between zero and 30 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
+    if m3_queue_overflow_packet_count is not None:
+        if not 1 <= m3_queue_overflow_packet_count <= 1024:
+            raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
+        if not hold_open_until_disconnect:
+            raise ValueError("M3 queue-overflow packets require --hold-open-until-disconnect")
+        if break_block_position is not None:
+            raise ValueError("M3 queue-overflow packets cannot be combined with a block-break action")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
     username_bytes = username.encode("ascii")
@@ -787,6 +817,18 @@ def verify_login_and_chunks(
                 max_response_packet_count,
                 player_action_block_updates,
             )
+        if m3_queue_overflow_packet_count is not None:
+            burst = m3_player_action_overflow_burst(
+                m3_queue_overflow_packet_count,
+                compression_enabled,
+                compression_threshold,
+            )
+            sock.sendall(burst)
+            print(
+                "M3_CLIENT_PACKET_QUEUE_OVERFLOW_BURST_SENT "
+                f"packets={m3_queue_overflow_packet_count} bytes={len(burst)}",
+                flush=True,
+            )
         if hold_open_until_disconnect:
             wait_for_server_close(
                 sock,
@@ -915,6 +957,11 @@ def main():
         help="hold a verified Protocol 763 play session open until the server closes it",
     )
     parser.add_argument(
+        "--m3-queue-overflow-packet-count",
+        type=int,
+        help="coalesce this many valid Player Action packets into one bounded M3 queue-overflow probe",
+    )
+    parser.add_argument(
         "--hold-open-seconds",
         type=float,
         default=0.0,
@@ -955,6 +1002,13 @@ def main():
             raise ValueError("hold-open duration must be between zero and 30 seconds")
         if args.hold_open_until_disconnect and args.hold_open_seconds:
             raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
+        if args.m3_queue_overflow_packet_count is not None:
+            if not 1 <= args.m3_queue_overflow_packet_count <= 1024:
+                raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
+            if not args.hold_open_until_disconnect:
+                raise ValueError("--m3-queue-overflow-packet-count requires --hold-open-until-disconnect")
+            if break_block_position is not None:
+                raise ValueError("--m3-queue-overflow-packet-count cannot be combined with --m3-break-block")
     except ValueError as error:
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
@@ -1000,6 +1054,7 @@ def main():
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,
+            m3_queue_overflow_packet_count=args.m3_queue_overflow_packet_count,
         )
     except (ConnectionResetError, EOFError):
         if not args.hold_open_until_disconnect:
