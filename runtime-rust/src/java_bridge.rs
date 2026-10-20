@@ -780,6 +780,7 @@ impl Phase6JavaObjectHandles {
 
 struct Phase4CallbackState {
     server_started: AtomicBool,
+    server_lifecycle_observed: AtomicBool,
     server_stopped: AtomicBool,
     server_stop_requested: AtomicBool,
     listener_interest: AtomicU64,
@@ -816,6 +817,7 @@ impl Phase4CallbackState {
     ) -> Self {
         Self {
             server_started: AtomicBool::new(false),
+            server_lifecycle_observed: AtomicBool::new(false),
             server_stopped: AtomicBool::new(false),
             server_stop_requested: AtomicBool::new(false),
             listener_interest: AtomicU64::new(0),
@@ -1772,6 +1774,11 @@ impl JavaCallbackRuntime {
         }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
+            if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
+                == Ok("1")
+            {
+                jvm_options.push("-Drsfabric.m3.injectPlayerSessionFailureAfterBind=true".into());
+            }
         }
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
@@ -1906,6 +1913,12 @@ impl JavaCallbackRuntime {
         self.phase4_callbacks
             .as_ref()
             .is_some_and(|callbacks| callbacks.server_started.load(Ordering::Acquire))
+    }
+
+    pub fn phase4_server_lifecycle_observed(&self) -> bool {
+        self.phase4_callbacks
+            .as_ref()
+            .is_some_and(|callbacks| callbacks.server_lifecycle_observed.load(Ordering::Acquire))
     }
 
     pub fn phase4_server_stopped(&self) -> bool {
@@ -2221,7 +2234,10 @@ impl JavaCallbackRuntime {
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err("embedded Fabric server stop was already requested".into());
+            // A stop request is a monotonic lifecycle transition. Callers may
+            // retry while recovering from a transport error; once the first
+            // request was accepted, repeating it is safely idempotent.
+            return Ok(());
         }
         let result = self
             .java_vm
@@ -2685,6 +2701,9 @@ extern "system" fn phase4_server_started<'local>(
                     if callbacks.server_started.swap(true, Ordering::AcqRel) {
                         Err("Fabric server-started lifecycle callback was repeated".into())
                     } else {
+                        callbacks
+                            .server_lifecycle_observed
+                            .store(true, Ordering::Release);
                         callbacks.server_stopped.store(false, Ordering::Release);
                         callbacks
                             .server_stop_requested

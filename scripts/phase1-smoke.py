@@ -146,6 +146,34 @@ def read_play_packet(sock, compression_enabled):
     return packet_id, body, None, compressed_frame
 
 
+def wait_for_server_close(sock, timeout, compression_enabled, compression_threshold):
+    """Keep a verified play session alive and answer keep-alives until the server closes it."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            packet_id, body, threshold, _ = read_play_packet(sock, compression_enabled)
+        except socket.timeout:
+            continue
+        except (ConnectionResetError, EOFError):
+            return
+        if packet_id == 3:
+            compression_enabled = True
+            compression_threshold = threshold
+        elif packet_id == 35:
+            _, offset = decode_varint(body)
+            keep_alive_id = body[offset : offset + 8]
+            if len(keep_alive_id) != 8:
+                raise ValueError("short keep-alive id while holding the verified player session")
+            send_play_packet(
+                sock,
+                18,
+                keep_alive_id,
+                compression_enabled,
+                compression_threshold,
+            )
+    raise TimeoutError(f"server did not close the verified player session within {timeout:g} seconds")
+
+
 def decompress_bounded(data, expected_length):
     if expected_length <= 0 or expected_length > MAX_DECOMPRESSED_PACKET_BYTES:
         raise ValueError(
@@ -280,6 +308,7 @@ def verify_login_and_chunks(
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
     expect_block_update=None,
     allow_uncompressed=False,
+    hold_open_until_disconnect=False,
 ):
     validate_probe_timeout(timeout)
     username = b"Phase1Smoke"
@@ -441,6 +470,14 @@ def verify_login_and_chunks(
                 f"no live Block Update for {expect_block_update} reached the Protocol 763 client; "
                 f"packet_counts={dict(packet_counts)}"
             )
+        if hold_open_until_disconnect:
+            wait_for_server_close(
+                sock,
+                timeout,
+                compression_enabled,
+                compression_threshold,
+            )
+            print("M3_FAILURE_CLIENT_DISCONNECTED after_login=true", flush=True)
         assert spawn_position is not None and all(math.isfinite(value) for value in spawn_position), (
             f"invalid server-authoritative spawn position={spawn_position}"
         )
@@ -514,6 +551,11 @@ def main():
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
     )
+    parser.add_argument(
+        "--hold-open-until-disconnect",
+        action="store_true",
+        help="hold a verified Protocol 763 play session open until the server closes it",
+    )
     parser.add_argument("--report", type=argparse.FileType("w", encoding="utf-8"))
     args = parser.parse_args()
 
@@ -527,19 +569,26 @@ def main():
             raise SystemExit("--expect-block-update must be an x,y,z integer triple")
 
     status = verify_status(args.host, args.port, args.timeout)
-    login = verify_login_and_chunks(
-        args.host,
-        args.port,
-        args.timeout,
-        require_fixed_spawn=not args.allow_variable_spawn,
-        max_response_packet_count=(
-            FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
-            if args.fabric_server_budget
-            else MAX_RESPONSE_PACKET_COUNT
-        ),
-        expect_block_update=expected_block_update,
-        allow_uncompressed=args.allow_uncompressed,
-    )
+    try:
+        login = verify_login_and_chunks(
+            args.host,
+            args.port,
+            args.timeout,
+            require_fixed_spawn=not args.allow_variable_spawn,
+            max_response_packet_count=(
+                FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT
+                if args.fabric_server_budget
+                else MAX_RESPONSE_PACKET_COUNT
+            ),
+            expect_block_update=expected_block_update,
+            allow_uncompressed=args.allow_uncompressed,
+            hold_open_until_disconnect=args.hold_open_until_disconnect,
+        )
+    except (ConnectionResetError, EOFError):
+        if not args.hold_open_until_disconnect:
+            raise
+        print("M3_FAILURE_CLIENT_DISCONNECTED during_login=true", flush=True)
+        login = {"loginCompleted": False}
     if args.report:
         json.dump({"status": status, "login": login}, args.report, indent=2)
         args.report.write("\n")

@@ -171,6 +171,35 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([0, 0], result["spawnChunk"])
         self.assertEqual(1, result["keepAliveResponses"])
 
+    def test_held_player_answers_keepalive_until_the_server_closes(self):
+        class ScriptedSocket:
+            def __init__(self, incoming):
+                self.incoming = bytearray(incoming)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+        keep_alive_id = b"m3-hold!"
+        sock = ScriptedSocket(phase1.packet(phase1.encode_varint(35) + keep_alive_id))
+
+        phase1.wait_for_server_close(
+            sock,
+            timeout=5,
+            compression_enabled=False,
+            compression_threshold=None,
+        )
+
+        self.assertEqual(
+            [phase1.packet(phase1.encode_varint(18) + keep_alive_id)],
+            sock.sent,
+        )
+
     def test_client_information_packet_matches_protocol_763_field_order(self):
         payload = phase1.client_settings_payload(view_distance=2)
 

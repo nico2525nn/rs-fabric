@@ -55,8 +55,17 @@ public abstract class MinecraftServerTickGateMixin {
         }
         rsfabric$m3TickSequence = sequence;
         if (!M3PlayerSessionBridge.serverTick((MinecraftServer) (Object) this)) {
-            rsfabric$stopAndCancelM3Tick(callbackInfo, "player-session-failed");
-            return;
+            // The permit has been consumed and its transaction applied. The
+            // player bridge closes its failed connection before returning, but
+            // cancelling here would persist that transaction without a
+            // matching completed tick or acknowledgement. Stop after this
+            // admitted tick finishes so the RETURN injection can acknowledge
+            // the world state that was actually committed.
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_SESSION_FAILED_TICK_CONTINUES ticks=%d sequence=%d%n",
+                    ticks,
+                    sequence);
+            stop(false);
         }
     }
 
