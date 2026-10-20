@@ -502,6 +502,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_reconnect=True, include_phase5=True)
 
+    def test_m3_player_queue_recovery_selects_only_its_bounded_protocol_scenario(self):
+        self.assertEqual(
+            ("m3-player-queue-recovery",),
+            selected_smoke_modes(m3_player_queue_recovery=True),
+        )
+        with self.assertRaises(ValueError):
+            selected_smoke_modes(m3_player_queue_recovery=True, include_phase5=True)
+
     def test_m3_player_reconnect_evidence_requires_fresh_fully_cleaned_generations(self):
         lines = [
             "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",
@@ -565,6 +573,92 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_reconnect_session_evidence(moved_dequeue, 2)
         )
+
+    def test_m3_queue_recovery_requires_exact_stale_identity_cleanup_before_replacement(self):
+        active_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        stale_uuid = "223e4567-e89b-12d3-a456-426614174000"
+        stale_queue = (
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
+            f"uuid={stale_uuid} username=QueueDrop"
+        )
+        cleaned = (
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUE_CLEANED waiting_for_generation=1 "
+            f"uuid={stale_uuid} username=QueueDrop reason=client_disconnected"
+        )
+        replacement_queue = (
+            "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
+            f"uuid={active_uuid} username=Player_1"
+        )
+        recovery_evidence = (
+            self._m3_reconnect_evidence()
+            .replace(
+                "RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 "
+                f"uuid={active_uuid} username=Player_1\n",
+                stale_queue + "\n" + cleaned + "\n" + replacement_queue + "\n",
+                1,
+            )
+        )
+
+        self.assertTrue(m3_reconnect_session_evidence(recovery_evidence, 2, 1))
+        self.assertFalse(m3_reconnect_session_evidence(recovery_evidence, 2))
+        self.assertFalse(m3_reconnect_session_evidence(recovery_evidence.replace(cleaned + "\n", "", 1), 2, 1))
+        self.assertFalse(
+            m3_reconnect_session_evidence(
+                recovery_evidence.replace(cleaned, cleaned.replace("QueueDrop", "Player_1"), 1),
+                2,
+                1,
+            )
+        )
+        self.assertFalse(
+            m3_reconnect_session_evidence(
+                recovery_evidence.replace(
+                    cleaned + "\n" + replacement_queue,
+                    replacement_queue + "\n" + cleaned,
+                    1,
+                ),
+                2,
+                1,
+            )
+        )
+        self.assertFalse(m3_reconnect_session_evidence(recovery_evidence, 1, 1))
+
+    @staticmethod
+    def _m3_reconnect_evidence():
+        active_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        lines = [
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17 thread=Server_thread",
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE runtime_class=net.minecraft.server.dedicated.MinecraftDedicatedServer identity=17",
+        ]
+        lines.extend(
+            (
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=1 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=1 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=1 uuid={active_uuid} username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_QUEUED waiting_for_generation=1 uuid={active_uuid} username=Player_1",
+                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=1",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=1 uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_DEQUEUED queued_behind_generation=1 generation=2 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_TRANSPORT_AUTHENTICATED generation=2 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_OPENED generation=2 uuid={active_uuid} username=Player_1",
+                f"RS_FABRIC_M3_RUST_PLAYER_BOUND generation=2 uuid={active_uuid} username=Player_1 players=1 remote=127.0.0.1:0 handler=net.minecraft.server.network.ServerPlayNetworkHandler",
+                "RS_FABRIC_M3_RUST_TRANSPORT_DISCONNECTED generation=2",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=2 players=0 reason=Rust_transport_closed",
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_RETIRED generation=2 uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true",
+            )
+        )
+        for generation in (1, 2):
+            lines.append(
+                f"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={generation} uuid={active_uuid} username=Player_1 rust_packets_to_java=1 java_packets_to_rust=2 java_outbound_bytes=3 rust_disconnect=true java_close=true"
+            )
+        lines.extend(
+            (
+                "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true rust_dispatcher=false java_materializer=false",
+                "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
+                "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions=2 required_sessions=2 generations=1,2 rust_grants=40 java_acks=40 failure=None",
+            )
+        )
+        return "\n".join(lines)
 
     def test_m3_failure_injection_scenarios_are_isolated(self):
         self.assertEqual(
