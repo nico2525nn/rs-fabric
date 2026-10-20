@@ -100,6 +100,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
             M3TickTransactionApplier.prepareMarkerChunk(server);
         }
