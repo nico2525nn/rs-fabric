@@ -22,8 +22,14 @@ m3_marker_position = smoke_module.m3_marker_position
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
 m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
+m3_player_persistence_expected_item_id = smoke_module.m3_player_persistence_expected_item_id
+m3_player_persistence_expected_packet_id = smoke_module.m3_player_persistence_expected_packet_id
+m3_player_persistence_player = smoke_module.m3_player_persistence_player
+m3_player_persistence_client_inventory = smoke_module.m3_player_persistence_client_inventory
 m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
+validate_m3_player_persistence_manifest = smoke_module.validate_m3_player_persistence_manifest
+read_m3_player_persistence_manifest = smoke_module.read_m3_player_persistence_manifest
 reject_symlink_path = smoke_module.reject_symlink_path
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
@@ -240,6 +246,125 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 ["RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE phase=reload write=true"],
                 "reload",
             )
+
+    def test_m3_player_persistence_expected_item_and_java_player_evidence_are_exact(self):
+        expected = (
+            "RS_FABRIC_M3_PLAYER_PERSISTENCE_EXPECTED_DIAMOND packet_id=18 item_id=731 count=3 "
+            "inventory_slot=0 screen_slot=36"
+        )
+        player = (
+            "RS_FABRIC_M3_PLAYER_PERSISTENCE_PLAYER phase=seed "
+            "uuid=12345678-1234-1234-1234-123456789abc packet_id=18 inventory_slot=0 screen_slot=36 "
+            "item=minecraft:diamond item_id=731 count=3 empty_other_slots=true exact_player=true"
+        )
+        lines = [expected, player]
+
+        self.assertEqual(731, m3_player_persistence_expected_item_id(lines))
+        self.assertEqual(18, m3_player_persistence_expected_packet_id(lines))
+        self.assertEqual(
+            {
+                "player_uuid": "12345678-1234-1234-1234-123456789abc",
+                "packet_id": 18,
+                "item_id": 731,
+                "item_count": 3,
+                "inventory_slot": 0,
+                "screen_slot": 36,
+            },
+            m3_player_persistence_player(lines, "seed"),
+        )
+        with self.assertRaisesRegex(AssertionError, "found 2"):
+            m3_player_persistence_expected_item_id([expected, expected])
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_persistence_expected_item_id([expected.replace("count=3", "count=2")])
+        with self.assertRaisesRegex(AssertionError, "malformed UUID"):
+            m3_player_persistence_player(
+                [expected, player.replace("12345678-1234-1234-1234-123456789abc", "1234567-81234-1234-1234-123456789abc")],
+                "seed",
+            )
+        with self.assertRaisesRegex(AssertionError, "found 2"):
+            m3_player_persistence_player([expected, player, player], "seed")
+
+    def test_m3_player_persistence_client_requires_exact_inventory_packet_evidence(self):
+        output = (
+            "INVENTORY_SYNC_RECEIVED packet_id=18 window_id=0 revision=7 slot_count=46 "
+            "slot=36 item_id=731 count=3 observations=1\n"
+        )
+        self.assertEqual(
+            {
+                "packet_id": 18,
+                "window_id": 0,
+                "revision": 7,
+                "slot_count": 46,
+                "slot": 36,
+                "item_id": 731,
+                "count": 3,
+                "observations": 1,
+            },
+            m3_player_persistence_client_inventory(output, 18, 731, 3),
+        )
+        for wrong in (
+            output.replace("packet_id=18", "packet_id=19"),
+            output.replace("window_id=0", "window_id=1"),
+            output.replace("slot_count=46", "slot_count=45"),
+            output.replace("slot=36", "slot=35"),
+            output.replace("item_id=731", "item_id=732"),
+            output.replace("count=3", "count=2"),
+            output.replace("observations=1", "observations=0"),
+        ):
+            with self.subTest(line=wrong), self.assertRaisesRegex(AssertionError, "exact Protocol 763"):
+                m3_player_persistence_client_inventory(wrong, 18, 731, 3)
+        with self.assertRaisesRegex(AssertionError, "did not observe"):
+            m3_player_persistence_client_inventory("LOGIN_AND_CHUNKS_OK\n", 18, 731, 3)
+
+    def test_m3_player_persistence_manifest_binds_world_and_player_artifacts(self):
+        manifest = {
+            "schema": 2,
+            "position": [-530, 80, 1025],
+            "block": "minecraft:glass",
+            "state_id": 95,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-2.2.mca",
+            "region_sha256": "b" * 64,
+            "player_uuid": "12345678-1234-1234-1234-123456789abc",
+            "playerdata_file": "12345678-1234-1234-1234-123456789abc.dat",
+            "playerdata_sha256": "c" * 64,
+            "diamond_packet_id": 18,
+            "diamond_item_id": 731,
+            "diamond_count": 3,
+            "inventory_slot": 0,
+            "screen_slot": 36,
+        }
+        self.assertEqual(manifest, validate_m3_player_persistence_manifest(manifest.copy()))
+        for field, value, message in (
+            ("schema", 1, "invalid data"),
+            ("playerdata_file", "other.dat", "does not match"),
+            ("playerdata_sha256", "not-a-hash", "invalid data"),
+            ("diamond_item_id", True, "integer fields"),
+            ("diamond_count", 2, "invalid data"),
+            ("diamond_packet_id", 256, "invalid data"),
+            ("screen_slot", 35, "invalid data"),
+            ("player_uuid", "not-a-uuid", "player UUID is invalid"),
+        ):
+            invalid = manifest.copy()
+            invalid[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                validate_m3_player_persistence_manifest(invalid)
+
+    def test_m3_player_persistence_manifest_reader_rejects_duplicate_keys_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text('{"schema": 2, "schema": 2}\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                read_m3_player_persistence_manifest(manifest_path)
+
+            target = root / "target.json"
+            target.write_text("{}\n", encoding="utf-8")
+            link = root / "linked.json"
+            link.symlink_to(target)
+            if hasattr(os, "O_NOFOLLOW"):
+                with self.assertRaises(OSError):
+                    read_m3_player_persistence_manifest(link)
 
     def test_m3_player_persistence_client_state_and_region_file_are_position_specific(self):
         self.assertEqual(

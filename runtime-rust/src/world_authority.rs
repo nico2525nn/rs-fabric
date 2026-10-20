@@ -2358,9 +2358,7 @@ mod tests {
                 )));
         fs::write(&overflow_staging, b"partial identity").unwrap();
 
-        let error = WorldAuthorityLease::acquire(directory.path())
-            .err()
-            .unwrap();
+        let error = acquire_after_release(directory.path()).err().unwrap();
 
         assert!(error.contains("more than 4096 entries"), "{error}");
         assert!(!directory.path().join(IDENTITY_FILE).exists());

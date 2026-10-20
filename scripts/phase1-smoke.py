@@ -17,6 +17,9 @@ MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
+PLAYER_INVENTORY_WINDOW_ID = 0
+PLAYER_INVENTORY_SCREEN_SLOT_ZERO = 36
+PLAYER_INVENTORY_SCREEN_SLOT_COUNT = 46
 PLAYER_ACTION_PACKET_ID = 29  # Minecraft 1.20.1 / Protocol 763 serverbound Play packet.
 PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
@@ -466,6 +469,77 @@ def decode_block_update(body, expected_position):
     return {"packetId": packet_id, "stateId": state_id}
 
 
+def decode_inventory_contents(body, expected_packet_id, expected_item_id, expected_item_count):
+    """Decode the bounded 1.20.1 player inventory packet used by the M3 save fixture."""
+    if not isinstance(expected_packet_id, int) or isinstance(expected_packet_id, bool) or not 0 <= expected_packet_id <= 255:
+        raise ValueError("expected inventory packet ID must be between 0 and 255")
+    packet_id, offset = decode_varint(body)
+    if packet_id != expected_packet_id:
+        return None
+    if not isinstance(expected_item_id, int) or isinstance(expected_item_id, bool) or expected_item_id < 0:
+        raise ValueError("expected inventory item ID must be a non-negative integer")
+    if not isinstance(expected_item_count, int) or isinstance(expected_item_count, bool) or not 1 <= expected_item_count <= 127:
+        raise ValueError("expected inventory item count must be between 1 and 127")
+    if offset >= len(body):
+        raise ValueError("short Protocol 763 Inventory Contents packet window ID")
+    window_id = body[offset]
+    offset += 1
+    revision, offset = decode_varint(body, offset)
+    slot_count, offset = decode_varint(body, offset)
+    if window_id != PLAYER_INVENTORY_WINDOW_ID:
+        raise ValueError(f"M3 player inventory packet used unexpected window ID {window_id}")
+    if slot_count != PLAYER_INVENTORY_SCREEN_SLOT_COUNT:
+        raise ValueError(f"M3 player inventory packet used unexpected slot count {slot_count}")
+
+    stacks = []
+
+    def read_stack(location):
+        nonlocal offset
+        if offset >= len(body):
+            raise ValueError("truncated Protocol 763 ItemStack presence flag")
+        present = body[offset]
+        offset += 1
+        if present not in (0, 1):
+            raise ValueError("invalid Protocol 763 ItemStack presence flag")
+        if not present:
+            return
+        item_id, offset = decode_varint(body, offset)
+        if offset >= len(body):
+            raise ValueError("truncated Protocol 763 ItemStack count")
+        item_count = body[offset]
+        offset += 1
+        if item_id < 0 or item_count < 1:
+            raise ValueError("invalid Protocol 763 ItemStack item ID or count")
+        # Diamonds are neither damageable nor NBT-synced; Minecraft writes a null NBT tag.
+        if offset >= len(body) or body[offset] != 0:
+            raise ValueError("M3 diamond inventory packet contained unexpected ItemStack NBT")
+        offset += 1
+        stacks.append((location, item_id, item_count))
+
+    for slot in range(slot_count):
+        read_stack(slot)
+    read_stack("carried")
+    if offset != len(body):
+        raise ValueError("trailing bytes in Protocol 763 Inventory Contents packet")
+    if not stacks:
+        return None
+    expected_slot = PLAYER_INVENTORY_SCREEN_SLOT_ZERO
+    if stacks != [(expected_slot, expected_item_id, expected_item_count)]:
+        raise ValueError(
+            "M3 player inventory packet did not contain exactly the persisted diamond in screen slot 36: "
+            f"actual={stacks} expected={(expected_slot, expected_item_id, expected_item_count)}"
+        )
+    return {
+        "packetId": packet_id,
+        "windowId": window_id,
+        "revision": revision,
+        "slotCount": slot_count,
+        "screenSlot": expected_slot,
+        "itemId": expected_item_id,
+        "itemCount": expected_item_count,
+    }
+
+
 def verify_login_and_chunks(
     host,
     port,
@@ -474,6 +548,9 @@ def verify_login_and_chunks(
     require_fixed_spawn=True,
     max_response_packet_count=MAX_RESPONSE_PACKET_COUNT,
     expect_block_update=None,
+    expect_inventory_packet_id=None,
+    expect_inventory_item_id=None,
+    expect_inventory_item_count=None,
     break_block_position=None,
     break_block_state_id=None,
     allow_uncompressed=False,
@@ -485,6 +562,8 @@ def verify_login_and_chunks(
         raise ValueError("hold-open duration must be between zero and 30 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
+    if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
+        raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
     username = b"Phase1Smoke"
     login_start = packet(encode_varint(0) + encode_varint(len(username)) + username + b"\x00")
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -503,6 +582,7 @@ def verify_login_and_chunks(
         chunk_coordinates = []
         chunk_hashes = []
         block_updates = []
+        inventory_updates = []
         player_action_block_updates = []
         packets = []
         packet_counts = collections.Counter()
@@ -549,6 +629,15 @@ def verify_login_and_chunks(
                     update = decode_block_update(body, expect_block_update)
                     if update is not None:
                         block_updates.append(update)
+                if expect_inventory_item_id is not None:
+                    inventory_update = decode_inventory_contents(
+                        body,
+                        expect_inventory_packet_id,
+                        expect_inventory_item_id,
+                        expect_inventory_item_count,
+                    )
+                    if inventory_update is not None:
+                        inventory_updates.append(inventory_update)
                 if isinstance(break_block_position, tuple):
                     action_update = decode_block_update(body, break_block_position)
                     if action_update is not None:
@@ -633,6 +722,7 @@ def verify_login_and_chunks(
                 and spawn_position is not None
                 and settings_sent
                 and (expect_block_update is None or block_updates)
+                and (expect_inventory_item_id is None or inventory_updates)
                 and (
                     break_block_position is None
                     or any(update["stateId"] != 0 for update in player_action_block_updates)
@@ -656,6 +746,12 @@ def verify_login_and_chunks(
         if expect_block_update is not None:
             assert block_updates, (
                 f"no live Block Update for {expect_block_update} reached the Protocol 763 client; "
+                f"packet_counts={dict(packet_counts)}"
+            )
+        if expect_inventory_item_id is not None:
+            assert inventory_updates, (
+                "no exact persisted ItemStack reached the Protocol 763 client; "
+                f"item_id={expect_inventory_item_id} count={expect_inventory_item_count} "
                 f"packet_counts={dict(packet_counts)}"
             )
         if break_block_position is not None and not any(
@@ -721,6 +817,15 @@ def verify_login_and_chunks(
                 f"position={expect_block_update} packet_id={block_updates[0]['packetId']} "
                 f"state_id={block_updates[0]['stateId']} observations={len(block_updates)}"
             )
+        if inventory_updates:
+            inventory_update = inventory_updates[-1]
+            print(
+                "INVENTORY_SYNC_RECEIVED "
+                f"packet_id={inventory_update['packetId']} window_id={inventory_update['windowId']} "
+                f"revision={inventory_update['revision']} slot_count={inventory_update['slotCount']} "
+                f"slot={inventory_update['screenSlot']} item_id={inventory_update['itemId']} "
+                f"count={inventory_update['itemCount']} observations={len(inventory_updates)}"
+            )
         if hold_open_seconds:
             print(f"M3_CLIENT_HOLD_OPEN seconds={hold_open_seconds:g}", flush=True)
             time.sleep(hold_open_seconds)
@@ -740,6 +845,7 @@ def verify_login_and_chunks(
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
             "blockUpdates": block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
+            "inventoryUpdates": inventory_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
             "playerAction": player_action,
         }
 
@@ -758,6 +864,21 @@ def main():
     parser.add_argument(
         "--expect-block-update",
         help="require a live Block Update packet for an x,y,z position (M3 transaction fixture)",
+    )
+    parser.add_argument(
+        "--expect-inventory-packet-id",
+        type=int,
+        help="exact clientbound PLAY packet ID from the pinned Minecraft packet registry (M3 fixture)",
+    )
+    parser.add_argument(
+        "--expect-inventory-item-id",
+        type=int,
+        help="require one exact persisted item in the Protocol 763 player inventory (M3 fixture)",
+    )
+    parser.add_argument(
+        "--expect-inventory-item-count",
+        type=int,
+        help="expected count for --expect-inventory-item-id",
     )
     parser.add_argument(
         "--m3-break-block",
@@ -819,6 +940,24 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if len({
+        args.expect_inventory_packet_id is None,
+        args.expect_inventory_item_id is None,
+        args.expect_inventory_item_count is None,
+    }) != 1:
+        raise SystemExit(
+            "--expect-inventory-packet-id, --expect-inventory-item-id, and --expect-inventory-item-count "
+            "must be provided together"
+        )
+    if args.expect_inventory_item_id is not None:
+        if (
+            args.expect_inventory_packet_id is None
+            or not 0 <= args.expect_inventory_packet_id <= 255
+            or args.expect_inventory_item_id < 0
+            or args.expect_inventory_item_count is None
+            or not 1 <= args.expect_inventory_item_count <= 127
+        ):
+            raise SystemExit("expected inventory packet/item ID/count are outside their valid bounds")
 
     status = verify_status(args.host, args.port, args.timeout)
     try:
@@ -833,6 +972,9 @@ def main():
                 else MAX_RESPONSE_PACKET_COUNT
             ),
             expect_block_update=expected_block_update,
+            expect_inventory_packet_id=args.expect_inventory_packet_id,
+            expect_inventory_item_id=args.expect_inventory_item_id,
+            expect_inventory_item_count=args.expect_inventory_item_count,
             break_block_position=break_block_position,
             break_block_state_id=break_block_state_id,
             allow_uncompressed=args.allow_uncompressed,
