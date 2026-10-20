@@ -3075,9 +3075,9 @@ def run_smoke(
         timeout=900,
     )
 
-    # These tests intentionally fork while world-directory flock descriptors
-    # are live. Run the test harness serially so unrelated test children cannot
-    # transiently inherit another test's CLOEXEC descriptor between fork/exec.
+    # The process-spawning test can fork while another parallel test holds a
+    # world-directory flock descriptor. CLOEXEC applies at exec, so serialize
+    # the harness to prevent a concurrent child from briefly inheriting it.
     rust_test_environment = environment.copy()
     rust_test_environment["RUST_TEST_THREADS"] = "1"
     subprocess.run(
