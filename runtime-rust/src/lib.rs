@@ -9,6 +9,7 @@ pub mod java_properties;
 #[cfg(feature = "jvm-callback")]
 pub mod m3_player_transport;
 pub mod m3_tick_gate;
+pub mod m3_world_snapshot;
 pub mod object_handles;
 #[cfg(target_os = "linux")]
 pub(crate) mod phase8_lifecycle_evidence;
