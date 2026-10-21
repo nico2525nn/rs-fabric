@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-21T13:56:57Z
+Updated: 2026-10-21T14:02:51Z
 
 - Base main SHA: e02c33e077b95d3b1c3fbcfc6a955932a5a55064 (PR #110 merge; tree ce95e7d499b37077ca37494e53b84810ad55814a).
 - Current branch / worktree: goal/m3-owner-map-foundation /run/media/nico/d/学校/app/rs-fabric-m3-owner-map-foundation; dedicated product worktree, with no direct main changes.
@@ -78,7 +78,7 @@ Updated: 2026-10-21T13:56:57Z
 
 ## Next executable actions
 
-1. Implement a per-world, per-tick owner map bound to exact captured world identities, dimensions, permit sequence, and pinned domain set. Require one explicit owner per domain, run each Java-owned body once, skip a pinned Java body only when its validated Rust-owned transaction is ready, and fail closed for missing, stale, or unknown ownership and callback-reachable mutable state.
+1. Extend PR #111's exact-world, per-tick owner-map foundation from its fail-closed all-Java assignments toward production ownership: define and prove a bounded Rust mutation/commit path and callback-reachable state boundary first, then admit a Rust-owned domain only when its exact transaction is ready and the pinned Java body can be suppressed safely. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown, or unsupported ownership.
 2. Implement and prove the Java persistence participant and revision/flush boundary, then complete the M3 save/reload and fault matrix. This opt-in Java-owned tick slice does not close M3; do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
 3. Continue every remaining M0–M12 acceptance condition in `PLAN2.md` dependency order. Keep ordinary Hybrid disabled until its conservative selector and sole-authority evidence are complete, and keep this Goal active through same-RC M12 acceptance.
 
