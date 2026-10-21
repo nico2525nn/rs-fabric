@@ -69,8 +69,8 @@ record M3TickTransaction(
             throw new IllegalArgumentException("M3 transaction sequence does not match its permit");
         }
         long revision = parseLong(fields[15], "revision");
-        if (revision != sequence) {
-            throw new IllegalArgumentException("M3 marker fixture revision does not match its sequence");
+        if (revision <= 0) {
+            throw new IllegalArgumentException("M3 marker fixture revision must be positive");
         }
         int tickCounterBefore = parseUnsignedInt(fields[7], "tick counter");
         if (tickCounterBefore != expectedTickCounterBefore) {

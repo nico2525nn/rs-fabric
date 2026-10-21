@@ -6,6 +6,7 @@ import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
+import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -162,6 +163,41 @@ public abstract class MinecraftServerTickGateMixin {
             CallbackInfoReturnable<Boolean> callbackInfo) {
         if (callbackInfo.getReturnValueZ()) {
             M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave((MinecraftServer) (Object) this);
+        }
+    }
+
+    @Inject(
+            method = "saveAll(ZZZ)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$acknowledgeM3DurableCommitAfterFlush(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        if (!Boolean.getBoolean("rsfabric.m3.tickGate")
+                || Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || !flush) {
+            return;
+        }
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        try {
+            if (!M3WorldCommitPersistentState.hasSnapshot(server)) {
+                return;
+            }
+            if (!callbackInfo.getReturnValueZ()) {
+                System.err.println("RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=server-save-returned-false");
+                server.stop(false);
+                return;
+            }
+            M3WorldCommitPersistentState.acknowledgeAfterSuccessfulFlush(server);
+        } catch (RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=participant-rejected error=%s%n",
+                    error.getClass().getName());
+            server.stop(false);
+            callbackInfo.setReturnValue(false);
         }
     }
 

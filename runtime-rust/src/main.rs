@@ -655,17 +655,30 @@ fn drive_m3_bevy_tick_gate(
                 .unwrap_or_else(|| {
                     phase4_smoke_failure("M3 marker run has no final world receipt".into())
                 });
-            if receipt.sequence() != acknowledged || receipt.revision() != acknowledged {
+            let baseline_revision = runtime
+                .m3_world_commit_baseline_revision()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let durable_revision = runtime
+                .m3_world_commit_durable_revision()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let expected_revision = baseline_revision.checked_add(acknowledged);
+            if receipt.sequence() != acknowledged
+                || Some(receipt.revision()) != expected_revision
+                || durable_revision > receipt.revision()
+            {
                 phase4_smoke_failure(format!(
-                    "M3 final applied receipt does not match the acknowledged world revision: sequence={}, revision={}, acknowledged={acknowledged}",
+                    "M3 final receipt does not extend the restored baseline or durable watermark: sequence={}, revision={}, baseline_revision={baseline_revision}, durable_revision={durable_revision}, acknowledged={acknowledged}",
                     receipt.sequence(),
                     receipt.revision()
                 ));
             }
+            let final_is_durable = receipt.revision() <= durable_revision;
             println!(
-                "RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence={} revision={} dimension={} position={},{},{} before={} before_state_id={} after={} after_state_id={} live_applied=true physical_writer=java durable=false",
+                "RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence={} revision={} baseline_revision={} durable_revision={} dimension={} position={},{},{} before={} before_state_id={} after={} after_state_id={} live_applied=true physical_writer=java durable={}",
                 receipt.sequence(),
                 receipt.revision(),
+                baseline_revision,
+                durable_revision,
                 receipt.dimension(),
                 receipt.position().0,
                 receipt.position().1,
@@ -673,7 +686,8 @@ fn drive_m3_bevy_tick_gate(
                 receipt.before_block().0,
                 receipt.before_block().1,
                 receipt.after_block().0,
-                receipt.after_block().1
+                receipt.after_block().1,
+                final_is_durable
             );
         }
         println!(

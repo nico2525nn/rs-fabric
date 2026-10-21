@@ -29,6 +29,9 @@ struct GateState<'world> {
     pending_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_world_revision: u64,
+    initial_world_revision: u64,
+    last_durable_world_commit_receipt: Option<M3WorldCommitReceipt>,
+    last_durable_world_revision: u64,
 }
 
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
@@ -89,6 +92,9 @@ impl<'world> M3TickGate<'world> {
                 pending_world_commit_receipt: None,
                 last_world_commit_receipt: None,
                 last_world_revision: 0,
+                initial_world_revision: 0,
+                last_durable_world_commit_receipt: None,
+                last_durable_world_revision: 0,
             }),
             wake: Condvar::new(),
         })
@@ -218,7 +224,13 @@ impl<'world> M3TickGate<'world> {
             M3TickInputMode::MarkerFixture => state
                 .marker_position
                 .ok_or(TickGateFault::MarkerPositionNotRegistered)
-                .and_then(|position| block_marker_batch_for_tick_gate(request, position)),
+                .and_then(|position| {
+                    let revision = state
+                        .last_world_revision
+                        .checked_add(1)
+                        .ok_or(TickGateFault::WorldCommitRevisionMismatch)?;
+                    block_marker_batch_for_tick_gate(request, position, revision)
+                }),
             M3TickInputMode::JavaWorldEmpty => state
                 .pending_loaded_worlds
                 .as_ref()
@@ -412,7 +424,7 @@ impl<'world> M3TickGate<'world> {
                 .marker_position
                 .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
             let (expected_revision, expected_dimension, expected_position, expected_block_id) =
-                decode_marker_transaction(permit)?;
+                decode_marker_transaction(permit, state.last_world_revision)?;
             let next_revision = state
                 .last_world_revision
                 .checked_add(1)
@@ -465,6 +477,87 @@ impl<'world> M3TickGate<'world> {
 
     pub fn world_revision(&self) -> u64 {
         lock_state(&self.state).last_world_revision
+    }
+
+    /// Returns the revision restored before this process admitted its first tick.
+    pub fn initial_world_revision(&self) -> u64 {
+        lock_state(&self.state).initial_world_revision
+    }
+
+    /// Restores a checksummed Java persistence participant snapshot before the first marker tick.
+    /// The caller must first verify the live chunk matches the snapshot's after-state.
+    pub fn restore_world_commit_baseline(
+        &self,
+        receipt: M3WorldCommitReceipt,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let valid = self.input_mode == M3TickInputMode::MarkerFixture
+            && state.coordinator.is_admitted()
+            && receipt.world_id() == state.coordinator.world_id()
+            && state.granted_ticks == 0
+            && state.acknowledged_ticks == 0
+            && state.pending_request.is_none()
+            && state.permit.is_none()
+            && state.last_world_revision == 0
+            && state.last_world_commit_receipt.is_none();
+        if !valid {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        state.last_world_revision = receipt.revision();
+        state.initial_world_revision = receipt.revision();
+        state.last_durable_world_revision = receipt.revision();
+        state.last_world_commit_receipt = Some(receipt.clone());
+        state.last_durable_world_commit_receipt = Some(receipt);
+        Ok(())
+    }
+
+    /// Accepts durability only for the latest applied receipt after Java has flushed and
+    /// independently read back the same namespaced persistent-state record and chunk state.
+    pub fn record_world_durable_receipt(
+        &self,
+        receipt: M3WorldCommitReceipt,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let result = (|| {
+            if self.input_mode != M3TickInputMode::MarkerFixture
+                || !state.coordinator.is_admitted()
+                || receipt.world_id() != state.coordinator.world_id()
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+            if state.last_durable_world_revision == receipt.revision()
+                && state.last_durable_world_commit_receipt.as_ref() == Some(&receipt)
+            {
+                return Ok(());
+            }
+            if state.last_world_revision != receipt.revision()
+                || state.last_world_commit_receipt.as_ref() != Some(&receipt)
+                || receipt.revision() <= state.last_durable_world_revision
+            {
+                return Err(TickGateFault::WorldCommitRevisionMismatch);
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                if receipt.revision() > state.last_durable_world_revision {
+                    state.last_durable_world_revision = receipt.revision();
+                    state.last_durable_world_commit_receipt = Some(receipt);
+                }
+                Ok(())
+            }
+            Err(fault) => {
+                fail_gate(&mut state, fault);
+                self.wake.notify_all();
+                Err(fault)
+            }
+        }
+    }
+
+    pub fn durable_world_revision(&self) -> u64 {
+        lock_state(&self.state).last_durable_world_revision
     }
 
     pub fn world_id(&self) -> Uuid {
@@ -578,6 +671,7 @@ fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
 
 fn decode_marker_transaction(
     permit: &TickPermit<'_>,
+    last_world_revision: u64,
 ) -> Result<(u64, String, (i32, i32, i32), String), TickGateFault> {
     let encoded = std::str::from_utf8(permit.input_batch())
         .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)?;
@@ -621,7 +715,10 @@ fn decode_marker_transaction(
     let revision = fields[15]
         .parse::<u64>()
         .map_err(|_| TickGateFault::WorldCommitRevisionMismatch)?;
-    if revision == 0 || revision != permit.sequence() || revision.to_string() != fields[15] {
+    let expected_revision = last_world_revision
+        .checked_add(1)
+        .ok_or(TickGateFault::WorldCommitRevisionMismatch)?;
+    if revision != expected_revision || revision.to_string() != fields[15] {
         return Err(TickGateFault::WorldCommitRevisionMismatch);
     }
     Ok((
@@ -654,6 +751,7 @@ mod tests {
     use uuid::Uuid;
 
     use crate::{
+        m3_world_commit::M3WorldCommitReceipt,
         tick_authority::TickGateFault,
         world_authority::{prepare_world_root, WorldAuthorityLease},
     };
@@ -754,13 +852,105 @@ mod tests {
             assert_eq!(receipt.before_block(), ("minecraft:glass", 519));
             assert_eq!(receipt.after_block(), ("minecraft:gold_block", 2091));
             assert_eq!(gate.world_revision(), 1);
+            assert_eq!(gate.durable_world_revision(), 0);
             assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), None);
+            let receipt = gate.last_world_commit_receipt().unwrap();
+            gate.record_world_durable_receipt(receipt.clone()).unwrap();
+            assert_eq!(gate.durable_world_revision(), 1);
+            gate.record_world_durable_receipt(receipt).unwrap();
+            assert_eq!(gate.durable_world_revision(), 1);
             assert!(gate.close_after_server_stop());
             assert_eq!(gate.failure(), None);
         });
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn restored_durable_revision_advances_independently_of_the_new_tick_sequence() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-durable-baseline-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-durable-baseline").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+        let baseline = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            Uuid::from_u128(20),
+            Uuid::from_u128(21),
+            240,
+            40,
+            "minecraft:overworld".into(),
+            TEST_MARKER_POSITION.0,
+            TEST_MARKER_POSITION.1,
+            TEST_MARKER_POSITION.2,
+            "minecraft:iron_block".into(),
+            42,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        let persisted = baseline.encode_persisted();
+        gate.restore_world_commit_baseline(
+            M3WorldCommitReceipt::decode_persisted(&persisted).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(gate.world_revision(), 40);
+        assert_eq!(gate.initial_world_revision(), 40);
+        assert_eq!(gate.durable_world_revision(), 40);
+        gate.record_world_durable_receipt(baseline.clone()).unwrap();
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert_eq!(sequence, 1);
+            assert!(gate.begin_tick(sequence));
+            let transaction = gate.take_started_transaction(sequence).unwrap();
+            let transaction = std::str::from_utf8(&transaction).unwrap();
+            assert_eq!(transaction.split('|').nth(5), Some("1"));
+            assert_eq!(transaction.rsplit('|').next(), Some("41"));
+            gate.record_world_commit_receipt(
+                sequence,
+                41,
+                "minecraft:overworld".into(),
+                TEST_MARKER_POSITION.0,
+                TEST_MARKER_POSITION.1,
+                TEST_MARKER_POSITION.2,
+                "minecraft:gold_block".into(),
+                2091,
+                "minecraft:gold_block".into(),
+                2091,
+            )
+            .unwrap();
+            assert!(gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.world_revision(), 41);
+            assert_eq!(gate.initial_world_revision(), 40);
+            assert_eq!(gate.durable_world_revision(), 40);
+            let applied = gate.last_world_commit_receipt().unwrap();
+            assert_eq!(
+                M3WorldCommitReceipt::decode_persisted(&applied.encode_persisted()).unwrap(),
+                applied
+            );
+            gate.record_world_durable_receipt(applied).unwrap();
+            assert_eq!(gate.durable_world_revision(), 41);
+            assert_eq!(gate.failure(), None);
+            assert!(gate.close_after_server_stop());
+        });
+
         drop(gate);
         drop(authority);
         fs::remove_dir_all(directory).unwrap();
