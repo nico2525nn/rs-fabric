@@ -292,7 +292,13 @@ public final class M3TickTransactionApplier {
         final M3TickTransaction transaction;
         try {
             transaction = M3TickTransaction.decode(
-                    encoded, expectedSequence, expectedTickCounterBefore, expectedPosition);
+                    encoded,
+                    System.getProperty("rsfabric.m3.worldId", ""),
+                    System.getProperty("rsfabric.m3.tickEpoch", ""),
+                    M3PlayerSessionBridge.activeTickIdempotencyKey(server, expectedSequence),
+                    expectedSequence,
+                    expectedTickCounterBefore,
+                    expectedPosition);
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=%s%n",

@@ -1,6 +1,8 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
+use uuid::Uuid;
 
 use crate::{
+    m3_world_snapshot::M3WorldSnapshot,
     tick_authority::{
         block_marker_batch_for_tick_gate, TickCoordinatorError, TickGateFault, TickPermit,
         TickPermitCoordinator, TickRequest,
@@ -20,6 +22,7 @@ struct GateState<'world> {
     transaction_taken: bool,
     granted_ticks: u64,
     acknowledged_ticks: u64,
+    last_world_snapshot: Option<M3WorldSnapshot>,
 }
 
 /// Cross-thread mailbox for the opt-in M3 transaction fixture.
@@ -51,6 +54,7 @@ impl<'world> M3TickGate<'world> {
                 transaction_taken: false,
                 granted_ticks: 0,
                 acknowledged_ticks: 0,
+                last_world_snapshot: None,
             }),
             wake: Condvar::new(),
         })
@@ -212,6 +216,101 @@ impl<'world> M3TickGate<'world> {
         Some(bytes)
     }
 
+    /// Returns the idempotency key only while this exact permit has started
+    /// and its transaction has been consumed by the Java server thread.
+    pub fn active_transaction_idempotency_key(&self, sequence: u64) -> Option<Uuid> {
+        let state = lock_state(&self.state);
+        if !state.coordinator.is_admitted() || !state.tick_started || !state.transaction_taken {
+            return None;
+        }
+        let permit = state.permit.as_ref()?;
+        (permit.sequence() == sequence).then_some(permit.idempotency_key())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_world_snapshot(
+        &self,
+        sequence: u64,
+        session_generation: u64,
+        player_uuid: Uuid,
+        dimension: String,
+        x: i32,
+        y: i32,
+        z: i32,
+        block_id: String,
+        block_state_id: i32,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let Some((permit_sequence, world_id, epoch, idempotency_key)) =
+            state.permit.as_ref().map(|permit| {
+                (
+                    permit.sequence(),
+                    permit.world_id(),
+                    permit.epoch(),
+                    permit.idempotency_key(),
+                )
+            })
+        else {
+            fail_gate(&mut state, TickGateFault::WorldSnapshotOutsideActiveTick);
+            self.wake.notify_all();
+            return Err(TickGateFault::WorldSnapshotOutsideActiveTick);
+        };
+        if !state.tick_started || !state.transaction_taken {
+            fail_gate(&mut state, TickGateFault::WorldSnapshotOutsideActiveTick);
+            self.wake.notify_all();
+            return Err(TickGateFault::WorldSnapshotOutsideActiveTick);
+        }
+        if permit_sequence != sequence {
+            fail_gate(&mut state, TickGateFault::WorldSnapshotSequenceMismatch);
+            self.wake.notify_all();
+            return Err(TickGateFault::WorldSnapshotSequenceMismatch);
+        }
+        if state
+            .last_world_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| sequence <= snapshot.sequence())
+        {
+            fail_gate(&mut state, TickGateFault::DuplicateWorldSnapshot);
+            self.wake.notify_all();
+            return Err(TickGateFault::DuplicateWorldSnapshot);
+        }
+        let snapshot = match M3WorldSnapshot::new(
+            world_id,
+            epoch,
+            idempotency_key,
+            sequence,
+            session_generation,
+            player_uuid,
+            dimension,
+            x,
+            y,
+            z,
+            block_id,
+            block_state_id,
+        ) {
+            Ok(snapshot) => snapshot,
+            Err(_) => {
+                fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+                self.wake.notify_all();
+                return Err(TickGateFault::InvalidWorldSnapshot);
+            }
+        };
+        state.last_world_snapshot = Some(snapshot);
+        Ok(())
+    }
+
+    pub fn last_world_snapshot(&self) -> Option<M3WorldSnapshot> {
+        lock_state(&self.state).last_world_snapshot.clone()
+    }
+
+    pub fn world_id(&self) -> Uuid {
+        lock_state(&self.state).coordinator.world_id()
+    }
+
+    pub fn epoch(&self) -> Option<Uuid> {
+        lock_state(&self.state).coordinator.epoch()
+    }
+
     /// Acknowledges a completed Java tick and releases its single-use permit.
     pub fn acknowledge_tick(&self, sequence: u64, tick_counter_after: u32) -> bool {
         let mut state = lock_state(&self.state);
@@ -353,20 +452,163 @@ mod tests {
             assert_eq!(gate.granted_ticks(), 1);
             let sequence = waiter.join().unwrap().unwrap();
             assert_eq!(sequence, 1);
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert!(gate.begin_tick(sequence));
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             let transaction = gate.take_started_transaction(sequence).unwrap();
             let transaction = std::str::from_utf8(&transaction).unwrap();
             assert!(transaction.starts_with("RSFT|3|763|"));
             assert!(transaction
                 .ends_with("|1|SET_BLOCK|minecraft:overworld|32|80|-64|minecraft:gold_block"));
+            let key = transaction.split('|').nth(6).unwrap();
+            assert_eq!(
+                gate.active_transaction_idempotency_key(sequence)
+                    .unwrap()
+                    .to_string(),
+                key
+            );
+            assert_eq!(gate.active_transaction_idempotency_key(sequence + 1), None);
             assert!(gate.take_started_transaction(sequence).is_none());
+            gate.record_world_snapshot(
+                sequence,
+                1,
+                Uuid::from_u128(5),
+                "minecraft:overworld".into(),
+                32,
+                80,
+                -64,
+                "minecraft:air".into(),
+                0,
+            )
+            .unwrap();
+            let snapshot = gate.last_world_snapshot().unwrap();
+            assert_eq!(snapshot.world_id(), authority.world_id());
+            assert_eq!(snapshot.epoch(), gate.epoch().unwrap());
+            assert_ne!(snapshot.idempotency_key(), Uuid::nil());
+            assert_eq!(snapshot.sequence(), sequence);
+            assert_eq!(snapshot.player_uuid(), Uuid::from_u128(5));
+            assert_eq!(snapshot.block_id(), "minecraft:air");
             assert!(gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), None);
             assert!(gate.close_after_server_stop());
             assert_eq!(gate.failure(), None);
         });
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn world_snapshot_from_a_different_sequence_closes_the_active_permit() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-snapshot-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-snapshot").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+
+            assert_eq!(
+                gate.record_world_snapshot(
+                    sequence + 1,
+                    1,
+                    Uuid::from_u128(5),
+                    "minecraft:overworld".into(),
+                    32,
+                    80,
+                    -64,
+                    "minecraft:air".into(),
+                    0,
+                ),
+                Err(TickGateFault::WorldSnapshotSequenceMismatch),
+            );
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::WorldSnapshotSequenceMismatch)
+            );
+            assert!(gate.last_world_snapshot().is_none());
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn duplicate_world_snapshot_closes_the_active_permit() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-duplicate-snapshot-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-duplicate-snapshot").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+
+            gate.record_world_snapshot(
+                sequence,
+                1,
+                Uuid::from_u128(5),
+                "minecraft:overworld".into(),
+                32,
+                80,
+                -64,
+                "minecraft:air".into(),
+                0,
+            )
+            .unwrap();
+            assert_eq!(
+                gate.record_world_snapshot(
+                    sequence,
+                    1,
+                    Uuid::from_u128(5),
+                    "minecraft:overworld".into(),
+                    32,
+                    80,
+                    -64,
+                    "minecraft:air".into(),
+                    0,
+                ),
+                Err(TickGateFault::DuplicateWorldSnapshot),
+            );
+            assert_eq!(gate.failure(), Some(TickGateFault::DuplicateWorldSnapshot));
+            assert_eq!(gate.last_world_snapshot().unwrap().sequence(), sequence);
+            assert!(gate.close_after_server_stop());
+            assert_eq!(gate.failure(), Some(TickGateFault::DuplicateWorldSnapshot));
+        });
+
         drop(gate);
         drop(authority);
         fs::remove_dir_all(directory).unwrap();

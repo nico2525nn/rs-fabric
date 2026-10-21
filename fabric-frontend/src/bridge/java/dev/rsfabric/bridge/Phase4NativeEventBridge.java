@@ -9,6 +9,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -61,7 +62,21 @@ public final class Phase4NativeEventBridge {
 
     private static native String nativeTakeM3TickTransaction(Object server, long sequence);
 
+    private static native String nativeM3TickIdempotencyKey(Object server, long sequence);
+
     private static native boolean nativeAcknowledgeM3Tick(Object server, long sequence, int tickCounterAfter);
+
+    private static native boolean nativeRecordM3WorldSnapshot(
+            Object server,
+            long sequence,
+            long generation,
+            String playerUuid,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String blockId,
+            int blockStateId);
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
@@ -167,11 +182,68 @@ public final class Phase4NativeEventBridge {
         return nativeTakeM3TickTransaction(server, sequence);
     }
 
+    public static String m3TickIdempotencyKey(Object server, long sequence) {
+        if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
+            return "";
+        }
+        String idempotencyKey = nativeM3TickIdempotencyKey(server, sequence);
+        return canonicalUuid(idempotencyKey) ? idempotencyKey : "";
+    }
+
     public static boolean acknowledgeM3Tick(Object server, long sequence, int tickCounterAfter) {
         if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
             return false;
         }
         return nativeAcknowledgeM3Tick(server, sequence, tickCounterAfter);
+    }
+
+    /** Publishes a bounded read-only observation captured from the live Java world thread. */
+    public static boolean recordM3WorldSnapshot(
+            Object server,
+            long sequence,
+            long generation,
+            String playerUuid,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String blockId,
+            int blockStateId) {
+        if (!m3TickGateEnabled()
+                || sequence <= 0
+                || generation <= 0
+                || requireLiveServerThread() != server
+                || !canonicalUuid(playerUuid)
+                || !canonicalResourceIdentifier(dimension)
+                || !canonicalResourceIdentifier(blockId)
+                || Math.abs((long) x) > 29_999_984L
+                || y < -64
+                || y > 319
+                || Math.abs((long) z) > 29_999_984L
+                || blockStateId < 0
+                || blockStateId > 1_048_575) {
+            return false;
+        }
+        return nativeRecordM3WorldSnapshot(
+                server, sequence, generation, playerUuid, dimension, x, y, z, blockId, blockStateId);
+    }
+
+    private static boolean canonicalUuid(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            UUID parsed = UUID.fromString(value);
+            return !parsed.equals(new UUID(0, 0)) && parsed.toString().equals(value);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
+    private static boolean canonicalResourceIdentifier(String value) {
+        return value != null
+                && value.length() <= 256
+                && value.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
     }
 
     private static native void onPhase8PromotionSavedState(

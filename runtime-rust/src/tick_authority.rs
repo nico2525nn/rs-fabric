@@ -114,6 +114,10 @@ pub enum TickGateFault {
     InputBatchTooLarge,
     MissingPermit,
     TickCounterDidNotAdvanceOnce,
+    InvalidWorldSnapshot,
+    WorldSnapshotOutsideActiveTick,
+    WorldSnapshotSequenceMismatch,
+    DuplicateWorldSnapshot,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -471,6 +475,10 @@ impl<'world> TickPermitCoordinator<'world> {
 
     pub fn epoch(&self) -> Option<Uuid> {
         self.epoch
+    }
+
+    pub fn world_id(&self) -> Uuid {
+        self.world_id
     }
 
     pub fn is_admitted(&self) -> bool {

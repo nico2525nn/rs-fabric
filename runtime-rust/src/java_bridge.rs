@@ -1962,6 +1962,41 @@ impl JavaCallbackRuntime {
         PHASE4_CALLBACK_STATE
             .set(callbacks.clone())
             .map_err(|_| "Phase 4 JNI callback state was already initialized".to_string())?;
+        if let Some(gate) = callbacks.m3_tick_gate.as_ref() {
+            let world_id = gate.world_id().to_string();
+            let epoch = gate
+                .epoch()
+                .expect("new M3 tick gate is admitted until the first tick")
+                .to_string();
+            java_vm
+                .attach_current_thread(|environment| -> jni::errors::Result<()> {
+                    let system = environment.find_class(jni_str!("java/lang/System"))?;
+                    let world_key = environment.new_string("rsfabric.m3.worldId")?;
+                    let world_value = environment.new_string(world_id)?;
+                    let epoch_key = environment.new_string("rsfabric.m3.tickEpoch")?;
+                    let epoch_value = environment.new_string(&epoch)?;
+                    let world_key = JObject::from(world_key);
+                    let world_value = JObject::from(world_value);
+                    let epoch_key = JObject::from(epoch_key);
+                    let epoch_value = JObject::from(epoch_value);
+                    environment.call_static_method(
+                        &system,
+                        jni_str!("setProperty"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&world_key), JValue::Object(&world_value)],
+                    )?;
+                    environment.call_static_method(
+                        &system,
+                        jni_str!("setProperty"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&epoch_key), JValue::Object(&epoch_value)],
+                    )?;
+                    Ok(())
+                })
+                .map_err(|error| {
+                    format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
+                })?;
+        }
         start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
@@ -2155,6 +2190,20 @@ impl JavaCallbackRuntime {
             .m3_tick_gate
             .as_ref()
             .map(M3TickGate::failure)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_last_world_snapshot(
+        &self,
+    ) -> Result<Option<crate::m3_world_snapshot::M3WorldSnapshot>, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 world snapshot needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::last_world_snapshot)
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
@@ -2670,9 +2719,19 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_take_tick_transaction as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3TickIdempotencyKey"),
+                            jni_str!("(Ljava/lang/Object;J)Ljava/lang/String;"),
+                            m3_tick_idempotency_key as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeAcknowledgeM3Tick"),
                             jni_str!("(Ljava/lang/Object;JI)Z"),
                             m3_acknowledge_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3WorldSnapshot"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;Ljava/lang/String;IIILjava/lang/String;I)Z"),
+                            m3_record_world_snapshot as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
@@ -2945,16 +3004,10 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback was repeated".into())
                     } else {
                         callbacks.server_started.store(false, Ordering::Release);
-                        if callbacks
+                        let tick_gate_closed_cleanly = callbacks
                             .m3_tick_gate
                             .as_ref()
-                            .is_some_and(|gate| !gate.close_after_server_stop())
-                        {
-                            return Err(
-                                "M3 server stopped with an unanswered or unacknowledged tick permit"
-                                    .into(),
-                            );
-                        }
+                            .is_none_or(|gate| gate.close_after_server_stop());
                         let mut handles = callbacks
                             .phase6_handles
                             .lock()
@@ -2970,18 +3023,31 @@ extern "system" fn phase4_server_stopped<'local>(
                             .store(handles.observed_handle_count(), Ordering::Release);
                         let close = handles.close();
                         let cleared = contamination.clear_active_objects();
-                        close?;
+                        let mut cleanup_failures = Vec::new();
+                        if let Err(error) = close {
+                            cleanup_failures.push(error);
+                        }
+                        if !tick_gate_closed_cleanly {
+                            cleanup_failures.push(
+                                "M3 server stopped with an unanswered, unacknowledged, or failed tick permit"
+                                    .to_string(),
+                            );
+                        }
                         if callbacks.phase7_probe && cleared != 0 {
-                            return Err(format!(
+                            cleanup_failures.push(format!(
                                 "Phase 7 server shutdown had to clear {cleared} unreleased contamination object(s)"
                             ));
                         }
                         if callbacks.phase10_probe && cleared != 0 {
-                            return Err(format!(
+                            cleanup_failures.push(format!(
                                 "Phase 10 server shutdown had to clear {cleared} unreleased contamination object(s)"
                             ));
                         }
-                        Ok(())
+                        if cleanup_failures.is_empty() {
+                            Ok(())
+                        } else {
+                            Err(cleanup_failures.join("; "))
+                        }
                     }
                 });
             if let Err(message) = outcome {
@@ -3227,6 +3293,42 @@ extern "system" fn m3_take_tick_transaction<'local>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+extern "system" fn m3_tick_idempotency_key<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+) -> jni::objects::JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jni::objects::JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 idempotency-key callback arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 idempotency-key callback arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            match gate.active_transaction_idempotency_key(sequence as u64) {
+                Some(idempotency_key) => environment.new_string(idempotency_key.to_string()),
+                None => {
+                    callbacks.fail(format!(
+                        "M3 idempotency key requested without the active consumed permit: sequence={sequence}"
+                    ));
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 extern "system" fn m3_acknowledge_tick<'local>(
     mut unowned_env: EnvUnowned<'local>,
     _bridge: JClass<'local>,
@@ -3255,6 +3357,94 @@ extern "system" fn m3_acknowledge_tick<'local>(
                 ));
             }
             Ok(acknowledged)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_world_snapshot<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    dimension: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    block_id: JString<'local>,
+    block_state_id: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world snapshot arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || sequence <= 0
+                || generation <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 world snapshot arrived outside the live server lifecycle".into());
+                return Ok(false);
+            }
+            let snapshot = (|| {
+                let player_uuid = jstring_to_rust(environment, &player_uuid, "M3 snapshot player UUID")?;
+                let dimension = jstring_to_rust(environment, &dimension, "M3 snapshot dimension")?;
+                let block_id = jstring_to_rust(environment, &block_id, "M3 snapshot block ID")?;
+                if !Uuid::parse_str(&player_uuid)
+                    .ok()
+                    .is_some_and(|uuid| !uuid.is_nil() && uuid.to_string() == player_uuid)
+                {
+                    return Err("M3 world snapshot player UUID is not canonical".to_string());
+                }
+                let player_uuid = Uuid::parse_str(&player_uuid)
+                    .map_err(|error| format!("M3 world snapshot player UUID is invalid: {error}"))?;
+                gate.record_world_snapshot(
+                    sequence as u64,
+                    generation as u64,
+                    player_uuid,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    block_id,
+                    block_state_id,
+                )
+                .map_err(|fault| format!("M3 world snapshot rejected: {fault:?}"))
+            })();
+            match snapshot {
+                Ok(()) => {
+                    let snapshot = gate
+                        .last_world_snapshot()
+                        .expect("recorded M3 world snapshot must be retained");
+                    println!(
+                        "RS_FABRIC_M3_WORLD_SNAPSHOT world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={}",
+                        snapshot.world_id(),
+                        snapshot.epoch(),
+                        snapshot.idempotency_key(),
+                        snapshot.sequence(),
+                        snapshot.session_generation(),
+                        snapshot.player_uuid(),
+                        snapshot.dimension(),
+                        snapshot.position().0,
+                        snapshot.position().1,
+                        snapshot.position().2,
+                        snapshot.block_id(),
+                        snapshot.block_state_id(),
+                    );
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
