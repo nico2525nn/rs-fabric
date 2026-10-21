@@ -2028,3 +2028,9 @@ This post-merge evidence proves only the same opt-in baseline trace and Java-own
 The two embedded Java starts also emitted the existing nonfatal JDK 17 `-Xcheck:jni` warning `JNI call made without checking exceptions when required to from CallStaticObjectMethod` while JNA/OSHI queried system details during `CrashReport` initialization. The same diagnostic appears in prior successful M3 smoke logs; both servers started normally and completed every asserted marker. This runtime diagnostic is recorded for follow-up and is not evidence that the boundary trace or persistence check failed.
 
 PLAN.md remains the architecture source and was not changed. This slice records only pinned invocation boundaries. Continue the M3 production owner map, exact body suppression, shared authority, persistence participant/flush boundary, and full failure matrix; keep ordinary Hybrid disabled and the Goal active until same-RC M12 acceptance.
+
+## PR #105 first independent strict review
+
+The independent reviewer matched local HEAD, branch remote, `git ls-remote`, and GitHub PR API at `e0f7cf8faf435c3f2261875d1d94063813f1d157` / tree `69892a7f6cd02ebbcf04795a494447ef1b4c5c4c`, based on main `897fbf5041c7cea5726960cfb916fd7c5f2f4768` / tree `842e48a722518f014cdf48c3bbb1b4d2c67e9f8a`. PR #105 was private, OPEN Draft, with zero checks or Actions runs. The diff was limited to the three goal ledgers. The review confirmed PR #104 merge/tree identity, the post-merge log SHA-256, its 330/319 tick and domain counts, persistence observations, Java reference release, 221 JUnit tests, plan hashes, and M3 scope limits; no product-source finding.
+
+The reviewer scored 7/10 and found one P3: `STATUS.md` said a separate post-merge evidence PR was being prepared, although PR #105 was already OPEN Draft. This docs-only follow-up records the current PR state. A new exact-head review with zero findings is required before merge.
