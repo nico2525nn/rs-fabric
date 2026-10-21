@@ -76,6 +76,10 @@ final class M3TickPhaseState {
         return true;
     }
 
+    void fail() {
+        phase = Phase.FAILED;
+    }
+
     boolean complete(Object currentServer) {
         boolean completed = server == currentServer && phase == Phase.ENDED;
         clear();

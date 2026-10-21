@@ -25,6 +25,8 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong COMPLETED_WORLD_PHASES = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
+    private static final long[] JAVA_WORLD_DOMAIN_COUNTS = new long[M3WorldTickDomainTrace.Domain.values().length];
+    private static long JAVA_WORLD_DOMAIN_TICKS;
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
     private static final ThreadLocal<PendingTickInput> PENDING_TICK = new ThreadLocal<>();
@@ -44,6 +46,7 @@ public final class M3TickTransactionApplier {
         private final TickOperation operation;
         private final long sequence;
         private final M3TickPhaseState phase = new M3TickPhaseState();
+        private final M3WorldTickDomainTrace.State worldDomainTrace;
 
         private PendingTickInput(
                 MinecraftServer server, ServerWorld world, TickOperation operation, long sequence) {
@@ -51,6 +54,9 @@ public final class M3TickTransactionApplier {
             this.world = world;
             this.operation = operation;
             this.sequence = sequence;
+            this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE
+                    ? new M3WorldTickDomainTrace.State(server, world, sequence)
+                    : null;
         }
 
         private boolean isJavaWorldEmptyTick() {
@@ -517,6 +523,105 @@ public final class M3TickTransactionApplier {
         return true;
     }
 
+    public static boolean beginWorldDomain(ServerWorld currentWorld, M3WorldTickDomainTrace.Domain domain) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null) {
+            return false;
+        }
+        if (currentWorld == null || domain == null) {
+            pending.phase.fail();
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        if (server != pending.server || !server.isOnThread()) {
+            pending.phase.fail();
+            return false;
+        }
+        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (!pending.worldDomainTrace.begin(server, currentWorld, domain)) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d domain=%s boundary=begin%n",
+                    pending.sequence,
+                    domain.id());
+            return false;
+        }
+        if (pending.sequence == 1) {
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain=%s boundary=begin%n",
+                    domain.id());
+        }
+        return true;
+    }
+
+    public static boolean endWorldDomain(ServerWorld currentWorld, M3WorldTickDomainTrace.Domain domain) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null) {
+            return false;
+        }
+        if (currentWorld == null || domain == null) {
+            pending.phase.fail();
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        if (server != pending.server || !server.isOnThread()) {
+            pending.phase.fail();
+            return false;
+        }
+        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (!pending.worldDomainTrace.end(server, currentWorld, domain)) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d domain=%s boundary=end%n",
+                    pending.sequence,
+                    domain.id());
+            return false;
+        }
+        if (pending.sequence == 1) {
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain=%s boundary=end%n",
+                    domain.id());
+        }
+        return true;
+    }
+
+    public static boolean completeWorldDomainTrace(ServerWorld currentWorld) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null) {
+            return false;
+        }
+        if (currentWorld == null) {
+            pending.phase.fail();
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        if (server != pending.server || !server.isOnThread()) {
+            pending.phase.fail();
+            return false;
+        }
+        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (!pending.worldDomainTrace.complete(server, currentWorld)) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d reason=incomplete-or-invalid-order%n",
+                    pending.sequence);
+            return false;
+        }
+        JAVA_WORLD_DOMAIN_TICKS++;
+        for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
+            if (pending.worldDomainTrace.completed(domain)) {
+                JAVA_WORLD_DOMAIN_COUNTS[domain.ordinal()]++;
+            }
+        }
+        return true;
+    }
+
     public static boolean endServerTick(MinecraftServer server) {
         PendingTickInput pending = PENDING_TICK.get();
         if (pending == null || pending.server != server || !server.isOnThread()) {
@@ -544,7 +649,9 @@ public final class M3TickTransactionApplier {
             System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return reason=missing-transaction");
             return false;
         }
-        boolean complete = pending.server == server && server.isOnThread() && pending.phase.complete(server);
+        boolean complete = pending.server == server
+                && server.isOnThread()
+                && pending.phase.complete(server);
         PENDING_TICK.remove();
         if (!complete) {
             System.err.printf(
@@ -570,6 +677,8 @@ public final class M3TickTransactionApplier {
         APPLIED_TRANSACTIONS.set(0);
         COMPLETED_WORLD_PHASES.set(0);
         JAVA_WORLD_NOOP_TICKS.set(0);
+        JAVA_WORLD_DOMAIN_TICKS = 0;
+        java.util.Arrays.fill(JAVA_WORLD_DOMAIN_COUNTS, 0);
         LAST_SEQUENCE.set(0);
         LAST_BLOCK_ID = "unapplied";
     }
@@ -590,6 +699,13 @@ public final class M3TickTransactionApplier {
                     COMPLETED_WORLD_PHASES.get(),
                     APPLIED_TRANSACTIONS.get(),
                     markerPosition);
+            StringBuilder domainSummary = new StringBuilder(
+                    "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=" + JAVA_WORLD_DOMAIN_TICKS);
+            for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
+                domainSummary.append(' ').append(domain.id()).append('=')
+                        .append(JAVA_WORLD_DOMAIN_COUNTS[domain.ordinal()]);
+            }
+            System.out.println(domainSummary);
             return;
         }
         System.out.printf(
