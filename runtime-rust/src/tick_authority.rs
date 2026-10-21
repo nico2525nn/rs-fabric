@@ -100,6 +100,7 @@ pub enum TickGateFault {
     InvalidProtocolVersion,
     MarkerPositionAlreadyRegistered,
     MarkerPositionNotRegistered,
+    MarkerPositionNotRequired,
     MarkerPositionRegisteredTooLate,
     StaleEpoch,
     WorldIdentityMismatch,
@@ -278,6 +279,55 @@ pub(crate) fn block_marker_batch_for_tick_gate(
         || fields[14] != block_id
     {
         return Err(TickGateFault::InputBatchTooLarge);
+    }
+    Ok(ValidatedTickInputBatch {
+        identity: request.identity,
+        bytes: bytes.into_boxed_slice(),
+    })
+}
+
+/// Builds a versioned, identity-bound empty input batch for a tick whose
+/// world state remains entirely Java-owned. The empty batch still consumes
+/// the exact request sequence and idempotency key, but authorizes no world
+/// operation.
+pub(crate) fn java_world_empty_batch_for_tick_gate(
+    request: TickRequest,
+) -> Result<ValidatedTickInputBatch, TickGateFault> {
+    const FORMAT_VERSION: &str = "4";
+    let text = format!(
+        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|0",
+        request.identity.protocol_version,
+        request.identity.world_id,
+        request.identity.epoch,
+        request.identity.sequence,
+        request.identity.idempotency_key,
+        request.tick_counter_before,
+    );
+    let bytes = text.into_bytes();
+    if bytes.len() > MAX_TICK_INPUT_BYTES {
+        return Err(TickGateFault::InputBatchTooLarge);
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|_| TickGateFault::InvalidProtocolVersion)?;
+    let fields: Vec<_> = text.split('|').collect();
+    if fields.len() != 9 || fields[0] != "RSFT" || fields[1] != FORMAT_VERSION || fields[8] != "0" {
+        return Err(TickGateFault::InvalidProtocolVersion);
+    }
+    if fields[2] != request.identity.protocol_version.to_string() {
+        return Err(TickGateFault::ProtocolVersionMismatch);
+    }
+    if fields[3] != request.identity.world_id.to_string() {
+        return Err(TickGateFault::WorldIdentityMismatch);
+    }
+    if fields[4] != request.identity.epoch.to_string()
+        || fields[5] != request.identity.sequence.to_string()
+    {
+        return Err(TickGateFault::SequenceMismatch);
+    }
+    if fields[6] != request.identity.idempotency_key.to_string() {
+        return Err(TickGateFault::IdempotencyKeyMismatch);
+    }
+    if fields[7] != request.tick_counter_before.to_string() {
+        return Err(TickGateFault::TickCounterMismatch);
     }
     Ok(ValidatedTickInputBatch {
         identity: request.identity,

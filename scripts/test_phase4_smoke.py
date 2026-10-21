@@ -23,6 +23,8 @@ m3_marker_position = smoke_module.m3_marker_position
 m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
+parse_m3_java_world_tick_summary = smoke_module.parse_m3_java_world_tick_summary
+run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
 m3_player_fabric_result_state_id = smoke_module.m3_player_fabric_result_state_id
@@ -226,6 +228,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
                  "transaction_position=BlockPos{x=206, y=80, z=-388} "
                  "applied_position=BlockPos{x=0, y=80, z=0} block=minecraft:gold_block"]
             )
+
+    def test_m3_applied_marker_positions_can_require_an_empty_java_authority_path(self):
+        with self.assertRaisesRegex(AssertionError, "did not log any applied transaction"):
+            m3_applied_marker_positions([])
+        self.assertEqual([], m3_applied_marker_positions([], require_any=False))
 
     def test_m3_player_target_matches_the_bound_player_view_ray(self):
         self.assertEqual(
@@ -491,6 +498,41 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertIsNone(parse_m3_transaction_summary("malformed M3 transaction summary"))
+
+    def test_m3_java_world_tick_summary_requires_zero_tick_batch_writes_and_canonical_counts(self):
+        self.assertEqual(
+            (350, 350, 0, (206, 80, -388)),
+            parse_m3_java_world_tick_summary(
+                "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=350 world_phases=350 "
+                "tick_batch_block_writes=0 marker_position=BlockPos{x=206, y=80, z=-388}"
+            ),
+        )
+        self.assertIsNone(
+            parse_m3_java_world_tick_summary(
+                "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=0350 world_phases=350 "
+                "tick_batch_block_writes=0 marker_position=BlockPos{x=206, y=80, z=-388}"
+            )
+        )
+        self.assertIsNone(
+            parse_m3_java_world_tick_summary(
+                "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=350 world_phases=350 "
+                "tick_batch_block_writes=1 marker_position=BlockPos{x=206, y=80, z=-388}"
+            )
+        )
+        self.assertIsNone(
+            parse_m3_java_world_tick_summary(
+                "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=350 world_phases=350 "
+                "world_mutations=0 marker_position=BlockPos{x=206, y=80, z=-388}"
+            )
+        )
+
+    def test_java_world_authority_smoke_rejects_mixed_modes(self):
+        with self.assertRaisesRegex(ValueError, "selecting only --m3-player-action"):
+            run_smoke(
+                m3_tick_gate=True,
+                m3_player_action=True,
+                m3_java_world_authority_ticks=True,
+            )
 
     def test_m3_world_phase_count_requires_one_canonical_decimal_value(self):
         self.assertEqual(971, parse_m3_world_phase_count("RS_FABRIC_M3_TICK_PHASE_COUNTS world=971"))
