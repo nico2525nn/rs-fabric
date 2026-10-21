@@ -540,6 +540,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_action=True, include_phase5=True)
 
+    def test_m3_player_world_snapshot_failure_selects_only_its_fault_injection_scenario(self):
+        self.assertEqual(
+            (smoke_module.M3_PLAYER_WORLD_SNAPSHOT_FAILURE_MODE,),
+            selected_smoke_modes(m3_player_world_snapshot_failure=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated scenarios"):
+            selected_smoke_modes(m3_player_world_snapshot_failure=True, include_phase5=True)
+
     def test_m3_player_persistence_requires_seed_then_process_restart_scenarios(self):
         self.assertEqual(
             ("m3-player-persistence-seed", "m3-player-persistence-reload"),
@@ -799,6 +807,41 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertIn("--hold-open-until-disconnect", command)
         self.assertIn("--allow-uncompressed", command)
         self.assertIn("M3_FAILURE_CLIENT_DISCONNECTED", output)
+
+    def test_failure_client_can_break_a_block_before_the_injected_shutdown(self):
+        completed = mock.Mock(
+            returncode=0,
+            stdout="M3_PLAYER_BLOCK_BREAK_OK glass_update=True\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+        )
+        with mock.patch.object(smoke_module.subprocess, "run", return_value=completed) as run:
+            output = smoke_module.m3_failure_client(
+                "127.0.0.1", 25565, timeout=60, break_block_state_id=123
+            )
+
+        command = run.call_args.args[0]
+        self.assertNotIn("--hold-open-until-disconnect", command)
+        self.assertIn("--hold-open-seconds", command)
+        self.assertIn("5", command)
+        self.assertIn("--m3-break-block", command)
+        self.assertIn("auto", command)
+        self.assertIn("--m3-break-block-state-id", command)
+        self.assertIn("123", command)
+        self.assertIn("M3_PLAYER_BLOCK_BREAK_OK", output)
+
+    def test_failure_client_accepts_only_protocol_ready_eof_during_snapshot_fail_closed(self):
+        completed = mock.Mock(
+            returncode=1,
+            stdout=(
+                "STATUS_OK version=1.20.1 protocol=763\n"
+                "EOFError: closed after 0 of 1 bytes\n"
+            ),
+        )
+        with mock.patch.object(smoke_module.subprocess, "run", return_value=completed):
+            output = smoke_module.m3_failure_client(
+                "127.0.0.1", 25565, timeout=60, break_block_state_id=123
+            )
+
+        self.assertIn("EOFError: closed after 0 of 1 bytes", output)
 
     def test_phase8_guard_includes_every_prior_phase_scenario(self):
         self.assertEqual(

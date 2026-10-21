@@ -105,7 +105,7 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
-        M3PlayerSessionBridge.afterServerTick((MinecraftServer) (Object) this);
+        M3PlayerSessionBridge.afterServerTick((MinecraftServer) (Object) this, sequence);
         Object acknowledged = rsfabric$invokeBridge(
                 "acknowledgeM3Tick", new Class<?>[] {Object.class, long.class, int.class}, this, sequence, ticks);
         if (!Boolean.TRUE.equals(acknowledged)) {
