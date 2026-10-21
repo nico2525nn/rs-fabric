@@ -2122,6 +2122,30 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_tick_gate_granted_ticks(&self) -> Result<u64, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::granted_ticks)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_tick_gate_has_pending_request(&self) -> Result<bool, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::has_pending_request)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
     pub fn m3_tick_gate_failure(&self) -> Result<Option<TickGateFault>, String> {
         let callbacks = self
             .phase4_callbacks
