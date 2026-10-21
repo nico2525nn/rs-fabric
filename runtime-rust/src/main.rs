@@ -137,25 +137,66 @@ fn main() {
             println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
             return;
         }
-        if harness.mode.is_m3_tick_gate() {
-            run_m3_tick_gate_harness(runtime, harness.mode)
-                .unwrap_or_else(|error| phase4_smoke_failure(error));
-            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
-            runtime
-                .flush_m3_tick_gate_observation()
-                .unwrap_or_else(|error| phase4_smoke_failure(error));
-            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
-            return;
-        }
     }
 
     let network = network_settings();
     let mut app = App::new();
     app.insert_resource(network)
         .insert_resource(PumpkinChunkWorker::default())
-        .insert_resource(FixedTickClock::default())
+        .add_plugins(DefaultPlugins);
+
+    #[cfg(feature = "jvm-callback")]
+    app.insert_non_send_resource(JavaBridgeMainThread(std::marker::PhantomData));
+
+    #[cfg(feature = "jvm-callback")]
+    let m3_bevy_tick_gate_mode = phase4_harness
+        .as_ref()
+        .map(|harness| harness.mode)
+        .filter(|mode| mode.uses_bevy_tick_gate());
+
+    #[cfg(feature = "jvm-callback")]
+    if let Some(mode) = m3_bevy_tick_gate_mode {
+        println!(
+            "RS_FABRIC_M3_TICK_GATE_DRIVER mode={} driver=bevy-update fixed_tick_clock=disabled",
+            mode.as_str()
+        );
+        app.insert_resource(M3BevyTickGateHarness::new(mode))
+            .add_systems(
+                Update,
+                (
+                    initialize_clients,
+                    stream_visible_chunks.after(initialize_clients),
+                    drive_m3_bevy_tick_gate.after(stream_visible_chunks),
+                ),
+            );
+    } else {
+        install_fixed_tick_schedule(&mut app);
+    }
+
+    #[cfg(not(feature = "jvm-callback"))]
+    install_fixed_tick_schedule(&mut app);
+
+    #[cfg(feature = "jvm-callback")]
+    if let Some(java_callback) = java_callback {
+        app.insert_resource(java_callback);
+    }
+    #[cfg(feature = "jvm-callback")]
+    if let Some(phase4_harness) = phase4_harness {
+        if !phase4_harness.mode.uses_bevy_tick_gate() {
+            app.insert_resource(phase4_harness);
+            app.add_systems(
+                Update,
+                drive_phase4_harness.after(update_guarded_event_dispatch),
+            );
+        }
+    }
+
+    app.run();
+}
+
+fn install_fixed_tick_schedule(app: &mut App) {
+    app.insert_resource(FixedTickClock::default())
         .insert_resource(GuardedEventDispatcher::default())
-        .add_plugins(DefaultPlugins)
         .add_event::<RuntimeTick>()
         .add_systems(
             Update,
@@ -167,26 +208,10 @@ fn main() {
         );
 
     #[cfg(feature = "jvm-callback")]
-    app.insert_non_send_resource(JavaBridgeMainThread(std::marker::PhantomData))
-        .add_systems(
-            Update,
-            update_guarded_event_dispatch.after(advance_runtime_tick),
-        );
-
-    #[cfg(feature = "jvm-callback")]
-    if let Some(java_callback) = java_callback {
-        app.insert_resource(java_callback);
-    }
-    #[cfg(feature = "jvm-callback")]
-    if let Some(phase4_harness) = phase4_harness {
-        app.insert_resource(phase4_harness);
-        app.add_systems(
-            Update,
-            drive_phase4_harness.after(update_guarded_event_dispatch),
-        );
-    }
-
-    app.run();
+    app.add_systems(
+        Update,
+        update_guarded_event_dispatch.after(advance_runtime_tick),
+    );
 }
 
 enum RuntimeCommand {
@@ -391,170 +416,242 @@ impl Phase4SmokeMode {
             Self::M3TickGate | Self::M3TickGateDeny | Self::M3RustPlayerSession
         )
     }
+
+    fn uses_bevy_tick_gate(self) -> bool {
+        matches!(self, Self::M3TickGate | Self::M3TickGateDeny)
+    }
 }
 
 #[cfg(feature = "jvm-callback")]
-fn run_m3_tick_gate_harness(
-    runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
+#[derive(bevy_ecs::prelude::Resource)]
+struct M3BevyTickGateHarness {
     mode: Phase4SmokeMode,
-) -> Result<(), String> {
+    started_at: Instant,
+    rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler,
+    protocol_gate: Option<PathBuf>,
+    ready_reported: bool,
+    stop_requested: bool,
+    clock_pause: Option<(u64, u64, Instant)>,
+    clock_pause_verified: bool,
+    bevy_updates: u64,
+    complete: bool,
+}
+
+#[cfg(feature = "jvm-callback")]
+impl M3BevyTickGateHarness {
+    fn new(mode: Phase4SmokeMode) -> Self {
+        assert!(mode.uses_bevy_tick_gate());
+        Self {
+            mode,
+            started_at: Instant::now(),
+            rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler::default(),
+            protocol_gate: env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from),
+            ready_reported: false,
+            stop_requested: false,
+            clock_pause: None,
+            clock_pause_verified: false,
+            bevy_updates: 0,
+            complete: false,
+        }
+    }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn drive_m3_bevy_tick_gate(
+    _java_bridge_main_thread: bevy_ecs::prelude::NonSend<JavaBridgeMainThread>,
+    runtime: bevy_ecs::prelude::Res<rs_fabric_runtime::java_bridge::JavaCallbackRuntime>,
+    mut harness: bevy_ecs::prelude::ResMut<M3BevyTickGateHarness>,
+    mut app_exit: bevy_ecs::prelude::EventWriter<AppExit>,
+) {
     const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
     const CLOCK_PAUSE_AFTER_ACKS: u64 = 10;
     const CLOCK_PAUSE_DURATION: Duration = Duration::from_millis(250);
-    let deny_grant = mode == Phase4SmokeMode::M3TickGateDeny;
-    let started_at = Instant::now();
-    let mut rust_tick_clock = rs_fabric_runtime::tick_authority::RustTickPermitScheduler::default();
-    let protocol_gate = env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from);
-    let mut ready_reported = false;
-    let mut stop_requested = false;
-    let mut clock_pause: Option<(u64, u64, Instant)> = None;
-    let mut clock_pause_verified = false;
 
-    println!("RS_FABRIC_M3_TICK_GATE_STARTED mode={}", mode.as_str());
-    loop {
-        if let Some(failure) = runtime.phase4_failure() {
-            if runtime.phase4_server_stop_pending() {
-                std::thread::sleep(Duration::from_millis(1));
-                continue;
+    if harness.complete {
+        return;
+    }
+    harness.bevy_updates = harness.bevy_updates.saturating_add(1);
+
+    if let Some(failure) = runtime.phase4_failure() {
+        if runtime.phase4_server_stop_pending() {
+            return;
+        }
+        phase4_smoke_failure(format!("M3 JNI callback failed: {failure}"));
+    }
+
+    let deny_grant = harness.mode == Phase4SmokeMode::M3TickGateDeny;
+    if runtime.phase4_server_started() && !deny_grant {
+        let acknowledged = runtime
+            .m3_tick_gate_acknowledged_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        let granted = runtime
+            .m3_tick_gate_granted_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        if !harness.clock_pause_verified
+            && harness.clock_pause.is_none()
+            && granted >= CLOCK_PAUSE_AFTER_ACKS
+            && granted == acknowledged
+        {
+            let clock_opportunities = harness.rust_tick_clock.issued_opportunities();
+            if clock_opportunities != granted {
+                phase4_smoke_failure(format!(
+                    "Rust tick clock and permit grant counts diverged before pause: opportunities={clock_opportunities}, grants={granted}"
+                ));
             }
-            return Err(format!("M3 JNI callback failed: {failure}"));
+            let deadline = Instant::now() + CLOCK_PAUSE_DURATION;
+            harness.clock_pause = Some((granted, clock_opportunities, deadline));
+            println!(
+                "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_BEGIN boundary={granted} duration_ms={}",
+                CLOCK_PAUSE_DURATION.as_millis()
+            );
         }
 
-        if runtime.phase4_server_started() && !deny_grant {
-            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
-            let granted = runtime.m3_tick_gate_granted_ticks()?;
-            if !clock_pause_verified
-                && clock_pause.is_none()
-                && granted >= CLOCK_PAUSE_AFTER_ACKS
-                && granted == acknowledged
+        if let Some((boundary, opportunities_at_pause, deadline)) = harness.clock_pause {
+            if Instant::now() < deadline {
+                return;
+            }
+            let grants_during_pause = runtime
+                .m3_tick_gate_granted_ticks()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let acknowledgements_during_pause = runtime
+                .m3_tick_gate_acknowledged_ticks()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let opportunities_during_pause = harness.rust_tick_clock.issued_opportunities();
+            if grants_during_pause != boundary
+                || acknowledgements_during_pause != boundary
+                || opportunities_during_pause != opportunities_at_pause
             {
-                let clock_opportunities = rust_tick_clock.issued_opportunities();
-                if clock_opportunities != granted {
-                    return Err(format!(
-                        "Rust tick clock and permit grant counts diverged before pause: opportunities={clock_opportunities}, grants={granted}"
-                    ));
-                }
-                let deadline = Instant::now() + CLOCK_PAUSE_DURATION;
-                clock_pause = Some((granted, clock_opportunities, deadline));
-                println!(
-                    "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_BEGIN boundary={granted} duration_ms={}",
-                    CLOCK_PAUSE_DURATION.as_millis()
-                );
-            }
-
-            if let Some((boundary, opportunities_at_pause, deadline)) = clock_pause {
-                if Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(1));
-                    continue;
-                }
-                let grants_during_pause = runtime.m3_tick_gate_granted_ticks()?;
-                let acknowledgements_during_pause = runtime.m3_tick_gate_acknowledged_ticks()?;
-                let opportunities_during_pause = rust_tick_clock.issued_opportunities();
-                if grants_during_pause != boundary
-                    || acknowledgements_during_pause != boundary
-                    || opportunities_during_pause != opportunities_at_pause
-                {
-                    return Err(format!(
-                        "Minecraft tick clock or world advanced while Rust tick authority was paused: boundary={boundary}, grants={grants_during_pause}, acknowledgements={acknowledgements_during_pause}, opportunities_before={opportunities_at_pause}, opportunities_during={opportunities_during_pause}"
-                    ));
-                }
-                println!(
-                    "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_CONFIRMED boundary={boundary} grants={grants_during_pause} java_acks={acknowledgements_during_pause} clock_opportunities={opportunities_during_pause}"
-                );
-                rust_tick_clock.resume_after_pause(started_at.elapsed());
-                clock_pause = None;
-                clock_pause_verified = true;
-            } else {
-                // Do not advance the scheduler during world startup or while
-                // Java is not waiting at the tick gate. A late Java request
-                // receives one current opportunity, never accumulated pulses.
-                if runtime.m3_tick_gate_has_pending_request()?
-                    && rust_tick_clock.poll(started_at.elapsed()).is_some()
-                {
-                    if !runtime.m3_tick_gate_service_pending()? {
-                        return Err(
-                            "Rust tick opportunity had no matching pending Java request".into()
-                        );
-                    }
-                }
-            }
-
-            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
-            let granted = runtime.m3_tick_gate_granted_ticks()?;
-            if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS
-                && granted == acknowledged
-                && rust_tick_clock.issued_opportunities() == granted
-                && clock_pause_verified
-                && !ready_reported
-            {
-                if runtime.m3_tick_gate_failure()?.is_some() {
-                    return Err(format!(
-                        "M3 coordinator failed before the ready boundary: {:?}",
-                        runtime.m3_tick_gate_failure()?
-                    ));
-                }
-                println!(
-                    "RS_FABRIC_M3_TICK_GATE_READY rust_clock_opportunities={} rust_grants={granted} java_acks={acknowledged}",
-                    rust_tick_clock.issued_opportunities()
-                );
-                ready_reported = true;
-            }
-            let gate_released = protocol_gate.as_ref().is_none_or(|path| path.is_file());
-            if ready_reported && gate_released && !stop_requested {
-                runtime.request_fabric_server_stop()?;
-                stop_requested = true;
-                println!("RS_FABRIC_M3_TICK_GATE_STOP_REQUESTED");
-            }
-        }
-
-        if runtime.phase4_server_stopped() {
-            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
-            let granted = runtime.m3_tick_gate_granted_ticks()?;
-            let gate_failure = runtime.m3_tick_gate_failure()?;
-            if deny_grant {
-                if acknowledged != 0
-                    || granted != 0
-                    || rust_tick_clock.issued_opportunities() != 0
-                    || gate_failure
-                        != Some(
-                            rs_fabric_runtime::tick_authority::TickGateFault::PermitDeadlineExpired,
-                        )
-                {
-                    return Err(format!(
-                        "injected denial did not cancel before tick mutation: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}"
-                    ));
-                }
-            } else if acknowledged < REQUIRED_ACKNOWLEDGED_TICKS
-                || granted != acknowledged
-                || rust_tick_clock.issued_opportunities() != granted
-                || gate_failure.is_some()
-                || !stop_requested
-                || !clock_pause_verified
-            {
-                return Err(format!(
-                    "M3 tick gate stopped outside its acknowledged boundary: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}, stop_requested={stop_requested}, clock_pause_verified={clock_pause_verified}"
+                phase4_smoke_failure(format!(
+                    "Minecraft tick clock or world advanced while Rust tick authority was paused: boundary={boundary}, grants={grants_during_pause}, acknowledgements={acknowledgements_during_pause}, opportunities_before={opportunities_at_pause}, opportunities_during={opportunities_during_pause}"
                 ));
             }
             println!(
-                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?} rust_clock_opportunities={}",
-                mode.as_str(),
-                granted,
-                acknowledged,
-                gate_failure,
-                rust_tick_clock.issued_opportunities()
+                "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_CONFIRMED boundary={boundary} grants={grants_during_pause} java_acks={acknowledgements_during_pause} clock_opportunities={opportunities_during_pause}"
             );
-            return Ok(());
+            let elapsed = harness.started_at.elapsed();
+            harness.rust_tick_clock.resume_after_pause(elapsed);
+            harness.clock_pause = None;
+            harness.clock_pause_verified = true;
+        } else {
+            // A late Java request receives one current opportunity, never
+            // accumulated pulses from while the server was not waiting.
+            let has_pending_request = runtime
+                .m3_tick_gate_has_pending_request()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            let elapsed = harness.started_at.elapsed();
+            if has_pending_request
+                && harness.rust_tick_clock.poll(elapsed).is_some()
+                && !runtime
+                    .m3_tick_gate_service_pending()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error))
+            {
+                phase4_smoke_failure(
+                    "Rust tick opportunity had no matching pending Java request".into(),
+                );
+            }
         }
 
-        if started_at.elapsed() > Duration::from_secs(900) {
-            return Err(format!(
-                "M3 tick-gate run exceeded 900 seconds: started={} stopped={} acknowledged={}",
-                runtime.phase4_server_started(),
-                runtime.phase4_server_stopped(),
-                runtime.m3_tick_gate_acknowledged_ticks()?
+        let acknowledged = runtime
+            .m3_tick_gate_acknowledged_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        let granted = runtime
+            .m3_tick_gate_granted_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS
+            && granted == acknowledged
+            && harness.rust_tick_clock.issued_opportunities() == granted
+            && harness.clock_pause_verified
+            && !harness.ready_reported
+        {
+            let gate_failure = runtime
+                .m3_tick_gate_failure()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            if gate_failure.is_some() {
+                phase4_smoke_failure(format!(
+                    "M3 coordinator failed before the ready boundary: {gate_failure:?}"
+                ));
+            }
+            println!(
+                "RS_FABRIC_M3_TICK_GATE_READY rust_clock_opportunities={} rust_grants={granted} java_acks={acknowledged}",
+                harness.rust_tick_clock.issued_opportunities()
+            );
+            harness.ready_reported = true;
+        }
+        let gate_released = harness
+            .protocol_gate
+            .as_ref()
+            .is_none_or(|path| path.is_file());
+        if harness.ready_reported && gate_released && !harness.stop_requested {
+            runtime
+                .request_fabric_server_stop()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            harness.stop_requested = true;
+            println!("RS_FABRIC_M3_TICK_GATE_STOP_REQUESTED");
+        }
+    }
+
+    if runtime.phase4_server_stopped() {
+        let acknowledged = runtime
+            .m3_tick_gate_acknowledged_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        let granted = runtime
+            .m3_tick_gate_granted_ticks()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        let gate_failure = runtime
+            .m3_tick_gate_failure()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        if deny_grant {
+            if acknowledged != 0
+                || granted != 0
+                || harness.rust_tick_clock.issued_opportunities() != 0
+                || gate_failure
+                    != Some(rs_fabric_runtime::tick_authority::TickGateFault::PermitDeadlineExpired)
+            {
+                phase4_smoke_failure(format!(
+                    "injected denial did not cancel before tick mutation: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}"
+                ));
+            }
+        } else if acknowledged < REQUIRED_ACKNOWLEDGED_TICKS
+            || granted != acknowledged
+            || harness.rust_tick_clock.issued_opportunities() != granted
+            || gate_failure.is_some()
+            || !harness.stop_requested
+            || !harness.clock_pause_verified
+        {
+            phase4_smoke_failure(format!(
+                "M3 tick gate stopped outside its acknowledged boundary: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}, stop_requested={}, clock_pause_verified={}",
+                harness.stop_requested,
+                harness.clock_pause_verified
             ));
         }
-        std::thread::sleep(Duration::from_millis(1));
+        println!(
+            "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?} rust_clock_opportunities={} driver=bevy-update bevy_updates={}",
+            harness.mode.as_str(),
+            granted,
+            acknowledged,
+            gate_failure,
+            harness.rust_tick_clock.issued_opportunities(),
+            harness.bevy_updates
+        );
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+        runtime
+            .flush_m3_tick_gate_observation()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+        harness.complete = true;
+        app_exit.send(AppExit::Success);
+        return;
+    }
+
+    if harness.started_at.elapsed() > Duration::from_secs(900) {
+        phase4_smoke_failure(format!(
+            "M3 tick-gate run exceeded 900 seconds: started={} stopped={} acknowledged={}",
+            runtime.phase4_server_started(),
+            runtime.phase4_server_stopped(),
+            runtime
+                .m3_tick_gate_acknowledged_ticks()
+                .unwrap_or_default()
+        ));
     }
 }
 
@@ -1463,7 +1560,7 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, M3FailureRecoveryAction,
+        m3_failure_recovery_action, M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -1534,5 +1631,13 @@ mod tests {
             m3_failure_recovery_action(true, false, true),
             M3FailureRecoveryAction::LauncherExitedAfterServerCapture
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_tick_gate_uses_the_bevy_tick_driver_but_player_transport_keeps_its_session_driver() {
+        assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
+        assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
     }
 }
