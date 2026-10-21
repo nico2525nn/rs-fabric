@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-21T20:25:25Z
+Updated: 2026-10-21T20:26:42Z
 
 - Base main SHA: `4c66ec97824745601963f49093a65ab24319c7b5` (tree `6fc58e4c7cd3b80b5d1a5476a3abd4cf7045fe46`; PR #120 squash merge).
 - Current branch / worktree: `goal/pr120-postmerge-evidence` / `/home/nico/.cache/rs-fabric-goal-m3/worktrees/pr120-postmerge-evidence`; dedicated worktree based on `origin/main` `4c66ec97`; no direct main changes.
