@@ -123,6 +123,12 @@ pub enum TickGateFault {
     WorldSnapshotSequenceMismatch,
     DuplicateWorldSnapshot,
     InvalidWorldOwnerMap,
+    MissingWorldCommitReceipt,
+    DuplicateWorldCommitReceipt,
+    WorldCommitReceiptOutsideActiveTick,
+    WorldCommitSequenceMismatch,
+    WorldCommitRevisionMismatch,
+    InvalidWorldCommitReceipt,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -229,14 +235,17 @@ pub(crate) fn block_marker_batch_for_tick_gate(
     request: TickRequest,
     marker_position: (i32, i32, i32),
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
-    const FORMAT_VERSION: &str = "3";
+    const FORMAT_VERSION: &str = "4";
+    // The marker fixture uses its monotonic permit sequence as its logical
+    // applied revision. Production persistence owns a separate durable cursor.
+    let revision = request.identity.sequence;
     let block_id = if request.identity.sequence % 2 == 1 {
         "minecraft:gold_block"
     } else {
         "minecraft:iron_block"
     };
     let text = format!(
-        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|1|SET_BLOCK|minecraft:overworld|{}|{}|{}|{}",
+        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|1|SET_BLOCK|minecraft:overworld|{}|{}|{}|{}|{}",
         request.identity.protocol_version,
         request.identity.world_id,
         request.identity.epoch,
@@ -247,6 +256,7 @@ pub(crate) fn block_marker_batch_for_tick_gate(
         marker_position.1,
         marker_position.2,
         block_id,
+        revision,
     );
     let bytes = text.into_bytes();
     if bytes.len() > MAX_TICK_INPUT_BYTES {
@@ -254,7 +264,7 @@ pub(crate) fn block_marker_batch_for_tick_gate(
     }
     let text = std::str::from_utf8(&bytes).map_err(|_| TickGateFault::InvalidProtocolVersion)?;
     let fields: Vec<_> = text.split('|').collect();
-    if fields.len() != 15 || fields[0] != "RSFT" || fields[1] != FORMAT_VERSION {
+    if fields.len() != 16 || fields[0] != "RSFT" || fields[1] != FORMAT_VERSION {
         return Err(TickGateFault::InvalidProtocolVersion);
     }
     if fields[2] != request.identity.protocol_version.to_string() {
@@ -281,6 +291,7 @@ pub(crate) fn block_marker_batch_for_tick_gate(
         || fields[12] != marker_position.1.to_string()
         || fields[13] != marker_position.2.to_string()
         || fields[14] != block_id
+        || fields[15] != revision.to_string()
     {
         return Err(TickGateFault::InputBatchTooLarge);
     }

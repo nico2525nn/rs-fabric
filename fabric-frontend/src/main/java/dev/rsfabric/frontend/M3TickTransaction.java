@@ -11,6 +11,7 @@ record M3TickTransaction(
         UUID epoch,
         UUID idempotencyKey,
         long sequence,
+        long revision,
         int tickCounterBefore,
         String dimension,
         int x,
@@ -19,7 +20,7 @@ record M3TickTransaction(
         String blockId) {
     static final int MAX_ENCODED_BYTES = 1024 * 1024;
     private static final String[] HEADER_FIELDS = {
-        "RSFT", "3", "763"
+        "RSFT", "4", "763"
     };
 
     static M3TickTransaction decode(
@@ -44,7 +45,7 @@ record M3TickTransaction(
         }
 
         String[] fields = encoded.split("\\|", -1);
-        if (fields.length != 15) {
+        if (fields.length != 16) {
             throw new IllegalArgumentException("M3 transaction has an invalid field count");
         }
         for (int index = 0; index < HEADER_FIELDS.length; index++) {
@@ -66,6 +67,10 @@ record M3TickTransaction(
         long sequence = parseLong(fields[5], "sequence");
         if (sequence != expectedSequence) {
             throw new IllegalArgumentException("M3 transaction sequence does not match its permit");
+        }
+        long revision = parseLong(fields[15], "revision");
+        if (revision != sequence) {
+            throw new IllegalArgumentException("M3 marker fixture revision does not match its sequence");
         }
         int tickCounterBefore = parseUnsignedInt(fields[7], "tick counter");
         if (tickCounterBefore != expectedTickCounterBefore) {
@@ -90,6 +95,7 @@ record M3TickTransaction(
                 epoch,
                 idempotencyKey,
                 sequence,
+                revision,
                 tickCounterBefore,
                 fields[10],
                 x,
