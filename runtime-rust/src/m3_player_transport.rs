@@ -21,6 +21,7 @@ use valence::{
 };
 
 use crate::java_bridge::JavaCallbackRuntime;
+use crate::m3_player_action::{M3PlayerActionResult, M3PlayerActionTracker};
 use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
@@ -29,6 +30,7 @@ const MAX_SESSION_QUEUE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SESSION_QUEUE_FRAMES: usize = 128;
 const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
+const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
 
@@ -230,7 +232,8 @@ struct M3PlayerTransportState {
     next_generation: u64,
     active: Option<ActiveSession>,
     completed_sessions: Vec<CompletedSession>,
-    inbound_to_java: VecDeque<Vec<u8>>,
+    inbound_to_java: VecDeque<InboundPacket>,
+    player_action_tracker: Option<M3PlayerActionTracker>,
     inbound_bytes: usize,
     inbound_packet_count: u64,
     outbound_packet_count: u64,
@@ -238,8 +241,17 @@ struct M3PlayerTransportState {
     failure: Option<String>,
 }
 
+struct InboundPacket {
+    frame: Vec<u8>,
+    action_permit: Option<String>,
+}
+
 impl M3PlayerTransportState {
-    fn new(required_sessions: u64, pause_packet_drain_after_player_action: bool) -> Self {
+    fn new(
+        required_sessions: u64,
+        pause_packet_drain_after_player_action: bool,
+        player_action_tracker: Option<M3PlayerActionTracker>,
+    ) -> Self {
         Self {
             required_sessions,
             pause_packet_drain_after_player_action,
@@ -248,6 +260,7 @@ impl M3PlayerTransportState {
             active: None,
             completed_sessions: Vec::with_capacity(required_sessions as usize),
             inbound_to_java: VecDeque::new(),
+            player_action_tracker,
             inbound_bytes: 0,
             inbound_packet_count: 0,
             outbound_packet_count: 0,
@@ -267,6 +280,16 @@ pub fn run(
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
 ) -> Result<(), String> {
     let require_world_snapshot = expected_world_snapshot.is_some();
+    let player_action_tracker = expected_world_snapshot
+        .map(|expected| {
+            let (world_id, epoch) = runtime.m3_tick_gate_identity()?;
+            let result = match expected {
+                M3WorldSnapshotExpectation::Air => M3PlayerActionResult::Air,
+                M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
+            };
+            M3PlayerActionTracker::new(world_id, epoch, result)
+        })
+        .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
     if failure_injection == FailureInjection::BeforeServerStart {
         println!("RS_FABRIC_M3_PRESTART_FAILURE_INJECTED");
@@ -285,6 +308,7 @@ pub fn run(
     .insert_resource(M3PlayerTransportState::new(
         required_sessions,
         pause_packet_drain_after_player_action,
+        player_action_tracker,
     ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
     .add_systems(
@@ -411,6 +435,19 @@ pub fn run(
         }
 
         app.update();
+
+        let action_deadline_failure = app
+            .world_mut()
+            .resource_mut::<M3PlayerTransportState>()
+            .player_action_tracker
+            .as_mut()
+            .and_then(|tracker| tracker.check_deadline(Instant::now()).err());
+        if let Some(error) = action_deadline_failure {
+            let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+            state.failure = Some(error);
+            state.inbound_to_java.clear();
+            state.inbound_bytes = 0;
+        }
 
         if require_world_snapshot {
             if let Some(snapshot) = runtime.m3_last_world_snapshot()? {
@@ -830,10 +867,10 @@ fn collect_player_packets(
     routes: Query<&M3SessionRoute>,
     mut state: ResMut<M3PlayerTransportState>,
 ) {
-    let Some((entity, generation)) = state
+    let Some((entity, generation, player_uuid)) = state
         .active
         .as_ref()
-        .map(|active| (active.client_entity, active.generation))
+        .map(|active| (active.client_entity, active.generation, active.profile.uuid))
     else {
         return;
     };
@@ -861,6 +898,45 @@ fn collect_player_packets(
                 "RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation={generation} trigger=valid-player-action"
             );
         }
+        let action_permit = if let Some(tracker) = state.player_action_tracker.as_mut() {
+            if let Some(action) =
+                packet.decode::<valence::protocol::packets::play::PlayerActionC2s>()
+            {
+                match tracker.observe(generation, player_uuid, action, Instant::now()) {
+                    Ok(Some(permit)) => {
+                        let encoded = permit.encode();
+                        let (x, y, z) = permit.position();
+                        println!(
+                            "RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id={} epoch={} operation_sequence={} idempotency_key={} generation={} uuid={} phase={} position={x},{y},{z} packet_sequence={}",
+                            permit.world_id(),
+                            permit.epoch(),
+                            permit.operation_sequence(),
+                            permit.idempotency_key(),
+                            permit.session_generation(),
+                            permit.player_uuid(),
+                            permit.phase(),
+                            permit.packet_sequence(),
+                        );
+                        Some(encoded)
+                    }
+                    Ok(None) => None,
+                    Err(error) => {
+                        let failure = format!(
+                            "M3 Rust player-action transaction rejected generation={generation} uuid={player_uuid}: {error}"
+                        );
+                        eprintln!("{failure}");
+                        state.failure = Some(failure);
+                        state.inbound_to_java.clear();
+                        state.inbound_bytes = 0;
+                        return;
+                    }
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let frame = match encode_frame(packet.id, &packet.data) {
             Ok(frame) => frame,
             Err(error) => {
@@ -872,7 +948,11 @@ fn collect_player_packets(
                 return;
             }
         };
-        if enqueue_inbound_frame(&mut state, generation, frame).is_err() {
+        let queued = match action_permit {
+            Some(permit) => enqueue_inbound_packet(&mut state, generation, frame, Some(permit)),
+            None => enqueue_inbound_frame(&mut state, generation, frame),
+        };
+        if queued.is_err() {
             return;
         }
     }
@@ -882,6 +962,15 @@ fn enqueue_inbound_frame(
     state: &mut M3PlayerTransportState,
     generation: u64,
     frame: Vec<u8>,
+) -> Result<(), String> {
+    enqueue_inbound_packet(state, generation, frame, None)
+}
+
+fn enqueue_inbound_packet(
+    state: &mut M3PlayerTransportState,
+    generation: u64,
+    frame: Vec<u8>,
+    action_permit: Option<String>,
 ) -> Result<(), String> {
     let frame_count = state.inbound_to_java.len();
     let queued_bytes = state.inbound_bytes;
@@ -913,10 +1002,26 @@ fn enqueue_inbound_frame(
         state.inbound_bytes = 0;
         return Err(failure);
     }
+    if action_permit.as_ref().is_some_and(|permit| {
+        permit.is_empty()
+            || permit.len() > MAX_PLAYER_ACTION_PERMIT_BYTES
+            || permit.bytes().any(|byte| !(0x20..=0x7e).contains(&byte))
+    }) {
+        let failure = format!(
+            "invalid or oversized M3 Rust player-action permit for generation {generation}"
+        );
+        state.failure = Some(failure.clone());
+        state.inbound_to_java.clear();
+        state.inbound_bytes = 0;
+        return Err(failure);
+    }
 
     state.inbound_bytes += frame_bytes;
     state.inbound_packet_count = state.inbound_packet_count.saturating_add(1);
-    state.inbound_to_java.push_back(frame);
+    state.inbound_to_java.push_back(InboundPacket {
+        frame,
+        action_permit,
+    });
     Ok(())
 }
 
@@ -996,18 +1101,22 @@ fn transfer_rust_packets_to_java(
         return Ok(());
     }
     for _ in 0..MAX_PACKETS_PER_TICK {
-        let frame = {
+        let packet = {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
-            let frame = state.inbound_to_java.pop_front();
-            if let Some(frame) = &frame {
-                state.inbound_bytes = state.inbound_bytes.saturating_sub(frame.len());
+            let packet = state.inbound_to_java.pop_front();
+            if let Some(packet) = &packet {
+                state.inbound_bytes = state.inbound_bytes.saturating_sub(packet.frame.len());
             }
-            frame
+            packet
         };
-        let Some(frame) = frame else {
+        let Some(packet) = packet else {
             break;
         };
-        if !runtime.m3_send_player_packet(generation, &frame)? {
+        if !runtime.m3_send_player_packet_with_action_permit(
+            generation,
+            &packet.frame,
+            packet.action_permit.as_deref(),
+        )? {
             if let Some(failure) = java_player_session_failure(runtime, generation)? {
                 return Err(format!("M3 Java player session failed: {failure}"));
             }
@@ -1340,7 +1449,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
-        let mut state = M3PlayerTransportState::new(1, false);
+        let mut state = M3PlayerTransportState::new(1, false, None);
         let frame = encode_frame(0, &[]).unwrap();
         for _ in 0..MAX_SESSION_QUEUE_FRAMES {
             enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
@@ -1360,7 +1469,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
-        let mut state = M3PlayerTransportState::new(1, false);
+        let mut state = M3PlayerTransportState::new(1, false, None);
         let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
         assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
         assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);

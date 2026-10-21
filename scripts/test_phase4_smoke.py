@@ -49,6 +49,7 @@ reject_symlink_path = smoke_module.reject_symlink_path
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
+m3_player_action_transaction_matches = smoke_module.m3_player_action_transaction_matches
 m3_reconnect_session_evidence = smoke_module.m3_reconnect_session_evidence
 
 
@@ -535,6 +536,50 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 summary,
             )
         )
+
+    def test_m3_player_action_transaction_requires_one_exact_rust_to_java_commit(self):
+        world = "a3dc97a6-00bb-49b6-a8b2-30c723400001"
+        epoch = "a3dc97a6-00bb-49b6-a8b2-30c723400002"
+        key = "a3dc97a6-00bb-49b6-a8b2-30c723400003"
+        player = "a3dc97a6-00bb-49b6-a8b2-30c723400004"
+        prefix = (
+            f"world_id={world} epoch={epoch} operation_sequence=1 idempotency_key={key} "
+            f"generation=7 uuid={player}"
+        )
+        start = (
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT " + prefix
+            + " phase=start position=-16,70,32 packet_sequence=1"
+        )
+        stop = (
+            "RS_FABRIC_M3_PLAYER_ACTION_INTENT " + prefix
+            + " phase=stop position=-16,70,32 packet_sequence=2"
+        )
+        authorized_start = (
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED " + prefix
+            + " phase=start packet_sequence=1 position=BlockPos{x=-16, y=70, z=32} "
+            + "expected=minecraft:glass vanilla_handler=true"
+        )
+        authorized_stop = (
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED " + prefix
+            + " phase=stop packet_sequence=2 position=BlockPos{x=-16, y=70, z=32} "
+            + "expected=minecraft:glass vanilla_handler=true"
+        )
+        commit = (
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " + prefix
+            + " dimension=minecraft:overworld position=BlockPos{x=-16, y=70, z=32} "
+            + "expected=minecraft:glass result=minecraft:air state_id=0 "
+            + "vanilla_handler=true server_thread=true durable=false"
+        )
+        snapshot = (
+            f"RS_FABRIC_M3_WORLD_SNAPSHOT world_id={world} epoch={epoch} "
+            + f"idempotency_key={key} sequence=4 generation=7 player_uuid={player} "
+            + "dimension=minecraft:overworld position=-16,70,32 block=minecraft:air state_id=0"
+        )
+        lines = [start, stop, authorized_start, authorized_stop, commit]
+
+        self.assertTrue(m3_player_action_transaction_matches(lines, snapshot, "minecraft:air", (-16, 70, 32)))
+        lines[-1] = commit.replace(key, "a3dc97a6-00bb-49b6-a8b2-30c723400009")
+        self.assertFalse(m3_player_action_transaction_matches(lines, snapshot, "minecraft:air", (-16, 70, 32)))
 
     def test_m3_transaction_summary_parses_dynamic_position_and_final_block(self):
         self.assertEqual(
@@ -1178,7 +1223,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_failure_client_can_break_a_block_before_the_injected_shutdown(self):
         completed = mock.Mock(
             returncode=0,
-            stdout="M3_PLAYER_BLOCK_BREAK_OK glass_update=True\nM3_CLIENT_HOLD_OPEN_COMPLETE\n",
+            stdout=(
+                "M3_PLAYER_BLOCK_BREAK_OK unpaired_abort_sent=True glass_update=True\n"
+                "M3_CLIENT_HOLD_OPEN_COMPLETE\n"
+            ),
         )
         with mock.patch.object(smoke_module.subprocess, "run", return_value=completed) as run:
             output = smoke_module.m3_failure_client(

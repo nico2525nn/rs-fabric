@@ -1842,6 +1842,11 @@ impl JavaCallbackRuntime {
             }
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
+                if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
+                    == Ok("1")
+                {
+                    jvm_options.push("-Drsfabric.m3.playerActionTransactionProbe=true".into());
+                }
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS").as_deref()
                     == Ok("1")
                 {
@@ -2212,6 +2217,21 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_tick_gate_identity(&self) -> Result<(Uuid, Uuid), String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate identity needs embedded Fabric".to_string())?;
+        let gate = callbacks
+            .m3_tick_gate
+            .as_ref()
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())?;
+        let epoch = gate
+            .epoch()
+            .ok_or_else(|| "M3 tick gate closed before player-action admission".to_string())?;
+        Ok((gate.world_id(), epoch))
+    }
+
     pub fn m3_last_world_snapshot(
         &self,
     ) -> Result<Option<crate::m3_world_snapshot::M3WorldSnapshot>, String> {
@@ -2276,6 +2296,37 @@ impl JavaCallbackRuntime {
                     .z()
             })
             .map_err(|error| format!("cannot enqueue an M3 Java-bound packet: {error}"))
+    }
+
+    pub fn m3_send_player_packet_with_action_permit(
+        &self,
+        generation: u64,
+        frame: &[u8],
+        action_permit: Option<&str>,
+    ) -> Result<bool, String> {
+        let Some(action_permit) = action_permit else {
+            return self.m3_send_player_packet(generation, frame);
+        };
+        self.require_jni_owner_thread("send an M3 packet and action permit to Java")?;
+        let bridge_class = self.require_bridge_class()?;
+        self.java_vm
+            .attach_current_thread(|environment| -> jni::errors::Result<bool> {
+                let frame = environment.byte_array_from_slice(frame)?;
+                let action_permit = environment.new_string(action_permit)?;
+                environment
+                    .call_static_method(
+                        bridge_class,
+                        jni_str!("enqueueM3PlayerPacket"),
+                        jni_sig!("(J[BLjava/lang/String;)Z"),
+                        &[
+                            JValue::Long(generation as jlong),
+                            JValue::Object(&frame),
+                            JValue::Object(&action_permit),
+                        ],
+                    )?
+                    .z()
+            })
+            .map_err(|error| format!("cannot enqueue an M3 Java-bound action packet: {error}"))
     }
 
     pub fn m3_poll_player_packet(&self, generation: u64) -> Result<Option<Vec<u8>>, String> {
