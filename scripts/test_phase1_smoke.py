@@ -207,6 +207,53 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             sent_actions.append(action)
         self.assertEqual([0, 2], sent_actions)
 
+    def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
+        position = (0, 65, 2)
+        result_state_id = 1729
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(result_state_id),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        with mock.patch.object(phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 20):
+            result = phase1.perform_m3_player_block_break(
+                ScriptedSocket(),
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                expected_final_state_id=result_state_id,
+            )
+
+        self.assertEqual(result_state_id, result["expectedFinalStateId"])
+        self.assertEqual(result_state_id, result["finalStateId"])
+
     def test_player_block_break_rejects_out_of_reach_target_before_sending(self):
         class NoSendSocket:
             def sendall(self, _data):
@@ -290,7 +337,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             phase1.time,
             "monotonic",
             side_effect=[0.0, 0.1, 0.1, 0.2, 0.8, 0.9, 0.9, 1.0, 1.1, 6.0],
-        ), self.assertRaisesRegex(TimeoutError, "air Block Update after STOP"):
+        ), self.assertRaisesRegex(TimeoutError, "expected final Block Update after STOP"):
             phase1.perform_m3_player_block_break(
                 sock,
                 position,

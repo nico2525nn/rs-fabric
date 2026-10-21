@@ -345,12 +345,19 @@ def perform_m3_player_block_break(
     compression_threshold,
     max_response_packet_count,
     initial_block_updates=None,
+    expected_final_state_id=0,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
     initial_block_updates = [] if initial_block_updates is None else list(initial_block_updates)
     if not isinstance(expected_initial_state_id, int) or expected_initial_state_id <= 0:
         raise ValueError("M3 player break requires the server's exact non-air initial block-state ID")
+    if (
+        not isinstance(expected_final_state_id, int)
+        or isinstance(expected_final_state_id, bool)
+        or not 0 <= expected_final_state_id <= 1_048_575
+    ):
+        raise ValueError("M3 player break final block-state ID is outside its bounded protocol range")
     if not initial_block_updates or initial_block_updates[-1]["stateId"] != expected_initial_state_id:
         raise ValueError(
             "M3 client must observe the exact prepared glass state as its last target update before breaking it: "
@@ -429,7 +436,7 @@ def perform_m3_player_block_break(
             if stop_sent and update is not None:
                 post_stop_block_updates.append(update)
         if stop_sent and action_ack_sequences == {1, 2} and post_stop_block_updates:
-            if post_stop_block_updates[-1]["stateId"] == 0:
+            if post_stop_block_updates[-1]["stateId"] == expected_final_state_id:
                 break
     sock.settimeout(timeout)
     if not stop_sent or action_ack_sequences != {1, 2}:
@@ -437,10 +444,13 @@ def perform_m3_player_block_break(
             "M3 player break did not receive both Java Player Action acknowledgements: "
             f"stop_sent={stop_sent} ack_sequences={sorted(action_ack_sequences)}"
         )
-    if not post_stop_block_updates or post_stop_block_updates[-1]["stateId"] != 0:
+    if (
+        not post_stop_block_updates
+        or post_stop_block_updates[-1]["stateId"] != expected_final_state_id
+    ):
         raise TimeoutError(
-            f"the Java-owned world did not send an air Block Update after STOP for M3 break target {position}: "
-            f"updates={post_stop_block_updates[-8:]}"
+            f"the Java-owned world did not send the expected final Block Update after STOP for M3 break target "
+            f"{position}: expected_state_id={expected_final_state_id} updates={post_stop_block_updates[-8:]}"
         )
     result = {
         "position": list(position),
@@ -452,6 +462,7 @@ def perform_m3_player_block_break(
             update["stateId"] == expected_initial_state_id for update in initial_block_updates
         ),
         "expectedInitialStateId": expected_initial_state_id,
+        "expectedFinalStateId": expected_final_state_id,
         "postStopBlockUpdates": post_stop_block_updates,
         "blockUpdates": post_stop_block_updates,
         "finalStateId": post_stop_block_updates[-1]["stateId"],
@@ -461,8 +472,8 @@ def perform_m3_player_block_break(
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position={position} glass_update={result['glassUpdateObserved']} "
         f"initial_state_id={expected_initial_state_id} "
-        f"start_ack=true stop_ack=true air_update=true "
-        f"state_id={result['finalStateId']} packets={packet_count}",
+        f"start_ack=true stop_ack=true air_update={result['finalStateId'] == 0} "
+        f"final_state_id={result['finalStateId']} packets={packet_count}",
         flush=True,
     )
     return result
@@ -617,6 +628,7 @@ def verify_login_and_chunks(
     expect_inventory_item_count=None,
     break_block_position=None,
     break_block_state_id=None,
+    break_block_final_state_id=0,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
@@ -862,6 +874,7 @@ def verify_login_and_chunks(
                 compression_threshold,
                 max_response_packet_count,
                 player_action_block_updates,
+                expected_final_state_id=break_block_final_state_id,
             )
         if m3_queue_overflow_packet_count is not None:
             burst = m3_player_action_overflow_burst(
@@ -1021,6 +1034,11 @@ def main():
         help="expected exact initial protocol block-state ID reported by the prepared Java interaction target",
     )
     parser.add_argument(
+        "--m3-break-final-state-id",
+        type=int,
+        help="exact final protocol block-state ID expected after a Fabric callback handles the M3 break",
+    )
+    parser.add_argument(
         "--fabric-server-budget",
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
@@ -1112,6 +1130,10 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if args.m3_break_final_state_id is not None and (
+        break_block_position is None or not 0 <= args.m3_break_final_state_id <= 1_048_575
+    ):
+        raise SystemExit("--m3-break-final-state-id requires --m3-break-block and a bounded state ID")
     if len({
         args.expect_inventory_packet_id is None,
         args.expect_inventory_item_id is None,
@@ -1150,6 +1172,9 @@ def main():
             expect_inventory_item_count=args.expect_inventory_item_count,
             break_block_position=break_block_position,
             break_block_state_id=break_block_state_id,
+            break_block_final_state_id=(
+                0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
+            ),
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,

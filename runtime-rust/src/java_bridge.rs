@@ -1840,6 +1840,9 @@ impl JavaCallbackRuntime {
                     jvm_options.push("-Drsfabric.m3.playerInteractionPreexistingGlass=true".into());
                 }
             }
+            if std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1") {
+                jvm_options.push("-Drsfabric.m3.playerFabricModMutationProbe=true".into());
+            }
             let persistence_mode = std::env::var_os(M3_PLAYER_PERSISTENCE_MODE_ENV)
                 .map(|value| {
                     value.into_string().map_err(|_| {
