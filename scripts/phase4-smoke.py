@@ -928,6 +928,11 @@ def parse_m3_transaction_summary(line):
     return applied, last_sequence, (x, y, z), match.group(6)
 
 
+def parse_m3_world_phase_count(line):
+    match = re.fullmatch(r"RS_FABRIC_M3_TICK_PHASE_COUNTS world=(0|[1-9]\d*)", line.strip())
+    return int(match.group(1)) if match else None
+
+
 def reject_symlink_path(root, target):
     root = Path(os.path.abspath(root))
     target = Path(os.path.abspath(target))
@@ -2304,11 +2309,17 @@ def launch_scenario(
                 (line for line in seen if "RS_FABRIC_M3_TICK_OBSERVER start=" in line), None
             )
             observer_counts = re.search(r"start=(\d+) end=(\d+)", observer_line or "")
+            phase_count_line = next(
+                (line for line in seen if "RS_FABRIC_M3_TICK_PHASE_COUNTS " in line), None
+            )
+            world_phase_ticks = parse_m3_world_phase_count(phase_count_line or "")
             if not gate_counts or not observer_line or not observer_counts:
                 raise AssertionError(
                     f"M3 gate or actual Fabric START/END observer evidence is incomplete: "
                     f"{completion} / {observer_line}"
                 )
+            if world_phase_ticks is None:
+                raise AssertionError(f"M3 world-phase count is missing or malformed: {phase_count_line}")
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
             if mode != "m3-tick-gate-deny":
@@ -2326,6 +2337,7 @@ def launch_scenario(
                     rust_grants < 40
                     or java_acks != rust_grants
                     or start_ticks != java_acks
+                    or world_phase_ticks != java_acks
                     or end_ticks != java_acks
                     or gate_counts.group(4) != "None"
                     or registered_marker_position != expected_marker_position
@@ -2338,6 +2350,15 @@ def launch_scenario(
                     or transaction_summary[1] != java_acks
                     or transaction_summary[2] != expected_marker_position
                     or transaction_summary[3] != expected_final_block
+                    or not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_TICK_PHASE sequence=1 phase=STAGED before_start=true",
+                            "RS_FABRIC_M3_TICK_PHASE sequence=1 phase=START_SERVER_TICK",
+                            "RS_FABRIC_M3_TICK_PHASE sequence=1 phase=WORLD_TICK",
+                            "RS_FABRIC_M3_TICK_PHASE sequence=1 phase=END_SERVER_TICK",
+                        ),
+                    )
                     or "RS_FABRIC_M3_TICK_CANCELLED" in combined
                     or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
                 ):
@@ -2349,6 +2370,7 @@ def launch_scenario(
                 rust_grants != 0
                 or java_acks != 0
                 or start_ticks != 0
+                or world_phase_ticks != 0
                 or end_ticks != 0
                 or gate_counts.group(4) != "Some(PermitDeadlineExpired)"
                 or "RS_FABRIC_M3_TICK_CANCELLED reason=permit-denied ticks=0" not in combined

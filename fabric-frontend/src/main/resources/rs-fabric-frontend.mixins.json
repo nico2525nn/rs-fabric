@@ -7,6 +7,7 @@
   "mixins": [
     "MinecraftServerProbeMixin",
     "MinecraftServerTickGateMixin",
+    "ServerWorldTickGateMixin",
     "M3PlayerActionProbeMixin",
     "BlockEntityOwnershipProbeMixin",
     "WorldChunkContaminationMixin",

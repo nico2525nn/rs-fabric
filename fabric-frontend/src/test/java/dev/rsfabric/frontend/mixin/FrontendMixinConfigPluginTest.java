@@ -13,15 +13,18 @@ final class FrontendMixinConfigPluginTest {
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String server = "net.minecraft.server.MinecraftServer";
         String gateMixin = "dev.rsfabric.frontend.mixin.MinecraftServerTickGateMixin";
+        String worldGateMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickGateMixin";
         String observerMixin = "dev.rsfabric.frontend.mixin.MinecraftServerProbeMixin";
 
         try {
             System.clearProperty(property);
             assertFalse(plugin.shouldApplyMixin(server, gateMixin));
+            assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
             assertTrue(plugin.shouldApplyMixin(server, observerMixin));
 
             System.setProperty(property, "true");
             assertTrue(plugin.shouldApplyMixin(server, gateMixin));
+            assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
         } finally {
             if (previousValue == null) {
                 System.clearProperty(property);
