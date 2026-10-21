@@ -70,8 +70,8 @@ Updated: 2026-10-21T09:26:21Z
 
 ## Next executable actions
 
-1. Obtain an independent strict review of PR #101's final exact head; fix every actionable finding, and merge only after the review gate passes.
-2. Reverify the exact merged tree locally. Continue M3's production ownership boundary, persistence/reload, and complete failure matrix; this opt-in tick path does not close M3.
+1. Continue M3's production authority path from ADR-0015: pin and instrument the per-domain phase map, prove the owner mask runs each Java-owned body once and suppresses only the exact Rust-owned Java body, and fail closed for missing/bypassed hooks or callback-reachable mutable state.
+2. Implement and prove the Java persistence participant and revision/flush boundary, then complete the M3 save/reload and fault matrix. This opt-in Java-owned tick slice does not close M3; do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
 3. Continue every remaining M0–M12 acceptance condition in `PLAN2.md` dependency order. Keep ordinary Hybrid disabled until its conservative selector and sole-authority evidence are complete, and keep this Goal active through same-RC M12 acceptance.
 
 ## Recovery notes
