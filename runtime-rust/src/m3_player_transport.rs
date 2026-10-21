@@ -32,6 +32,17 @@ const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
 
+fn player_session_tick_counts_match(
+    clock_opportunities: u64,
+    clock_matched_grants: u64,
+    granted_ticks: u64,
+    acknowledged_ticks: u64,
+) -> bool {
+    clock_opportunities == clock_matched_grants
+        && clock_matched_grants == granted_ticks
+        && granted_ticks == acknowledged_ticks
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FailureInjection {
     None,
@@ -455,9 +466,12 @@ pub fn run(
         || state.completed_sessions.len() as u64 != required_sessions
         || failure.is_some()
         || acknowledged_ticks < REQUIRED_ACKNOWLEDGED_TICKS
-        || clock_matched_grants != granted_ticks
-        || granted_ticks != acknowledged_ticks
-        || rust_tick_clock.issued_opportunities() < clock_matched_grants
+        || !player_session_tick_counts_match(
+            rust_tick_clock.issued_opportunities(),
+            clock_matched_grants,
+            granted_ticks,
+            acknowledged_ticks,
+        )
         || minimum_grant_interval_micros
             .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
     {
@@ -1158,9 +1172,20 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
-        parse_queue_drain_pause, parse_required_sessions, valid_frame, M3PlayerTransportState,
-        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
+        valid_frame, M3PlayerTransportState, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
+
+    #[test]
+    fn player_session_tick_clock_requires_exact_opportunity_grant_and_ack_counts() {
+        assert!(player_session_tick_counts_match(334, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(335, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(333, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(334, 333, 334, 334));
+        assert!(!player_session_tick_counts_match(334, 334, 333, 334));
+        assert!(!player_session_tick_counts_match(334, 334, 334, 333));
+    }
 
     #[test]
     fn protocol_frame_round_trips_boundaries_and_empty_packet_bodies() {
