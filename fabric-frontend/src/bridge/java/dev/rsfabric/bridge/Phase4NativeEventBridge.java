@@ -112,12 +112,22 @@ public final class Phase4NativeEventBridge {
 
     /** Enqueues one already-framed, uncompressed Protocol 763 play packet from Rust. */
     public static boolean enqueueM3PlayerPacket(long generation, byte[] frame) {
-        return M3_PLAYER_SESSION.offerInbound(generation, frame);
+        return M3_PLAYER_SESSION.offerInbound(generation, frame, null);
+    }
+
+    /** Enqueues a packet and its exact Rust-issued action permit atomically. */
+    public static boolean enqueueM3PlayerPacket(long generation, byte[] frame, String actionPermit) {
+        return M3_PLAYER_SESSION.offerInbound(generation, frame, actionPermit);
     }
 
     /** Takes one Rust-to-Java frame on the Minecraft server thread. */
     public static byte[] takeM3PlayerPacket(long generation) {
         return M3_PLAYER_SESSION.pollInbound(generation);
+    }
+
+    /** Consumes the permit association paired with the inbound packet currently being dispatched. */
+    public static String takeM3PlayerActionPermit(long generation) {
+        return M3_PLAYER_SESSION.pollActionPermit(generation);
     }
 
     /** Publishes one framed Java play packet for the authenticated Rust transport. */

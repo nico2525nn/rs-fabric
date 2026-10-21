@@ -374,7 +374,14 @@ def perform_m3_player_block_break(
     send_play_packet(
         sock,
         PLAYER_ACTION_PACKET_ID,
-        player_action_payload(0, position, 1, 1),
+        player_action_payload(1, position, 1, 1),
+        compression_enabled,
+        compression_threshold,
+    )
+    send_play_packet(
+        sock,
+        PLAYER_ACTION_PACKET_ID,
+        player_action_payload(0, position, 1, 2),
         compression_enabled,
         compression_threshold,
     )
@@ -391,7 +398,7 @@ def perform_m3_player_block_break(
             send_play_packet(
                 sock,
                 PLAYER_ACTION_PACKET_ID,
-                player_action_payload(2, position, 1, 2),
+                player_action_payload(2, position, 1, 3),
                 compression_enabled,
                 compression_threshold,
             )
@@ -428,20 +435,20 @@ def perform_m3_player_block_break(
         elif packet_id == PLAYER_ACTION_RESPONSE_PACKET_ID:
             _, offset = decode_varint(body)
             sequence, end = decode_varint(body, offset)
-            if sequence not in (1, 2) or end != len(body):
+            if sequence not in (1, 2, 3) or end != len(body):
                 raise ValueError(f"invalid M3 player-action acknowledgement sequence={sequence}")
             action_ack_sequences.add(sequence)
         elif packet_id == BLOCK_UPDATE_PACKET_ID:
             update = decode_block_update(body, position)
             if stop_sent and update is not None:
                 post_stop_block_updates.append(update)
-        if stop_sent and action_ack_sequences == {1, 2} and post_stop_block_updates:
+        if stop_sent and {2, 3}.issubset(action_ack_sequences) and post_stop_block_updates:
             if post_stop_block_updates[-1]["stateId"] == expected_final_state_id:
                 break
     sock.settimeout(timeout)
-    if not stop_sent or action_ack_sequences != {1, 2}:
+    if not stop_sent or not {2, 3}.issubset(action_ack_sequences):
         raise TimeoutError(
-            "M3 player break did not receive both Java Player Action acknowledgements: "
+            "M3 player break did not receive both START and STOP Java acknowledgements: "
             f"stop_sent={stop_sent} ack_sequences={sorted(action_ack_sequences)}"
         )
     if (
@@ -454,8 +461,10 @@ def perform_m3_player_block_break(
         )
     result = {
         "position": list(position),
-        "startSequence": 1,
-        "stopSequence": 2,
+        "unmatchedAbortSequence": 1,
+        "startSequence": 2,
+        "stopSequence": 3,
+        "unpairedAbortSent": True,
         "acknowledgedSequences": sorted(action_ack_sequences),
         "initialBlockUpdates": initial_block_updates,
         "glassUpdateObserved": any(
@@ -472,7 +481,9 @@ def perform_m3_player_block_break(
         "M3_PLAYER_BLOCK_BREAK_OK "
         f"position={position} glass_update={result['glassUpdateObserved']} "
         f"initial_state_id={expected_initial_state_id} "
-        f"start_ack=true stop_ack=true air_update={result['finalStateId'] == 0} "
+        f"unpaired_abort_sent={result['unpairedAbortSent']} "
+        f"start_ack={2 in action_ack_sequences} stop_ack={3 in action_ack_sequences} "
+        f"air_update={result['finalStateId'] == 0} "
         f"final_state_id={result['finalStateId']} packets={packet_count}",
         flush=True,
     )

@@ -13,9 +13,13 @@ final class M3PlayerSessionMailbox {
     static final int MAX_OUTBOUND_QUEUED_FRAMES = 4096;
     static final int MAX_OUTBOUND_QUEUED_BYTES = 16 * 1024 * 1024;
     static final int MAX_PROFILE_PROPERTIES_JSON_CHARS = 1024 * 1024;
+    static final int MAX_ACTION_PERMIT_BYTES = 2048;
 
-    private final ArrayDeque<byte[]> inbound = new ArrayDeque<>();
+    private final ArrayDeque<InboundPacket> inbound = new ArrayDeque<>();
     private final ArrayDeque<byte[]> outbound = new ArrayDeque<>();
+    private InboundPacket dispatchingInbound;
+    private long dispatchingInboundGeneration;
+    private boolean dispatchingActionPermitPending;
     private long inboundBytes;
     private long outboundBytes;
     private long lastGeneration;
@@ -83,12 +87,19 @@ final class M3PlayerSessionMailbox {
                 : Integer.MIN_VALUE;
     }
 
-    synchronized boolean offerInbound(long generation, byte[] frame) {
+    synchronized boolean offerInbound(long generation, byte[] frame, String actionPermit) {
         if (active == null || active.generation != generation || closeRequested || failure != null) {
             return false;
         }
         if (!validFrame(frame)) {
             fail("invalid inbound Minecraft frame");
+            return false;
+        }
+        if (actionPermit != null
+                && (actionPermit.isEmpty()
+                        || actionPermit.length() > MAX_ACTION_PERMIT_BYTES
+                        || !actionPermit.chars().allMatch(character -> character >= 0x20 && character <= 0x7e))) {
+            fail("invalid or oversized Rust player-action permit");
             return false;
         }
         if (!hasCapacity(inbound, inboundBytes, frame.length, MAX_QUEUED_FRAMES, MAX_QUEUED_BYTES)) {
@@ -97,20 +108,44 @@ final class M3PlayerSessionMailbox {
             return false;
         }
         byte[] copy = frame.clone();
-        inbound.addLast(copy);
+        inbound.addLast(new InboundPacket(copy, actionPermit));
         inboundBytes += copy.length;
         return true;
+    }
+
+    synchronized boolean offerInbound(long generation, byte[] frame) {
+        return offerInbound(generation, frame, null);
     }
 
     synchronized byte[] pollInbound(long generation) {
         if (active == null || active.generation != generation || closeRequested || failure != null) {
             return null;
         }
-        byte[] frame = inbound.pollFirst();
-        if (frame != null) {
-            inboundBytes -= frame.length;
+        InboundPacket packet = inbound.pollFirst();
+        dispatchingInbound = packet;
+        dispatchingInboundGeneration = packet == null ? 0 : generation;
+        dispatchingActionPermitPending = packet != null;
+        if (packet == null) {
+            return null;
         }
-        return frame;
+        inboundBytes -= packet.frame.length;
+        return packet.frame;
+    }
+
+    /** Consumes the permit association for the exact in-flight frame, including during an orderly close. */
+    synchronized String pollActionPermit(long generation) {
+        if (active == null
+                || active.generation != generation
+                || failure != null
+                || dispatchingInboundGeneration != generation
+                || !dispatchingActionPermitPending) {
+            return null;
+        }
+        dispatchingActionPermitPending = false;
+        String permit = dispatchingInbound.actionPermit;
+        dispatchingInbound = null;
+        dispatchingInboundGeneration = 0;
+        return permit;
     }
 
     synchronized boolean offerOutbound(long generation, byte[] frame) {
@@ -153,7 +188,8 @@ final class M3PlayerSessionMailbox {
             return generation == closedGeneration;
         }
         closeRequested = true;
-        clearQueues();
+        // The packet already polled by the server thread is in flight; preserve only its permit association.
+        clearQueuedTraffic();
         return true;
     }
 
@@ -199,7 +235,7 @@ final class M3PlayerSessionMailbox {
     }
 
     private boolean hasCapacity(
-            ArrayDeque<byte[]> queue,
+            ArrayDeque<?> queue,
             long queuedBytes,
             int frameBytes,
             int maxFrames,
@@ -284,10 +320,21 @@ final class M3PlayerSessionMailbox {
     }
 
     private void clearQueues() {
+        clearQueuedTraffic();
+        clearDispatchingInbound();
+    }
+
+    private void clearQueuedTraffic() {
         inbound.clear();
         outbound.clear();
         inboundBytes = 0;
         outboundBytes = 0;
+    }
+
+    private void clearDispatchingInbound() {
+        dispatchingInbound = null;
+        dispatchingInboundGeneration = 0;
+        dispatchingActionPermitPending = false;
     }
 
     private void fail(String message) {
@@ -311,4 +358,6 @@ final class M3PlayerSessionMailbox {
             this.remoteAddress = remoteAddress;
         }
     }
+
+    private record InboundPacket(byte[] frame, String actionPermit) {}
 }
