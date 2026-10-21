@@ -62,6 +62,30 @@ final class M3PlayerSessionMailboxTest {
     }
 
     @Test
+    void keepsRustActionPermitsBoundedAndPairedWithTheirExactPacket() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String permit = "RSFM|1|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000";
+        assertTrue(mailbox.open(4, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertFalse(mailbox.offerInbound(3, new byte[] {2, 0, 1}, permit));
+        assertNull(mailbox.pollActionPermit(4));
+        byte[] abortWithoutPermit = {2, 0, 1};
+        byte[] startWithPermit = {2, 0, 2};
+        assertTrue(mailbox.offerInbound(4, abortWithoutPermit));
+        assertTrue(mailbox.offerInbound(4, startWithPermit, permit));
+        assertArrayEquals(abortWithoutPermit, mailbox.pollInbound(4));
+        assertNull(mailbox.pollActionPermit(3));
+        assertNull(mailbox.pollActionPermit(4));
+        assertNull(mailbox.pollActionPermit(4));
+        assertArrayEquals(startWithPermit, mailbox.pollInbound(4));
+        assertEquals(permit, mailbox.pollActionPermit(4));
+        assertNull(mailbox.pollActionPermit(4));
+        assertFalse(mailbox.offerInbound(4, new byte[] {2, 0, 2}, "x".repeat(
+                M3PlayerSessionMailbox.MAX_ACTION_PERMIT_BYTES + 1)));
+        assertTrue(mailbox.failure(4).startsWith("invalid or oversized Rust player-action permit"));
+        assertNull(mailbox.pollInbound(4));
+    }
+
+    @Test
     void failsClosedAtFrameAndQueueCapacityBoundaries() {
         M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
         assertTrue(mailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
@@ -133,6 +157,31 @@ final class M3PlayerSessionMailboxTest {
         mailbox.finishClose(2, 0);
         assertEquals(0, mailbox.activeGeneration());
         assertFalse(mailbox.closeRequested(2));
+    }
+
+    @Test
+    void orderlyCloseDiscardsQueuedFramesButPreservesTheAlreadyDispatchingFramePermit() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        String permit = "RSFM|1|763|world|epoch|1|key|1|player|minecraft:overworld|1|70|2|up|1|start|1|minecraft:glass|minecraft:air|2000";
+        byte[] admittedFrame = {2, 0, 1};
+        byte[] queuedFrame = {2, 0, 2};
+
+        assertTrue(mailbox.open(9, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerInbound(9, admittedFrame, permit));
+        assertTrue(mailbox.offerInbound(9, queuedFrame));
+        assertArrayEquals(admittedFrame, mailbox.pollInbound(9));
+
+        assertTrue(mailbox.requestClose(9));
+        assertTrue(mailbox.closeRequested(9));
+        assertEquals(0, mailbox.inboundFrames());
+        assertNull(mailbox.pollInbound(9));
+        assertEquals(permit, mailbox.pollActionPermit(9));
+        assertNull(mailbox.pollActionPermit(9));
+        assertNull(mailbox.failure(9));
+
+        mailbox.finishClose(9, 0);
+        assertEquals(0, mailbox.activeGeneration());
+        assertNull(mailbox.pollActionPermit(9));
     }
 
     @Test

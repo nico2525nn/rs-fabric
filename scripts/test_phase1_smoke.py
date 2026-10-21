@@ -147,13 +147,13 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-finite"):
             phase1.player_action_target_from_view((-2.5, 154.0, 6.5), (float("nan"), 0.0))
 
-    def test_player_block_break_requires_both_acks_and_air_update(self):
+    def test_player_block_break_requires_start_stop_acks_and_air_update(self):
         position = (0, 65, 2)
         response_frames = b"".join(
             phase1.packet(body)
             for body in (
-                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
                 phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
                 + phase1.encoded_block_position(position)
                 + phase1.encode_varint(0),
@@ -190,13 +190,16 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
             )
 
-        self.assertEqual([1, 2], result["acknowledgedSequences"])
+        self.assertEqual([2, 3], result["acknowledgedSequences"])
+        self.assertTrue(result["unpairedAbortSent"])
+        self.assertEqual(2, result["startSequence"])
+        self.assertEqual(3, result["stopSequence"])
         self.assertTrue(result["glassUpdateObserved"])
         self.assertEqual(95, result["expectedInitialStateId"])
         self.assertEqual([0], [update["stateId"] for update in result["postStopBlockUpdates"]])
         self.assertEqual(0, result["finalStateId"])
         self.assertEqual(3, result["packetsObserved"])
-        self.assertEqual(2, len(sock.sent))
+        self.assertEqual(3, len(sock.sent))
         sent_actions = []
         for frame in sock.sent:
             frame_length, body_offset = phase1.decode_varint(frame)
@@ -205,7 +208,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
             action, _ = phase1.decode_varint(frame, payload_offset)
             sent_actions.append(action)
-        self.assertEqual([0, 2], sent_actions)
+        self.assertEqual([1, 0, 2], sent_actions)
 
     def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
         position = (0, 65, 2)
@@ -213,8 +216,8 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         response_frames = b"".join(
             phase1.packet(body)
             for body in (
-                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
                 phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
                 + phase1.encoded_block_position(position)
                 + phase1.encode_varint(result_state_id),
@@ -313,6 +316,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 + phase1.encode_varint(0),
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(1),
                 phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(2),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(3),
             )
         )
 
@@ -336,7 +340,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with mock.patch.object(
             phase1.time,
             "monotonic",
-            side_effect=[0.0, 0.1, 0.1, 0.2, 0.8, 0.9, 0.9, 1.0, 1.1, 6.0],
+            side_effect=[0.0, 0.1, 0.1, 0.2, 0.8, 0.9, 0.9, 1.0, 1.1, 1.2, 6.0, 6.0],
         ), self.assertRaisesRegex(TimeoutError, "expected final Block Update after STOP"):
             phase1.perform_m3_player_block_break(
                 sock,
@@ -349,7 +353,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 max_response_packet_count=10,
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
             )
-        self.assertEqual(2, len(sock.sent))
+        self.assertEqual(3, len(sock.sent))
 
     def test_varint_accepts_signed_32_bit_boundary_and_rejects_overlong_values(self):
         maximum = (1 << 31) - 1

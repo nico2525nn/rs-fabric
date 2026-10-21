@@ -1,0 +1,103 @@
+package dev.rsfabric.frontend;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.UUID;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import org.junit.jupiter.api.Test;
+
+final class M3PlayerActionTransactionTest {
+    private static final String WORLD_ID = "a3dc97a6-00bb-49b6-a8b2-30c723400001";
+    private static final String EPOCH = "a3dc97a6-00bb-49b6-a8b2-30c723400002";
+    private static final String IDEMPOTENCY = "a3dc97a6-00bb-49b6-a8b2-30c723400003";
+    private static final String PLAYER = "a3dc97a6-00bb-49b6-a8b2-30c723400004";
+    private static final BlockPos POSITION = new BlockPos(-16, 70, 32);
+
+    @Test
+    void acceptsTheExactRustIssuedStartAndStopPair() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                encoded("start", 1), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true));
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                encoded("stop", 2), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, false));
+
+        assertEquals(1, start.operationSequence());
+        assertEquals("start", start.phase());
+        assertEquals("stop", stop.phase());
+        assertTrue(start.sameOperation(stop));
+        assertEquals("minecraft:air", stop.resultBlock());
+    }
+
+    @Test
+    void rejectsDifferentSessionTargetPacketWorldOrEpoch() {
+        String permit = encoded("start", 1);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(permit, WORLD_ID, EPOCH, 8, UUID.fromString(PLAYER), packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(permit, WORLD_ID, EPOCH, 7, UUID.randomUUID(), packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(permit, WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(2, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        permit, "a3dc97a6-00bb-49b6-a8b2-30c723400009", EPOCH, 7, UUID.fromString(PLAYER), packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        permit, WORLD_ID, "a3dc97a6-00bb-49b6-a8b2-30c723400009", 7, UUID.fromString(PLAYER), packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        permit, WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER),
+                        new PlayerActionC2SPacket(
+                                PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
+                                POSITION.add(1, 0, 0),
+                                Direction.UP,
+                                1)));
+    }
+
+    @Test
+    void rejectsMalformedAndOversizedPermits() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        "x".repeat(M3PlayerActionTransaction.MAX_ENCODED_BYTES + 1),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1).replace("|minecraft:glass|", "|minecraft:dirt|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true)));
+    }
+
+    private static PlayerActionC2SPacket packet(int sequence, boolean start) {
+        return new PlayerActionC2SPacket(
+                start
+                        ? PlayerActionC2SPacket.Action.START_DESTROY_BLOCK
+                        : PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK,
+                POSITION,
+                Direction.UP,
+                sequence);
+    }
+
+    private static String encoded(String phase, int packetSequence) {
+        return "RSFM|1|763|"
+                + WORLD_ID + "|" + EPOCH + "|1|" + IDEMPOTENCY + "|7|" + PLAYER
+                + "|minecraft:overworld|-16|70|32|up|1|" + phase + "|" + packetSequence
+                + "|minecraft:glass|minecraft:air|2000";
+    }
+}

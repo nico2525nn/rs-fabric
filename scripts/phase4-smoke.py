@@ -337,6 +337,7 @@ def m3_failure_client(
         orderly_action_stop = (
             client.returncode == 0
             and "M3_PLAYER_BLOCK_BREAK_OK" in client.stdout
+            and "unpaired_abort_sent=True" in client.stdout
             and "M3_CLIENT_HOLD_OPEN_COMPLETE" in client.stdout
         )
         fail_closed_during_update = (
@@ -812,6 +813,81 @@ def m3_player_action_identity_matches(start_action, stop_action, world_change, a
         and identities[0].groups() == identities[1].groups() == identities[2].groups()
         and identities[0].group(1) == summary.group(1)
     )
+
+
+def m3_player_action_transaction_matches(lines, java_snapshot, expected_result, target):
+    uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    intent_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_INTENT world_id=({uuid}) epoch=({uuid}) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) uuid=({uuid}) "
+        r"phase=(start|stop) position=(-?\d+),(-?\d+),(-?\d+) packet_sequence=(\d+)\s*"
+    )
+    authorized_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED world_id=({uuid}) epoch=({uuid}) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) uuid=({uuid}) "
+        r"phase=(start|stop) packet_sequence=(\d+) "
+        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"expected=minecraft:glass vanilla_handler=true\s*"
+    )
+    commit_pattern = re.compile(
+        rf"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=({uuid}) epoch=({uuid}) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) uuid=({uuid}) "
+        r"dimension=(\S+) position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"expected=minecraft:glass result=(\S+) state_id=(\d+) "
+        r"vanilla_handler=true server_thread=true durable=false\s*"
+    )
+    snapshot_pattern = re.compile(
+        rf"world_id=({uuid}) epoch=({uuid}) idempotency_key=({uuid}) sequence=(\d+) "
+        rf"generation=(\d+) player_uuid=({uuid}) dimension=(\S+) "
+        r"position=(-?\d+),(-?\d+),(-?\d+) block=(\S+) state_id=(\d+)"
+    )
+    intents = [intent_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
+               if "RS_FABRIC_M3_PLAYER_ACTION_INTENT " in line]
+    authorized = [authorized_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
+                  if "RS_FABRIC_M3_PLAYER_ACTION_AUTHORIZED " in line]
+    commits = [commit_pattern.fullmatch(line.rstrip("\r\n")) for line in lines
+               if "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in line]
+    snapshot = snapshot_pattern.search(java_snapshot or "")
+    if len(intents) != 2 or len(authorized) != 2 or len(commits) != 1 or not snapshot:
+        return False
+    if any(match is None for match in (*intents, *authorized, *commits)):
+        return False
+    intents = sorted(intents, key=lambda match: match.group(7))
+    authorized = sorted(authorized, key=lambda match: match.group(7))
+    if [match.group(7) for match in intents] != ["start", "stop"]:
+        return False
+    for intent, permit in zip(intents, authorized):
+        if (
+            intent.group(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+            != permit.group(1, 2, 3, 4, 5, 6, 7, 9, 10, 11)
+            or intent.group(11) != permit.group(8)
+        ):
+            return False
+    start, stop = intents
+    commit = commits[0]
+    identity = start.group(1, 2, 3, 4, 5, 6)
+    if (
+        identity != stop.group(1, 2, 3, 4, 5, 6)
+        or identity != commit.group(1, 2, 3, 4, 5, 6)
+        or start.group(8, 9, 10) != stop.group(8, 9, 10)
+        or start.group(8, 9, 10) != commit.group(8, 9, 10)
+        or int(start.group(11)) >= int(stop.group(11))
+        or commit.group(7) != "minecraft:overworld"
+        or tuple(map(int, commit.group(8, 9, 10))) != target
+        or commit.group(11) != expected_result
+        or int(commit.group(12)) < 0
+        or (expected_result == "minecraft:air" and int(commit.group(12)) != 0)
+        or (expected_result != "minecraft:air" and int(commit.group(12)) == 0)
+        or snapshot.group(1) != commit.group(1)
+        or snapshot.group(2) != commit.group(2)
+        or snapshot.group(5) != commit.group(5)
+        or snapshot.group(6) != commit.group(6)
+        or snapshot.group(7) != "minecraft:overworld"
+        or tuple(map(int, snapshot.group(8, 9, 10))) != target
+        or snapshot.group(11) != expected_result
+    ):
+        return False
+    return True
 
 
 def m3_world_snapshot_matches(
@@ -1777,6 +1853,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION", None)
     environment.pop("RS_FABRIC_M3_INJECT_WORLD_SNAPSHOT_SEQUENCE_MISMATCH", None)
     environment.pop("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION", None)
+    environment.pop("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE", None)
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -1788,6 +1865,7 @@ def launch_scenario(
         environment["RS_FABRIC_PHASE4_M3_PAUSE_PACKET_DRAIN_AFTER_PLAYER_ACTION"] = "1"
     if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE):
         environment["RS_FABRIC_M3_PLAYER_ACTION_PROBE"] = "1"
+        environment["RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE"] = "1"
         if mode == M3_PLAYER_FABRIC_MOD_MODE:
             environment["RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION"] = "1"
         if force_preexisting_glass:
@@ -2393,6 +2471,7 @@ def launch_scenario(
                                 )
                             if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE) and (
                                 "M3_PLAYER_BLOCK_BREAK_OK" not in client_result.stdout
+                                or "unpaired_abort_sent=True" not in client_result.stdout
                                 or "glass_update=True" not in client_result.stdout
                                 or f"final_state_id={expected_final_state_id}" not in client_result.stdout
                             ):
@@ -3098,6 +3177,9 @@ def launch_scenario(
                         or not m3_player_action_identity_matches(
                             start_action, stop_action, world_change, action_summary
                         )
+                        or not m3_player_action_transaction_matches(
+                            seen, java_snapshot, expected_final_block, target
+                        )
                         or not m3_world_snapshot_matches(
                             java_snapshot,
                             rust_snapshot,
@@ -3119,7 +3201,9 @@ def launch_scenario(
                         f"to={expected_final_block} to_state_id={expected_final_state_id} "
                         "same_world=true players=1" not in world_change
                         or "start_packets=1 stop_packets=1 world_change=true" not in action_summary
+                        or "action_transaction_committed=true" not in action_summary
                         or "M3_PLAYER_BLOCK_BREAK_OK" not in m3_player_action_client_output
+                        or "unpaired_abort_sent=True" not in m3_player_action_client_output
                         or f"glass_update=True initial_state_id={expected_initial_state_id}" not in m3_player_action_client_output
                         or f"position={target}" not in m3_player_action_client_output
                         or f"final_state_id={expected_final_state_id}" not in m3_player_action_client_output
