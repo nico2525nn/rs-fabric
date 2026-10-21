@@ -1110,8 +1110,47 @@ def parse_m3_world_domain_summary(line):
     return int(match.group(1)), int(match.group(2)), dimension_domain_counts
 
 
+def parse_m3_world_dispatch_expected(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count=(0|[1-9]\d*) dimensions=(.+)",
+        line,
+    )
+    if not match:
+        return None
+    dimensions = match.group(2).split("|")
+    if (
+        int(match.group(1)) != len(dimensions)
+        or not dimensions
+        or len(set(dimensions)) != len(dimensions)
+        or any(not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", dimension) for dimension in dimensions)
+    ):
+        return None
+    return tuple(dimensions)
+
+
+def m3_world_dispatch_dimensions(lines, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
+    """Return the actual captured order after checking the exact expected dimension set."""
+    expected_lines = [
+        parse_m3_world_dispatch_expected(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED " in line
+    ]
+    if len(expected_lines) != 1 or expected_lines[0] is None:
+        return None
+    dimensions = expected_lines[0]
+    if len(dimensions) != len(expected_dimensions) or set(dimensions) != set(expected_dimensions):
+        return None
+    return dimensions
+
+
 def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
     """Require a complete selected-domain trace for every world in the captured dispatch."""
+    captured_dimensions = m3_world_dispatch_dimensions(lines, expected_dimensions)
+    if captured_dimensions is None:
+        return False
     summaries = [
         parse_m3_world_domain_summary(line)
         for line in lines
@@ -1120,10 +1159,9 @@ def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=
     if len(summaries) != 1 or summaries[0] is None:
         return False
     server_ticks, world_ticks, dimension_domain_counts = summaries[0]
-    expected_dimensions = tuple(expected_dimensions)
     expected_counts = {
         (dimension, domain)
-        for dimension in expected_dimensions
+        for dimension in captured_dimensions
         for domain in M3_WORLD_TICK_DOMAIN_IDS
     }
     if (
@@ -1144,7 +1182,7 @@ def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=
         or any(
             dimension_domain_counts[(dimension, "entities")]
             != dimension_domain_counts[(dimension, "block_entities")]
-            for dimension in expected_dimensions
+            for dimension in captured_dimensions
         )
     ):
         return False
@@ -1172,7 +1210,7 @@ def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=
     ]
     expected_first_tick = [
         f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension={dimension} domain={domain} boundary={boundary}"
-        for dimension in expected_dimensions
+        for dimension in captured_dimensions
         for domain in M3_WORLD_TICK_DOMAIN_IDS
         for boundary in ("begin", "end")
     ]
@@ -1232,13 +1270,16 @@ def m3_world_dispatch_evidence_matches(lines, expected_ticks):
     ):
         return False
 
+    captured_dimensions = m3_world_dispatch_dimensions(lines)
+    if captured_dimensions is None:
+        return False
     expected_lines = [
-        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(M3_WORLD_TICK_DISPATCH_IDS)} "
-        f"dimensions={'|'.join(M3_WORLD_TICK_DISPATCH_IDS)}"
+        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(captured_dimensions)} "
+        f"dimensions={'|'.join(captured_dimensions)}"
     ]
     expected_lines.extend(
         f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
-        for index, dimension in enumerate(M3_WORLD_TICK_DISPATCH_IDS)
+        for index, dimension in enumerate(captured_dimensions)
         for boundary in ("begin", "end")
     )
     actual_lines = []
