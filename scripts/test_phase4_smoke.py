@@ -63,6 +63,13 @@ def m3_world_domain_summary_line(server_ticks, dimension_ticks, overrides=None):
     )
 
 
+def m3_world_dispatch_expected_line(dimensions):
+    return (
+        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(dimensions)} "
+        f"dimensions={'|'.join(dimensions)}"
+    )
+
+
 def m3_world_dispatch_summary_line(server_ticks, dimension_ticks):
     return (
         f"RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks={server_ticks} "
@@ -610,23 +617,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
         domain_summary = m3_world_domain_summary_line(2, dimension_ticks)
         dispatch_summary = m3_world_dispatch_summary_line(2, dimension_ticks)
         phases = m3_world_domain_phase_lines(dimensions)
-        evidence = [domain_summary, dispatch_summary, *phases]
+        expected = m3_world_dispatch_expected_line(dimensions)
+        evidence = [domain_summary, dispatch_summary, expected, *phases]
 
         self.assertTrue(m3_world_domain_evidence_matches(evidence, 2))
-        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, *phases], 2))
-        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, *phases[:-1]], 2))
-        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, *reversed(phases)], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, *phases], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, expected, *phases[:-1]], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, expected, *reversed(phases)], 2))
         self.assertFalse(m3_world_domain_evidence_matches(evidence, 3))
         self.assertFalse(
             m3_world_domain_evidence_matches(
                 [domain_summary.replace("minecraft:overworld/world_border=2", "minecraft:overworld/weather=2"),
-                 dispatch_summary, *phases],
+                 dispatch_summary, expected, *phases],
                 2,
             )
         )
         self.assertFalse(
             m3_world_domain_evidence_matches(
-                [domain_summary, dispatch_summary.replace("minecraft:the_end=2", "minecraft:the_end=1"), *phases],
+                [domain_summary, dispatch_summary.replace("minecraft:the_end=2", "minecraft:the_end=1"), expected, *phases],
                 2,
             )
         )
@@ -646,34 +654,62 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         dispatch = m3_world_dispatch_summary_line(350, dimension_ticks)
         phases = m3_world_domain_phase_lines(dimensions)
-        self.assertTrue(m3_world_domain_evidence_matches([summary, dispatch, *phases], 350))
+        expected = m3_world_dispatch_expected_line(dimensions)
+        self.assertTrue(m3_world_domain_evidence_matches([summary, dispatch, expected, *phases], 350))
 
         required_omission = summary.replace("minecraft:the_end/raids=350", "minecraft:the_end/raids=349")
         self.assertFalse(
-            m3_world_domain_evidence_matches([required_omission, dispatch, *phases], 350)
+            m3_world_domain_evidence_matches([required_omission, dispatch, expected, *phases], 350)
         )
         optional_overcount = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=351")
         self.assertFalse(
-            m3_world_domain_evidence_matches([optional_overcount, dispatch, *phases], 350)
+            m3_world_domain_evidence_matches([optional_overcount, dispatch, expected, *phases], 350)
         )
 
         unproven_debug_omission = summary.replace(
             "minecraft:the_nether/block_ticks=350", "minecraft:the_nether/block_ticks=0"
         )
         self.assertFalse(
-            m3_world_domain_evidence_matches([unproven_debug_omission, dispatch, *phases], 350)
+            m3_world_domain_evidence_matches([unproven_debug_omission, dispatch, expected, *phases], 350)
         )
 
         unpaired_debug_omission = summary.replace(
             "minecraft:the_nether/fluid_ticks=350", "minecraft:the_nether/fluid_ticks=0"
         )
         self.assertFalse(
-            m3_world_domain_evidence_matches([unpaired_debug_omission, dispatch, *phases], 350)
+            m3_world_domain_evidence_matches([unpaired_debug_omission, dispatch, expected, *phases], 350)
         )
 
         unpaired_idle_omission = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=299")
         self.assertFalse(
-            m3_world_domain_evidence_matches([unpaired_idle_omission, dispatch, *phases], 350)
+            m3_world_domain_evidence_matches([unpaired_idle_omission, dispatch, expected, *phases], 350)
+        )
+
+    def test_m3_world_domain_and_dispatch_evidence_follow_captured_vanilla_world_order(self):
+        dimensions = (
+            "minecraft:overworld",
+            "minecraft:the_nether",
+            "minecraft:the_end",
+        )
+        dimension_ticks = {dimension: 2 for dimension in dimensions}
+        expected = m3_world_dispatch_expected_line(dimensions)
+        dispatch = m3_world_dispatch_summary_line(2, dimension_ticks)
+        domains = m3_world_domain_summary_line(2, dimension_ticks)
+        phases = m3_world_domain_phase_lines(dimensions)
+        dispatch_boundaries = [
+            f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
+            for index, dimension in enumerate(dimensions)
+            for boundary in ("begin", "end")
+        ]
+        evidence = [domains, dispatch, expected, *dispatch_boundaries, *phases]
+
+        self.assertTrue(m3_world_dispatch_evidence_matches(evidence, 2))
+        self.assertTrue(m3_world_domain_evidence_matches(evidence, 2))
+        self.assertFalse(
+            m3_world_dispatch_evidence_matches(
+                [domains, dispatch, m3_world_dispatch_expected_line(dimensions[::-1]), *dispatch_boundaries, *phases],
+                2,
+            )
         )
 
     def test_m3_world_dispatch_summary_requires_canonical_counts_and_trusted_prefix(self):
