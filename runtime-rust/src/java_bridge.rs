@@ -2724,7 +2724,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRequestM3Tick"),
-                            jni_str!("(Ljava/lang/Object;I)J"),
+                            jni_str!("(Ljava/lang/Object;ILjava/lang/String;)J"),
                             m3_request_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -3216,9 +3216,10 @@ extern "system" fn m3_request_tick<'local>(
     _bridge: JClass<'local>,
     server: JObject<'local>,
     tick_counter_before: jint,
+    loaded_world_snapshot: JString<'local>,
 ) -> jlong {
     unowned_env
-        .with_env(|_environment| -> jni::errors::Result<jlong> {
+        .with_env(|environment| -> jni::errors::Result<jlong> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
                 return Ok(0);
             };
@@ -3233,8 +3234,25 @@ extern "system" fn m3_request_tick<'local>(
                 callbacks.fail("M3 tick request arrived with no configured coordinator".into());
                 return Ok(0);
             };
-            Ok(gate
-                .request_and_wait(tick_counter_before as u32)
+            let snapshot = match jstring_to_rust(
+                environment,
+                &loaded_world_snapshot,
+                "M3 loaded-world snapshot",
+            ) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(0);
+                }
+            };
+            let sequence =
+                gate.request_and_wait_with_world_snapshot(tick_counter_before as u32, &snapshot);
+            if sequence.is_none() {
+                if let Some(fault) = gate.failure() {
+                    callbacks.fail(format!("M3 tick request rejected: {fault:?}"));
+                }
+            }
+            Ok(sequence
                 .and_then(|sequence| jlong::try_from(sequence).ok())
                 .unwrap_or(0))
         })

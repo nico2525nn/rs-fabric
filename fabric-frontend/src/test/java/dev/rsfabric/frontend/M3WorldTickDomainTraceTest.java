@@ -160,7 +160,11 @@ final class M3WorldTickDomainTraceTest {
         Object overworld = new Object();
         Object end = new Object();
         Object nether = new Object();
-        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(server, 7);
+        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(
+                server,
+                7,
+                M3WorldOwnership.javaOwned(List.of(
+                        "minecraft:overworld", "minecraft:the_end", "minecraft:the_nether")));
         List<M3WorldDispatchTrace.WorldRef> captured = List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"),
                 new M3WorldDispatchTrace.WorldRef(end, "minecraft:the_end"),
@@ -194,17 +198,20 @@ final class M3WorldTickDomainTraceTest {
         Object server = new Object();
         Object overworld = new Object();
         Object other = new Object();
-        M3WorldTickDomainTrace.WorldSet unknownIdentity = new M3WorldTickDomainTrace.WorldSet(server, 8);
+        M3WorldTickDomainTrace.WorldSet unknownIdentity = new M3WorldTickDomainTrace.WorldSet(
+                server, 8, M3WorldOwnership.javaOwned(List.of("minecraft:overworld")));
         assertTrue(unknownIdentity.begin(server, List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
         assertFalse(unknownIdentity.begin(server, other, "minecraft:overworld", REQUIRED_ORDER[0]));
 
-        M3WorldTickDomainTrace.WorldSet trace = new M3WorldTickDomainTrace.WorldSet(server, 8);
+        M3WorldTickDomainTrace.WorldSet trace = new M3WorldTickDomainTrace.WorldSet(
+                server, 8, M3WorldOwnership.javaOwned(List.of("minecraft:overworld")));
         assertTrue(trace.begin(server, List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
         assertFalse(trace.begin(server, other, "minecraft:overworld", REQUIRED_ORDER[0]));
 
-        M3WorldTickDomainTrace.WorldSet mismatchedDimension = new M3WorldTickDomainTrace.WorldSet(server, 9);
+        M3WorldTickDomainTrace.WorldSet mismatchedDimension = new M3WorldTickDomainTrace.WorldSet(
+                server, 9, M3WorldOwnership.javaOwned(List.of("minecraft:overworld")));
         assertTrue(mismatchedDimension.begin(server, List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
         assertFalse(mismatchedDimension.begin(server, overworld, "minecraft:the_end", REQUIRED_ORDER[0]));
@@ -215,7 +222,10 @@ final class M3WorldTickDomainTraceTest {
         Object server = new Object();
         Object overworld = new Object();
         Object nether = new Object();
-        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(server, 10);
+        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(
+                server,
+                10,
+                M3WorldOwnership.javaOwned(List.of("minecraft:overworld", "minecraft:the_nether")));
         assertTrue(worlds.begin(server, List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"),
                 new M3WorldDispatchTrace.WorldRef(nether, "minecraft:the_nether"))));

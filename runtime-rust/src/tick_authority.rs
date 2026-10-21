@@ -4,7 +4,10 @@ use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::world_authority::WorldAuthorityLease;
+use crate::{
+    m3_world_owner::{M3LoadedWorldSet, M3WorldOwnerMap},
+    world_authority::WorldAuthorityLease,
+};
 
 /// A Rust grant must arrive strictly before this monotonic deadline.
 pub const TICK_PERMIT_DEADLINE: Duration = Duration::from_secs(2);
@@ -119,6 +122,7 @@ pub enum TickGateFault {
     WorldSnapshotOutsideActiveTick,
     WorldSnapshotSequenceMismatch,
     DuplicateWorldSnapshot,
+    InvalidWorldOwnerMap,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -286,30 +290,50 @@ pub(crate) fn block_marker_batch_for_tick_gate(
     })
 }
 
-/// Builds a versioned, identity-bound empty input batch for a tick whose
-/// world state remains entirely Java-owned. The empty batch still consumes
-/// the exact request sequence and idempotency key, but authorizes no world
+/// Builds a versioned, identity-bound zero-operation batch for a tick whose
+/// world state remains entirely Java-owned. Its per-dimension owner map is
+/// derived from the exact loaded-world snapshot and authorizes no Rust world
 /// operation.
 pub(crate) fn java_world_empty_batch_for_tick_gate(
     request: TickRequest,
+    loaded_worlds: &M3LoadedWorldSet,
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
-    const FORMAT_VERSION: &str = "4";
-    let text = format!(
-        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|0",
+    const FORMAT_VERSION: &str = "5";
+    let owners = M3WorldOwnerMap::java_owned_worlds(loaded_worlds);
+    owners
+        .validate()
+        .map_err(|_| TickGateFault::InvalidWorldOwnerMap)?;
+    let mut text = format!(
+        "RSFT|{FORMAT_VERSION}|{}|{}|{}|{}|{}|{}|0|{}",
         request.identity.protocol_version,
         request.identity.world_id,
         request.identity.epoch,
         request.identity.sequence,
         request.identity.idempotency_key,
         request.tick_counter_before,
+        owners.assignments().len(),
     );
+    for assignment in owners.assignments() {
+        text.push('|');
+        text.push_str(assignment.dimension_id());
+        text.push('|');
+        text.push_str(&assignment.rust_owned_mask().to_string());
+        text.push('|');
+        text.push_str(&assignment.java_owned_mask().to_string());
+    }
     let bytes = text.into_bytes();
     if bytes.len() > MAX_TICK_INPUT_BYTES {
         return Err(TickGateFault::InputBatchTooLarge);
     }
     let text = std::str::from_utf8(&bytes).map_err(|_| TickGateFault::InvalidProtocolVersion)?;
     let fields: Vec<_> = text.split('|').collect();
-    if fields.len() != 9 || fields[0] != "RSFT" || fields[1] != FORMAT_VERSION || fields[8] != "0" {
+    let expected_field_count = 10 + 3 * owners.assignments().len();
+    if fields.len() != expected_field_count
+        || fields[0] != "RSFT"
+        || fields[1] != FORMAT_VERSION
+        || fields[8] != "0"
+        || fields[9] != owners.assignments().len().to_string()
+    {
         return Err(TickGateFault::InvalidProtocolVersion);
     }
     if fields[2] != request.identity.protocol_version.to_string() {
@@ -328,6 +352,15 @@ pub(crate) fn java_world_empty_batch_for_tick_gate(
     }
     if fields[7] != request.tick_counter_before.to_string() {
         return Err(TickGateFault::TickCounterMismatch);
+    }
+    for (index, assignment) in owners.assignments().iter().enumerate() {
+        let field_index = 10 + index * 3;
+        if fields[field_index] != assignment.dimension_id()
+            || fields[field_index + 1] != assignment.rust_owned_mask().to_string()
+            || fields[field_index + 2] != assignment.java_owned_mask().to_string()
+        {
+            return Err(TickGateFault::InvalidWorldOwnerMap);
+        }
     }
     Ok(ValidatedTickInputBatch {
         identity: request.identity,

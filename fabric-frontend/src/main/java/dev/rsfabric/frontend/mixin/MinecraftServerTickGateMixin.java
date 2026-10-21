@@ -57,7 +57,22 @@ public abstract class MinecraftServerTickGateMixin {
             require = 1,
             expect = 1)
     private void rsfabric$admitM3Tick(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
-        Object requested = rsfabric$invokeBridge("requestM3Tick", new Class<?>[] {Object.class, int.class}, this, ticks);
+        final String loadedWorldSnapshot;
+        try {
+            loadedWorldSnapshot = M3TickTransactionApplier.loadedWorldSnapshot((MinecraftServer) (Object) this);
+        } catch (RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_OWNER_MAP_CAPTURE_FAILED error=%s%n",
+                    error.getClass().getName());
+            rsfabric$stopAndCancelM3Tick(callbackInfo, "loaded-world-snapshot-invalid");
+            return;
+        }
+        Object requested = rsfabric$invokeBridge(
+                "requestM3Tick",
+                new Class<?>[] {Object.class, int.class, String.class},
+                this,
+                ticks,
+                loadedWorldSnapshot);
         long sequence = requested instanceof Long value ? value : 0;
         Object begun = sequence > 0
                 ? rsfabric$invokeBridge("beginM3Tick", new Class<?>[] {Object.class, long.class}, this, sequence)
