@@ -14,17 +14,20 @@ final class FrontendMixinConfigPluginTest {
         String server = "net.minecraft.server.MinecraftServer";
         String gateMixin = "dev.rsfabric.frontend.mixin.MinecraftServerTickGateMixin";
         String worldGateMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickGateMixin";
+        String worldDomainTraceMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickDomainTraceMixin";
         String observerMixin = "dev.rsfabric.frontend.mixin.MinecraftServerProbeMixin";
 
         try {
             System.clearProperty(property);
             assertFalse(plugin.shouldApplyMixin(server, gateMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
+            assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
             assertTrue(plugin.shouldApplyMixin(server, observerMixin));
 
             System.setProperty(property, "true");
             assertTrue(plugin.shouldApplyMixin(server, gateMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
+            assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
         } finally {
             if (previousValue == null) {
                 System.clearProperty(property);

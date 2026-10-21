@@ -56,4 +56,40 @@ final class M3TickPhaseStateTest {
         assertFalse(state.endServerTick(server));
         assertFalse(state.complete(server));
     }
+
+    @Test
+    void rejectedWorldDomainInvalidatesAnAlreadyAppliedTickBeforeAcknowledgement() {
+        Object server = new Object();
+        Object overworld = new Object();
+        M3TickPhaseState state = new M3TickPhaseState();
+
+        assertTrue(state.stage(server, overworld, 3));
+        assertTrue(state.startServerTick(server));
+        assertEquals(M3TickPhaseState.WorldTickAction.APPLY, state.beginWorldTick(server, overworld));
+        assertTrue(state.finishWorldTick(server, overworld, true));
+
+        state.fail();
+
+        assertFalse(state.endServerTick(server));
+        assertFalse(state.complete(server));
+        assertEquals(0, state.sequence());
+    }
+
+    @Test
+    void lateWorldDomainFailureStillPreventsTickAcknowledgement() {
+        Object server = new Object();
+        Object overworld = new Object();
+        M3TickPhaseState state = new M3TickPhaseState();
+
+        assertTrue(state.stage(server, overworld, 4));
+        assertTrue(state.startServerTick(server));
+        assertEquals(M3TickPhaseState.WorldTickAction.APPLY, state.beginWorldTick(server, overworld));
+        assertTrue(state.finishWorldTick(server, overworld, true));
+        assertTrue(state.endServerTick(server));
+
+        state.fail();
+
+        assertFalse(state.complete(server));
+        assertEquals(0, state.sequence());
+    }
 }
