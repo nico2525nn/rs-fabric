@@ -325,10 +325,14 @@ public final class M3PlayerSessionBridge {
         MinecraftServer server = boundServer;
         ServerPlayerEntity player = boundPlayer;
         long generation = boundGeneration;
-        if (server == null
-                || player == null
-                || generation <= 0
-                || player.networkHandler != handler
+        if (server == null || player == null || generation <= 0) {
+            throw new IllegalStateException("M3 player action has no active Rust-bound server session");
+        }
+        if (!server.isOnThread()) {
+            throw new IllegalStateException(
+                    "M3 player action reached the world-observation bridge before Minecraft's server-thread handoff");
+        }
+        if (player.networkHandler != handler
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
                 || player.getWorld() != server.getOverworld()) {
             throw new IllegalStateException(

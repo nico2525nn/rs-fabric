@@ -643,6 +643,28 @@ tasks.register('writeEmbeddedRuntimeConfig') {
             phase4ServerProperties
         )
         def readinessProtocolVersion = embeddedInputs.fullJavaReadinessProtocol.toString()
+        def embeddedClasspath = embeddedInputs.embeddedClasspathOrder.toString()
+        def embeddedJvmArguments = embeddedInputs.embeddedJvmArguments.toList()
+        def jvmArgumentFiles = embeddedJvmArguments.findAll { it.startsWith('@') }
+        if (jvmArgumentFiles.size() > 1) {
+            throw new GradleException(
+                "embedded JVM config has ${jvmArgumentFiles.size()} launcher argument files; only Loom's classpath file can be normalized")
+        }
+        if (runServerTask.get().jvmArgs.any { it.startsWith('@') }) {
+            throw new GradleException('explicit Loom JVM arguments cannot use launcher argument files')
+        }
+        jvmArgumentFiles.each { reference ->
+            def actualArgumentFile = new File(reference.substring(1)).toPath().toAbsolutePath().normalize()
+            def expectedArgumentFile = layout.buildDirectory.file('loom-cache/argFiles/runServer')
+                    .get().asFile.toPath().toAbsolutePath().normalize()
+            if (actualArgumentFile != expectedArgumentFile) {
+                throw new GradleException(
+                    "Loom generated an unexpected launcher argument file: ${actualArgumentFile}")
+            }
+            // Gradle creates this launcher-only file at process launch for the already-recorded
+            // JavaExec classpath. JNI receives the classpath field directly and cannot expand @files.
+            embeddedJvmArguments.remove(reference)
+        }
         def readinessContract = new Properties()
         file('../protocol/full-java-readiness.properties').withInputStream {
             readinessContract.load(it)
@@ -694,8 +716,8 @@ tasks.register('writeEmbeddedRuntimeConfig') {
                         : []
             ],
             mainClass: embeddedInputs.embeddedMainClass,
-            classpath: embeddedInputs.embeddedClasspathOrder,
-            jvmArgs: embeddedInputs.embeddedJvmArguments,
+            classpath: embeddedClasspath,
+            jvmArgs: embeddedJvmArguments,
             programArgs: embeddedInputs.embeddedProgramArguments,
             workingDirectory: runDirectory.absolutePath,
             minecraftVersion: embeddedInputs.embeddedMinecraftVersion,
