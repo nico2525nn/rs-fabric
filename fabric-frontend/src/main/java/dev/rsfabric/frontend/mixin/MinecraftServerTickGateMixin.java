@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3TickTransactionApplier;
+import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -126,6 +127,13 @@ public abstract class MinecraftServerTickGateMixin {
         if (!Boolean.TRUE.equals(acknowledged)) {
             System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=%d%n", ticks);
             stop(false);
+            return;
+        }
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        if (M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence)) {
+            // Minecraft's autosave runs inside tick() before this RETURN injection. If it was
+            // deferred while the mutation was unacknowledged, replay it only after Rust commits.
+            server.saveAll(true, false, false);
         }
     }
 

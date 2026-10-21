@@ -20,7 +20,7 @@ final class M3WorldCommitMutation {
     private M3WorldCommitMutation() {}
 
     static <S> Result<S> apply(StateAccess<S> world, S desiredState, ReceiptRecorder<S> receiptRecorder) {
-        return apply(world, desiredState, receiptRecorder, () -> {});
+        return apply(world, desiredState, receiptRecorder, () -> {}, () -> {}, () -> {});
     }
 
     static <S> Result<S> apply(
@@ -28,6 +28,18 @@ final class M3WorldCommitMutation {
             S desiredState,
             ReceiptRecorder<S> receiptRecorder,
             Runnable onUnverifiedRollback) {
+        return apply(world, desiredState, receiptRecorder, () -> {}, () -> {}, onUnverifiedRollback);
+    }
+
+    static <S> Result<S> apply(
+            StateAccess<S> world,
+            S desiredState,
+            ReceiptRecorder<S> receiptRecorder,
+            Runnable onMutationStarting,
+            Runnable onVerifiedRollback,
+            Runnable onUnverifiedRollback) {
+        Objects.requireNonNull(onMutationStarting, "onMutationStarting");
+        Objects.requireNonNull(onVerifiedRollback, "onVerifiedRollback");
         Objects.requireNonNull(onUnverifiedRollback, "onUnverifiedRollback");
         final S beforeState;
         try {
@@ -41,13 +53,26 @@ final class M3WorldCommitMutation {
 
         S appliedState = null;
         try {
+            onMutationStarting.run();
             world.write(desiredState);
             appliedState = world.read();
             if (!Objects.equals(desiredState, appliedState)) {
-                return restore(world, beforeState, appliedState, "desired-state-not-observed", onUnverifiedRollback);
+                return restore(
+                        world,
+                        beforeState,
+                        appliedState,
+                        "desired-state-not-observed",
+                        onVerifiedRollback,
+                        onUnverifiedRollback);
             }
             if (!receiptRecorder.record(beforeState, appliedState)) {
-                return restore(world, beforeState, appliedState, "receipt-rejected", onUnverifiedRollback);
+                return restore(
+                        world,
+                        beforeState,
+                        appliedState,
+                        "receipt-rejected",
+                        onVerifiedRollback,
+                        onUnverifiedRollback);
             }
             return new Result<>(true, beforeState, appliedState, true, null);
         } catch (RuntimeException | LinkageError error) {
@@ -56,6 +81,7 @@ final class M3WorldCommitMutation {
                     beforeState,
                     appliedState,
                     failure("mutation-or-receipt", error),
+                    onVerifiedRollback,
                     onUnverifiedRollback);
         }
     }
@@ -65,6 +91,7 @@ final class M3WorldCommitMutation {
             S beforeState,
             S appliedState,
             String failureReason,
+            Runnable onVerifiedRollback,
             Runnable onUnverifiedRollback) {
         Result<S> result;
         try {
@@ -81,7 +108,9 @@ final class M3WorldCommitMutation {
                     false,
                     failureReason + "; rollback failed: " + error.getClass().getName());
         }
-        if (!result.rollbackVerified()) {
+        if (result.rollbackVerified()) {
+            onVerifiedRollback.run();
+        } else {
             onUnverifiedRollback.run();
         }
         return result;

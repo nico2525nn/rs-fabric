@@ -559,6 +559,10 @@ public final class M3TickTransactionApplier {
                     marker.desiredState(),
                     (beforeState, afterState) -> recordWorldCommitReceipt(
                             server, transaction, beforeState, afterState),
+                    () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(
+                            server, currentWorld, transaction.sequence()),
+                    () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(
+                            server, currentWorld, transaction.sequence()),
                     () -> M3UnsafeWorldSaveGuard.preventWorldSave(server, currentWorld));
             applied = mutation.accepted();
             if (!applied) {

@@ -28,11 +28,14 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin {
         if (!M3UnsafeWorldSaveGuard.shouldSkipWorldSave(world.getServer(), world)) {
             return;
         }
-        System.err.printf(
-                "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=unverified-rollback dimension=%s chunk_x=%d chunk_z=%d%n",
-                world.getRegistryKey().getValue(),
-                chunk.getPos().x,
-                chunk.getPos().z);
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(world.getServer(), world);
+        if (M3UnsafeWorldSaveGuard.shouldReportWorldSaveBlocked(world.getServer(), world)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=rust-tick-unacknowledged-or-rollback-unverified dimension=%s chunk_x=%d chunk_z=%d%n",
+                    world.getRegistryKey().getValue(),
+                    chunk.getPos().x,
+                    chunk.getPos().z);
+        }
         callbackInfo.setReturnValue(false);
     }
 }

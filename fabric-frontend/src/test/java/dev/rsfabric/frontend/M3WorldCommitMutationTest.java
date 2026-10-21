@@ -19,6 +19,7 @@ final class M3WorldCommitMutationTest {
         MutableWorld world = new MutableWorld(BEFORE);
         Object server = new Object();
         Object overworld = new Object();
+        long sequence = 1;
         AtomicBoolean unsafeRollback = new AtomicBoolean();
         M3TickPhaseState tickPhase = new M3TickPhaseState();
         assertTrue(tickPhase.stage(server, overworld, 1));
@@ -33,11 +34,14 @@ final class M3WorldCommitMutationTest {
                     assertEquals(DESIRED, receiptAfter);
                     return false;
                 },
+                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, overworld, sequence),
+                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, overworld, sequence),
                 () -> unsafeRollback.set(true));
 
         assertFalse(result.accepted());
         assertTrue(result.rollbackVerified());
         assertFalse(unsafeRollback.get());
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, overworld));
         assertEquals(BEFORE, result.beforeState());
         assertEquals(DESIRED, result.appliedState());
         assertEquals(BEFORE, world.read());
@@ -49,14 +53,19 @@ final class M3WorldCommitMutationTest {
     }
 
     @Test
-    void acceptedReceiptLeavesTheReadBackStateApplied() {
+    void acceptedMutationRemainsUnsavedUntilItsExactRustTickAcknowledgement() {
         MutableWorld world = new MutableWorld(BEFORE);
+        Object server = new Object();
+        Object liveWorld = new Object();
+        long sequence = 17;
         AtomicBoolean unsafeRollback = new AtomicBoolean();
 
         M3WorldCommitMutation.Result<String> result = M3WorldCommitMutation.apply(
                 world,
                 DESIRED,
                 (before, after) -> BEFORE.equals(before) && DESIRED.equals(after),
+                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, liveWorld, sequence),
+                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, liveWorld, sequence),
                 () -> unsafeRollback.set(true));
 
         assertTrue(result.accepted());
@@ -65,6 +74,13 @@ final class M3WorldCommitMutationTest {
         assertEquals(DESIRED, world.read());
         assertEquals(DESIRED, world.snapshotForSave());
         assertEquals(1, world.writeCount());
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, liveWorld);
+
+        assertFalse(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence - 1));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        assertTrue(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
     }
 
     @Test
@@ -85,10 +101,13 @@ final class M3WorldCommitMutationTest {
         assertTrue(tickPhase.startServerTick(server));
         assertEquals(M3TickPhaseState.WorldTickAction.APPLY, tickPhase.beginWorldTick(server, liveWorld));
 
+        long sequence = 1;
         M3WorldCommitMutation.Result<String> result = M3WorldCommitMutation.apply(
                 world,
                 DESIRED,
                 (before, after) -> false,
+                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, liveWorld, sequence),
+                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, liveWorld, sequence),
                 () -> M3UnsafeWorldSaveGuard.preventWorldSave(server, liveWorld));
 
         assertFalse(result.accepted());
@@ -102,6 +121,8 @@ final class M3WorldCommitMutationTest {
             normalSaveSnapshots.add(world.snapshotForSave());
         }
         assertTrue(normalSaveSnapshots.isEmpty(), "an unsafe world must never reach the normal world save body");
+        assertFalse(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
         assertFalse(tickPhase.finishWorldTick(server, liveWorld, result.accepted()));
         assertFalse(tickPhase.endServerTick(server));
         assertFalse(tickPhase.complete(server));
