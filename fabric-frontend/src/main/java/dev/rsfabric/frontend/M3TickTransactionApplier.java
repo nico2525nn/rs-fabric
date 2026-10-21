@@ -1014,6 +1014,19 @@ public final class M3TickTransactionApplier {
         return interactionPosition;
     }
 
+    static BlockPos markerPosition() {
+        return markerPosition;
+    }
+
+    public static boolean isMarkerChunk(ServerWorld world, ChunkPos chunkPos) {
+        BlockPos expectedPosition = markerPosition;
+        return world != null
+                && world.getServer() != null
+                && world == world.getServer().getOverworld()
+                && expectedPosition != null
+                && new ChunkPos(expectedPosition).equals(chunkPos);
+    }
+
     public static void reportSummary(MinecraftServer server) {
         if (server == null || !Boolean.getBoolean("rsfabric.m3.tickGate")) {
             return;
