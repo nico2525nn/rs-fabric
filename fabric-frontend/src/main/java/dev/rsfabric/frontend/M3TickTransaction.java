@@ -26,6 +26,7 @@ record M3TickTransaction(
             String encoded,
             String expectedWorldId,
             String expectedEpoch,
+            String expectedIdempotencyKey,
             long expectedSequence,
             int expectedTickCounterBefore,
             BlockPos expectedMarkerPosition) {
@@ -54,6 +55,10 @@ record M3TickTransaction(
         UUID worldId = requireCanonicalUuid(fields[3]);
         UUID epoch = requireCanonicalUuid(fields[4]);
         UUID idempotencyKey = requireCanonicalUuid(fields[6]);
+        if (expectedIdempotencyKey == null
+                || !idempotencyKey.toString().equals(expectedIdempotencyKey)) {
+            throw new IllegalArgumentException("M3 transaction idempotency key does not match its active permit");
+        }
         if (!worldId.toString().equals(expectedWorldId) || !epoch.toString().equals(expectedEpoch)) {
             throw new IllegalArgumentException("M3 transaction belongs to another world authority or tick epoch");
         }

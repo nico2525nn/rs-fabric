@@ -62,6 +62,8 @@ public final class Phase4NativeEventBridge {
 
     private static native String nativeTakeM3TickTransaction(Object server, long sequence);
 
+    private static native String nativeM3TickIdempotencyKey(Object server, long sequence);
+
     private static native boolean nativeAcknowledgeM3Tick(Object server, long sequence, int tickCounterAfter);
 
     private static native boolean nativeRecordM3WorldSnapshot(
@@ -178,6 +180,14 @@ public final class Phase4NativeEventBridge {
             return "";
         }
         return nativeTakeM3TickTransaction(server, sequence);
+    }
+
+    public static String m3TickIdempotencyKey(Object server, long sequence) {
+        if (!m3TickGateEnabled() || sequence <= 0 || requireLiveServerThread() != server) {
+            return "";
+        }
+        String idempotencyKey = nativeM3TickIdempotencyKey(server, sequence);
+        return canonicalUuid(idempotencyKey) ? idempotencyKey : "";
     }
 
     public static boolean acknowledgeM3Tick(Object server, long sequence, int tickCounterAfter) {
