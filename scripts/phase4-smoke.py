@@ -2322,6 +2322,28 @@ def launch_scenario(
                 raise AssertionError(f"M3 world-phase count is missing or malformed: {phase_count_line}")
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
+            if mode == "m3-rust-player-session":
+                rust_clock = re.search(
+                    r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                    r"rust_grants=(\d+) java_acks=(\d+) failure=None "
+                    r"rust_clock_opportunities=(\d+) clock_matched_grants=(\d+) "
+                    r"minimum_grant_interval_micros=(\d+) target_interval_micros=(\d+) "
+                    r"driver=rust-tick-permit-scheduler",
+                    combined,
+                )
+                if (
+                    not rust_clock
+                    or int(rust_clock.group(1)) != rust_grants
+                    or int(rust_clock.group(2)) != java_acks
+                    or int(rust_clock.group(3)) < int(rust_clock.group(4))
+                    or int(rust_clock.group(4)) != rust_grants
+                    or int(rust_clock.group(5)) < int(rust_clock.group(6))
+                    or int(rust_clock.group(6)) != 50_000
+                ):
+                    raise AssertionError(
+                        "Rust-authenticated player session bypassed the Rust tick-permit clock "
+                        f"or advanced faster than 20 TPS: {rust_clock and rust_clock.groups()}"
+                    )
             if mode != "m3-tick-gate-deny":
                 expected_marker_position = m3_marker_position(seen)
                 registered_marker_position = m3_registered_marker_position(seen)
