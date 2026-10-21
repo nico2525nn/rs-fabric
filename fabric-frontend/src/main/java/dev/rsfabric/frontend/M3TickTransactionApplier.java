@@ -543,16 +543,30 @@ public final class M3TickTransactionApplier {
                 && currentWorld.isInBuildLimit(position)
                 && currentWorld.getWorldBorder().contains(position)
                 && currentWorld.isChunkLoaded(position);
-        BlockState beforeState = null;
-        BlockState afterState = null;
         if (applied) {
-            beforeState = currentWorld.getBlockState(position);
-            currentWorld.setBlockState(position, marker.desiredState(), 3);
-            afterState = currentWorld.getBlockState(position);
-            applied = afterState.equals(marker.desiredState());
-        }
-        if (applied) {
-            applied = recordWorldCommitReceipt(server, transaction, beforeState, afterState);
+            M3WorldCommitMutation.Result<BlockState> mutation = M3WorldCommitMutation.apply(
+                    new M3WorldCommitMutation.StateAccess<BlockState>() {
+                        @Override
+                        public BlockState read() {
+                            return currentWorld.getBlockState(position);
+                        }
+
+                        @Override
+                        public void write(BlockState state) {
+                            currentWorld.setBlockState(position, state, 3);
+                        }
+                    },
+                    marker.desiredState(),
+                    (beforeState, afterState) -> recordWorldCommitReceipt(
+                            server, transaction, beforeState, afterState));
+            applied = mutation.accepted();
+            if (!applied) {
+                System.err.printf(
+                        "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s reason=%s%n",
+                        transaction.sequence(),
+                        mutation.rollbackVerified(),
+                        mutation.failureReason());
+            }
         }
         if (!pending.phase.finishWorldTick(server, currentWorld, applied)) {
             System.err.printf(

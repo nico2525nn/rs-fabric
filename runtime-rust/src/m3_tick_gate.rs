@@ -1090,6 +1090,8 @@ mod tests {
                 gate.failure(),
                 Some(TickGateFault::WorldCommitRevisionMismatch)
             );
+            assert!(!gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.acknowledged_ticks(), 0);
             assert_eq!(gate.world_revision(), 0);
         });
 
