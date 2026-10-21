@@ -1784,6 +1784,8 @@ This proves only this pinned event and one offline loopback player action. It do
 
 Post-merge verification ran in dedicated worktree `/run/media/nico/d/学校/app/rs-fabric-m3-pr98-postmerge` at merge commit `7fbee99bcd0d5ee51fbce2a294b9fef54959923e` / tree `ebfd0f22827d1c04871d2b4d4781a0a31e52f1aa`, identical to PR #98's independently reviewed head tree. Cargo, Gradle, Python cache, `TMPDIR`, build outputs, and logs were on persistent storage; no large generated artifact was placed in `/tmp`. GitHub reported no status checks and no Actions ran.
 
+The same-tree result is recorded in private [PR #99](https://github.com/nico2525nn/rs-fabric/pull/99), which is open and awaiting independent exact-head review.
+
 The post-merge command was:
 
 ```sh
