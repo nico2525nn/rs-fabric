@@ -1,13 +1,16 @@
 package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3ChunkSerializerFailureProbe;
+import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
+import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ThreadedAnvilChunkStorage;
@@ -79,6 +82,17 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             return;
         }
         if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(world.getServer(), world, chunkPos)) {
+            if (M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(world.getServer(), world, chunkPos)) {
+                try {
+                    M3WorldCommitPersistentState.persistPendingBeforeChunkSave(world.getServer(), world, chunk);
+                } catch (RuntimeException error) {
+                    System.err.printf(
+                            "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=write-ahead-intent-failed error=%s%n",
+                            error.getClass().getName());
+                    world.getServer().stop(false);
+                    callbackInfo.setReturnValue(false);
+                }
+            }
             return;
         }
         M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(world.getServer(), world);
@@ -90,6 +104,28 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     chunk.getPos().z);
         }
         callbackInfo.setReturnValue(false);
+    }
+
+    @Inject(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;setNbt(Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/nbt/NbtCompound;)V",
+                    shift = At.Shift.AFTER),
+            require = 1,
+            expect = 1)
+    private void rsfabric$waitForM3MarkerRegionWrite(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
+        MinecraftServer server = world.getServer();
+        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
+            return;
+        }
+        // VersionedChunkStorage.setNbt discards StorageIoWorker's future. Vanilla's completeAll
+        // joins that worker; do it for the guarded marker before advancing its durable receipt.
+        ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d%n",
+                chunk.getPos().x,
+                chunk.getPos().z);
     }
 
     @Redirect(
@@ -129,8 +165,34 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     private void rsfabric$recordGuardedChunkSaveResult(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         boolean saved = callbackInfo.getReturnValueZ();
         // Vanilla converts serializer failures to a false result; record that exact result here.
-        M3GuardedChunkSaveResult.complete(
+        boolean guarded = M3GuardedChunkSaveResult.complete(
                 world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
+        if (!saved || !guarded) {
+            return;
+        }
+        try {
+            M3WorldCommitPersistentState.recordSuccessfulChunkSave(world.getServer(), world, chunk);
+        } catch (RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_CHUNK_SAVE_PARTICIPANT_FAILED error=%s%n",
+                    error.getClass().getName());
+            world.getServer().stop(false);
+        }
+    }
+
+    @Inject(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;setNbt(Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/nbt/NbtCompound;)V",
+                    shift = At.Shift.BEFORE),
+            require = 1,
+            expect = 1)
+    private void rsfabric$armQueuedWriteCrashProbe(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
+        if (M3WorldCommitPersistentState.hasPendingChunkSave(world.getServer(), world, chunk)) {
+            M3ChunkSerializerQueuedCrashProbe.armIfEnabled(
+                    ((ThreadedAnvilChunkStorage) (Object) this).getWorker(), chunk);
+        }
     }
 
     @Inject(

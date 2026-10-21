@@ -51,20 +51,65 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_CHUNK_SERIALIZER_FAILURE_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE";
+const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
+    "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
+const M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH";
 
 fn m3_chunk_serializer_failure_jvm_options(
+    enabled: Option<&str>,
+    crash_after_failure: Option<&str>,
+    m3_tick_gate: bool,
+) -> Result<Vec<String>, String> {
+    let enabled = match enabled {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(_) => return Err(format!("{M3_CHUNK_SERIALIZER_FAILURE_ENV} must be 0 or 1")),
+    };
+    let crash_after_failure = match crash_after_failure {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(_) => {
+            return Err(format!(
+                "{M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV} must be 0 or 1"
+            ));
+        }
+    };
+    if crash_after_failure && !enabled {
+        return Err(format!(
+            "{M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV} requires {M3_CHUNK_SERIALIZER_FAILURE_ENV}"
+        ));
+    }
+    if (enabled || crash_after_failure) && !m3_tick_gate {
+        return Err(format!(
+            "{M3_CHUNK_SERIALIZER_FAILURE_ENV} and {M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV} require the M3 tick gate"
+        ));
+    }
+
+    let mut options = Vec::new();
+    if enabled {
+        options.push("-Drsfabric.m3.injectChunkSerializerFailureOnce=true".into());
+    }
+    if crash_after_failure {
+        options.push("-Drsfabric.m3.crashAfterChunkSerializerFailure=true".into());
+    }
+    Ok(options)
+}
+
+fn m3_chunk_serializer_queued_crash_jvm_options(
     enabled: Option<&str>,
     m3_tick_gate: bool,
 ) -> Result<Vec<String>, String> {
     match enabled {
         None | Some("0") => Ok(Vec::new()),
         Some("1") if m3_tick_gate => Ok(vec![
-            "-Drsfabric.m3.injectChunkSerializerFailureOnce=true".into(),
+            "-Drsfabric.m3.crashWithQueuedMarkerChunkWrite=true".into()
         ]),
         Some("1") => Err(format!(
-            "{M3_CHUNK_SERIALIZER_FAILURE_ENV} requires the M3 tick gate"
+            "{M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV} requires the M3 tick gate"
         )),
-        Some(_) => Err(format!("{M3_CHUNK_SERIALIZER_FAILURE_ENV} must be 0 or 1")),
+        Some(_) => Err(format!(
+            "{M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV} must be 0 or 1"
+        )),
     }
 }
 
@@ -1918,8 +1963,29 @@ impl JavaCallbackRuntime {
                     .map_err(|_| format!("{M3_CHUNK_SERIALIZER_FAILURE_ENV} must be valid UTF-8"))
             })
             .transpose()?;
+        let m3_chunk_serializer_crash_after_failure =
+            std::env::var_os(M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
         jvm_options.extend(m3_chunk_serializer_failure_jvm_options(
             m3_chunk_serializer_failure.as_deref(),
+            m3_chunk_serializer_crash_after_failure.as_deref(),
+            m3_tick_gate_probe,
+        )?);
+        let m3_chunk_serializer_queued_crash =
+            std::env::var_os(M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+        jvm_options.extend(m3_chunk_serializer_queued_crash_jvm_options(
+            m3_chunk_serializer_queued_crash.as_deref(),
             m3_tick_gate_probe,
         )?);
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
@@ -4740,24 +4806,50 @@ mod m3_player_persistence_probe_tests {
 
 #[cfg(test)]
 mod m3_chunk_serializer_failure_probe_tests {
-    use super::m3_chunk_serializer_failure_jvm_options;
+    use super::{
+        m3_chunk_serializer_failure_jvm_options, m3_chunk_serializer_queued_crash_jvm_options,
+    };
 
     #[test]
     fn serializer_failure_injection_is_opt_in_and_requires_the_m3_tick_gate() {
         assert_eq!(
-            m3_chunk_serializer_failure_jvm_options(None, true).unwrap(),
+            m3_chunk_serializer_failure_jvm_options(None, None, true).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            m3_chunk_serializer_failure_jvm_options(Some("0"), true).unwrap(),
+            m3_chunk_serializer_failure_jvm_options(Some("0"), None, true).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            m3_chunk_serializer_failure_jvm_options(Some("1"), true).unwrap(),
+            m3_chunk_serializer_failure_jvm_options(Some("1"), None, true).unwrap(),
             ["-Drsfabric.m3.injectChunkSerializerFailureOnce=true"]
         );
-        assert!(m3_chunk_serializer_failure_jvm_options(Some("1"), false).is_err());
-        assert!(m3_chunk_serializer_failure_jvm_options(Some("true"), true).is_err());
+        assert_eq!(
+            m3_chunk_serializer_failure_jvm_options(Some("1"), Some("1"), true).unwrap(),
+            [
+                "-Drsfabric.m3.injectChunkSerializerFailureOnce=true",
+                "-Drsfabric.m3.crashAfterChunkSerializerFailure=true"
+            ]
+        );
+        assert!(m3_chunk_serializer_failure_jvm_options(Some("1"), None, false).is_err());
+        assert!(m3_chunk_serializer_failure_jvm_options(None, Some("1"), true).is_err());
+        assert!(m3_chunk_serializer_failure_jvm_options(Some("0"), Some("1"), true).is_err());
+        assert!(m3_chunk_serializer_failure_jvm_options(Some("true"), None, true).is_err());
+        assert!(m3_chunk_serializer_failure_jvm_options(Some("1"), Some("true"), true).is_err());
+    }
+
+    #[test]
+    fn queued_chunk_write_crash_probe_is_opt_in_and_requires_the_m3_tick_gate() {
+        assert_eq!(
+            m3_chunk_serializer_queued_crash_jvm_options(None, true).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_chunk_serializer_queued_crash_jvm_options(Some("1"), true).unwrap(),
+            ["-Drsfabric.m3.crashWithQueuedMarkerChunkWrite=true"]
+        );
+        assert!(m3_chunk_serializer_queued_crash_jvm_options(Some("1"), false).is_err());
+        assert!(m3_chunk_serializer_queued_crash_jvm_options(Some("true"), true).is_err());
     }
 }
 
