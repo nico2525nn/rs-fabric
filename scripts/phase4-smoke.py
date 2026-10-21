@@ -72,6 +72,11 @@ M3_FAILURE_MODES = frozenset(
 M3_MAX_IN_FLIGHT_TICKS = 1
 
 
+def m3_player_clock_counts_match(clock_opportunities, clock_matched_grants, rust_grants, java_acks):
+    """Require one Rust clock opportunity for each granted and acknowledged tick."""
+    return clock_opportunities == clock_matched_grants == rust_grants == java_acks
+
+
 def m3_failure_drain_is_bounded(trigger_acknowledgements, final_acknowledgements):
     """Allow only the single tick permit that can already be in flight at failure."""
     return (
@@ -2322,6 +2327,31 @@ def launch_scenario(
                 raise AssertionError(f"M3 world-phase count is missing or malformed: {phase_count_line}")
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
+            if mode == "m3-rust-player-session":
+                rust_clock = re.search(
+                    r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                    r"rust_grants=(\d+) java_acks=(\d+) failure=None "
+                    r"rust_clock_opportunities=(\d+) clock_matched_grants=(\d+) "
+                    r"minimum_grant_interval_micros=(\d+) target_interval_micros=(\d+) "
+                    r"driver=rust-tick-permit-scheduler",
+                    combined,
+                )
+                if (
+                    not rust_clock
+                    or not m3_player_clock_counts_match(
+                        int(rust_clock.group(3)),
+                        int(rust_clock.group(4)),
+                        int(rust_clock.group(1)),
+                        int(rust_clock.group(2)),
+                    )
+                    or int(rust_clock.group(5)) < int(rust_clock.group(6))
+                    or int(rust_clock.group(6)) != 50_000
+                ):
+                    raise AssertionError(
+                        "Rust-authenticated player session did not preserve exact Rust clock "
+                        "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
+                        f"{rust_clock and rust_clock.groups()}"
+                    )
             if mode != "m3-tick-gate-deny":
                 expected_marker_position = m3_marker_position(seen)
                 registered_marker_position = m3_registered_marker_position(seen)

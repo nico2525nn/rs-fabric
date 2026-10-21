@@ -21,6 +21,7 @@ use valence::{
 };
 
 use crate::java_bridge::JavaCallbackRuntime;
+use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
 const MAX_PROTOCOL_FRAME_BYTES: usize = 2 * 1024 * 1024;
@@ -30,6 +31,17 @@ const MAX_PACKETS_PER_TICK: usize = 128;
 const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
+
+fn player_session_tick_counts_match(
+    clock_opportunities: u64,
+    clock_matched_grants: u64,
+    granted_ticks: u64,
+    acknowledged_ticks: u64,
+) -> bool {
+    clock_opportunities == clock_matched_grants
+        && clock_matched_grants == granted_ticks
+        && granted_ticks == acknowledged_ticks
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FailureInjection {
@@ -256,6 +268,10 @@ pub fn run(
 
     let protocol_gate = env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from);
     let started_at = Instant::now();
+    let mut rust_tick_clock = RustTickPermitScheduler::default();
+    let mut clock_matched_grants = 0_u64;
+    let mut last_grant_at = None;
+    let mut minimum_grant_interval = None;
     let mut ready_reported = false;
     let mut stop_requested = false;
     let mut stop_requested_at = None;
@@ -324,7 +340,36 @@ pub fn run(
         }
 
         if runtime.phase4_server_started() {
-            runtime.m3_tick_gate_service_pending()?;
+            let has_pending_request = runtime.m3_tick_gate_has_pending_request()?;
+            if has_pending_request {
+                if let Some(opportunity) = rust_tick_clock.poll(started_at.elapsed()) {
+                    if runtime.m3_tick_gate_service_pending()? {
+                        let granted_at = Instant::now();
+                        if !rust_tick_clock.record_granted_opportunity(
+                            opportunity,
+                            granted_at.duration_since(started_at),
+                        ) {
+                            return Err(format!(
+                                "Rust tick-clock rejected completed opportunity {opportunity}"
+                            ));
+                        }
+                        clock_matched_grants = clock_matched_grants.saturating_add(1);
+                        if let Some(previous_grant) = last_grant_at {
+                            let interval = granted_at.duration_since(previous_grant);
+                            minimum_grant_interval = Some(
+                                minimum_grant_interval
+                                    .map_or(interval, |minimum: Duration| minimum.min(interval)),
+                            );
+                        }
+                        last_grant_at = Some(granted_at);
+                    } else if !runtime.phase4_server_stop_pending() {
+                        return Err(
+                            "Rust tick-clock opportunity lost its pending Java request before grant"
+                                .into(),
+                        );
+                    }
+                }
+            }
         }
 
         app.update();
@@ -365,8 +410,10 @@ pub fn run(
                     runtime.m3_tick_gate_failure()?
                 ));
             }
+            let granted_ticks = runtime.m3_tick_gate_granted_ticks()?;
             println!(
-                "RS_FABRIC_M3_RUST_TRANSPORT_READY rust_grants={acknowledged} java_acks={acknowledged} address={bind_address}"
+                "RS_FABRIC_M3_RUST_TRANSPORT_READY rust_clock_opportunities={} clock_matched_grants={clock_matched_grants} rust_grants={granted_ticks} java_acks={acknowledged} address={bind_address}",
+                rust_tick_clock.issued_opportunities(),
             );
             ready_reported = true;
         }
@@ -411,18 +458,30 @@ pub fn run(
 
     let state = app.world().resource::<M3PlayerTransportState>();
     let failure = runtime.m3_tick_gate_failure()?;
+    let granted_ticks = runtime.m3_tick_gate_granted_ticks()?;
+    let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks()?;
+    let minimum_grant_interval_micros = minimum_grant_interval.map(|interval| interval.as_micros());
     if !ready_reported
         || !stop_requested
         || state.active.is_some()
         || state.completed_sessions.len() as u64 != required_sessions
         || failure.is_some()
-        || runtime.m3_tick_gate_acknowledged_ticks()? < REQUIRED_ACKNOWLEDGED_TICKS
+        || acknowledged_ticks < REQUIRED_ACKNOWLEDGED_TICKS
+        || !player_session_tick_counts_match(
+            rust_tick_clock.issued_opportunities(),
+            clock_matched_grants,
+            granted_ticks,
+            acknowledged_ticks,
+        )
+        || minimum_grant_interval_micros
+            .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
     {
         return Err(format!(
-            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} acknowledged_ticks={} tick_failure={failure:?}",
+            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} tick_failure={failure:?}",
             state.active.is_some(),
             state.completed_sessions.len(),
-            runtime.m3_tick_gate_acknowledged_ticks()?,
+            rust_tick_clock.issued_opportunities(),
+            RUST_TICK_INTERVAL.as_micros(),
         ));
     }
     if state.completed_sessions.is_empty() {
@@ -432,9 +491,10 @@ pub fn run(
         );
     }
     println!(
-        "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants={} java_acks={} failure=None",
-        runtime.m3_tick_gate_acknowledged_ticks()?,
-        runtime.m3_tick_gate_acknowledged_ticks()?,
+        "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session rust_grants={granted_ticks} java_acks={acknowledged_ticks} failure=None rust_clock_opportunities={} clock_matched_grants={clock_matched_grants} minimum_grant_interval_micros={} target_interval_micros={} driver=rust-tick-permit-scheduler",
+        rust_tick_clock.issued_opportunities(),
+        minimum_grant_interval_micros.expect("validated at least two paced Rust tick grants"),
+        RUST_TICK_INTERVAL.as_micros(),
     );
     for session in &state.completed_sessions {
         println!(
@@ -1113,9 +1173,20 @@ fn decode_nonnegative_varint(bytes: &[u8], offset: usize) -> Option<(usize, usiz
 mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
-        parse_queue_drain_pause, parse_required_sessions, valid_frame, M3PlayerTransportState,
-        MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
+        valid_frame, M3PlayerTransportState, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
+
+    #[test]
+    fn player_session_tick_clock_requires_exact_opportunity_grant_and_ack_counts() {
+        assert!(player_session_tick_counts_match(334, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(335, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(333, 334, 334, 334));
+        assert!(!player_session_tick_counts_match(334, 333, 334, 334));
+        assert!(!player_session_tick_counts_match(334, 334, 333, 334));
+        assert!(!player_session_tick_counts_match(334, 334, 334, 333));
+    }
 
     #[test]
     fn protocol_frame_round_trips_boundaries_and_empty_packet_bodies() {

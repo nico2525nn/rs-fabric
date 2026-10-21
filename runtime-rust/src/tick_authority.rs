@@ -23,6 +23,8 @@ pub const RUST_TICK_INTERVAL: Duration = Duration::from_millis(50);
 pub struct RustTickPermitScheduler {
     next_tick_at: Duration,
     issued_opportunities: u64,
+    last_granted_opportunity: u64,
+    last_granted_at: Option<Duration>,
 }
 
 impl Default for RustTickPermitScheduler {
@@ -30,6 +32,8 @@ impl Default for RustTickPermitScheduler {
         Self {
             next_tick_at: RUST_TICK_INTERVAL,
             issued_opportunities: 0,
+            last_granted_opportunity: 0,
+            last_granted_at: None,
         }
     }
 }
@@ -51,6 +55,27 @@ impl RustTickPermitScheduler {
     /// Restarts the interval after a deliberate or operational scheduler pause.
     pub fn resume_after_pause(&mut self, elapsed: Duration) {
         self.next_tick_at = elapsed.saturating_add(RUST_TICK_INTERVAL);
+    }
+
+    /// Anchors the next opportunity at least one full interval after a
+    /// successful permit grant. The caller supplies monotonic time measured
+    /// after grant service completes, so bridge-call time cannot shorten the
+    /// interval between real ticks.
+    pub fn record_granted_opportunity(&mut self, opportunity: u64, elapsed: Duration) -> bool {
+        if opportunity == 0
+            || opportunity != self.issued_opportunities
+            || opportunity <= self.last_granted_opportunity
+            || self
+                .last_granted_at
+                .is_some_and(|last_granted_at| elapsed < last_granted_at)
+        {
+            return false;
+        }
+
+        self.last_granted_opportunity = opportunity;
+        self.last_granted_at = Some(elapsed);
+        self.next_tick_at = elapsed.saturating_add(RUST_TICK_INTERVAL);
+        true
     }
 
     pub fn issued_opportunities(&self) -> u64 {
@@ -828,6 +853,27 @@ mod tests {
 
         assert_eq!(scheduler.poll(pause_ends), None);
         assert_eq!(scheduler.poll(pause_ends + RUST_TICK_INTERVAL), Some(2));
+    }
+
+    #[test]
+    fn granted_tick_starts_a_full_interval_after_grant_completion() {
+        let mut scheduler = RustTickPermitScheduler::default();
+        let first_opportunity = scheduler.poll(RUST_TICK_INTERVAL).unwrap();
+        let first_grant_completed = RUST_TICK_INTERVAL + Duration::from_millis(8);
+
+        assert!(scheduler.record_granted_opportunity(first_opportunity, first_grant_completed));
+        assert!(!scheduler.record_granted_opportunity(first_opportunity, first_grant_completed));
+        assert_eq!(
+            scheduler.poll(first_grant_completed + RUST_TICK_INTERVAL - Duration::from_nanos(1)),
+            None
+        );
+        assert_eq!(
+            scheduler.poll(first_grant_completed + RUST_TICK_INTERVAL),
+            Some(2)
+        );
+        assert!(!scheduler
+            .record_granted_opportunity(2, first_grant_completed - Duration::from_nanos(1)));
+        assert!(scheduler.record_granted_opportunity(2, first_grant_completed + RUST_TICK_INTERVAL));
     }
 
     #[test]
