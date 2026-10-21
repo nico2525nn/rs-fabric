@@ -78,6 +78,19 @@ public final class Phase4NativeEventBridge {
             String blockId,
             int blockStateId);
 
+    private static native boolean nativeRecordM3WorldCommitReceipt(
+            Object server,
+            long sequence,
+            long revision,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId);
+
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
     }
@@ -236,6 +249,50 @@ public final class Phase4NativeEventBridge {
         }
         return nativeRecordM3WorldSnapshot(
                 server, sequence, generation, playerUuid, dimension, x, y, z, blockId, blockStateId);
+    }
+
+    /** Records the exact live-world result of one Rust-issued marker fixture command. */
+    public static boolean recordM3WorldCommitReceipt(
+            Object server,
+            long sequence,
+            long revision,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId) {
+        if (!m3TickGateEnabled()
+                || sequence <= 0
+                || revision != sequence
+                || requireLiveServerThread() != server
+                || !canonicalResourceIdentifier(dimension)
+                || !canonicalResourceIdentifier(beforeBlockId)
+                || !canonicalResourceIdentifier(afterBlockId)
+                || Math.abs((long) x) > 29_999_984L
+                || y < -64
+                || y > 319
+                || Math.abs((long) z) > 29_999_984L
+                || beforeBlockStateId < 0
+                || beforeBlockStateId > 1_048_575
+                || afterBlockStateId < 0
+                || afterBlockStateId > 1_048_575) {
+            return false;
+        }
+        return nativeRecordM3WorldCommitReceipt(
+                server,
+                sequence,
+                revision,
+                dimension,
+                x,
+                y,
+                z,
+                beforeBlockId,
+                beforeBlockStateId,
+                afterBlockId,
+                afterBlockStateId);
     }
 
     private static boolean canonicalUuid(String value) {

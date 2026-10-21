@@ -2246,6 +2246,20 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_last_world_commit_receipt(
+        &self,
+    ) -> Result<Option<crate::m3_world_commit::M3WorldCommitReceipt>, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 world commit receipt needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::last_world_commit_receipt)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
     pub fn m3_open_player_session(
         &self,
         generation: u64,
@@ -2802,6 +2816,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeRecordM3WorldSnapshot"),
                             jni_str!("(Ljava/lang/Object;JJLjava/lang/String;Ljava/lang/String;IIILjava/lang/String;I)Z"),
                             m3_record_world_snapshot as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3WorldCommitReceipt"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;IIILjava/lang/String;ILjava/lang/String;I)Z"),
+                            m3_record_world_commit_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
@@ -3526,6 +3545,79 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         snapshot.block_id(),
                         snapshot.block_state_id(),
                     );
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_world_commit_receipt<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    revision: jlong,
+    dimension: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+    after_block_id: JString<'local>,
+    after_block_state_id: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world commit receipt arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || sequence <= 0
+                || revision <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world commit receipt arrived outside the live server lifecycle".into(),
+                );
+                return Ok(false);
+            }
+            let receipt = (|| {
+                let dimension = jstring_to_rust(environment, &dimension, "M3 commit dimension")?;
+                let before_block_id =
+                    jstring_to_rust(environment, &before_block_id, "M3 commit before block ID")?;
+                let after_block_id =
+                    jstring_to_rust(environment, &after_block_id, "M3 commit after block ID")?;
+                gate.record_world_commit_receipt(
+                    sequence as u64,
+                    revision as u64,
+                    dimension,
+                    x,
+                    y,
+                    z,
+                    before_block_id,
+                    before_block_state_id,
+                    after_block_id,
+                    after_block_state_id,
+                )
+                .map_err(|fault| format!("M3 world commit receipt rejected: {fault:?}"))
+            })();
+            match receipt {
+                Ok(()) => {
+                    if sequence == 1 || sequence % 100 == 0 {
+                        println!(
+                            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence={sequence} revision={revision} live_applied=true durable=false"
+                        );
+                    }
                     Ok(true)
                 }
                 Err(error) => {

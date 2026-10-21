@@ -3018,6 +3018,13 @@ def launch_scenario(
                 expected_marker_position = m3_marker_position(seen)
                 registered_marker_position = m3_registered_marker_position(seen)
                 applied_marker_positions = m3_applied_marker_positions(seen)
+                final_commit = re.search(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence=(\d+) revision=(\d+) "
+                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
+                    r"before=(\S+) before_state_id=(\d+) after=(\S+) after_state_id=(\d+) "
+                    r"live_applied=true physical_writer=java durable=false",
+                    combined,
+                )
                 marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
                 first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
                 transaction_line = next(
@@ -3042,6 +3049,14 @@ def launch_scenario(
                     or transaction_summary[1] != java_acks
                     or transaction_summary[2] != expected_marker_position
                     or transaction_summary[3] != expected_final_block
+                    or (mode == "m3-tick-gate" and (
+                        not final_commit
+                        or int(final_commit.group(1)) != java_acks
+                        or int(final_commit.group(2)) != java_acks
+                        or final_commit.group(3) != "minecraft:overworld"
+                        or tuple(map(int, final_commit.groups()[3:6])) != expected_marker_position
+                        or final_commit.group(9) != expected_final_block
+                    ))
                     or not markers_are_ordered(
                         combined,
                         (

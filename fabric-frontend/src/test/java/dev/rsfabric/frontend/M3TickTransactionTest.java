@@ -22,6 +22,7 @@ final class M3TickTransactionTest {
         assertEquals(java.util.UUID.fromString(EPOCH), transaction.epoch());
         assertEquals(java.util.UUID.fromString(IDEMPOTENCY), transaction.idempotencyKey());
         assertEquals(1, transaction.sequence());
+        assertEquals(1, transaction.revision());
         assertEquals(7, transaction.tickCounterBefore());
         assertEquals("minecraft:overworld", transaction.dimension());
         assertEquals(32, transaction.x());
@@ -38,6 +39,7 @@ final class M3TickTransactionTest {
                 encoded(2, 8, expectedMarker), WORLD_ID, EPOCH, IDEMPOTENCY, 2, 8, expectedMarker);
 
         assertEquals("minecraft:iron_block", transaction.blockId());
+        assertEquals(2, transaction.revision());
         assertEquals(expectedMarker, transaction.position());
     }
 
@@ -98,7 +100,7 @@ final class M3TickTransactionTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
-                        valid.replace("|3|763|", "|2|763|"),
+                        valid.replace("|4|763|", "|3|763|"),
                         WORLD_ID,
                         EPOCH,
                         IDEMPOTENCY,
@@ -129,6 +131,26 @@ final class M3TickTransactionTest {
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
                         valid + "|extra", WORLD_ID, EPOCH, IDEMPOTENCY, 1, 7, expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(
+                        valid.substring(0, valid.lastIndexOf('|') + 1) + "0",
+                        WORLD_ID,
+                        EPOCH,
+                        IDEMPOTENCY,
+                        1,
+                        7,
+                        expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(
+                        valid.substring(0, valid.lastIndexOf('|') + 1) + "2",
+                        WORLD_ID,
+                        EPOCH,
+                        IDEMPOTENCY,
+                        1,
+                        7,
+                        expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
@@ -195,7 +217,7 @@ final class M3TickTransactionTest {
 
     private static String encoded(long sequence, int tickCounterBefore, BlockPos markerPosition) {
         String block = (sequence & 1L) == 1L ? "minecraft:gold_block" : "minecraft:iron_block";
-        return "RSFT|3|763|"
+        return "RSFT|4|763|"
                 + WORLD_ID
                 + "|"
                 + EPOCH
@@ -212,6 +234,8 @@ final class M3TickTransactionTest {
                 + "|"
                 + markerPosition.getZ()
                 + "|"
-                + block;
+                + block
+                + "|"
+                + sequence;
     }
 }
