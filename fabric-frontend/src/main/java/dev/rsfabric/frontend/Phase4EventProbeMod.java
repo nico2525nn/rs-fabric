@@ -18,6 +18,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
 
 /** Internal listener used to verify Rust-originated guarded Fabric event dispatch. */
@@ -102,7 +103,17 @@ public final class Phase4EventProbeMod implements ModInitializer {
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
-            M3TickTransactionApplier.prepareMarkerChunk(server);
+            BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
+            Object registered = invokeBridge(
+                    "registerM3MarkerPosition",
+                    new Class<?>[] {Object.class, int.class, int.class, int.class},
+                    server,
+                    markerPosition.getX(),
+                    markerPosition.getY(),
+                    markerPosition.getZ());
+            if (!Boolean.TRUE.equals(registered)) {
+                throw new IllegalStateException("Rust did not bind the prepared M3 marker position");
+            }
         }
     }
 

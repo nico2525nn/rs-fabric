@@ -32,7 +32,7 @@ public final class M3TickTransactionApplier {
      * gated tick. Production transaction application still requires an already-loaded chunk and
      * never loads one on demand.
      */
-    public static void prepareMarkerChunk(MinecraftServer server) {
+    public static BlockPos prepareMarkerChunk(MinecraftServer server) {
         if (server == null || !server.isOnThread()) {
             throw new IllegalStateException("M3 marker fixture must be prepared on the server thread");
         }
@@ -42,12 +42,18 @@ public final class M3TickTransactionApplier {
         }
         BlockPos spawn = world.getSpawnPos();
         BlockPos position = new BlockPos(spawn.getX(), 80, spawn.getZ());
-        markerPosition = position;
+        if (position.getX() == 0 && position.getZ() == 0) {
+            position = position.add(1, 0, 0);
+        }
         persistencePosition = null;
+        if (!world.isInBuildLimit(position) || !world.getWorldBorder().contains(position)) {
+            throw new IllegalStateException("M3 marker fixture position is outside the overworld build bounds");
+        }
         world.getChunk(position.getX() >> 4, position.getZ() >> 4);
         if (!world.isChunkLoaded(position)) {
             throw new IllegalStateException("M3 marker fixture chunk failed to load before the first tick");
         }
+        markerPosition = position;
         System.out.printf(
                 "RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=%d chunk_z=%d position=%s loaded=true%n",
                 position.getX() >> 4,
@@ -114,6 +120,7 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
+        return position;
     }
 
     private static void reportExpectedPersistenceItem() {
@@ -248,9 +255,19 @@ public final class M3TickTransactionApplier {
 
     public static boolean apply(
             MinecraftServer server, String encoded, long expectedSequence, int expectedTickCounterBefore) {
+        if (server == null || !server.isOnThread()) {
+            System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=off-server-thread");
+            return false;
+        }
+        BlockPos expectedPosition = markerPosition;
+        if (expectedPosition == null) {
+            System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=marker-position-not-registered");
+            return false;
+        }
         final M3TickTransaction transaction;
         try {
-            transaction = M3TickTransaction.decode(encoded, expectedSequence, expectedTickCounterBefore);
+            transaction = M3TickTransaction.decode(
+                    encoded, expectedSequence, expectedTickCounterBefore, expectedPosition);
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=%s%n",
@@ -258,15 +275,20 @@ public final class M3TickTransactionApplier {
                     error.getMessage());
             return false;
         }
-        if (server == null || !server.isOnThread()) {
-            System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=off-server-thread");
-            return false;
-        }
-
         ServerWorld world = server.getOverworld();
-        BlockPos position = markerPosition;
-        if (world == null || position == null || !world.isChunkLoaded(position)) {
-            System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=marker-chunk-not-loaded");
+        BlockPos position = transaction.position();
+        if (world == null
+                || !"minecraft:overworld".equals(world.getRegistryKey().getValue().toString())
+                || !position.equals(expectedPosition)
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=marker-position-invalid "
+                            + "transaction_position=%s expected_position=%s%n",
+                    transaction.sequence(),
+                    position,
+                    expectedPosition);
             return false;
         }
         BlockState desiredState = switch (transaction.blockId()) {
@@ -287,10 +309,12 @@ public final class M3TickTransactionApplier {
         LAST_BLOCK_ID = transaction.blockId();
         if (applied == 1 || applied % 20 == 0) {
             System.out.printf(
-                    "RS_FABRIC_M3_TRANSACTION_APPLIED count=%d sequence=%d dimension=%s position=%s block=%s%n",
+                    "RS_FABRIC_M3_TRANSACTION_APPLIED count=%d sequence=%d dimension=%s "
+                            + "transaction_position=%s applied_position=%s block=%s%n",
                     applied,
                     transaction.sequence(),
                     transaction.dimension(),
+                    position,
                     position,
                     transaction.blockId());
         }

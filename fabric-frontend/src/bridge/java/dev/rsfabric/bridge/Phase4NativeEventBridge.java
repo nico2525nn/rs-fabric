@@ -53,6 +53,8 @@ public final class Phase4NativeEventBridge {
 
     private static native void onRuntimeRequirement(String kind, String subject);
 
+    private static native boolean nativeRegisterM3MarkerPosition(Object server, int x, int y, int z);
+
     private static native long nativeRequestM3Tick(Object server, int tickCounterBefore);
 
     private static native boolean nativeBeginM3Tick(Object server, long sequence);
@@ -135,6 +137,13 @@ public final class Phase4NativeEventBridge {
 
     public static String m3PlayerSessionFailure(long generation) {
         return M3_PLAYER_SESSION.failure(generation);
+    }
+
+    public static boolean registerM3MarkerPosition(Object server, int x, int y, int z) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+            return false;
+        }
+        return nativeRegisterM3MarkerPosition(server, x, y, z);
     }
 
     public static long requestM3Tick(Object server, int tickCounterBefore) {
