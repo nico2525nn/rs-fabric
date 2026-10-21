@@ -295,6 +295,7 @@ public final class M3TickTransactionApplier {
                     encoded,
                     System.getProperty("rsfabric.m3.worldId", ""),
                     System.getProperty("rsfabric.m3.tickEpoch", ""),
+                    M3PlayerSessionBridge.activeTickIdempotencyKey(server, expectedSequence),
                     expectedSequence,
                     expectedTickCounterBefore,
                     expectedPosition);

@@ -49,6 +49,8 @@ public final class M3PlayerSessionBridge {
     private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
+    private static final Method TICK_IDEMPOTENCY_KEY = bridgeMethod(
+            "m3TickIdempotencyKey", Object.class, long.class);
     private static final Method RECORD_WORLD_SNAPSHOT = bridgeMethod(
             "recordM3WorldSnapshot",
             Object.class,
@@ -200,6 +202,23 @@ public final class M3PlayerSessionBridge {
         observedTargetStateId = -1;
         interactionWorldChangeObserved = false;
         injectedWorldSnapshotSequenceMismatch = false;
+    }
+
+    /** Returns the key from Rust's active consumed tick permit, not from its payload. */
+    public static String activeTickIdempotencyKey(MinecraftServer server, long sequence) {
+        if (server == null || sequence <= 0 || !server.isOnThread()) {
+            return "";
+        }
+        try {
+            Object result = invoke(TICK_IDEMPOTENCY_KEY, server, sequence);
+            return result instanceof String value ? value : "";
+        } catch (ReflectiveOperationException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_IDEMPOTENCY_KEY_FAILURE sequence=%d error=%s%n",
+                    sequence,
+                    error.getClass().getSimpleName());
+            return "";
+        }
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */

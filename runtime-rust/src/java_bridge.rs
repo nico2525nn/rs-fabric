@@ -2719,6 +2719,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_take_tick_transaction as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3TickIdempotencyKey"),
+                            jni_str!("(Ljava/lang/Object;J)Ljava/lang/String;"),
+                            m3_tick_idempotency_key as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeAcknowledgeM3Tick"),
                             jni_str!("(Ljava/lang/Object;JI)Z"),
                             m3_acknowledge_tick as *mut std::ffi::c_void,
@@ -3285,6 +3290,42 @@ extern "system" fn m3_take_tick_transaction<'local>(
                 environment.new_string(payload)
             },
         )
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_tick_idempotency_key<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+) -> jni::objects::JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jni::objects::JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 idempotency-key callback arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 idempotency-key callback arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            match gate.active_transaction_idempotency_key(sequence as u64) {
+                Some(idempotency_key) => environment.new_string(idempotency_key.to_string()),
+                None => {
+                    callbacks.fail(format!(
+                        "M3 idempotency key requested without the active consumed permit: sequence={sequence}"
+                    ));
+                    environment.new_string("")
+                }
+            }
+        })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 

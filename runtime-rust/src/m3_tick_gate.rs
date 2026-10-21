@@ -216,6 +216,17 @@ impl<'world> M3TickGate<'world> {
         Some(bytes)
     }
 
+    /// Returns the idempotency key only while this exact permit has started
+    /// and its transaction has been consumed by the Java server thread.
+    pub fn active_transaction_idempotency_key(&self, sequence: u64) -> Option<Uuid> {
+        let state = lock_state(&self.state);
+        if !state.coordinator.is_admitted() || !state.tick_started || !state.transaction_taken {
+            return None;
+        }
+        let permit = state.permit.as_ref()?;
+        (permit.sequence() == sequence).then_some(permit.idempotency_key())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn record_world_snapshot(
         &self,
@@ -441,12 +452,22 @@ mod tests {
             assert_eq!(gate.granted_ticks(), 1);
             let sequence = waiter.join().unwrap().unwrap();
             assert_eq!(sequence, 1);
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert!(gate.begin_tick(sequence));
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             let transaction = gate.take_started_transaction(sequence).unwrap();
             let transaction = std::str::from_utf8(&transaction).unwrap();
             assert!(transaction.starts_with("RSFT|3|763|"));
             assert!(transaction
                 .ends_with("|1|SET_BLOCK|minecraft:overworld|32|80|-64|minecraft:gold_block"));
+            let key = transaction.split('|').nth(6).unwrap();
+            assert_eq!(
+                gate.active_transaction_idempotency_key(sequence)
+                    .unwrap()
+                    .to_string(),
+                key
+            );
+            assert_eq!(gate.active_transaction_idempotency_key(sequence + 1), None);
             assert!(gate.take_started_transaction(sequence).is_none());
             gate.record_world_snapshot(
                 sequence,
@@ -468,6 +489,7 @@ mod tests {
             assert_eq!(snapshot.player_uuid(), Uuid::from_u128(5));
             assert_eq!(snapshot.block_id(), "minecraft:air");
             assert!(gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), None);
