@@ -1,8 +1,11 @@
 package dev.rsfabric.frontend;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 final class M3WorldTickDomainTraceTest {
@@ -76,5 +79,94 @@ final class M3WorldTickDomainTraceTest {
         assertTrue(missingRequired.begin(server, world, M3WorldTickDomainTrace.Domain.WORLD_BORDER));
         assertTrue(missingRequired.end(server, world, M3WorldTickDomainTrace.Domain.WORLD_BORDER));
         assertFalse(missingRequired.complete(server, world));
+    }
+
+    @Test
+    void tracesEveryCapturedWorldAndKeepsPerDimensionCountsSeparate() {
+        Object server = new Object();
+        Object overworld = new Object();
+        Object end = new Object();
+        Object nether = new Object();
+        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(server, 7);
+        List<M3WorldDispatchTrace.WorldRef> captured = List.of(
+                new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"),
+                new M3WorldDispatchTrace.WorldRef(end, "minecraft:the_end"),
+                new M3WorldDispatchTrace.WorldRef(nether, "minecraft:the_nether"));
+
+        assertTrue(worlds.begin(server, captured));
+        completeWorld(worlds, server, overworld, "minecraft:overworld", false);
+        completeWorld(worlds, server, end, "minecraft:the_end", true);
+        completeWorld(worlds, server, nether, "minecraft:the_nether", false);
+        assertTrue(worlds.complete(server));
+
+        Map<String, Map<String, Long>> counts = worlds.countsByDimension();
+        assertEquals(3, counts.size());
+        for (String dimension : List.of("minecraft:overworld", "minecraft:the_nether")) {
+            for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+                assertEquals(1L, counts.get(dimension).get(domain.id()), dimension + "/" + domain.id());
+            }
+        }
+        assertEquals(
+                0L,
+                counts.get("minecraft:the_end").get(M3WorldTickDomainTrace.Domain.ENTITIES.id()));
+        assertEquals(
+                0L,
+                counts.get("minecraft:the_end").get(M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES.id()));
+        assertEquals(3, worlds.completedWorldCount());
+        assertEquals(3, worlds.expectedWorldCount());
+    }
+
+    @Test
+    void rejectsUncapturedIdentityAndDimensionSubstitution() {
+        Object server = new Object();
+        Object overworld = new Object();
+        Object other = new Object();
+        M3WorldTickDomainTrace.WorldSet unknownIdentity = new M3WorldTickDomainTrace.WorldSet(server, 8);
+        assertTrue(unknownIdentity.begin(server, List.of(
+                new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
+        assertFalse(unknownIdentity.begin(server, other, "minecraft:overworld", REQUIRED_ORDER[0]));
+
+        M3WorldTickDomainTrace.WorldSet trace = new M3WorldTickDomainTrace.WorldSet(server, 8);
+        assertTrue(trace.begin(server, List.of(
+                new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
+        assertFalse(trace.begin(server, other, "minecraft:overworld", REQUIRED_ORDER[0]));
+
+        M3WorldTickDomainTrace.WorldSet mismatchedDimension = new M3WorldTickDomainTrace.WorldSet(server, 9);
+        assertTrue(mismatchedDimension.begin(server, List.of(
+                new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"))));
+        assertFalse(mismatchedDimension.begin(server, overworld, "minecraft:the_end", REQUIRED_ORDER[0]));
+    }
+
+    @Test
+    void rejectsMissingWorldCompletionBeforeTheWholeDispatchCanComplete() {
+        Object server = new Object();
+        Object overworld = new Object();
+        Object nether = new Object();
+        M3WorldTickDomainTrace.WorldSet worlds = new M3WorldTickDomainTrace.WorldSet(server, 10);
+        assertTrue(worlds.begin(server, List.of(
+                new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"),
+                new M3WorldDispatchTrace.WorldRef(nether, "minecraft:the_nether"))));
+        completeWorld(worlds, server, overworld, "minecraft:overworld", false);
+        assertFalse(worlds.complete(server));
+        assertEquals(1, worlds.completedWorldCount());
+        assertEquals(2, worlds.expectedWorldCount());
+    }
+
+    private static void completeWorld(
+            M3WorldTickDomainTrace.WorldSet worlds,
+            Object server,
+            Object world,
+            String dimension,
+            boolean omitIdleOptionalDomains) {
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (omitIdleOptionalDomains
+                    && (domain == M3WorldTickDomainTrace.Domain.ENTITIES
+                            || domain == M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES)) {
+                continue;
+            }
+            assertTrue(worlds.begin(server, world, dimension, domain));
+            assertTrue(worlds.end(server, world, dimension, domain));
+        }
+        assertTrue(worlds.completeWorld(server, world, dimension));
     }
 }
