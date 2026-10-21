@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-21T12:59:10Z
+Updated: 2026-10-21T13:02:27Z
 
 - Base main SHA: 1d89de54830346f28e04f5b0d098c322875b70c4 (PR #108 merge; tree e905092bde7d5e4d1c8e15bdd1a0aaba3fc0231c).
 - Current branch / worktree: goal/docs-pr108-all-world-domain /run/media/nico/d/学校/app/rs-fabric-docs-pr108-all-world-domain; isolated ledger worktree from merged main, with no direct main changes.
@@ -76,7 +76,7 @@ Updated: 2026-10-21T12:59:10Z
 
 ## Next executable actions
 
-1. Extend the pinned M3 per-domain phase trace from the Overworld to every captured world (Overworld, End, Nether), then prove the owner mask runs each Java-owned body once and suppresses only the exact Rust-owned Java body. Fail closed for missing/bypassed hooks or callback-reachable mutable state.
+1. Implement a per-world, per-tick owner map bound to exact captured world identities, dimensions, permit sequence, and pinned domain set. Require one explicit owner per domain, run each Java-owned body once, skip a pinned Java body only when its validated Rust-owned transaction is ready, and fail closed for missing, stale, or unknown ownership and callback-reachable mutable state.
 2. Implement and prove the Java persistence participant and revision/flush boundary, then complete the M3 save/reload and fault matrix. This opt-in Java-owned tick slice does not close M3; do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
 3. Continue every remaining M0–M12 acceptance condition in `PLAN2.md` dependency order. Keep ordinary Hybrid disabled until its conservative selector and sole-authority evidence are complete, and keep this Goal active through same-RC M12 acceptance.
 
