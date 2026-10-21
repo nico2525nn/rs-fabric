@@ -47,6 +47,10 @@ public final class M3UnsafeWorldSaveGuard {
         private boolean hasProtection() {
             return hasPendingAcknowledgements() || !permanentlyBlockedChunks.isEmpty();
         }
+
+        private boolean canBeDiscarded() {
+            return !hasProtection() && deferredSaves.isEmpty();
+        }
     }
 
     private M3UnsafeWorldSaveGuard() {}
@@ -97,7 +101,7 @@ public final class M3UnsafeWorldSaveGuard {
         }
     }
 
-    /** Releases the acknowledged chunk holds and reports whether a whole-world save must be replayed. */
+    /** Releases the acknowledged chunk holds without consuming deferred-save requests. */
     public static synchronized boolean releaseChunkSaveAfterAcknowledgement(Object server, long sequence) {
         if (server == null || sequence <= 0) {
             throw new IllegalArgumentException("chunk-save acknowledgement requires a server and positive sequence");
@@ -108,14 +112,46 @@ public final class M3UnsafeWorldSaveGuard {
             GuardedWorld guarded = guardedIterator.next();
             if (guarded.server.get() == server) {
                 releaseSequence(guarded, sequence);
-                deferredSaveRequested |= guarded.deferredSaves.remove(sequence)
+                deferredSaveRequested |= !guarded.deferredSaves.isEmpty()
                         && !guarded.hasPendingAcknowledgements();
-                if (!guarded.hasProtection()) {
+                if (guarded.canBeDiscarded()) {
                     guardedIterator.remove();
                 }
             }
         }
         return deferredSaveRequested;
+    }
+
+    /**
+     * Reports a deferred full-world save that is ready to replay after all acknowledged holds clear.
+     * The request remains recorded until a successful full save explicitly completes it.
+     */
+    public static synchronized boolean hasDeferredWorldSaveReadyForReplay(Object server) {
+        if (server == null) {
+            throw new IllegalArgumentException("deferred world-save lookup requires a server");
+        }
+        discardCollectedWorlds();
+        return GUARDED_WORLDS.stream().anyMatch(guarded -> guarded.server.get() == server
+                && !guarded.hasPendingAcknowledgements()
+                && !guarded.deferredSaves.isEmpty());
+    }
+
+    /** Clears only deferred-save requests covered by a completed save for this server. */
+    public static synchronized void completeDeferredWorldSavesAfterSuccessfulSave(Object server) {
+        if (server == null) {
+            throw new IllegalArgumentException("deferred world-save completion requires a server");
+        }
+        discardCollectedWorlds();
+        for (Iterator<GuardedWorld> guardedIterator = GUARDED_WORLDS.iterator(); guardedIterator.hasNext(); ) {
+            GuardedWorld guarded = guardedIterator.next();
+            if (guarded.server.get() != server || guarded.hasPendingAcknowledgements()) {
+                continue;
+            }
+            guarded.deferredSaves.clear();
+            if (guarded.canBeDiscarded()) {
+                guardedIterator.remove();
+            }
+        }
     }
 
     /** Returns true only for the exact world and chunk protected by an unacknowledged or tainted mutation. */
@@ -186,7 +222,7 @@ public final class M3UnsafeWorldSaveGuard {
     }
 
     private static void removeIfUnprotected(GuardedWorld guarded) {
-        if (!guarded.hasProtection()) {
+        if (guarded.canBeDiscarded()) {
             GUARDED_WORLDS.remove(guarded);
         }
     }

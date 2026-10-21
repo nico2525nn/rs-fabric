@@ -48,7 +48,11 @@ final class M3UnsafeWorldSaveGuardTest {
         assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, world, CHUNK_A));
         assertTrue(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, 3));
         assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, world, CHUNK_A));
+        assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
         assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, anotherWorld, CHUNK_A));
+
+        M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
+        assertFalse(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
 
         M3UnsafeWorldSaveGuard.preventChunkSave(server, anotherWorld, CHUNK_B);
         assertFalse(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, 4));
@@ -81,6 +85,26 @@ final class M3UnsafeWorldSaveGuardTest {
         assertTrue(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, 11));
         assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, world, CHUNK_A));
         assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, world, CHUNK_B));
+        assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
+        M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
+        assertFalse(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
+    }
+
+    @Test
+    void deferredSaveRequestSurvivesUntilTheMatchingServerCompletesASave() {
+        Object server = new Object();
+        Object world = new Object();
+        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(server, world, 13, CHUNK_A);
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
+
+        assertTrue(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, 13));
+        assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
+
+        // A save from another server cannot consume this server's request.
+        M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(new Object());
+        assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
+        M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
+        assertFalse(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
     }
 
     @Test

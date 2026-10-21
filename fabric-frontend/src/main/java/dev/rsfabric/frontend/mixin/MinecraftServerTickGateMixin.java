@@ -1,9 +1,10 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.frontend.M3AcknowledgedTickPostCommit;
+import dev.rsfabric.frontend.M3DeferredChunkUnloads;
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
-import dev.rsfabric.frontend.M3PlayerSessionBridge;
-import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -131,12 +133,33 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         MinecraftServer server = (MinecraftServer) (Object) this;
-        boolean deferredSaveRequested = M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
-        M3DeferredChunkUnloads.retryAll(server);
-        if (deferredSaveRequested) {
-            // Minecraft's autosave runs inside tick() before this RETURN injection. If it was
-            // deferred while the mutation was unacknowledged, replay it only after Rust commits.
-            server.saveAll(true, false, false);
+        M3AcknowledgedTickPostCommit.finish(
+                server,
+                sequence,
+                () -> {
+                    // Minecraft's autosave runs inside tick() before this RETURN injection. If it
+                    // was deferred while the mutation was unacknowledged, replay it only after Rust
+                    // commits and before a guarded unload callback can run.
+                    if (!server.saveAll(true, false, false)) {
+                        System.err.println(
+                                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false");
+                    }
+                },
+                () -> M3DeferredChunkUnloads.retryAll(server));
+    }
+
+    @Inject(
+            method = "save(ZZZ)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$completeM3DeferredSavesAfterWorldSave(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        if (callbackInfo.getReturnValueZ()) {
+            M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave((MinecraftServer) (Object) this);
         }
     }
 

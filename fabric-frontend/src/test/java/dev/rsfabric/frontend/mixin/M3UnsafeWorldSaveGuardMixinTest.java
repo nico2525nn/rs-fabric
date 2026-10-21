@@ -33,6 +33,21 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
+    void successfulMinecraftWorldSaveCompletesDeferredSaveRequests() {
+        Inject injection = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
+                .map(method -> method.getAnnotation(Inject.class))
+                .filter(candidate -> candidate != null
+                        && Arrays.asList(candidate.method()).contains("save(ZZZ)Z"))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals("RETURN", injection.at()[0].value());
+        assertFalse(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
     void chunkSerializerGuardCancelsBeforeTheChunkIsSerializedOrQueued() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .map(method -> method.getAnnotation(Inject.class))
