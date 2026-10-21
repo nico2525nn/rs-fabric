@@ -43,6 +43,8 @@ M3_PLAYER_QUEUE_OVERFLOW_MODE = "m3-player-queue-overflow"
 M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE = "m3-player-queue-byte-overflow"
 M3_PLAYER_PERSISTENCE_SEED_MODE = "m3-player-persistence-seed"
 M3_PLAYER_PERSISTENCE_RELOAD_MODE = "m3-player-persistence-reload"
+M3_WORLD_COMMIT_RESTART_SEED_MODE = "m3-world-commit-restart-seed"
+M3_WORLD_COMMIT_RESTART_RELOAD_MODE = "m3-world-commit-restart-reload"
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
 M3_PERSISTED_DIAMOND_COUNT = 3
 M3_PLAYER_INVENTORY_SLOT = 0
@@ -1681,11 +1683,13 @@ def launch_scenario(
     existing_run_directory=None,
     java_world_authority_ticks=False,
     m3_chunk_serializer_failure=False,
+    m3_world_commit_restart_phase=None,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
     persistence_position = None
     persistence_seed_state_id = None
+    world_commit_restart_manifest_data = None
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -1773,6 +1777,71 @@ def launch_scenario(
             f"region_file={region_file.name} region_sha256={manifest['region_sha256']} "
             f"player_uuid={manifest['player_uuid']} playerdata_file={manifest['playerdata_file']} "
             f"playerdata_sha256={manifest['playerdata_sha256']}",
+            flush=True,
+        )
+    elif m3_world_commit_restart_phase == "reload":
+        if mode != "m3-tick-gate" or existing_run_directory is None:
+            raise RuntimeError("M3 world-commit reload requires its original marker-fixture scenario")
+        run_directory = Path(existing_run_directory)
+        reject_symlink_path(cache_root, run_directory)
+        marker = run_directory / SCENARIO_DIRECTORY_MARKER
+        reject_symlink_path(cache_root, marker)
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+            raise RuntimeError(f"refusing to reuse an unowned M3 world-commit scenario directory: {run_directory}")
+        manifest_path = run_directory / ".rs-fabric-m3-world-commit-restart.json"
+        reject_symlink_path(cache_root, manifest_path)
+        try:
+            world_commit_restart_manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"M3 world-commit restart manifest is missing or invalid: {manifest_path}") from error
+        required_manifest_fields = {
+            "schema", "world_id", "sequence", "revision", "dimension", "position", "after_block_id",
+            "after_state_id", "world_identity_sha256", "participant_sha256", "region_file", "region_sha256",
+        }
+        if (
+            set(world_commit_restart_manifest_data) != required_manifest_fields
+            or world_commit_restart_manifest_data["schema"] != 1
+            or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                                world_commit_restart_manifest_data["world_id"])
+            or world_commit_restart_manifest_data["dimension"] != "minecraft:overworld"
+            or world_commit_restart_manifest_data["after_block_id"] not in ("minecraft:gold_block", "minecraft:iron_block")
+            or not isinstance(world_commit_restart_manifest_data["position"], list)
+            or len(world_commit_restart_manifest_data["position"]) != 3
+            or any(type(value) is not int for value in world_commit_restart_manifest_data["position"])
+            or any(type(world_commit_restart_manifest_data[key]) is not int or world_commit_restart_manifest_data[key] <= 0
+                   for key in ("sequence", "revision", "after_state_id"))
+            or any(not re.fullmatch(r"[0-9a-f]{64}", world_commit_restart_manifest_data[key])
+                   for key in ("world_identity_sha256", "participant_sha256", "region_sha256"))
+        ):
+            raise RuntimeError(f"M3 world-commit restart manifest has invalid fields: {manifest_path}")
+        properties_path = run_directory / "server.properties"
+        reject_symlink_path(cache_root, properties_path)
+        properties = properties_path.read_text(encoding="utf-8")
+        port_match = re.search(r"^server-port=(\d+)\s*$", properties, re.MULTILINE)
+        if not port_match:
+            raise RuntimeError(f"M3 world-commit scenario has no server-port: {run_directory}")
+        java_port = int(port_match.group(1))
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        position = tuple(world_commit_restart_manifest_data["position"])
+        region_file = m3_persistence_region_file(run_directory, position)
+        for path in (world_identity, participant_file, region_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise RuntimeError(f"M3 world-commit restart artifact is missing: {path}")
+        if (
+            sha256_file(world_identity) != world_commit_restart_manifest_data["world_identity_sha256"]
+            or sha256_file(participant_file) != world_commit_restart_manifest_data["participant_sha256"]
+            or region_file.name != world_commit_restart_manifest_data["region_file"]
+            or sha256_file(region_file) != world_commit_restart_manifest_data["region_sha256"]
+        ):
+            raise RuntimeError("M3 world-commit scenario changed between process runs")
+        print(
+            f"M3_WORLD_COMMIT_SCENARIO_REUSED world_id={world_commit_restart_manifest_data['world_id']} "
+            f"revision={world_commit_restart_manifest_data['revision']} position={position} "
+            f"participant_sha256={world_commit_restart_manifest_data['participant_sha256']} "
+            f"region_sha256={world_commit_restart_manifest_data['region_sha256']}",
             flush=True,
         )
     else:
@@ -1937,6 +2006,7 @@ def launch_scenario(
     m3_player_persistence_packet_id = None
     m3_player_persistence_player_evidence = None
     m3_player_persistence_inventory_evidence = None
+    world_commit_restart_seed_data = None
     observed_persistence_position = None
     observed_persistence_state_id = None
     m3_failure_client_output = None
@@ -3023,10 +3093,13 @@ def launch_scenario(
                 registered_marker_position = m3_registered_marker_position(seen)
                 applied_marker_positions = m3_applied_marker_positions(seen)
                 final_commit = re.search(
-                    r"RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence=(\d+) revision=(\d+) "
-                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
-                    r"before=(\S+) before_state_id=(\d+) after=(\S+) after_state_id=(\d+) "
-                    r"live_applied=true physical_writer=java durable=false",
+                    r"RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence=(?P<sequence>\d+) revision=(?P<revision>\d+) "
+                    r"baseline_revision=(?P<baseline_revision>\d+) durable_revision=(?P<durable_revision>\d+) "
+                    r"dimension=(?P<dimension>\S+) "
+                    r"position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) "
+                    r"before=(?P<before>\S+) before_state_id=(?P<before_state_id>\d+) "
+                    r"after=(?P<after>\S+) after_state_id=(?P<after_state_id>\d+) "
+                    r"live_applied=true physical_writer=java durable=(?P<durable>true|false)",
                     combined,
                 )
                 marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
@@ -3055,11 +3128,16 @@ def launch_scenario(
                     or transaction_summary[3] != expected_final_block
                     or (mode == "m3-tick-gate" and (
                         not final_commit
-                        or int(final_commit.group(1)) != java_acks
-                        or int(final_commit.group(2)) != java_acks
-                        or final_commit.group(3) != "minecraft:overworld"
-                        or tuple(map(int, final_commit.groups()[3:6])) != expected_marker_position
-                        or final_commit.group(9) != expected_final_block
+                        or int(final_commit.group("sequence")) != java_acks
+                        or int(final_commit.group("revision"))
+                        != int(final_commit.group("baseline_revision")) + java_acks
+                        or int(final_commit.group("durable_revision")) > int(final_commit.group("revision"))
+                        or (final_commit.group("durable") == "true")
+                        != (int(final_commit.group("durable_revision")) >= int(final_commit.group("revision")))
+                        or final_commit.group("dimension") != "minecraft:overworld"
+                        or tuple(int(final_commit.group(axis)) for axis in ("x", "y", "z"))
+                        != expected_marker_position
+                        or final_commit.group("after") != expected_final_block
                     ))
                     or not markers_are_ordered(
                         combined,
@@ -3090,6 +3168,96 @@ def launch_scenario(
                     f"expired Rust permit was not cancelled before the first Minecraft tick: "
                     f"{completion} / {observer_line}"
                 )
+            if m3_world_commit_restart_phase is not None:
+                baseline_restored = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=(\S+) sequence=(\d+) "
+                    r"revision=(\d+) dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
+                    r"after=(\S+) after_state_id=(\d+) digest=([0-9a-f]{64})",
+                    combined,
+                )
+                baseline_accepted = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=(\d+)", combined
+                )
+                first_receipts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=(\S+) epoch=(\S+) "
+                    r"idempotency_key=(\S+) sequence=1 revision=(\d+) dimension=(\S+) "
+                    r"position=(-?\d+),(-?\d+),(-?\d+) before=(\S+) before_state_id=(\d+) "
+                    r"after=(\S+) after_state_id=(\d+) live_applied=true physical_writer=java durable=false",
+                    combined,
+                )
+                if not final_commit or len(first_receipts) != 1:
+                    raise AssertionError(
+                        "M3 world-commit restart did not report its final receipt and unique first-tick receipt"
+                    )
+                first_receipt = first_receipts[0]
+                if m3_world_commit_restart_phase == "seed":
+                    if (
+                        baseline_restored
+                        or baseline_accepted
+                        or int(final_commit.group("baseline_revision")) != 0
+                        or int(final_commit.group("sequence")) != java_acks
+                        or int(final_commit.group("revision")) != java_acks
+                        or first_receipt[0] == ""
+                        or int(first_receipt[3]) != 1
+                        or first_receipt[4] != "minecraft:overworld"
+                        or tuple(map(int, first_receipt[5:8])) != expected_marker_position
+                        or first_receipt[10] != "minecraft:gold_block"
+                        or int(first_receipt[11]) <= 0
+                    ):
+                        raise AssertionError(
+                            "M3 marker-fixture seed did not start at revision zero and finish at its local ACK count"
+                        )
+                    world_commit_restart_seed_data = {
+                        "schema": 1,
+                        "world_id": first_receipt[0],
+                        "sequence": int(final_commit.group("sequence")),
+                        "revision": int(final_commit.group("revision")),
+                        "dimension": final_commit.group("dimension"),
+                        "position": [int(final_commit.group(axis)) for axis in ("x", "y", "z")],
+                        "after_block_id": final_commit.group("after"),
+                        "after_state_id": int(final_commit.group("after_state_id")),
+                    }
+                elif m3_world_commit_restart_phase == "reload":
+                    manifest = world_commit_restart_manifest_data
+                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    if (
+                        manifest is None
+                        or restored is None
+                        or len(baseline_restored) != 1
+                        or len(baseline_accepted) != 1
+                        or int(baseline_accepted[0]) != manifest["revision"]
+                        or restored[0] != manifest["world_id"]
+                        or int(restored[1]) != manifest["sequence"]
+                        or int(restored[2]) != manifest["revision"]
+                        or restored[3] != manifest["dimension"]
+                        or tuple(map(int, restored[4:7])) != tuple(manifest["position"])
+                        or restored[7] != manifest["after_block_id"]
+                        or int(restored[8]) != manifest["after_state_id"]
+                        or first_receipt[0] != manifest["world_id"]
+                        or int(first_receipt[3]) != manifest["revision"] + 1
+                        or first_receipt[4] != manifest["dimension"]
+                        or tuple(map(int, first_receipt[5:8])) != tuple(manifest["position"])
+                        or first_receipt[10] != "minecraft:gold_block"
+                        or int(first_receipt[11]) <= 0
+                        or int(final_commit.group("baseline_revision")) != manifest["revision"]
+                        or int(final_commit.group("revision")) != manifest["revision"] + java_acks
+                    ):
+                        raise AssertionError(
+                            "M3 process restart did not restore the exact persisted marker receipt and advance "
+                            f"its revision independently of the reset tick sequence: baseline={restored} "
+                            f"first_receipt={first_receipt} final={final_commit.groupdict() if final_commit else None}"
+                        )
+                    if not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED",
+                            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED",
+                            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
+                        ),
+                    ):
+                        raise AssertionError("M3 world-commit baseline was not restored before the first new tick")
+                else:
+                    raise RuntimeError(f"unknown M3 world-commit restart phase: {m3_world_commit_restart_phase}")
             if m3_chunk_serializer_failure:
                 injection_count = combined.count("RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_INJECTED")
                 serializer_exception_count = combined.count(
@@ -3114,6 +3282,22 @@ def launch_scenario(
                 vanilla_failed_save = bool(failure_result) and (
                     f"Failed to save chunk {failure_result.group(2)},{failure_result.group(3)}" in combined
                 )
+                deferred_durability = re.findall(
+                    r"RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=(\d+) "
+                    r"reason=exact-chunk-save-incomplete",
+                    combined,
+                )
+                durable_accepts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
+                    r"durable_revision=(\d+)",
+                    combined,
+                )
+                durable_receipts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+                    r"flush=true participant_readback=true chunk_clean=true digest=([0-9a-f]{64}) durable=true",
+                    combined,
+                )
                 if (
                     injection_count != 1
                     or serializer_exception_count != 1
@@ -3122,13 +3306,24 @@ def launch_scenario(
                     or not failure_result
                     or not recovered_result
                     or failure_result.groups() != recovered_result.groups()
+                    or deferred_durability != ["1"]
+                    or durable_accepts != [("1", "1", "1")]
+                    or len(durable_receipts) != 1
+                    or tuple(durable_receipts[0][1:3]) != ("1", "1")
+                    or durable_receipts[0][3] != "minecraft:overworld"
+                    or int(durable_receipts[0][5]) != 80
+                    or (int(durable_receipts[0][4]) // 16, int(durable_receipts[0][6]) // 16)
+                    != (int(failure_result.group(2)), int(failure_result.group(3)))
                     or not markers_are_ordered(
                         combined,
                         (
                             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_INJECTED",
                             "java.lang.IllegalStateException: injected one M3 marker chunk serializer failure",
+                            "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=1",
                             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_OBSERVED",
                             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RESULT",
+                            "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=1 revision=1",
+                            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=",
                             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RECOVERED",
                         ),
                     )
@@ -3808,6 +4003,68 @@ def launch_scenario(
                 f"diamond_item_id={m3_player_persistence_player_evidence['item_id']} count={M3_PERSISTED_DIAMOND_COUNT}",
                 flush=True,
             )
+    if m3_world_commit_restart_phase is not None:
+        for marker in (
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        ):
+            if marker not in combined:
+                raise AssertionError(f"M3 world-commit {m3_world_commit_restart_phase} missed save/stop boundary: {marker}")
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        level_data = world_root / "level.dat"
+        region_file = m3_persistence_region_file(
+            run_directory,
+            tuple(world_commit_restart_seed_data["position"])
+            if m3_world_commit_restart_phase == "seed"
+            else tuple(world_commit_restart_manifest_data["position"]),
+        )
+        for path in (world_identity, participant_file, level_data, region_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise AssertionError(f"M3 world-commit {m3_world_commit_restart_phase} artifact is missing: {path}")
+        identity_digest = sha256_file(world_identity)
+        participant_digest = sha256_file(participant_file)
+        region_digest = sha256_file(region_file)
+        if m3_world_commit_restart_phase == "seed":
+            if world_commit_restart_seed_data is None:
+                raise AssertionError("M3 world-commit seed lost its validated final receipt")
+            manifest = {
+                **world_commit_restart_seed_data,
+                "world_identity_sha256": identity_digest,
+                "participant_sha256": participant_digest,
+                "region_file": region_file.name,
+                "region_sha256": region_digest,
+            }
+            manifest_path = run_directory / ".rs-fabric-m3-world-commit-restart.json"
+            reject_symlink_path(cache_root, manifest_path)
+            if manifest_path.exists():
+                raise RuntimeError(f"refusing to overwrite M3 world-commit seed manifest: {manifest_path}")
+            temporary_manifest = manifest_path.with_suffix(".json.tmp")
+            reject_symlink_path(cache_root, temporary_manifest)
+            temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+            temporary_manifest.replace(manifest_path)
+            print(
+                f"M3_WORLD_COMMIT_RESTART_SEED_SAVED world_id={manifest['world_id']} "
+                f"sequence={manifest['sequence']} revision={manifest['revision']} "
+                f"position={manifest['position']} after={manifest['after_block_id']} "
+                f"participant_sha256={participant_digest} region_sha256={region_digest}",
+                flush=True,
+            )
+        else:
+            manifest = world_commit_restart_manifest_data
+            if manifest is None or identity_digest != manifest["world_identity_sha256"]:
+                raise AssertionError("M3 world identity changed while restoring its commit baseline")
+            if participant_digest == manifest["participant_sha256"]:
+                raise AssertionError("M3 post-restart persistent participant did not record the advanced revision")
+            print(
+                f"M3_WORLD_COMMIT_RESTART_RELOAD_VERIFIED world_id={manifest['world_id']} "
+                f"baseline_revision={manifest['revision']} final_revision={final_commit.group('revision')} "
+                f"position={manifest['position']} participant_sha256_before={manifest['participant_sha256']} "
+                f"participant_sha256_after={participant_digest} region_sha256={region_digest}",
+                flush=True,
+            )
     if mode == "noop":
         remove_successful_embedded_run_directory(repository, run_directory)
     elif not preserve_scenario:
@@ -3853,6 +4110,7 @@ def selected_smoke_modes(
     m3_player_queue_overflow=False,
     m3_player_queue_byte_overflow=False,
     m3_chunk_serializer_failure=False,
+    m3_world_commit_restart=False,
 ):
     if (
         m3_tick_gate
@@ -3867,6 +4125,7 @@ def selected_smoke_modes(
         or m3_player_queue_overflow
         or m3_player_queue_byte_overflow
         or m3_player_persistence
+        or m3_world_commit_restart
         or m3_player_session_failure
         or m3_player_session_setup_failure
         or m3_player_session_bind_failure
@@ -3910,6 +4169,8 @@ def selected_smoke_modes(
             modes.append(M3_PLAYER_QUEUE_BYTE_OVERFLOW_MODE)
         if m3_player_persistence:
             modes.extend((M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE))
+        if m3_world_commit_restart:
+            modes.extend((M3_WORLD_COMMIT_RESTART_SEED_MODE, M3_WORLD_COMMIT_RESTART_RELOAD_MODE))
         if m3_player_session_failure:
             modes.append("m3-player-session-failure")
         if m3_player_session_setup_failure:
@@ -3983,6 +4244,7 @@ def run_smoke(
     m3_player_queue_byte_overflow=False,
     m3_java_world_authority_ticks=False,
     m3_chunk_serializer_failure=False,
+    m3_world_commit_restart=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -4011,6 +4273,7 @@ def run_smoke(
         m3_player_queue_overflow,
         m3_player_queue_byte_overflow,
         m3_chunk_serializer_failure,
+        m3_world_commit_restart,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -4189,9 +4452,16 @@ def run_smoke(
     report_path = frontend / "build" / "phase2-observations.json"
     phase10_run_directory = None
     m3_persistence_run_directory = None
+    m3_world_commit_restart_run_directory = None
     for mode in modes:
+        m3_world_commit_restart_phase = (
+            "seed" if mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
+            else "reload" if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
+            else None
+        )
+        launch_mode = "m3-tick-gate" if m3_world_commit_restart_phase else mode
         scenario_directory = launch_scenario(
-            mode,
+            launch_mode,
             repository,
             cache_root,
             runtime_binary,
@@ -4202,17 +4472,22 @@ def run_smoke(
             gradle_jdk,
             phase5_mod_jar if include_phase5 or include_phase6 or include_phase7 else None,
             additional_mod_jars,
-            preserve_scenario=(mode in ("phase10", M3_PLAYER_PERSISTENCE_SEED_MODE)),
+            preserve_scenario=(
+                mode in ("phase10", M3_PLAYER_PERSISTENCE_SEED_MODE, M3_WORLD_COMMIT_RESTART_SEED_MODE)
+            ),
             existing_run_directory=(
                 phase10_run_directory if mode == "phase10-restart"
                 else m3_persistence_run_directory
                 if mode == M3_PLAYER_PERSISTENCE_RELOAD_MODE
+                else m3_world_commit_restart_run_directory
+                if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
                 else None
             ),
             java_world_authority_ticks=(
                 m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
             ),
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
+            m3_world_commit_restart_phase=m3_world_commit_restart_phase,
         )
         if mode == "phase10":
             phase10_run_directory = scenario_directory
@@ -4222,6 +4497,10 @@ def run_smoke(
             m3_persistence_run_directory = scenario_directory
         elif mode == M3_PLAYER_PERSISTENCE_RELOAD_MODE:
             m3_persistence_run_directory = None
+        elif mode == M3_WORLD_COMMIT_RESTART_SEED_MODE:
+            m3_world_commit_restart_run_directory = scenario_directory
+        elif mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE:
+            m3_world_commit_restart_run_directory = None
     if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
     elif include_phase11:
@@ -4236,6 +4515,8 @@ def run_smoke(
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     elif m3_player_persistence:
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_world_commit_restart:
+        print("M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK")
     elif m3_player_queue_recovery:
         print("M3_PLAYER_QUEUE_DISCONNECT_RECOVERY_PROTOCOL_OK")
     elif m3_chunk_serializer_failure:
@@ -4295,6 +4576,11 @@ if __name__ == "__main__":
         "--m3-chunk-serializer-failure",
         action="store_true",
         help="inject one exact acknowledged marker-chunk serializer failure and require recovery on the next normal Minecraft save",
+    )
+    parser.add_argument(
+        "--m3-world-commit-restart",
+        action="store_true",
+        help="save an applied Rust marker receipt, restart the same Minecraft world, restore its checksummed revision, and continue from it",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -4413,4 +4699,5 @@ if __name__ == "__main__":
         m3_whitelist_deny=arguments.m3_whitelist_deny,
         m3_prestart_transport_failure=arguments.m3_prestart_transport_failure,
         m3_chunk_serializer_failure=arguments.m3_chunk_serializer_failure,
+        m3_world_commit_restart=arguments.m3_world_commit_restart,
     )

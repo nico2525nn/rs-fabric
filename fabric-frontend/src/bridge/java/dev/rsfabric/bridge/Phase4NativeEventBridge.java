@@ -91,6 +91,10 @@ public final class Phase4NativeEventBridge {
             String afterBlockId,
             int afterBlockStateId);
 
+    private static native boolean nativeRestoreM3WorldCommitBaseline(Object server, String encodedReceipt);
+
+    private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
+
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
     }
@@ -266,7 +270,7 @@ public final class Phase4NativeEventBridge {
             int afterBlockStateId) {
         if (!m3TickGateEnabled()
                 || sequence <= 0
-                || revision != sequence
+                || revision <= 0
                 || requireLiveServerThread() != server
                 || !canonicalResourceIdentifier(dimension)
                 || !canonicalResourceIdentifier(beforeBlockId)
@@ -293,6 +297,36 @@ public final class Phase4NativeEventBridge {
                 beforeBlockStateId,
                 afterBlockId,
                 afterBlockStateId);
+    }
+
+    /** Restores a checksummed, previously flushed marker revision before the first gated tick. */
+    public static boolean restoreM3WorldCommitBaseline(Object server, String encodedReceipt) {
+        return m3TickGateEnabled()
+                && !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                && requireLiveServerThread() == server
+                && canonicalM3PersistenceReceipt(encodedReceipt)
+                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt);
+    }
+
+    /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
+    public static boolean recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
+        return m3TickGateEnabled()
+                && !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                && requireLiveServerThread() == server
+                && canonicalM3PersistenceReceipt(encodedReceipt)
+                && nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+    }
+
+    private static boolean canonicalM3PersistenceReceipt(String encodedReceipt) {
+        if (encodedReceipt == null || encodedReceipt.isEmpty() || encodedReceipt.length() > 4096) {
+            return false;
+        }
+        for (int index = 0; index < encodedReceipt.length(); index++) {
+            if (encodedReceipt.charAt(index) > 0x7f) {
+                return false;
+            }
+        }
+        return encodedReceipt.startsWith("RSFCP|1|");
     }
 
     private static boolean canonicalUuid(String value) {

@@ -644,6 +644,15 @@ public final class M3TickTransactionApplier {
                     beforeStateId,
                     afterBlockId,
                     afterStateId));
+            if (recorded) {
+                M3WorldCommitPersistentState.stageAppliedCommit(
+                        server,
+                        transaction,
+                        beforeBlockId,
+                        beforeStateId,
+                        afterBlockId,
+                        afterStateId);
+            }
             if (recorded && (transaction.sequence() == 1 || transaction.sequence() % 100 == 0)) {
                 System.out.printf(
                         "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=%s epoch=%s idempotency_key=%s "

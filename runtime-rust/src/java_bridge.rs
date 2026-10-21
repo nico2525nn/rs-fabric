@@ -2288,6 +2288,30 @@ impl JavaCallbackRuntime {
             .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
     }
 
+    pub fn m3_world_commit_baseline_revision(&self) -> Result<u64, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 commit baseline needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::initial_world_revision)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
+    pub fn m3_world_commit_durable_revision(&self) -> Result<u64, String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 durable revision needs embedded Fabric".to_string())?;
+        callbacks
+            .m3_tick_gate
+            .as_ref()
+            .map(M3TickGate::durable_world_revision)
+            .ok_or_else(|| "M3 tick gate was not enabled for this Fabric launch".to_string())
+    }
+
     pub fn m3_open_player_session(
         &self,
         generation: u64,
@@ -2849,6 +2873,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeRecordM3WorldCommitReceipt"),
                             jni_str!("(Ljava/lang/Object;JJLjava/lang/String;IIILjava/lang/String;ILjava/lang/String;I)Z"),
                             m3_record_world_commit_receipt as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRestoreM3WorldCommitBaseline"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            m3_restore_world_commit_baseline as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3WorldDurableReceipt"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            m3_record_world_durable_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
@@ -3646,6 +3680,102 @@ extern "system" fn m3_record_world_commit_receipt<'local>(
                             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence={sequence} revision={revision} live_applied=true durable=false"
                         );
                     }
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_restore_world_commit_baseline<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_receipt: JString<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 durable baseline arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 durable baseline arrived outside the live server lifecycle".into());
+                return Ok(false);
+            }
+            let restored = (|| {
+                let encoded =
+                    jstring_to_rust(environment, &encoded_receipt, "M3 durable baseline")?;
+                let receipt =
+                    crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                gate.restore_world_commit_baseline(receipt)
+                    .map_err(|fault| format!("M3 durable baseline rejected: {fault:?}"))
+            })();
+            match restored {
+                Ok(()) => {
+                    println!(
+                        "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision={}",
+                        gate.durable_world_revision()
+                    );
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_world_durable_receipt<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_receipt: JString<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 durable receipt arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 durable receipt arrived outside the live server lifecycle".into());
+                return Ok(false);
+            }
+            let durable = (|| {
+                let encoded = jstring_to_rust(environment, &encoded_receipt, "M3 durable receipt")?;
+                let receipt = crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                let revision = receipt.revision();
+                let sequence = receipt.sequence();
+                gate.record_world_durable_receipt(receipt)
+                    .map_err(|fault| format!("M3 durable receipt rejected: {fault:?}"))?;
+                Ok((sequence, revision))
+            })();
+            match durable {
+                Ok((sequence, revision)) => {
+                    println!(
+                        "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={sequence} revision={revision} durable_revision={}",
+                        gate.durable_world_revision()
+                    );
                     Ok(true)
                 }
                 Err(error) => {

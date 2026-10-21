@@ -4945,7 +4945,7 @@ mod tests {
             "saved"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
+        let reacquired = acquire_world_authority_after_child_reap(&world_root)
             .expect("authority should be released only after child save and reap");
         drop(reacquired);
     }
@@ -5339,7 +5339,7 @@ mod tests {
             "saved"
         );
 
-        let reacquired = WorldAuthorityLease::acquire(&world_root)
+        let reacquired = acquire_world_authority_after_child_reap(&world_root)
             .expect("authority should be released only after child save and reap");
         drop(reacquired);
     }
@@ -5421,6 +5421,31 @@ mod tests {
     }
 
     struct TestDirectory(std::path::PathBuf);
+
+    #[cfg(target_os = "linux")]
+    fn acquire_world_authority_after_child_reap(
+        world_root: &Path,
+    ) -> Result<crate::world_authority::WorldAuthorityLease, String> {
+        use crate::world_authority::WorldAuthorityLease;
+
+        // Another parallel test can briefly inherit this close-on-exec directory
+        // descriptor between fork and exec. Keep the runtime's nonblocking
+        // acquisition semantics, but let this post-reap assertion tolerate that
+        // bounded kernel-level descriptor lifetime.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match WorldAuthorityLease::acquire(world_root) {
+                Ok(lease) => return Ok(lease),
+                Err(error)
+                    if error.contains("RS_FABRIC_WORLD_AUTHORITY_BUSY")
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
 
     impl TestDirectory {
         fn new() -> Self {

@@ -924,6 +924,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ("m3-tick-gate", "m3-tick-gate-deny"),
             selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),
         )
+        self.assertEqual(
+            (smoke_module.M3_WORLD_COMMIT_RESTART_SEED_MODE, smoke_module.M3_WORLD_COMMIT_RESTART_RELOAD_MODE),
+            selected_smoke_modes(m3_world_commit_restart=True),
+        )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
 
