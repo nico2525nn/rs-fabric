@@ -195,8 +195,14 @@ public final class M3UnsafeWorldSaveGuard {
         return guarded != null && guarded.failedPersistenceChunks.contains(chunkPos);
     }
 
-    /** Starts a distinct vanilla world-save pass, allowing a previous exact chunk save to retry. */
-    public static synchronized void beginWorldChunkSavePass(Object server, Object world) {
+    /**
+     * Starts a distinct vanilla world-save pass, allowing a previous exact chunk save to retry.
+     * A save-disabled call returns before chunk serialization and does not open a retry pass.
+     */
+    public static synchronized void beginWorldChunkSavePass(Object server, Object world, boolean savingDisabled) {
+        if (savingDisabled) {
+            return;
+        }
         discardCollectedWorlds();
         GuardedWorld guarded = find(server, world);
         if (guarded != null) {
