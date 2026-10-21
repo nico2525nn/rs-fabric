@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-21T17:58:56Z
+Updated: 2026-10-21T18:02:23Z
 
 - Base main SHA: `8fec16a2f2f589f28a20d8e4a05ce4a9c8fdb226` (tree `399d6813b37f3ffd63f00ac69bf023b6ab23e698`; squash merge of PR #117 evidence ledger).
 - Current branch / worktree: `goal/m3-rust-mutation-journal` / `/home/nico/.cache/rs-fabric-goal-m3/worktrees/m3-rust-mutation-journal`; dedicated worktree based on `origin/main` `8fec16a2`; no direct main changes.
