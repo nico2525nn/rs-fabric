@@ -396,7 +396,7 @@ def m3_registered_marker_position(lines):
     return tuple(map(int, match.groups()))
 
 
-def m3_applied_marker_positions(lines):
+def m3_applied_marker_positions(lines, *, require_any=True):
     positions = []
     for line in lines:
         if "RS_FABRIC_M3_TRANSACTION_APPLIED " not in line:
@@ -418,7 +418,7 @@ def m3_applied_marker_positions(lines):
                 f"{transaction_position} != {applied_position}"
             )
         positions.append(applied_position)
-    if not positions:
+    if require_any and not positions:
         raise AssertionError("M3 server did not log any applied transaction position")
     return positions
 
@@ -1023,6 +1023,21 @@ def parse_m3_transaction_summary(line):
     return applied, last_sequence, (x, y, z), match.group(6)
 
 
+def parse_m3_java_world_tick_summary(line):
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=(0|[1-9]\d*) "
+        r"world_phases=(0|[1-9]\d*) tick_batch_block_writes=(0|[1-9]\d*) "
+        r"marker_position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}",
+        line.strip(),
+    )
+    if not match:
+        return None
+    no_op_ticks, world_phases, block_writes, x, y, z = map(int, match.groups())
+    if block_writes != 0:
+        return None
+    return no_op_ticks, world_phases, block_writes, (x, y, z)
+
+
 def parse_m3_world_phase_count(line):
     match = re.fullmatch(r"RS_FABRIC_M3_TICK_PHASE_COUNTS world=(0|[1-9]\d*)", line.strip())
     return int(match.group(1)) if match else None
@@ -1262,6 +1277,7 @@ def launch_scenario(
     additional_mod_jars=(),
     preserve_scenario=False,
     existing_run_directory=None,
+    java_world_authority_ticks=False,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
@@ -1411,6 +1427,7 @@ def launch_scenario(
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
         else mode
     )
+    environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
     environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode in ("phase10", "phase11") else "0"
     environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = (
         "1" if mode.startswith("phase10") or mode == "phase11" else "0"
@@ -2542,7 +2559,48 @@ def launch_scenario(
                         "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
                         f"{rust_clock and rust_clock.groups()}"
                     )
-            if mode != "m3-tick-gate-deny":
+            if mode != "m3-tick-gate-deny" and java_world_authority_ticks:
+                expected_marker_position = m3_marker_position(seen)
+                marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
+                first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
+                java_world_summary_line = next(
+                    (line for line in seen if "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY" in line), None
+                )
+                java_world_summary = parse_m3_java_world_tick_summary(java_world_summary_line or "")
+                if (
+                    mode != M3_PLAYER_ACTION_MODE
+                    or rust_grants < 40
+                    or java_acks != rust_grants
+                    or start_ticks != java_acks
+                    or world_phase_ticks != java_acks
+                    or end_ticks != java_acks
+                    or gate_counts.group(4) != "None"
+                    or any("RS_FABRIC_M3_MARKER_POSITION_REGISTERED" in line for line in seen)
+                    or m3_applied_marker_positions(seen, require_any=False)
+                    or marker_chunk_prepared < 0
+                    or first_marker_application >= 0
+                    or java_world_summary is None
+                    or java_world_summary[0] != java_acks
+                    or java_world_summary[1] != java_acks
+                    or java_world_summary[2] != 0
+                    or java_world_summary[3] != expected_marker_position
+                    or not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=START_SERVER_TICK",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK phase=WORLD_TICK sequence=1",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=END_SERVER_TICK",
+                        ),
+                    )
+                    or "RS_FABRIC_M3_TICK_CANCELLED" in combined
+                    or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
+                ):
+                    raise AssertionError(
+                        "the Java-owned world tick did not consume an identity-bound empty Rust input "
+                        f"without marker mutation: {completion} / {observer_line} / {java_world_summary_line}"
+                    )
+            elif mode != "m3-tick-gate-deny":
                 expected_marker_position = m3_marker_position(seen)
                 registered_marker_position = m3_registered_marker_position(seen)
                 applied_marker_positions = m3_applied_marker_positions(seen)
@@ -3430,7 +3488,10 @@ def run_smoke(
     m3_player_queue_recovery=False,
     m3_player_queue_overflow=False,
     m3_player_queue_byte_overflow=False,
+    m3_java_world_authority_ticks=False,
 ):
+    if m3_java_world_authority_ticks and not m3_player_action:
+        raise ValueError("--m3-java-world-authority-ticks requires --m3-player-action")
     modes = selected_smoke_modes(
         include_phase5,
         include_phase6,
@@ -3458,6 +3519,8 @@ def run_smoke(
         m3_player_queue_overflow,
         m3_player_queue_byte_overflow,
     )
+    if m3_java_world_authority_ticks and modes != (M3_PLAYER_ACTION_MODE,):
+        raise ValueError("--m3-java-world-authority-ticks requires selecting only --m3-player-action")
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
@@ -3645,6 +3708,9 @@ def run_smoke(
                 if mode == M3_PLAYER_PERSISTENCE_RELOAD_MODE
                 else None
             ),
+            java_world_authority_ticks=(
+                m3_java_world_authority_ticks and mode == M3_PLAYER_ACTION_MODE
+            ),
         )
         if mode == "phase10":
             phase10_run_directory = scenario_directory
@@ -3737,6 +3803,11 @@ if __name__ == "__main__":
         help="break a real Java-owned glass block through the Rust-bound Protocol 763 player session",
     )
     parser.add_argument(
+        "--m3-java-world-authority-ticks",
+        action="store_true",
+        help="run the real Rust-session block break with identity-bound empty tick inputs and no fixture marker writes",
+    )
+    parser.add_argument(
         "--m3-player-fabric-mod",
         action="store_true",
         help="break a real block through the Rust session, mutate it in Fabric's AFTER event, and match the Java/Rust/client state",
@@ -3821,6 +3892,7 @@ if __name__ == "__main__":
         m3_player_queue_recovery=arguments.m3_player_queue_recovery,
         m3_player_queue_overflow=arguments.m3_player_queue_overflow,
         m3_player_queue_byte_overflow=arguments.m3_player_queue_byte_overflow,
+        m3_java_world_authority_ticks=arguments.m3_java_world_authority_ticks,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,
         m3_player_session_setup_failure=arguments.m3_player_session_setup_failure,

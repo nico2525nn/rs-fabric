@@ -1567,6 +1567,7 @@ pub struct EmbeddedFabricProbes {
     pub phase8_runtime_requirement: bool,
     pub phase8_promotion: bool,
     pub m3_tick_gate: bool,
+    pub m3_java_world_authority: bool,
 }
 
 impl JavaCallbackRuntime {
@@ -1613,6 +1614,7 @@ impl JavaCallbackRuntime {
             phase8_runtime_requirement: phase8_runtime_requirement_probe,
             phase8_promotion: phase8_promotion_probe,
             m3_tick_gate: m3_tick_gate_probe,
+            m3_java_world_authority: m3_java_world_authority_probe,
         } = probes;
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
@@ -1643,6 +1645,9 @@ impl JavaCallbackRuntime {
                 || phase8_promotion_probe)
         {
             return Err("M3 tick-gate probe is isolated from every Phase 4–10 event probe".into());
+        }
+        if m3_java_world_authority_probe && !m3_tick_gate_probe {
+            return Err("M3 Java world authority requires the M3 tick gate".into());
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -1832,6 +1837,9 @@ impl JavaCallbackRuntime {
         }
         if m3_tick_gate_probe {
             jvm_options.push("-Drsfabric.m3.tickGate=true".into());
+            if m3_java_world_authority_probe {
+                jvm_options.push("-Drsfabric.m3.javaWorldAuthority=true".into());
+            }
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS").as_deref()
@@ -1943,11 +1951,19 @@ impl JavaCallbackRuntime {
         retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         let m3_tick_gate = if m3_tick_gate_probe {
             Some(
-                M3TickGate::new(
-                    EMBEDDED_WORLD_AUTHORITY
-                        .get()
-                        .expect("world authority was retained immediately above"),
-                )
+                if m3_java_world_authority_probe {
+                    M3TickGate::new_java_world_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else {
+                    M3TickGate::new(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                }
                 .map_err(|error| {
                     format!("cannot initialize M3 tick-gate coordinator: {error:?}")
                 })?,

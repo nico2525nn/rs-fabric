@@ -28,6 +28,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_JAVA_WORLD_AUTHORITY_PROPERTY = "rsfabric.m3.javaWorldAuthority";
     private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
             "rsfabric.m3.playerFabricModMutationProbe";
     private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
@@ -128,15 +129,22 @@ public final class Phase4EventProbeMod implements ModInitializer {
             M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
             BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
-            Object registered = invokeBridge(
-                    "registerM3MarkerPosition",
-                    new Class<?>[] {Object.class, int.class, int.class, int.class},
-                    server,
-                    markerPosition.getX(),
-                    markerPosition.getY(),
-                    markerPosition.getZ());
-            if (!Boolean.TRUE.equals(registered)) {
-                throw new IllegalStateException("Rust did not bind the prepared M3 marker position");
+            if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
+                Object registered = invokeBridge(
+                        "registerM3MarkerPosition",
+                        new Class<?>[] {Object.class, int.class, int.class, int.class},
+                        server,
+                        markerPosition.getX(),
+                        markerPosition.getY(),
+                        markerPosition.getZ());
+                if (!Boolean.TRUE.equals(registered)) {
+                    throw new IllegalStateException("Rust did not bind the prepared M3 marker position");
+                }
+            } else {
+                System.out.printf(
+                        "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY world=minecraft:overworld "
+                                + "tick_input=versioned-empty-batch marker_registered=false "
+                                + "marker_tick_write=false%n");
             }
         }
     }
@@ -161,7 +169,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
                     failure,
                     () -> System.out.printf(
                             "RS_FABRIC_M3_TICK_PHASE_COUNTS world=%d%n",
-                            M3TickTransactionApplier.appliedTransactions()));
+                            M3TickTransactionApplier.completedWorldPhases()));
         }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
         serverCaptured = false;

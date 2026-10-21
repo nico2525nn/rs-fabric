@@ -1835,3 +1835,38 @@ A source audit on that merged source tree mapped the current runtime paths. It c
 **Root cause:** The tested M3 route is a bounded Rust network/tick front-end for one Java-owned Minecraft world, while the normal Rust route streams separately generated Pumpkin terrain. `--select-launch` does not select between those routes. A snapshot mirror or enabling Hybrid in the selector would leave two different world models and would not satisfy the single-authority requirement. The next product change must define and implement one owner per mode and explicit mutation, tick, player, and save boundaries before it can be used by ordinary startup. No code or architecture decision is changed in this audit.
 
 Audit base: main commit `2b6c711bf1cdda23814e6083776380d04fe0f268`, tree `41437836a33010d2b5b28703b85067794c89c53e`. This audit was read-only. No new build or test was run for it; its claims point to source and exact-tree test evidence above. No Actions ran.
+
+## PR #101 product source verification: opt-in Java-owned M3 world tick input
+
+Private PR [#101](https://github.com/nico2525nn/rs-fabric/pull/101) contains product commit `aba340db86f63ccfecb3da9fb297c91e631af248` / tree `7f164143f8993d4bc45efdf27037ca7a86d8fd5d`, based on PR #100 merge `0e05c727ef41e10c035fbdf9176da66a0ace541b` / tree `74b88d1ab632c3e8c213f07a467e1ec29679c58f`. PR #100's exact product/documentation head `197c8a09819ff3d5d857d852a2a3f49669a30ac3` received independent strict review with zero actionable findings (8/10) and squash-merged unchanged as `0e05c727ef41e10c035fbdf9176da66a0ace541b`.
+
+PR #101 keeps the Java-owned mode behind the existing opt-in M3 tick gate. Rust emits a version-4 empty input batch bound to the current world, epoch, sequence, idempotency key, and tick counter. Java parses that format separately from the marker fixture, enforces the active permit identity, and completes only the exact live overworld phase on the server thread. The marker fixture remains a separate typed operation and remains the only M3 path in this change that performs tick-batch block writes. The normal production selector, FullJava fallback, and ordinary Hybrid behavior are unchanged. `PLAN.md` and the M0–M12 plan are unchanged.
+
+### Exact product source gates
+
+Environment: Linux x86_64; Rust/Cargo 1.98.1; build-host OpenJDK 25.0.4.1; runtime Temurin Java 17.0.20.1; Gradle 9.8.1; Minecraft 1.20.1; Fabric Loader 0.19.5; Mixin 0.8.7. Cargo and Gradle caches, all build/test output, logs, and `TMPDIR` used for this PR are on persistent storage. `TMPDIR` was `/home/nico/.cache/rs-fabric-goal-m3-pr101/tmp`; no large output or cache was placed in `/tmp`.
+
+| Gate | Exact product source result | Persistent evidence |
+|---|---|---|
+| Frontend Java tests and build | `./gradlew test build` passed: 54 tasks, zero failures. The Gradle XML results contain 216 tests, 0 failures, 0 errors, and 0 skipped. Gradle was given the installed Java 17 toolchain path explicitly. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/gradle-test-build.log`; SHA-256 `34fa0b6bb50e5f9fb468c067a0449283b2d36ea6dfccadee2f44ac8ca2c81063` |
+| Rust default | 225 library tests passed, 1 ignored; 4 binary tests; CLI feature-gate test; compile-fail doctest. | `rust-default-tests.log`; SHA-256 `89547c1adb26fcd039b01100fc160833cd5af80bf66385ab87e8edebe08cf32b` |
+| Rust `jvm-callback` | 248 library tests passed, 1 ignored; 9 binary tests; compile-fail doctest. This includes the new gate mode and the `RS_FABRIC_M3_JAVA_WORLD_AUTHORITY` opt-in validation. | `rust-jni-tests.log`; SHA-256 `212269bce74eea3bf30e58c6f3d1f724de8b8be7a654d1906519d2141b5c95d4` |
+| Python smoke tests and syntax | 57/57 tests passed; both changed Python files passed `py_compile`. | `python-tests.log`; SHA-256 `78650d58a8efd5d30378d83d7822b0d28d7aa35dfcb30886f0bfd7482fa892b6` |
+| Rust formatting and whitespace | `cargo fmt --all -- --check`, `git diff --check origin/main`, and `git show --check --oneline HEAD` passed. | Command output captured by the product verification session; final commit check is in the branch history. |
+| Clippy | Exit 0 with the existing 24 library / 28 test warnings (24 duplicates); no warning came from the changed M3 tick gate or serializer. | `rust-clippy.log`; SHA-256 `e8a4eb0b288f6db5af2bd0c618ab430e465e0102446f47237c756c6796203a79` |
+| Optimized Rust JNI build | `cargo build --locked --release --features jvm-callback -p rs-fabric-runtime` passed. | `rust-release-build.log`; SHA-256 `428c9b8e53835443394644861d1980504aca1a00d41b45f0532f39a3ace0da70` |
+
+### Live Minecraft and Protocol 763 evidence
+
+The integrated runner built/launched the real Fabric server, ran the post-Mixin observer, exercised the embedded JVM/JNI bridge, and connected the Protocol 763 client over loopback. Both scenarios below used the final Java server-thread guard.
+
+| Scenario | Result | Persistent evidence |
+|---|---|---|
+| Opt-in Java-owned world tick plus player action | 351 Rust clock opportunities = 351 matched grants = 351 Rust grants = 351 Java ACKs = 351 START/world/END phases; minimum grant interval 50,036 µs against 50,000 µs. The Java tick batch reported `tick_batch_block_writes=0`. The Protocol 763 client broke Java Glass (`519`) to Air (`0`) at `(42,97,11)`; the Java action log, Rust read-only snapshot/acceptance (same world, epoch, idempotency key, sequence `349`, player generation/UUID, dimension/position/state), and client update agreed. All three dimensions saved, the player disconnected, and Java server/thread plus Rust/Java bridge references were released. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/m3-java-world-authority-live.log`; SHA-256 `db977933de93f5357636007feca01620becc72857e4d21135c599fe53af27655`; final summary lines 1392–1404. |
+| Existing M3 marker transaction fixture | 241 Rust grants = 241 Java ACKs = 241 START/world/END phases; the live marker at `(-128,80,-16)` finished as `minecraft:gold_block`. The client received the corresponding block update (state ID `2092`). All dimensions saved and bridge references were released. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/m3-marker-fixture-live.log`; SHA-256 `490bf0b142cf7f4cf71e768cb9f846e420d610dfa9b11d4d094cf89d7336a35d`; final summary lines 1408–1418. |
+
+One earlier run reached the real Java player action, Rust snapshot, and save/stop path but the smoke validator then failed because its marker-fixture helper required at least one applied marker operation. That expectation is incorrect for the empty-batch path. The validator now supports an explicit empty result while preserving the strict default for marker fixtures; a Python regression covers both. The failed capture is retained at `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/m3-java-world-authority-live-validation-failure.log`, SHA-256 `38fee7b47aa9097a6263d737672b52440a17bae00a1a769d8bb2e5760cb9e007`; the complete rerun above passes and ends with `PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK`.
+
+Two environment-only startup corrections were also needed: Gradle needed its installed Java 17 toolchain path explicitly, and the first integrated invocation had a PATH override that omitted `cargo`. The corrected Gradle build and integrated runs above passed. These did not require source or architecture changes.
+
+The repository is private. Product commit `aba340d` includes `[skip ci]`; GitHub reports no PR #101 status checks, and no Actions ran. This proves a narrow opt-in M3 live tick/player-action boundary. It does not prove production Rust Only/Hybrid selection, Rust as sole physical world writer, broad Fabric/Mixin/Create behavior, save/reload on this new path, the complete M3 fault matrix, M3 acceptance, or any M4–M12 acceptance. The Goal remains active.
