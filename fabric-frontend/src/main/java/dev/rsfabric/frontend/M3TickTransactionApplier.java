@@ -140,6 +140,15 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+            int resultStateId = Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState());
+            if (resultStateId <= 0) {
+                throw new IllegalStateException("M3 Fabric Mod result block has an invalid registry state ID");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:gold_block state_id=%d%n",
+                    resultStateId);
+        }
         return position;
     }
 

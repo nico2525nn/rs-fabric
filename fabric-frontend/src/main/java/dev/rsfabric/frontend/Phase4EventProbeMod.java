@@ -11,6 +11,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -27,6 +28,8 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
+            "rsfabric.m3.playerFabricModMutationProbe";
     private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
     private static final String SOURCE_REQUIREMENT_PROPERTY = "rsfabric.phase8.sourceRequirementProbe";
     private static final long SOURCE_REQUIREMENT_SEQUENCE = 41;
@@ -89,6 +92,11 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 M3_END_TICKS.incrementAndGet();
             });
             System.out.println("RS_FABRIC_M3_TICK_OBSERVER_REGISTERED");
+        }
+
+        if (Boolean.getBoolean(M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY)) {
+            PlayerBlockBreakEvents.AFTER.register(M3PlayerSessionBridge::afterFabricModBlockBreak);
+            System.out.println("RS_FABRIC_M3_FABRIC_MOD_EVENT_REGISTERED event=PlayerBlockBreakEvents.AFTER");
         }
 
         if (!Boolean.getBoolean(EVENT_PROPERTY)) {
