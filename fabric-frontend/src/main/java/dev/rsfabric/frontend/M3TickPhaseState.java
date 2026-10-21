@@ -1,6 +1,6 @@
 package dev.rsfabric.frontend;
 
-/** Enforces the M3 transaction's single server-tick/world-phase lifecycle. */
+/** Enforces one M3 input batch's single server-tick/world-phase lifecycle. */
 final class M3TickPhaseState {
     enum WorldTickAction {
         IGNORE,

@@ -315,6 +315,12 @@ fn start_optional_java_runtime(
         if phase8_promotion_worker && mode != Phase4SmokeMode::Phase8RuntimeGuard {
             return Err("Phase 8 promotion worker requires the phase8-guard runtime mode".into());
         }
+        let m3_java_world_authority = parse_m3_java_world_authority(
+            env::var("RS_FABRIC_M3_JAVA_WORLD_AUTHORITY")
+                .ok()
+                .as_deref(),
+            mode.is_m3_tick_gate(),
+        )?;
         let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
         let java_callback =
             rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
@@ -334,6 +340,7 @@ fn start_optional_java_runtime(
                     phase8_promotion: mode == Phase4SmokeMode::Phase8RuntimeGuard
                         && phase8_promotion_worker,
                     m3_tick_gate: mode.is_m3_tick_gate(),
+                    m3_java_world_authority,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -362,6 +369,7 @@ fn start_optional_java_runtime(
 fn reject_jvm_options_without_feature() -> Result<(), String> {
     if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
         || env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
+        || env::var_os("RS_FABRIC_M3_JAVA_WORLD_AUTHORITY").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -1349,6 +1357,26 @@ fn embedded_fabric_server_stop_timed_out(current_tick: u64, stop_tick: u64) -> b
 }
 
 #[cfg(feature = "jvm-callback")]
+fn parse_m3_java_world_authority(
+    value: Option<&str>,
+    m3_tick_gate_enabled: bool,
+) -> Result<bool, String> {
+    let enabled = match value {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(value) => {
+            return Err(format!(
+                "invalid RS_FABRIC_M3_JAVA_WORLD_AUTHORITY value {value:?}; expected `0` or `1`"
+            ));
+        }
+    };
+    if enabled && !m3_tick_gate_enabled {
+        return Err("M3 Java world authority requires an M3 tick-gate runtime".into());
+    }
+    Ok(enabled)
+}
+
+#[cfg(feature = "jvm-callback")]
 fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u64) -> bool {
     const EXPECTED_CLASS: &str =
         "com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl";
@@ -1583,7 +1611,8 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, M3FailureRecoveryAction, Phase4SmokeMode,
+        m3_failure_recovery_action, parse_m3_java_world_authority, M3FailureRecoveryAction,
+        Phase4SmokeMode,
     };
 
     #[test]
@@ -1662,5 +1691,15 @@ mod tests {
         assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_java_world_authority_is_opt_in_and_requires_the_m3_gate() {
+        assert!(!parse_m3_java_world_authority(None, true).unwrap());
+        assert!(!parse_m3_java_world_authority(Some("0"), true).unwrap());
+        assert!(parse_m3_java_world_authority(Some("1"), true).unwrap());
+        assert!(parse_m3_java_world_authority(Some("2"), true).is_err());
+        assert!(parse_m3_java_world_authority(Some("1"), false).is_err());
     }
 }
