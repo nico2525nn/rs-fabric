@@ -606,7 +606,8 @@ public final class M3TickTransactionApplier {
         return true;
     }
 
-    public static boolean completeWorldDomainTrace(ServerWorld currentWorld) {
+    public static boolean completeWorldDomainTrace(
+            ServerWorld currentWorld, boolean debugWorld, boolean entityDomainsSkippedByIdleTimeout) {
         PendingTickInput pending = PENDING_TICK.get();
         if (pending == null) {
             return false;
@@ -624,7 +625,8 @@ public final class M3TickTransactionApplier {
             return true;
         }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
-        if (!pending.worldDomainTrace.completeWorld(server, currentWorld, dimensionId)) {
+        if (!pending.worldDomainTrace.completeWorld(
+                server, currentWorld, dimensionId, debugWorld, entityDomainsSkippedByIdleTimeout)) {
             pending.phase.fail();
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s reason=incomplete-or-invalid-order%n",

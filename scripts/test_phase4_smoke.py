@@ -570,9 +570,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "minecraft:the_nether": 350,
         }
         overrides = {
-            ("minecraft:the_end", "entities"): 299,
-            ("minecraft:the_end", "block_entities"): 299,
-            ("minecraft:the_nether", "block_ticks"): 0,
+            ("minecraft:the_end", "entities"): 300,
+            ("minecraft:the_end", "block_entities"): 300,
         }
         line = m3_world_domain_summary_line(350, dimensions, overrides)
         parsed = parse_m3_world_domain_summary(line)
@@ -583,12 +582,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             parsed[2][("minecraft:overworld", "world_border")],
         )
         self.assertEqual(
-            299,
+            300,
             parsed[2][("minecraft:the_end", "entities")],
-        )
-        self.assertEqual(
-            0,
-            parsed[2][("minecraft:the_nether", "block_ticks")],
         )
         self.assertEqual(
             parsed,
@@ -598,7 +593,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertIsNone(parse_m3_world_domain_summary(f"untrusted-prefix [STDOUT]: {line}"))
         self.assertIsNone(parse_m3_world_domain_summary(line.replace("world_border=350", "unknown=350")))
-        self.assertIsNone(parse_m3_world_domain_summary(line.replace("entities=299", "entities=0299")))
+        self.assertIsNone(parse_m3_world_domain_summary(line.replace("entities=300", "entities=0300")))
         self.assertIsNone(parse_m3_world_domain_summary(line + "|minecraft:overworld/world_border=350"))
         self.assertIsNone(
             parse_m3_world_domain_summary(
@@ -636,28 +631,49 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
-    def test_m3_world_domain_evidence_allows_only_pinned_conditional_omissions(self):
+    def test_m3_world_domain_evidence_allows_only_idle_timeout_entity_omissions(self):
         dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
-        dimension_ticks = {dimension: 2 for dimension in dimensions}
+        dimension_ticks = {dimension: 350 for dimension in dimensions}
         summary = m3_world_domain_summary_line(
-            2,
+            350,
             dimension_ticks,
             {
-                ("minecraft:the_end", "entities"): 1,
-                ("minecraft:the_end", "block_entities"): 1,
+                ("minecraft:the_end", "entities"): 300,
+                ("minecraft:the_end", "block_entities"): 300,
+                ("minecraft:the_nether", "entities"): 300,
+                ("minecraft:the_nether", "block_entities"): 300,
             },
         )
-        dispatch = m3_world_dispatch_summary_line(2, dimension_ticks)
+        dispatch = m3_world_dispatch_summary_line(350, dimension_ticks)
         phases = m3_world_domain_phase_lines(dimensions)
-        self.assertTrue(m3_world_domain_evidence_matches([summary, dispatch, *phases], 2))
+        self.assertTrue(m3_world_domain_evidence_matches([summary, dispatch, *phases], 350))
 
-        required_omission = summary.replace("minecraft:the_end/raids=2", "minecraft:the_end/raids=1")
+        required_omission = summary.replace("minecraft:the_end/raids=350", "minecraft:the_end/raids=349")
         self.assertFalse(
-            m3_world_domain_evidence_matches([required_omission, dispatch, *phases], 2)
+            m3_world_domain_evidence_matches([required_omission, dispatch, *phases], 350)
         )
-        optional_overcount = summary.replace("minecraft:the_end/entities=1", "minecraft:the_end/entities=3")
+        optional_overcount = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=351")
         self.assertFalse(
-            m3_world_domain_evidence_matches([optional_overcount, dispatch, *phases], 2)
+            m3_world_domain_evidence_matches([optional_overcount, dispatch, *phases], 350)
+        )
+
+        unproven_debug_omission = summary.replace(
+            "minecraft:the_nether/block_ticks=350", "minecraft:the_nether/block_ticks=0"
+        )
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unproven_debug_omission, dispatch, *phases], 350)
+        )
+
+        unpaired_debug_omission = summary.replace(
+            "minecraft:the_nether/fluid_ticks=350", "minecraft:the_nether/fluid_ticks=0"
+        )
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unpaired_debug_omission, dispatch, *phases], 350)
+        )
+
+        unpaired_idle_omission = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=299")
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unpaired_idle_omission, dispatch, *phases], 350)
         )
 
     def test_m3_world_dispatch_summary_requires_canonical_counts_and_trusted_prefix(self):

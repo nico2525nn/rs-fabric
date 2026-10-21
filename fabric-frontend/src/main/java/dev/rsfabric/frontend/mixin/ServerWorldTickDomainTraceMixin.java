@@ -5,6 +5,7 @@ import dev.rsfabric.frontend.M3WorldTickDomainTrace;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +16,9 @@ import java.util.function.BooleanSupplier;
 /** Traces selected pinned Minecraft 1.20.1 calls only while the opt-in M3 tick gate is active. */
 @Mixin(ServerWorld.class)
 public abstract class ServerWorldTickDomainTraceMixin {
+    @Shadow
+    private int idleTimeout;
+
     @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
             at = @At("HEAD"),
@@ -291,7 +295,9 @@ public abstract class ServerWorldTickDomainTraceMixin {
             expect = 1)
     private void rsfabric$completeWorldDomainTrace(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
         ServerWorld world = (ServerWorld) (Object) this;
-        if (M3TickTransactionApplier.completeWorldDomainTrace(world)
+        boolean entityDomainsSkippedByIdleTimeout = M3WorldTickDomainTrace.entityDomainsSkippedByIdleTimeout(idleTimeout);
+        if (M3TickTransactionApplier.completeWorldDomainTrace(
+                        world, world.isDebugWorld(), entityDomainsSkippedByIdleTimeout)
                 && M3TickTransactionApplier.endWorldDispatch(world)) {
             return;
         }
