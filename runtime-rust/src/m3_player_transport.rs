@@ -410,9 +410,10 @@ pub fn run(
                     runtime.m3_tick_gate_failure()?
                 ));
             }
+            let granted_ticks = runtime.m3_tick_gate_granted_ticks()?;
             println!(
-                "RS_FABRIC_M3_RUST_TRANSPORT_READY rust_clock_opportunities={} clock_matched_grants={clock_matched_grants} rust_grants={acknowledged} java_acks={acknowledged} address={bind_address}",
-                rust_tick_clock.issued_opportunities()
+                "RS_FABRIC_M3_RUST_TRANSPORT_READY rust_clock_opportunities={} clock_matched_grants={clock_matched_grants} rust_grants={granted_ticks} java_acks={acknowledged} address={bind_address}",
+                rust_tick_clock.issued_opportunities(),
             );
             ready_reported = true;
         }
