@@ -2113,3 +2113,21 @@ The product tree after merge, e905092bde7d5e4d1c8e15bdd1a0aaba3fc0231c, was chec
 The private repository had no Actions run for the product branch; the PR check rollup was empty and the branch run query returned zero. All build, tests, integration, and Minecraft execution evidence above is local, with caches and logs on persistent storage under /home/nico/.cache/rs-fabric-goal-m3-all-world-phase-map, not /tmp.
 
 This only establishes the opt-in trace and its fixture integration. It does not prove the M3 per-mutation owner map, a single physical writer for production state, Java tick-body suppression, Rust-owned world mutation, durable production persistence, broad modded dimensions/Fabric/Mixin/Create compatibility, the complete M3 fault matrix, M3 acceptance, or any M4–M12 acceptance. Keep ordinary Hybrid disabled and Full Java as normal authority until the remaining PLAN.md gates are met.
+
+
+## PR #109 — review, merge, and same-tree ledger verification
+
+PR #109 was a private documentation-only PR from goal/docs-pr108-all-world-domain to main, based on PR #108 merge 1d89de54830346f28e04f5b0d098c322875b70c4 (tree e905092bde7d5e4d1c8e15bdd1a0aaba3fc0231c). Its diff was limited to docs/goal/STATUS.md, docs/goal/BLOCKERS.md, and docs/goal/VERIFICATION.md; it did not alter PLAN.md, MASTER_PLAN.md, PLAN2.md, or product source.
+
+The first exact-head review matched head b9fde3f2b5bd7584267647a316a7bca7914ccace / tree 6223991a17fb01282569cee33c60d800f67c3be0 and found one actionable P2: STATUS.md still directed the next work to extend per-domain tracing to all captured worlds, which PR #108 had completed. The score was 6/10 and the merge gate failed. The next action was changed to implement an owner map bound to exact world identity, dimension, permit sequence, and domain set, with exactly-once Java execution, guarded Java-body suppression for validated Rust transactions, and fail-closed behavior. The correction was independently reviewed at head 5f7b53677ab8762d955b7bc646cbe5e39c4a07ee / tree a69afc84cd9d037439527b3e6ec6b06d2f371009 and scored 8/10 with zero findings. Before final merge, the PR-specific “review pending” self-reference was removed so it would not become stale after merge. Final review at head 20fa257febbc216739ad2207cb01c4ec82da7ac0 / tree 4602ec3f7a10049c073ad45e5e90439028fc81b2 found zero actionable findings and scored 8/10. The final reviewer matched local, remote, ls-remote, and GitHub PR identity and confirmed the 3-file docs-only diff and unchanged plan hashes.
+
+PR #109 was marked ready and squash-merged as 55fe3be4fc23655dc1beaac3f10602be40d83aa8. The merged tree is identical to the final reviewed head tree. GitHub reported an empty status-check rollup and zero Actions runs. The same merged-main tree was checked locally:
+
+| Gate | Result | Persistent evidence |
+|---|---|---|
+| Python regression suite | Pass: 140/140. | /home/nico/.cache/rs-fabric-goal-m3-all-world-phase-map/logs/docs-pr108-ledger-python-tests.log; SHA-256 3a8af6c3eadd5d0c4a998cd39a8a671c21cac5a6c27b542951c8bd449e85673b. |
+| Post-merge Python regression suite | Pass: 140/140. | /home/nico/.cache/rs-fabric-goal-m3-all-world-phase-map/logs/post-merge-docs-pr109-python-tests.log; SHA-256 ee16a1008cdbcf912ae39d72e88c488de14cbc6e3ebf0e2db55778459bd6fb8c. |
+| Git/tree check | Pass: local final reviewed head and PR #109 merge have identical tree 4602ec3f7a10049c073ad45e5e90439028fc81b2. git diff --check passed. | Local Git refs and diff validation. |
+| Plan identity | Pass: PLAN.md SHA-256 fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d; docs/goal/MASTER_PLAN.md and the untouched user-root PLAN2.md both SHA-256 410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70. | Local SHA-256 checks. |
+
+No Gradle or live Minecraft run was repeated for PR #109 because it changed only documentation. No product-source file changed from PR #108. Product sources used for the Gradle/Fabric/Mixin, Rust, JUnit, and real Minecraft checks match the PR #108 reviewed source; only the three goal-ledger paths differ. Those same-source post-merge results are recorded in the preceding section. Ordinary Hybrid remains disabled. The next product work is the M3 owner map and per-mutation single-writer enforcement; M3 and M4–M12 acceptance remain open.
