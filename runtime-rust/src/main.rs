@@ -399,11 +399,16 @@ fn run_m3_tick_gate_harness(
     mode: Phase4SmokeMode,
 ) -> Result<(), String> {
     const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
+    const CLOCK_PAUSE_AFTER_ACKS: u64 = 10;
+    const CLOCK_PAUSE_DURATION: Duration = Duration::from_millis(250);
     let deny_grant = mode == Phase4SmokeMode::M3TickGateDeny;
     let started_at = Instant::now();
+    let mut rust_tick_clock = rs_fabric_runtime::tick_authority::RustTickPermitScheduler::default();
     let protocol_gate = env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from);
     let mut ready_reported = false;
     let mut stop_requested = false;
+    let mut clock_pause: Option<(u64, u64, Instant)> = None;
+    let mut clock_pause_verified = false;
 
     println!("RS_FABRIC_M3_TICK_GATE_STARTED mode={}", mode.as_str());
     loop {
@@ -416,9 +421,72 @@ fn run_m3_tick_gate_harness(
         }
 
         if runtime.phase4_server_started() && !deny_grant {
-            runtime.m3_tick_gate_service_pending()?;
             let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
-            if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS && !ready_reported {
+            let granted = runtime.m3_tick_gate_granted_ticks()?;
+            if !clock_pause_verified
+                && clock_pause.is_none()
+                && granted >= CLOCK_PAUSE_AFTER_ACKS
+                && granted == acknowledged
+            {
+                let clock_opportunities = rust_tick_clock.issued_opportunities();
+                if clock_opportunities != granted {
+                    return Err(format!(
+                        "Rust tick clock and permit grant counts diverged before pause: opportunities={clock_opportunities}, grants={granted}"
+                    ));
+                }
+                let deadline = Instant::now() + CLOCK_PAUSE_DURATION;
+                clock_pause = Some((granted, clock_opportunities, deadline));
+                println!(
+                    "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_BEGIN boundary={granted} duration_ms={}",
+                    CLOCK_PAUSE_DURATION.as_millis()
+                );
+            }
+
+            if let Some((boundary, opportunities_at_pause, deadline)) = clock_pause {
+                if Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+                let grants_during_pause = runtime.m3_tick_gate_granted_ticks()?;
+                let acknowledgements_during_pause = runtime.m3_tick_gate_acknowledged_ticks()?;
+                let opportunities_during_pause = rust_tick_clock.issued_opportunities();
+                if grants_during_pause != boundary
+                    || acknowledgements_during_pause != boundary
+                    || opportunities_during_pause != opportunities_at_pause
+                {
+                    return Err(format!(
+                        "Minecraft tick clock or world advanced while Rust tick authority was paused: boundary={boundary}, grants={grants_during_pause}, acknowledgements={acknowledgements_during_pause}, opportunities_before={opportunities_at_pause}, opportunities_during={opportunities_during_pause}"
+                    ));
+                }
+                println!(
+                    "RS_FABRIC_M3_RUST_TICK_CLOCK_PAUSE_CONFIRMED boundary={boundary} grants={grants_during_pause} java_acks={acknowledgements_during_pause} clock_opportunities={opportunities_during_pause}"
+                );
+                rust_tick_clock.resume_after_pause(started_at.elapsed());
+                clock_pause = None;
+                clock_pause_verified = true;
+            } else {
+                // Do not advance the scheduler during world startup or while
+                // Java is not waiting at the tick gate. A late Java request
+                // receives one current opportunity, never accumulated pulses.
+                if runtime.m3_tick_gate_has_pending_request()?
+                    && rust_tick_clock.poll(started_at.elapsed()).is_some()
+                {
+                    if !runtime.m3_tick_gate_service_pending()? {
+                        return Err(
+                            "Rust tick opportunity had no matching pending Java request".into()
+                        );
+                    }
+                }
+            }
+
+            let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
+            let granted = runtime.m3_tick_gate_granted_ticks()?;
+            if acknowledged >= REQUIRED_ACKNOWLEDGED_TICKS
+                && granted == acknowledged
+                && rust_tick_clock.issued_opportunities() == granted
+                && clock_pause_verified
+                && !ready_reported
+            {
                 if runtime.m3_tick_gate_failure()?.is_some() {
                     return Err(format!(
                         "M3 coordinator failed before the ready boundary: {:?}",
@@ -426,7 +494,8 @@ fn run_m3_tick_gate_harness(
                     ));
                 }
                 println!(
-                    "RS_FABRIC_M3_TICK_GATE_READY rust_grants={acknowledged} java_acks={acknowledged}"
+                    "RS_FABRIC_M3_TICK_GATE_READY rust_clock_opportunities={} rust_grants={granted} java_acks={acknowledged}",
+                    rust_tick_clock.issued_opportunities()
                 );
                 ready_reported = true;
             }
@@ -440,32 +509,39 @@ fn run_m3_tick_gate_harness(
 
         if runtime.phase4_server_stopped() {
             let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
+            let granted = runtime.m3_tick_gate_granted_ticks()?;
             let gate_failure = runtime.m3_tick_gate_failure()?;
             if deny_grant {
                 if acknowledged != 0
+                    || granted != 0
+                    || rust_tick_clock.issued_opportunities() != 0
                     || gate_failure
                         != Some(
                             rs_fabric_runtime::tick_authority::TickGateFault::PermitDeadlineExpired,
                         )
                 {
                     return Err(format!(
-                        "injected denial did not cancel before tick mutation: acknowledged={acknowledged}, failure={gate_failure:?}"
+                        "injected denial did not cancel before tick mutation: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}"
                     ));
                 }
             } else if acknowledged < REQUIRED_ACKNOWLEDGED_TICKS
+                || granted != acknowledged
+                || rust_tick_clock.issued_opportunities() != granted
                 || gate_failure.is_some()
                 || !stop_requested
+                || !clock_pause_verified
             {
                 return Err(format!(
-                    "M3 tick gate stopped outside its acknowledged boundary: acknowledged={acknowledged}, failure={gate_failure:?}, stop_requested={stop_requested}"
+                    "M3 tick gate stopped outside its acknowledged boundary: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}, stop_requested={stop_requested}, clock_pause_verified={clock_pause_verified}"
                 ));
             }
             println!(
-                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?}",
+                "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?} rust_clock_opportunities={}",
                 mode.as_str(),
+                granted,
                 acknowledged,
-                acknowledged,
-                gate_failure
+                gate_failure,
+                rust_tick_clock.issued_opportunities()
             );
             return Ok(());
         }
