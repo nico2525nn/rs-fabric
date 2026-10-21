@@ -2052,7 +2052,7 @@ Exact-head local verification completed before PR creation/update:
 
 GitHub automatically tried the existing `phase4-smoke-selection` workflow when PR #106 was created. Run `39593304062`, check `119199366152`, could not start a runner because GitHub reported an account payment/spending restriction. The job had no steps; no hosted test executed, and no rerun was requested. The local full Python suite includes that workflow's smoke-selection tests, and the local Gradle/JUnit plus live integration checks add coverage beyond it. This is an external account/billing gate, not a code result; retain it in the PR record and use the local evidence requested by the user.
 
-The independent strict review of PR #106's final exact head is pending. Keep the PR Draft and do not merge until the reviewer reports zero actionable findings and a score of at least 6/10, all review findings are resolved, and the final reviewed head still matches its local tests.
+At this checkpoint the independent strict review of PR #106's final exact head was pending. The final exact-head review, merge, and same-tree post-merge verification are recorded below.
 
 ### PR #105 correction and merge
 
@@ -2061,3 +2061,20 @@ After the first PR #105 review recorded above, the stale `STATUS.md` wording was
 ### PR #106 first independent review finding
 
 At exact PR head `03d00adcd245176d7ef0a9d7c83dcddf0269089b` / tree `1b3f82a05dbed1ba48fdaa613243c82e5915834c`, the independent reviewer matched local HEAD, origin, `git ls-remote`, and the private PR API. The reviewer found one actionable documentation issue in `docs/goal/BLOCKERS.md`: B-M3 still stated PR #105's exact-head review was pending even though #105 had merged into the base. The review reported no product-source finding at that point and was continuing its source/evidence audit. This correction updates B-M3 to identify #105 as merged and #106 as the current review gate. No product source changed; the already-passing local build/test/live evidence therefore remains on the identical product tree. A fresh independent review of the corrected exact head is required before merge.
+
+## PR #106 final independent strict review and merge
+
+The independent strict review matched local HEAD, the branch remote, `git ls-remote`, and the private PR API at final head `f3584f93417f2ef8737534b303f78de24576fd15` / tree `a969cc96a9afae12c79b9af06191f20f13ed143b`, based on PR #105 merge `ff2b67b55e27ee4074593f40efd2ecc82412db68`. It confirmed the correction to B-M3, pinned `tickWorlds` bytecode and exact iterator/tick call sites, identity/order/begin/end/completion checks, failure and reference cleanup paths, default exclusion of opt-in mixins, parser and JUnit coverage, and the claimed log hashes. The reviewer found zero actionable findings and scored the PR 8/10. PR #106 was private and OPEN; it was marked ready and squash-merged at `9e3acbfbaffc97d9c54c6de3fe4f4e1b7cc5cee7`. The merge tree is identical to the reviewed tree. `origin/main` is now at that merge and has the same tree. The product scope remains observation of loaded-world dispatch; it does not implement an M3 owner map, Java-body suppression, production persistence, or broad Fabric/Mixin/Create compatibility.
+
+## PR #106 same-tree post-merge local verification
+
+Verification was rerun after merge against the exact product tree `a969cc96a9afae12c79b9af06191f20f13ed143b`, identical to reviewed head `f3584f93417f2ef8737534b303f78de24576fd15`. Logs and caches remained on persistent storage under `/home/nico/.cache/rs-fabric-goal-m3-global-tick-phase-map`; no large output or cache was placed under `/tmp`.
+
+| Gate | Result | Persistent evidence |
+|---|---|---|
+| Python suite | Pass: 138/138 tests. | `/home/nico/.cache/rs-fabric-goal-m3-global-tick-phase-map/logs/postmerge-python-tests.log`; SHA-256 `8cb3a58d83b1d35df03f1dcd8fbdd561fc96ad7750581d8e4b266f0d3ce48ecc`. |
+| Gradle/JUnit and integration build | Pass: integrated Gradle/Fabric/Mixin build and standalone observer each reported `BUILD SUCCESSFUL`; JUnit XML totals 224 tests, 0 failures, 0 errors, 0 skipped across 35 result files. | `/home/nico/.cache/rs-fabric-goal-m3-global-tick-phase-map/logs/postmerge-world-dispatch-smoke.log`; SHA-256 `e1fd1cfe815ad6d29c9b23f77a8ce4694d41cb03bc5614d710651e743393fc36`. |
+| Real Minecraft/Fabric/Protocol 763 | Pass: 347 server ticks, 1,041 world dispatches, with Overworld, End, and Nether each observed exactly 347 times. First-tick order was Overworld → End → Nether. The Rust clock opportunities/grants, Java ACKs, and Fabric tick phases matched at 347; minimum grant spacing was 50,047 µs. The player broke the fixture Glass block and observed Air; all dimensions saved and Java references were released. | Integrated smoke log above; summary includes `RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY`, `RS_FABRIC_M3_TICK_GATE_COMPLETE`, and `PHASE4_M3-PLAYER-ACTION_PROTOCOL_763_CONCURRENT_OK`. |
+| Plan and tree identity | Pass: `PLAN.md` SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and the untouched user-root `PLAN2.md` both hash to `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. `origin/main` and the PR merge tree both equal `a969cc96a9afae12c79b9af06191f20f13ed143b`. | Local hashes and Git refs. |
+
+GitHub automatic run `39593304062` / job `119199366152` failed before runner startup because of the account payment/spending restriction; GitHub reports `steps: []`, so no hosted test ran. No rerun was requested. Local post-merge verification above is the test evidence. This observation slice does not prove per-domain ownership, Rust-owned mutation, Java tick-body suppression, production persistence, general mod compatibility, or M3 acceptance. Continue with all-world phase mapping; keep ordinary Hybrid disabled and the Goal active.
