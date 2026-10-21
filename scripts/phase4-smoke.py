@@ -340,8 +340,54 @@ def m3_marker_position(lines):
         chunk_x, chunk_z, x, y, z = map(int, match.groups())
         if (chunk_x, chunk_z) != (x // 16, z // 16):
             raise AssertionError(f"M3 marker chunk does not contain its position: {line.rstrip()}")
+        if x == 0 and z == 0:
+            raise AssertionError(
+                "M3 live marker must be off the world origin so a hardcoded (0,80,0) transaction cannot pass"
+            )
         return x, y, z
     raise AssertionError("M3 tick-gate server did not report its prepared live marker position")
+
+
+def m3_registered_marker_position(lines):
+    matches = [line for line in lines if "RS_FABRIC_M3_MARKER_POSITION_REGISTERED " in line]
+    if len(matches) != 1:
+        raise AssertionError(
+            f"Rust must register exactly one prepared M3 marker position; found {len(matches)}"
+        )
+    match = re.search(
+        r"RS_FABRIC_M3_MARKER_POSITION_REGISTERED x=(-?\d+) y=(-?\d+) z=(-?\d+)",
+        matches[0],
+    )
+    if not match:
+        raise AssertionError(f"M3 marker registration evidence is malformed: {matches[0].rstrip()}")
+    return tuple(map(int, match.groups()))
+
+
+def m3_applied_marker_positions(lines):
+    positions = []
+    for line in lines:
+        if "RS_FABRIC_M3_TRANSACTION_APPLIED " not in line:
+            continue
+        match = re.search(
+            r"RS_FABRIC_M3_TRANSACTION_APPLIED .*?transaction_position=BlockPos\{x=(-?\d+), "
+            r"y=(-?\d+), z=(-?\d+)\} applied_position=BlockPos\{x=(-?\d+), "
+            r"y=(-?\d+), z=(-?\d+)\}",
+            line,
+        )
+        if not match:
+            raise AssertionError(f"M3 applied transaction position evidence is malformed: {line.rstrip()}")
+        values = tuple(map(int, match.groups()))
+        transaction_position = values[:3]
+        applied_position = values[3:]
+        if transaction_position != applied_position:
+            raise AssertionError(
+                "Java applied an M3 world mutation at a different position from its decoded transaction: "
+                f"{transaction_position} != {applied_position}"
+            )
+        positions.append(applied_position)
+    if not positions:
+        raise AssertionError("M3 server did not log any applied transaction position")
+    return positions
 
 
 def m3_player_persistence_probe(lines, phase):
@@ -2021,6 +2067,8 @@ def launch_scenario(
             )
             transaction = parse_m3_transaction_summary(transaction_line or "")
             expected_marker_position = m3_marker_position(seen)
+            registered_marker_position = m3_registered_marker_position(seen)
+            applied_marker_positions = m3_applied_marker_positions(seen)
             observer_line = next(
                 (line for line in seen if "RS_FABRIC_M3_TICK_OBSERVER start=" in line), None
             )
@@ -2051,6 +2099,8 @@ def launch_scenario(
                 or transaction[0] != int(shutdown.group(3))
                 or transaction[1] != int(shutdown.group(3))
                 or transaction[2] != expected_marker_position
+                or registered_marker_position != expected_marker_position
+                or any(position != expected_marker_position for position in applied_marker_positions)
                 or int(observer.group(1)) != int(shutdown.group(3))
                 or int(observer.group(2)) != int(shutdown.group(3))
                 or "ThreadedAnvilChunkStorage: All dimensions are saved" not in combined
@@ -2263,6 +2313,8 @@ def launch_scenario(
             start_ticks, end_ticks = map(int, observer_counts.groups())
             if mode != "m3-tick-gate-deny":
                 expected_marker_position = m3_marker_position(seen)
+                registered_marker_position = m3_registered_marker_position(seen)
+                applied_marker_positions = m3_applied_marker_positions(seen)
                 marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
                 first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
                 transaction_line = next(
@@ -2276,6 +2328,8 @@ def launch_scenario(
                     or start_ticks != java_acks
                     or end_ticks != java_acks
                     or gate_counts.group(4) != "None"
+                    or registered_marker_position != expected_marker_position
+                    or any(position != expected_marker_position for position in applied_marker_positions)
                     or marker_chunk_prepared < 0
                     or first_marker_application < 0
                     or marker_chunk_prepared > first_marker_application

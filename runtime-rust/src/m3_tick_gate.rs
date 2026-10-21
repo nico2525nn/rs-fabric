@@ -12,6 +12,7 @@ pub const M3_TICK_GATE_PROTOCOL_VERSION: u32 = 763;
 
 struct GateState<'world> {
     coordinator: TickPermitCoordinator<'world>,
+    marker_position: Option<(i32, i32, i32)>,
     pending_request: Option<TickRequest>,
     response: Option<Option<u64>>,
     permit: Option<TickPermit<'world>>,
@@ -41,6 +42,7 @@ impl<'world> M3TickGate<'world> {
                     world_authority,
                     M3_TICK_GATE_PROTOCOL_VERSION,
                 )?,
+                marker_position: None,
                 pending_request: None,
                 response: None,
                 permit: None,
@@ -50,6 +52,47 @@ impl<'world> M3TickGate<'world> {
             }),
             wake: Condvar::new(),
         })
+    }
+
+    /// Binds the prepared live-world marker once, before the first tick request.
+    ///
+    /// The coordinate comes from Java after it has prepared and verified the
+    /// fixture chunk. It becomes part of every serialized transaction, so the
+    /// Java applier can validate and use the same position.
+    pub fn register_marker_position(&self, x: i32, y: i32, z: i32) -> Result<(), TickGateFault> {
+        const MAX_WORLD_COORDINATE: i32 = 29_999_984;
+        const MARKER_Y: i32 = 80;
+
+        let mut state = lock_state(&self.state);
+        let fault = if !state.coordinator.is_admitted() {
+            Some(TickGateFault::Cancelled)
+        } else if state.marker_position.is_some() {
+            Some(TickGateFault::MarkerPositionAlreadyRegistered)
+        } else if state.pending_request.is_some()
+            || state.response.is_some()
+            || state.permit.is_some()
+            || state.tick_started
+            || state.transaction_taken
+            || state.acknowledged_ticks != 0
+        {
+            Some(TickGateFault::MarkerPositionRegisteredTooLate)
+        } else if y != MARKER_Y
+            || !(-MAX_WORLD_COORDINATE..=MAX_WORLD_COORDINATE).contains(&x)
+            || !(-MAX_WORLD_COORDINATE..=MAX_WORLD_COORDINATE).contains(&z)
+        {
+            Some(TickGateFault::InvalidMarkerPosition)
+        } else {
+            None
+        };
+
+        if let Some(fault) = fault {
+            fail_gate(&mut state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+
+        state.marker_position = Some((x, y, z));
+        Ok(())
     }
 
     /// Called synchronously from `MinecraftServer.tick` at Mixin HEAD.
@@ -101,11 +144,15 @@ impl<'world> M3TickGate<'world> {
         if state.response.is_some() {
             return Ok(false);
         }
-        let batch = match block_marker_batch_for_tick_gate(request) {
+        let Some(marker_position) = state.marker_position else {
+            fail_gate(&mut state, TickGateFault::MarkerPositionNotRegistered);
+            self.wake.notify_all();
+            return Err(TickGateFault::MarkerPositionNotRegistered);
+        };
+        let batch = match block_marker_batch_for_tick_gate(request, marker_position) {
             Ok(batch) => batch,
             Err(fault) => {
-                state.pending_request = None;
-                state.response = Some(None);
+                fail_gate(&mut state, fault);
                 self.wake.notify_all();
                 return Err(fault);
             }
@@ -224,6 +271,18 @@ impl<'world> M3TickGate<'world> {
     }
 }
 
+fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
+    let had_pending_request = state.pending_request.take().is_some();
+    state.coordinator.fail_with(fault);
+    if had_pending_request {
+        state.response = Some(None);
+    }
+    if !state.tick_started {
+        state.permit = None;
+        state.transaction_taken = false;
+    }
+}
+
 fn coordinator_fault(error: TickCoordinatorError) -> TickGateFault {
     match error {
         TickCoordinatorError::Fault(fault) => fault,
@@ -252,6 +311,17 @@ mod tests {
 
     use super::M3TickGate;
 
+    const TEST_MARKER_POSITION: (i32, i32, i32) = (32, 80, -64);
+
+    fn register_test_marker(gate: &M3TickGate<'_>) {
+        gate.register_marker_position(
+            TEST_MARKER_POSITION.0,
+            TEST_MARKER_POSITION.1,
+            TEST_MARKER_POSITION.2,
+        )
+        .unwrap();
+    }
+
     #[test]
     fn java_request_waits_for_one_rust_grant_and_matching_acknowledgement() {
         let directory = std::env::temp_dir().join(format!(
@@ -263,6 +333,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-tick-gate").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -277,9 +348,9 @@ mod tests {
             assert!(gate.begin_tick(sequence));
             let transaction = gate.take_started_transaction(sequence).unwrap();
             let transaction = std::str::from_utf8(&transaction).unwrap();
-            assert!(transaction.starts_with("RSFT|2|763|"));
+            assert!(transaction.starts_with("RSFT|3|763|"));
             assert!(transaction
-                .ends_with("|1|SET_BLOCK|minecraft:overworld|0|80|0|minecraft:gold_block"));
+                .ends_with("|1|SET_BLOCK|minecraft:overworld|32|80|-64|minecraft:gold_block"));
             assert!(gate.take_started_transaction(sequence).is_none());
             assert!(gate.acknowledge_tick(sequence, 1));
             assert_eq!(gate.acknowledged_ticks(), 1);
@@ -303,6 +374,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-tick-gate-transaction").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -335,6 +407,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-tick-gate-stop").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new(&authority).unwrap();
+        register_test_marker(&gate);
 
         assert!(gate.close_after_server_stop());
         assert_eq!(gate.failure(), None);
@@ -356,6 +429,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-tick-gate-cancel").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -386,6 +460,7 @@ mod tests {
         let prepared = prepare_world_root(&directory, "m3-tick-gate-started-stop").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
 
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
@@ -402,6 +477,156 @@ mod tests {
             assert_eq!(gate.failure(), Some(TickGateFault::Cancelled));
             assert!(!gate.acknowledge_tick(sequence, 1));
         });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_position_is_bound_once_and_duplicate_registration_fails_closed() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-marker-duplicate-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-duplicate").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new(&authority).unwrap();
+
+        register_test_marker(&gate);
+        assert_eq!(
+            gate.register_marker_position(33, 80, -64),
+            Err(TickGateFault::MarkerPositionAlreadyRegistered)
+        );
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::MarkerPositionAlreadyRegistered)
+        );
+        assert_eq!(gate.request_and_wait(0), None);
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_position_must_be_registered_before_the_first_tick_request() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-marker-late-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-late").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.has_pending_request());
+            assert_eq!(
+                gate.register_marker_position(
+                    TEST_MARKER_POSITION.0,
+                    TEST_MARKER_POSITION.1,
+                    TEST_MARKER_POSITION.2,
+                ),
+                Err(TickGateFault::MarkerPositionRegisteredTooLate)
+            );
+            assert_eq!(waiter.join().unwrap(), None);
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::MarkerPositionRegisteredTooLate)
+            );
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn tick_request_without_a_marker_fails_closed_and_wakes_the_server_thread() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-marker-missing-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-missing").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.has_pending_request());
+            assert_eq!(
+                gate.service_pending_request(),
+                Err(TickGateFault::MarkerPositionNotRegistered)
+            );
+            assert_eq!(waiter.join().unwrap(), None);
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::MarkerPositionNotRegistered)
+            );
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn out_of_range_marker_coordinates_fail_closed() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-marker-invalid-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-invalid").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new(&authority).unwrap();
+
+        assert_eq!(
+            gate.register_marker_position(i32::MAX, 80, 0),
+            Err(TickGateFault::InvalidMarkerPosition)
+        );
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidMarkerPosition));
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_height_must_match_the_fixture_fail_closed() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-marker-height-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-height").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new(&authority).unwrap();
+
+        assert_eq!(
+            gate.register_marker_position(0, 81, 0),
+            Err(TickGateFault::InvalidMarkerPosition)
+        );
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidMarkerPosition));
 
         drop(gate);
         drop(authority);
