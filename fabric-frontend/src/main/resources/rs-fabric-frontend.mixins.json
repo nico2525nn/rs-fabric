@@ -8,6 +8,7 @@
     "MinecraftServerProbeMixin",
     "MinecraftServerTickGateMixin",
     "ServerWorldTickGateMixin",
+    "ThreadedAnvilChunkStorageSaveGuardMixin",
     "ServerWorldTickDomainTraceMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",

@@ -1,10 +1,12 @@
 package dev.rsfabric.frontend;
 
-import java.util.concurrent.atomic.AtomicLong;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -16,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 
 /** Validates M3 tick inputs and enforces their exact live Java world-tick phase. */
@@ -537,13 +540,43 @@ public final class M3TickTransactionApplier {
         MarkerFixtureTransaction marker = (MarkerFixtureTransaction) pending.operation;
         M3TickTransaction transaction = marker.transaction();
         BlockPos position = transaction.position();
+        long chunkPos = new ChunkPos(position).toLong();
         boolean applied = exactLiveOverworldThread
                 && currentWorld.isInBuildLimit(position)
                 && currentWorld.getWorldBorder().contains(position)
                 && currentWorld.isChunkLoaded(position);
         if (applied) {
-            currentWorld.setBlockState(position, marker.desiredState(), 3);
-            applied = currentWorld.getBlockState(position).equals(marker.desiredState());
+            M3WorldCommitMutation.Result<BlockState> mutation = M3WorldCommitMutation.apply(
+                    new M3WorldCommitMutation.StateAccess<BlockState>() {
+                        @Override
+                        public BlockState read() {
+                            return currentWorld.getBlockState(position);
+                        }
+
+                        @Override
+                        public void write(BlockState state) {
+                            currentWorld.setBlockState(position, state, 3);
+                        }
+                    },
+                    marker.desiredState(),
+                    (beforeState, afterState) -> recordWorldCommitReceipt(
+                            server, transaction, beforeState, afterState),
+                    () -> M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                            server, currentWorld, transaction.sequence(), chunkPos),
+                    () -> M3UnsafeWorldSaveGuard.releaseChunkSaveAfterVerifiedRollback(
+                            server, currentWorld, transaction.sequence()),
+                    () -> M3UnsafeWorldSaveGuard.preventChunkSave(server, currentWorld, chunkPos));
+            applied = mutation.accepted();
+            M3DeferredChunkUnloads.retry(currentWorld);
+            if (!applied) {
+                System.err.printf(
+                        "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s "
+                                + "chunk_save_blocked=%s reason=%s%n",
+                        transaction.sequence(),
+                        mutation.rollbackVerified(),
+                        !mutation.rollbackVerified(),
+                        mutation.failureReason());
+            }
         }
         if (!pending.phase.finishWorldTick(server, currentWorld, applied)) {
             System.err.printf(
@@ -571,6 +604,77 @@ public final class M3TickTransactionApplier {
                     transaction.blockId());
         }
         return true;
+    }
+
+    private static boolean recordWorldCommitReceipt(
+            MinecraftServer server,
+            M3TickTransaction transaction,
+            BlockState beforeState,
+            BlockState afterState) {
+        try {
+            Class<?> bridge = Class.forName(
+                    "dev.rsfabric.bridge.Phase4NativeEventBridge", true, ClassLoader.getSystemClassLoader());
+            Method record = bridge.getMethod(
+                    "recordM3WorldCommitReceipt",
+                    Object.class,
+                    long.class,
+                    long.class,
+                    String.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    String.class,
+                    int.class,
+                    String.class,
+                    int.class);
+            int beforeStateId = Block.STATE_IDS.getRawId(beforeState);
+            int afterStateId = Block.STATE_IDS.getRawId(afterState);
+            String beforeBlockId = Registries.BLOCK.getId(beforeState.getBlock()).toString();
+            String afterBlockId = Registries.BLOCK.getId(afterState.getBlock()).toString();
+            boolean recorded = Boolean.TRUE.equals(record.invoke(
+                    null,
+                    server,
+                    transaction.sequence(),
+                    transaction.revision(),
+                    transaction.dimension(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    beforeBlockId,
+                    beforeStateId,
+                    afterBlockId,
+                    afterStateId));
+            if (recorded && (transaction.sequence() == 1 || transaction.sequence() % 100 == 0)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=%s epoch=%s idempotency_key=%s "
+                                + "sequence=%d revision=%d dimension=%s position=%d,%d,%d before=%s "
+                                + "before_state_id=%d after=%s after_state_id=%d live_applied=true "
+                                + "physical_writer=java durable=false%n",
+                        transaction.worldId(),
+                        transaction.epoch(),
+                        transaction.idempotencyKey(),
+                        transaction.sequence(),
+                        transaction.revision(),
+                        transaction.dimension(),
+                        transaction.x(),
+                        transaction.y(),
+                        transaction.z(),
+                        beforeBlockId,
+                        beforeStateId,
+                        afterBlockId,
+                        afterStateId);
+            }
+            return recorded;
+        } catch (ReflectiveOperationException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_REJECTED sequence=%d reason=bridge-failure error=%s%n",
+                    transaction.sequence(),
+                    cause.getClass().getName());
+            return false;
+        }
     }
 
     public static boolean beginWorldDomain(ServerWorld currentWorld, M3WorldTickDomainTrace.Domain domain) {
