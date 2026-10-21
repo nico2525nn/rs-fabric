@@ -14,7 +14,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
-/** Applies only the deliberately narrow M3 marker operation on the live server thread. */
+/** Stages and applies only the narrow M3 marker operation at its live world-tick phase. */
 public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_PROBE = "rsfabric.m3.playerPersistenceProbe";
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
@@ -24,6 +24,26 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
+    private static final ThreadLocal<PendingTickTransaction> PENDING_TICK = new ThreadLocal<>();
+
+    private static final class PendingTickTransaction {
+        private final MinecraftServer server;
+        private final ServerWorld world;
+        private final M3TickTransaction transaction;
+        private final BlockState desiredState;
+        private final M3TickPhaseState phase = new M3TickPhaseState();
+
+        private PendingTickTransaction(
+                MinecraftServer server,
+                ServerWorld world,
+                M3TickTransaction transaction,
+                BlockState desiredState) {
+            this.server = server;
+            this.world = world;
+            this.transaction = transaction;
+            this.desiredState = desiredState;
+        }
+    }
 
     private M3TickTransactionApplier() {}
 
@@ -253,10 +273,15 @@ public final class M3TickTransactionApplier {
                 player.getPitch());
     }
 
-    public static boolean apply(
+    public static boolean stage(
             MinecraftServer server, String encoded, long expectedSequence, int expectedTickCounterBefore) {
         if (server == null || !server.isOnThread()) {
             System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=off-server-thread");
+            return false;
+        }
+        if (PENDING_TICK.get() != null) {
+            PENDING_TICK.remove();
+            System.err.println("RS_FABRIC_M3_TRANSACTION_REJECTED reason=previous-tick-phase-incomplete");
             return false;
         }
         BlockPos expectedPosition = markerPosition;
@@ -296,22 +321,90 @@ public final class M3TickTransactionApplier {
             case "minecraft:iron_block" -> Blocks.IRON_BLOCK.getDefaultState();
             default -> throw new IllegalStateException("validated M3 transaction escaped its block allowlist");
         };
-        world.setBlockState(position, desiredState, 3);
-        if (!world.getBlockState(position).equals(desiredState)) {
+        PendingTickTransaction pending = new PendingTickTransaction(server, world, transaction, desiredState);
+        if (!pending.phase.stage(server, world, transaction.sequence())) {
             System.err.printf(
-                    "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=state-not-visible-after-apply%n",
+                    "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=phase-stage-failed%n",
+                    transaction.sequence());
+            return false;
+        }
+        PENDING_TICK.set(pending);
+        if (transaction.sequence() == 1) {
+            System.out.printf(
+                    "RS_FABRIC_M3_TICK_PHASE sequence=1 phase=STAGED before_start=true%n");
+        }
+        return true;
+    }
+
+    public static boolean beginServerTick(MinecraftServer server) {
+        PendingTickTransaction pending = PENDING_TICK.get();
+        if (pending == null || pending.server != server || !server.isOnThread()) {
+            System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=start reason=missing-or-wrong-server");
+            return false;
+        }
+        if (!pending.phase.startServerTick(server)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=start sequence=%d reason=invalid-order%n",
+                    pending.transaction.sequence());
+            return false;
+        }
+        if (pending.transaction.sequence() == 1) {
+            System.out.println("RS_FABRIC_M3_TICK_PHASE sequence=1 phase=START_SERVER_TICK");
+        }
+        return true;
+    }
+
+    /** Applies the staged mutation once in the exact live overworld tick phase. */
+    public static boolean applyAtWorldTick(ServerWorld currentWorld) {
+        PendingTickTransaction pending = PENDING_TICK.get();
+        if (pending == null || currentWorld == null) {
+            System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=world reason=missing-transaction-or-world");
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        M3TickPhaseState.WorldTickAction action = pending.phase.beginWorldTick(server, currentWorld);
+        if (action == M3TickPhaseState.WorldTickAction.IGNORE) {
+            return true;
+        }
+        if (action == M3TickPhaseState.WorldTickAction.REJECT) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=world sequence=%d reason=invalid-order-or-world%n",
+                    pending.transaction.sequence());
+            return false;
+        }
+
+        M3TickTransaction transaction = pending.transaction;
+        BlockPos position = transaction.position();
+        boolean applied = server == pending.server
+                && server.isOnThread()
+                && currentWorld == pending.world
+                && currentWorld == server.getOverworld()
+                && "minecraft:overworld".equals(currentWorld.getRegistryKey().getValue().toString())
+                && currentWorld.isInBuildLimit(position)
+                && currentWorld.getWorldBorder().contains(position)
+                && currentWorld.isChunkLoaded(position);
+        if (applied) {
+            currentWorld.setBlockState(position, pending.desiredState, 3);
+            applied = currentWorld.getBlockState(position).equals(pending.desiredState);
+        }
+        if (!pending.phase.finishWorldTick(server, currentWorld, applied)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=world-phase-apply-failed%n",
                     transaction.sequence());
             return false;
         }
 
-        long applied = APPLIED_TRANSACTIONS.incrementAndGet();
+        long appliedCount = APPLIED_TRANSACTIONS.incrementAndGet();
         LAST_SEQUENCE.set(transaction.sequence());
         LAST_BLOCK_ID = transaction.blockId();
-        if (applied == 1 || applied % 20 == 0) {
+        if (transaction.sequence() == 1) {
+            System.out.println("RS_FABRIC_M3_TICK_PHASE sequence=1 phase=WORLD_TICK");
+        }
+        if (appliedCount == 1 || appliedCount % 20 == 0) {
             System.out.printf(
                     "RS_FABRIC_M3_TRANSACTION_APPLIED count=%d sequence=%d dimension=%s "
                             + "transaction_position=%s applied_position=%s block=%s%n",
-                    applied,
+                    appliedCount,
                     transaction.sequence(),
                     transaction.dimension(),
                     position,
@@ -321,7 +414,46 @@ public final class M3TickTransactionApplier {
         return true;
     }
 
+    public static boolean endServerTick(MinecraftServer server) {
+        PendingTickTransaction pending = PENDING_TICK.get();
+        if (pending == null || pending.server != server || !server.isOnThread()) {
+            System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=end reason=missing-or-wrong-server");
+            return false;
+        }
+        if (!pending.phase.endServerTick(server)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=end sequence=%d reason=world-phase-not-complete%n",
+                    pending.transaction.sequence());
+            return false;
+        }
+        if (pending.transaction.sequence() == 1) {
+            System.out.println("RS_FABRIC_M3_TICK_PHASE sequence=1 phase=END_SERVER_TICK");
+        }
+        return true;
+    }
+
+    public static boolean completeServerTick(MinecraftServer server) {
+        PendingTickTransaction pending = PENDING_TICK.get();
+        if (pending == null) {
+            System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return reason=missing-transaction");
+            return false;
+        }
+        boolean complete = pending.server == server && server.isOnThread() && pending.phase.complete(server);
+        PENDING_TICK.remove();
+        if (!complete) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return sequence=%d reason=phase-incomplete%n",
+                    pending.transaction.sequence());
+        }
+        return complete;
+    }
+
+    public static long appliedTransactions() {
+        return APPLIED_TRANSACTIONS.get();
+    }
+
     public static void reset() {
+        PENDING_TICK.remove();
         markerPosition = null;
         persistencePosition = null;
         interactionPosition = null;

@@ -14,8 +14,11 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.function.BooleanSupplier;
 
-/** Opt-in M3 fixture gate; the mixin plugin excludes it from ordinary Fabric launches. */
-@Mixin(MinecraftServer.class)
+/**
+ * Opt-in M3 fixture gate; its priority places RETURN acknowledgement after Fabric's
+ * END_SERVER_TICK tail callback, and the mixin plugin excludes it from ordinary launches.
+ */
+@Mixin(value = MinecraftServer.class, priority = 1001)
 public abstract class MinecraftServerTickGateMixin {
     @Unique
     private static final String rsfabric$m3BridgeClass = "dev.rsfabric.bridge.Phase4NativeEventBridge";
@@ -66,19 +69,18 @@ public abstract class MinecraftServerTickGateMixin {
         Object requestedTransaction = rsfabric$invokeBridge(
                 "takeM3TickTransaction", new Class<?>[] {Object.class, long.class}, this, sequence);
         if (!(requestedTransaction instanceof String encodedTransaction)
-                || !M3TickTransactionApplier.apply(
+                || !M3TickTransactionApplier.stage(
                         (MinecraftServer) (Object) this, encodedTransaction, sequence, ticks)) {
             rsfabric$stopAndCancelM3Tick(callbackInfo, "transaction-rejected");
             return;
         }
         rsfabric$m3TickSequence = sequence;
         if (!M3PlayerSessionBridge.serverTick((MinecraftServer) (Object) this)) {
-            // The permit has been consumed and its transaction applied. The
+            // The permit has been consumed and its transaction is staged. The
             // player bridge closes its failed connection before returning, but
-            // cancelling here would persist that transaction without a
-            // matching completed tick or acknowledgement. Stop after this
-            // admitted tick finishes so the RETURN injection can acknowledge
-            // the world state that was actually committed.
+            // cancelling here would leave the admitted tick without its normal
+            // Fabric world phase. Stop after that phase so the RETURN injection
+            // can acknowledge only the world state that was actually committed.
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_SESSION_FAILED_TICK_CONTINUES ticks=%d sequence=%d%n",
                     ticks,
@@ -96,6 +98,11 @@ public abstract class MinecraftServerTickGateMixin {
         long sequence = rsfabric$m3TickSequence;
         rsfabric$m3TickSequence = 0;
         if (sequence <= 0) {
+            return;
+        }
+        if (!M3TickTransactionApplier.completeServerTick((MinecraftServer) (Object) this)) {
+            System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=phase-boundary-incomplete ticks=%d%n", ticks);
+            stop(false);
             return;
         }
         M3PlayerSessionBridge.afterServerTick((MinecraftServer) (Object) this);
