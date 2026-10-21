@@ -18,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 
 /** Validates M3 tick inputs and enforces their exact live Java world-tick phase. */
@@ -539,6 +540,7 @@ public final class M3TickTransactionApplier {
         MarkerFixtureTransaction marker = (MarkerFixtureTransaction) pending.operation;
         M3TickTransaction transaction = marker.transaction();
         BlockPos position = transaction.position();
+        long chunkPos = new ChunkPos(position).toLong();
         boolean applied = exactLiveOverworldThread
                 && currentWorld.isInBuildLimit(position)
                 && currentWorld.getWorldBorder().contains(position)
@@ -559,16 +561,17 @@ public final class M3TickTransactionApplier {
                     marker.desiredState(),
                     (beforeState, afterState) -> recordWorldCommitReceipt(
                             server, transaction, beforeState, afterState),
-                    () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(
+                    () -> M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                            server, currentWorld, transaction.sequence(), chunkPos),
+                    () -> M3UnsafeWorldSaveGuard.releaseChunkSaveAfterVerifiedRollback(
                             server, currentWorld, transaction.sequence()),
-                    () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(
-                            server, currentWorld, transaction.sequence()),
-                    () -> M3UnsafeWorldSaveGuard.preventWorldSave(server, currentWorld));
+                    () -> M3UnsafeWorldSaveGuard.preventChunkSave(server, currentWorld, chunkPos));
             applied = mutation.accepted();
+            M3DeferredChunkUnloads.retry(currentWorld);
             if (!applied) {
                 System.err.printf(
                         "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s "
-                                + "world_save_blocked=%s reason=%s%n",
+                                + "chunk_save_blocked=%s reason=%s%n",
                         transaction.sequence(),
                         mutation.rollbackVerified(),
                         !mutation.rollbackVerified(),

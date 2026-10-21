@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.mixin;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -130,7 +131,9 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         MinecraftServer server = (MinecraftServer) (Object) this;
-        if (M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence)) {
+        boolean deferredSaveRequested = M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
+        M3DeferredChunkUnloads.retryAll(server);
+        if (deferredSaveRequested) {
             // Minecraft's autosave runs inside tick() before this RETURN injection. If it was
             // deferred while the mutation was unacknowledged, replay it only after Rust commits.
             server.saveAll(true, false, false);

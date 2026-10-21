@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 final class M3WorldCommitMutationTest {
     private static final String BEFORE = "before";
     private static final String DESIRED = "desired";
+    private static final long MUTATED_CHUNK = 0x0000000200000003L;
+    private static final long UNRELATED_CHUNK = 0x0000000400000005L;
 
     @Test
     void rejectedReceiptRestoresStateBeforeTheNextSaveAndDoesNotAcceptMutation() {
@@ -34,14 +36,15 @@ final class M3WorldCommitMutationTest {
                     assertEquals(DESIRED, receiptAfter);
                     return false;
                 },
-                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, overworld, sequence),
-                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, overworld, sequence),
+                () -> M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                        server, overworld, sequence, MUTATED_CHUNK),
+                () -> M3UnsafeWorldSaveGuard.releaseChunkSaveAfterVerifiedRollback(server, overworld, sequence),
                 () -> unsafeRollback.set(true));
 
         assertFalse(result.accepted());
         assertTrue(result.rollbackVerified());
         assertFalse(unsafeRollback.get());
-        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, overworld));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, overworld, MUTATED_CHUNK));
         assertEquals(BEFORE, result.beforeState());
         assertEquals(DESIRED, result.appliedState());
         assertEquals(BEFORE, world.read());
@@ -64,8 +67,9 @@ final class M3WorldCommitMutationTest {
                 world,
                 DESIRED,
                 (before, after) -> BEFORE.equals(before) && DESIRED.equals(after),
-                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, liveWorld, sequence),
-                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, liveWorld, sequence),
+                () -> M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                        server, liveWorld, sequence, MUTATED_CHUNK),
+                () -> M3UnsafeWorldSaveGuard.releaseChunkSaveAfterVerifiedRollback(server, liveWorld, sequence),
                 () -> unsafeRollback.set(true));
 
         assertTrue(result.accepted());
@@ -74,17 +78,19 @@ final class M3WorldCommitMutationTest {
         assertEquals(DESIRED, world.read());
         assertEquals(DESIRED, world.snapshotForSave());
         assertEquals(1, world.writeCount());
-        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, MUTATED_CHUNK));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, UNRELATED_CHUNK));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldDeferWorldSaveReplay(server, liveWorld));
         M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, liveWorld);
 
-        assertFalse(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence - 1));
-        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
-        assertTrue(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence));
-        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        assertFalse(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence - 1));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, MUTATED_CHUNK));
+        assertTrue(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, MUTATED_CHUNK));
     }
 
     @Test
-    void failedRestoreLeavesNoReceiptAndBlocksTheNormalWorldSavePath() {
+    void failedRestoreLeavesNoReceiptAndBlocksOnlyTheUnsafeChunkSave() {
         MutableWorld world = new MutableWorld(BEFORE) {
             @Override
             public void write(String nextState) {
@@ -106,23 +112,25 @@ final class M3WorldCommitMutationTest {
                 world,
                 DESIRED,
                 (before, after) -> false,
-                () -> M3UnsafeWorldSaveGuard.holdWorldSaveUntilAcknowledgement(server, liveWorld, sequence),
-                () -> M3UnsafeWorldSaveGuard.releaseWorldSaveAfterVerifiedRollback(server, liveWorld, sequence),
-                () -> M3UnsafeWorldSaveGuard.preventWorldSave(server, liveWorld));
+                () -> M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                        server, liveWorld, sequence, MUTATED_CHUNK),
+                () -> M3UnsafeWorldSaveGuard.releaseChunkSaveAfterVerifiedRollback(server, liveWorld, sequence),
+                () -> M3UnsafeWorldSaveGuard.preventChunkSave(server, liveWorld, MUTATED_CHUNK));
 
         assertFalse(result.accepted());
         assertFalse(result.rollbackVerified());
         assertTrue(result.failureReason().contains("rollback failed"));
         assertEquals(DESIRED, world.read(), "the injected rollback write must leave the unreceipted state live");
-        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, MUTATED_CHUNK));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, UNRELATED_CHUNK));
 
         List<String> normalSaveSnapshots = new ArrayList<>();
-        if (!M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld)) {
+        if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, UNRELATED_CHUNK)) {
             normalSaveSnapshots.add(world.snapshotForSave());
         }
-        assertTrue(normalSaveSnapshots.isEmpty(), "an unsafe world must never reach the normal world save body");
-        assertFalse(M3UnsafeWorldSaveGuard.releaseWorldSaveAfterAcknowledgement(server, sequence));
-        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, liveWorld));
+        assertEquals(List.of(DESIRED), normalSaveSnapshots, "unrelated chunks must remain saveable");
+        assertFalse(M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldSkipChunkSave(server, liveWorld, MUTATED_CHUNK));
         assertFalse(tickPhase.finishWorldTick(server, liveWorld, result.accepted()));
         assertFalse(tickPhase.endServerTick(server));
         assertFalse(tickPhase.complete(server));
