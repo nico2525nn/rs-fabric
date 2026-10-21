@@ -188,6 +188,36 @@ public final class M3UnsafeWorldSaveGuard {
         return guarded != null && guarded.awaitingPersistenceChunks.contains(chunkPos);
     }
 
+    /** Reports an exact acknowledged chunk whose most recent serializer attempt failed. */
+    public static synchronized boolean hasFailedChunkPersistence(Object server, Object world, long chunkPos) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null && guarded.failedPersistenceChunks.contains(chunkPos);
+    }
+
+    /**
+     * Starts a distinct vanilla world-save pass, allowing a previous exact chunk save to retry.
+     * A save-disabled call returns before chunk serialization and does not open a retry pass.
+     */
+    public static synchronized void beginWorldChunkSavePass(Object server, Object world, boolean savingDisabled) {
+        if (savingDisabled) {
+            return;
+        }
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        if (guarded != null) {
+            guarded.failedPersistenceChunks.clear();
+        }
+    }
+
+    /** Prevents an in-pass duplicate from retrying a serializer that already failed in this pass. */
+    public static synchronized boolean shouldDeferChunkSaveRetryForCurrentPass(
+            Object server, Object world, long chunkPos) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null && guarded.failedPersistenceChunks.contains(chunkPos);
+    }
+
     /**
      * Records the exact serializer result. A failed attempt keeps the unload hold; success alone
      * releases it. The caller uses the returned value to preserve the chunk's dirty bit on failure.

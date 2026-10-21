@@ -27,6 +27,7 @@ public abstract class ServerWorldTickGateMixin {
             CallbackInfo callbackInfo) {
         ServerWorld world = (ServerWorld) (Object) this;
         MinecraftServer server = world.getServer();
+        M3UnsafeWorldSaveGuard.beginWorldChunkSavePass(server, world, savingDisabled);
         if (!M3UnsafeWorldSaveGuard.shouldDeferWorldSaveReplay(server, world)) {
             return;
         }
