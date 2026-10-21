@@ -50,6 +50,13 @@ M3_PLAYER_SCREEN_SLOT = 36
 M3_PLAYER_PERSISTENCE_MODES = frozenset(
     (M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE)
 )
+M3_JAVA_WORLD_AUTHORITY_TICK_MODES = frozenset(
+    (M3_PLAYER_ACTION_MODE, *M3_PLAYER_PERSISTENCE_MODES)
+)
+M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES = (
+    (M3_PLAYER_ACTION_MODE,),
+    (M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE),
+)
 M3_PLAYER_SESSION_MODES = frozenset(
     (
         "m3-rust-player-session",
@@ -79,6 +86,11 @@ M3_MAX_IN_FLIGHT_TICKS = 1
 def m3_player_clock_counts_match(clock_opportunities, clock_matched_grants, rust_grants, java_acks):
     """Require one Rust clock opportunity for each granted and acknowledged tick."""
     return clock_opportunities == clock_matched_grants == rust_grants == java_acks
+
+
+def m3_java_world_authority_mode_sequence_supported(modes):
+    """Limit empty Java-owned tick input to action or process-restart persistence proofs."""
+    return modes in M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES
 
 
 def m3_failure_drain_is_bounded(trigger_acknowledgements, final_acknowledgements):
@@ -2568,7 +2580,7 @@ def launch_scenario(
                 )
                 java_world_summary = parse_m3_java_world_tick_summary(java_world_summary_line or "")
                 if (
-                    mode != M3_PLAYER_ACTION_MODE
+                    mode not in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
                     or rust_grants < 40
                     or java_acks != rust_grants
                     or start_ticks != java_acks
@@ -3490,8 +3502,6 @@ def run_smoke(
     m3_player_queue_byte_overflow=False,
     m3_java_world_authority_ticks=False,
 ):
-    if m3_java_world_authority_ticks and not m3_player_action:
-        raise ValueError("--m3-java-world-authority-ticks requires --m3-player-action")
     modes = selected_smoke_modes(
         include_phase5,
         include_phase6,
@@ -3519,8 +3529,11 @@ def run_smoke(
         m3_player_queue_overflow,
         m3_player_queue_byte_overflow,
     )
-    if m3_java_world_authority_ticks and modes != (M3_PLAYER_ACTION_MODE,):
-        raise ValueError("--m3-java-world-authority-ticks requires selecting only --m3-player-action")
+    if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
+        raise ValueError(
+            "--m3-java-world-authority-ticks requires only --m3-player-action or "
+            "--m3-player-persistence (seed then process restart/reload)"
+        )
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
@@ -3709,7 +3722,7 @@ def run_smoke(
                 else None
             ),
             java_world_authority_ticks=(
-                m3_java_world_authority_ticks and mode == M3_PLAYER_ACTION_MODE
+                m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
             ),
         )
         if mode == "phase10":
@@ -3805,7 +3818,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--m3-java-world-authority-ticks",
         action="store_true",
-        help="run the real Rust-session block break with identity-bound empty tick inputs and no fixture marker writes",
+        help=(
+            "use identity-bound empty tick inputs and no fixture marker writes for --m3-player-action "
+            "or both --m3-player-persistence process runs"
+        ),
     )
     parser.add_argument(
         "--m3-player-fabric-mod",
