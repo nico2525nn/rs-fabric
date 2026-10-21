@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerSessionMailboxTest {
@@ -124,10 +127,61 @@ final class M3PlayerSessionMailboxTest {
         assertTrue(mailbox.requestClose(2));
         assertTrue(mailbox.closeRequested(2));
         assertFalse(mailbox.offerInbound(2, new byte[] {2, 0, 1}));
+        assertFalse(mailbox.offerOutbound(2, new byte[] {2, 1, 2}));
+        assertNull(mailbox.failure(2));
         assertNull(mailbox.pollInbound(2));
         mailbox.finishClose(2, 0);
         assertEquals(0, mailbox.activeGeneration());
         assertFalse(mailbox.closeRequested(2));
+    }
+
+    @Test
+    void closeThatWinsTheConcurrentOutboundPublicationRaceIsNotAMailboxFailure() throws Exception {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        assertTrue(mailbox.open(3, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+
+        CountDownLatch closeReady = new CountDownLatch(1);
+        CountDownLatch publicationReady = new CountDownLatch(1);
+        AtomicBoolean closeAccepted = new AtomicBoolean();
+        AtomicBoolean framePublished = new AtomicBoolean(true);
+        Thread closer = new Thread(() -> {
+            try {
+                closeReady.await(5, TimeUnit.SECONDS);
+                closeAccepted.set(mailbox.requestClose(3));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                publicationReady.countDown();
+            }
+        }, "m3-session-close-race-test");
+        Thread publisher = new Thread(() -> {
+            // This is the server-thread frame already read from EmbeddedChannel; pause
+            // before mailbox publication until the Rust owner commits the close request.
+            closeReady.countDown();
+            try {
+                if (publicationReady.await(5, TimeUnit.SECONDS)) {
+                    framePublished.set(mailbox.offerOutbound(3, new byte[] {2, 1, 2}));
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, "m3-session-outbound-race-test");
+        closer.setDaemon(true);
+        publisher.setDaemon(true);
+
+        closer.start();
+        publisher.start();
+        closer.join(TimeUnit.SECONDS.toMillis(6));
+        publisher.join(TimeUnit.SECONDS.toMillis(6));
+
+        assertFalse(closer.isAlive());
+        assertFalse(publisher.isAlive());
+        assertTrue(closeAccepted.get());
+        assertFalse(framePublished.get());
+        assertTrue(mailbox.closeRequested(3));
+        assertNull(mailbox.failure(3));
+        mailbox.finishClose(3, 0);
+        assertEquals(0, mailbox.activeGeneration());
     }
 
     @Test

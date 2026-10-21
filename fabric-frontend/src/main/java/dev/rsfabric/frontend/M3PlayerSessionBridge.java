@@ -441,6 +441,15 @@ public final class M3PlayerSessionBridge {
                 frame.readBytes(bytes);
                 if (!Boolean.TRUE.equals(invoke(PUBLISH_OUTBOUND, generation, bytes))) {
                     String mailboxFailure = (String) invoke(SESSION_FAILURE, generation);
+                    boolean closeRequested = Boolean.TRUE.equals(invoke(CLOSE_REQUESTED, generation));
+                    if (M3PlayerSessionOutboundClosePolicy.isExpectedRejection(
+                            mailboxFailure, closeRequested)) {
+                        // Rust can request close while this admitted server tick is draining
+                        // outbound packets. The mailbox has already discarded the generation's
+                        // queues; let the tick reach its acknowledgement and release the
+                        // remaining channel frames when the next server-thread close runs.
+                        return;
+                    }
                     throw new IllegalStateException("Rust rejected a Java player-session outbound frame"
                             + " bytes=" + frameLength
                             + " prefix=" + framePrefix(bytes)
