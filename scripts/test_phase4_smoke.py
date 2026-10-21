@@ -16,6 +16,7 @@ smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
+m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
@@ -139,6 +140,7 @@ class CompressedNbtReaderTest(unittest.TestCase):
             read_compressed_nbt(path),
         )
 
+
     def test_rejects_invalid_empty_list_element_type(self):
         invalid_list = nbt_named(9, b"invalid", b"\x0d" + struct.pack(">i", 0))
         path = self.write_compressed("invalid-list.dat", b"\x0a" + nbt_string(b"") + invalid_list + b"\x00")
@@ -199,6 +201,27 @@ class CompressedNbtReaderTest(unittest.TestCase):
         with mock.patch.object(smoke_module.sys, "platform", "win32"):
             with self.assertRaisesRegex(ValueError, "requires Linux"):
                 read_compressed_nbt(path)
+
+
+class M3PersistedReceiptTest(unittest.TestCase):
+    def test_decodes_checksummed_receipt_fields(self):
+        payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"
+        payload += "|00000000-0000-0000-0000-000000000003|1|1|minecraft:overworld|1|80|0"
+        payload += "|minecraft:air|0|minecraft:gold_block|2091"
+        encoded = payload + "|" + smoke_module.hashlib.sha256(payload.encode("ascii")).hexdigest()
+
+        fields = m3_persisted_receipt_fields(encoded)
+
+        self.assertEqual("1", fields[5])
+        self.assertEqual("minecraft:air", fields[11])
+        self.assertEqual("minecraft:gold_block", fields[13])
+
+    def test_rejects_receipt_checksum_mismatch(self):
+        payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"
+        payload += "|00000000-0000-0000-0000-000000000003|1|1|minecraft:overworld|1|80|0"
+        payload += "|minecraft:air|0|minecraft:gold_block|2091"
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            m3_persisted_receipt_fields(payload + "|" + "0" * 64)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
