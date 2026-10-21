@@ -4,8 +4,8 @@ use uuid::Uuid;
 use crate::{
     m3_world_snapshot::M3WorldSnapshot,
     tick_authority::{
-        block_marker_batch_for_tick_gate, TickCoordinatorError, TickGateFault, TickPermit,
-        TickPermitCoordinator, TickRequest,
+        block_marker_batch_for_tick_gate, java_world_empty_batch_for_tick_gate,
+        TickCoordinatorError, TickGateFault, TickPermit, TickPermitCoordinator, TickRequest,
     },
     world_authority::WorldAuthorityLease,
 };
@@ -25,22 +25,46 @@ struct GateState<'world> {
     last_world_snapshot: Option<M3WorldSnapshot>,
 }
 
-/// Cross-thread mailbox for the opt-in M3 transaction fixture.
+/// Cross-thread mailbox for the opt-in M3 world-authority integration.
 ///
-/// The Minecraft server thread is the only source of tick requests. The Rust
-/// process thread grants one bounded versioned block-marker transaction, which
-/// the live Java world applies on its owner thread before the real
-/// `MinecraftServer.tick` body. The Java thread must acknowledge that exact
-/// sequence after the tick returns. This mailbox does not own a clock or world
-/// state and remains an opt-in fixture, not a production Hybrid runtime.
+/// The Minecraft server thread is the only source of tick requests. Rust grants
+/// one bounded identity-bound input batch; marker mode is an isolated mutation
+/// fixture, while Java-world-authority mode grants an empty batch and leaves all
+/// world mutation to the live Java owner thread. The Java thread acknowledges
+/// that exact sequence after the tick returns. This mailbox does not own a world
+/// model and is not the production mode selector.
 pub struct M3TickGate<'world> {
+    input_mode: M3TickInputMode,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum M3TickInputMode {
+    MarkerFixture,
+    JavaWorldEmpty,
+}
+
 impl<'world> M3TickGate<'world> {
     pub fn new(world_authority: &'world WorldAuthorityLease) -> Result<Self, TickCoordinatorError> {
+        Self::new_with_input_mode(world_authority, M3TickInputMode::MarkerFixture)
+    }
+
+    /// Creates the M3 gate for a Java-owned world. Rust still controls the
+    /// bounded tick permit, while the empty input batch authorizes no world
+    /// mutation and requires no fixture marker.
+    pub fn new_java_world_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        Self::new_with_input_mode(world_authority, M3TickInputMode::JavaWorldEmpty)
+    }
+
+    fn new_with_input_mode(
+        world_authority: &'world WorldAuthorityLease,
+        input_mode: M3TickInputMode,
+    ) -> Result<Self, TickCoordinatorError> {
         Ok(Self {
+            input_mode,
             state: Mutex::new(GateState {
                 coordinator: TickPermitCoordinator::new(
                     world_authority,
@@ -72,6 +96,8 @@ impl<'world> M3TickGate<'world> {
         let mut state = lock_state(&self.state);
         let fault = if !state.coordinator.is_admitted() {
             Some(TickGateFault::Cancelled)
+        } else if self.input_mode != M3TickInputMode::MarkerFixture {
+            Some(TickGateFault::MarkerPositionNotRequired)
         } else if state.marker_position.is_some() {
             Some(TickGateFault::MarkerPositionAlreadyRegistered)
         } else if state.pending_request.is_some()
@@ -139,8 +165,8 @@ impl<'world> M3TickGate<'world> {
         }
     }
 
-    /// Services one real Minecraft request. The bounded fixture transaction is
-    /// framed and validated against the request identity before it reaches the
+    /// Services one real Minecraft request with the selected bounded input
+    /// batch, validated against the request identity before it reaches the
     /// coordinator.
     pub fn service_pending_request(&self) -> Result<bool, TickGateFault> {
         let mut state = lock_state(&self.state);
@@ -150,12 +176,14 @@ impl<'world> M3TickGate<'world> {
         if state.response.is_some() {
             return Ok(false);
         }
-        let Some(marker_position) = state.marker_position else {
-            fail_gate(&mut state, TickGateFault::MarkerPositionNotRegistered);
-            self.wake.notify_all();
-            return Err(TickGateFault::MarkerPositionNotRegistered);
+        let batch_result = match self.input_mode {
+            M3TickInputMode::MarkerFixture => state
+                .marker_position
+                .ok_or(TickGateFault::MarkerPositionNotRegistered)
+                .and_then(|position| block_marker_batch_for_tick_gate(request, position)),
+            M3TickInputMode::JavaWorldEmpty => java_world_empty_batch_for_tick_gate(request),
         };
-        let batch = match block_marker_batch_for_tick_gate(request, marker_position) {
+        let batch = match batch_result {
             Ok(batch) => batch,
             Err(fault) => {
                 fail_gate(&mut state, fault);
@@ -496,6 +524,55 @@ mod tests {
             assert!(gate.close_after_server_stop());
             assert_eq!(gate.failure(), None);
         });
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn java_owned_world_gate_grants_an_empty_versioned_batch_without_a_marker() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-java-world-tick-gate-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-java-world-authority").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new_java_world_authority(&authority).unwrap());
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(17));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert_eq!(sequence, 1);
+            assert!(gate.begin_tick(sequence));
+            let batch = gate.take_started_transaction(sequence).unwrap();
+            let batch = std::str::from_utf8(&batch).unwrap();
+            let fields: Vec<_> = batch.split('|').collect();
+            assert_eq!(fields.len(), 9);
+            assert_eq!(fields[0..3], ["RSFT", "4", "763"]);
+            assert_eq!(fields[3], authority.world_id().to_string());
+            assert_eq!(fields[4], gate.epoch().unwrap().to_string());
+            assert_eq!(fields[5], sequence.to_string());
+            assert_eq!(fields[7..], ["17", "0"]);
+            let key = fields[6];
+            assert_eq!(
+                gate.active_transaction_idempotency_key(sequence)
+                    .unwrap()
+                    .to_string(),
+                key,
+            );
+            assert!(gate.acknowledge_tick(sequence, 18));
+            assert_eq!(gate.granted_ticks(), 1);
+            assert_eq!(gate.acknowledged_ticks(), 1);
+            assert_eq!(gate.failure(), None);
+        });
+
         drop(gate);
         drop(authority);
         fs::remove_dir_all(directory).unwrap();
