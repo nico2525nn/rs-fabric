@@ -8,6 +8,16 @@ import java.util.TreeMap;
 
 /** Ordered selected Minecraft 1.20.1 calls traced within each captured ServerWorld.tick. */
 public final class M3WorldTickDomainTrace {
+    private static final int VANILLA_IDLE_TIMEOUT_LIMIT = 300;
+
+    /**
+     * ServerWorld.tick compares the pre-increment counter against 300, then returns with the counter incremented.
+     * Therefore the entity calls are skipped only when the value observed at RETURN is greater than 300.
+     */
+    public static boolean entityDomainsSkippedByIdleTimeout(int idleTimeoutAtReturn) {
+        return idleTimeoutAtReturn > VANILLA_IDLE_TIMEOUT_LIMIT;
+    }
+
     public enum Domain {
         WORLD_BORDER("world_border", false),
         WEATHER("weather", false),
@@ -96,6 +106,18 @@ public final class M3WorldTickDomainTrace {
         }
 
         public boolean complete(Object currentServer, Object currentWorld) {
+            return complete(currentServer, currentWorld, false, false);
+        }
+
+        /**
+         * Completes only when omitted optional domains match the pinned branches. The flags are sampled at
+         * the pinned ServerWorld.tick return injection: debug-world state and the entity skip branch.
+         */
+        public boolean complete(
+                Object currentServer,
+                Object currentWorld,
+                boolean debugWorld,
+                boolean entityDomainsSkippedByIdleTimeout) {
             if (!matches(currentServer, currentWorld) || activeDomain != null || complete || failed) {
                 failed = true;
                 clearReferences();
@@ -105,7 +127,14 @@ public final class M3WorldTickDomainTrace {
                     && PINNED_SERVER_WORLD_ORDER.get(nextDomain).optional()) {
                 nextDomain++;
             }
-            complete = nextDomain == PINNED_SERVER_WORLD_ORDER.size();
+            boolean blockTicksMatchDebugWorld = completed[Domain.BLOCK_TICKS.ordinal()] == !debugWorld
+                    && completed[Domain.FLUID_TICKS.ordinal()] == !debugWorld;
+            boolean entityTicksMatchIdleTimeout =
+                    completed[Domain.ENTITIES.ordinal()] == !entityDomainsSkippedByIdleTimeout
+                            && completed[Domain.BLOCK_ENTITIES.ordinal()] == !entityDomainsSkippedByIdleTimeout;
+            complete = nextDomain == PINNED_SERVER_WORLD_ORDER.size()
+                    && blockTicksMatchDebugWorld
+                    && entityTicksMatchIdleTimeout;
             if (!complete) {
                 failed = true;
             }
@@ -227,8 +256,19 @@ public final class M3WorldTickDomainTrace {
         }
 
         public boolean completeWorld(Object currentServer, Object currentWorld, String dimensionId) {
+            return completeWorld(currentServer, currentWorld, dimensionId, false, false);
+        }
+
+        public boolean completeWorld(
+                Object currentServer,
+                Object currentWorld,
+                String dimensionId,
+                boolean debugWorld,
+                boolean entityDomainsSkippedByIdleTimeout) {
             WorldTrace world = matchingWorld(currentServer, currentWorld, dimensionId);
-            if (world == null || !world.state.complete(currentServer, currentWorld)) {
+            if (world == null
+                    || !world.state.complete(
+                            currentServer, currentWorld, debugWorld, entityDomainsSkippedByIdleTimeout)) {
                 fail();
                 return false;
             }

@@ -70,9 +70,9 @@ M3_WORLD_TICK_DOMAIN_IDS = (
     "block_entities",
     "entity_management",
 )
-M3_WORLD_TICK_OPTIONAL_DOMAIN_IDS = frozenset(
-    ("block_ticks", "fluid_ticks", "entities", "block_entities")
-)
+# These smoke fixtures use non-debug default worlds. The Java trace validates the
+# idle-timeout branch before accepting paired entity-domain omissions.
+M3_WORLD_TICK_OPTIONAL_DOMAIN_IDS = frozenset(("entities", "block_entities"))
 M3_WORLD_TICK_DISPATCH_IDS = (
     "minecraft:overworld",
     "minecraft:the_end",
@@ -1140,6 +1140,11 @@ def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=
         or any(
             count > expected_ticks
             for count in dimension_domain_counts.values()
+        )
+        or any(
+            dimension_domain_counts[(dimension, "entities")]
+            != dimension_domain_counts[(dimension, "block_entities")]
+            for dimension in expected_dimensions
         )
     ):
         return False

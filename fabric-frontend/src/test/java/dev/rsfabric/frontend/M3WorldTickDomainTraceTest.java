@@ -39,25 +39,98 @@ final class M3WorldTickDomainTraceTest {
     }
 
     @Test
-    void permitsOnlyDocumentedConditionalDomainOmissions() {
+    void detectsThePostIncrementIdleTimeoutBranchAtItsExactBoundary() {
+        assertFalse(M3WorldTickDomainTrace.entityDomainsSkippedByIdleTimeout(299));
+        assertFalse(M3WorldTickDomainTrace.entityDomainsSkippedByIdleTimeout(300));
+        assertTrue(M3WorldTickDomainTrace.entityDomainsSkippedByIdleTimeout(301));
+    }
+
+    @Test
+    void permitsPairedConditionalOmissionsOnlyWithTheirPinnedBranchEvidence() {
         Object server = new Object();
-        Object world = new Object();
-        M3WorldTickDomainTrace.State state = new M3WorldTickDomainTrace.State(server, world, 2);
+        Object debugWorld = new Object();
+        M3WorldTickDomainTrace.State debugState = new M3WorldTickDomainTrace.State(server, debugWorld, 2);
 
         for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
             if (domain == M3WorldTickDomainTrace.Domain.BLOCK_TICKS
-                    || domain == M3WorldTickDomainTrace.Domain.FLUID_TICKS
-                    || domain == M3WorldTickDomainTrace.Domain.ENTITIES
+                    || domain == M3WorldTickDomainTrace.Domain.FLUID_TICKS) {
+                continue;
+            }
+            assertTrue(debugState.begin(server, debugWorld, domain));
+            assertTrue(debugState.end(server, debugWorld, domain));
+        }
+
+        assertTrue(debugState.complete(server, debugWorld, true, false));
+        assertFalse(debugState.completed(M3WorldTickDomainTrace.Domain.BLOCK_TICKS));
+        assertFalse(debugState.completed(M3WorldTickDomainTrace.Domain.FLUID_TICKS));
+        assertTrue(debugState.completed(M3WorldTickDomainTrace.Domain.ENTITIES));
+        assertTrue(debugState.completed(M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES));
+
+        Object idleWorld = new Object();
+        M3WorldTickDomainTrace.State idleState = new M3WorldTickDomainTrace.State(server, idleWorld, 3);
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (domain == M3WorldTickDomainTrace.Domain.ENTITIES
                     || domain == M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES) {
                 continue;
             }
-            assertTrue(state.begin(server, world, domain));
-            assertTrue(state.end(server, world, domain));
+            assertTrue(idleState.begin(server, idleWorld, domain));
+            assertTrue(idleState.end(server, idleWorld, domain));
         }
+        assertTrue(idleState.complete(server, idleWorld, false, true));
+        assertTrue(idleState.completed(M3WorldTickDomainTrace.Domain.BLOCK_TICKS));
+        assertTrue(idleState.completed(M3WorldTickDomainTrace.Domain.FLUID_TICKS));
+        assertFalse(idleState.completed(M3WorldTickDomainTrace.Domain.ENTITIES));
+        assertFalse(idleState.completed(M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES));
+    }
 
-        assertTrue(state.complete(server, world));
-        assertFalse(state.completed(M3WorldTickDomainTrace.Domain.ENTITIES));
-        assertFalse(state.completed(M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES));
+    @Test
+    void rejectsMissingOrUnpairedConditionalCallsWithoutTheirExactVanillaCondition() {
+        Object server = new Object();
+        Object debugWorld = new Object();
+        M3WorldTickDomainTrace.State missingDebugEvidence = new M3WorldTickDomainTrace.State(server, debugWorld, 4);
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (domain == M3WorldTickDomainTrace.Domain.BLOCK_TICKS
+                    || domain == M3WorldTickDomainTrace.Domain.FLUID_TICKS) {
+                continue;
+            }
+            assertTrue(missingDebugEvidence.begin(server, debugWorld, domain));
+            assertTrue(missingDebugEvidence.end(server, debugWorld, domain));
+        }
+        assertFalse(missingDebugEvidence.complete(server, debugWorld, false, false));
+
+        Object unpairedDebugWorld = new Object();
+        M3WorldTickDomainTrace.State unpairedDebug = new M3WorldTickDomainTrace.State(server, unpairedDebugWorld, 5);
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (domain == M3WorldTickDomainTrace.Domain.BLOCK_TICKS) {
+                continue;
+            }
+            assertTrue(unpairedDebug.begin(server, unpairedDebugWorld, domain));
+            assertTrue(unpairedDebug.end(server, unpairedDebugWorld, domain));
+        }
+        assertFalse(unpairedDebug.complete(server, unpairedDebugWorld, true, false));
+
+        Object idleWorld = new Object();
+        M3WorldTickDomainTrace.State missingIdleEvidence = new M3WorldTickDomainTrace.State(server, idleWorld, 6);
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (domain == M3WorldTickDomainTrace.Domain.ENTITIES
+                    || domain == M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES) {
+                continue;
+            }
+            assertTrue(missingIdleEvidence.begin(server, idleWorld, domain));
+            assertTrue(missingIdleEvidence.end(server, idleWorld, domain));
+        }
+        assertFalse(missingIdleEvidence.complete(server, idleWorld, false, false));
+
+        Object mismatchedWorld = new Object();
+        M3WorldTickDomainTrace.State unpairedIdle = new M3WorldTickDomainTrace.State(server, mismatchedWorld, 7);
+        for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
+            if (domain == M3WorldTickDomainTrace.Domain.ENTITIES) {
+                continue;
+            }
+            assertTrue(unpairedIdle.begin(server, mismatchedWorld, domain));
+            assertTrue(unpairedIdle.end(server, mismatchedWorld, domain));
+        }
+        assertFalse(unpairedIdle.complete(server, mismatchedWorld, false, true));
     }
 
     @Test
@@ -94,9 +167,9 @@ final class M3WorldTickDomainTraceTest {
                 new M3WorldDispatchTrace.WorldRef(nether, "minecraft:the_nether"));
 
         assertTrue(worlds.begin(server, captured));
-        completeWorld(worlds, server, overworld, "minecraft:overworld", false);
-        completeWorld(worlds, server, end, "minecraft:the_end", true);
-        completeWorld(worlds, server, nether, "minecraft:the_nether", false);
+        completeWorld(worlds, server, overworld, "minecraft:overworld", false, false);
+        completeWorld(worlds, server, end, "minecraft:the_end", false, true);
+        completeWorld(worlds, server, nether, "minecraft:the_nether", false, false);
         assertTrue(worlds.complete(server));
 
         Map<String, Map<String, Long>> counts = worlds.countsByDimension();
@@ -146,7 +219,7 @@ final class M3WorldTickDomainTraceTest {
         assertTrue(worlds.begin(server, List.of(
                 new M3WorldDispatchTrace.WorldRef(overworld, "minecraft:overworld"),
                 new M3WorldDispatchTrace.WorldRef(nether, "minecraft:the_nether"))));
-        completeWorld(worlds, server, overworld, "minecraft:overworld", false);
+        completeWorld(worlds, server, overworld, "minecraft:overworld", false, false);
         assertFalse(worlds.complete(server));
         assertEquals(1, worlds.completedWorldCount());
         assertEquals(2, worlds.expectedWorldCount());
@@ -157,16 +230,20 @@ final class M3WorldTickDomainTraceTest {
             Object server,
             Object world,
             String dimension,
-            boolean omitIdleOptionalDomains) {
+            boolean debugWorld,
+            boolean entityDomainsSkippedByIdleTimeout) {
         for (M3WorldTickDomainTrace.Domain domain : REQUIRED_ORDER) {
-            if (omitIdleOptionalDomains
-                    && (domain == M3WorldTickDomainTrace.Domain.ENTITIES
-                            || domain == M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES)) {
+            if ((debugWorld
+                            && (domain == M3WorldTickDomainTrace.Domain.BLOCK_TICKS
+                                    || domain == M3WorldTickDomainTrace.Domain.FLUID_TICKS))
+                    || (entityDomainsSkippedByIdleTimeout
+                            && (domain == M3WorldTickDomainTrace.Domain.ENTITIES
+                                    || domain == M3WorldTickDomainTrace.Domain.BLOCK_ENTITIES))) {
                 continue;
             }
             assertTrue(worlds.begin(server, world, dimension, domain));
             assertTrue(worlds.end(server, world, dimension, domain));
         }
-        assertTrue(worlds.completeWorld(server, world, dimension));
+        assertTrue(worlds.completeWorld(server, world, dimension, debugWorld, entityDomainsSkippedByIdleTimeout));
     }
 }
