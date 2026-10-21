@@ -25,6 +25,9 @@ m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 parse_m3_java_world_tick_summary = smoke_module.parse_m3_java_world_tick_summary
+parse_m3_world_owner_map_admitted = smoke_module.parse_m3_world_owner_map_admitted
+parse_m3_world_owner_map_summary = smoke_module.parse_m3_world_owner_map_summary
+m3_world_owner_map_evidence_matches = smoke_module.m3_world_owner_map_evidence_matches
 parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
 m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
 parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
@@ -567,6 +570,37 @@ class SmokeModeSelectionTest(unittest.TestCase):
             parse_m3_java_world_tick_summary(
                 "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=350 world_phases=350 "
                 "world_mutations=0 marker_position=BlockPos{x=206, y=80, z=-388}"
+            )
+        )
+
+    def test_m3_world_owner_map_requires_exact_loaded_worlds_and_java_single_writer_masks(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        admitted = (
+            f"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions={len(dimensions)} "
+            f"ids={'|'.join(dimensions)} rust_mask=0 java_mask=2047"
+        )
+        summary = (
+            "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=2 "
+            "rust_owned_domain_mask=0 java_owned_domain_mask=2047"
+        )
+        expected = m3_world_dispatch_expected_line(dimensions)
+
+        self.assertEqual((dimensions, 0, 2047), parse_m3_world_owner_map_admitted(admitted))
+        self.assertEqual((2, 0, 2047), parse_m3_world_owner_map_summary(summary))
+        self.assertTrue(m3_world_owner_map_evidence_matches([admitted, summary, expected], 2))
+        self.assertEqual(
+            (dimensions, 0, 2047),
+            parse_m3_world_owner_map_admitted(
+                f"[19:18:59] [Server thread/INFO] (Minecraft) [STDOUT]: {admitted}"
+            ),
+        )
+        self.assertIsNone(parse_m3_world_owner_map_admitted(admitted.replace("rust_mask=0", "rust_mask=1")))
+        self.assertIsNone(parse_m3_world_owner_map_admitted(admitted.replace("java_mask=2047", "java_mask=2046")))
+        self.assertFalse(m3_world_owner_map_evidence_matches([admitted, summary, expected], 3))
+        self.assertFalse(m3_world_owner_map_evidence_matches([admitted, expected], 2))
+        self.assertFalse(
+            m3_world_owner_map_evidence_matches(
+                [admitted.replace("minecraft:the_end", "minecraft:overworld", 1), summary, expected], 2
             )
         )
 

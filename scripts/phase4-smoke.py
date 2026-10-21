@@ -1071,6 +1071,74 @@ def parse_m3_java_world_tick_summary(line):
     return no_op_ticks, world_phases, block_writes, (x, y, z)
 
 
+def parse_m3_world_owner_map_admitted(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=(0|[1-9]\d*) "
+        r"ids=(.+) rust_mask=(0|[1-9]\d*) java_mask=(0|[1-9]\d*)",
+        line,
+    )
+    if not match:
+        return None
+    count = int(match.group(1))
+    dimensions = tuple(match.group(2).split("|"))
+    rust_mask, java_mask = map(int, match.groups()[2:])
+    if (
+        count != len(dimensions)
+        or count == 0
+        or count > 256
+        or len(set(dimensions)) != len(dimensions)
+        or any(not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", dimension) for dimension in dimensions)
+        or rust_mask != 0
+        or java_mask != (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1
+    ):
+        return None
+    return dimensions, rust_mask, java_mask
+
+
+def parse_m3_world_owner_map_summary(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=(0|[1-9]\d*) "
+        r"rust_owned_domain_mask=(0|[1-9]\d*) java_owned_domain_mask=(0|[1-9]\d*)",
+        line,
+    )
+    if not match:
+        return None
+    owner_map_ticks, rust_mask, java_mask = map(int, match.groups())
+    if rust_mask != 0 or java_mask != (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1:
+        return None
+    return owner_map_ticks, rust_mask, java_mask
+
+
+def m3_world_owner_map_evidence_matches(lines, expected_ticks, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
+    """Require the admitted owner map to match the exact worlds and every acknowledged tick."""
+    captured_dimensions = m3_world_dispatch_dimensions(lines, expected_dimensions)
+    admitted = [
+        parse_m3_world_owner_map_admitted(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED " in line
+    ]
+    summaries = [
+        parse_m3_world_owner_map_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY " in line
+    ]
+    return (
+        captured_dimensions is not None
+        and len(admitted) == 1
+        and admitted[0] is not None
+        and admitted[0][0] == captured_dimensions
+        and len(summaries) == 1
+        and summaries[0] is not None
+        and summaries[0][0] == expected_ticks
+    )
+
+
 def parse_m3_world_domain_summary(line):
     line = line.strip()
     if "[STDOUT]: " in line:
@@ -2825,6 +2893,7 @@ def launch_scenario(
                     (line for line in seen if "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY" in line), None
                 )
                 java_world_summary = parse_m3_java_world_tick_summary(java_world_summary_line or "")
+                owner_map_evidence_matches = m3_world_owner_map_evidence_matches(seen, java_acks)
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
                 world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
                 if (
@@ -2844,6 +2913,7 @@ def launch_scenario(
                     or java_world_summary[1] != java_acks
                     or java_world_summary[2] != 0
                     or java_world_summary[3] != expected_marker_position
+                    or not owner_map_evidence_matches
                     or not world_domain_evidence_matches
                     or not world_dispatch_evidence_matches
                     or not markers_are_ordered(
@@ -2862,6 +2932,7 @@ def launch_scenario(
                         "the Java-owned world tick did not consume an identity-bound empty Rust input "
                         "with the exact pinned vanilla domain order: "
                         f"{completion} / {observer_line} / {java_world_summary_line} / "
+                        f"owner_map_evidence={owner_map_evidence_matches} "
                         f"domain_evidence={world_domain_evidence_matches}"
                     )
             elif mode != "m3-tick-gate-deny":

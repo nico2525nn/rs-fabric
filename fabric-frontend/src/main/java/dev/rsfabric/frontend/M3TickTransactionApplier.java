@@ -29,6 +29,7 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong COMPLETED_WORLD_PHASES = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
+    private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
     private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
     private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
@@ -55,15 +56,21 @@ public final class M3TickTransactionApplier {
         private final M3TickPhaseState phase = new M3TickPhaseState();
         private final M3WorldTickDomainTrace.WorldSet worldDomainTrace;
         private final M3WorldDispatchTrace.State worldDispatchTrace;
+        private final M3WorldOwnership worldOwnership;
 
         private PendingTickInput(
-                MinecraftServer server, ServerWorld world, TickOperation operation, long sequence) {
+                MinecraftServer server,
+                ServerWorld world,
+                TickOperation operation,
+                long sequence,
+                M3WorldOwnership worldOwnership) {
             this.server = server;
             this.world = world;
             this.operation = operation;
             this.sequence = sequence;
-            this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE
-                    ? new M3WorldTickDomainTrace.WorldSet(server, sequence)
+            this.worldOwnership = worldOwnership;
+            this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE && worldOwnership != null
+                    ? new M3WorldTickDomainTrace.WorldSet(server, sequence, worldOwnership)
                     : null;
             this.worldDispatchTrace = operation == JavaWorldEmptyTick.INSTANCE
                     ? new M3WorldDispatchTrace.State(server, sequence)
@@ -180,6 +187,28 @@ public final class M3TickTransactionApplier {
                     resultStateId);
         }
         return position;
+    }
+
+    /** Encodes the exact ordered loaded dimensions before Rust admits this tick. */
+    public static String loadedWorldSnapshot(MinecraftServer server) {
+        return M3WorldOwnership.encodeLoadedWorldSnapshot(loadedWorldDimensions(server));
+    }
+
+    private static List<String> loadedWorldDimensions(MinecraftServer server) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalArgumentException("M3 loaded-world snapshot requires the live server thread");
+        }
+        List<String> dimensions = new ArrayList<>();
+        for (ServerWorld world : server.getWorlds()) {
+            if (world == null || world.getServer() != server || world.getRegistryKey() == null) {
+                throw new IllegalArgumentException("M3 loaded-world snapshot contains an invalid world object");
+            }
+            if (dimensions.size() == M3WorldOwnership.MAX_LOADED_WORLDS) {
+                throw new IllegalArgumentException("M3 loaded-world snapshot exceeds its world-count bound");
+            }
+            dimensions.add(world.getRegistryKey().getValue().toString());
+        }
+        return List.copyOf(dimensions);
     }
 
     private static void reportExpectedPersistenceItem() {
@@ -373,7 +402,8 @@ public final class M3TickTransactionApplier {
                 server,
                 world,
                 new MarkerFixtureTransaction(transaction, desiredState),
-                transaction.sequence());
+                transaction.sequence(),
+                null);
         if (!pending.phase.stage(server, world, transaction.sequence())) {
             System.err.printf(
                     "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=phase-stage-failed%n",
@@ -392,13 +422,15 @@ public final class M3TickTransactionApplier {
             MinecraftServer server, String encoded, long expectedSequence, int expectedTickCounterBefore) {
         final M3JavaWorldTickPermit permit;
         try {
+            List<String> loadedDimensions = loadedWorldDimensions(server);
             permit = M3JavaWorldTickPermit.decode(
                     encoded,
                     System.getProperty("rsfabric.m3.worldId", ""),
                     System.getProperty("rsfabric.m3.tickEpoch", ""),
                     M3PlayerSessionBridge.activeTickIdempotencyKey(server, expectedSequence),
                     expectedSequence,
-                    expectedTickCounterBefore);
+                    expectedTickCounterBefore,
+                    loadedDimensions);
         } catch (IllegalArgumentException error) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=%s%n",
@@ -416,7 +448,7 @@ public final class M3TickTransactionApplier {
             return false;
         }
         PendingTickInput pending = new PendingTickInput(
-                server, world, JavaWorldEmptyTick.INSTANCE, permit.sequence());
+                server, world, JavaWorldEmptyTick.INSTANCE, permit.sequence(), permit.worldOwnership());
         if (!pending.phase.stage(server, world, permit.sequence())) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=phase-stage-failed%n",
@@ -424,8 +456,15 @@ public final class M3TickTransactionApplier {
             return false;
         }
         PENDING_TICK.set(pending);
+        JAVA_WORLD_OWNER_MAP_TICKS.incrementAndGet();
         if (permit.sequence() == 1) {
             System.out.println("RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0");
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=%d ids=%s "
+                            + "rust_mask=0 java_mask=%d%n",
+                    permit.worldOwnership().assignments().size(),
+                    String.join("|", permit.worldOwnership().dimensions()),
+                    M3WorldOwnership.KNOWN_DOMAIN_MASK);
         }
         return true;
     }
@@ -552,7 +591,8 @@ public final class M3TickTransactionApplier {
             return true;
         }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
-        if (!pending.worldDomainTrace.begin(server, currentWorld, dimensionId, domain)) {
+        if (pending.worldDomainTrace == null
+                || !pending.worldDomainTrace.begin(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s domain=%s boundary=begin%n",
@@ -588,7 +628,8 @@ public final class M3TickTransactionApplier {
             return true;
         }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
-        if (!pending.worldDomainTrace.end(server, currentWorld, dimensionId, domain)) {
+        if (pending.worldDomainTrace == null
+                || !pending.worldDomainTrace.end(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s domain=%s boundary=end%n",
@@ -661,7 +702,8 @@ public final class M3TickTransactionApplier {
             failWorldDispatch(pending, "invalid-or-duplicate-loaded-world-set");
             return false;
         }
-        if (!pending.worldDomainTrace.begin(server, worlds)) {
+        if (pending.worldOwnership == null || pending.worldDomainTrace == null
+                || !pending.worldDomainTrace.begin(server, worlds)) {
             failWorldDispatch(pending, "invalid-or-duplicate-world-domain-set");
             return false;
         }
@@ -854,6 +896,7 @@ public final class M3TickTransactionApplier {
         APPLIED_TRANSACTIONS.set(0);
         COMPLETED_WORLD_PHASES.set(0);
         JAVA_WORLD_NOOP_TICKS.set(0);
+        JAVA_WORLD_OWNER_MAP_TICKS.set(0);
         JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();
         JAVA_WORLD_DOMAIN_WORLD_TICKS = 0;
         JAVA_WORLD_DISPATCH_COUNTS.clear();
@@ -879,6 +922,11 @@ public final class M3TickTransactionApplier {
                     COMPLETED_WORLD_PHASES.get(),
                     APPLIED_TRANSACTIONS.get(),
                     markerPosition);
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=%d rust_owned_domain_mask=0 "
+                            + "java_owned_domain_mask=%d%n",
+                    JAVA_WORLD_OWNER_MAP_TICKS.get(),
+                    M3WorldOwnership.KNOWN_DOMAIN_MASK);
             StringBuilder domainSummary = new StringBuilder(
                     "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
                             + " world_ticks=" + JAVA_WORLD_DOMAIN_WORLD_TICKS
