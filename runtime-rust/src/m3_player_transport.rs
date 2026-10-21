@@ -330,9 +330,13 @@ pub fn run(
         app.update();
 
         open_java_session_if_needed(&mut app, runtime)?;
+        // Observe a removed Valence Client before transferring either
+        // direction. Closing the generation clears its Java mailbox queues;
+        // attempting to flush already queued Java frames into the removed
+        // Client first turns an orderly disconnect into a transport failure.
+        handle_rust_disconnect(&mut app, runtime)?;
         transfer_rust_packets_to_java(&mut app, runtime)?;
         transfer_java_packets_to_rust(&mut app, runtime)?;
-        handle_rust_disconnect(&mut app, runtime)?;
         retire_closed_session(&mut app, runtime)?;
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
@@ -817,6 +821,29 @@ fn transfer_rust_packets_to_java(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
 ) -> Result<(), String> {
+    let active = app
+        .world()
+        .resource::<M3PlayerTransportState>()
+        .active
+        .as_ref()
+        .filter(|active| active.java_opened)
+        .map(|active| (active.generation, active.rust_disconnected));
+    let Some((generation, rust_disconnected)) = active else {
+        return Ok(());
+    };
+    if rust_disconnected {
+        let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
+        let dropped_frames = state.inbound_to_java.len();
+        let dropped_bytes = state.inbound_bytes;
+        state.inbound_to_java.clear();
+        state.inbound_bytes = 0;
+        if dropped_frames != 0 {
+            println!(
+                "RS_FABRIC_M3_RUST_PLAYER_PACKETS_DROPPED generation={generation} frames={dropped_frames} bytes={dropped_bytes} reason=rust-transport-closed"
+            );
+        }
+        return Ok(());
+    }
     if app
         .world()
         .resource::<M3PlayerTransportState>()
@@ -824,17 +851,6 @@ fn transfer_rust_packets_to_java(
     {
         return Ok(());
     }
-    let generation = app
-        .world()
-        .resource::<M3PlayerTransportState>()
-        .active
-        .as_ref()
-        .filter(|active| active.java_opened)
-        .map(|active| active.generation);
-    let Some(generation) = generation else {
-        return Ok(());
-    };
-
     for _ in 0..MAX_PACKETS_PER_TICK {
         let frame = {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
@@ -874,16 +890,23 @@ fn transfer_java_packets_to_rust(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
 ) -> Result<(), String> {
-    let Some((generation, entity, java_opened)) = app
+    let Some((generation, entity, java_opened, rust_disconnected)) = app
         .world()
         .resource::<M3PlayerTransportState>()
         .active
         .as_ref()
-        .map(|active| (active.generation, active.client_entity, active.java_opened))
+        .map(|active| {
+            (
+                active.generation,
+                active.client_entity,
+                active.java_opened,
+                active.rust_disconnected,
+            )
+        })
     else {
         return Ok(());
     };
-    if !java_opened {
+    if !java_opened || rust_disconnected {
         return Ok(());
     }
 
