@@ -2626,6 +2626,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             phase4_tick_listener_registered as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeRegisterM3MarkerPosition"),
+                            jni_str!("(Ljava/lang/Object;III)Z"),
+                            m3_register_marker_position as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRequestM3Tick"),
                             jni_str!("(Ljava/lang/Object;I)J"),
                             m3_request_tick as *mut std::ffi::c_void,
@@ -3054,6 +3059,45 @@ extern "system" fn phase4_tick_listener_registered<'local>(mut unowned_env: EnvU
                 )?;
             }
             Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_register_marker_position<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 marker position arrived outside the live server lifecycle".into());
+                return Ok(false);
+            }
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 marker position arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            match gate.register_marker_position(x, y, z) {
+                Ok(()) => {
+                    println!("RS_FABRIC_M3_MARKER_POSITION_REGISTERED x={x} y={y} z={z}");
+                    Ok(true)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 marker position registration failed: {fault:?}"));
+                    Ok(false)
+                }
+            }
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

@@ -19,6 +19,8 @@ m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 markers_are_ordered = smoke_module.markers_are_ordered
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
+m3_registered_marker_position = smoke_module.m3_registered_marker_position
+m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
 m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
@@ -175,6 +177,43 @@ class SmokeModeSelectionTest(unittest.TestCase):
             m3_marker_position(
                 ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 "
                  "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
+            )
+
+    def test_m3_registered_marker_position_parses_nonzero_negative_coordinates(self):
+        self.assertEqual(
+            (206, 80, -388),
+            m3_registered_marker_position(
+                ["RS_FABRIC_M3_MARKER_POSITION_REGISTERED x=206 y=80 z=-388"]
+            ),
+        )
+
+    def test_m3_live_marker_parser_rejects_origin_fixture(self):
+        with self.assertRaisesRegex(AssertionError, r"hardcoded \(0,80,0\)"):
+            m3_marker_position(
+                ["RS_FABRIC_M3_MARKER_CHUNK_PREPARED chunk_x=0 chunk_z=0 "
+                 "position=BlockPos{x=0, y=80, z=0} loaded=true"]
+            )
+
+    def test_m3_registered_marker_position_requires_exactly_one_well_formed_record(self):
+        with self.assertRaisesRegex(AssertionError, "exactly one"):
+            m3_registered_marker_position([])
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_registered_marker_position(["RS_FABRIC_M3_MARKER_POSITION_REGISTERED x=bad y=80 z=0"])
+
+    def test_m3_applied_marker_position_must_match_the_decoded_transaction(self):
+        self.assertEqual(
+            [(206, 80, -388)],
+            m3_applied_marker_positions(
+                ["RS_FABRIC_M3_TRANSACTION_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+                 "transaction_position=BlockPos{x=206, y=80, z=-388} "
+                 "applied_position=BlockPos{x=206, y=80, z=-388} block=minecraft:gold_block"]
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "different position"):
+            m3_applied_marker_positions(
+                ["RS_FABRIC_M3_TRANSACTION_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+                 "transaction_position=BlockPos{x=206, y=80, z=-388} "
+                 "applied_position=BlockPos{x=0, y=80, z=0} block=minecraft:gold_block"]
             )
 
     def test_m3_player_target_matches_the_bound_player_view_ray(self):

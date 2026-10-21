@@ -22,7 +22,11 @@ pub enum TickGateFault {
     Cancelled,
     InvalidEpoch,
     InvalidWorldIdentity,
+    InvalidMarkerPosition,
     InvalidProtocolVersion,
+    MarkerPositionAlreadyRegistered,
+    MarkerPositionNotRegistered,
+    MarkerPositionRegisteredTooLate,
     StaleEpoch,
     WorldIdentityMismatch,
     ProtocolVersionMismatch,
@@ -140,9 +144,9 @@ impl ValidatedTickInputBatch {
 /// input and is not a production gameplay transaction constructor.
 pub(crate) fn block_marker_batch_for_tick_gate(
     request: TickRequest,
+    marker_position: (i32, i32, i32),
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
-    const FORMAT_VERSION: &str = "2";
-    const MARKER_BLOCK_POSITION: (i32, i32, i32) = (0, 80, 0);
+    const FORMAT_VERSION: &str = "3";
     let block_id = if request.identity.sequence % 2 == 1 {
         "minecraft:gold_block"
     } else {
@@ -156,9 +160,9 @@ pub(crate) fn block_marker_batch_for_tick_gate(
         request.identity.sequence,
         request.identity.idempotency_key,
         request.tick_counter_before,
-        MARKER_BLOCK_POSITION.0,
-        MARKER_BLOCK_POSITION.1,
-        MARKER_BLOCK_POSITION.2,
+        marker_position.0,
+        marker_position.1,
+        marker_position.2,
         block_id,
     );
     let bytes = text.into_bytes();
@@ -190,9 +194,9 @@ pub(crate) fn block_marker_batch_for_tick_gate(
     if fields[8] != "1"
         || fields[9] != "SET_BLOCK"
         || fields[10] != "minecraft:overworld"
-        || fields[11] != MARKER_BLOCK_POSITION.0.to_string()
-        || fields[12] != MARKER_BLOCK_POSITION.1.to_string()
-        || fields[13] != MARKER_BLOCK_POSITION.2.to_string()
+        || fields[11] != marker_position.0.to_string()
+        || fields[12] != marker_position.1.to_string()
+        || fields[13] != marker_position.2.to_string()
         || fields[14] != block_id
     {
         return Err(TickGateFault::InputBatchTooLarge);
@@ -636,6 +640,10 @@ impl<'world> TickPermitCoordinator<'world> {
     /// Invalidates this process epoch and discards every pending grant.
     pub fn close(&mut self) {
         self.close_with(TickGateFault::Cancelled);
+    }
+
+    pub(crate) fn fail_with(&mut self, fault: TickGateFault) {
+        self.close_with(fault);
     }
 
     /// Ends an orderly server lifecycle without recording a failure.
