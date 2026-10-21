@@ -33,6 +33,7 @@ import java.util.UUID;
 /** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
 public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
+    private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
@@ -153,7 +154,7 @@ public final class M3PlayerSessionBridge {
                     generation,
                     cause.getClass().getName(),
                     String.valueOf(cause.getMessage()).replace('\n', ' '));
-            Throwable cleanupFailure = close(server, "Rust player-session bridge failed", false);
+            Throwable cleanupFailure = close(server, PLAYER_SESSION_FAILURE_CLOSE_REASON, false);
             if (cleanupFailure != null) {
                 cause.addSuppressed(cleanupFailure);
             }
@@ -537,7 +538,7 @@ public final class M3PlayerSessionBridge {
 
         if (failure == null) {
             clearBoundSession(generation);
-            if (terminal) {
+            if (terminal || reason.equals(PLAYER_SESSION_FAILURE_CLOSE_REASON)) {
                 System.out.println(
                         "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=" + generation
                                 + " players=" + playerCountAtClose[0]

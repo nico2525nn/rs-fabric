@@ -70,8 +70,24 @@ public final class Phase4EventProbeMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
 
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
-            ServerTickEvents.START_SERVER_TICK.register(server -> M3_START_TICKS.incrementAndGet());
-            ServerTickEvents.END_SERVER_TICK.register(server -> M3_END_TICKS.incrementAndGet());
+            ServerTickEvents.START_SERVER_TICK.register(server -> {
+                if (!M3TickTransactionApplier.beginServerTick(server)) {
+                    System.err.println(
+                            "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=start reason=transaction-not-staged");
+                    server.stop(false);
+                    return;
+                }
+                M3_START_TICKS.incrementAndGet();
+            });
+            ServerTickEvents.END_SERVER_TICK.register(server -> {
+                if (!M3TickTransactionApplier.endServerTick(server)) {
+                    System.err.println(
+                            "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=end reason=world-phase-not-complete");
+                    server.stop(false);
+                    return;
+                }
+                M3_END_TICKS.incrementAndGet();
+            });
             System.out.println("RS_FABRIC_M3_TICK_OBSERVER_REGISTERED");
         }
 
@@ -133,6 +149,11 @@ public final class Phase4EventProbeMod implements ModInitializer {
                             "RS_FABRIC_M3_TICK_OBSERVER start=%d end=%d%n",
                             M3_START_TICKS.get(),
                             M3_END_TICKS.get()));
+            failure = captureStopFailure(
+                    failure,
+                    () -> System.out.printf(
+                            "RS_FABRIC_M3_TICK_PHASE_COUNTS world=%d%n",
+                            M3TickTransactionApplier.appliedTransactions()));
         }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
         serverCaptured = false;

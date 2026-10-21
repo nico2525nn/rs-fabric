@@ -22,6 +22,7 @@ m3_marker_position = smoke_module.m3_marker_position
 m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
+parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
 m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
 m3_player_persistence_expected_item_id = smoke_module.m3_player_persistence_expected_item_id
@@ -480,6 +481,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertIsNone(parse_m3_transaction_summary("malformed M3 transaction summary"))
+
+    def test_m3_world_phase_count_requires_one_canonical_decimal_value(self):
+        self.assertEqual(971, parse_m3_world_phase_count("RS_FABRIC_M3_TICK_PHASE_COUNTS world=971"))
+        self.assertIsNone(parse_m3_world_phase_count("RS_FABRIC_M3_TICK_PHASE_COUNTS world=0971"))
+        self.assertIsNone(parse_m3_world_phase_count("RS_FABRIC_M3_TICK_PHASE_COUNTS world=one"))
 
     def test_m3_stop_completion_follows_java_release_and_rust_cleanup(self):
         self.assertTrue(
