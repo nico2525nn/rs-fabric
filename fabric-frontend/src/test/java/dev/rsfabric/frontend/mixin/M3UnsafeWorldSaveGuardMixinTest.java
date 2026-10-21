@@ -9,12 +9,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import net.minecraft.world.chunk.Chunk;
-import org.spongepowered.asm.mixin.gen.Invoker;
 import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -94,6 +93,26 @@ final class M3UnsafeWorldSaveGuardMixinTest {
 
         assertEquals("INVOKE", redirect.at()[0].value());
         assertEquals("Lnet/minecraft/world/chunk/Chunk;setNeedsSaving(Z)V", redirect.at()[0].target());
+        assertEquals(1, redirect.require());
+        assertEquals(1, redirect.expect());
+    }
+
+    @Test
+    void liveFailureProbeRedirectsThePinnedExactChunkSerializerCall() {
+        Redirect redirect = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .map(method -> method.getAnnotation(Redirect.class))
+                .filter(candidate -> candidate != null
+                        && Arrays.asList(candidate.method())
+                                .contains("save(Lnet/minecraft/world/chunk/Chunk;)Z")
+                        && candidate.at()[0].target().startsWith("Lnet/minecraft/world/ChunkSerializer;serialize("))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals("INVOKE", redirect.at()[0].value());
+        assertEquals(
+                "Lnet/minecraft/world/ChunkSerializer;serialize(Lnet/minecraft/server/world/ServerWorld;"
+                        + "Lnet/minecraft/world/chunk/Chunk;)Lnet/minecraft/nbt/NbtCompound;",
+                redirect.at()[0].target());
         assertEquals(1, redirect.require());
         assertEquals(1, redirect.expect());
     }

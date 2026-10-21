@@ -1,14 +1,17 @@
 package dev.rsfabric.frontend.mixin;
 
+import dev.rsfabric.frontend.M3ChunkSerializerFailureProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ThreadedAnvilChunkStorage;
+import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.chunk.Chunk;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -70,6 +73,11 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     private void rsfabric$blockUnsafeChunkSerialization(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         long chunkPos = chunk.getPos().toLong();
         M3GuardedChunkSaveResult.prepare(world.getServer(), world, chunkPos, chunk::setNeedsSaving);
+        if (M3UnsafeWorldSaveGuard.shouldDeferChunkSaveRetryForCurrentPass(
+                world.getServer(), world, chunkPos)) {
+            callbackInfo.setReturnValue(false);
+            return;
+        }
         if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(world.getServer(), world, chunkPos)) {
             return;
         }
@@ -99,6 +107,20 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         }
     }
 
+    @Redirect(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/world/ChunkSerializer;serialize(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/world/chunk/Chunk;)Lnet/minecraft/nbt/NbtCompound;"),
+            require = 1,
+            expect = 1)
+    private NbtCompound rsfabric$injectOneExactMarkerSerializerFailure(ServerWorld saveWorld, Chunk chunk) {
+        if (M3ChunkSerializerFailureProbe.injectOnce(saveWorld, chunk)) {
+            throw new IllegalStateException("injected one M3 marker chunk serializer failure");
+        }
+        return ChunkSerializer.serialize(saveWorld, chunk);
+    }
+
     @Inject(
             method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
             at = @At("RETURN"),
@@ -106,8 +128,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$recordGuardedChunkSaveResult(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         boolean saved = callbackInfo.getReturnValueZ();
-        // Vanilla clears needsSaving before serialization and returns false on an exception.
-        // The result adapter clears only after setNbt/mark succeeds and restores it on failure.
+        // Vanilla converts serializer failures to a false result; record that exact result here.
         M3GuardedChunkSaveResult.complete(
                 world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
     }

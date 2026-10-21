@@ -911,6 +911,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_m3_success_and_denial_are_isolated_scenarios(self):
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
+        self.assertEqual(
+            ("m3-tick-gate",),
+            selected_smoke_modes(m3_chunk_serializer_failure=True),
+        )
+        self.assertEqual(
+            ("m3-tick-gate",),
+            selected_smoke_modes(m3_tick_gate=True, m3_chunk_serializer_failure=True),
+        )
         self.assertEqual(("m3-tick-gate-deny",), selected_smoke_modes(m3_tick_gate_deny=True))
         self.assertEqual(
             ("m3-tick-gate", "m3-tick-gate-deny"),

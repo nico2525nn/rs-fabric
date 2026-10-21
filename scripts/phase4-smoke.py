@@ -1680,6 +1680,7 @@ def launch_scenario(
     preserve_scenario=False,
     existing_run_directory=None,
     java_world_authority_ticks=False,
+    m3_chunk_serializer_failure=False,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
@@ -1854,6 +1855,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_INJECT_WORLD_SNAPSHOT_SEQUENCE_MISMATCH", None)
     environment.pop("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION", None)
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE", None)
+    environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE", None)
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -1898,6 +1900,8 @@ def launch_scenario(
         environment["RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_AFTER_ACKS"] = "80"
     elif mode == M3_PRESTART_FAILURE_MODE:
         environment["RS_FABRIC_PHASE4_M3_INJECT_TRANSPORT_FAILURE_BEFORE_SERVER_START"] = "1"
+    if mode == "m3-tick-gate" and m3_chunk_serializer_failure:
+        environment["RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE"] = "1"
 
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
@@ -3086,6 +3090,59 @@ def launch_scenario(
                     f"expired Rust permit was not cancelled before the first Minecraft tick: "
                     f"{completion} / {observer_line}"
                 )
+            if m3_chunk_serializer_failure:
+                injection_count = combined.count("RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_INJECTED")
+                serializer_exception_count = combined.count(
+                    "java.lang.IllegalStateException: injected one M3 marker chunk serializer failure"
+                )
+                failure_result = re.search(
+                    r"RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RESULT saved=false dirty_after=true "
+                    r"awaiting=true failure_recorded=true marker_unchanged=true server_save_returned=true "
+                    r"dimension=(\S+) chunk_x=(-?\d+) chunk_z=(-?\d+)",
+                    combined,
+                )
+                recovered_result = re.search(
+                    r"RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RECOVERED saved=true dirty_after=false "
+                    r"awaiting=false failure_recorded=false marker_unchanged=true server_save_returned=true "
+                    r"dimension=(\S+) chunk_x=(-?\d+) chunk_z=(-?\d+)",
+                    combined,
+                )
+                failure_observed = (
+                    "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_OBSERVED dirty_after=true awaiting=true "
+                    "failure_recorded=true marker_unchanged=true"
+                ) in combined
+                vanilla_failed_save = bool(failure_result) and (
+                    f"Failed to save chunk {failure_result.group(2)},{failure_result.group(3)}" in combined
+                )
+                if (
+                    injection_count != 1
+                    or serializer_exception_count != 1
+                    or not vanilla_failed_save
+                    or not failure_observed
+                    or not failure_result
+                    or not recovered_result
+                    or failure_result.groups() != recovered_result.groups()
+                    or not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_INJECTED",
+                            "java.lang.IllegalStateException: injected one M3 marker chunk serializer failure",
+                            "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_OBSERVED",
+                            "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RESULT",
+                            "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_RECOVERED",
+                        ),
+                    )
+                    or "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_FAILED" in combined
+                ):
+                    raise AssertionError(
+                        f"real Minecraft did not inject exactly one serializer exception into the acknowledged "
+                        f"marker chunk, convert the thrown exception to a failed exact save, retain its guard, "
+                        f"and recover on the next normal save: injections={injection_count} "
+                        f"serializer_exceptions={serializer_exception_count} "
+                        f"vanilla_failed_save={vanilla_failed_save} observed={failure_observed} "
+                        f"failure={failure_result and failure_result.groups()} "
+                        f"recovery={recovered_result and recovered_result.groups()}"
+                    )
             if (
                 mode in ("m3-rust-player-session", M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
                 or mode in M3_PLAYER_PERSISTENCE_MODES
@@ -3795,9 +3852,11 @@ def selected_smoke_modes(
     m3_player_queue_recovery=False,
     m3_player_queue_overflow=False,
     m3_player_queue_byte_overflow=False,
+    m3_chunk_serializer_failure=False,
 ):
     if (
         m3_tick_gate
+        or m3_chunk_serializer_failure
         or m3_tick_gate_deny
         or m3_rust_player_session
         or m3_player_action
@@ -3829,7 +3888,7 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_tick_gate:
+        if m3_tick_gate or m3_chunk_serializer_failure:
             modes.append("m3-tick-gate")
         if m3_tick_gate_deny:
             modes.append("m3-tick-gate-deny")
@@ -3923,6 +3982,7 @@ def run_smoke(
     m3_player_queue_overflow=False,
     m3_player_queue_byte_overflow=False,
     m3_java_world_authority_ticks=False,
+    m3_chunk_serializer_failure=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -3950,6 +4010,7 @@ def run_smoke(
         m3_player_queue_recovery,
         m3_player_queue_overflow,
         m3_player_queue_byte_overflow,
+        m3_chunk_serializer_failure,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -4151,6 +4212,7 @@ def run_smoke(
             java_world_authority_ticks=(
                 m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
             ),
+            m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
         )
         if mode == "phase10":
             phase10_run_directory = scenario_directory
@@ -4176,6 +4238,8 @@ def run_smoke(
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_player_queue_recovery:
         print("M3_PLAYER_QUEUE_DISCONNECT_RECOVERY_PROTOCOL_OK")
+    elif m3_chunk_serializer_failure:
+        print("M3_CHUNK_SERIALIZER_FAILURE_AND_RECOVERY_PROTOCOL_OK")
     else:
         print("PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK")
 
@@ -4226,6 +4290,11 @@ if __name__ == "__main__":
         "--m3-tick-gate",
         action="store_true",
         help="gate real MinecraftServer ticks on Rust permits, then connect a Protocol 763 client",
+    )
+    parser.add_argument(
+        "--m3-chunk-serializer-failure",
+        action="store_true",
+        help="inject one exact acknowledged marker-chunk serializer failure and require recovery on the next normal Minecraft save",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -4343,4 +4412,5 @@ if __name__ == "__main__":
         m3_rust_transport_failure=arguments.m3_rust_transport_failure,
         m3_whitelist_deny=arguments.m3_whitelist_deny,
         m3_prestart_transport_failure=arguments.m3_prestart_transport_failure,
+        m3_chunk_serializer_failure=arguments.m3_chunk_serializer_failure,
     )
