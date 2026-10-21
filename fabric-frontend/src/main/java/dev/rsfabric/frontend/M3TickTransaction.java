@@ -3,6 +3,8 @@ package dev.rsfabric.frontend;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import net.minecraft.util.math.BlockPos;
+
 /** Strict decoder for the bounded, versioned M3 fixture transaction. */
 record M3TickTransaction(
         long sequence,
@@ -14,11 +16,15 @@ record M3TickTransaction(
         String blockId) {
     static final int MAX_ENCODED_BYTES = 1024 * 1024;
     private static final String[] HEADER_FIELDS = {
-        "RSFT", "2", "763"
+        "RSFT", "3", "763"
     };
 
-    static M3TickTransaction decode(String encoded, long expectedSequence, int expectedTickCounterBefore) {
-        if (encoded == null || encoded.isEmpty() || expectedSequence <= 0) {
+    static M3TickTransaction decode(
+            String encoded,
+            long expectedSequence,
+            int expectedTickCounterBefore,
+            BlockPos expectedMarkerPosition) {
+        if (encoded == null || encoded.isEmpty() || expectedSequence <= 0 || expectedMarkerPosition == null) {
             throw new IllegalArgumentException("M3 transaction is missing its payload or sequence");
         }
         if (encoded.length() > MAX_ENCODED_BYTES
@@ -52,12 +58,14 @@ record M3TickTransaction(
         if (tickCounterBefore != expectedTickCounterBefore) {
             throw new IllegalArgumentException("M3 transaction tick counter does not match its permit");
         }
+        int x = parseCanonicalInt(fields[11], "x");
+        int y = parseCanonicalInt(fields[12], "y");
+        int z = parseCanonicalInt(fields[13], "z");
+        BlockPos transactionPosition = new BlockPos(x, y, z);
         if (!"1".equals(fields[8])
                 || !"SET_BLOCK".equals(fields[9])
                 || !"minecraft:overworld".equals(fields[10])
-                || !"0".equals(fields[11])
-                || !"80".equals(fields[12])
-                || !"0".equals(fields[13])) {
+                || !expectedMarkerPosition.equals(transactionPosition)) {
             throw new IllegalArgumentException("M3 fixture transaction contains an unsupported operation");
         }
         String expectedBlock = (sequence & 1L) == 1L ? "minecraft:gold_block" : "minecraft:iron_block";
@@ -68,10 +76,14 @@ record M3TickTransaction(
                 sequence,
                 tickCounterBefore,
                 fields[10],
-                0,
-                80,
-                0,
+                x,
+                y,
+                z,
                 fields[14]);
+    }
+
+    BlockPos position() {
+        return new BlockPos(x, y, z);
     }
 
     private static void requireCanonicalUuid(String value) {
@@ -102,6 +114,18 @@ record M3TickTransaction(
             return Integer.parseUnsignedInt(value);
         } catch (NumberFormatException error) {
             throw new IllegalArgumentException("M3 transaction has an invalid " + field, error);
+        }
+    }
+
+    private static int parseCanonicalInt(String value, String field) {
+        try {
+            int parsed = Integer.parseInt(value);
+            if (!Integer.toString(parsed).equals(value)) {
+                throw new NumberFormatException("value is not canonical decimal");
+            }
+            return parsed;
+        } catch (NumberFormatException error) {
+            throw new IllegalArgumentException("M3 transaction has an invalid " + field + " coordinate", error);
         }
     }
 }
