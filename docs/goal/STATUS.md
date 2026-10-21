@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-21T00:58:07Z
+Updated: 2026-10-21T01:00:48Z
 
 - Base main SHA: `5c8339c6dc872f5c9853074735b89af30e7c245e` (PR #84 squash merge; tree `76c92b64784aedec4131a4b3cebacf0c434357d0`).
 - Current branch / worktree: `goal/m3-disconnect-cleanup` / `/run/media/nico/d/学校/app/rs-fabric-m3-disconnect-cleanup`, isolated from main. A separate coordinate-contract candidate remains in `/run/media/nico/d/学校/app/rs-fabric-m3-transaction-coordinate` and has not been merged.
@@ -69,6 +69,6 @@ Updated: 2026-10-21T00:58:07Z
 ## Recovery notes
 
 - `PLAN.md` remains the architecture source. `docs/goal/MASTER_PLAN.md` is the byte-for-byte M0–M12 plan copy. The original `PLAN2.md` remains untouched.
-- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, M2 test follow-up PR #59 at `ac8b6a36`, M2 ledger PR #60 at `78ffe4e1`, M3 authority-contract PR #61 at `0ed7b4ee`, M3 coordinator PR #64 at `3a01838a`, M3 live-tick PR #66 at `333c3be5`, M3 transaction fixture PR #67 at `e7d6a0ee`, PR #68 post-merge evidence at `ceeb6720`, PR #69 post-merge ledger at `cde12c09`, PR #77 queue recovery at `4129c5e9`, PR #78 ledger follow-up at `dec10711`, M3 queue overflow PR #79 at `0411f15c`, deterministic overflow proof PR #80 at `c1e6d21e`, PR #81 evidence ledger at `a0a004ba`, PR #82 queue byte-boundary at `2c4e9775`, and PR #83 merged evidence ledger at `abb10447`. PR #84 records the PR #83 merge and coordinate mismatch; its review and merge are pending. Exact identities and evidence are in `VERIFICATION.md`. The user-root `/run/media/nico/d/学校/app/rs-fabric/PLAN2.md` remains untouched; its SHA-256 matches `docs/goal/MASTER_PLAN.md` exactly.
+- M1 follow-up #56 was merged at `0478f678`, M1 evidence PR #57 at `ed13a884`, M2 PR #58 at `3ba2d372`, M2 test follow-up PR #59 at `ac8b6a36`, M2 ledger PR #60 at `78ffe4e1`, M3 authority-contract PR #61 at `0ed7b4ee`, M3 coordinator PR #64 at `3a01838a`, M3 live-tick PR #66 at `333c3be5`, M3 transaction fixture PR #67 at `e7d6a0ee`, PR #68 post-merge evidence at `ceeb6720`, PR #69 post-merge ledger at `cde12c09`, PR #77 queue recovery at `4129c5e9`, PR #78 ledger follow-up at `dec10711`, M3 queue overflow PR #79 at `0411f15c`, deterministic overflow proof PR #80 at `c1e6d21e`, PR #81 evidence ledger at `a0a004ba`, PR #82 queue byte-boundary at `2c4e9775`, PR #83 merged evidence ledger at `abb10447`, and PR #84 evidence/coordinate-mismatch ledger at `5c8339c6` (independently reviewed and squash-merged unchanged). The coordinate mismatch remains an open M3 candidate. Exact identities and evidence are in `VERIFICATION.md`. The user-root `/run/media/nico/d/学校/app/rs-fabric/PLAN2.md` remains untouched; its SHA-256 matches `docs/goal/MASTER_PLAN.md` exactly.
 - Keep raw Prism logs and account data local. The committed ledger contains test scope and sanitized results only.
 - Keep the Goal active through M12's same-RC acceptance audit.
