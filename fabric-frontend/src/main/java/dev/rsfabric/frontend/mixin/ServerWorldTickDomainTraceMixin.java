@@ -12,9 +12,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.BooleanSupplier;
 
-/** Traces selected pinned Minecraft 1.20.1 Overworld calls only while the opt-in M3 tick gate is active. */
+/** Traces selected pinned Minecraft 1.20.1 calls only while the opt-in M3 tick gate is active. */
 @Mixin(ServerWorld.class)
 public abstract class ServerWorldTickDomainTraceMixin {
+    @Inject(
+            method = "tick(Ljava/util/function/BooleanSupplier;)V",
+            at = @At("HEAD"),
+            require = 1,
+            expect = 1,
+            cancellable = true)
+    private void rsfabric$beginWorldDispatch(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        ServerWorld world = (ServerWorld) (Object) this;
+        if (M3TickTransactionApplier.beginWorldDispatch(world)) {
+            return;
+        }
+        rsfabric$stopAndCancelWorldTick(
+                world, M3WorldTickDomainTrace.Domain.WORLD_BORDER, "world-dispatch-begin", callbackInfo);
+    }
+
     @Inject(
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/border/WorldBorder;tick()V", shift = At.Shift.BEFORE),
@@ -276,7 +291,8 @@ public abstract class ServerWorldTickDomainTraceMixin {
             expect = 1)
     private void rsfabric$completeWorldDomainTrace(BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
         ServerWorld world = (ServerWorld) (Object) this;
-        if (M3TickTransactionApplier.completeWorldDomainTrace(world)) {
+        if (M3TickTransactionApplier.completeWorldDomainTrace(world)
+                && M3TickTransactionApplier.endWorldDispatch(world)) {
             return;
         }
         MinecraftServer server = world.getServer();

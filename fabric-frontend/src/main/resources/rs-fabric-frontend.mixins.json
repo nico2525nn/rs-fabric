@@ -9,6 +9,7 @@
     "MinecraftServerTickGateMixin",
     "ServerWorldTickGateMixin",
     "ServerWorldTickDomainTraceMixin",
+    "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "BlockEntityOwnershipProbeMixin",
     "WorldChunkContaminationMixin",

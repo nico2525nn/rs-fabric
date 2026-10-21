@@ -27,6 +27,8 @@ parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 parse_m3_java_world_tick_summary = smoke_module.parse_m3_java_world_tick_summary
 parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
 m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
+parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
+m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_matches
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -583,6 +585,70 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_world_domain_evidence_matches(
                 [summary.replace("block_entities=2", "block_entities=1"), *phases], 2
+            )
+        )
+
+    def test_m3_world_dispatch_summary_requires_canonical_counts_and_trusted_prefix(self):
+        line = (
+            "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=2 world_ticks=6 "
+            "dimension_counts=minecraft:the_end=2|minecraft:the_nether=2|minecraft:overworld=2"
+        )
+        expected = (
+            2,
+            6,
+            {
+                "minecraft:the_end": 2,
+                "minecraft:the_nether": 2,
+                "minecraft:overworld": 2,
+            },
+        )
+        self.assertEqual(expected, parse_m3_world_dispatch_summary(line))
+        self.assertEqual(
+            expected,
+            parse_m3_world_dispatch_summary(
+                f"[19:18:59] [Server thread/INFO] (Minecraft) [STDOUT]: {line}"
+            ),
+        )
+        self.assertIsNone(
+            parse_m3_world_dispatch_summary(f"untrusted-prefix [STDOUT]: {line}")
+        )
+        self.assertIsNone(parse_m3_world_dispatch_summary(line.replace("server_ticks=2", "server_ticks=02")))
+        self.assertIsNone(parse_m3_world_dispatch_summary(line.replace("the_end=2", "the_end=02")))
+        self.assertIsNone(parse_m3_world_dispatch_summary(line.replace("minecraft:overworld=2", "minecraft:the_end=2")))
+
+    def test_m3_world_dispatch_evidence_requires_all_default_worlds_in_exact_order(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        summary = (
+            "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=2 world_ticks=6 "
+            "dimension_counts=minecraft:the_end=2|minecraft:the_nether=2|minecraft:overworld=2"
+        )
+        expected = (
+            "RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count=3 "
+            "dimensions=minecraft:overworld|minecraft:the_end|minecraft:the_nether"
+        )
+        dispatch = [
+            f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
+            for index, dimension in enumerate(dimensions)
+            for boundary in ("begin", "end")
+        ]
+        evidence = [summary, expected, *dispatch]
+        self.assertTrue(m3_world_dispatch_evidence_matches(evidence, 2))
+        self.assertFalse(m3_world_dispatch_evidence_matches([summary, expected, *dispatch[:-1]], 2))
+        self.assertFalse(m3_world_dispatch_evidence_matches([summary, expected, *reversed(dispatch)], 2))
+        self.assertFalse(m3_world_dispatch_evidence_matches(evidence, 3))
+        self.assertFalse(
+            m3_world_dispatch_evidence_matches(
+                [summary.replace("world_ticks=6", "world_ticks=5"), expected, *dispatch], 2
+            )
+        )
+        self.assertFalse(
+            m3_world_dispatch_evidence_matches(
+                [summary.replace("minecraft:the_end=2", "minecraft:the_end=1"), expected, *dispatch], 2
+            )
+        )
+        self.assertFalse(
+            m3_world_dispatch_evidence_matches(
+                [summary, expected.replace("minecraft:the_nether", "minecraft:custom_dimension"), *dispatch], 2
             )
         )
 
