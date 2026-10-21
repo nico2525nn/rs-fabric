@@ -4010,6 +4010,11 @@ def run_smoke(
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if config.get("mainClass") != "net.fabricmc.devlaunchinjector.Main":
         raise AssertionError(f"unexpected Loom launcher class: {config.get('mainClass')}")
+    jvm_arguments = config.get("jvmArgs")
+    if not isinstance(jvm_arguments, list) or any(
+        not isinstance(argument, str) or argument.startswith("@") for argument in jvm_arguments
+    ):
+        raise AssertionError("embedded runtime JVM options must not contain launcher argument files")
     if "--nogui" not in config.get("programArgs", []):
         raise AssertionError(f"Loom program arguments were not preserved: {config.get('programArgs')}")
     if not any("rs-fabric-bridge.jar" in entry for entry in config["classpath"].split(os.pathsep)):
