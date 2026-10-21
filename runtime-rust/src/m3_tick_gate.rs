@@ -18,6 +18,7 @@ struct GateState<'world> {
     permit: Option<TickPermit<'world>>,
     tick_started: bool,
     transaction_taken: bool,
+    granted_ticks: u64,
     acknowledged_ticks: u64,
 }
 
@@ -48,6 +49,7 @@ impl<'world> M3TickGate<'world> {
                 permit: None,
                 tick_started: false,
                 transaction_taken: false,
+                granted_ticks: 0,
                 acknowledged_ticks: 0,
             }),
             wake: Condvar::new(),
@@ -167,6 +169,7 @@ impl<'world> M3TickGate<'world> {
             }
         };
         let sequence = permit.sequence();
+        state.granted_ticks = state.granted_ticks.saturating_add(1);
         state.permit = Some(permit);
         state.tick_started = false;
         state.transaction_taken = false;
@@ -262,6 +265,10 @@ impl<'world> M3TickGate<'world> {
         lock_state(&self.state).acknowledged_ticks
     }
 
+    pub fn granted_ticks(&self) -> u64 {
+        lock_state(&self.state).granted_ticks
+    }
+
     pub fn failure(&self) -> Option<TickGateFault> {
         lock_state(&self.state).coordinator.failure()
     }
@@ -343,6 +350,7 @@ mod tests {
                 thread::yield_now();
             }
             assert!(gate.service_pending_request().unwrap());
+            assert_eq!(gate.granted_ticks(), 1);
             let sequence = waiter.join().unwrap().unwrap();
             assert_eq!(sequence, 1);
             assert!(gate.begin_tick(sequence));
@@ -354,6 +362,7 @@ mod tests {
             assert!(gate.take_started_transaction(sequence).is_none());
             assert!(gate.acknowledge_tick(sequence, 1));
             assert_eq!(gate.acknowledged_ticks(), 1);
+            assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), None);
             assert!(gate.close_after_server_stop());
             assert_eq!(gate.failure(), None);
@@ -384,10 +393,12 @@ mod tests {
                 thread::yield_now();
             }
             assert!(gate.service_pending_request().unwrap());
+            assert_eq!(gate.granted_ticks(), 1);
             let sequence = waiter.join().unwrap().unwrap();
             assert!(gate.begin_tick(sequence));
             assert!(!gate.acknowledge_tick(sequence, 1));
             assert_eq!(gate.acknowledged_ticks(), 0);
+            assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), Some(TickGateFault::Cancelled));
         });
 

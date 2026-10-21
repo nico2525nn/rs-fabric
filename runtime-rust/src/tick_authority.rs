@@ -9,6 +9,55 @@ use crate::world_authority::WorldAuthorityLease;
 /// A Rust grant must arrive strictly before this monotonic deadline.
 pub const TICK_PERMIT_DEADLINE: Duration = Duration::from_secs(2);
 
+/// Hybrid authority issues no more than one tick opportunity per 50 ms and
+/// discards overdue opportunities instead of replaying them in a catch-up burst.
+pub const RUST_TICK_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Monotonic source for Rust-owned tick permits at the live Java tick gate.
+///
+/// This clock emits at most one opportunity when polled, even if the caller
+/// was paused across multiple intervals. A caller may retain one unconsumed
+/// opportunity while Java reaches the tick gate, but must drop further pulses
+/// instead of accumulating a catch-up queue.
+#[derive(Debug)]
+pub struct RustTickPermitScheduler {
+    next_tick_at: Duration,
+    issued_opportunities: u64,
+}
+
+impl Default for RustTickPermitScheduler {
+    fn default() -> Self {
+        Self {
+            next_tick_at: RUST_TICK_INTERVAL,
+            issued_opportunities: 0,
+        }
+    }
+}
+
+impl RustTickPermitScheduler {
+    /// Emits one tick opportunity when `elapsed` reaches the scheduled time.
+    /// The next deadline is based on the observed monotonic time, so delay
+    /// cannot accumulate into multiple immediate opportunities.
+    pub fn poll(&mut self, elapsed: Duration) -> Option<u64> {
+        if elapsed < self.next_tick_at {
+            return None;
+        }
+
+        self.issued_opportunities = self.issued_opportunities.saturating_add(1);
+        self.next_tick_at = elapsed.saturating_add(RUST_TICK_INTERVAL);
+        Some(self.issued_opportunities)
+    }
+
+    /// Restarts the interval after a deliberate or operational scheduler pause.
+    pub fn resume_after_pause(&mut self, elapsed: Duration) {
+        self.next_tick_at = elapsed.saturating_add(RUST_TICK_INTERVAL);
+    }
+
+    pub fn issued_opportunities(&self) -> u64 {
+        self.issued_opportunities
+    }
+}
+
 /// The transaction contract reserves at most 1 MiB for one tick's inputs.
 pub const MAX_TICK_INPUT_BYTES: usize = 1024 * 1024;
 
@@ -721,8 +770,9 @@ mod tests {
     use crate::world_authority::WorldAuthorityLease;
 
     use super::{
-        test_world_id, TickCoordinatorError, TickGateFault, TickPermitCoordinator,
-        ValidatedTickInputBatch, MAX_TICK_INPUT_BYTES, TICK_PERMIT_DEADLINE,
+        test_world_id, RustTickPermitScheduler, TickCoordinatorError, TickGateFault,
+        TickPermitCoordinator, ValidatedTickInputBatch, MAX_TICK_INPUT_BYTES, RUST_TICK_INTERVAL,
+        TICK_PERMIT_DEADLINE,
     };
 
     fn epoch() -> Uuid {
@@ -731,6 +781,53 @@ mod tests {
 
     fn start() -> Instant {
         Instant::now()
+    }
+
+    #[test]
+    fn rust_tick_permit_scheduler_emits_one_opportunity_and_drops_overdue_ticks() {
+        let mut scheduler = RustTickPermitScheduler::default();
+
+        assert_eq!(
+            scheduler.poll(RUST_TICK_INTERVAL - Duration::from_nanos(1)),
+            None
+        );
+        assert_eq!(scheduler.poll(RUST_TICK_INTERVAL), Some(1));
+        assert_eq!(scheduler.poll(RUST_TICK_INTERVAL), None);
+
+        let delayed = Duration::from_millis(420);
+        assert_eq!(scheduler.poll(delayed), Some(2));
+        assert_eq!(scheduler.poll(delayed), None);
+        assert_eq!(
+            scheduler.poll(delayed + RUST_TICK_INTERVAL - Duration::from_nanos(1)),
+            None
+        );
+        assert_eq!(scheduler.poll(delayed + RUST_TICK_INTERVAL), Some(3));
+        assert_eq!(scheduler.issued_opportunities(), 3);
+    }
+
+    #[test]
+    fn rust_tick_permit_scheduler_does_not_replay_startup_intervals() {
+        let mut scheduler = RustTickPermitScheduler::default();
+        let first_java_request = Duration::from_secs(20);
+
+        assert_eq!(scheduler.poll(first_java_request), Some(1));
+        assert_eq!(scheduler.poll(first_java_request), None);
+        assert_eq!(
+            scheduler.poll(first_java_request + RUST_TICK_INTERVAL),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn rust_tick_permit_scheduler_restarts_full_interval_after_pause() {
+        let mut scheduler = RustTickPermitScheduler::default();
+        let pause_ends = Duration::from_secs(3);
+
+        assert_eq!(scheduler.poll(RUST_TICK_INTERVAL), Some(1));
+        scheduler.resume_after_pause(pause_ends);
+
+        assert_eq!(scheduler.poll(pause_ends), None);
+        assert_eq!(scheduler.poll(pause_ends + RUST_TICK_INTERVAL), Some(2));
     }
 
     #[test]
