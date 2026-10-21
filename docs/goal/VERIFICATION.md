@@ -1915,3 +1915,47 @@ env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3-pr101/tmp \
 ```
 
 The earlier product-head live run and separate marker fixture remain recorded in the preceding section. PR #101 and this verification prove only an opt-in Java-owned tick/input and one real player action/snapshot slice. They do not prove production Hybrid selection, Rust as sole physical world writer, general shared mutable state, save/reload in this mode, broad Fabric/Mixin/Create compatibility, the full M3 fault matrix, M3 acceptance, or M4–M12 acceptance. `PLAN.md` and the M0–M12 architecture remain unchanged; ordinary Hybrid remains disabled and the Goal remains active.
+
+
+## PR #102 merge and post-merge tree verification
+
+PR #102 was independently reviewed at exact head 2881a71fa70d4d4bcb9a2e60820dc860e61ffb10 / tree b61db22377cbe7d7f70f157586b3f7596d826be9, based on eaf8f31fb5688c5c0203de414838e3cdc600d03a. The reviewer found no actionable findings and scored 8/10. It was squash-merged privately as dd248e1f9bd549ec138e683066dbe6f638684bfa; the merge tree is the reviewed tree. The post-merge local check captured at 2026-10-21T09:45:58Z confirmed the merge identity, PR API state MERGED, zero check runs, and absence of Actions. Log: /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/pr102-postmerge-tree-check.log; SHA-256 9a7676f9549fbef69983de445194fecfb5656b23fe5d870c636ad60c4faf00d1.
+
+## PR #103 M3 Java-owned tick persistence seed/restart/reload fixture
+
+The source commit 941081c31dfd63b885d9ae06597ac2a63865c24f has tree 54029af56553d96700e6c10c79c4a3ea02ea2df1 and is based on the PR #102 merge dd248e1f9bd549ec138e683066dbe6f638684bfa. This commit extends only the existing opt-in smoke harness: Java-owned empty tick inputs can run for the real player-action scenario or the complete persistence seed/reload pair. Mixed and partial sequences fail before startup. In both persistence JVMs the harness requires matching grants, ACKs, START/world/END phases, identity-bound empty batches, and zero tick-batch block writes. Ordinary launch behavior and PLAN.md are unchanged.
+
+Local build/test/integration results for this source tree:
+
+| Gate | Result and UTC capture | Persistent output |
+|---|---|---|
+| Python syntax | py_compile passed at 2026-10-21T09:37:05Z. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/python-syntax.log; empty-file SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| Complete Python suite | python3 -m unittest discover -s scripts -p 'test_*.py' -v passed 134/134 tests at 2026-10-21T09:37:11Z. The new sequence tests allow only standalone action or the complete seed/reload pair and reject mixed/truncated sequences. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/python-tests.log; SHA-256 27401338d514660638a72d17728d0c1af5481516c4558a7a6eb856ac786112f0 |
+| Gradle clean test/build | The integrated runner's clean test build succeeded at 2026-10-21T09:42:38Z: 63 tasks executed; JUnit XML totals 216 tests, 0 failures, 0 errors, 0 skipped. | Captured in the integrated run log below. |
+| Rust default and jvm-callback | Default: 225 library tests passed, 1 ignored; 4 binary, CLI gate, and compile-fail doctest passed. jvm-callback: 248 library passed, 1 ignored; 9 binary tests and compile-fail doctest passed. | Captured in the integrated run log below. |
+| Standalone Fabric/Mixin observer | Loom run passed 20 tasks on Minecraft 1.20.1, Fabric Loader 0.19.5, Mixin 0.8.7 and Java 17; post-Mixin fingerprint matched. | Captured in the integrated run log below. |
+| Live persistence seed → saved stop → process restart/reload | Captured at 2026-10-21T09:42:38Z on real Minecraft 1.20.1/Fabric Loader 0.19.5/Mixin 0.8.7 and an offline Protocol 763 test client. Seed JVM: 334 grants = 334 ACKs = 334 Fabric START/world/END phases; minimum interval 50,045 µs; zero tick-batch block writes. Reload JVM: 333 matched grants/ACKs/phases; minimum interval 50,040 µs; zero tick-batch block writes. Both servers saved all dimensions and released references. Reload restored Glass state 519 at (-252,80,-352), the same world identity, the same player UUID a108ec20-9362-48ed-21f2-12afa5564208, and a three-Diamond inventory; the Protocol 763 client observed the block update and inventory packet. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/live-persistence-authority.log; SHA-256 b40f498d5b6896bb9364392109c0fbb34822010615da15567972d8b9a18221cb |
+| Rust format | cargo fmt --all -- --check passed at 2026-10-21T09:42:55Z. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/cargo-fmt.log; empty-file SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| Clippy | cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback exited 0 at 2026-10-21T09:43:33Z. Existing lint baseline: 24 library and 28 test warnings, 24 duplicates; this PR changes no Rust source. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/cargo-clippy.log; SHA-256 268d965f2ffb775f2dcfe441ee952a4a4a713dfee8bce4d1467605ab6b3ca552 |
+| Optimized JNI release build | cargo build --locked --release --features jvm-callback -p rs-fabric-runtime passed at 2026-10-21T09:43:47Z. | /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/cargo-release.log; SHA-256 ccc5316ecc6c366ec94e2b6aadb6b5893e7628655779d0775abe8acfb4e7b352 |
+| Whitespace / commit checks | git diff --check origin/main...HEAD passed at 2026-10-21T09:45:58Z; git show --check --oneline HEAD passed at 2026-10-21T09:45:59Z. | Diff log /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/git-diff-check.log (empty SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855); show log /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/git-show-check.log (SHA-256 dd2a5ce7adc3761001b3e1a81261f5f592f8a1f53045e77a12052b4cc22195e9). |
+
+Exact local integration command, with output on persistent storage:
+
+~~~sh
+set -o pipefail
+env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/pycache \
+  CARGO_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home \
+  CARGO_TARGET_DIR=/run/media/nico/d/学校/app/rs-fabric-cache/phase4-cargo-target \
+  GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+  RS_FABRIC_CACHE_ROOT=/run/media/nico/d/学校/app/rs-fabric-cache \
+  RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/tmp \
+  python3 -u scripts/phase4-smoke.py --m3-player-persistence --m3-java-world-authority-ticks 2>&1 \
+  | tee /home/nico/.cache/rs-fabric-goal-m3-authority-phase-dispatch/logs/live-persistence-authority.log
+~~~
+
+All logs, TMPDIR, Python bytecode cache, Cargo target and Gradle cache were stored on persistent filesystems; no large output/cache went under /tmp. The private PR #103 source commit uses [skip ci]. No Actions were run. This is a persistence fixture verification only: Java still seeds the controlled Glass/inventory fixture; it does not prove a production persistence participant, durable revision/flush acknowledgement, per-domain owner mask, sole-writer enforcement, broad Mod behavior, complete M3 fault matrix, or M3 acceptance. PR #103 remains open for independent exact-head review.
