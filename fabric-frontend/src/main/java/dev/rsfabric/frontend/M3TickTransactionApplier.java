@@ -29,8 +29,8 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong COMPLETED_WORLD_PHASES = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
-    private static final long[] JAVA_WORLD_DOMAIN_COUNTS = new long[M3WorldTickDomainTrace.Domain.values().length];
-    private static long JAVA_WORLD_DOMAIN_TICKS;
+    private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
+    private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
     private static long JAVA_WORLD_DISPATCH_SERVER_TICKS;
     private static long JAVA_WORLD_DISPATCH_WORLD_TICKS;
@@ -53,7 +53,7 @@ public final class M3TickTransactionApplier {
         private final TickOperation operation;
         private final long sequence;
         private final M3TickPhaseState phase = new M3TickPhaseState();
-        private final M3WorldTickDomainTrace.State worldDomainTrace;
+        private final M3WorldTickDomainTrace.WorldSet worldDomainTrace;
         private final M3WorldDispatchTrace.State worldDispatchTrace;
 
         private PendingTickInput(
@@ -63,7 +63,7 @@ public final class M3TickTransactionApplier {
             this.operation = operation;
             this.sequence = sequence;
             this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE
-                    ? new M3WorldTickDomainTrace.State(server, world, sequence)
+                    ? new M3WorldTickDomainTrace.WorldSet(server, sequence)
                     : null;
             this.worldDispatchTrace = operation == JavaWorldEmptyTick.INSTANCE
                     ? new M3WorldDispatchTrace.State(server, sequence)
@@ -548,20 +548,23 @@ public final class M3TickTransactionApplier {
             pending.phase.fail();
             return false;
         }
-        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+        if (!pending.isJavaWorldEmptyTick()) {
             return true;
         }
-        if (!pending.worldDomainTrace.begin(server, currentWorld, domain)) {
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (!pending.worldDomainTrace.begin(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d domain=%s boundary=begin%n",
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s domain=%s boundary=begin%n",
                     pending.sequence,
+                    dimensionId,
                     domain.id());
             return false;
         }
         if (pending.sequence == 1) {
             System.out.printf(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain=%s boundary=begin%n",
+                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=%s domain=%s boundary=begin%n",
+                    dimensionId,
                     domain.id());
         }
         return true;
@@ -581,20 +584,23 @@ public final class M3TickTransactionApplier {
             pending.phase.fail();
             return false;
         }
-        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+        if (!pending.isJavaWorldEmptyTick()) {
             return true;
         }
-        if (!pending.worldDomainTrace.end(server, currentWorld, domain)) {
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (!pending.worldDomainTrace.end(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d domain=%s boundary=end%n",
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s domain=%s boundary=end%n",
                     pending.sequence,
+                    dimensionId,
                     domain.id());
             return false;
         }
         if (pending.sequence == 1) {
             System.out.printf(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain=%s boundary=end%n",
+                    "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=%s domain=%s boundary=end%n",
+                    dimensionId,
                     domain.id());
         }
         return true;
@@ -614,21 +620,17 @@ public final class M3TickTransactionApplier {
             pending.phase.fail();
             return false;
         }
-        if (currentWorld != pending.world || !pending.isJavaWorldEmptyTick()) {
+        if (!pending.isJavaWorldEmptyTick()) {
             return true;
         }
-        if (!pending.worldDomainTrace.complete(server, currentWorld)) {
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (!pending.worldDomainTrace.completeWorld(server, currentWorld, dimensionId)) {
             pending.phase.fail();
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d reason=incomplete-or-invalid-order%n",
-                    pending.sequence);
+                    "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED sequence=%d dimension=%s reason=incomplete-or-invalid-order%n",
+                    pending.sequence,
+                    dimensionId);
             return false;
-        }
-        JAVA_WORLD_DOMAIN_TICKS++;
-        for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
-            if (pending.worldDomainTrace.completed(domain)) {
-                JAVA_WORLD_DOMAIN_COUNTS[domain.ordinal()]++;
-            }
         }
         return true;
     }
@@ -655,6 +657,10 @@ public final class M3TickTransactionApplier {
         }
         if (!pending.worldDispatchTrace.begin(server, worlds)) {
             failWorldDispatch(pending, "invalid-or-duplicate-loaded-world-set");
+            return false;
+        }
+        if (!pending.worldDomainTrace.begin(server, worlds)) {
+            failWorldDispatch(pending, "invalid-or-duplicate-world-domain-set");
             return false;
         }
         if (pending.sequence == 1) {
@@ -750,13 +756,25 @@ public final class M3TickTransactionApplier {
         if (!pending.isJavaWorldEmptyTick()) {
             return true;
         }
-        if (!pending.worldDispatchTrace.complete(server)) {
-            failWorldDispatch(pending, "missing-or-incomplete-world-pass");
+        if (!pending.worldDispatchTrace.complete(server)
+                || !pending.worldDomainTrace.complete(server)) {
+            failWorldDispatch(pending, "missing-or-incomplete-world-or-domain-pass");
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d boundary=complete%n",
-                    pending.sequence);
+                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d boundary=complete domain_worlds=%d/%d%n",
+                    pending.sequence,
+                    pending.worldDomainTrace.completedWorldCount(),
+                    pending.worldDomainTrace.expectedWorldCount());
             return false;
         }
+        Map<String, Map<String, Long>> domainCounts = pending.worldDomainTrace.countsByDimension();
+        for (Map.Entry<String, Map<String, Long>> dimension : domainCounts.entrySet()) {
+            long[] aggregate = JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.computeIfAbsent(
+                    dimension.getKey(), ignored -> new long[M3WorldTickDomainTrace.Domain.values().length]);
+            for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
+                aggregate[domain.ordinal()] += dimension.getValue().get(domain.id());
+            }
+        }
+        JAVA_WORLD_DOMAIN_WORLD_TICKS += pending.worldDomainTrace.completedWorldCount();
         JAVA_WORLD_DISPATCH_SERVER_TICKS++;
         return true;
     }
@@ -764,6 +782,12 @@ public final class M3TickTransactionApplier {
     private static void failWorldDispatch(PendingTickInput pending, String reason) {
         if (pending != null) {
             pending.phase.fail();
+            if (pending.worldDispatchTrace != null) {
+                pending.worldDispatchTrace.abort();
+            }
+            if (pending.worldDomainTrace != null) {
+                pending.worldDomainTrace.abort();
+            }
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d reason=%s%n",
                     pending.sequence,
@@ -828,8 +852,8 @@ public final class M3TickTransactionApplier {
         APPLIED_TRANSACTIONS.set(0);
         COMPLETED_WORLD_PHASES.set(0);
         JAVA_WORLD_NOOP_TICKS.set(0);
-        JAVA_WORLD_DOMAIN_TICKS = 0;
-        java.util.Arrays.fill(JAVA_WORLD_DOMAIN_COUNTS, 0);
+        JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();
+        JAVA_WORLD_DOMAIN_WORLD_TICKS = 0;
         JAVA_WORLD_DISPATCH_COUNTS.clear();
         JAVA_WORLD_DISPATCH_SERVER_TICKS = 0;
         JAVA_WORLD_DISPATCH_WORLD_TICKS = 0;
@@ -854,10 +878,22 @@ public final class M3TickTransactionApplier {
                     APPLIED_TRANSACTIONS.get(),
                     markerPosition);
             StringBuilder domainSummary = new StringBuilder(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=" + JAVA_WORLD_DOMAIN_TICKS);
-            for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
-                domainSummary.append(' ').append(domain.id()).append('=')
-                        .append(JAVA_WORLD_DOMAIN_COUNTS[domain.ordinal()]);
+                    "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
+                            + " world_ticks=" + JAVA_WORLD_DOMAIN_WORLD_TICKS
+                            + " dimension_domain_counts=");
+            boolean firstDomainCount = true;
+            for (Map.Entry<String, long[]> dimension : JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.entrySet()) {
+                for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
+                    if (!firstDomainCount) {
+                        domainSummary.append('|');
+                    }
+                    firstDomainCount = false;
+                    domainSummary.append(dimension.getKey())
+                            .append('/')
+                            .append(domain.id())
+                            .append('=')
+                            .append(dimension.getValue()[domain.ordinal()]);
+                }
             }
             System.out.println(domainSummary);
             StringBuilder dispatchSummary = new StringBuilder(
