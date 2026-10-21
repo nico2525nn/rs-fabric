@@ -156,6 +156,8 @@ final class M3UnsafeWorldSaveGuardTest {
                             assertTrue(needsSaving.get());
                             assertTrue(M3GuardedChunkSaveResult.complete(
                                     server, world, chunkPos, false, needsSaving::set));
+                            assertTrue(M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos));
+                            assertTrue(M3UnsafeWorldSaveGuard.hasFailedChunkPersistence(server, world, chunkPos));
                             return false;
                         },
                         () -> retried.add(unload)));
@@ -180,6 +182,8 @@ final class M3UnsafeWorldSaveGuardTest {
 
         assertTrue(M3GuardedChunkSaveResult.complete(server, world, CHUNK_A, true, needsSaving::set));
         assertFalse(needsSaving.get());
+        assertFalse(M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, CHUNK_A));
+        assertFalse(M3UnsafeWorldSaveGuard.hasFailedChunkPersistence(server, world, CHUNK_A));
         M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
         unloads.retryReady(
                 chunkPos -> M3UnsafeWorldSaveGuard.shouldBlockUnloadBeforePersistenceAttempt(server, world, chunkPos),
@@ -210,6 +214,29 @@ final class M3UnsafeWorldSaveGuardTest {
         assertTrue(M3GuardedChunkSaveResult.prepare(server, world, CHUNK_A, needsSaving::set));
         assertTrue(needsSaving.get());
         assertTrue(M3GuardedChunkSaveResult.complete(server, world, CHUNK_A, true, needsSaving::set));
+        assertFalse(needsSaving.get());
+    }
+
+    @Test
+    void failedExactSaveWaitsUntilTheNextWorldSavePassBeforeRetrying() {
+        Object server = new Object();
+        Object world = new Object();
+        AtomicBoolean needsSaving = new AtomicBoolean(true);
+        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(server, world, 23, CHUNK_A);
+        M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, 23);
+
+        assertTrue(M3GuardedChunkSaveResult.complete(server, world, CHUNK_A, false, needsSaving::set));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldDeferChunkSaveRetryForCurrentPass(server, world, CHUNK_A));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldAttemptChunkPersistenceSave(server, world, CHUNK_A));
+        assertTrue(M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, CHUNK_A));
+        assertTrue(needsSaving.get());
+
+        M3UnsafeWorldSaveGuard.beginWorldChunkSavePass(server, world);
+
+        assertFalse(M3UnsafeWorldSaveGuard.shouldDeferChunkSaveRetryForCurrentPass(server, world, CHUNK_A));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldAttemptChunkPersistenceSave(server, world, CHUNK_A));
+        assertTrue(M3GuardedChunkSaveResult.complete(server, world, CHUNK_A, true, needsSaving::set));
+        assertFalse(M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, CHUNK_A));
         assertFalse(needsSaving.get());
     }
 
