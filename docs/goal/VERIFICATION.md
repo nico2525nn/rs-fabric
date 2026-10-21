@@ -1870,3 +1870,48 @@ One earlier run reached the real Java player action, Rust snapshot, and save/sto
 Two environment-only startup corrections were also needed: Gradle needed its installed Java 17 toolchain path explicitly, and the first integrated invocation had a PATH override that omitted `cargo`. The corrected Gradle build and integrated runs above passed. These did not require source or architecture changes.
 
 The repository is private. Product commit `aba340d` includes `[skip ci]`; GitHub reports no PR #101 status checks, and no Actions ran. This proves a narrow opt-in M3 live tick/player-action boundary. It does not prove production Rust Only/Hybrid selection, Rust as sole physical world writer, broad Fabric/Mixin/Create behavior, save/reload on this new path, the complete M3 fault matrix, M3 acceptance, or any M4–M12 acceptance. The Goal remains active.
+
+## PR #101 merge and exact-tree post-merge verification
+
+Private PR [#101](https://github.com/nico2525nn/rs-fabric/pull/101) was independently reviewed at exact head `5db37c51deeac6cead036a2e69953096bcf4fb0d` / tree `9907b80efb16a90f5df0df0fdc161057b5f63a4d`, against base `0e05c727ef41e10c035fbdf9176da66a0ace541b` / tree `74b88d1ab632c3e8c213f07a467e1ec29679c58f`. The independent review found zero actionable findings, no known defect or compromise within this incremental slice, and scored 8/10. The PR was open, ready, private, and had zero checks; no Actions ran. It was squash-merged as `eaf8f31fb5688c5c0203de414838e3cdc600d03a` with the reviewed tree unchanged (`9907b80efb16a90f5df0df0fdc161057b5f63a4d`).
+
+Post-merge checks ran in the dedicated worktree `/run/media/nico/d/学校/app/rs-fabric-m3-java-world-authority` on branch `goal/m3-pr101-postmerge-verification`, based on `origin/main`. `HEAD^{tree}` and `origin/main^{tree}` both equal the reviewed/merged tree `9907b80efb16a90f5df0df0fdc161057b5f63a4d`. No application source changed during this evidence pass. All build outputs, Cargo/Gradle caches, Python cache, `TMPDIR`, and logs were on persistent storage under `/home/nico/.cache/rs-fabric-goal-m3-pr101` and `/run/media/nico/d/学校/app/rs-fabric-cache`; no large output or cache was placed in `/tmp`.
+
+| Gate | Exact merged-tree result | Persistent evidence |
+|---|---|---|
+| Frontend Java clean build and tests | At `2026-10-21T09:23:49Z`, `cd fabric-frontend && ./gradlew -Dorg.gradle.java.installations.paths=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 clean test build` passed: 55 tasks, all executed. XML reports contain 216 tests, 0 failures, 0 errors, and 0 skipped. Java 17 toolchain path was supplied explicitly to the Java 25 Gradle host. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-gradle-clean-test-build.log`; SHA-256 `3bebc044396b7199ee144c9c36c1955b094d350c9931bb3ddcdc1364b479c51e` |
+| Rust default tests | At `2026-10-21T09:23:52Z`, `cargo test --locked -p rs-fabric-runtime` passed: 225 library tests, 1 ignored; 4 binary tests, CLI feature-gate test, and compile-fail doctest. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-rust-default-tests.log`; SHA-256 `b46575aabcfab99539a71f578c5de5febe79b3ba9e6e8b7b5255f59aa93e6079` |
+| Rust `jvm-callback` tests | At `2026-10-21T09:23:55Z`, `cargo test --locked --features jvm-callback -p rs-fabric-runtime` passed: 248 library tests, 1 ignored; 9 binary tests and compile-fail doctest. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-rust-jni-tests.log`; SHA-256 `3309d82751e3e0fb35e8cfd323045b1be155f9a7582bc8eb076f5faa32fa292b` |
+| Python and syntax | At `2026-10-21T09:23:55Z`, `PYTHONPATH=scripts python3 -m unittest test_phase4_smoke test_phase1_smoke` passed 91/91 tests. `python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py` also passed. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-python-tests.log`; SHA-256 `021ee501939a7696a045d0cbf197c732e3c5de4fc9b862f66c9dccb30834b6ce`. Syntax check log: `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-python-syntax.log`, empty-file SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, captured `2026-10-21T09:23:55Z`. |
+| Rust formatting and patch checks | At `2026-10-21T09:23:55Z`, `cargo fmt --all -- --check` passed. `git diff --check origin/main...HEAD` and `git show --check --oneline HEAD` passed at `2026-10-21T09:25:52Z`, after the source-tree verification. | Formatter log: `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-cargo-fmt.log`, empty-file SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Diff-check log: `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-git-diff-check.log`, empty-file SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Show-check log: `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-git-show-check.log`, SHA-256 `2c0e1bb674878c522496626a79c1eedf33f2a6fdda147ee33656e654a94b64f5`. |
+| Clippy | At `2026-10-21T09:24:33Z`, `cargo clippy --locked -p rs-fabric-runtime --all-targets --features jvm-callback` exited 0. It reported the existing baseline of 24 library / 28 test warnings (24 duplicates); no new warning came from this slice's changed M3 serializer, parser, or tick gate. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-rust-clippy.log`; SHA-256 `436e3b13513ee7567700865a18965634581852ce5446d34c0e3675a8e87662a7` |
+| Optimized JNI runtime | At `2026-10-21T09:25:52Z`, `cargo build --locked --release --features jvm-callback -p rs-fabric-runtime` passed. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-rust-release-build.log`; SHA-256 `7cb0b8f11ffe59cc4c3ea616ec3e70cb7a4b265205a9ee08687fdee355c99a1d` |
+| Fabric/Mixin observer | Standalone Loom observer passed on Minecraft 1.20.1, Fabric Loader 0.19.5, Mixin 0.8.7, and Java 17; 20 tasks succeeded and the post-Mixin marker matched. | Included in the integrated live log below; the `PHASE2_POST_MIXIN_OK` and `PHASE4_STANDALONE_LOOM_OK` markers are present. |
+| Live Java-owned tick, player action, and Protocol 763 | Captured at `2026-10-21T09:22:33Z`. The embedded real Fabric server used the opt-in versioned empty input; 350 Rust clock opportunities = 350 matched grants = 350 Rust grants = 350 Java ACKs = 350 START/world/END phases. Minimum interval was 50,038 µs against 50,000 µs; `tick_batch_block_writes=0`. The Protocol 763 client broke Glass state `519` to Air state `0` at `(-23,87,-39)`. Java's player action, Java/Rust snapshot (same world, epoch, idempotency key, sequence `348`, player generation/UUID, dimension, position/state), and client update agreed. All dimensions saved; Rust transport disconnected; Java server/thread and bridge references were released; `PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK` printed. | `/home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-m3-java-world-authority-live.log`; SHA-256 `26d06e924f952fcb76039c65f3322175fbcd47f2c06e4e583c8fb78a7c0a9663`; final summary at lines 1380–1392. |
+
+Exact clean frontend command was run from the repository root:
+
+```sh
+cd fabric-frontend
+./gradlew -Dorg.gradle.java.installations.paths=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 clean test build
+```
+
+Exact integrated command (captured with `tee`):
+
+```sh
+set -o pipefail
+env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3-pr101/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3-pr101/pycache \
+  CARGO_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home \
+  CARGO_TARGET_DIR=/home/nico/.cache/rs-fabric-goal-m3-pr101/phase4-cargo-target \
+  GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+  RS_FABRIC_CACHE_ROOT=/home/nico/.cache/rs-fabric-goal-m3-pr101 \
+  RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/.cache/rs-fabric-goal-m3-pr101/tmp \
+  python3 -u scripts/phase4-smoke.py --m3-player-action --m3-java-world-authority-ticks 2>&1 \
+  | tee /home/nico/.cache/rs-fabric-goal-m3-pr101/logs/postmerge-m3-java-world-authority-live.log
+```
+
+The earlier product-head live run and separate marker fixture remain recorded in the preceding section. PR #101 and this verification prove only an opt-in Java-owned tick/input and one real player action/snapshot slice. They do not prove production Hybrid selection, Rust as sole physical world writer, general shared mutable state, save/reload in this mode, broad Fabric/Mixin/Create compatibility, the full M3 fault matrix, M3 acceptance, or M4–M12 acceptance. `PLAN.md` and the M0–M12 architecture remain unchanged; ordinary Hybrid remains disabled and the Goal remains active.
