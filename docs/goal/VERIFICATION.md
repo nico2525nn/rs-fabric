@@ -1375,6 +1375,7 @@ This is a fixture transaction-identity defect, not a `PLAN.md` change. The affec
 ## M3 Java disconnect queue-order race — exact-source candidate verification
 
 The current candidate is based on merged PR #84 at `5c8339c6dc872f5c9853074735b89af30e7c245e` / tree `76c92b64784aedec4131a4b3cebacf0c434357d0`, on dedicated branch `goal/m3-disconnect-cleanup` in `/run/media/nico/d/学校/app/rs-fabric-m3-disconnect-cleanup`. This is an isolated runtime-lifecycle correction; the separate transaction-coordinate correction remains on its own candidate branch.
+The changes and evidence were pushed to private Draft [PR #85](https://github.com/nico2525nn/rs-fabric/pull/85); its final exact-head independent review is pending. The PR API reported zero check-runs and zero commit statuses at the initial exact-head provenance check before this ledger-only update.
 
 The queue-recovery failure was caused by owner-loop ordering. `app.update()` can remove the active Valence `Client`; the old loop drained Java-to-Rust frames before `handle_rust_disconnect` closed the Java session. A valid queued frame then had no live Rust client sink and was incorrectly reported as `Java sent a packet after its Rust transport closed`. The loop now detects a removed client and closes its generation before transferring packets in either direction. Pending Rust-to-Java frames for that closed generation are counted and discarded; both transfer paths stop operating on a disconnected session. Java's generation-scoped close clears its mailbox queues before session retirement.
 
