@@ -30,7 +30,8 @@ struct M3PlayerSessionConfig {
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
-    require_world_snapshot: bool,
+    expected_world_snapshot:
+        Option<rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation>,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -128,7 +129,7 @@ fn main() {
                 config.failure_injection,
                 config.required_sessions,
                 config.pause_packet_drain_after_player_action,
-                config.require_world_snapshot,
+                config.expected_world_snapshot,
             ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
@@ -1518,12 +1519,20 @@ fn preflight_m3_player_session(
                 .ok()
                 .as_deref(),
         )?;
+    let player_action_probe = env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1");
+    let fabric_mod_mutation_probe =
+        env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
+    let expected_world_snapshot =
+        rs_fabric_runtime::m3_player_transport::world_snapshot_expectation(
+            player_action_probe,
+            fabric_mod_mutation_probe,
+        )?;
     Ok(Some(M3PlayerSessionConfig {
         network,
         failure_injection,
         required_sessions,
         pause_packet_drain_after_player_action,
-        require_world_snapshot: env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1"),
+        expected_world_snapshot,
     }))
 }
 
