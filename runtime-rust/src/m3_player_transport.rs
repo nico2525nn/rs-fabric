@@ -187,6 +187,41 @@ struct CompletedSession {
     java_outbound_bytes: u64,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3WorldSnapshotExpectation {
+    Air,
+    GoldBlock,
+}
+
+pub fn world_snapshot_expectation(
+    player_action_probe: bool,
+    fabric_mod_mutation_probe: bool,
+) -> Result<Option<M3WorldSnapshotExpectation>, String> {
+    if fabric_mod_mutation_probe && !player_action_probe {
+        return Err(
+            "Fabric Mod mutation probe requires the Rust player-action world snapshot probe".into(),
+        );
+    }
+    Ok(if player_action_probe {
+        Some(if fabric_mod_mutation_probe {
+            M3WorldSnapshotExpectation::GoldBlock
+        } else {
+            M3WorldSnapshotExpectation::Air
+        })
+    } else {
+        None
+    })
+}
+
+impl M3WorldSnapshotExpectation {
+    fn matches(self, block_id: &str, block_state_id: i32) -> bool {
+        match self {
+            Self::Air => block_id == "minecraft:air" && block_state_id == 0,
+            Self::GoldBlock => block_id == "minecraft:gold_block" && block_state_id > 0,
+        }
+    }
+}
+
 #[derive(Resource)]
 struct M3PlayerTransportState {
     required_sessions: u64,
@@ -229,8 +264,9 @@ pub fn run(
     failure_injection: FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
-    require_world_snapshot: bool,
+    expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
 ) -> Result<(), String> {
+    let require_world_snapshot = expected_world_snapshot.is_some();
     configure_network_session_capacity(&mut network, required_sessions)?;
     if failure_injection == FailureInjection::BeforeServerStart {
         println!("RS_FABRIC_M3_PRESTART_FAILURE_INJECTED");
@@ -391,11 +427,12 @@ pub fn run(
                     if snapshot.session_generation() != active.generation
                         || snapshot.player_uuid() != active.profile.uuid
                         || snapshot.dimension() != "minecraft:overworld"
-                        || snapshot.block_id() != "minecraft:air"
-                        || snapshot.block_state_id() != 0
+                        || !expected_world_snapshot.is_some_and(|expected| {
+                            expected.matches(snapshot.block_id(), snapshot.block_state_id())
+                        })
                     {
                         return Err(format!(
-                            "M3 live world snapshot does not match its Rust player session or Java world state: snapshot={snapshot:?} generation={} player_uuid={}",
+                            "M3 live world snapshot does not match its Rust player session or expected Java world state: snapshot={snapshot:?} expected={expected_world_snapshot:?} generation={} player_uuid={}",
                             active.generation,
                             active.profile.uuid,
                         ));
@@ -1221,9 +1258,35 @@ mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
-        valid_frame, M3PlayerTransportState, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        valid_frame, world_snapshot_expectation, M3PlayerTransportState,
+        M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
         MAX_SESSION_QUEUE_FRAMES,
     };
+
+    #[test]
+    fn world_snapshot_expectation_requires_the_player_action_probe_and_selects_exact_mode() {
+        assert_eq!(world_snapshot_expectation(false, false).unwrap(), None);
+        assert_eq!(
+            world_snapshot_expectation(true, false).unwrap(),
+            Some(M3WorldSnapshotExpectation::Air)
+        );
+        assert_eq!(
+            world_snapshot_expectation(true, true).unwrap(),
+            Some(M3WorldSnapshotExpectation::GoldBlock)
+        );
+        assert!(world_snapshot_expectation(false, true)
+            .unwrap_err()
+            .contains("requires the Rust player-action world snapshot probe"));
+    }
+
+    #[test]
+    fn world_snapshot_expectation_is_explicit_and_keeps_exact_block_state_rules() {
+        assert!(M3WorldSnapshotExpectation::Air.matches("minecraft:air", 0));
+        assert!(!M3WorldSnapshotExpectation::Air.matches("minecraft:gold_block", 2091));
+        assert!(M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:gold_block", 2091));
+        assert!(!M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:gold_block", 0));
+        assert!(!M3WorldSnapshotExpectation::GoldBlock.matches("minecraft:air", 0));
+    }
 
     #[test]
     fn player_session_tick_clock_requires_exact_opportunity_grant_and_ack_counts() {

@@ -25,6 +25,7 @@ m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
+m3_player_fabric_result_state_id = smoke_module.m3_player_fabric_result_state_id
 m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
 m3_player_persistence_expected_item_id = smoke_module.m3_player_persistence_expected_item_id
 m3_player_persistence_expected_packet_id = smoke_module.m3_player_persistence_expected_packet_id
@@ -539,6 +540,31 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_player_action=True, include_phase5=True)
+
+    def test_m3_player_fabric_mod_selects_only_its_event_mutation_scenario(self):
+        self.assertEqual(
+            (smoke_module.M3_PLAYER_FABRIC_MOD_MODE,),
+            selected_smoke_modes(m3_player_fabric_mod=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated scenarios"):
+            selected_smoke_modes(m3_player_fabric_mod=True, include_phase5=True)
+
+    def test_m3_player_fabric_result_state_uses_the_live_registry_id(self):
+        self.assertEqual(
+            1729,
+            m3_player_fabric_result_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:gold_block state_id=1729"]
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "expected one result-state"):
+            m3_player_fabric_result_state_id([])
+        with self.assertRaisesRegex(AssertionError, "bounded protocol range"):
+            m3_player_fabric_result_state_id(
+                [
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT "
+                    "block=minecraft:gold_block state_id=1048576"
+                ]
+            )
 
     def test_m3_player_world_snapshot_failure_selects_only_its_fault_injection_scenario(self):
         self.assertEqual(

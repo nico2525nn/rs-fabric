@@ -12,6 +12,8 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
@@ -19,10 +21,12 @@ import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
+import net.minecraft.world.World;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -78,6 +82,7 @@ public final class M3PlayerSessionBridge {
     private static long observedPlayerActionGeneration;
     private static int observedTargetStateId = -1;
     private static boolean interactionWorldChangeObserved;
+    private static int observedFabricModMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
 
     private M3PlayerSessionBridge() {}
@@ -189,6 +194,12 @@ public final class M3PlayerSessionBridge {
                     observedStopDestroyPackets,
                     interactionWorldChangeObserved);
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+            System.out.printf(
+                    "RS_FABRIC_M3_FABRIC_MOD_MUTATION_SUMMARY count=%d world_change=%s%n",
+                    observedFabricModMutations,
+                    interactionWorldChangeObserved);
+        }
         Throwable failure = close(server, "Minecraft server stopped", true);
         if (failure != null) {
             throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
@@ -201,7 +212,71 @@ public final class M3PlayerSessionBridge {
         observedPlayerActionGeneration = 0;
         observedTargetStateId = -1;
         interactionWorldChangeObserved = false;
+        observedFabricModMutations = 0;
         injectedWorldSnapshotSequenceMismatch = false;
+    }
+
+    /** Applies a real Fabric AFTER callback mutation to the exact Rust-bound Java player world. */
+    public static void afterFabricModBlockBreak(
+            World callbackWorld,
+            PlayerEntity callbackPlayer,
+            BlockPos position,
+            BlockState previousState,
+            BlockEntity blockEntity) {
+        if (!Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+            throw new IllegalStateException("M3 Fabric Mod block mutation callback is not admitted");
+        }
+        if (!(callbackWorld instanceof ServerWorld world)
+                || !(callbackPlayer instanceof ServerPlayerEntity player)) {
+            throw new IllegalStateException("M3 Fabric block-break callback did not receive server world/player types");
+        }
+        MinecraftServer server = boundServer;
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 Fabric Mod callback is not on the captured Minecraft server thread");
+        }
+        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        if (world.getServer() != server
+                || world != server.getOverworld()
+                || player != boundPlayer
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                || target == null
+                || !target.equals(position)
+                || observedStartDestroyPackets != 1
+                || observedStopDestroyPackets != 1
+                || !previousState.isOf(Blocks.GLASS)
+                || !world.getBlockState(position).isAir()
+                || observedFabricModMutations != 0) {
+            throw new IllegalStateException("M3 Fabric Mod callback escaped the admitted player/world break boundary"
+                    + " exactWorld=" + (world == server.getOverworld())
+                    + " exactPlayer=" + (player == boundPlayer)
+                    + " managerRetainsPlayer=" + (server.getPlayerManager().getPlayer(player.getUuid()) == player)
+                    + " targetMatches=" + (target != null && target.equals(position))
+                    + " startPackets=" + observedStartDestroyPackets
+                    + " stopPackets=" + observedStopDestroyPackets
+                    + " previousGlass=" + previousState.isOf(Blocks.GLASS)
+                    + " brokenToAir=" + world.getBlockState(position).isAir()
+                    + " priorMutations=" + observedFabricModMutations);
+        }
+        BlockState resultState = Blocks.GOLD_BLOCK.getDefaultState();
+        if (!world.setBlockState(position, resultState, 3)
+                || !world.getBlockState(position).equals(resultState)) {
+            throw new IllegalStateException("M3 Fabric Mod callback could not publish its block mutation");
+        }
+        observedFabricModMutations++;
+        int previousStateId = Block.STATE_IDS.getRawId(previousState);
+        int resultStateId = Block.STATE_IDS.getRawId(resultState);
+        System.out.printf(
+                "RS_FABRIC_M3_FABRIC_MOD_MUTATION event=PlayerBlockBreakEvents.AFTER generation=%d uuid=%s "
+                        + "dimension=minecraft:overworld position=%s from=minecraft:glass from_state_id=%d "
+                        + "to=minecraft:gold_block to_state_id=%d exact_player=true exact_world=true "
+                        + "server_thread=true callback_block_entity=%s%n",
+                boundGeneration,
+                player.getUuid(),
+                position,
+                previousStateId,
+                resultStateId,
+                blockEntity == null ? "none" : blockEntity.getClass().getName());
     }
 
     /** Returns the key from Rust's active consumed tick permit, not from its payload. */
@@ -326,7 +401,13 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 player/world authority changed during a block interaction");
         }
         var state = server.getOverworld().getBlockState(target);
-        if (!state.isAir()) {
+        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+            if (observedFabricModMutations != 1 || !state.isOf(Blocks.GOLD_BLOCK)) {
+                throw new IllegalStateException("M3 Fabric Mod callback did not produce exactly one gold block"
+                        + " callbackCount=" + observedFabricModMutations
+                        + " finalState=" + state);
+            }
+        } else if (!state.isAir()) {
             return;
         }
         String dimension = server.getOverworld().getRegistryKey().getValue().toString();
@@ -344,12 +425,13 @@ public final class M3PlayerSessionBridge {
                 blockStateId);
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
-                        + "from=minecraft:glass from_state_id=%d to=minecraft:air to_state_id=%d "
+                        + "from=minecraft:glass from_state_id=%d to=%s to_state_id=%d "
                         + "same_world=true players=1%n",
                 observedPlayerActionGeneration,
                 player.getUuid(),
                 target,
                 observedTargetStateId,
+                blockId,
                 blockStateId);
         long snapshotSequence = tickSequence;
         if (!injectedWorldSnapshotSequenceMismatch
