@@ -229,6 +229,7 @@ pub fn run(
     failure_injection: FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
+    require_world_snapshot: bool,
 ) -> Result<(), String> {
     configure_network_session_capacity(&mut network, required_sessions)?;
     if failure_injection == FailureInjection::BeforeServerStart {
@@ -273,6 +274,7 @@ pub fn run(
     let mut last_grant_at = None;
     let mut minimum_grant_interval = None;
     let mut ready_reported = false;
+    let mut last_observed_world_snapshot_sequence = 0;
     let mut stop_requested = false;
     let mut stop_requested_at = None;
 
@@ -373,6 +375,50 @@ pub fn run(
         }
 
         app.update();
+
+        if require_world_snapshot {
+            if let Some(snapshot) = runtime.m3_last_world_snapshot()? {
+                if snapshot.sequence() > last_observed_world_snapshot_sequence {
+                    let active = app
+                        .world()
+                        .resource::<M3PlayerTransportState>()
+                        .active
+                        .as_ref()
+                        .ok_or_else(|| {
+                            "M3 world snapshot arrived without an active Rust player session"
+                                .to_string()
+                        })?;
+                    if snapshot.session_generation() != active.generation
+                        || snapshot.player_uuid() != active.profile.uuid
+                        || snapshot.dimension() != "minecraft:overworld"
+                        || snapshot.block_id() != "minecraft:air"
+                        || snapshot.block_state_id() != 0
+                    {
+                        return Err(format!(
+                            "M3 live world snapshot does not match its Rust player session or Java world state: snapshot={snapshot:?} generation={} player_uuid={}",
+                            active.generation,
+                            active.profile.uuid,
+                        ));
+                    }
+                    last_observed_world_snapshot_sequence = snapshot.sequence();
+                    println!(
+                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={}",
+                        snapshot.world_id(),
+                        snapshot.epoch(),
+                        snapshot.idempotency_key(),
+                        snapshot.sequence(),
+                        snapshot.session_generation(),
+                        snapshot.player_uuid(),
+                        snapshot.dimension(),
+                        snapshot.position().0,
+                        snapshot.position().1,
+                        snapshot.position().2,
+                        snapshot.block_id(),
+                        snapshot.block_state_id(),
+                    );
+                }
+            }
+        }
 
         open_java_session_if_needed(&mut app, runtime)?;
         // Observe a removed Valence Client before transferring either
@@ -475,6 +521,7 @@ pub fn run(
         )
         || minimum_grant_interval_micros
             .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
+        || (require_world_snapshot && last_observed_world_snapshot_sequence == 0)
     {
         return Err(format!(
             "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} tick_failure={failure:?}",

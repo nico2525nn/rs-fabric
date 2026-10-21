@@ -15,6 +15,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -48,6 +49,18 @@ public final class M3PlayerSessionBridge {
     private static final Method FINISH_CLOSE = bridgeMethod("finishM3PlayerSessionClose", long.class, int.class);
     private static final Method FAIL_SESSION = bridgeMethod("failM3PlayerSession", long.class, String.class);
     private static final Method SESSION_FAILURE = bridgeMethod("m3PlayerSessionFailure", long.class);
+    private static final Method RECORD_WORLD_SNAPSHOT = bridgeMethod(
+            "recordM3WorldSnapshot",
+            Object.class,
+            long.class,
+            long.class,
+            String.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
+            int.class);
 
     private static MinecraftServer boundServer;
     private static long boundGeneration;
@@ -63,6 +76,7 @@ public final class M3PlayerSessionBridge {
     private static long observedPlayerActionGeneration;
     private static int observedTargetStateId = -1;
     private static boolean interactionWorldChangeObserved;
+    private static boolean injectedWorldSnapshotSequenceMismatch;
 
     private M3PlayerSessionBridge() {}
 
@@ -185,6 +199,7 @@ public final class M3PlayerSessionBridge {
         observedPlayerActionGeneration = 0;
         observedTargetStateId = -1;
         interactionWorldChangeObserved = false;
+        injectedWorldSnapshotSequenceMismatch = false;
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
@@ -271,11 +286,11 @@ public final class M3PlayerSessionBridge {
     }
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
-    public static void afterServerTick(MinecraftServer server) {
+    public static void afterServerTick(MinecraftServer server, long tickSequence) {
         if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || interactionWorldChangeObserved) {
             return;
         }
-        if (server == null || !server.isOnThread()) {
+        if (server == null || !server.isOnThread() || tickSequence <= 0) {
             throw new IllegalStateException("M3 player-interaction verification must run on the server thread");
         }
         ServerPlayerEntity player = boundPlayer;
@@ -295,8 +310,19 @@ public final class M3PlayerSessionBridge {
         if (!state.isAir()) {
             return;
         }
+        String dimension = server.getOverworld().getRegistryKey().getValue().toString();
+        String blockId = Registries.BLOCK.getId(state.getBlock()).toString();
+        int blockStateId = Block.STATE_IDS.getRawId(state);
         interactionWorldChangeObserved = true;
-        int airStateId = Block.STATE_IDS.getRawId(state);
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_JAVA_WORLD_OBSERVED generation=%d uuid=%s dimension=%s "
+                        + "position=%s block=%s state_id=%d%n",
+                boundGeneration,
+                player.getUuid(),
+                dimension,
+                target,
+                blockId,
+                blockStateId);
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE generation=%d uuid=%s position=%s "
                         + "from=minecraft:glass from_state_id=%d to=minecraft:air to_state_id=%d "
@@ -305,7 +331,51 @@ public final class M3PlayerSessionBridge {
                 player.getUuid(),
                 target,
                 observedTargetStateId,
-                airStateId);
+                blockStateId);
+        long snapshotSequence = tickSequence;
+        if (!injectedWorldSnapshotSequenceMismatch
+                && "1".equals(System.getenv("RS_FABRIC_M3_INJECT_WORLD_SNAPSHOT_SEQUENCE_MISMATCH"))) {
+            injectedWorldSnapshotSequenceMismatch = true;
+            snapshotSequence = tickSequence == Long.MAX_VALUE ? tickSequence - 1 : tickSequence + 1;
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_SEQUENCE_MISMATCH_INJECTED sequence=%d submitted=%d%n",
+                    tickSequence,
+                    snapshotSequence);
+        }
+        try {
+            if (!Boolean.TRUE.equals(invoke(
+                    RECORD_WORLD_SNAPSHOT,
+                    server,
+                    snapshotSequence,
+                    boundGeneration,
+                    player.getUuid().toString(),
+                    dimension,
+                    target.getX(),
+                    target.getY(),
+                    target.getZ(),
+                    blockId,
+                    blockStateId))) {
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
+                                + "generation=%d position=%s%n",
+                        tickSequence,
+                        snapshotSequence,
+                        boundGeneration,
+                        target);
+                server.stop(false);
+                return;
+            }
+        } catch (ReflectiveOperationException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
+                            + "generation=%d reason=%s%n",
+                    tickSequence,
+                    snapshotSequence,
+                    boundGeneration,
+                    error.getClass().getSimpleName());
+            server.stop(false);
+            return;
+        }
     }
 
     private static void bind(MinecraftServer server, long generation) throws Exception {

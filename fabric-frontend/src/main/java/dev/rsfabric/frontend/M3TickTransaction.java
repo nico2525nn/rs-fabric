@@ -7,6 +7,9 @@ import net.minecraft.util.math.BlockPos;
 
 /** Strict decoder for the bounded, versioned M3 fixture transaction. */
 record M3TickTransaction(
+        UUID worldId,
+        UUID epoch,
+        UUID idempotencyKey,
         long sequence,
         int tickCounterBefore,
         String dimension,
@@ -21,6 +24,8 @@ record M3TickTransaction(
 
     static M3TickTransaction decode(
             String encoded,
+            String expectedWorldId,
+            String expectedEpoch,
             long expectedSequence,
             int expectedTickCounterBefore,
             BlockPos expectedMarkerPosition) {
@@ -46,9 +51,12 @@ record M3TickTransaction(
                 throw new IllegalArgumentException("M3 transaction has an unsupported header");
             }
         }
-        requireCanonicalUuid(fields[3]);
-        requireCanonicalUuid(fields[4]);
-        requireCanonicalUuid(fields[6]);
+        UUID worldId = requireCanonicalUuid(fields[3]);
+        UUID epoch = requireCanonicalUuid(fields[4]);
+        UUID idempotencyKey = requireCanonicalUuid(fields[6]);
+        if (!worldId.toString().equals(expectedWorldId) || !epoch.toString().equals(expectedEpoch)) {
+            throw new IllegalArgumentException("M3 transaction belongs to another world authority or tick epoch");
+        }
 
         long sequence = parseLong(fields[5], "sequence");
         if (sequence != expectedSequence) {
@@ -73,6 +81,9 @@ record M3TickTransaction(
             throw new IllegalArgumentException("M3 fixture transaction block does not match its sequence");
         }
         return new M3TickTransaction(
+                worldId,
+                epoch,
+                idempotencyKey,
                 sequence,
                 tickCounterBefore,
                 fields[10],
@@ -86,12 +97,13 @@ record M3TickTransaction(
         return new BlockPos(x, y, z);
     }
 
-    private static void requireCanonicalUuid(String value) {
+    private static UUID requireCanonicalUuid(String value) {
         try {
             UUID parsed = UUID.fromString(value);
             if (parsed.equals(new UUID(0, 0)) || !parsed.toString().equals(value)) {
                 throw new IllegalArgumentException("M3 transaction UUID is not canonical");
             }
+            return parsed;
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException("M3 transaction contains an invalid UUID", error);
         }

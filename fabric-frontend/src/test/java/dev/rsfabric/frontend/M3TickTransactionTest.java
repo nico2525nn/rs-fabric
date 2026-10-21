@@ -15,8 +15,12 @@ final class M3TickTransactionTest {
     @Test
     void acceptsTheBoundedOverworldMarkerTransactionForItsExactPermit() {
         BlockPos expectedMarker = new BlockPos(32, 80, -64);
-        M3TickTransaction transaction = M3TickTransaction.decode(encoded(1, 7, expectedMarker), 1, 7, expectedMarker);
+        M3TickTransaction transaction = M3TickTransaction.decode(
+                encoded(1, 7, expectedMarker), WORLD_ID, EPOCH, 1, 7, expectedMarker);
 
+        assertEquals(java.util.UUID.fromString(WORLD_ID), transaction.worldId());
+        assertEquals(java.util.UUID.fromString(EPOCH), transaction.epoch());
+        assertEquals(java.util.UUID.fromString(IDEMPOTENCY), transaction.idempotencyKey());
         assertEquals(1, transaction.sequence());
         assertEquals(7, transaction.tickCounterBefore());
         assertEquals("minecraft:overworld", transaction.dimension());
@@ -30,7 +34,8 @@ final class M3TickTransactionTest {
     @Test
     void selectsTheOtherAllowlistedBlockForTheNextSequence() {
         BlockPos expectedMarker = new BlockPos(-206, 80, 388);
-        M3TickTransaction transaction = M3TickTransaction.decode(encoded(2, 8, expectedMarker), 2, 8, expectedMarker);
+        M3TickTransaction transaction = M3TickTransaction.decode(
+                encoded(2, 8, expectedMarker), WORLD_ID, EPOCH, 2, 8, expectedMarker);
 
         assertEquals("minecraft:iron_block", transaction.blockId());
         assertEquals(expectedMarker, transaction.position());
@@ -40,29 +45,40 @@ final class M3TickTransactionTest {
     void rejectsStalePermitIdentityAndUnsupportedPayloads() {
         BlockPos expectedMarker = new BlockPos(32, 80, -64);
         String valid = encoded(1, 7, expectedMarker);
-        assertThrows(IllegalArgumentException.class, () -> M3TickTransaction.decode(valid, 2, 7, expectedMarker));
-        assertThrows(IllegalArgumentException.class, () -> M3TickTransaction.decode(valid, 1, 8, expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> M3TickTransaction.decode(valid.replace("|3|763|", "|2|763|"), 1, 7, expectedMarker));
+                () -> M3TickTransaction.decode(valid, WORLD_ID, EPOCH, 2, 7, expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> M3TickTransaction.decode(
-                        valid.replace("|32|80|-64|", "|500000|80|-64|"), 1, 7, expectedMarker));
+                () -> M3TickTransaction.decode(valid, WORLD_ID, EPOCH, 1, 8, expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> M3TickTransaction.decode(
-                        valid.replace("minecraft:gold_block", "minecraft:dirt"), 1, 7, expectedMarker));
+                () -> M3TickTransaction.decode(valid, "3ac95ed2-5598-4d72-80e7-47fe00000009", EPOCH, 1, 7, expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> M3TickTransaction.decode(valid + "|extra", 1, 7, expectedMarker));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> M3TickTransaction.decode(valid, 1, 7, new BlockPos(33, 80, -64)));
+                () -> M3TickTransaction.decode(valid, WORLD_ID, "3ac95ed2-5598-4d72-80e7-47fe00000009", 1, 7, expectedMarker));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
-                        valid.replace("|32|80|-64|", "|032|80|-64|"), 1, 7, expectedMarker));
+                        valid.replace("|3|763|", "|2|763|"), WORLD_ID, EPOCH, 1, 7, expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(
+                        valid.replace("|32|80|-64|", "|500000|80|-64|"), WORLD_ID, EPOCH, 1, 7, expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(
+                        valid.replace("minecraft:gold_block", "minecraft:dirt"), WORLD_ID, EPOCH, 1, 7, expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(valid + "|extra", WORLD_ID, EPOCH, 1, 7, expectedMarker));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(valid, WORLD_ID, EPOCH, 1, 7, new BlockPos(33, 80, -64)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3TickTransaction.decode(
+                        valid.replace("|32|80|-64|", "|032|80|-64|"), WORLD_ID, EPOCH, 1, 7, expectedMarker));
     }
 
     @Test
@@ -71,6 +87,8 @@ final class M3TickTransactionTest {
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
                         "x".repeat(M3TickTransaction.MAX_ENCODED_BYTES + 1),
+                        WORLD_ID,
+                        EPOCH,
                         1,
                         7,
                         new BlockPos(32, 80, -64)));
@@ -78,6 +96,8 @@ final class M3TickTransactionTest {
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
                         encoded(1, 7, new BlockPos(32, 80, -64)).replace("RSFT", "RSＦT"),
+                        WORLD_ID,
+                        EPOCH,
                         1,
                         7,
                         new BlockPos(32, 80, -64)));
@@ -86,6 +106,8 @@ final class M3TickTransactionTest {
                 () -> M3TickTransaction.decode(
                         encoded(1, 7, new BlockPos(32, 80, -64))
                                 .replace(WORLD_ID, "00000000-0000-0000-0000-00000000000g"),
+                        WORLD_ID,
+                        EPOCH,
                         1,
                         7,
                         new BlockPos(32, 80, -64)));
