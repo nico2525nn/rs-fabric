@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Holds only M3-mutated chunks unsaved until their Rust tick is acknowledged or rollback is verified. */
+/** Tracks M3-mutated chunks until their Rust tick is acknowledged and their exact chunk save succeeds. */
 public final class M3UnsafeWorldSaveGuard {
     private static final List<GuardedWorld> GUARDED_WORLDS = new ArrayList<>();
 
@@ -18,6 +18,8 @@ public final class M3UnsafeWorldSaveGuard {
         private final WeakReference<Object> world;
         private final Map<Long, Set<Long>> pendingSequencesByChunk = new HashMap<>();
         private final Set<Long> permanentlyBlockedChunks = new HashSet<>();
+        private final Set<Long> awaitingPersistenceChunks = new HashSet<>();
+        private final Set<Long> failedPersistenceChunks = new HashSet<>();
         private final Set<Long> deferredSaves = new HashSet<>();
         private boolean chunkSaveBlockReported;
         private boolean worldSaveDeferralReported;
@@ -35,9 +37,17 @@ public final class M3UnsafeWorldSaveGuard {
             return server.get() == null || world.get() == null;
         }
 
-        private boolean isChunkProtected(long chunkPos) {
+        private boolean isChunkSaveBlocked(long chunkPos) {
             return permanentlyBlockedChunks.contains(chunkPos)
                     || pendingSequencesByChunk.containsKey(chunkPos);
+        }
+
+        private boolean mustHoldChunkUnload(long chunkPos) {
+            return isChunkSaveBlocked(chunkPos) || awaitingPersistenceChunks.contains(chunkPos);
+        }
+
+        private boolean mustHoldUnloadBeforePersistenceAttempt(long chunkPos) {
+            return isChunkSaveBlocked(chunkPos);
         }
 
         private boolean hasPendingAcknowledgements() {
@@ -45,7 +55,9 @@ public final class M3UnsafeWorldSaveGuard {
         }
 
         private boolean hasProtection() {
-            return hasPendingAcknowledgements() || !permanentlyBlockedChunks.isEmpty();
+            return hasPendingAcknowledgements()
+                    || !permanentlyBlockedChunks.isEmpty()
+                    || !awaitingPersistenceChunks.isEmpty();
         }
 
         private boolean canBeDiscarded() {
@@ -101,30 +113,29 @@ public final class M3UnsafeWorldSaveGuard {
         }
     }
 
-    /** Releases the acknowledged chunk holds without consuming deferred-save requests. */
+    /** Releases acknowledged tick holds and reports whether a deferred full-world save needs replay. */
     public static synchronized boolean releaseChunkSaveAfterAcknowledgement(Object server, long sequence) {
         if (server == null || sequence <= 0) {
             throw new IllegalArgumentException("chunk-save acknowledgement requires a server and positive sequence");
         }
         discardCollectedWorlds();
-        boolean deferredSaveRequested = false;
+        boolean deferredSaveReady = false;
         for (Iterator<GuardedWorld> guardedIterator = GUARDED_WORLDS.iterator(); guardedIterator.hasNext(); ) {
             GuardedWorld guarded = guardedIterator.next();
             if (guarded.server.get() == server) {
-                releaseSequence(guarded, sequence);
-                deferredSaveRequested |= !guarded.deferredSaves.isEmpty()
-                        && !guarded.hasPendingAcknowledgements();
+                releaseSequenceAfterAcknowledgement(guarded, sequence);
+                deferredSaveReady |= !guarded.deferredSaves.isEmpty() && !guarded.hasPendingAcknowledgements();
                 if (guarded.canBeDiscarded()) {
                     guardedIterator.remove();
                 }
             }
         }
-        return deferredSaveRequested;
+        return deferredSaveReady;
     }
 
     /**
-     * Reports a deferred full-world save that is ready to replay after all acknowledged holds clear.
-     * The request remains recorded until a successful full save explicitly completes it.
+     * Reports a deferred full-world save ready after acknowledgement. The request remains recorded
+     * until every guarded chunk in that world has serialized successfully.
      */
     public static synchronized boolean hasDeferredWorldSaveReadyForReplay(Object server) {
         if (server == null) {
@@ -136,7 +147,7 @@ public final class M3UnsafeWorldSaveGuard {
                 && !guarded.deferredSaves.isEmpty());
     }
 
-    /** Clears only deferred-save requests covered by a completed save for this server. */
+    /** Clears deferred-save requests only after every guarded chunk in scope serialized successfully. */
     public static synchronized void completeDeferredWorldSavesAfterSuccessfulSave(Object server) {
         if (server == null) {
             throw new IllegalArgumentException("deferred world-save completion requires a server");
@@ -144,7 +155,9 @@ public final class M3UnsafeWorldSaveGuard {
         discardCollectedWorlds();
         for (Iterator<GuardedWorld> guardedIterator = GUARDED_WORLDS.iterator(); guardedIterator.hasNext(); ) {
             GuardedWorld guarded = guardedIterator.next();
-            if (guarded.server.get() != server || guarded.hasPendingAcknowledgements()) {
+            if (guarded.server.get() != server
+                    || guarded.hasPendingAcknowledgements()
+                    || !guarded.awaitingPersistenceChunks.isEmpty()) {
                 continue;
             }
             guarded.deferredSaves.clear();
@@ -154,16 +167,63 @@ public final class M3UnsafeWorldSaveGuard {
         }
     }
 
-    /** Returns true only for the exact world and chunk protected by an unacknowledged or tainted mutation. */
+    /** Returns true only when serialization is unsafe because of an unacknowledged or tainted mutation. */
     public static synchronized boolean shouldSkipChunkSave(Object server, Object world, long chunkPos) {
         discardCollectedWorlds();
         GuardedWorld guarded = find(server, world);
-        return guarded != null && guarded.isChunkProtected(chunkPos);
+        return guarded != null && guarded.isChunkSaveBlocked(chunkPos);
     }
 
     /** Returns true while unload of this exact chunk must wait for its save to become safe. */
     public static synchronized boolean shouldDeferChunkUnload(Object server, Object world, long chunkPos) {
-        return shouldSkipChunkSave(server, world, chunkPos);
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null && guarded.mustHoldChunkUnload(chunkPos);
+    }
+
+    /** Reports whether this exact acknowledged mutation still needs a successful chunk serialization. */
+    public static synchronized boolean isAwaitingChunkPersistence(Object server, Object world, long chunkPos) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null && guarded.awaitingPersistenceChunks.contains(chunkPos);
+    }
+
+    /**
+     * Records the exact serializer result. A failed attempt keeps the unload hold; success alone
+     * releases it. The caller uses the returned value to preserve the chunk's dirty bit on failure.
+     */
+    public static synchronized boolean recordChunkPersistenceResult(
+            Object server, Object world, long chunkPos, boolean saved) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        if (guarded == null || !guarded.awaitingPersistenceChunks.contains(chunkPos)) {
+            return false;
+        }
+        if (saved) {
+            guarded.awaitingPersistenceChunks.remove(chunkPos);
+            guarded.failedPersistenceChunks.remove(chunkPos);
+            removeIfUnprotected(guarded);
+        } else {
+            guarded.failedPersistenceChunks.add(chunkPos);
+        }
+        return true;
+    }
+
+    /** Allows one exact save attempt after an unload request, then waits for a vanilla save retry on failure. */
+    public static synchronized boolean shouldAttemptChunkPersistenceSave(Object server, Object world, long chunkPos) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null
+                && guarded.awaitingPersistenceChunks.contains(chunkPos)
+                && !guarded.failedPersistenceChunks.contains(chunkPos);
+    }
+
+    /** Pending or tainted mutations block the callback before serialization is safe to attempt. */
+    public static synchronized boolean shouldBlockUnloadBeforePersistenceAttempt(
+            Object server, Object world, long chunkPos) {
+        discardCollectedWorlds();
+        GuardedWorld guarded = find(server, world);
+        return guarded != null && guarded.mustHoldUnloadBeforePersistenceAttempt(chunkPos);
     }
 
     /** A pending save may proceed, but its full save pass must be replayed after Rust acknowledges. */
@@ -203,6 +263,19 @@ public final class M3UnsafeWorldSaveGuard {
             if (entry.getValue().isEmpty()) {
                 entries.remove();
             }
+        }
+    }
+
+    private static void releaseSequenceAfterAcknowledgement(GuardedWorld guarded, long sequence) {
+        for (Iterator<Map.Entry<Long, Set<Long>>> entries = guarded.pendingSequencesByChunk.entrySet().iterator();
+                entries.hasNext(); ) {
+            Map.Entry<Long, Set<Long>> entry = entries.next();
+            if (!entry.getValue().remove(sequence) || !entry.getValue().isEmpty()) {
+                continue;
+            }
+            guarded.awaitingPersistenceChunks.add(entry.getKey());
+            guarded.failedPersistenceChunks.remove(entry.getKey());
+            entries.remove();
         }
     }
 

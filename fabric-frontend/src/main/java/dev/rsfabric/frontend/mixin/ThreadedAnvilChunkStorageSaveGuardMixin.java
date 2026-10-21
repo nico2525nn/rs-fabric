@@ -2,6 +2,8 @@ package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
+import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
+import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import net.minecraft.server.world.ChunkHolder;
@@ -15,6 +17,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -41,9 +44,18 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             return;
         }
         pending.retryReady(
-                chunkPos -> M3UnsafeWorldSaveGuard.shouldDeferChunkUnload(world.getServer(), world, chunkPos),
-                unload -> rsfabric$invokeUnloadCallback(
-                        unload.holder(), unload.savingFuture(), unload.chunkPos(), unload.chunk()));
+                chunkPos -> M3UnsafeWorldSaveGuard.shouldBlockUnloadBeforePersistenceAttempt(
+                        world.getServer(), world, chunkPos),
+                (chunkPos, unload) -> {
+                    return M3GuardedChunkUnloadRetry.retry(
+                            world.getServer(),
+                            world,
+                            chunkPos,
+                            world.isSavingDisabled(),
+                            () -> rsfabric$saveChunk(unload.chunk()),
+                            () -> rsfabric$invokeUnloadCallback(
+                                    unload.holder(), unload.savingFuture(), unload.chunkPos(), unload.chunk()));
+                });
         if (pending.size() == 0) {
             rsfabric$deferredChunkUnloads = null;
         }
@@ -57,6 +69,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$blockUnsafeChunkSerialization(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         long chunkPos = chunk.getPos().toLong();
+        M3GuardedChunkSaveResult.prepare(world.getServer(), world, chunkPos, chunk::setNeedsSaving);
         if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(world.getServer(), world, chunkPos)) {
             return;
         }
@@ -69,6 +82,34 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     chunk.getPos().z);
         }
         callbackInfo.setReturnValue(false);
+    }
+
+    @Redirect(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/world/chunk/Chunk;setNeedsSaving(Z)V",
+                    ordinal = 0),
+            require = 1,
+            expect = 1)
+    private void rsfabric$retainDirtyBitUntilGuardedChunkSaveCompletes(Chunk chunk, boolean needsSaving) {
+        if (needsSaving || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(
+                world.getServer(), world, chunk.getPos().toLong())) {
+            chunk.setNeedsSaving(needsSaving);
+        }
+    }
+
+    @Inject(
+            method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$recordGuardedChunkSaveResult(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
+        boolean saved = callbackInfo.getReturnValueZ();
+        // Vanilla clears needsSaving before serialization and returns false on an exception.
+        // The result adapter clears only after setNbt/mark succeeds and restores it on failure.
+        M3GuardedChunkSaveResult.complete(
+                world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
     }
 
     @Inject(
@@ -100,5 +141,8 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     @Invoker("method_18843")
     protected abstract void rsfabric$invokeUnloadCallback(
             ChunkHolder holder, CompletableFuture<?> savingFuture, long chunkPos, Chunk chunk);
+
+    @Invoker("save")
+    protected abstract boolean rsfabric$saveChunk(Chunk chunk);
 
 }

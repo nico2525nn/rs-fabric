@@ -12,9 +12,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
+import net.minecraft.world.chunk.Chunk;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 final class M3UnsafeWorldSaveGuardMixinTest {
     @Test
@@ -53,7 +55,8 @@ final class M3UnsafeWorldSaveGuardMixinTest {
                 .map(method -> method.getAnnotation(Inject.class))
                 .filter(candidate -> candidate != null
                         && Arrays.asList(candidate.method())
-                                .contains("save(Lnet/minecraft/world/chunk/Chunk;)Z"))
+                                .contains("save(Lnet/minecraft/world/chunk/Chunk;)Z")
+                        && candidate.at()[0].value().equals("HEAD"))
                 .findFirst()
                 .orElseThrow();
 
@@ -61,6 +64,38 @@ final class M3UnsafeWorldSaveGuardMixinTest {
         assertTrue(injection.cancellable());
         assertEquals(1, injection.require());
         assertEquals(1, injection.expect());
+    }
+
+    @Test
+    void chunkSerializerReturnRecordsExactChunkPersistenceResult() {
+        Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .map(method -> method.getAnnotation(Inject.class))
+                .filter(candidate -> candidate != null
+                        && Arrays.asList(candidate.method())
+                                .contains("save(Lnet/minecraft/world/chunk/Chunk;)Z")
+                        && candidate.at()[0].value().equals("RETURN"))
+                .findFirst()
+                .orElseThrow();
+
+        assertFalse(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
+    void guardedChunkDirtyBitIsRetainedAcrossVanillaSerializationAttempt() {
+        Redirect redirect = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .map(method -> method.getAnnotation(Redirect.class))
+                .filter(candidate -> candidate != null
+                        && Arrays.asList(candidate.method())
+                                .contains("save(Lnet/minecraft/world/chunk/Chunk;)Z"))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals("INVOKE", redirect.at()[0].value());
+        assertEquals("Lnet/minecraft/world/chunk/Chunk;setNeedsSaving(Z)V", redirect.at()[0].target());
+        assertEquals(1, redirect.require());
+        assertEquals(1, redirect.expect());
     }
 
     @Test
@@ -85,11 +120,26 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     void unloadCallbackCanOnlyBeReplayedThroughPinnedMinecraftUnloadMethod() {
         Invoker invoker = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .map(method -> method.getAnnotation(Invoker.class))
-                .filter(candidate -> candidate != null)
+                .filter(candidate -> candidate != null && candidate.value().equals("method_18843"))
                 .findFirst()
                 .orElseThrow();
 
         assertEquals("method_18843", invoker.value());
+    }
+
+    @Test
+    void exactChunkPersistenceUsesPinnedPrivateChunkSerializer() {
+        java.lang.reflect.Method invokerMethod = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class
+                        .getDeclaredMethods())
+                .filter(method -> {
+                    Invoker candidate = method.getAnnotation(Invoker.class);
+                    return candidate != null && candidate.value().equals("save");
+                })
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(boolean.class, invokerMethod.getReturnType());
+        assertEquals(List.of(Chunk.class), Arrays.asList(invokerMethod.getParameterTypes()));
     }
 
     @Test
@@ -99,14 +149,14 @@ final class M3UnsafeWorldSaveGuardMixinTest {
         List<String> retried = new ArrayList<>();
 
         assertTrue(queue.deferIfProtected(9L, "unload-callback", ignored -> protectedChunk.get()));
-        queue.retryReady(ignored -> protectedChunk.get(), retried::add);
+        queue.retryReady(ignored -> protectedChunk.get(), (chunkPos, callback) -> retried.add(callback));
         assertTrue(retried.isEmpty());
         assertEquals(1, queue.size());
 
         protectedChunk.set(false);
-        queue.retryReady(ignored -> protectedChunk.get(), retried::add);
+        queue.retryReady(ignored -> protectedChunk.get(), (chunkPos, callback) -> retried.add(callback));
         assertEquals(List.of("unload-callback"), retried);
-        queue.retryReady(ignored -> protectedChunk.get(), retried::add);
+        queue.retryReady(ignored -> protectedChunk.get(), (chunkPos, callback) -> retried.add(callback));
         assertEquals(List.of("unload-callback"), retried);
         assertEquals(0, queue.size());
     }
@@ -119,12 +169,12 @@ final class M3UnsafeWorldSaveGuardMixinTest {
 
         assertThrows(IllegalStateException.class, () -> queue.retryReady(
                 ignored -> false,
-                ignored -> {
+                (chunkPos, callback) -> {
                     throw new IllegalStateException("injected callback failure");
                 }));
         assertEquals(1, queue.size());
 
-        queue.retryReady(ignored -> false, retried::add);
+        queue.retryReady(ignored -> false, (chunkPos, callback) -> retried.add(callback));
         assertEquals(List.of("unload-callback"), retried);
         assertEquals(0, queue.size());
     }
@@ -134,7 +184,7 @@ final class M3UnsafeWorldSaveGuardMixinTest {
         M3DeferredChunkUnloadQueue<String> queue = new M3DeferredChunkUnloadQueue<>();
 
         assertFalse(queue.deferIfProtected(10L, "unrelated", ignored -> false));
-        queue.retryReady(ignored -> false, ignored -> {
+        queue.retryReady(ignored -> false, (chunkPos, callback) -> {
             throw new AssertionError("unrelated unload callback must not be queued");
         });
         assertEquals(0, queue.size());
