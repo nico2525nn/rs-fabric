@@ -487,7 +487,9 @@ fn drive_m3_bevy_tick_gate(
         if runtime.phase4_server_stop_pending() {
             return;
         }
-        phase4_smoke_failure(format!("M3 JNI callback failed: {failure}"));
+        if !m3_tick_gate_failure_is_expected(harness.mode, &failure) {
+            phase4_smoke_failure(format!("M3 JNI callback failed: {failure}"));
+        }
     }
 
     let deny_grant = harness.mode == Phase4SmokeMode::M3TickGateDeny;
@@ -646,6 +648,34 @@ fn drive_m3_bevy_tick_gate(
                 harness.clock_pause_verified
             ));
         }
+        if harness.mode == Phase4SmokeMode::M3TickGate {
+            let receipt = runtime
+                .m3_last_world_commit_receipt()
+                .unwrap_or_else(|error| phase4_smoke_failure(error))
+                .unwrap_or_else(|| {
+                    phase4_smoke_failure("M3 marker run has no final world receipt".into())
+                });
+            if receipt.sequence() != acknowledged || receipt.revision() != acknowledged {
+                phase4_smoke_failure(format!(
+                    "M3 final applied receipt does not match the acknowledged world revision: sequence={}, revision={}, acknowledged={acknowledged}",
+                    receipt.sequence(),
+                    receipt.revision()
+                ));
+            }
+            println!(
+                "RS_FABRIC_M3_WORLD_COMMIT_FINAL sequence={} revision={} dimension={} position={},{},{} before={} before_state_id={} after={} after_state_id={} live_applied=true physical_writer=java durable=false",
+                receipt.sequence(),
+                receipt.revision(),
+                receipt.dimension(),
+                receipt.position().0,
+                receipt.position().1,
+                receipt.position().2,
+                receipt.before_block().0,
+                receipt.before_block().1,
+                receipt.after_block().0,
+                receipt.after_block().1
+            );
+        }
         println!(
             "RS_FABRIC_M3_TICK_GATE_COMPLETE mode={} rust_grants={} java_acks={} failure={:?} rust_clock_opportunities={} driver=bevy-update bevy_updates={}",
             harness.mode.as_str(),
@@ -675,6 +705,12 @@ fn drive_m3_bevy_tick_gate(
                 .unwrap_or_default()
         ));
     }
+}
+
+#[cfg(feature = "jvm-callback")]
+fn m3_tick_gate_failure_is_expected(mode: Phase4SmokeMode, failure: &str) -> bool {
+    mode == Phase4SmokeMode::M3TickGateDeny
+        && failure == "M3 tick request rejected: PermitDeadlineExpired"
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -1611,8 +1647,8 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, parse_m3_java_world_authority, M3FailureRecoveryAction,
-        Phase4SmokeMode,
+        m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
+        parse_m3_java_world_authority, M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -1691,6 +1727,24 @@ mod tests {
         assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_permit_deadline_is_expected_only_in_the_explicit_deny_fixture() {
+        let expected = "M3 tick request rejected: PermitDeadlineExpired";
+        assert!(m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3TickGateDeny,
+            expected
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3TickGate,
+            expected
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3TickGateDeny,
+            "M3 tick request rejected: InvalidWorldCommitReceipt"
+        ));
     }
 
     #[cfg(feature = "jvm-callback")]

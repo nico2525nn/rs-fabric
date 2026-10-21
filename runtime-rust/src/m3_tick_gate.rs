@@ -2,6 +2,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::{
+    m3_world_commit::M3WorldCommitReceipt,
     m3_world_owner::M3LoadedWorldSet,
     m3_world_snapshot::M3WorldSnapshot,
     tick_authority::{
@@ -25,6 +26,9 @@ struct GateState<'world> {
     granted_ticks: u64,
     acknowledged_ticks: u64,
     last_world_snapshot: Option<M3WorldSnapshot>,
+    pending_world_commit_receipt: Option<M3WorldCommitReceipt>,
+    last_world_commit_receipt: Option<M3WorldCommitReceipt>,
+    last_world_revision: u64,
 }
 
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
@@ -82,6 +86,9 @@ impl<'world> M3TickGate<'world> {
                 granted_ticks: 0,
                 acknowledged_ticks: 0,
                 last_world_snapshot: None,
+                pending_world_commit_receipt: None,
+                last_world_commit_receipt: None,
+                last_world_revision: 0,
             }),
             wake: Condvar::new(),
         })
@@ -368,6 +375,98 @@ impl<'world> M3TickGate<'world> {
         lock_state(&self.state).last_world_snapshot.clone()
     }
 
+    /// Records the exact live Java result of one Rust-issued marker mutation.
+    /// This only acknowledges application; it is not a durable save receipt.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_world_commit_receipt(
+        &self,
+        sequence: u64,
+        revision: u64,
+        dimension: String,
+        x: i32,
+        y: i32,
+        z: i32,
+        before_block_id: String,
+        before_block_state_id: i32,
+        after_block_id: String,
+        after_block_state_id: i32,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let result = (|| {
+            if self.input_mode != M3TickInputMode::MarkerFixture {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+            let Some(permit) = state.permit.as_ref() else {
+                return Err(TickGateFault::WorldCommitReceiptOutsideActiveTick);
+            };
+            if !state.tick_started || !state.transaction_taken {
+                return Err(TickGateFault::WorldCommitReceiptOutsideActiveTick);
+            }
+            if permit.sequence() != sequence {
+                return Err(TickGateFault::WorldCommitSequenceMismatch);
+            }
+            if state.pending_world_commit_receipt.is_some() {
+                return Err(TickGateFault::DuplicateWorldCommitReceipt);
+            }
+            let marker_position = state
+                .marker_position
+                .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+            let (expected_revision, expected_dimension, expected_position, expected_block_id) =
+                decode_marker_transaction(permit)?;
+            let next_revision = state
+                .last_world_revision
+                .checked_add(1)
+                .ok_or(TickGateFault::WorldCommitRevisionMismatch)?;
+            if revision != expected_revision || revision != next_revision {
+                return Err(TickGateFault::WorldCommitRevisionMismatch);
+            }
+            if marker_position != expected_position
+                || dimension != expected_dimension
+                || (x, y, z) != expected_position
+                || after_block_id != expected_block_id
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+            M3WorldCommitReceipt::new(
+                permit.world_id(),
+                permit.epoch(),
+                permit.idempotency_key(),
+                sequence,
+                revision,
+                dimension,
+                x,
+                y,
+                z,
+                before_block_id,
+                before_block_state_id,
+                after_block_id,
+                after_block_state_id,
+            )
+            .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)
+        })();
+
+        match result {
+            Ok(receipt) => {
+                state.pending_world_commit_receipt = Some(receipt);
+                Ok(())
+            }
+            Err(fault) => {
+                fail_gate(&mut state, fault);
+                self.wake.notify_all();
+                Err(fault)
+            }
+        }
+    }
+
+    /// Returns the most recent applied fixture receipt. It does not imply a flush.
+    pub fn last_world_commit_receipt(&self) -> Option<M3WorldCommitReceipt> {
+        lock_state(&self.state).last_world_commit_receipt.clone()
+    }
+
+    pub fn world_revision(&self) -> u64 {
+        lock_state(&self.state).last_world_revision
+    }
+
     pub fn world_id(&self) -> Uuid {
         lock_state(&self.state).coordinator.world_id()
     }
@@ -392,6 +491,19 @@ impl<'world> M3TickGate<'world> {
             state.permit = None;
             return false;
         }
+        if self.input_mode == M3TickInputMode::MarkerFixture
+            && state
+                .pending_world_commit_receipt
+                .as_ref()
+                .map_or(true, |receipt| receipt.sequence() != sequence)
+        {
+            fail_gate(&mut state, TickGateFault::MissingWorldCommitReceipt);
+            state.permit = None;
+            state.tick_started = false;
+            state.transaction_taken = false;
+            self.wake.notify_all();
+            return false;
+        }
         let epoch = permit.epoch();
         if state
             .coordinator
@@ -404,6 +516,14 @@ impl<'world> M3TickGate<'world> {
         state.permit = None;
         state.tick_started = false;
         state.transaction_taken = false;
+        if self.input_mode == M3TickInputMode::MarkerFixture {
+            let receipt = state
+                .pending_world_commit_receipt
+                .take()
+                .expect("marker commit receipt was checked before tick acknowledgement");
+            state.last_world_revision = receipt.revision();
+            state.last_world_commit_receipt = Some(receipt);
+        }
         state.acknowledged_ticks = state.acknowledged_ticks.saturating_add(1);
         true
     }
@@ -454,6 +574,62 @@ fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
         state.permit = None;
         state.transaction_taken = false;
     }
+}
+
+fn decode_marker_transaction(
+    permit: &TickPermit<'_>,
+) -> Result<(u64, String, (i32, i32, i32), String), TickGateFault> {
+    let encoded = std::str::from_utf8(permit.input_batch())
+        .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)?;
+    if encoded.len() > crate::tick_authority::MAX_TICK_INPUT_BYTES || !encoded.is_ascii() {
+        return Err(TickGateFault::InvalidWorldCommitReceipt);
+    }
+    let fields: Vec<_> = encoded.split('|').collect();
+    if fields.len() != 16
+        || fields[0..3] != ["RSFT", "4", "763"]
+        || fields[3] != permit.world_id().to_string()
+        || fields[4] != permit.epoch().to_string()
+        || fields[5] != permit.sequence().to_string()
+        || fields[6] != permit.idempotency_key().to_string()
+        || fields[7] != permit.tick_counter_before().to_string()
+        || fields[8] != "1"
+        || fields[9] != "SET_BLOCK"
+        || fields[10] != "minecraft:overworld"
+    {
+        return Err(TickGateFault::InvalidWorldCommitReceipt);
+    }
+    let parse_coordinate = |value: &str| -> Result<i32, TickGateFault> {
+        let parsed = value
+            .parse::<i32>()
+            .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)?;
+        if parsed.to_string() != value {
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        Ok(parsed)
+    };
+    let x = parse_coordinate(fields[11])?;
+    let y = parse_coordinate(fields[12])?;
+    let z = parse_coordinate(fields[13])?;
+    let expected_block_id = if permit.sequence() % 2 == 1 {
+        "minecraft:gold_block"
+    } else {
+        "minecraft:iron_block"
+    };
+    if fields[14] != expected_block_id {
+        return Err(TickGateFault::InvalidWorldCommitReceipt);
+    }
+    let revision = fields[15]
+        .parse::<u64>()
+        .map_err(|_| TickGateFault::WorldCommitRevisionMismatch)?;
+    if revision == 0 || revision != permit.sequence() || revision.to_string() != fields[15] {
+        return Err(TickGateFault::WorldCommitRevisionMismatch);
+    }
+    Ok((
+        revision,
+        fields[10].to_owned(),
+        (x, y, z),
+        fields[14].to_owned(),
+    ))
 }
 
 fn coordinator_fault(error: TickCoordinatorError) -> TickGateFault {
@@ -524,9 +700,9 @@ mod tests {
             assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             let transaction = gate.take_started_transaction(sequence).unwrap();
             let transaction = std::str::from_utf8(&transaction).unwrap();
-            assert!(transaction.starts_with("RSFT|3|763|"));
+            assert!(transaction.starts_with("RSFT|4|763|"));
             assert!(transaction
-                .ends_with("|1|SET_BLOCK|minecraft:overworld|32|80|-64|minecraft:gold_block"));
+                .ends_with("|1|SET_BLOCK|minecraft:overworld|32|80|-64|minecraft:gold_block|1"));
             let key = transaction.split('|').nth(6).unwrap();
             assert_eq!(
                 gate.active_transaction_idempotency_key(sequence)
@@ -536,6 +712,19 @@ mod tests {
             );
             assert_eq!(gate.active_transaction_idempotency_key(sequence + 1), None);
             assert!(gate.take_started_transaction(sequence).is_none());
+            gate.record_world_commit_receipt(
+                sequence,
+                sequence,
+                "minecraft:overworld".into(),
+                32,
+                80,
+                -64,
+                "minecraft:glass".into(),
+                519,
+                "minecraft:gold_block".into(),
+                2091,
+            )
+            .unwrap();
             gate.record_world_snapshot(
                 sequence,
                 1,
@@ -556,6 +745,15 @@ mod tests {
             assert_eq!(snapshot.player_uuid(), Uuid::from_u128(5));
             assert_eq!(snapshot.block_id(), "minecraft:air");
             assert!(gate.acknowledge_tick(sequence, 1));
+            let receipt = gate.last_world_commit_receipt().unwrap();
+            assert_eq!(receipt.world_id(), authority.world_id());
+            assert_eq!(receipt.epoch(), gate.epoch().unwrap());
+            assert_eq!(receipt.idempotency_key(), Uuid::parse_str(key).unwrap());
+            assert_eq!(receipt.sequence(), sequence);
+            assert_eq!(receipt.revision(), 1);
+            assert_eq!(receipt.before_block(), ("minecraft:glass", 519));
+            assert_eq!(receipt.after_block(), ("minecraft:gold_block", 2091));
+            assert_eq!(gate.world_revision(), 1);
             assert_eq!(gate.active_transaction_idempotency_key(sequence), None);
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.granted_ticks(), 1);
@@ -804,6 +1002,212 @@ mod tests {
             assert_eq!(gate.acknowledged_ticks(), 0);
             assert_eq!(gate.granted_ticks(), 1);
             assert_eq!(gate.failure(), Some(TickGateFault::Cancelled));
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_tick_cannot_be_acknowledged_without_an_applied_commit_receipt() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-missing-commit-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-missing-commit").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+            assert!(!gate.acknowledge_tick(sequence, 1));
+            assert_eq!(gate.acknowledged_ticks(), 0);
+            assert_eq!(gate.world_revision(), 0);
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::MissingWorldCommitReceipt)
+            );
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_commit_receipts_are_single_use_and_must_match_the_next_revision() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-commit-revision-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-commit-revision").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+            assert_eq!(
+                gate.record_world_commit_receipt(
+                    sequence,
+                    2,
+                    "minecraft:overworld".into(),
+                    TEST_MARKER_POSITION.0,
+                    TEST_MARKER_POSITION.1,
+                    TEST_MARKER_POSITION.2,
+                    "minecraft:glass".into(),
+                    519,
+                    "minecraft:gold_block".into(),
+                    2091,
+                ),
+                Err(TickGateFault::WorldCommitRevisionMismatch)
+            );
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::WorldCommitRevisionMismatch)
+            );
+            assert_eq!(gate.world_revision(), 0);
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn marker_commit_receipts_must_match_the_transaction_and_be_single_use() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-commit-identity-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-commit-identity").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+            assert_eq!(
+                gate.record_world_commit_receipt(
+                    sequence,
+                    sequence,
+                    "minecraft:the_nether".into(),
+                    TEST_MARKER_POSITION.0,
+                    TEST_MARKER_POSITION.1,
+                    TEST_MARKER_POSITION.2,
+                    "minecraft:glass".into(),
+                    519,
+                    "minecraft:gold_block".into(),
+                    2091,
+                ),
+                Err(TickGateFault::InvalidWorldCommitReceipt)
+            );
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::InvalidWorldCommitReceipt)
+            );
+            assert_eq!(gate.world_revision(), 0);
+        });
+
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn duplicate_marker_commit_receipt_fails_the_tick_closed() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-tick-gate-duplicate-commit-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-tick-gate-duplicate-commit").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new(&authority).unwrap());
+        register_test_marker(&gate);
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || waiter_gate.request_and_wait(0));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            assert!(gate.take_started_transaction(sequence).is_some());
+            assert_eq!(
+                gate.record_world_commit_receipt(
+                    sequence,
+                    sequence,
+                    "minecraft:overworld".into(),
+                    TEST_MARKER_POSITION.0,
+                    TEST_MARKER_POSITION.1,
+                    TEST_MARKER_POSITION.2,
+                    "minecraft:glass".into(),
+                    519,
+                    "minecraft:gold_block".into(),
+                    2091,
+                ),
+                Ok(())
+            );
+            assert_eq!(
+                gate.record_world_commit_receipt(
+                    sequence,
+                    sequence,
+                    "minecraft:overworld".into(),
+                    TEST_MARKER_POSITION.0,
+                    TEST_MARKER_POSITION.1,
+                    TEST_MARKER_POSITION.2,
+                    "minecraft:glass".into(),
+                    519,
+                    "minecraft:gold_block".into(),
+                    2091,
+                ),
+                Err(TickGateFault::DuplicateWorldCommitReceipt)
+            );
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::DuplicateWorldCommitReceipt)
+            );
+            assert_eq!(gate.world_revision(), 0);
         });
 
         drop(gate);
