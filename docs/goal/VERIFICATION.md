@@ -1738,7 +1738,7 @@ Persistent log: `/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/postmer
 
 ## PR #98 M3 real Fabric block-break callback — exact product-head local verification
 
-Private PR [#98](https://github.com/nico2525nn/rs-fabric/pull/98) is open from `goal/m3-inbound-phase-order`. Product commit `1028206b1b4b015ed17def6058e52276aea20d18` has code tree `b3ebf6de78ab6f18aa9ed7bb80e5726d1f7ab962`; related verification-ledger commits in the same PR record this evidence. The product code is based on private main `9b1711e21c4a8a0b3de6bc9bfa4dea67e1c58e94` / tree `e9c1f809735accd031f858cf70c8fb85d84a8493`. Independent strict review is pending at the current PR tip. GitHub reported no check-runs; no Actions were started. Product commit is `1028206b` (`feat(m3): verify live Fabric block-break callback [skip ci]`).
+Private PR [#98](https://github.com/nico2525nn/rs-fabric/pull/98) was reviewed at exact head `5efdcb519ae23d394d11a51d84cfd5898b48cc0d` / tree `ebfd0f22827d1c04871d2b4d4781a0a31e52f1aa` with zero actionable findings (8/10), then squash-merged as `7fbee99bcd0d5ee51fbce2a294b9fef54959923e` with the identical tree. Product commit `1028206b1b4b015ed17def6058e52276aea20d18` has code tree `b3ebf6de78ab6f18aa9ed7bb80e5726d1f7ab962`; related verification-ledger commits in that PR recorded the evidence. The product code was based on private main `9b1711e21c4a8a0b3de6bc9bfa4dea67e1c58e94` / tree `e9c1f809735accd031f858cf70c8fb85d84a8493`. GitHub reported no check-runs; no Actions were started. Product commit is `1028206b` (`feat(m3): verify live Fabric block-break callback [skip ci]`).
 
 This is an opt-in callback fixture. The actual Fabric Mod initializer registers `PlayerBlockBreakEvents.AFTER`; on the real server thread the callback accepts only the exact bound Java player, server, overworld, and target with one matching START/STOP Glass break, then changes that exact Java `ServerWorld` block to Gold Block. Java remains the physical world writer. Rust receives a read-only snapshot. The ordinary player-action probe still expects Air; the Fabric callback probe selects a separate typed Gold Block snapshot expectation, and Python checks the exact live registry ID against the Java callback, Java snapshot, Rust snapshot, and client update.
 
@@ -1779,3 +1779,40 @@ An earlier combined live run exercised both the existing Air action and the new 
 The standalone Gradle and static-check reruns were performed after the ledger-only commits; all product source files remained identical to product commit `1028206b1b4b015ed17def6058e52276aea20d18` / code tree `b3ebf6de78ab6f18aa9ed7bb80e5726d1f7ab962`. Combined Python, syntax, Rust formatting, and Clippy output is persisted at `/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/m3-player-fabric-mod-static-checks.log`, SHA-256 `3a7899aafebf97da805ed345d0c15feb0131fe527a99951c00cc4ff382fadfe1`.
 
 This proves only this pinned event and one offline loopback player action. It does not prove arbitrary third-party Mod behavior, Create compatibility, normal Hybrid selection, shared Rust world ownership, a sole physical writer, complete M3 acceptance, or any M4–M12 acceptance. `PLAN.md` and M0–M12 criteria are unchanged; ordinary Hybrid remains disabled.
+
+## PR #98 same-tree post-merge local verification
+
+Post-merge verification ran in dedicated worktree `/run/media/nico/d/学校/app/rs-fabric-m3-pr98-postmerge` at merge commit `7fbee99bcd0d5ee51fbce2a294b9fef54959923e` / tree `ebfd0f22827d1c04871d2b4d4781a0a31e52f1aa`, identical to PR #98's independently reviewed head tree. Cargo, Gradle, Python cache, `TMPDIR`, build outputs, and logs were on persistent storage; no large generated artifact was placed in `/tmp`. GitHub reported no status checks and no Actions ran.
+
+The same-tree result is recorded in private [PR #99](https://github.com/nico2525nn/rs-fabric/pull/99), which is open and awaiting independent exact-head review.
+
+The post-merge command was:
+
+```sh
+set -o pipefail
+env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/tmp \
+  PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/pycache \
+  CARGO_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home \
+  CARGO_TARGET_DIR=/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/phase4-cargo-target \
+  GRADLE_USER_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home \
+  RS_FABRIC_CACHE_ROOT=/home/nico/.cache/rs-fabric-goal-m3-world-snapshot \
+  RS_FABRIC_JDK17_HOME=/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17 \
+  RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
+  JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/tmp \
+  python3 -u scripts/phase4-smoke.py --m3-player-fabric-mod 2>&1 \
+  | tee /home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/m3-player-fabric-mod-postmerge.log
+```
+
+| Gate | Same-tree result | Evidence |
+|---|---|---|
+| Frontend Gradle build and tests | `BUILD SUCCESSFUL`, 63 tasks executed. | Post-merge log below. |
+| Standalone Loom/Mixin observer | `BUILD SUCCESSFUL`, 20 tasks (2 executed, 18 up-to-date); real Minecraft 1.20.1 / Fabric Loader 0.19.5 startup and post-Mixin observer passed. | Post-merge log below. |
+| Rust JNI suite | 247 library tests passed, 1 ignored; 8 binary tests passed; compile-fail doctest passed. | Post-merge log below. |
+| Rust default suite | 224 library tests passed, 1 ignored; 4 binary tests passed; CLI feature gate and compile-fail doctest passed. | Post-merge log below. |
+| Python and syntax | 88 Python tests passed; all four smoke scripts syntax-compiled. | `/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/m3-player-fabric-mod-postmerge-python.log`, SHA-256 `0c31c57a27bcf19dffa2178a6747c7af5ddaae923c5d79584a73b6b635a151bf`. |
+| Rust format and Clippy | `cargo fmt --all -- --check` passed. Clippy exited 0 with baseline 24 library / 28 test warnings (24 duplicates); no new warning came from this change. | `/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/m3-player-fabric-mod-postmerge-rust-static.log`, SHA-256 `2b8702ef1b0537fe689aba40f175a257258a5068e7bab3d954c37cd47442d716`. |
+| Real Fabric callback and Protocol 763 client | Fabric `PlayerBlockBreakEvents.AFTER` changed the exact Rust-bound player's Glass target at `(-5,78,0)` from state `519` to Gold Block state `2091`. Java world, Rust snapshot, and client Block Update agreed on the same target and ID. | Post-merge log lines 1304, 1391–1398. |
+| Tick and shutdown invariants | 350 Rust clock opportunities = 350 matched grants = 350 Rust grants = 350 Java ACKs; minimum interval 50,049 µs against 50,000 µs. All dimensions saved, both ends disconnected, and Java/server/thread and Rust/Java bridge references released. `PHASE4_GUARDED_EVENT_AND_PROTOCOL_OK` printed. | Post-merge log lines 1414–1429. |
+
+Persistent integrated log: `/home/nico/.cache/rs-fabric-goal-m3-world-snapshot/logs/m3-player-fabric-mod-postmerge.log`, SHA-256 `34694d3b61756867d656f039f50c795adec771dc1d348f36b4ef4accb889f91b`. It contains the Gradle/Loom, Rust JNI/default, and real Minecraft/client integration output. The proof remains limited to this pinned opt-in event and offline loopback player; production world authority, a sole physical writer, ordinary Hybrid, arbitrary Mod/Create behavior, complete M3 acceptance, and M4–M12 acceptance remain unproven.
