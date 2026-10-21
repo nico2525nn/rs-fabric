@@ -14,6 +14,7 @@ smoke_module_spec = importlib.util.spec_from_file_location("phase4_smoke_module"
 smoke_module = importlib.util.module_from_spec(smoke_module_spec)
 smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
+m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
@@ -527,12 +528,27 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
 
     def test_java_world_authority_smoke_rejects_mixed_modes(self):
-        with self.assertRaisesRegex(ValueError, "selecting only --m3-player-action"):
+        with self.assertRaisesRegex(ValueError, "requires only --m3-player-action"):
             run_smoke(
                 m3_tick_gate=True,
                 m3_player_action=True,
                 m3_java_world_authority_ticks=True,
             )
+
+    def test_java_world_authority_supports_only_action_or_full_persistence_sequence(self):
+        action_modes = selected_smoke_modes(m3_player_action=True)
+        persistence_modes = selected_smoke_modes(m3_player_persistence=True)
+        mixed_modes = selected_smoke_modes(m3_player_action=True, m3_player_persistence=True)
+        self.assertTrue(m3_java_world_authority_mode_sequence_supported(action_modes))
+        self.assertEqual(
+            ("m3-player-persistence-seed", "m3-player-persistence-reload"),
+            persistence_modes,
+        )
+        self.assertTrue(m3_java_world_authority_mode_sequence_supported(persistence_modes))
+        self.assertFalse(m3_java_world_authority_mode_sequence_supported(mixed_modes))
+        self.assertFalse(
+            m3_java_world_authority_mode_sequence_supported(("m3-player-persistence-seed",))
+        )
 
     def test_m3_world_phase_count_requires_one_canonical_decimal_value(self):
         self.assertEqual(971, parse_m3_world_phase_count("RS_FABRIC_M3_TICK_PHASE_COUNTS world=971"))
