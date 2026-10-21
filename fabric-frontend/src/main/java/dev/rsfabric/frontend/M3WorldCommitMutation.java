@@ -20,6 +20,15 @@ final class M3WorldCommitMutation {
     private M3WorldCommitMutation() {}
 
     static <S> Result<S> apply(StateAccess<S> world, S desiredState, ReceiptRecorder<S> receiptRecorder) {
+        return apply(world, desiredState, receiptRecorder, () -> {});
+    }
+
+    static <S> Result<S> apply(
+            StateAccess<S> world,
+            S desiredState,
+            ReceiptRecorder<S> receiptRecorder,
+            Runnable onUnverifiedRollback) {
+        Objects.requireNonNull(onUnverifiedRollback, "onUnverifiedRollback");
         final S beforeState;
         try {
             beforeState = world.read();
@@ -35,33 +44,47 @@ final class M3WorldCommitMutation {
             world.write(desiredState);
             appliedState = world.read();
             if (!Objects.equals(desiredState, appliedState)) {
-                return restore(world, beforeState, appliedState, "desired-state-not-observed");
+                return restore(world, beforeState, appliedState, "desired-state-not-observed", onUnverifiedRollback);
             }
             if (!receiptRecorder.record(beforeState, appliedState)) {
-                return restore(world, beforeState, appliedState, "receipt-rejected");
+                return restore(world, beforeState, appliedState, "receipt-rejected", onUnverifiedRollback);
             }
             return new Result<>(true, beforeState, appliedState, true, null);
         } catch (RuntimeException | LinkageError error) {
-            return restore(world, beforeState, appliedState, failure("mutation-or-receipt", error));
+            return restore(
+                    world,
+                    beforeState,
+                    appliedState,
+                    failure("mutation-or-receipt", error),
+                    onUnverifiedRollback);
         }
     }
 
     private static <S> Result<S> restore(
-            StateAccess<S> world, S beforeState, S appliedState, String failureReason) {
+            StateAccess<S> world,
+            S beforeState,
+            S appliedState,
+            String failureReason,
+            Runnable onUnverifiedRollback) {
+        Result<S> result;
         try {
             if (!Objects.equals(beforeState, world.read())) {
                 world.write(beforeState);
             }
             boolean restored = Objects.equals(beforeState, world.read());
-            return new Result<>(false, beforeState, appliedState, restored, failureReason);
+            result = new Result<>(false, beforeState, appliedState, restored, failureReason);
         } catch (RuntimeException | LinkageError error) {
-            return new Result<>(
+            result = new Result<>(
                     false,
                     beforeState,
                     appliedState,
                     false,
                     failureReason + "; rollback failed: " + error.getClass().getName());
         }
+        if (!result.rollbackVerified()) {
+            onUnverifiedRollback.run();
+        }
+        return result;
     }
 
     private static String failure(String operation, Throwable error) {

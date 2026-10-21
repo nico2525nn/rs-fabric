@@ -558,13 +558,16 @@ public final class M3TickTransactionApplier {
                     },
                     marker.desiredState(),
                     (beforeState, afterState) -> recordWorldCommitReceipt(
-                            server, transaction, beforeState, afterState));
+                            server, transaction, beforeState, afterState),
+                    () -> M3UnsafeWorldSaveGuard.preventWorldSave(server, currentWorld));
             applied = mutation.accepted();
             if (!applied) {
                 System.err.printf(
-                        "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s reason=%s%n",
+                        "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s "
+                                + "world_save_blocked=%s reason=%s%n",
                         transaction.sequence(),
                         mutation.rollbackVerified(),
+                        !mutation.rollbackVerified(),
                         mutation.failureReason());
             }
         }
