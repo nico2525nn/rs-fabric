@@ -139,6 +139,10 @@ public final class M3WorldDispatchTrace {
             return sequence;
         }
 
+        public void abort() {
+            fail();
+        }
+
         private boolean matchesServer(Object currentServer) {
             return server != null && server == currentServer;
         }

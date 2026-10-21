@@ -49,6 +49,45 @@ m3_player_action_identity_matches = smoke_module.m3_player_action_identity_match
 m3_reconnect_session_evidence = smoke_module.m3_reconnect_session_evidence
 
 
+def m3_world_domain_summary_line(server_ticks, dimension_ticks, overrides=None):
+    overrides = overrides or {}
+    entries = []
+    for dimension, world_ticks in sorted(dimension_ticks.items()):
+        for domain in smoke_module.M3_WORLD_TICK_DOMAIN_IDS:
+            count = overrides.get((dimension, domain), world_ticks)
+            entries.append(f"{dimension}/{domain}={count}")
+    return (
+        f"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks={server_ticks} "
+        f"world_ticks={sum(dimension_ticks.values())} dimension_domain_counts="
+        + "|".join(entries)
+    )
+
+
+def m3_world_dispatch_expected_line(dimensions):
+    return (
+        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(dimensions)} "
+        f"dimensions={'|'.join(dimensions)}"
+    )
+
+
+def m3_world_dispatch_summary_line(server_ticks, dimension_ticks):
+    return (
+        f"RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks={server_ticks} "
+        f"world_ticks={sum(dimension_ticks.values())} dimension_counts="
+        + "|".join(f"{dimension}={count}" for dimension, count in dimension_ticks.items())
+    )
+
+
+def m3_world_domain_phase_lines(dimensions):
+    return [
+        f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension={dimension} "
+        f"domain={domain} boundary={boundary}"
+        for dimension in dimensions
+        for domain in smoke_module.M3_WORLD_TICK_DOMAIN_IDS
+        for boundary in ("begin", "end")
+    ]
+
+
 def nbt_string(value):
     return struct.pack(">H", len(value)) + value
 
@@ -531,60 +570,145 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
-    def test_m3_world_domain_summary_requires_exact_ordered_fields_and_canonical_counts(self):
-        line = (
-            "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=350 world_border=350 weather=350 "
-            "time=350 block_ticks=350 fluid_ticks=350 raids=350 chunk_management=350 "
-            "block_events=350 entities=350 block_entities=350 entity_management=350"
+    def test_m3_world_domain_summary_parses_all_dimensions_and_optional_phase_counts(self):
+        dimensions = {
+            "minecraft:overworld": 350,
+            "minecraft:the_end": 350,
+            "minecraft:the_nether": 350,
+        }
+        overrides = {
+            ("minecraft:the_end", "entities"): 300,
+            ("minecraft:the_end", "block_entities"): 300,
+        }
+        line = m3_world_domain_summary_line(350, dimensions, overrides)
+        parsed = parse_m3_world_domain_summary(line)
+        self.assertIsNotNone(parsed)
+        self.assertEqual((350, 1050), parsed[:2])
+        self.assertEqual(
+            350,
+            parsed[2][("minecraft:overworld", "world_border")],
         )
         self.assertEqual(
-            (
-                350,
-                {
-                    "world_border": 350,
-                    "weather": 350,
-                    "time": 350,
-                    "block_ticks": 350,
-                    "fluid_ticks": 350,
-                    "raids": 350,
-                    "chunk_management": 350,
-                    "block_events": 350,
-                    "entities": 350,
-                    "block_entities": 350,
-                    "entity_management": 350,
-                },
-            ),
-            parse_m3_world_domain_summary(line),
+            300,
+            parsed[2][("minecraft:the_end", "entities")],
         )
         self.assertEqual(
-            parse_m3_world_domain_summary(line),
+            parsed,
             parse_m3_world_domain_summary(
                 f"[19:18:59] [Server thread/INFO] (Minecraft) [STDOUT]: {line}"
             ),
         )
+        self.assertIsNone(parse_m3_world_domain_summary(f"untrusted-prefix [STDOUT]: {line}"))
+        self.assertIsNone(parse_m3_world_domain_summary(line.replace("world_border=350", "unknown=350")))
+        self.assertIsNone(parse_m3_world_domain_summary(line.replace("entities=300", "entities=0300")))
+        self.assertIsNone(parse_m3_world_domain_summary(line + "|minecraft:overworld/world_border=350"))
         self.assertIsNone(
-            parse_m3_world_domain_summary(f"untrusted-prefix [STDOUT]: {line}")
+            parse_m3_world_domain_summary(
+                line.replace(
+                    "minecraft:overworld/world_border=350|minecraft:overworld/weather=350",
+                    "minecraft:overworld/weather=350|minecraft:overworld/world_border=350",
+                )
+            )
         )
-        self.assertIsNone(parse_m3_world_domain_summary(line.replace("world_border=350", "weather=350")))
-        self.assertIsNone(parse_m3_world_domain_summary(line.replace("entity_management=350", "entity_management=0350")))
 
-    def test_m3_world_domain_evidence_requires_exact_first_tick_order_and_matching_counts(self):
-        domain_ids = smoke_module.M3_WORLD_TICK_DOMAIN_IDS
-        summary = "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=2 " + " ".join(
-            f"{domain}=2" for domain in domain_ids
-        )
-        phases = [
-            f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain={domain} boundary={boundary}"
-            for domain in domain_ids
-            for boundary in ("begin", "end")
-        ]
-        self.assertTrue(m3_world_domain_evidence_matches([summary, *phases], 2))
-        self.assertFalse(m3_world_domain_evidence_matches([summary, *phases[:-1]], 2))
-        self.assertFalse(m3_world_domain_evidence_matches([summary, *reversed(phases)], 2))
-        self.assertFalse(m3_world_domain_evidence_matches([summary, *phases], 3))
+    def test_m3_world_domain_evidence_requires_each_dimension_phase_and_matching_dispatch(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        dimension_ticks = {dimension: 2 for dimension in dimensions}
+        domain_summary = m3_world_domain_summary_line(2, dimension_ticks)
+        dispatch_summary = m3_world_dispatch_summary_line(2, dimension_ticks)
+        phases = m3_world_domain_phase_lines(dimensions)
+        expected = m3_world_dispatch_expected_line(dimensions)
+        evidence = [domain_summary, dispatch_summary, expected, *phases]
+
+        self.assertTrue(m3_world_domain_evidence_matches(evidence, 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, *phases], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, expected, *phases[:-1]], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([domain_summary, dispatch_summary, expected, *reversed(phases)], 2))
+        self.assertFalse(m3_world_domain_evidence_matches(evidence, 3))
         self.assertFalse(
             m3_world_domain_evidence_matches(
-                [summary.replace("block_entities=2", "block_entities=1"), *phases], 2
+                [domain_summary.replace("minecraft:overworld/world_border=2", "minecraft:overworld/weather=2"),
+                 dispatch_summary, expected, *phases],
+                2,
+            )
+        )
+        self.assertFalse(
+            m3_world_domain_evidence_matches(
+                [domain_summary, dispatch_summary.replace("minecraft:the_end=2", "minecraft:the_end=1"), expected, *phases],
+                2,
+            )
+        )
+
+    def test_m3_world_domain_evidence_allows_only_idle_timeout_entity_omissions(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        dimension_ticks = {dimension: 350 for dimension in dimensions}
+        summary = m3_world_domain_summary_line(
+            350,
+            dimension_ticks,
+            {
+                ("minecraft:the_end", "entities"): 300,
+                ("minecraft:the_end", "block_entities"): 300,
+                ("minecraft:the_nether", "entities"): 300,
+                ("minecraft:the_nether", "block_entities"): 300,
+            },
+        )
+        dispatch = m3_world_dispatch_summary_line(350, dimension_ticks)
+        phases = m3_world_domain_phase_lines(dimensions)
+        expected = m3_world_dispatch_expected_line(dimensions)
+        self.assertTrue(m3_world_domain_evidence_matches([summary, dispatch, expected, *phases], 350))
+
+        required_omission = summary.replace("minecraft:the_end/raids=350", "minecraft:the_end/raids=349")
+        self.assertFalse(
+            m3_world_domain_evidence_matches([required_omission, dispatch, expected, *phases], 350)
+        )
+        optional_overcount = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=351")
+        self.assertFalse(
+            m3_world_domain_evidence_matches([optional_overcount, dispatch, expected, *phases], 350)
+        )
+
+        unproven_debug_omission = summary.replace(
+            "minecraft:the_nether/block_ticks=350", "minecraft:the_nether/block_ticks=0"
+        )
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unproven_debug_omission, dispatch, expected, *phases], 350)
+        )
+
+        unpaired_debug_omission = summary.replace(
+            "minecraft:the_nether/fluid_ticks=350", "minecraft:the_nether/fluid_ticks=0"
+        )
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unpaired_debug_omission, dispatch, expected, *phases], 350)
+        )
+
+        unpaired_idle_omission = summary.replace("minecraft:the_end/entities=300", "minecraft:the_end/entities=299")
+        self.assertFalse(
+            m3_world_domain_evidence_matches([unpaired_idle_omission, dispatch, expected, *phases], 350)
+        )
+
+    def test_m3_world_domain_and_dispatch_evidence_follow_captured_vanilla_world_order(self):
+        dimensions = (
+            "minecraft:overworld",
+            "minecraft:the_nether",
+            "minecraft:the_end",
+        )
+        dimension_ticks = {dimension: 2 for dimension in dimensions}
+        expected = m3_world_dispatch_expected_line(dimensions)
+        dispatch = m3_world_dispatch_summary_line(2, dimension_ticks)
+        domains = m3_world_domain_summary_line(2, dimension_ticks)
+        phases = m3_world_domain_phase_lines(dimensions)
+        dispatch_boundaries = [
+            f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
+            for index, dimension in enumerate(dimensions)
+            for boundary in ("begin", "end")
+        ]
+        evidence = [domains, dispatch, expected, *dispatch_boundaries, *phases]
+
+        self.assertTrue(m3_world_dispatch_evidence_matches(evidence, 2))
+        self.assertTrue(m3_world_domain_evidence_matches(evidence, 2))
+        self.assertFalse(
+            m3_world_dispatch_evidence_matches(
+                [domains, dispatch, m3_world_dispatch_expected_line(dimensions[::-1]), *dispatch_boundaries, *phases],
+                2,
             )
         )
 

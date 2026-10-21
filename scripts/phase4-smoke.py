@@ -70,6 +70,9 @@ M3_WORLD_TICK_DOMAIN_IDS = (
     "block_entities",
     "entity_management",
 )
+# These smoke fixtures use non-debug default worlds. The Java trace validates the
+# idle-timeout branch before accepting paired entity-domain omissions.
+M3_WORLD_TICK_OPTIONAL_DOMAIN_IDS = frozenset(("entities", "block_entities"))
 M3_WORLD_TICK_DISPATCH_IDS = (
     "minecraft:overworld",
     "minecraft:the_end",
@@ -1074,19 +1077,80 @@ def parse_m3_world_domain_summary(line):
         prefix, line = line.rsplit("[STDOUT]: ", 1)
         if not re.fullmatch(r"\[\d{2}:\d{2}:\d{2}\] \[Server thread/INFO\] \(Minecraft\) ", prefix):
             return None
-    fields = " ".join(rf"{domain}=(0|[1-9]\d*)" for domain in M3_WORLD_TICK_DOMAIN_IDS)
     match = re.fullmatch(
-        rf"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=(0|[1-9]\d*) {fields}",
+        r"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=(0|[1-9]\d*) "
+        r"world_ticks=(0|[1-9]\d*) dimension_domain_counts=(.+)",
         line,
     )
     if not match:
         return None
-    values = tuple(map(int, match.groups()))
-    return values[0], dict(zip(M3_WORLD_TICK_DOMAIN_IDS, values[1:]))
+    dimension_domain_counts = {}
+    for entry in match.group(3).split("|"):
+        count = re.fullmatch(
+            r"([a-z0-9_.-]+:[a-z0-9_./-]+)/([a-z_]+)=(0|[1-9]\d*)",
+            entry,
+        )
+        if (
+            not count
+            or count.group(2) not in M3_WORLD_TICK_DOMAIN_IDS
+            or (count.group(1), count.group(2)) in dimension_domain_counts
+        ):
+            return None
+        dimension_domain_counts[(count.group(1), count.group(2))] = int(count.group(3))
+    if not dimension_domain_counts:
+        return None
+    dimensions = sorted({dimension for dimension, _ in dimension_domain_counts})
+    expected_order = [
+        (dimension, domain)
+        for dimension in dimensions
+        for domain in M3_WORLD_TICK_DOMAIN_IDS
+    ]
+    if list(dimension_domain_counts) != expected_order:
+        return None
+    return int(match.group(1)), int(match.group(2)), dimension_domain_counts
 
 
-def m3_world_domain_evidence_matches(lines, expected_ticks):
-    """Require the exact first-tick bytecode order and one completed visit per traced domain."""
+def parse_m3_world_dispatch_expected(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count=(0|[1-9]\d*) dimensions=(.+)",
+        line,
+    )
+    if not match:
+        return None
+    dimensions = match.group(2).split("|")
+    if (
+        int(match.group(1)) != len(dimensions)
+        or not dimensions
+        or len(set(dimensions)) != len(dimensions)
+        or any(not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", dimension) for dimension in dimensions)
+    ):
+        return None
+    return tuple(dimensions)
+
+
+def m3_world_dispatch_dimensions(lines, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
+    """Return the actual captured order after checking the exact expected dimension set."""
+    expected_lines = [
+        parse_m3_world_dispatch_expected(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED " in line
+    ]
+    if len(expected_lines) != 1 or expected_lines[0] is None:
+        return None
+    dimensions = expected_lines[0]
+    if len(dimensions) != len(expected_dimensions) or set(dimensions) != set(expected_dimensions):
+        return None
+    return dimensions
+
+
+def m3_world_domain_evidence_matches(lines, expected_ticks, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
+    """Require a complete selected-domain trace for every world in the captured dispatch."""
+    captured_dimensions = m3_world_dispatch_dimensions(lines, expected_dimensions)
+    if captured_dimensions is None:
+        return False
     summaries = [
         parse_m3_world_domain_summary(line)
         for line in lines
@@ -1094,23 +1158,63 @@ def m3_world_domain_evidence_matches(lines, expected_ticks):
     ]
     if len(summaries) != 1 or summaries[0] is None:
         return False
-    completed_ticks, domain_counts = summaries[0]
-    if completed_ticks != expected_ticks or any(
-        count != expected_ticks for count in domain_counts.values()
+    server_ticks, world_ticks, dimension_domain_counts = summaries[0]
+    expected_counts = {
+        (dimension, domain)
+        for dimension in captured_dimensions
+        for domain in M3_WORLD_TICK_DOMAIN_IDS
+    }
+    if (
+        not expected_dimensions
+        or len(set(expected_dimensions)) != len(expected_dimensions)
+        or server_ticks != expected_ticks
+        or world_ticks != expected_ticks * len(expected_dimensions)
+        or set(dimension_domain_counts) != expected_counts
+        or any(
+            count != expected_ticks
+            for (dimension, domain), count in dimension_domain_counts.items()
+            if domain not in M3_WORLD_TICK_OPTIONAL_DOMAIN_IDS
+        )
+        or any(
+            count > expected_ticks
+            for count in dimension_domain_counts.values()
+        )
+        or any(
+            dimension_domain_counts[(dimension, "entities")]
+            != dimension_domain_counts[(dimension, "block_entities")]
+            for dimension in captured_dimensions
+        )
+    ):
+        return False
+
+    dispatch_summaries = [
+        parse_m3_world_dispatch_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY " in line
+    ]
+    if len(dispatch_summaries) != 1 or dispatch_summaries[0] is None:
+        return False
+    dispatch_server_ticks, dispatch_world_ticks, dispatch_counts = dispatch_summaries[0]
+    if (
+        dispatch_server_ticks != expected_ticks
+        or dispatch_world_ticks != expected_ticks * len(expected_dimensions)
+        or set(dispatch_counts) != set(expected_dimensions)
+        or any(count != expected_ticks for count in dispatch_counts.values())
     ):
         return False
 
     actual_first_tick = [
-        line.strip()
+        _m3_world_dispatch_marker(line)
         for line in lines
         if "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 " in line
     ]
     expected_first_tick = [
-        f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain={domain} boundary={boundary}"
+        f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension={dimension} domain={domain} boundary={boundary}"
+        for dimension in captured_dimensions
         for domain in M3_WORLD_TICK_DOMAIN_IDS
         for boundary in ("begin", "end")
     ]
-    return actual_first_tick == expected_first_tick
+    return None not in actual_first_tick and actual_first_tick == expected_first_tick
 
 
 def _m3_world_dispatch_marker(line):
@@ -1166,13 +1270,16 @@ def m3_world_dispatch_evidence_matches(lines, expected_ticks):
     ):
         return False
 
+    captured_dimensions = m3_world_dispatch_dimensions(lines)
+    if captured_dimensions is None:
+        return False
     expected_lines = [
-        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(M3_WORLD_TICK_DISPATCH_IDS)} "
-        f"dimensions={'|'.join(M3_WORLD_TICK_DISPATCH_IDS)}"
+        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(captured_dimensions)} "
+        f"dimensions={'|'.join(captured_dimensions)}"
     ]
     expected_lines.extend(
         f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
-        for index, dimension in enumerate(M3_WORLD_TICK_DISPATCH_IDS)
+        for index, dimension in enumerate(captured_dimensions)
         for boundary in ("begin", "end")
     )
     actual_lines = []
