@@ -539,15 +539,26 @@ fn drive_m3_bevy_tick_gate(
                 .m3_tick_gate_has_pending_request()
                 .unwrap_or_else(|error| phase4_smoke_failure(error));
             let elapsed = harness.started_at.elapsed();
-            if has_pending_request
-                && harness.rust_tick_clock.poll(elapsed).is_some()
-                && !runtime
-                    .m3_tick_gate_service_pending()
-                    .unwrap_or_else(|error| phase4_smoke_failure(error))
-            {
-                phase4_smoke_failure(
-                    "Rust tick opportunity had no matching pending Java request".into(),
-                );
+            if has_pending_request {
+                if let Some(opportunity) = harness.rust_tick_clock.poll(elapsed) {
+                    if !runtime
+                        .m3_tick_gate_service_pending()
+                        .unwrap_or_else(|error| phase4_smoke_failure(error))
+                    {
+                        phase4_smoke_failure(
+                            "Rust tick opportunity had no matching pending Java request".into(),
+                        );
+                    }
+                    let grant_completed_at = harness.started_at.elapsed();
+                    if !harness
+                        .rust_tick_clock
+                        .record_granted_opportunity(opportunity, grant_completed_at)
+                    {
+                        phase4_smoke_failure(format!(
+                            "Rust tick clock rejected completed opportunity {opportunity}"
+                        ));
+                    }
+                }
             }
         }
 
@@ -1635,7 +1646,7 @@ mod tests {
 
     #[cfg(feature = "jvm-callback")]
     #[test]
-    fn m3_tick_gate_uses_the_bevy_tick_driver_but_player_transport_keeps_its_session_driver() {
+    fn m3_tick_gate_clock_fixture_and_player_transport_use_separate_rust_authority_drivers() {
         assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());

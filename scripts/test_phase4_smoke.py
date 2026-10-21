@@ -16,6 +16,7 @@ smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
+m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
@@ -172,6 +173,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
                  "position=BlockPos{x=206, y=80, z=-388} loaded=true"]
             ),
         )
+
+    def test_m3_player_clock_requires_exact_opportunity_grant_and_ack_counts(self):
+        self.assertTrue(m3_player_clock_counts_match(334, 334, 334, 334))
+        self.assertFalse(m3_player_clock_counts_match(335, 334, 334, 334))
+        self.assertFalse(m3_player_clock_counts_match(333, 334, 334, 334))
+        self.assertFalse(m3_player_clock_counts_match(334, 333, 334, 334))
+        self.assertFalse(m3_player_clock_counts_match(334, 334, 333, 334))
+        self.assertFalse(m3_player_clock_counts_match(334, 334, 334, 333))
 
     def test_m3_marker_rejects_wrong_chunk_evidence(self):
         with self.assertRaisesRegex(AssertionError, "does not contain"):
