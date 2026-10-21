@@ -2,6 +2,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::{
+    m3_world_owner::M3LoadedWorldSet,
     m3_world_snapshot::M3WorldSnapshot,
     tick_authority::{
         block_marker_batch_for_tick_gate, java_world_empty_batch_for_tick_gate,
@@ -16,6 +17,7 @@ struct GateState<'world> {
     coordinator: TickPermitCoordinator<'world>,
     marker_position: Option<(i32, i32, i32)>,
     pending_request: Option<TickRequest>,
+    pending_loaded_worlds: Option<M3LoadedWorldSet>,
     response: Option<Option<u64>>,
     permit: Option<TickPermit<'world>>,
     tick_started: bool,
@@ -29,10 +31,10 @@ struct GateState<'world> {
 ///
 /// The Minecraft server thread is the only source of tick requests. Rust grants
 /// one bounded identity-bound input batch; marker mode is an isolated mutation
-/// fixture, while Java-world-authority mode grants an empty batch and leaves all
-/// world mutation to the live Java owner thread. The Java thread acknowledges
-/// that exact sequence after the tick returns. This mailbox does not own a world
-/// model and is not the production mode selector.
+/// fixture, while Java-world-authority mode grants a zero-operation batch with
+/// an all-Java per-dimension domain map. The live Java owner thread performs all
+/// world mutation and acknowledges that exact sequence after the tick returns.
+/// This mailbox does not own a world model and is not the production mode selector.
 pub struct M3TickGate<'world> {
     input_mode: M3TickInputMode,
     state: Mutex<GateState<'world>>,
@@ -72,6 +74,7 @@ impl<'world> M3TickGate<'world> {
                 )?,
                 marker_position: None,
                 pending_request: None,
+                pending_loaded_worlds: None,
                 response: None,
                 permit: None,
                 tick_started: false,
@@ -131,6 +134,31 @@ impl<'world> M3TickGate<'world> {
     /// Returns `None` when the Rust grant misses the coordinator's fixed
     /// monotonic deadline or admission has been closed.
     pub fn request_and_wait(&self, tick_counter_before: u32) -> Option<u64> {
+        self.request_and_wait_with_world_snapshot(tick_counter_before, "")
+    }
+
+    /// Captures the exact loaded dimensions for the same permit that will carry
+    /// their per-domain owner map. Java-world authority rejects a missing or
+    /// malformed snapshot before Rust can grant the tick.
+    pub fn request_and_wait_with_world_snapshot(
+        &self,
+        tick_counter_before: u32,
+        loaded_world_snapshot: &str,
+    ) -> Option<u64> {
+        let loaded_worlds = match self.input_mode {
+            M3TickInputMode::MarkerFixture => None,
+            M3TickInputMode::JavaWorldEmpty => {
+                match M3LoadedWorldSet::decode_snapshot(loaded_world_snapshot) {
+                    Ok(worlds) => Some(worlds),
+                    Err(_) => {
+                        let mut state = lock_state(&self.state);
+                        fail_gate(&mut state, TickGateFault::InvalidWorldOwnerMap);
+                        self.wake.notify_all();
+                        return None;
+                    }
+                }
+            }
+        };
         let mut state = lock_state(&self.state);
         let epoch = state.coordinator.epoch()?;
         let request = match state.coordinator.request_tick(epoch, tick_counter_before) {
@@ -138,6 +166,7 @@ impl<'world> M3TickGate<'world> {
             Err(_) => return None,
         };
         state.pending_request = Some(request);
+        state.pending_loaded_worlds = loaded_worlds;
         state.response = None;
         self.wake.notify_all();
 
@@ -150,6 +179,7 @@ impl<'world> M3TickGate<'world> {
             if remaining.is_zero() {
                 state.coordinator.expire_pending();
                 state.pending_request = None;
+                state.pending_loaded_worlds = None;
                 return None;
             }
             let (next_state, timed_out) = self
@@ -160,6 +190,7 @@ impl<'world> M3TickGate<'world> {
             if timed_out.timed_out() && state.response.is_none() {
                 state.coordinator.expire_pending();
                 state.pending_request = None;
+                state.pending_loaded_worlds = None;
                 return None;
             }
         }
@@ -181,7 +212,11 @@ impl<'world> M3TickGate<'world> {
                 .marker_position
                 .ok_or(TickGateFault::MarkerPositionNotRegistered)
                 .and_then(|position| block_marker_batch_for_tick_gate(request, position)),
-            M3TickInputMode::JavaWorldEmpty => java_world_empty_batch_for_tick_gate(request),
+            M3TickInputMode::JavaWorldEmpty => state
+                .pending_loaded_worlds
+                .as_ref()
+                .ok_or(TickGateFault::InvalidWorldOwnerMap)
+                .and_then(|worlds| java_world_empty_batch_for_tick_gate(request, worlds)),
         };
         let batch = match batch_result {
             Ok(batch) => batch,
@@ -195,6 +230,7 @@ impl<'world> M3TickGate<'world> {
             Ok(permit) => permit,
             Err(error) => {
                 state.pending_request = None;
+                state.pending_loaded_worlds = None;
                 state.response = Some(None);
                 self.wake.notify_all();
                 return Err(coordinator_fault(error));
@@ -206,6 +242,7 @@ impl<'world> M3TickGate<'world> {
         state.tick_started = false;
         state.transaction_taken = false;
         state.pending_request = None;
+        state.pending_loaded_worlds = None;
         state.response = Some(Some(sequence));
         self.wake.notify_all();
         Ok(true)
@@ -379,6 +416,7 @@ impl<'world> M3TickGate<'world> {
         let clean = state.coordinator.close_cleanly();
         if !clean {
             state.pending_request = None;
+            state.pending_loaded_worlds = None;
             state.response = Some(None);
             state.permit = None;
             state.tick_started = false;
@@ -407,6 +445,7 @@ impl<'world> M3TickGate<'world> {
 
 fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
     let had_pending_request = state.pending_request.take().is_some();
+    state.pending_loaded_worlds = None;
     state.coordinator.fail_with(fault);
     if had_pending_request {
         state.response = Some(None);
@@ -542,7 +581,12 @@ mod tests {
         let gate = Arc::new(M3TickGate::new_java_world_authority(&authority).unwrap());
         thread::scope(|scope| {
             let waiter_gate = Arc::clone(&gate);
-            let waiter = scope.spawn(move || waiter_gate.request_and_wait(17));
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_world_snapshot(
+                    17,
+                    "RSFW|1|3|minecraft:overworld|minecraft:the_end|minecraft:the_nether",
+                )
+            });
             let deadline = std::time::Instant::now() + Duration::from_secs(1);
             while !gate.has_pending_request() && std::time::Instant::now() < deadline {
                 thread::yield_now();
@@ -554,12 +598,26 @@ mod tests {
             let batch = gate.take_started_transaction(sequence).unwrap();
             let batch = std::str::from_utf8(&batch).unwrap();
             let fields: Vec<_> = batch.split('|').collect();
-            assert_eq!(fields.len(), 9);
-            assert_eq!(fields[0..3], ["RSFT", "4", "763"]);
+            assert_eq!(fields.len(), 19);
+            assert_eq!(fields[0..3], ["RSFT", "5", "763"]);
             assert_eq!(fields[3], authority.world_id().to_string());
             assert_eq!(fields[4], gate.epoch().unwrap().to_string());
             assert_eq!(fields[5], sequence.to_string());
-            assert_eq!(fields[7..], ["17", "0"]);
+            assert_eq!(fields[7..10], ["17", "0", "3"]);
+            assert_eq!(
+                fields[10..],
+                [
+                    "minecraft:overworld",
+                    "0",
+                    "2047",
+                    "minecraft:the_end",
+                    "0",
+                    "2047",
+                    "minecraft:the_nether",
+                    "0",
+                    "2047"
+                ]
+            );
             let key = fields[6];
             assert_eq!(
                 gate.active_transaction_idempotency_key(sequence)
@@ -573,6 +631,33 @@ mod tests {
             assert_eq!(gate.failure(), None);
         });
 
+        drop(gate);
+        drop(authority);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn java_owned_world_gate_fails_closed_when_the_world_owner_snapshot_is_invalid() {
+        let directory = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-invalid-world-owner-gate-test-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let prepared = prepare_world_root(&directory, "m3-invalid-world-owner-map").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+
+        assert_eq!(
+            gate.request_and_wait_with_world_snapshot(
+                17,
+                "RSFW|1|2|minecraft:overworld|minecraft:overworld"
+            ),
+            None
+        );
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldOwnerMap));
+        assert_eq!(gate.granted_ticks(), 0);
+        assert!(!gate.has_pending_request());
         drop(gate);
         drop(authority);
         fs::remove_dir_all(directory).unwrap();

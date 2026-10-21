@@ -189,6 +189,7 @@ public final class M3WorldTickDomainTrace {
 
         private Object server;
         private final long sequence;
+        private final M3WorldOwnership worldOwnership;
         private final IdentityHashMap<Object, WorldTrace> pending = new IdentityHashMap<>();
         private final TreeMap<String, long[]> countsByDimension = new TreeMap<>();
         private int expectedWorldCount;
@@ -197,12 +198,13 @@ public final class M3WorldTickDomainTrace {
         private boolean failed;
         private boolean complete;
 
-        public WorldSet(Object server, long sequence) {
-            if (server == null || sequence <= 0) {
+        public WorldSet(Object server, long sequence, M3WorldOwnership worldOwnership) {
+            if (server == null || sequence <= 0 || worldOwnership == null) {
                 throw new IllegalArgumentException("M3 world-domain set requires an exact server and sequence");
             }
             this.server = server;
             this.sequence = sequence;
+            this.worldOwnership = worldOwnership;
         }
 
         public boolean begin(Object currentServer, List<M3WorldDispatchTrace.WorldRef> worlds) {
@@ -212,6 +214,17 @@ public final class M3WorldTickDomainTrace {
                     || worlds.isEmpty()
                     || failed
                     || complete) {
+                fail();
+                return false;
+            }
+            if (worlds.stream().anyMatch(world -> world == null)) {
+                fail();
+                return false;
+            }
+            try {
+                worldOwnership.requireExactDimensions(
+                        worlds.stream().map(M3WorldDispatchTrace.WorldRef::dimensionId).toList());
+            } catch (IllegalArgumentException error) {
                 fail();
                 return false;
             }
@@ -239,7 +252,11 @@ public final class M3WorldTickDomainTrace {
         public boolean begin(
                 Object currentServer, Object currentWorld, String dimensionId, Domain domain) {
             WorldTrace world = matchingWorld(currentServer, currentWorld, dimensionId);
-            if (world == null || !world.state.begin(currentServer, currentWorld, domain)) {
+            M3WorldOwnership.Assignment ownership = worldOwnership.assignmentFor(dimensionId);
+            if (world == null
+                    || ownership == null
+                    || !ownership.javaOwns(domain)
+                    || !world.state.begin(currentServer, currentWorld, domain)) {
                 fail();
                 return false;
             }
@@ -248,7 +265,11 @@ public final class M3WorldTickDomainTrace {
 
         public boolean end(Object currentServer, Object currentWorld, String dimensionId, Domain domain) {
             WorldTrace world = matchingWorld(currentServer, currentWorld, dimensionId);
-            if (world == null || !world.state.end(currentServer, currentWorld, domain)) {
+            M3WorldOwnership.Assignment ownership = worldOwnership.assignmentFor(dimensionId);
+            if (world == null
+                    || ownership == null
+                    || !ownership.javaOwns(domain)
+                    || !world.state.end(currentServer, currentWorld, domain)) {
                 fail();
                 return false;
             }
