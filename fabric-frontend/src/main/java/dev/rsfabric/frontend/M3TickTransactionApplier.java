@@ -1,6 +1,10 @@
 package dev.rsfabric.frontend;
 
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -27,6 +31,9 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
     private static final long[] JAVA_WORLD_DOMAIN_COUNTS = new long[M3WorldTickDomainTrace.Domain.values().length];
     private static long JAVA_WORLD_DOMAIN_TICKS;
+    private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
+    private static long JAVA_WORLD_DISPATCH_SERVER_TICKS;
+    private static long JAVA_WORLD_DISPATCH_WORLD_TICKS;
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
     private static final ThreadLocal<PendingTickInput> PENDING_TICK = new ThreadLocal<>();
@@ -47,6 +54,7 @@ public final class M3TickTransactionApplier {
         private final long sequence;
         private final M3TickPhaseState phase = new M3TickPhaseState();
         private final M3WorldTickDomainTrace.State worldDomainTrace;
+        private final M3WorldDispatchTrace.State worldDispatchTrace;
 
         private PendingTickInput(
                 MinecraftServer server, ServerWorld world, TickOperation operation, long sequence) {
@@ -56,6 +64,9 @@ public final class M3TickTransactionApplier {
             this.sequence = sequence;
             this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE
                     ? new M3WorldTickDomainTrace.State(server, world, sequence)
+                    : null;
+            this.worldDispatchTrace = operation == JavaWorldEmptyTick.INSTANCE
+                    ? new M3WorldDispatchTrace.State(server, sequence)
                     : null;
         }
 
@@ -622,6 +633,146 @@ public final class M3TickTransactionApplier {
         return true;
     }
 
+    /** Captures the exact world iteration immediately before MinecraftServer creates its iterator. */
+    public static boolean beginWorldDispatch(MinecraftServer server) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null || pending.server != server || !server.isOnThread()) {
+            failWorldDispatch(pending, "missing-or-wrong-server");
+            return false;
+        }
+        if (!pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+
+        List<M3WorldDispatchTrace.WorldRef> worlds = new ArrayList<>();
+        for (ServerWorld world : server.getWorlds()) {
+            if (world == null || world.getServer() != server || world.getRegistryKey() == null) {
+                failWorldDispatch(pending, "invalid-loaded-world");
+                return false;
+            }
+            worlds.add(new M3WorldDispatchTrace.WorldRef(
+                    world, world.getRegistryKey().getValue().toString()));
+        }
+        if (!pending.worldDispatchTrace.begin(server, worlds)) {
+            failWorldDispatch(pending, "invalid-or-duplicate-loaded-world-set");
+            return false;
+        }
+        if (pending.sequence == 1) {
+            List<String> dimensions = pending.worldDispatchTrace.expectedDimensions();
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count=%d dimensions=%s%n",
+                    dimensions.size(),
+                    String.join("|", dimensions));
+        }
+        return true;
+    }
+
+    /** Requires the next actual ServerWorld.tick invocation to match the captured vanilla order. */
+    public static boolean beginWorldDispatch(ServerWorld currentWorld) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null) {
+            failWorldDispatch(null, "missing-pending-tick");
+            return false;
+        }
+        if (!pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (currentWorld == null) {
+            failWorldDispatch(pending, "missing-world");
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (server != pending.server
+                || !server.isOnThread()
+                || !pending.worldDispatchTrace.beginWorld(server, currentWorld, dimensionId)) {
+            failWorldDispatch(pending, "world-identity-or-order-mismatch");
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d dimension=%s boundary=begin%n",
+                    pending.sequence,
+                    dimensionId);
+            return false;
+        }
+        if (pending.sequence == 1) {
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index=%d boundary=begin dimension=%s%n",
+                    pending.worldDispatchTrace.activeWorldIndex(),
+                    dimensionId);
+        }
+        return true;
+    }
+
+    /** Closes one exact world invocation and records its dimension only after successful return. */
+    public static boolean endWorldDispatch(ServerWorld currentWorld) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null) {
+            failWorldDispatch(null, "missing-pending-tick");
+            return false;
+        }
+        if (!pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (currentWorld == null) {
+            failWorldDispatch(pending, "missing-world");
+            return false;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        int index = pending.worldDispatchTrace.activeWorldIndex();
+        if (server != pending.server
+                || !server.isOnThread()
+                || !pending.worldDispatchTrace.endWorld(server, currentWorld, dimensionId)) {
+            failWorldDispatch(pending, "world-identity-or-order-mismatch");
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d dimension=%s boundary=end%n",
+                    pending.sequence,
+                    dimensionId);
+            return false;
+        }
+        JAVA_WORLD_DISPATCH_WORLD_TICKS++;
+        JAVA_WORLD_DISPATCH_COUNTS.merge(dimensionId, 1L, Long::sum);
+        if (pending.sequence == 1) {
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index=%d boundary=end dimension=%s%n",
+                    index,
+                    dimensionId);
+        }
+        return true;
+    }
+
+    /** Fails the permit before END_SERVER_TICK can acknowledge an incomplete loaded-world pass. */
+    public static boolean completeWorldDispatch(MinecraftServer server) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null || pending.server != server || !server.isOnThread()) {
+            failWorldDispatch(pending, "missing-or-wrong-server");
+            return false;
+        }
+        if (!pending.isJavaWorldEmptyTick()) {
+            return true;
+        }
+        if (!pending.worldDispatchTrace.complete(server)) {
+            failWorldDispatch(pending, "missing-or-incomplete-world-pass");
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d boundary=complete%n",
+                    pending.sequence);
+            return false;
+        }
+        JAVA_WORLD_DISPATCH_SERVER_TICKS++;
+        return true;
+    }
+
+    private static void failWorldDispatch(PendingTickInput pending, String reason) {
+        if (pending != null) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED sequence=%d reason=%s%n",
+                    pending.sequence,
+                    reason);
+        } else {
+            System.err.printf("RS_FABRIC_M3_WORLD_DISPATCH_REJECTED reason=%s%n", reason);
+        }
+    }
+
     public static boolean endServerTick(MinecraftServer server) {
         PendingTickInput pending = PENDING_TICK.get();
         if (pending == null || pending.server != server || !server.isOnThread()) {
@@ -679,6 +830,9 @@ public final class M3TickTransactionApplier {
         JAVA_WORLD_NOOP_TICKS.set(0);
         JAVA_WORLD_DOMAIN_TICKS = 0;
         java.util.Arrays.fill(JAVA_WORLD_DOMAIN_COUNTS, 0);
+        JAVA_WORLD_DISPATCH_COUNTS.clear();
+        JAVA_WORLD_DISPATCH_SERVER_TICKS = 0;
+        JAVA_WORLD_DISPATCH_WORLD_TICKS = 0;
         LAST_SEQUENCE.set(0);
         LAST_BLOCK_ID = "unapplied";
     }
@@ -706,6 +860,18 @@ public final class M3TickTransactionApplier {
                         .append(JAVA_WORLD_DOMAIN_COUNTS[domain.ordinal()]);
             }
             System.out.println(domainSummary);
+            StringBuilder dispatchSummary = new StringBuilder(
+                    "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
+                            + " world_ticks=" + JAVA_WORLD_DISPATCH_WORLD_TICKS + " dimension_counts=");
+            boolean firstDimension = true;
+            for (Map.Entry<String, Long> entry : JAVA_WORLD_DISPATCH_COUNTS.entrySet()) {
+                if (!firstDimension) {
+                    dispatchSummary.append('|');
+                }
+                firstDimension = false;
+                dispatchSummary.append(entry.getKey()).append('=').append(entry.getValue());
+            }
+            System.out.println(dispatchSummary);
             return;
         }
         System.out.printf(

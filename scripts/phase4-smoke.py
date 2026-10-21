@@ -70,6 +70,11 @@ M3_WORLD_TICK_DOMAIN_IDS = (
     "block_entities",
     "entity_management",
 )
+M3_WORLD_TICK_DISPATCH_IDS = (
+    "minecraft:overworld",
+    "minecraft:the_end",
+    "minecraft:the_nether",
+)
 M3_PLAYER_SESSION_MODES = frozenset(
     (
         "m3-rust-player-session",
@@ -1106,6 +1111,82 @@ def m3_world_domain_evidence_matches(lines, expected_ticks):
         for boundary in ("begin", "end")
     ]
     return actual_first_tick == expected_first_tick
+
+
+def _m3_world_dispatch_marker(line):
+    line = line.strip()
+    if "[STDOUT]: " in line:
+        prefix, line = line.rsplit("[STDOUT]: ", 1)
+        if not re.fullmatch(r"\[\d{2}:\d{2}:\d{2}\] \[Server thread/INFO\] \(Minecraft\) ", prefix):
+            return None
+    return line
+
+
+def parse_m3_world_dispatch_summary(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=(0|[1-9]\d*) "
+        r"world_ticks=(0|[1-9]\d*) dimension_counts=(.+)",
+        line,
+    )
+    if not match:
+        return None
+
+    dimension_counts = {}
+    for entry in match.group(3).split("|"):
+        dimension = re.fullmatch(
+            r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)",
+            entry,
+        )
+        if not dimension or dimension.group(1) in dimension_counts:
+            return None
+        dimension_counts[dimension.group(1)] = int(dimension.group(2))
+    if not dimension_counts:
+        return None
+    return int(match.group(1)), int(match.group(2)), dimension_counts
+
+
+def m3_world_dispatch_evidence_matches(lines, expected_ticks):
+    """Require every captured vanilla world to tick once per gated server tick in iterator order."""
+    summaries = [
+        parse_m3_world_dispatch_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY " in line
+    ]
+    if len(summaries) != 1 or summaries[0] is None:
+        return False
+    server_ticks, world_ticks, dimension_counts = summaries[0]
+    if (
+        server_ticks != expected_ticks
+        or tuple(sorted(dimension_counts)) != tuple(sorted(M3_WORLD_TICK_DISPATCH_IDS))
+        or world_ticks != sum(dimension_counts.values())
+        or any(count != expected_ticks for count in dimension_counts.values())
+    ):
+        return False
+
+    expected_lines = [
+        f"RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED sequence=1 count={len(M3_WORLD_TICK_DISPATCH_IDS)} "
+        f"dimensions={'|'.join(M3_WORLD_TICK_DISPATCH_IDS)}"
+    ]
+    expected_lines.extend(
+        f"RS_FABRIC_M3_WORLD_DISPATCH sequence=1 index={index} boundary={boundary} dimension={dimension}"
+        for index, dimension in enumerate(M3_WORLD_TICK_DISPATCH_IDS)
+        for boundary in ("begin", "end")
+    )
+    actual_lines = []
+    markers = (
+        "RS_FABRIC_M3_WORLD_DISPATCH_EXPECTED ",
+        "RS_FABRIC_M3_WORLD_DISPATCH sequence=1 ",
+    )
+    for line in lines:
+        if any(marker in line for marker in markers):
+            normalized = _m3_world_dispatch_marker(line)
+            if normalized is None:
+                return False
+            actual_lines.append(normalized)
+    return actual_lines == expected_lines
 
 
 def parse_m3_world_phase_count(line):
@@ -2638,6 +2719,7 @@ def launch_scenario(
                 )
                 java_world_summary = parse_m3_java_world_tick_summary(java_world_summary_line or "")
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
+                world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
                 if (
                     mode not in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
                     or rust_grants < 40
@@ -2656,6 +2738,7 @@ def launch_scenario(
                     or java_world_summary[2] != 0
                     or java_world_summary[3] != expected_marker_position
                     or not world_domain_evidence_matches
+                    or not world_dispatch_evidence_matches
                     or not markers_are_ordered(
                         combined,
                         (
