@@ -1,13 +1,13 @@
 package dev.rsfabric.frontend;
 
-/** Orders deferred world-save replay before callbacks that can unload acknowledged chunks. */
+/** Orders deferred saves and exact-chunk persistence before callbacks that can unload acknowledged chunks. */
 public final class M3AcknowledgedTickPostCommit {
     private M3AcknowledgedTickPostCommit() {}
 
     /**
-     * Releases the acknowledged chunk holds, retries any deferred full-world save, then retries
-     * guarded unload callbacks. Minecraft's successful save return clears the request; a failed
-     * save leaves it recorded for another pass or shutdown.
+     * Releases acknowledged tick holds, replays any deferred world save, then retries guarded unload
+     * callbacks. A queued callback persists its exact chunk first when needed; the enclosing server
+     * save result alone cannot release that chunk's unload hold.
      */
     public static void finish(
             Object server,
