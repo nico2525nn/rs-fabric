@@ -25,6 +25,8 @@ m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
 parse_m3_transaction_summary = smoke_module.parse_m3_transaction_summary
 parse_m3_java_world_tick_summary = smoke_module.parse_m3_java_world_tick_summary
+parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
+m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -524,6 +526,63 @@ class SmokeModeSelectionTest(unittest.TestCase):
             parse_m3_java_world_tick_summary(
                 "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=350 world_phases=350 "
                 "world_mutations=0 marker_position=BlockPos{x=206, y=80, z=-388}"
+            )
+        )
+
+    def test_m3_world_domain_summary_requires_exact_ordered_fields_and_canonical_counts(self):
+        line = (
+            "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=350 world_border=350 weather=350 "
+            "time=350 block_ticks=350 fluid_ticks=350 raids=350 chunk_management=350 "
+            "block_events=350 entities=350 block_entities=350 entity_management=350"
+        )
+        self.assertEqual(
+            (
+                350,
+                {
+                    "world_border": 350,
+                    "weather": 350,
+                    "time": 350,
+                    "block_ticks": 350,
+                    "fluid_ticks": 350,
+                    "raids": 350,
+                    "chunk_management": 350,
+                    "block_events": 350,
+                    "entities": 350,
+                    "block_entities": 350,
+                    "entity_management": 350,
+                },
+            ),
+            parse_m3_world_domain_summary(line),
+        )
+        self.assertEqual(
+            parse_m3_world_domain_summary(line),
+            parse_m3_world_domain_summary(
+                f"[19:18:59] [Server thread/INFO] (Minecraft) [STDOUT]: {line}"
+            ),
+        )
+        self.assertIsNone(
+            parse_m3_world_domain_summary(f"untrusted-prefix [STDOUT]: {line}")
+        )
+        self.assertIsNone(parse_m3_world_domain_summary(line.replace("world_border=350", "weather=350")))
+        self.assertIsNone(parse_m3_world_domain_summary(line.replace("entity_management=350", "entity_management=0350")))
+
+    def test_m3_world_domain_evidence_requires_exact_first_tick_order_and_matching_counts(self):
+        domain_ids = smoke_module.M3_WORLD_TICK_DOMAIN_IDS
+        summary = "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=2 " + " ".join(
+            f"{domain}=2" for domain in domain_ids
+        )
+        phases = [
+            f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain={domain} boundary={boundary}"
+            for domain in domain_ids
+            for boundary in ("begin", "end")
+        ]
+        self.assertTrue(m3_world_domain_evidence_matches([summary, *phases], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([summary, *phases[:-1]], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([summary, *reversed(phases)], 2))
+        self.assertFalse(m3_world_domain_evidence_matches([summary, *phases], 3))
+        self.assertFalse(
+            m3_world_domain_evidence_matches(
+                [summary.replace("block_entities=2", "block_entities=1"), *phases], 2
             )
         )
 

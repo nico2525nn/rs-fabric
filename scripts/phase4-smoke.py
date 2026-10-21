@@ -57,6 +57,19 @@ M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES = (
     (M3_PLAYER_ACTION_MODE,),
     (M3_PLAYER_PERSISTENCE_SEED_MODE, M3_PLAYER_PERSISTENCE_RELOAD_MODE),
 )
+M3_WORLD_TICK_DOMAIN_IDS = (
+    "world_border",
+    "weather",
+    "time",
+    "block_ticks",
+    "fluid_ticks",
+    "raids",
+    "chunk_management",
+    "block_events",
+    "entities",
+    "block_entities",
+    "entity_management",
+)
 M3_PLAYER_SESSION_MODES = frozenset(
     (
         "m3-rust-player-session",
@@ -1048,6 +1061,51 @@ def parse_m3_java_world_tick_summary(line):
     if block_writes != 0:
         return None
     return no_op_ticks, world_phases, block_writes, (x, y, z)
+
+
+def parse_m3_world_domain_summary(line):
+    line = line.strip()
+    if "[STDOUT]: " in line:
+        prefix, line = line.rsplit("[STDOUT]: ", 1)
+        if not re.fullmatch(r"\[\d{2}:\d{2}:\d{2}\] \[Server thread/INFO\] \(Minecraft\) ", prefix):
+            return None
+    fields = " ".join(rf"{domain}=(0|[1-9]\d*)" for domain in M3_WORLD_TICK_DOMAIN_IDS)
+    match = re.fullmatch(
+        rf"RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY completed_ticks=(0|[1-9]\d*) {fields}",
+        line,
+    )
+    if not match:
+        return None
+    values = tuple(map(int, match.groups()))
+    return values[0], dict(zip(M3_WORLD_TICK_DOMAIN_IDS, values[1:]))
+
+
+def m3_world_domain_evidence_matches(lines, expected_ticks):
+    """Require the exact first-tick bytecode order and one completed visit per traced domain."""
+    summaries = [
+        parse_m3_world_domain_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY " in line
+    ]
+    if len(summaries) != 1 or summaries[0] is None:
+        return False
+    completed_ticks, domain_counts = summaries[0]
+    if completed_ticks != expected_ticks or any(
+        count != expected_ticks for count in domain_counts.values()
+    ):
+        return False
+
+    actual_first_tick = [
+        line.strip()
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 " in line
+    ]
+    expected_first_tick = [
+        f"RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 domain={domain} boundary={boundary}"
+        for domain in M3_WORLD_TICK_DOMAIN_IDS
+        for boundary in ("begin", "end")
+    ]
+    return actual_first_tick == expected_first_tick
 
 
 def parse_m3_world_phase_count(line):
@@ -2579,6 +2637,7 @@ def launch_scenario(
                     (line for line in seen if "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY" in line), None
                 )
                 java_world_summary = parse_m3_java_world_tick_summary(java_world_summary_line or "")
+                world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
                 if (
                     mode not in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
                     or rust_grants < 40
@@ -2596,6 +2655,7 @@ def launch_scenario(
                     or java_world_summary[1] != java_acks
                     or java_world_summary[2] != 0
                     or java_world_summary[3] != expected_marker_position
+                    or not world_domain_evidence_matches
                     or not markers_are_ordered(
                         combined,
                         (
@@ -2610,7 +2670,9 @@ def launch_scenario(
                 ):
                     raise AssertionError(
                         "the Java-owned world tick did not consume an identity-bound empty Rust input "
-                        f"without marker mutation: {completion} / {observer_line} / {java_world_summary_line}"
+                        "with the exact pinned vanilla domain order: "
+                        f"{completion} / {observer_line} / {java_world_summary_line} / "
+                        f"domain_evidence={world_domain_evidence_matches}"
                     )
             elif mode != "m3-tick-gate-deny":
                 expected_marker_position = m3_marker_position(seen)
