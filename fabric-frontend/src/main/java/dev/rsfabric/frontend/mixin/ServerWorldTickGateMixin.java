@@ -18,26 +18,24 @@ public abstract class ServerWorldTickGateMixin {
     @Inject(
             method = "save(Lnet/minecraft/util/ProgressListener;ZZ)V",
             at = @At("HEAD"),
-            cancellable = true,
             require = 1,
             expect = 1)
-    private void rsfabric$blockSaveAfterUnverifiedM3Rollback(
+    private void rsfabric$recordSaveForReplayAfterM3Acknowledgement(
             ProgressListener progressListener,
             boolean flush,
             boolean savingDisabled,
             CallbackInfo callbackInfo) {
         ServerWorld world = (ServerWorld) (Object) this;
         MinecraftServer server = world.getServer();
-        if (!M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, world)) {
+        if (!M3UnsafeWorldSaveGuard.shouldDeferWorldSaveReplay(server, world)) {
             return;
         }
         M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
-        if (M3UnsafeWorldSaveGuard.shouldReportWorldSaveBlocked(server, world)) {
+        if (M3UnsafeWorldSaveGuard.shouldReportWorldSaveDeferred(server, world)) {
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_SAVE_BLOCKED reason=rust-tick-unacknowledged-or-rollback-unverified dimension=%s%n",
+                    "RS_FABRIC_M3_WORLD_SAVE_DEFERRED reason=rust-tick-unacknowledged dimension=%s%n",
                     world.getRegistryKey().getValue());
         }
-        callbackInfo.cancel();
     }
 
     @Inject(
