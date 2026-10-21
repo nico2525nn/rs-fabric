@@ -31,9 +31,12 @@ public abstract class ServerWorldTickGateMixin {
         if (!M3UnsafeWorldSaveGuard.shouldSkipWorldSave(server, world)) {
             return;
         }
-        System.err.printf(
-                "RS_FABRIC_M3_WORLD_SAVE_BLOCKED reason=unverified-rollback dimension=%s%n",
-                world.getRegistryKey().getValue());
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
+        if (M3UnsafeWorldSaveGuard.shouldReportWorldSaveBlocked(server, world)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_SAVE_BLOCKED reason=rust-tick-unacknowledged-or-rollback-unverified dimension=%s%n",
+                    world.getRegistryKey().getValue());
+        }
         callbackInfo.cancel();
     }
 
