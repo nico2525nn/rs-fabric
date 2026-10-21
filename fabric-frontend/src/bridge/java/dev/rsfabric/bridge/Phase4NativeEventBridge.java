@@ -56,7 +56,7 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeRegisterM3MarkerPosition(Object server, int x, int y, int z);
 
-    private static native long nativeRequestM3Tick(Object server, int tickCounterBefore);
+    private static native long nativeRequestM3Tick(Object server, int tickCounterBefore, String loadedWorldSnapshot);
 
     private static native boolean nativeBeginM3Tick(Object server, long sequence);
 
@@ -161,11 +161,11 @@ public final class Phase4NativeEventBridge {
         return nativeRegisterM3MarkerPosition(server, x, y, z);
     }
 
-    public static long requestM3Tick(Object server, int tickCounterBefore) {
-        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+    public static long requestM3Tick(Object server, int tickCounterBefore, String loadedWorldSnapshot) {
+        if (!m3TickGateEnabled() || loadedWorldSnapshot == null || requireLiveServerThread() != server) {
             return 0;
         }
-        return nativeRequestM3Tick(server, tickCounterBefore);
+        return nativeRequestM3Tick(server, tickCounterBefore, loadedWorldSnapshot);
     }
 
     public static boolean beginM3Tick(Object server, long sequence) {

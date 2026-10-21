@@ -1,10 +1,16 @@
 package dev.rsfabric.frontend;
 
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
-/** Identity-bound empty input for a tick whose world remains entirely Java-owned. */
-record M3JavaWorldTickPermit(UUID worldId, UUID epoch, UUID idempotencyKey, long sequence, int tickCounterBefore) {
+/** Identity-bound zero-operation input and owner map for a Java-owned world tick. */
+record M3JavaWorldTickPermit(
+        UUID worldId,
+        UUID epoch,
+        UUID idempotencyKey,
+        long sequence,
+        int tickCounterBefore,
+        M3WorldOwnership worldOwnership) {
     static final int MAX_ENCODED_BYTES = 1024 * 1024;
 
     static M3JavaWorldTickPermit decode(
@@ -13,24 +19,29 @@ record M3JavaWorldTickPermit(UUID worldId, UUID epoch, UUID idempotencyKey, long
             String expectedEpoch,
             String expectedIdempotencyKey,
             long expectedSequence,
-            int expectedTickCounterBefore) {
+            int expectedTickCounterBefore,
+            List<String> expectedDimensionIds) {
         if (encoded == null || encoded.isEmpty() || expectedSequence <= 0) {
             throw new IllegalArgumentException("M3 Java-world tick permit is missing its payload or sequence");
         }
-        if (encoded.length() > MAX_ENCODED_BYTES
-                || encoded.getBytes(StandardCharsets.UTF_8).length > MAX_ENCODED_BYTES) {
+        if (encoded.length() > MAX_ENCODED_BYTES) {
             throw new IllegalArgumentException("M3 Java-world tick permit exceeds its byte bound");
         }
+        int fieldCount = 1;
         for (int index = 0; index < encoded.length(); index++) {
-            if (encoded.charAt(index) > 0x7f) {
+            char current = encoded.charAt(index);
+            if (current > 0x7f) {
                 throw new IllegalArgumentException("M3 Java-world tick permit is not canonical ASCII");
+            }
+            if (current == '|' && ++fieldCount > M3WorldOwnership.MAX_PERMIT_FIELDS) {
+                throw new IllegalArgumentException("M3 Java-world tick permit exceeds its field-count bound");
             }
         }
 
         String[] fields = encoded.split("\\|", -1);
-        if (fields.length != 9
+        if (fields.length < 13
                 || !"RSFT".equals(fields[0])
-                || !"4".equals(fields[1])
+                || !"5".equals(fields[1])
                 || !"763".equals(fields[2])
                 || !"0".equals(fields[8])) {
             throw new IllegalArgumentException("M3 Java-world tick permit has an unsupported header or operation count");
@@ -53,7 +64,13 @@ record M3JavaWorldTickPermit(UUID worldId, UUID epoch, UUID idempotencyKey, long
         if (tickCounterBefore != expectedTickCounterBefore) {
             throw new IllegalArgumentException("M3 Java-world tick permit counter does not match its active permit");
         }
-        return new M3JavaWorldTickPermit(worldId, epoch, idempotencyKey, sequence, tickCounterBefore);
+        int worldCount = parseWorldCount(fields[9]);
+        if (fields.length != 10 + (3 * worldCount)) {
+            throw new IllegalArgumentException("M3 Java-world tick permit has an invalid owner map length");
+        }
+        M3WorldOwnership ownership = M3WorldOwnership.decodePermitFields(fields, 10, worldCount);
+        ownership.requireExactDimensions(expectedDimensionIds);
+        return new M3JavaWorldTickPermit(worldId, epoch, idempotencyKey, sequence, tickCounterBefore, ownership);
     }
 
     private static UUID requireCanonicalUuid(String value, String field) {
@@ -89,6 +106,20 @@ record M3JavaWorldTickPermit(UUID worldId, UUID epoch, UUID idempotencyKey, long
             return parsed;
         } catch (NumberFormatException error) {
             throw new IllegalArgumentException("M3 Java-world tick permit has an invalid " + field, error);
+        }
+    }
+
+    private static int parseWorldCount(String value) {
+        try {
+            int parsed = Integer.parseInt(value);
+            if (parsed <= 0
+                    || parsed > M3WorldOwnership.MAX_LOADED_WORLDS
+                    || !Integer.toString(parsed).equals(value)) {
+                throw new NumberFormatException("world count is outside its canonical bound");
+            }
+            return parsed;
+        } catch (NumberFormatException error) {
+            throw new IllegalArgumentException("M3 Java-world tick permit has an invalid loaded-world count", error);
         }
     }
 }
