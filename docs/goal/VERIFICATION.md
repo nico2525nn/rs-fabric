@@ -2431,3 +2431,16 @@ The reviewed head was squash-merged unchanged as `a3dbb5d610b90045348185ccdb1071
 | PR #119 exact reviewed/merged tree | `gh pr view 119 --json number,state,isDraft,mergedAt,mergeCommit,headRefOid,baseRefName,url`; `git rev-parse HEAD HEAD^{tree} origin/main origin/main^{tree}`; `git show --check --oneline a3dbb5d610b90045348185ccdb1071f53d0e6868`; `git ls-remote origin refs/heads/main`; GitHub check-runs/status APIs for merge commit. | Pass. PR #119 merged at `2026-10-21T20:21:54Z`; reviewed head `0a8a70a72b3bdb802c18079e57981d5f893f4788` / tree `c7ee22201402c155daa11fc57439a52b3f825fff` became merge `a3dbb5d610b90045348185ccdb1071f53d0e6868` with the same tree. Local and remote main agree. Merge commit has zero check runs and zero status contexts. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr119-postmerge-identity.log`; SHA-256 `b2dc07967c41a795ddb136fdb519741431da4979c7b9cd152d1501430fb87e1f`; log captured at `2026-10-21T20:22:34Z`. |
 
 PLAN.md and the plan2 copy remain unchanged. The PR closes no production M3 exit item and leaves M4–M12 open.
+
+
+### PR #120 merge and post-merge identity verification
+
+PR #120 updated only the goal ledgers with the merge and post-merge identity of PR #119. Its exact head was `7b3516fd4bac4ca4d0ae400841f48659abb349fb`, tree `6fc58e4c7cd3b80b5d1a5476a3abd4cf7045fe46`, based on PR #119 merge `a3dbb5d610b90045348185ccdb1071f53d0e6868`. The private PR body matched that exact head/tree/base. Independent strict review confirmed the full documentation diff, cited PR #119 log/hash/time and tree identity, unchanged plan hashes, and accurate open M3/M4–M12 limits; it found zero actionable findings and scored **8/10**. The PR was marked Ready and squash-merged unchanged as `4c66ec97824745601963f49093a65ab24319c7b5`.
+
+Post-merge identity capture reports PR #120 `MERGED` at `2026-10-21T20:24:48Z`, local and remote `main` at the merge SHA, and the merge tree identical to the reviewed tree. `git show --check` passed. GitHub returned zero check runs and zero status contexts for the merge commit; no workflow was manually started. This was documentation-only, so product build/tests/integration/runtime were not rerun; the same-tree product evidence from PR #118 remains the latest product verification.
+
+| Gate | Command / scope | Result | Persistent evidence |
+|---|---|---|---|
+| PR #120 exact reviewed/merged tree | `gh pr view 120 --json number,state,isDraft,mergedAt,mergeCommit,headRefOid,baseRefName,url`; `git rev-parse HEAD HEAD^6fc58e4c7cd3b80b5d1a5476a3abd4cf7045fe46 origin/main origin/main^6fc58e4c7cd3b80b5d1a5476a3abd4cf7045fe46`; `git show --check --oneline 4c66ec97824745601963f49093a65ab24319c7b5`; `git ls-remote origin refs/heads/main`; GitHub check-runs/status APIs on merge commit. | Pass. PR #120 exact reviewed head `7b3516fd4bac4ca4d0ae400841f48659abb349fb` / tree `6fc58e4c7cd3b80b5d1a5476a3abd4cf7045fe46` merged as `4c66ec97824745601963f49093a65ab24319c7b5` with the identical tree. Merge commit has zero check runs and zero status contexts. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr120-postmerge-identity.log`; SHA-256 `a0b311ca23b31a16096dc574fb4ab2a60acd35f018b0f61cb10aef1d6db70b5e`; log captured at `2026-10-21T20:25:02Z`. |
+
+No architecture or product source changed; the PR closes no M3 exit condition and leaves M4–M12 open.
