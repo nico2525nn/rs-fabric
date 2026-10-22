@@ -2054,6 +2054,34 @@ impl JavaCallbackRuntime {
                     "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={parsed}"
                 ));
             }
+            if let Ok(sequence) =
+                std::env::var("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE")
+            {
+                if !m3_rust_world_time_probe {
+                    return Err(
+                        "world-time disconnect-save injection requires the Rust-world-time probe"
+                            .into(),
+                    );
+                }
+                if std::env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE")
+                    .is_some()
+                {
+                    return Err(
+                        "world-time disconnect-save and finish-failure injections are mutually exclusive".into(),
+                    );
+                }
+                let parsed = sequence.parse::<u64>().map_err(|error| {
+                    format!("world-time disconnect-save injection sequence is invalid: {error}")
+                })?;
+                if parsed == 0 || parsed.to_string() != sequence {
+                    return Err(
+                        "world-time disconnect-save injection sequence is not canonical".into(),
+                    );
+                }
+                jvm_options.push(format!(
+                    "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence={parsed}"
+                ));
+            }
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()

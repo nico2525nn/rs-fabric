@@ -1,6 +1,11 @@
 package dev.rsfabric.frontend;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
@@ -27,6 +32,9 @@ public final class M3WorldTimeSaveFence {
         private boolean deferredSave;
         private boolean quarantined;
         private boolean chunkQuarantineReported;
+        private final Set<Object> deferredPlayerSaveIdentities =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        private final List<Object> deferredPlayerSaves = new ArrayList<>();
     }
 
     private static final Map<Object, State> STATES = new WeakHashMap<>();
@@ -79,6 +87,27 @@ public final class M3WorldTimeSaveFence {
     /** Blocks player NBT, statistics, and advancement writes through PlayerManager. */
     public static synchronized SaveDecision beforePlayerSave(Object server) {
         return beforeWorldPersistence(server);
+    }
+
+    /** Retains an individual player save request so disconnect removal cannot erase it. */
+    public static synchronized SaveDecision beforePlayerSave(Object server, Object player) {
+        SaveDecision decision = beforeWorldPersistence(server);
+        if (decision == SaveDecision.DEFER && player != null) {
+            State state = STATES.get(server);
+            if (state != null && state.deferredPlayerSaveIdentities.add(player)) {
+                state.deferredPlayerSaves.add(player);
+            }
+        }
+        return decision;
+    }
+
+    /** Returns individual save requests only after the matching tick is acknowledged. */
+    public static synchronized List<Object> deferredPlayerSaves(Object server) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || state.quarantined || state.pendingSequence != 0) {
+            return List.of();
+        }
+        return List.copyOf(state.deferredPlayerSaves);
     }
 
     /** Blocks direct chunk serialization that can bypass ServerWorld.save during shutdown. */
@@ -155,6 +184,8 @@ public final class M3WorldTimeSaveFence {
             return;
         }
         state.deferredSave = false;
+        state.deferredPlayerSaves.clear();
+        state.deferredPlayerSaveIdentities.clear();
         STATES.remove(server);
     }
 
@@ -173,6 +204,8 @@ public final class M3WorldTimeSaveFence {
             return;
         }
         state.quarantined = true;
+        state.deferredPlayerSaves.clear();
+        state.deferredPlayerSaveIdentities.clear();
         if (state.pendingSequence == 0) {
             state.pendingSequence = sequence;
         }

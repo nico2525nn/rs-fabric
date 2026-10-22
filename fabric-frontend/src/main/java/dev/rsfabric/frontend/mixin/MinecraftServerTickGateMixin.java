@@ -6,11 +6,13 @@ import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
 import dev.rsfabric.frontend.M3ChunkSerializerRegionWriteCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import dev.rsfabric.frontend.M3PlayerManagerSaveInvoker;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -145,10 +147,27 @@ public abstract class MinecraftServerTickGateMixin {
                 server,
                 sequence,
                 () -> {
-                    // PlayerManager can save playerdata, stats, and advancements before the
-                    // server/world save. Replay the whole vanilla persistence request only after
-                    // Rust commits and before a guarded unload callback can run.
-                    server.getPlayerManager().saveAllPlayerData();
+                    // A disconnect save is called before PlayerManager removes the player, so
+                    // saveAllPlayerData alone cannot replay it after the tick acknowledgement.
+                    // Persist detached instances first; the aggregate call covers players still
+                    // connected and preserves the original server-save ordering.
+                    var playerManager = server.getPlayerManager();
+                    for (Object deferred : M3WorldTimeSaveFence.deferredPlayerSaves(server)) {
+                        ServerPlayerEntity player = (ServerPlayerEntity) deferred;
+                        if (playerManager.getPlayer(player.getUuid()) == null) {
+                            ((M3PlayerManagerSaveInvoker) playerManager).rsfabric$invokeSavePlayerData(player);
+                            // PlayerManager.remove drops its UUID keyed stats/advancement maps
+                            // after the fenced save returns. Replay these still-live player-owned
+                            // handlers directly so disconnect cannot discard their final state.
+                            player.getStatHandler().save();
+                            player.getAdvancementTracker().save();
+                            System.err.printf(
+                                    "RS_FABRIC_M3_PLAYER_SAVE_REPLAYED_DISCONNECTED sequence=%d uuid=%s%n",
+                                    sequence,
+                                    player.getUuid());
+                        }
+                    }
+                    playerManager.saveAllPlayerData();
                     if (!server.saveAll(true, false, false)) {
                         System.err.println(
                                 "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false");
