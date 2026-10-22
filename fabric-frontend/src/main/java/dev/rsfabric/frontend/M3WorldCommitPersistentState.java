@@ -45,6 +45,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final long MAX_PARTICIPANT_FILE_BYTES = 64 * 1024;
     private static final long MAX_PARTICIPANT_NBT_BYTES = 1024 * 1024;
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
+    private static final String FORCE_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -224,6 +225,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     /** In-memory proof that both durable artifacts were forced again after Minecraft's complete world flush. */
     private String forcedFlushParticipantReceipt = "";
     private String forcedFlushRegionReceipt = "";
+    /** Keeps an ambiguous region write frozen until process restart can reconcile the WAL. */
+    private String failedRegionWriteReceipt = "";
 
     private M3WorldCommitPersistentState() {}
 
@@ -252,6 +255,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int afterBlockStateId) {
         requireServerThread(server, "stage an M3 applied commit");
         M3WorldCommitPersistentState state = state(server);
+        if (!state.failedRegionWriteReceipt.isEmpty()) {
+            throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
+        }
         Snapshot previous = state.latestSnapshot();
         long expectedRevision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
         if ((previous != null && !previous.worldId().equals(transaction.worldId()))
@@ -282,6 +288,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         state.forcedRegionReceipt = "";
         state.forcedFlushParticipantReceipt = "";
         state.forcedFlushRegionReceipt = "";
+        state.failedRegionWriteReceipt = "";
         state.markDirty();
         return snapshot;
     }
@@ -331,8 +338,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 region write began without its forced write-ahead intent");
         }
         try {
-            M3FileSystemDurability.forceFileAndParent(
-                    markerRegionPath(server, chunk), M3FileSystemDurability.Artifact.REGION);
+            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
         } catch (IOException error) {
             throw new IllegalStateException("could not force the exact M3 marker region file and directory", error);
         }
@@ -341,6 +347,39 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "RS_FABRIC_M3_REGION_WRITE_FORCED revision=%d chunk_x=%d chunk_z=%d "
                         + "file_force=true directory_force=true digest=%s%n",
                 pending.revision(), chunk.getPos().x, chunk.getPos().z, pending.digest());
+    }
+
+    /** Identifies the exact failed candidate whose WAL must remain unpromoted during shutdown. */
+    public static boolean hasLatchedRegionWriteFailure(
+            MinecraftServer server, ServerWorld world, Chunk chunk) {
+        requireServerThread(server, "inspect a failed M3 region write");
+        if (world == null || chunk == null || world != server.getOverworld()) {
+            return false;
+        }
+        M3WorldCommitPersistentState state = state(server);
+        Snapshot pending = state.pendingSnapshot();
+        return pending != null
+                && pending.encode().equals(state.failedRegionWriteReceipt)
+                && isSnapshotChunk(chunk, pending);
+    }
+
+    /** Latches an exact marker write failure, including an exception joining the storage worker. */
+    public static void recordRegionWriteFailure(
+            MinecraftServer server, ServerWorld world, Chunk chunk, RuntimeException failure) {
+        requireServerThread(server, "record an M3 region write failure");
+        if (failure == null || !hasPendingChunkSave(server, world, chunk)) {
+            throw new IllegalStateException("M3 region write failure has no exact pending marker", failure);
+        }
+        M3WorldCommitPersistentState state = state(server);
+        Snapshot pending = state.pendingSnapshot();
+        boolean firstFailure = !pending.encode().equals(state.failedRegionWriteReceipt);
+        state.failedRegionWriteReceipt = pending.encode();
+        state.forcedRegionReceipt = "";
+        if (firstFailure) {
+            System.err.printf(
+                    "RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision=%d chunk_x=%d chunk_z=%d error=%s%n",
+                    pending.revision(), chunk.getPos().x, chunk.getPos().z, failure.getClass().getName());
+        }
     }
 
     /** Identifies the exact queued marker chunk whose storage worker must be joined. */
@@ -655,6 +694,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return server.getSavePath(WorldSavePath.ROOT)
                 .resolve("region")
                 .resolve("r." + (chunkX >> 5) + "." + (chunkZ >> 5) + ".mca");
+    }
+
+    private static void forceCompletedRegionArtifact(Path path) throws IOException {
+        String injection = System.getenv(FORCE_FAILURE_INJECTION_ENV);
+        M3FileSystemDurability.forceFileAndParent(
+                path,
+                M3FileSystemDurability.Artifact.REGION,
+                (artifact, boundary, target) -> {
+                    String point = "region-" + boundary.name().toLowerCase(java.util.Locale.ROOT);
+                    if (point.equals(injection)) {
+                        System.err.printf(
+                                "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=%s boundary=%s%n",
+                                artifact.name().toLowerCase(java.util.Locale.ROOT),
+                                boundary.name().toLowerCase(java.util.Locale.ROOT));
+                        throw new IOException("injected M3 durability force failure at " + point);
+                    }
+                });
     }
 
     private static void forceWorldCommitArtifactsAfterFlush(

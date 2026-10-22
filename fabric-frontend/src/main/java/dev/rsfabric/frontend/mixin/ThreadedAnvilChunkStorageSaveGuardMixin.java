@@ -122,8 +122,23 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         }
         // VersionedChunkStorage.setNbt discards StorageIoWorker's future. Vanilla's completeAll
         // joins that worker; do it for the guarded marker before advancing its durable receipt.
-        ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
-        M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
+        try {
+            ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+            M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
+        } catch (RuntimeException error) {
+            try {
+                M3WorldCommitPersistentState.recordRegionWriteFailure(server, world, chunk, error);
+            } catch (RuntimeException latchError) {
+                error.addSuppressed(latchError);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED chunk_x=%d chunk_z=%d error=%s%n",
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    error.getClass().getName());
+            server.stop(false);
+            return;
+        }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d "
                         + "region_file_force=true region_directory_force=true%n",
@@ -172,6 +187,14 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         boolean guarded = M3GuardedChunkSaveResult.complete(
                 world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
         if (!saved || !guarded) {
+            return;
+        }
+        if (M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(world.getServer(), world, chunk)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED chunk_x=%d chunk_z=%d "
+                            + "vanilla_save_completed=true durable_receipt=false restart_reconciliation_required=true%n",
+                    chunk.getPos().x,
+                    chunk.getPos().z);
             return;
         }
         try {
