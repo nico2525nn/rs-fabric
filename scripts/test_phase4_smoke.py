@@ -1198,6 +1198,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertEqual(("m3-tick-gate-deny",), selected_smoke_modes(m3_tick_gate_deny=True))
         self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(
+                m3_tick_gate=True,
+                m3_rust_world_time_finish_failure=True,
+            ),
+        )
+        self.assertEqual(
             ("m3-tick-gate", "m3-tick-gate-deny"),
             selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),
         )

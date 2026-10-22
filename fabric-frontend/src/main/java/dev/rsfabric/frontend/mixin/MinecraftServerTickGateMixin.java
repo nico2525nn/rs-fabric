@@ -9,6 +9,7 @@ import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
+import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -123,7 +124,9 @@ public abstract class MinecraftServerTickGateMixin {
         if (sequence <= 0) {
             return;
         }
-        if (!M3TickTransactionApplier.completeServerTick((MinecraftServer) (Object) this)) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        if (!M3TickTransactionApplier.completeServerTick(server)) {
+            M3WorldTimeSaveFence.reject(server, sequence, "tick-phase-incomplete");
             System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=phase-boundary-incomplete ticks=%d%n", ticks);
             stop(false);
             return;
@@ -132,12 +135,13 @@ public abstract class MinecraftServerTickGateMixin {
         Object acknowledged = rsfabric$invokeBridge(
                 "acknowledgeM3Tick", new Class<?>[] {Object.class, long.class, int.class}, this, sequence, ticks);
         if (!Boolean.TRUE.equals(acknowledged)) {
+            M3WorldTimeSaveFence.reject(
+                    (MinecraftServer) (Object) this, sequence, "rust-tick-acknowledgement-rejected");
             System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=%d%n", ticks);
             stop(false);
             return;
         }
-        MinecraftServer server = (MinecraftServer) (Object) this;
-        M3AcknowledgedTickPostCommit.finish(
+        boolean postCommitAccepted = M3AcknowledgedTickPostCommit.finish(
                 server,
                 sequence,
                 () -> {
@@ -150,9 +154,44 @@ public abstract class MinecraftServerTickGateMixin {
                     }
                 },
                 () -> M3DeferredChunkUnloads.retryAll(server));
+        if (!postCommitAccepted) {
+            M3WorldTimeSaveFence.reject(server, sequence, "post-commit-save-fence-rejected");
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=%d%n",
+                    sequence);
+            stop(false);
+            return;
+        }
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerRegionWriteCrashProbe.afterAcknowledgedTick(server);
+    }
+
+    @Inject(
+            method = "save(ZZZ)Z",
+            at = @At("HEAD"),
+            cancellable = true,
+            require = 1,
+            expect = 1)
+    private void rsfabric$deferOrQuarantineUnacknowledgedRustWorldTimeSave(
+            boolean suppressLogs,
+            boolean flush,
+            boolean force,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        M3WorldTimeSaveFence.SaveDecision decision = M3WorldTimeSaveFence.beforeServerSave(server, flush);
+        if (decision == M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_SERVER_SAVE_%s sequence=%d flush=%s reason=%s%n",
+                decision == M3WorldTimeSaveFence.SaveDecision.QUARANTINE ? "QUARANTINED" : "DEFERRED",
+                M3WorldTimeSaveFence.pendingSequence(server),
+                flush,
+                decision == M3WorldTimeSaveFence.SaveDecision.QUARANTINE
+                        ? "unacknowledged-world-time"
+                        : "rust-tick-unacknowledged");
+        callbackInfo.setReturnValue(false);
     }
 
     @Inject(
@@ -166,6 +205,7 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         if (callbackInfo.getReturnValueZ()) {
+            M3WorldTimeSaveFence.completeDeferredSave((MinecraftServer) (Object) this);
             M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave((MinecraftServer) (Object) this);
         }
     }

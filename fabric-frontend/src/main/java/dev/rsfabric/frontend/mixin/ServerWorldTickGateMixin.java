@@ -2,6 +2,7 @@ package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
+import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ProgressListener;
@@ -18,6 +19,7 @@ public abstract class ServerWorldTickGateMixin {
     @Inject(
             method = "save(Lnet/minecraft/util/ProgressListener;ZZ)V",
             at = @At("HEAD"),
+            cancellable = true,
             require = 1,
             expect = 1)
     private void rsfabric$recordSaveForReplayAfterM3Acknowledgement(
@@ -27,6 +29,18 @@ public abstract class ServerWorldTickGateMixin {
             CallbackInfo callbackInfo) {
         ServerWorld world = (ServerWorld) (Object) this;
         MinecraftServer server = world.getServer();
+        M3WorldTimeSaveFence.SaveDecision timeSaveDecision = M3WorldTimeSaveFence.beforeWorldSave(server);
+        if (timeSaveDecision != M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_WORLD_SAVE_%s sequence=%d dimension=%s%n",
+                    timeSaveDecision == M3WorldTimeSaveFence.SaveDecision.QUARANTINE
+                            ? "QUARANTINED"
+                            : "DEFERRED",
+                    M3WorldTimeSaveFence.pendingSequence(server),
+                    world.getRegistryKey().getValue());
+            callbackInfo.cancel();
+            return;
+        }
         M3UnsafeWorldSaveGuard.beginWorldChunkSavePass(server, world, savingDisabled);
         if (!M3UnsafeWorldSaveGuard.shouldDeferWorldSaveReplay(server, world)) {
             return;

@@ -60,6 +60,8 @@ M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
 M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE = "m3-world-commit-queued-crash-reload"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE = "m3-world-commit-region-write-crash"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE = "m3-world-commit-region-write-crash-reload"
+M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE = "m3-rust-world-time-finish-failure"
+M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
 M3_PERSISTED_DIAMOND_COUNT = 3
 M3_PLAYER_INVENTORY_SLOT = 0
@@ -2043,6 +2045,7 @@ def launch_scenario(
     existing_run_directory=None,
     java_world_authority_ticks=False,
     rust_world_time_domain=False,
+    rust_world_time_finish_failure=False,
     m3_chunk_serializer_failure=False,
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
@@ -2443,6 +2446,7 @@ def launch_scenario(
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
     environment["RS_FABRIC_PHASE4_MODE"] = (
         "phase10" if mode in ("phase10-restart", "phase11")
+        else M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE if rust_world_time_finish_failure
         else "m3-rust-world-time" if rust_world_time_domain
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
         else mode
@@ -2481,6 +2485,11 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE", None)
+    if rust_world_time_finish_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
+        )
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -2601,6 +2610,9 @@ def launch_scenario(
     observed_action_persistence_state_id = None
     m3_player_action_persistence_player_uuid = None
     m3_failure_client_output = None
+    world_time_failure_level_data_baseline = None
+    world_time_failure_region_baseline = None
+    world_time_failure_region_baseline_exists = False
     completed_marker = {
         "noop": "PHASE4_NOOP_GUARD_OK",
         "tick": "PHASE4_TICK_CALLBACK_OK",
@@ -2613,6 +2625,7 @@ def launch_scenario(
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
         "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
         "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+        M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE: "RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE",
         "m3-rust-player-session": "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         M3_PLAYER_ACTION_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         M3_PLAYER_FABRIC_MOD_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
@@ -2715,6 +2728,7 @@ def launch_scenario(
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_READY",
             "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE: "RS_FABRIC_M3_TICK_GATE_READY",
             "m3-rust-player-session": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_ACTION_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_FABRIC_MOD_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
@@ -2767,6 +2781,12 @@ def launch_scenario(
                 "Minecraft must load and save the same custom level-name root claimed by Rust; "
                 f"custom={custom_level_data}, default={default_level_data}"
             )
+        if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+            world_time_failure_level_data_baseline = sha256_file(custom_level_data)
+            failure_region_file = run_directory / "phase8-custom-world" / "region" / "r.0.0.mca"
+            world_time_failure_region_baseline_exists = failure_region_file.is_file()
+            if world_time_failure_region_baseline_exists:
+                world_time_failure_region_baseline = sha256_file(failure_region_file)
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready or "")
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready or "")
         if m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash or m3_chunk_region_write_crash:
@@ -2834,7 +2854,7 @@ def launch_scenario(
             completion = ready
         else:
             try:
-                server_port = java_port if mode == "m3-tick-gate" else rust_port
+                server_port = java_port if mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) else rust_port
                 if mode in M3_FAILURE_MODES:
                     overflow_packet_count = None
                     overflow_book_update_packet_id = None
@@ -2925,22 +2945,37 @@ def launch_scenario(
                         ]
                         if username is not None:
                             command.extend(["--username", username])
-                        if mode == "m3-tick-gate" and not rust_world_time_domain:
+                        if mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and not rust_world_time_domain:
                             # Vanilla sends its first keep-alive later and sends more
                             # per-tick packets than the bounded Rust Only fixture.
                             marker_position = m3_marker_position(seen)
                             command.extend(
-                                ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
+                                [
+                                    "--timeout",
+                                    "120" if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE else "60",
+                                    "--allow-variable-spawn",
+                                    "--fabric-server-budget",
+                                ]
                             )
                             command.extend(
                                 ["--expect-block-update", ",".join(map(str, marker_position))]
                             )
-                        elif mode == "m3-tick-gate" and rust_world_time_domain:
+                        elif mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and rust_world_time_domain:
                             # The world-time authority fixture intentionally has no marker
-                            # chunk; still exercise a real protocol client handshake.
+                            # chunk; still exercise a real protocol client handshake. The
+                            # injected finish failure happens after the connected client's
+                            # full login/chunk exchange, so keep its socket alive long
+                            # enough to reach the configured Rust sequence.
                             command.extend(
-                                ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
+                                [
+                                    "--timeout",
+                                    "120" if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE else "60",
+                                    "--allow-variable-spawn",
+                                    "--fabric-server-budget",
+                                ]
                             )
+                        if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+                            command.append("--hold-open-until-disconnect")
                         elif mode in (
                             "m3-rust-player-session",
                             M3_PLAYER_RECONNECT_MODE,
@@ -3193,20 +3228,25 @@ def launch_scenario(
                             client_command,
                             cwd=repository,
                             env=environment,
-                            check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                    and mode not in M3_PLAYER_PERSISTENCE_MODES
                                    and mode not in M3_PLAYER_ACTION_PERSISTENCE_MODES),
                             timeout=300,
-                            capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                     M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                             or mode in M3_PLAYER_PERSISTENCE_MODES
                                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                           M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                   or mode in M3_PLAYER_PERSISTENCE_MODES
                                   or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
-                            errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
                         )
@@ -3214,6 +3254,7 @@ def launch_scenario(
                             mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
+                            or mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
                         ):
                             print(client_result.stdout, end="" if client_result.stdout.endswith("\n") else "\n")
                             if client_result.stderr:
@@ -3225,6 +3266,8 @@ def launch_scenario(
                                     output=client_result.stdout,
                                     stderr=client_result.stderr,
                                 )
+                            if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+                                m3_failure_client_output = client_result.stdout
                             if mode in (
                                 M3_PLAYER_ACTION_MODE,
                                 M3_PLAYER_FABRIC_MOD_MODE,
@@ -3239,7 +3282,9 @@ def launch_scenario(
                                     "Protocol 763 client did not observe the Java glass update, both action "
                                     f"acknowledgements, and final state {expected_final_state_id}"
                                 )
-                            if mode in (
+                            if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+                                pass
+                            elif mode in (
                                 M3_PLAYER_ACTION_MODE,
                                 M3_PLAYER_FABRIC_MOD_MODE,
                                 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -3302,7 +3347,7 @@ def launch_scenario(
             finally:
                 # Always release an M3 permit wait or the Phase 4 protocol gate.
                 protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
-                if mode in M3_FAILURE_MODES:
+                if mode in M3_FAILURE_MODES or mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
                     print("M3_FAILURE_PROTOCOL_GATE_RELEASED", flush=True)
 
             completion = read_until(
@@ -3770,6 +3815,88 @@ def launch_scenario(
                     "M3 region-write crash did not halt after worker completion and before participant promotion: "
                     f"exit={process.returncode} output={combined[-6000:]}"
                 )
+        elif mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+            failure = re.search(
+                r"RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE rust_grants=(\d+) "
+                r"java_acks=(\d+) failure=Some\(Cancelled\) unacknowledged_ticks=1",
+                combined,
+            )
+            injected = re.search(
+                r"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=(\d+) "
+                r"stage=after-game-time-and-scheduled-events",
+                combined,
+            )
+            quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
+                r"reason=world-time-transaction-rejected",
+                combined,
+            )
+            server_save_quarantined = re.search(
+                r"RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=(\d+) flush=(?:true|false) "
+                r"reason=unacknowledged-world-time",
+                combined,
+            )
+            chunk_save_quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=(\d+)",
+                combined,
+            )
+            scheduled_event = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=(\d+) "
+                r"event=rsfabric:m3-world-time-failure scheduled_time=(\d+) "
+                r"dimension=minecraft:overworld position=BlockPos\{x=0, y=300, z=0\} "
+                r"before=minecraft:air after=minecraft:gold_block",
+                combined,
+            )
+            failure_region_file = run_directory / "phase8-custom-world" / "region" / "r.0.0.mca"
+            region_after_exists = failure_region_file.is_file()
+            region_unchanged = region_after_exists == world_time_failure_region_baseline_exists and (
+                not region_after_exists or sha256_file(failure_region_file) == world_time_failure_region_baseline
+            )
+            if (
+                not failure
+                or not injected
+                or not quarantined
+                or not server_save_quarantined
+                or not chunk_save_quarantined
+                or not scheduled_event
+                or scheduled_event.group(1) != injected.group(1)
+                or scheduled_event.group(2) != injected.group(1)
+                or int(failure.group(1)) - int(failure.group(2)) != 1
+                or int(failure.group(1)) < 40
+                or injected.group(1) != str(M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE)
+                or quarantined.group(1) != injected.group(1)
+                or server_save_quarantined.group(1) != injected.group(1)
+                or chunk_save_quarantined.group(1) != injected.group(1)
+                or world_time_failure_level_data_baseline is None
+                or sha256_file(custom_level_data) != world_time_failure_level_data_baseline
+                or not region_unchanged
+                or "All dimensions are saved" in combined
+                or "RS_FABRIC_M3_TICK_GATE_COMPLETE" in combined
+                or not m3_failure_client_output
+                or combined.count("RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=") != 1
+                or "STATUS_OK version=1.20.1 protocol=763" not in m3_failure_client_output
+                or "LOGIN_AND_CHUNKS_OK " not in m3_failure_client_output
+            ):
+                raise AssertionError(
+                    "the live Rust world-time failure did not quarantine the partially applied scheduled event "
+                    "from whole-world and direct-chunk persistence: "
+                    f"failure={failure and failure.groups()} injected={injected and injected.groups()} "
+                    f"quarantine={quarantined and quarantined.groups()} "
+                    f"server_save={server_save_quarantined and server_save_quarantined.groups()} "
+                    f"chunk_save={chunk_save_quarantined and chunk_save_quarantined.groups()} "
+                    f"scheduled_event={scheduled_event and scheduled_event.groups()} "
+                    f"level_baseline={world_time_failure_level_data_baseline} "
+                    f"level_after={custom_level_data.is_file() and sha256_file(custom_level_data)} "
+                    f"region_baseline_exists={world_time_failure_region_baseline_exists} "
+                    f"region_baseline={world_time_failure_region_baseline} "
+                    f"region_after_exists={region_after_exists} "
+                    f"region_after={failure_region_file.is_file() and sha256_file(failure_region_file)} "
+                    f"region_unchanged={region_unchanged} "
+                    f"client={m3_failure_client_output} output={combined[-6000:]}"
+                )
+            status = process.wait(timeout=30)
+            if status != 0:
+                raise AssertionError(f"expected-failure M3 world-time smoke should exit cleanly, got {status}")
         elif mode.startswith("m3-"):
             gate_counts = re.search(
                 r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-world-time|m3-rust-player-session) "
@@ -5557,6 +5684,7 @@ def selected_smoke_modes(
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
+    m3_rust_world_time_finish_failure=False,
 ):
     if (
         m3_tick_gate
@@ -5582,6 +5710,7 @@ def selected_smoke_modes(
         or m3_rust_transport_failure
         or m3_whitelist_deny
         or m3_prestart_transport_failure
+        or m3_rust_world_time_finish_failure
     ):
         if any(
             (
@@ -5597,7 +5726,9 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_tick_gate or m3_chunk_serializer_failure:
+        if m3_rust_world_time_finish_failure:
+            modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+        elif m3_tick_gate or m3_chunk_serializer_failure:
             modes.append("m3-tick-gate")
         if m3_tick_gate_deny:
             modes.append("m3-tick-gate-deny")
@@ -5721,6 +5852,7 @@ def run_smoke(
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_domain=False,
+    m3_rust_world_time_finish_failure=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -5754,6 +5886,7 @@ def run_smoke(
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
         m3_player_action_persistence,
+        m3_rust_world_time_finish_failure,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -5761,8 +5894,13 @@ def run_smoke(
             "--m3-player-persistence or --m3-player-action-persistence "
             "(persist glass baseline, restart and verify, break, then restart and verify air)"
         )
-    if m3_rust_world_time_domain and modes != ("m3-tick-gate",):
+    if m3_rust_world_time_domain and modes not in (
+        ("m3-tick-gate",),
+        (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+    ):
         raise ValueError("--m3-rust-world-time-domain is one isolated M3 tick-gate scenario")
+    if m3_rust_world_time_finish_failure and not m3_rust_world_time_domain:
+        raise ValueError("--m3-rust-world-time-finish-failure requires --m3-rust-world-time-domain")
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
@@ -5974,6 +6112,7 @@ def run_smoke(
             preserve_scenario=(
                 mode in (
                     "phase10",
+                    M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
                     M3_PLAYER_PERSISTENCE_SEED_MODE,
                     M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
                     M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -6011,8 +6150,11 @@ def run_smoke(
             java_world_authority_ticks=(
                 (m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES)
                 or (m3_rust_world_time_domain and mode == "m3-tick-gate")
+                or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
             ),
-            rust_world_time_domain=m3_rust_world_time_domain and mode == "m3-tick-gate",
+            rust_world_time_domain=m3_rust_world_time_domain
+            and mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
+            rust_world_time_finish_failure=(mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE),
@@ -6073,6 +6215,8 @@ def run_smoke(
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     elif m3_player_persistence:
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_rust_world_time_finish_failure:
+        print("M3_RUST_WORLD_TIME_FAILURE_SAVE_QUARANTINE_AND_PROTOCOL_OK")
     elif m3_world_commit_restart:
         print("M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK")
     elif m3_chunk_serializer_crash_restart:
@@ -6190,6 +6334,14 @@ if __name__ == "__main__":
         help="assign only the Overworld time domain to Rust and prove live Java fallback for all other loaded worlds",
     )
     parser.add_argument(
+        "--m3-rust-world-time-finish-failure",
+        action="store_true",
+        help=(
+            "inject failure after Rust's game-time value and scheduled events, then prove the unacknowledged "
+            "world is quarantined from shutdown persistence"
+        ),
+    )
+    parser.add_argument(
         "--m3-player-action-persistence",
         action="store_true",
         help=(
@@ -6272,7 +6424,11 @@ if __name__ == "__main__":
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
         phase10_only=arguments.phase10_only,
         phase11_only=arguments.phase11_only,
-        m3_tick_gate=arguments.m3_tick_gate or arguments.m3_rust_world_time_domain,
+        m3_tick_gate=(
+            arguments.m3_tick_gate
+            or arguments.m3_rust_world_time_domain
+            or arguments.m3_rust_world_time_finish_failure
+        ),
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
         m3_player_action=arguments.m3_player_action,
@@ -6283,7 +6439,10 @@ if __name__ == "__main__":
         m3_player_queue_overflow=arguments.m3_player_queue_overflow,
         m3_player_queue_byte_overflow=arguments.m3_player_queue_byte_overflow,
         m3_java_world_authority_ticks=arguments.m3_java_world_authority_ticks,
-        m3_rust_world_time_domain=arguments.m3_rust_world_time_domain,
+        m3_rust_world_time_domain=(
+            arguments.m3_rust_world_time_domain or arguments.m3_rust_world_time_finish_failure
+        ),
+        m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,
