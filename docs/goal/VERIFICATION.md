@@ -2667,6 +2667,4 @@ This docs-only PR records PR #133's final independent review, exact-tree squash 
 | Gate | Command / result | Persistent evidence |
 |---|---|---|
 | Pre-push ledger validation | `git diff --check` passed; `git diff --quiet origin/main -- PLAN.md docs/goal/MASTER_PLAN.md` passed; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` passed all 145 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr134-docs-prepush-python-final.log`; SHA-256 `4ed2b06dcf6c801074d8555d6d27489da1e05e0de94f975fb179a8164c3efd2e`. |
-
-| Gate | Command / result | Persistent evidence |
-|---|---|---|
+| Exact pushed-head validation (historical after this ledger correction) | PR #134 head `ec5ce393b626dc90e53868a0b9d96b5063ddfd55` / tree `946d8f092fbab1c32b47287900e6c8cb9c21a7d7` passed `git diff --check origin/main...HEAD`, the plan identity diff check, and all 145 Python tests. The run predates this documentation-only correction and is recorded against that exact head. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr134-docs-exact-head-python-final.log`; SHA-256 `f2cbcaf5c51220a5087dc2a5e1339bb7147be3bf72c2245dd0d4c2fd6945e140`. |
