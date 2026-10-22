@@ -1,6 +1,6 @@
 # Goal Blockers and Risks
 
-2026-10-22T03:35:59Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+2026-10-22T03:45:39Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
@@ -20,8 +20,8 @@
 
 ## Environment risks
 
-- D drive: 43 GiB free, 92% used at 2026-10-21 14:13 UTC; current `/home` free space is 26 GiB. Existing shared caches/build targets are large. Keep outputs and `TMPDIR` on persistent storage, do not delete caches belonging to other worktrees, and recheck free space before builds/soaks.
-- `/tmp` is a 31 GiB tmpfs; current goal commands set `TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp` on persistent ext4 storage. Build outputs and external caches remain on persistent disks.
+- D drive: about 40 GiB free, 92% used on 2026-10-22; it is mounted as `fuseblk` (NTFS/FUSE). Large build outputs and caches stay there, but atomic directory cleanup tests exposed unreliable `TMPDIR` behavior on this mount. `/home` has about 6.8 GiB free; small Python test temporaries and bytecode use `/home/nico/.cache/rs-fabric-goal-m3/{tmp,pycache}` on persistent ext4. Recheck free space before builds/soaks and do not delete caches belonging to other worktrees.
+- `/tmp` is a 31 GiB tmpfs; no large artifact or cache is placed there. Build outputs and external caches remain on persistent disks.
 - Java 17 and Java 25 are installed. Exact paths and Gradle pins are in `VERIFICATION.md`.
 - GitHub automatically created four PR checks for PR #67, but every hosted job failed before starting because the account has a billing/spending-limit restriction. Local Rust/JNI, Java, Python, and real-Minecraft equivalents passed; do not initiate retries while this account restriction remains.
 - Existing normal-feature Rust compilation emits dead-code warnings when `jvm-callback` is disabled. This is observed baseline output; it is not evidence of test failure. Reassess warnings with feature-aware Clippy and tests, without hiding substantive diagnostics.
