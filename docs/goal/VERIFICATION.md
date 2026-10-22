@@ -2623,3 +2623,26 @@ This docs-only PR records PR #131's independent review and exact-tree merge stat
 | Gate | Command / result | Persistent evidence |
 |---|---|---|
 | Ledger validation | `git diff --check` passed; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` passed all 145 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr132-docs-python-final.log`; SHA-256 `f4c4404865254355eace86b4f557ea9b6010dd4cce3f3ebe7f9b2702d05ef95c`. |
+
+## PR #132 independent review, merge and post-merge verification
+
+The independent strict review checked exact head `74eebaf14db259b8ca3b7b8fc89a5d81ba76339f` / tree `c5e4dc0dcc42f6d2be02da77ae3add13027bda14` against base `bd24ab85aae4a1ee0fcbd3f47bbff22b675d2998` / tree `fd191355672350a5c450ce59cd210fc39668819a`. It found zero actionable findings and scored **8/10**. The reviewer verified PR #131's exact review and merge evidence, the three-file docs-only scope, the post-merge checkpoint, and empty hosted-check state. The PR was private and open against `main`; its head still matched the reviewed SHA at merge time.
+
+PR #132 squash-merged as `4628c562d5f1cae8325799ae0d10a9600f67bad5`. The reviewed head, squash merge and local/remote `main` resolve to tree `c5e4dc0dcc42f6d2be02da77ae3add13027bda14`. No source or plan file changed. Local post-merge `git diff --check` passed and the full Python suite passed all 145 tests with `TMPDIR` and Python bytecode cache on persistent storage. GitHub reported zero check runs, status contexts and workflow runs for the reviewed head; Actions were not used.
+
+| Gate | Exact command / scope | Result | Persistent evidence |
+|---|---|---|---|
+| Post-merge ledger tests | On merge/main SHA `4628c562d5f1cae8325799ae0d10a9600f67bad5`, `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` | Pass: 145 tests; `git diff --check` pass; captured at `2026-10-22T03:28Z`. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr132-docs-postmerge-python-final.log`; SHA-256 `c7b7d3225276aa747f6b1aef3e4c72c18ab2e2b8326b9baa4c61520adf6277eb`. |
+| Merge identity and hosted work | PR API, `git rev-parse HEAD HEAD^{tree} origin/main origin/main^{tree}`, `git ls-remote origin refs/heads/main`, commit check-runs/status APIs and Actions runs filtered to reviewed head | Pass: PR is `MERGED`; review, squash merge, local main and remote main trees all equal `c5e4dc0dcc42f6d2be02da77ae3add13027bda14`; check runs 0, status contexts 0, Actions runs 0. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr132-postmerge-identity-final.log`; SHA-256 `57c962e4f0593bdacdeb5d204cda9d3bae554658b10c4dcda47ac887f2befafc`. |
+
+PR #132 is documentation-only and closes no product requirement. Keep B-M3 and M4–M12 open.
+
+## PR #133 documentation-ledger validation
+
+This docs-only PR records PR #132's independent review, squash merge, identical main tree, and post-merge local verification. It changes no product source, plan, architecture decision or M0–M12 acceptance condition.
+
+| Gate | Command / result | Persistent evidence |
+|---|---|---|
+| Ledger validation | `git diff --check` passed; `git diff --quiet origin/main -- PLAN.md docs/goal/MASTER_PLAN.md` passed; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` passed all 145 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr133-docs-prepush-python-final.log`; SHA-256 `531a8353488ba33814dd81fae9fa553c84a44b3e8b730fd00c2c92c9aab9421d`. |
+| Prior pushed-head checkpoint (historical) | Head `b8f4183ca0f13b1cd72a0b230e8a518b7369f82a` / tree `619c2a129a45aafd3e562829cf4a075344f98154` passed `git diff --check origin/main...HEAD`, plan-identity diff check, and all 145 Python tests. A later evidence-ledger commit superseded this head. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr133-docs-exact-head-python-final.log`; SHA-256 `fbf39833901957d8f6c3df4abcf56ef5de1688f811375a5dfcbf45aeba778bb4`. |
+| Exact PR #133 pushed-head validation at `984ae49` | Pushed head `984ae496dee7ad0d954e81710d91b7703b5b03ed` / tree `710365551cb9302fe8b470af5a0e58e4abf60a3d` passed `git diff --check origin/main...HEAD`, the `PLAN.md` and `MASTER_PLAN.md` identity diff check, and all 145 Python tests. This result is for that exact pushed head; the next commit qualifies this Markdown evidence only. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr133-docs-review-fix-exact-head-python.log`; SHA-256 `f955b62aec03c94895ae22859d4c2c3aecdab8c6501baf5570b321cd94b2af62`. |
