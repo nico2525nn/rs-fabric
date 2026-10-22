@@ -1,6 +1,6 @@
 # Goal Blockers and Risks
 
-2026-10-22T03:45:39Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+2026-10-22T06:10:25Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
@@ -17,6 +17,8 @@
 | B-M11 | Critical | The repository was changed from public to private on 2026-10-20 to keep verification local and avoid hosted Actions. GitHub reports no project license, no top-level README exists, and no release is listed. The project license still requires the repository owner's explicit choice. | Continue code and documentation work; public distribution cannot complete until licensing terms and required notices are settled. | External decision required for release |
 | B-M12 | Critical | M12's same-head release acceptance has not been met. | Keep the Goal active; audit all acceptance conditions on one RC SHA only after M0–M11 evidence exists. | Open |
 | B-M0-W | Medium | Baseline Clippy exits successfully but reports 26 library / 30 test lints, and the proposed manual CI step currently reports rather than rejects those warnings. | Separate correctness/unsafe warnings from stylistic lints, resolve substantive findings in focused PRs, then decide whether to establish a zero-warning gate without hiding existing debt. | Open |
+
+Latest M3 checkpoint: PR #139's staged-state compare-and-set guard was independently reviewed with zero findings (8/10), merged unchanged as `2c216a6fa646825f27d80b44ed8925bd0535dbec`, and passed same-tree Gradle/JUnit (284 tests), Python (156 tests), Rust/JNI, and real Minecraft tick success/denial checks. It closes only the opt-in Java-written marker conflict case. B-M3 remains open for production Rust mutation and single-writer ownership, exact Java body suppression, full persistence/fault/reload coverage, and the M3 exit matrix.
 
 ## Environment risks
 
