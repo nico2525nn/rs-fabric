@@ -1,5 +1,6 @@
 import gzip
 import importlib.util
+import json
 import os
 import struct
 import sys
@@ -47,6 +48,10 @@ m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_s
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
 validate_m3_player_persistence_manifest = smoke_module.validate_m3_player_persistence_manifest
 read_m3_player_persistence_manifest = smoke_module.read_m3_player_persistence_manifest
+validate_m3_player_action_persistence_manifest = smoke_module.validate_m3_player_action_persistence_manifest
+read_m3_player_action_persistence_manifest = smoke_module.read_m3_player_action_persistence_manifest
+m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
+m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 reject_symlink_path = smoke_module.reject_symlink_path
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
@@ -226,6 +231,150 @@ class M3PersistedReceiptTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_action_persistence_selects_seed_and_same_world_reload(self):
+        modes = selected_smoke_modes(m3_player_action_persistence=True)
+
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            modes,
+        )
+        self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
+        self.assertFalse(
+            m3_java_world_authority_mode_sequence_supported(
+                (*modes, smoke_module.M3_PLAYER_ACTION_MODE)
+            )
+        )
+
+    def test_action_persistence_manifest_requires_exact_bounded_saved_state_identity(self):
+        manifest = {
+            "schema": 1,
+            "position": [-206, 80, 388],
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-1.0.mca",
+            "region_sha256": "b" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000001",
+            "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
+            "playerdata_sha256": "c" * 64,
+        }
+        self.assertIs(
+            manifest,
+            validate_m3_player_action_persistence_manifest(manifest),
+        )
+        baseline_manifest = dict(manifest, block="minecraft:glass", state_id=95)
+        self.assertIs(
+            baseline_manifest,
+            validate_m3_player_action_persistence_manifest(
+                baseline_manifest,
+                expected_block="minecraft:glass",
+            ),
+        )
+        for key, value in (
+            ("state_id", True),
+            ("block", "minecraft:stone"),
+            ("position", [30_000_001, 80, 0]),
+            ("position", [0, 320, 0]),
+            ("region_file", "../r.0.0.mca"),
+            ("playerdata_file", "other-player.dat"),
+        ):
+            invalid = dict(manifest, **{key: value})
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                validate_m3_player_action_persistence_manifest(invalid)
+        with self.assertRaisesRegex(ValueError, "unsupported expected block"):
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:stone")
+
+    def test_action_persistence_manifest_reader_rejects_duplicate_keys_and_symlinks(self):
+        manifest = {
+            "schema": 1,
+            "position": [-206, 80, 388],
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-1.0.mca",
+            "region_sha256": "b" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000001",
+            "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
+            "playerdata_sha256": "c" * 64,
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            path = root / "manifest.json"
+            path.write_text(
+                json.dumps(manifest).replace('"schema": 1,', '"schema": 1, "schema": 1,'),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                read_m3_player_action_persistence_manifest(path)
+
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(manifest, read_m3_player_action_persistence_manifest(path))
+            baseline_manifest = dict(manifest, block="minecraft:glass", state_id=95)
+            path.write_text(json.dumps(baseline_manifest), encoding="utf-8")
+            self.assertEqual(
+                baseline_manifest,
+                read_m3_player_action_persistence_manifest(path, expected_block="minecraft:glass"),
+            )
+            if hasattr(os, "O_NOFOLLOW"):
+                link = root / "manifest-link.json"
+                link.symlink_to(path)
+                with self.assertRaises(OSError):
+                    read_m3_player_action_persistence_manifest(link)
+            if hasattr(os, "mkfifo") and hasattr(os, "O_NONBLOCK"):
+                fifo = root / "manifest-fifo.json"
+                os.mkfifo(fifo)
+                with self.assertRaisesRegex(ValueError, "bounded regular file"):
+                    read_m3_player_action_persistence_manifest(fifo)
+
+    def test_action_persistence_java_evidence_binds_exact_phase_player_and_block(self):
+        player_uuid = "00000000-0000-0000-0000-000000000001"
+        prepare = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:glass state_id=95 "
+            f"loaded=true write=true exact_player=true player_uuid={player_uuid}"
+        )
+        seed = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_VERIFIED "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:glass state_id=95 "
+            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
+        )
+        reload = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:air state_id=0 "
+            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
+        )
+        self.assertEqual(((-206, 80, 388), 95, player_uuid),
+                         m3_player_action_persistence_java_evidence([prepare], "prepare"))
+        self.assertEqual(((-206, 80, 388), 95, player_uuid),
+                         m3_player_action_persistence_java_evidence([seed], "seed"))
+        self.assertEqual(((-206, 80, 388), 0, player_uuid),
+                         m3_player_action_persistence_java_evidence([reload], "reload"))
+        with self.assertRaisesRegex(AssertionError, "requires one exact"):
+            m3_player_action_persistence_java_evidence([seed, seed], "seed")
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_action_persistence_java_evidence([seed.replace("write=false", "write=true")], "seed")
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_action_persistence_java_evidence([reload.replace("write=false", "write=true")], "reload")
+
+    def test_action_persistence_requires_the_exact_mca_chunk_location_entry(self):
+        position = (137, 80, -28)
+        header = bytearray(8192)
+        entry = ((((position[0] >> 4) & 31) + ((position[2] >> 4) & 31) * 32) * 4)
+        header[entry : entry + 4] = (2).to_bytes(3, "big") + bytes((1,))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            region_file = Path(temporary_directory) / "r.0.-1.mca"
+            region_file.write_bytes(header + bytes(4096))
+
+            self.assertTrue(m3_region_file_contains_chunk(region_file, position))
+            self.assertFalse(m3_region_file_contains_chunk(region_file, (0, 80, 0)))
+            header[entry : entry + 4] = (255).to_bytes(3, "big") + bytes((1,))
+            region_file.write_bytes(header + bytes(4096))
+            self.assertFalse(m3_region_file_contains_chunk(region_file, position))
+
     @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
     def test_owned_scenario_reuse_paths_reject_symlink_components(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

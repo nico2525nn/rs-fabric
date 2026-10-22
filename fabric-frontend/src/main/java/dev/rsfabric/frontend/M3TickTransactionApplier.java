@@ -25,6 +25,8 @@ import net.minecraft.util.math.Vec3d;
 public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_PROBE = "rsfabric.m3.playerPersistenceProbe";
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
+    private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
+    private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
     private static final String JAVA_WORLD_AUTHORITY = "rsfabric.m3.javaWorldAuthority";
     private static volatile BlockPos markerPosition;
     private static volatile BlockPos persistencePosition;
@@ -279,6 +281,27 @@ public final class M3TickTransactionApplier {
         }
     }
 
+    private static BlockPos parsePlayerActionPersistencePosition(String value) {
+        if (value == null) {
+            throw new IllegalStateException("M3 player-action persistence reload position is missing");
+        }
+        String[] coordinates = value.split(",", -1);
+        if (coordinates.length != 3) {
+            throw new IllegalStateException("M3 player-action persistence position must be an x,y,z triplet");
+        }
+        try {
+            int x = Integer.parseInt(coordinates[0]);
+            int y = Integer.parseInt(coordinates[1]);
+            int z = Integer.parseInt(coordinates[2]);
+            if (x < -30_000_000 || x > 30_000_000 || y < -64 || y > 319 || z < -30_000_000 || z > 30_000_000) {
+                throw new IllegalStateException("M3 player-action persistence position is outside world bounds");
+            }
+            return new BlockPos(x, y, z);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("M3 player-action persistence position contains a non-integer", error);
+        }
+    }
+
     static BlockPos persistenceProbePosition(BlockPos markerPosition) {
         int localX = markerPosition.getX() & 15;
         return markerPosition.add(localX <= 13 ? 2 : -2, 0, 0);
@@ -286,19 +309,99 @@ public final class M3TickTransactionApplier {
 
     /** Places the opt-in interaction fixture relative to the exact Java player's actual view. */
     public static void preparePlayerInteractionTarget(MinecraftServer server, ServerPlayerEntity player) {
-        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
+        String persistenceMode = System.getProperty(PLAYER_ACTION_PERSISTENCE_PROBE, "");
+        boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
+        if (!interactionProbe && persistenceMode.isEmpty()) {
             return;
         }
-        if (server == null || player == null || !server.isOnThread() || player.getWorld() != server.getOverworld()) {
-            throw new IllegalStateException("M3 player-interaction target requires its live overworld player");
+        if (!persistenceMode.isEmpty()
+                && !persistenceMode.equals("prepare")
+                && !persistenceMode.equals("seed")
+                && !persistenceMode.equals("reload")) {
+            throw new IllegalStateException("unknown M3 player-action persistence probe phase: " + persistenceMode);
+        }
+        if (persistenceMode.equals("seed") && !interactionProbe) {
+            throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
+        }
+        if (server == null
+                || player == null
+                || !server.isOnThread()
+                || player.getWorld() != server.getOverworld()
+                || player.networkHandler == null
+                || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
+            throw new IllegalStateException(
+                    "M3 player-interaction target requires the exact live Rust-bound overworld player");
         }
         ServerWorld world = server.getOverworld();
         Vec3d eye = player.getEyePos();
         Vec3d look = player.getRotationVec(1.0F);
-        BlockPos target = BlockPos.ofFloored(eye.add(look.multiply(2.3)));
+        BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(2.3)));
+        boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.equals("reload");
+        BlockPos target = restartingSavedWorld
+                ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
+                : viewTarget;
+        if (restartingSavedWorld && !target.equals(viewTarget)) {
+            throw new IllegalStateException(
+                    "M3 player-action persistence target no longer matches the persisted player view: saved="
+                            + target + " view=" + viewTarget);
+        }
         world.getChunk(target.getX() >> 4, target.getZ() >> 4);
         if (!world.isChunkLoaded(target)) {
             throw new IllegalStateException("M3 player-interaction target chunk failed to load");
+        }
+        if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
+            throw new IllegalStateException("M3 player-interaction target is outside the overworld bounds");
+        }
+        if (persistenceMode.equals("reload")) {
+            BlockState loaded = world.getBlockState(target);
+            if (!loaded.isAir()) {
+                throw new IllegalStateException(
+                        "M3 player-action persistence reload did not load the saved air state: position="
+                                + target + " actual=" + loaded);
+            }
+            interactionPosition = target;
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=%s block=minecraft:air state_id=%d "
+                            + "loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
+                    target,
+                    Block.STATE_IDS.getRawId(loaded),
+                    player.getUuid());
+            return;
+        }
+        if (persistenceMode.equals("seed")) {
+            BlockState loaded = world.getBlockState(target);
+            if (!loaded.isOf(Blocks.GLASS)) {
+                throw new IllegalStateException(
+                        "M3 player-action persistence baseline did not load the saved glass state: position="
+                                + target + " actual=" + loaded);
+            }
+            int loadedStateId = Block.STATE_IDS.getRawId(loaded);
+            interactionPosition = target;
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
+                            + "player_x=%.3f player_y=%.3f player_z=%.3f yaw=%.3f pitch=%.3f loaded=true%n",
+                    target,
+                    loadedStateId,
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    player.getYaw(),
+                    player.getPitch());
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_VERIFIED position=%s "
+                            + "block=minecraft:glass state_id=%d loaded=true write=false view_match=true "
+                            + "exact_player=true player_uuid=%s%n",
+                    target,
+                    loadedStateId,
+                    player.getUuid());
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_CLIENT_UPDATE_SENT phase=seed "
+                            + "position=%s state_id=%d exact_player=true%n",
+                    target,
+                    loadedStateId);
+            return;
         }
         if (Boolean.getBoolean("rsfabric.m3.playerInteractionPreexistingGlass")) {
             world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
@@ -311,16 +414,18 @@ public final class M3TickTransactionApplier {
         }
         BlockState previousState = world.getBlockState(target);
         boolean replacedExistingGlass = previousState.isOf(Blocks.GLASS);
+        // The prepare fixture sends one exact-player Block Update below instead of broadcasting duplicates.
+        int targetUpdateFlags = persistenceMode.equals("prepare") ? 0 : Block.NOTIFY_ALL;
         if (replacedExistingGlass) {
             // Some generated modpack structures can already occupy the player's exact look
             // target. Reinstalling the same state is a no-op and sends no Block Update, so force
             // a real state transition before creating the smoke fixture.
-            world.setBlockState(target, Blocks.AIR.getDefaultState(), 3);
+            world.setBlockState(target, Blocks.AIR.getDefaultState(), targetUpdateFlags);
             if (!world.getBlockState(target).isAir()) {
                 throw new IllegalStateException("M3 player-interaction glass target could not be cleared");
             }
         }
-        world.setBlockState(target, Blocks.GLASS.getDefaultState(), 3);
+        world.setBlockState(target, Blocks.GLASS.getDefaultState(), targetUpdateFlags);
         BlockState installedState = world.getBlockState(target);
         if (!installedState.isOf(Blocks.GLASS)) {
             throw new IllegalStateException("M3 player-interaction glass target was not installed");
@@ -342,6 +447,21 @@ public final class M3TickTransactionApplier {
                 player.getZ(),
                 player.getYaw(),
                 player.getPitch());
+        if (persistenceMode.equals("prepare")) {
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, installedState));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED position=%s "
+                            + "block=minecraft:glass state_id=%d loaded=true write=true exact_player=true "
+                            + "player_uuid=%s%n",
+                    target,
+                    installedStateId,
+                    player.getUuid());
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_CLIENT_UPDATE_SENT phase=prepare "
+                            + "position=%s state_id=%d exact_player=true%n",
+                    target,
+                    installedStateId);
+        }
     }
 
     public static boolean stage(

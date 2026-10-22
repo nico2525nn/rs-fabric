@@ -17,6 +17,7 @@ MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
 MAX_RETAINED_PACKET_DIAGNOSTICS = 64
+MAX_PENDING_AUTO_BLOCK_UPDATES = 1024
 BLOCK_UPDATE_PACKET_ID = 10  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 PLAYER_INVENTORY_WINDOW_ID = 0
 PLAYER_INVENTORY_SCREEN_SLOT_ZERO = 36
@@ -539,19 +540,30 @@ def encoded_block_position(position):
     return packed.to_bytes(8, "big")
 
 
-def decode_block_update(body, expected_position):
-    """Recognizes a Protocol 763 Block Update at the fixed target position."""
+def decode_block_update(body, expected_position=None):
+    """Recognizes a Protocol 763 Block Update, optionally at one exact position."""
     packet_id, offset = decode_varint(body)
     if packet_id != BLOCK_UPDATE_PACKET_ID:
         return None
     if len(body) - offset < 9:
         return None
-    if body[offset : offset + 8] != encoded_block_position(expected_position):
+    packed_position = int.from_bytes(body[offset : offset + 8], "big")
+    x = packed_position >> 38
+    z = (packed_position >> 12) & 0x3FFFFFF
+    y = packed_position & 0xFFF
+    if x & (1 << 25):
+        x -= 1 << 26
+    if z & (1 << 25):
+        z -= 1 << 26
+    if y & (1 << 11):
+        y -= 1 << 12
+    position = (x, y, z)
+    if expected_position is not None and position != expected_position:
         return None
     state_id, end = decode_varint(body, offset + 8)
     if state_id < 0 or end != len(body):
         return None
-    return {"packetId": packet_id, "stateId": state_id}
+    return {"packetId": packet_id, "position": position, "stateId": state_id}
 
 
 def decode_inventory_contents(body, expected_packet_id, expected_item_id, expected_item_count):
@@ -649,6 +661,9 @@ def verify_login_and_chunks(
 ):
     validate_probe_timeout(timeout)
     validate_offline_username(username)
+    expect_block_update_from_spawn = expect_block_update == "auto"
+    if expect_block_update_from_spawn:
+        expect_block_update = None
     if not math.isfinite(hold_open_seconds) or not 0.0 <= hold_open_seconds <= 30.0:
         raise ValueError("hold-open duration must be between zero and 30 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
@@ -691,6 +706,7 @@ def verify_login_and_chunks(
         chunk_coordinates = []
         chunk_hashes = []
         block_updates = []
+        pending_auto_block_updates = []
         inventory_updates = []
         player_action_block_updates = []
         packets = []
@@ -734,7 +750,18 @@ def verify_login_and_chunks(
                     total_response_body_bytes,
                     max_response_packet_count,
                 )
-                if expect_block_update is not None:
+                if expect_block_update_from_spawn:
+                    update = decode_block_update(body)
+                    if update is not None:
+                        if expect_block_update is None:
+                            if len(pending_auto_block_updates) >= MAX_PENDING_AUTO_BLOCK_UPDATES:
+                                raise ValueError(
+                                    "automatic Block Update target discovery exceeded its bounded pre-spawn buffer"
+                                )
+                            pending_auto_block_updates.append(update)
+                        elif update["position"] == expect_block_update:
+                            block_updates.append(update)
+                elif expect_block_update is not None:
                     update = decode_block_update(body, expect_block_update)
                     if update is not None:
                         block_updates.append(update)
@@ -795,6 +822,14 @@ def verify_login_and_chunks(
                     offset += 32  # Three doubles and two floats precede flags.
                     flags = body[offset]
                     assert not flags & 0b0000_0010, "spawn Y must be absolute"
+                    if expect_block_update_from_spawn and expect_block_update is None:
+                        expect_block_update = player_action_target_from_view(spawn_position, spawn_rotation)
+                        block_updates.extend(
+                            {"packetId": update["packetId"], "stateId": update["stateId"]}
+                            for update in pending_auto_block_updates
+                            if update["position"] == expect_block_update
+                        )
+                        pending_auto_block_updates.clear()
                     if break_block_position == "auto":
                         assert not flags & 0b0001_1000, "M3 view yaw and pitch must be absolute"
                         break_block_position = player_action_target_from_view(spawn_position, spawn_rotation)
@@ -994,6 +1029,9 @@ def verify_login_and_chunks(
             "chunkDataPackets": len(chunk_coordinates),
             "uniqueChunkCoordinates": [list(value) for value in sorted(received_chunks)],
             "chunkBodySha256": chunk_hashes,
+            "expectedBlockUpdate": (
+                list(expect_block_update) if expect_block_update is not None else None
+            ),
             "blockUpdates": block_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
             "inventoryUpdates": inventory_updates[:MAX_RETAINED_PACKET_DIAGNOSTICS],
             "playerAction": player_action,
@@ -1018,7 +1056,10 @@ def main():
     )
     parser.add_argument(
         "--expect-block-update",
-        help="require a live Block Update packet for an x,y,z position (M3 transaction fixture)",
+        help=(
+            "require a live Block Update packet for an x,y,z position, or use auto to match the "
+            "server-spawned player's view target (M3 fixtures)"
+        ),
     )
     parser.add_argument(
         "--expect-inventory-packet-id",
@@ -1089,12 +1130,15 @@ def main():
 
     expected_block_update = None
     if args.expect_block_update is not None:
-        try:
-            expected_block_update = tuple(int(value) for value in args.expect_block_update.split(","))
-        except ValueError as error:
-            raise SystemExit("--expect-block-update must be an x,y,z integer triple") from error
-        if len(expected_block_update) != 3:
-            raise SystemExit("--expect-block-update must be an x,y,z integer triple")
+        if args.expect_block_update == "auto":
+            expected_block_update = "auto"
+        else:
+            try:
+                expected_block_update = tuple(int(value) for value in args.expect_block_update.split(","))
+            except ValueError as error:
+                raise SystemExit("--expect-block-update must be auto or an x,y,z integer triple") from error
+            if len(expected_block_update) != 3:
+                raise SystemExit("--expect-block-update must be auto or an x,y,z integer triple")
 
     break_block_position = None
     break_block_state_id = args.m3_break_block_state_id

@@ -50,6 +50,10 @@ const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
 const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
+const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
+const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
+    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
 const M3_CHUNK_SERIALIZER_FAILURE_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE";
 const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
@@ -175,6 +179,87 @@ fn m3_player_persistence_jvm_options(
         }
         Some(_) => Err(format!(
             "{M3_PLAYER_PERSISTENCE_MODE_ENV} must be `seed` or `reload`"
+        )),
+    }
+}
+
+fn m3_player_action_persistence_jvm_options(
+    interaction_probe_enabled: bool,
+    mode: Option<&str>,
+    position: Option<&str>,
+) -> Result<Vec<String>, String> {
+    match (mode, position) {
+        (None, None) => Ok(Vec::new()),
+        (None, Some(_)) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} requires {M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV}"
+        )),
+        (Some("prepare"), None) => Ok(vec![
+            "-Drsfabric.m3.playerActionPersistenceProbe=prepare".into(),
+        ]),
+        (Some("prepare"), Some(_)) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be omitted during prepare"
+        )),
+        (Some("seed"), _) if !interaction_probe_enabled => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} requires {M3_PLAYER_ACTION_PROBE_ENV}=1"
+        )),
+        (Some("seed"), Some(position)) => {
+            let coordinates = position
+                .split(',')
+                .map(str::parse::<i32>)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| {
+                    format!("{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be x,y,z integers")
+                })?;
+            if coordinates.len() != 3
+                || !(-30_000_000..=30_000_000).contains(&coordinates[0])
+                || !(-64..=319).contains(&coordinates[1])
+                || !(-30_000_000..=30_000_000).contains(&coordinates[2])
+            {
+                return Err(format!(
+                    "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is outside the Minecraft 1.20.1 world bounds"
+                ));
+            }
+            Ok(vec![
+                "-Drsfabric.m3.playerActionPersistenceProbe=seed".into(),
+                format!(
+                    "-Drsfabric.m3.playerActionPersistencePosition={},{},{}",
+                    coordinates[0], coordinates[1], coordinates[2]
+                ),
+            ])
+        }
+        (Some("seed"), None) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during seed"
+        )),
+        (Some("reload"), Some(position)) => {
+            let coordinates = position
+                .split(',')
+                .map(str::parse::<i32>)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| {
+                    format!("{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be x,y,z integers")
+                })?;
+            if coordinates.len() != 3
+                || !(-30_000_000..=30_000_000).contains(&coordinates[0])
+                || !(-64..=319).contains(&coordinates[1])
+                || !(-30_000_000..=30_000_000).contains(&coordinates[2])
+            {
+                return Err(format!(
+                    "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is outside the Minecraft 1.20.1 world bounds"
+                ));
+            }
+            Ok(vec![
+                "-Drsfabric.m3.playerActionPersistenceProbe=reload".into(),
+                format!(
+                    "-Drsfabric.m3.playerActionPersistencePosition={},{},{}",
+                    coordinates[0], coordinates[1], coordinates[2]
+                ),
+            ])
+        }
+        (Some("reload"), None) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
+        )),
+        (Some(_), _) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, or `reload`"
         )),
     }
 }
@@ -1952,6 +2037,28 @@ impl JavaCallbackRuntime {
             jvm_options.extend(m3_player_persistence_jvm_options(
                 persistence_mode.as_deref(),
                 persistence_position.as_deref(),
+            )?);
+            let action_persistence_mode = std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV)
+                .map(|value| {
+                    value.into_string().map_err(|_| {
+                        format!("{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be valid UTF-8")
+                    })
+                })
+                .transpose()?;
+            let action_persistence_position =
+                std::env::var_os(M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV)
+                    .map(|value| {
+                        value.into_string().map_err(|_| {
+                            format!(
+                                "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be valid UTF-8"
+                            )
+                        })
+                    })
+                    .transpose()?;
+            jvm_options.extend(m3_player_action_persistence_jvm_options(
+                std::env::var(M3_PLAYER_ACTION_PROBE_ENV).as_deref() == Ok("1"),
+                action_persistence_mode.as_deref(),
+                action_persistence_position.as_deref(),
             )?);
             if std::env::var("RS_FABRIC_PHASE4_M3_INJECT_PLAYER_SESSION_FAILURE").as_deref()
                 == Ok("1")
@@ -4828,6 +4935,83 @@ mod m3_player_persistence_probe_tests {
                 m3_player_persistence_jvm_options(Some("reload"), Some(position)).is_err(),
                 "position {position:?} must be rejected"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod m3_player_action_persistence_probe_tests {
+    use super::m3_player_action_persistence_jvm_options;
+
+    #[test]
+    fn action_persistence_prepare_and_restart_modes_bind_the_expected_options() {
+        assert_eq!(
+            m3_player_action_persistence_jvm_options(false, None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_player_action_persistence_jvm_options(false, Some("prepare"), None).unwrap(),
+            ["-Drsfabric.m3.playerActionPersistenceProbe=prepare"]
+        );
+        assert_eq!(
+            m3_player_action_persistence_jvm_options(true, Some("seed"), Some("-206,80,388"))
+                .unwrap(),
+            [
+                "-Drsfabric.m3.playerActionPersistenceProbe=seed",
+                "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
+            ]
+        );
+        assert_eq!(
+            m3_player_action_persistence_jvm_options(true, Some("reload"), Some("-206,80,388"))
+                .unwrap(),
+            [
+                "-Drsfabric.m3.playerActionPersistenceProbe=reload",
+                "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
+            ]
+        );
+        assert!(
+            m3_player_action_persistence_jvm_options(false, Some("prepare"), Some("0,80,0"))
+                .is_err()
+        );
+        assert!(m3_player_action_persistence_jvm_options(true, Some("seed"), None).is_err());
+        assert!(
+            m3_player_action_persistence_jvm_options(false, Some("seed"), Some("0,80,0")).is_err()
+        );
+        assert!(
+            m3_player_action_persistence_jvm_options(true, Some("seed"), Some("0,80,0")).is_ok()
+        );
+        assert!(m3_player_action_persistence_jvm_options(
+            false,
+            Some("reload"),
+            Some("-206,80,388")
+        )
+        .is_ok());
+        assert!(m3_player_action_persistence_jvm_options(true, Some("reload"), None).is_err());
+        assert!(m3_player_action_persistence_jvm_options(true, Some("unknown"), None).is_err());
+        assert!(m3_player_action_persistence_jvm_options(true, None, Some("0,80,0")).is_err());
+    }
+
+    #[test]
+    fn action_persistence_seed_and_reload_positions_require_exact_bounded_coordinates() {
+        for position in [
+            "0,80",
+            "0,80,0,1",
+            "0,not-a-number,0",
+            "30000001,80,0",
+            "-2147483648,80,0",
+            "2147483647,80,0",
+            "0,80,-2147483648",
+            "0,80,2147483647",
+            "0,320,0",
+            "0,-65,0",
+        ] {
+            for phase in ["seed", "reload"] {
+                assert!(
+                    m3_player_action_persistence_jvm_options(true, Some(phase), Some(position))
+                        .is_err(),
+                    "phase {phase:?} position {position:?} must be rejected"
+                );
+            }
         }
     }
 }
