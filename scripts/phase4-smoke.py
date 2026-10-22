@@ -66,6 +66,7 @@ M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE = "m3-rust-world-time-failure-reload"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MANIFEST = ".rs-fabric-m3-world-time-failure-reload.json"
 M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME = "phase8-custom-world"
+MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES = 2048
 M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = 200
 M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE = M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
@@ -968,6 +969,8 @@ def validate_m3_world_time_failure_reload_manifest(value):
 
 
 def read_m3_world_time_failure_reload_manifest(path):
+    path = Path(path)
+
     def reject_duplicate_keys(pairs):
         result = {}
         for key, value in pairs:
@@ -976,9 +979,67 @@ def read_m3_world_time_failure_reload_manifest(path):
             result[key] = value
         return result
 
-    contents = Path(path).read_bytes()
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     try:
-        manifest = json.loads(contents.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+        path_before = os.stat(path, follow_symlinks=False)
+    except OSError as error:
+        raise ValueError("M3 world-time failure reload manifest cannot be inspected safely") from error
+    if not stat.S_ISREG(path_before.st_mode):
+        raise ValueError("M3 world-time failure reload manifest is not a regular file")
+
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as error:
+        raise ValueError("M3 world-time failure reload manifest cannot be opened safely") from error
+    try:
+        before = os.fstat(descriptor)
+
+        def file_identity(info):
+            return (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+            )
+
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_size > MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES
+            or file_identity(path_before) != file_identity(before)
+        ):
+            raise ValueError("M3 world-time failure reload manifest is not a bounded stable regular file")
+
+        contents = bytearray()
+        while len(contents) <= MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES:
+            remaining = MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES + 1 - len(contents)
+            chunk = os.read(descriptor, min(1024, remaining))
+            if not chunk:
+                break
+            contents.extend(chunk)
+        after = os.fstat(descriptor)
+        try:
+            path_after = os.stat(path, follow_symlinks=False)
+        except OSError as error:
+            raise ValueError("M3 world-time failure reload manifest changed while reading") from error
+        if (
+            len(contents) != before.st_size
+            or len(contents) > MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES
+            or file_identity(before) != file_identity(after)
+            or not stat.S_ISREG(path_after.st_mode)
+            or file_identity(after) != file_identity(path_after)
+        ):
+            raise ValueError("M3 world-time failure reload manifest changed or exceeded its bound while reading")
+    finally:
+        os.close(descriptor)
+
+    try:
+        manifest = json.loads(bytes(contents).decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("M3 world-time failure reload manifest is not valid UTF-8 JSON") from error
     return validate_m3_world_time_failure_reload_manifest(manifest)

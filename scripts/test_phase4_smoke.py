@@ -1360,8 +1360,60 @@ class SmokeModeSelectionTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "invalid fields"):
                 validate_m3_world_time_failure_reload_manifest(invalid)
         with tempfile.TemporaryDirectory() as temporary_directory:
-            path = Path(temporary_directory) / "manifest.json"
-            path.write_text(
+            valid_path = Path(temporary_directory) / "valid.json"
+            valid_path.write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(valid, read_m3_world_time_failure_reload_manifest(valid_path))
+
+            oversized_path = Path(temporary_directory) / "oversized.json"
+            oversized_path.write_text(
+                "x" * (smoke_module.MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES + 1),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "bounded stable regular file"):
+                read_m3_world_time_failure_reload_manifest(oversized_path)
+
+            directory_path = Path(temporary_directory) / "directory"
+            directory_path.mkdir()
+            with self.assertRaisesRegex(ValueError, "not a regular file"):
+                read_m3_world_time_failure_reload_manifest(directory_path)
+
+            if hasattr(os, "mkfifo"):
+                fifo_path = Path(temporary_directory) / "manifest.fifo"
+                os.mkfifo(fifo_path)
+                with self.assertRaisesRegex(ValueError, "not a regular file"):
+                    read_m3_world_time_failure_reload_manifest(fifo_path)
+
+            stable_path = Path(temporary_directory) / "stable.json"
+            stable_path.write_text(json.dumps(valid), encoding="utf-8")
+            replacement_path = Path(temporary_directory) / "replacement.json"
+            replacement_path.write_text(json.dumps(valid), encoding="utf-8")
+            original_read = smoke_module.os.read
+            replaced = False
+
+            def replace_manifest_after_open(descriptor, length):
+                nonlocal replaced
+                data = original_read(descriptor, length)
+                if not replaced:
+                    os.replace(replacement_path, stable_path)
+                    replaced = True
+                return data
+
+            with mock.patch.object(smoke_module.os, "read", side_effect=replace_manifest_after_open):
+                with self.assertRaisesRegex(ValueError, "changed or exceeded its bound"):
+                    read_m3_world_time_failure_reload_manifest(stable_path)
+
+            if hasattr(os, "symlink"):
+                symlink_path = Path(temporary_directory) / "manifest.symlink"
+                try:
+                    os.symlink(valid_path, symlink_path)
+                except OSError:
+                    pass
+                else:
+                    with self.assertRaisesRegex(ValueError, "not a regular file"):
+                        read_m3_world_time_failure_reload_manifest(symlink_path)
+
+            duplicate_path = Path(temporary_directory) / "duplicate.json"
+            duplicate_path.write_text(
                 '{"schema":1,"schema":1,"world_identity_sha256":"'
                 + "a" * 64
                 + '","level_data_sha256":"'
@@ -1372,7 +1424,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "duplicate key"):
-                read_m3_world_time_failure_reload_manifest(path)
+                read_m3_world_time_failure_reload_manifest(duplicate_path)
 
     def test_m3_player_action_selects_only_its_real_protocol_scenario(self):
         self.assertEqual(
