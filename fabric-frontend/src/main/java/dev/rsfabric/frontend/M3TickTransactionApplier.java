@@ -15,6 +15,7 @@ import java.util.UUID;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.advancement.Advancement;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
@@ -22,6 +23,9 @@ import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.stat.Stats;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
@@ -38,8 +42,12 @@ public final class M3TickTransactionApplier {
     private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
     private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
+    private static final String WORLD_TIME_DISCONNECT_SAVE_SEQUENCE =
+            "rsfabric.m3.testInjectWorldTimeDisconnectSaveSequence";
     private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
+    private static final String WORLD_TIME_DISCONNECT_SAVE_EVENT = "rsfabric:m3-world-time-disconnect-save";
     private static final BlockPos WORLD_TIME_FINISH_FAILURE_POSITION = new BlockPos(0, 300, 0);
+    private static final BlockPos WORLD_TIME_DISCONNECT_SAVE_POSITION = new BlockPos(0, 300, 0);
     private static volatile BlockPos markerPosition;
     private static volatile BlockPos persistencePosition;
     private static volatile BlockPos interactionPosition;
@@ -49,6 +57,7 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
     private static final AtomicLong RUST_WORLD_TIME_DOMAIN_TICKS = new AtomicLong();
     private static final AtomicLong INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE = new AtomicLong();
+    private static final AtomicLong INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = new AtomicLong();
     private static final Map<String, Long> JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, M3WorldOwnership.Assignment> FIRST_WORLD_OWNER_ASSIGNMENTS = new TreeMap<>();
@@ -1041,6 +1050,7 @@ public final class M3TickTransactionApplier {
             // server's scheduled events using that exact value.
             worldProperties.setTime(gameTime.after());
             scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
 
             injectWorldTimeFinishFailureIfRequested(pending.sequence);
@@ -1077,11 +1087,14 @@ public final class M3TickTransactionApplier {
             if (INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.get() == pending.sequence) {
                 currentWorld.save(null, false, false);
             }
+            String errorMessage = String.valueOf(cause.getMessage()).replace('\n', ' ').replace('\r', ' ');
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=transaction-failed error=%s%n",
+                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=transaction-failed "
+                            + "error=%s message=%s%n",
                     pending.sequence,
                     dimensionId,
-                    cause.getClass().getName());
+                    cause.getClass().getName(),
+                    errorMessage);
             return WorldTimeAction.REJECTED;
         }
     }
@@ -1155,6 +1168,83 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("world-time finish failure injection sequence is not canonical");
         }
         return requestedSequence;
+    }
+
+    private static long configuredWorldTimeDisconnectSaveSequence() {
+        String configured = System.getProperty(WORLD_TIME_DISCONNECT_SAVE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time disconnect-save injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time disconnect-save injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static void scheduleWorldTimeDisconnectSaveEventIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        if (configuredWorldTimeDisconnectSaveSequence() != pending.sequence) {
+            return;
+        }
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_DISCONNECT_SAVE_EVENT,
+                triggerTime,
+                (server, scheduledEvents, eventTime) -> {
+                    List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+                    if (players.size() != 1) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe requires exactly one connected player");
+                    }
+                    ServerPlayerEntity player = players.get(0);
+                    ItemStack diamond = new ItemStack(Items.DIAMOND);
+                    if (!player.getInventory().insertStack(diamond) || !diamond.isEmpty()) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate player inventory");
+                    }
+                    player.increaseStat(Stats.CUSTOM.getOrCreateStat(Stats.PLAY_TIME), 1);
+                    Advancement rootAdvancement = server.getAdvancementLoader()
+                            .get(Identifier.of("minecraft", "story/root"));
+                    if (rootAdvancement == null
+                            || !player.getAdvancementTracker().grantCriterion(rootAdvancement, "crafting_table")) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate player advancement state");
+                    }
+                    ServerWorld world = server.getOverworld();
+                    BlockState before = world.getBlockState(WORLD_TIME_DISCONNECT_SAVE_POSITION);
+                    if (!before.isAir()
+                            || !world.setBlockState(
+                                    WORLD_TIME_DISCONNECT_SAVE_POSITION,
+                                    Blocks.GOLD_BLOCK.getDefaultState(),
+                                    3)
+                            || !world.getBlockState(WORLD_TIME_DISCONNECT_SAVE_POSITION)
+                                    .isOf(Blocks.GOLD_BLOCK)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate its chunk");
+                    }
+                    UUID playerUuid = player.getUuid();
+                    server.getPlayerManager().remove(player);
+                    if (server.getPlayerManager().getPlayer(playerUuid) != null) {
+                        throw new IllegalStateException("M3 world-time disconnect-save probe did not remove its player");
+                    }
+                    System.err.printf(
+                            "RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=%d event=%s "
+                                    + "scheduled_time=%d player_uuid=%s inventory_mutation=minecraft:diamond "
+                                    + "player_removed=true%n",
+                            pending.sequence,
+                            WORLD_TIME_DISCONNECT_SAVE_EVENT,
+                            eventTime,
+                            playerUuid);
+                    if (!INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE.compareAndSet(0, pending.sequence)) {
+                        throw new IllegalStateException("M3 world-time disconnect-save probe ran more than once");
+                    }
+                    player.networkHandler.disconnect(Text.literal("M3 world-time disconnect-save probe"));
+                });
     }
 
     private static void scheduleWorldTimeFinishFailureEventIfRequested(

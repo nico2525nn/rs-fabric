@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 final class M3WorldTimeSaveFenceTest {
@@ -30,15 +32,41 @@ final class M3WorldTimeSaveFenceTest {
     @Test
     void defersPlayerPersistenceAndReplaysItOnlyAfterTheExactTickIsAcknowledged() {
         Object server = new Object();
+        Object disconnectedPlayer = new Object();
 
         assertTrue(M3WorldTimeSaveFence.begin(server, 13));
-        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforePlayerSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerSave(server, disconnectedPlayer));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerSave(server, disconnectedPlayer));
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerSaves(server).isEmpty());
         assertEquals(
                 M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
                 M3WorldTimeSaveFence.acknowledge(server, 13));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.ALLOW, M3WorldTimeSaveFence.beforePlayerSave(server));
+        assertEquals(List.of(disconnectedPlayer), M3WorldTimeSaveFence.deferredPlayerSaves(server));
         M3WorldTimeSaveFence.completeDeferredSave(server);
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerSaves(server).isEmpty());
         assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void rejectedTickDiscardsDeferredPlayerReferencesWithoutReplayingThem() {
+        Object server = new Object();
+        Object disconnectedPlayer = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 14));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerSave(server, disconnectedPlayer));
+        M3WorldTimeSaveFence.reject(server, 14, "injected-finish-failure");
+
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerSaves(server).isEmpty());
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforePlayerSave(server, disconnectedPlayer));
     }
 
     @Test

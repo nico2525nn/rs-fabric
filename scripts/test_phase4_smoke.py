@@ -1242,6 +1242,18 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
+            ("m3-tick-gate",),
+            selected_smoke_modes(
+                m3_tick_gate=True,
+                m3_rust_world_time_disconnect_save=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "mutually exclusive"):
+            selected_smoke_modes(
+                m3_rust_world_time_finish_failure=True,
+                m3_rust_world_time_disconnect_save=True,
+            )
+        self.assertEqual(
             ("m3-tick-gate", "m3-tick-gate-deny"),
             selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),
         )
