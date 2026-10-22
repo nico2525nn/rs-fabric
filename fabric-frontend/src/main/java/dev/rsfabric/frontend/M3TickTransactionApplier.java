@@ -16,6 +16,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.advancement.Advancement;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.passive.PigEntity;
+import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
@@ -1202,6 +1205,22 @@ public final class M3TickTransactionApplier {
                                 "M3 world-time disconnect-save probe requires exactly one connected player");
                     }
                     ServerPlayerEntity player = players.get(0);
+                    ServerWorld world = server.getOverworld();
+                    BoatEntity boat = new BoatEntity(EntityType.BOAT, world);
+                    boat.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0.0F, 0.0F);
+                    if (!world.spawnEntity(boat)) {
+                        throw new IllegalStateException("M3 world-time disconnect-save probe could not spawn its boat");
+                    }
+                    PigEntity passenger = new PigEntity(EntityType.PIG, world);
+                    passenger.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0.0F, 0.0F);
+                    if (!world.spawnEntity(passenger)
+                            || !passenger.startRiding(boat, true)
+                            || !player.startRiding(boat, true)
+                            || player.getRootVehicle() != boat
+                            || !boat.getPassengerList().contains(passenger)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mount its player and pig passenger");
+                    }
                     ItemStack diamond = new ItemStack(Items.DIAMOND);
                     if (!player.getInventory().insertStack(diamond) || !diamond.isEmpty()) {
                         throw new IllegalStateException(
@@ -1215,7 +1234,6 @@ public final class M3TickTransactionApplier {
                         throw new IllegalStateException(
                                 "M3 world-time disconnect-save probe could not mutate player advancement state");
                     }
-                    ServerWorld world = server.getOverworld();
                     BlockState before = world.getBlockState(WORLD_TIME_DISCONNECT_SAVE_POSITION);
                     if (!before.isAir()
                             || !world.setBlockState(
@@ -1228,18 +1246,26 @@ public final class M3TickTransactionApplier {
                                 "M3 world-time disconnect-save probe could not mutate its chunk");
                     }
                     UUID playerUuid = player.getUuid();
+                    UUID boatUuid = boat.getUuid();
+                    UUID passengerUuid = passenger.getUuid();
                     server.getPlayerManager().remove(player);
-                    if (server.getPlayerManager().getPlayer(playerUuid) != null) {
-                        throw new IllegalStateException("M3 world-time disconnect-save probe did not remove its player");
+                    if (server.getPlayerManager().getPlayer(playerUuid) != player
+                            || !player.hasVehicle()
+                            || player.getRootVehicle() != boat
+                            || !boat.getPassengerList().contains(passenger)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe did not preserve the mounted player until ACK");
                     }
                     System.err.printf(
                             "RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=%d event=%s "
-                                    + "scheduled_time=%d player_uuid=%s inventory_mutation=minecraft:diamond "
-                                    + "player_removed=true%n",
+                                    + "scheduled_time=%d player_uuid=%s vehicle_uuid=%s passenger_uuid=%s "
+                                    + "inventory_mutation=minecraft:diamond removal_deferred=true mounted=true%n",
                             pending.sequence,
                             WORLD_TIME_DISCONNECT_SAVE_EVENT,
                             eventTime,
-                            playerUuid);
+                            playerUuid,
+                            boatUuid,
+                            passengerUuid);
                     if (!INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE.compareAndSet(0, pending.sequence)) {
                         throw new IllegalStateException("M3 world-time disconnect-save probe ran more than once");
                     }

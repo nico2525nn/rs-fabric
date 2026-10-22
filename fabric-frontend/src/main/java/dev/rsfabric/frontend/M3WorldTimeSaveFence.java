@@ -35,6 +35,9 @@ public final class M3WorldTimeSaveFence {
         private final Set<Object> deferredPlayerSaveIdentities =
                 Collections.newSetFromMap(new IdentityHashMap<>());
         private final List<Object> deferredPlayerSaves = new ArrayList<>();
+        private final Set<Object> deferredPlayerRemovalIdentities =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        private final List<Object> deferredPlayerRemovals = new ArrayList<>();
     }
 
     private static final Map<Object, State> STATES = new WeakHashMap<>();
@@ -108,6 +111,27 @@ public final class M3WorldTimeSaveFence {
             return List.of();
         }
         return List.copyOf(state.deferredPlayerSaves);
+    }
+
+    /** Defers the complete vanilla removal path so mounted-player data is saved before dismount. */
+    public static synchronized SaveDecision beforePlayerRemoval(Object server, Object player) {
+        SaveDecision decision = beforeWorldPersistence(server);
+        if (decision == SaveDecision.DEFER && player != null) {
+            State state = STATES.get(server);
+            if (state != null && state.deferredPlayerRemovalIdentities.add(player)) {
+                state.deferredPlayerRemovals.add(player);
+            }
+        }
+        return decision;
+    }
+
+    /** Returns queued removals only after the matching tick is acknowledged. */
+    public static synchronized List<Object> deferredPlayerRemovals(Object server) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || state.quarantined || state.pendingSequence != 0) {
+            return List.of();
+        }
+        return List.copyOf(state.deferredPlayerRemovals);
     }
 
     /** Blocks direct chunk serialization that can bypass ServerWorld.save during shutdown. */
@@ -186,6 +210,8 @@ public final class M3WorldTimeSaveFence {
         state.deferredSave = false;
         state.deferredPlayerSaves.clear();
         state.deferredPlayerSaveIdentities.clear();
+        state.deferredPlayerRemovals.clear();
+        state.deferredPlayerRemovalIdentities.clear();
         STATES.remove(server);
     }
 
@@ -206,6 +232,8 @@ public final class M3WorldTimeSaveFence {
         state.quarantined = true;
         state.deferredPlayerSaves.clear();
         state.deferredPlayerSaveIdentities.clear();
+        state.deferredPlayerRemovals.clear();
+        state.deferredPlayerRemovalIdentities.clear();
         if (state.pendingSequence == 0) {
             state.pendingSequence = sequence;
         }

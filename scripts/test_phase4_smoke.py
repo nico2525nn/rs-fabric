@@ -21,6 +21,7 @@ m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
@@ -1172,6 +1173,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
+    def test_m3_disconnect_reload_matches_mount_tree_in_relaunched_jvm(self):
+        manifest = {
+            "player_uuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+            "vehicle_uuid": "74fd278e-12c8-43aa-bd4c-496a7e071d93",
+            "passenger_uuid": "5c0d703f-03fe-4286-a5da-382c059e2408",
+        }
+        launch = "RS_FABRIC_PHASE4_JVM_STARTED mode=m3-rust-world-time"
+        restored = (
+            "RS_FABRIC_M3_ROOT_VEHICLE_RESTORED "
+            "uuid=8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0 mounted=true "
+            "vehicle=minecraft:boat vehicle_uuid=74fd278e-12c8-43aa-bd4c-496a7e071d93 "
+            "attached_uuid=74fd278e-12c8-43aa-bd4c-496a7e071d93 "
+            "pig_passenger_uuid=5c0d703f-03fe-4286-a5da-382c059e2408"
+        )
+
+        self.assertTrue(m3_disconnect_root_vehicle_restore_matches(f"{launch} {restored}", manifest))
+        self.assertFalse(m3_disconnect_root_vehicle_restore_matches(f"{restored} {launch}", manifest))
+        self.assertFalse(
+            m3_disconnect_root_vehicle_restore_matches(
+                f"{launch} {restored.replace(manifest['passenger_uuid'], '00000000-0000-0000-0000-000000000000')}",
+                manifest,
+            )
+        )
+
     def test_m3_failure_allows_only_one_already_granted_tick_to_drain(self):
         self.assertTrue(m3_failure_drain_is_bounded(80, 80))
         self.assertTrue(m3_failure_drain_is_bounded(80, 81))
@@ -1242,7 +1267,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            ("m3-tick-gate",),
+            ("m3-tick-gate", smoke_module.M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             selected_smoke_modes(
                 m3_tick_gate=True,
                 m3_rust_world_time_disconnect_save=True,
