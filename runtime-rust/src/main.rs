@@ -302,6 +302,7 @@ fn start_optional_java_runtime(
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
             Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
+            Ok("m3-rust-world-time") => Phase4SmokeMode::M3RustWorldTime,
             Ok("m3-rust-player-session") => Phase4SmokeMode::M3RustPlayerSession,
             Ok(mode) => {
                 return Err(format!(
@@ -320,6 +321,11 @@ fn start_optional_java_runtime(
                 .ok()
                 .as_deref(),
             mode.is_m3_tick_gate(),
+        )?;
+        let m3_rust_world_time = parse_m3_rust_world_time(
+            env::var("RS_FABRIC_M3_RUST_WORLD_TIME").ok().as_deref(),
+            mode.is_m3_tick_gate(),
+            m3_java_world_authority,
         )?;
         let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
         let java_callback =
@@ -341,6 +347,7 @@ fn start_optional_java_runtime(
                         && phase8_promotion_worker,
                     m3_tick_gate: mode.is_m3_tick_gate(),
                     m3_java_world_authority,
+                    m3_rust_world_time,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -370,6 +377,7 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
     if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
         || env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
         || env::var_os("RS_FABRIC_M3_JAVA_WORLD_AUTHORITY").is_some()
+        || env::var_os("RS_FABRIC_M3_RUST_WORLD_TIME").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -389,6 +397,7 @@ enum Phase4SmokeMode {
     Phase8RuntimeGuard,
     M3TickGate,
     M3TickGateDeny,
+    M3RustWorldTime,
     M3RustPlayerSession,
 }
 
@@ -405,6 +414,7 @@ impl Phase4SmokeMode {
             Self::Phase8RuntimeGuard => "phase8-guard",
             Self::M3TickGate => "m3-tick-gate",
             Self::M3TickGateDeny => "m3-tick-gate-deny",
+            Self::M3RustWorldTime => "m3-rust-world-time",
             Self::M3RustPlayerSession => "m3-rust-player-session",
         }
     }
@@ -424,12 +434,18 @@ impl Phase4SmokeMode {
     fn is_m3_tick_gate(self) -> bool {
         matches!(
             self,
-            Self::M3TickGate | Self::M3TickGateDeny | Self::M3RustPlayerSession
+            Self::M3TickGate
+                | Self::M3TickGateDeny
+                | Self::M3RustWorldTime
+                | Self::M3RustPlayerSession
         )
     }
 
     fn uses_bevy_tick_gate(self) -> bool {
-        matches!(self, Self::M3TickGate | Self::M3TickGateDeny)
+        matches!(
+            self,
+            Self::M3TickGate | Self::M3TickGateDeny | Self::M3RustWorldTime
+        )
     }
 }
 
@@ -1380,6 +1396,9 @@ fn drive_phase4_harness(
         Phase4SmokeMode::M3TickGate | Phase4SmokeMode::M3TickGateDeny => {
             phase4_smoke_failure("M3 tick-gate modes must bypass the Valence app loop".into());
         }
+        Phase4SmokeMode::M3RustWorldTime => {
+            phase4_smoke_failure("M3 world-time mode must bypass the Valence app loop".into());
+        }
         Phase4SmokeMode::M3RustPlayerSession => {
             phase4_smoke_failure(
                 "M3 Rust player transport must use its isolated event-loop driver".into(),
@@ -1422,6 +1441,30 @@ fn parse_m3_java_world_authority(
     };
     if enabled && !m3_tick_gate_enabled {
         return Err("M3 Java world authority requires an M3 tick-gate runtime".into());
+    }
+    Ok(enabled)
+}
+
+#[cfg(feature = "jvm-callback")]
+fn parse_m3_rust_world_time(
+    value: Option<&str>,
+    m3_tick_gate_enabled: bool,
+    java_world_authority_enabled: bool,
+) -> Result<bool, String> {
+    let enabled = match value {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(value) => {
+            return Err(format!(
+                "invalid RS_FABRIC_M3_RUST_WORLD_TIME value {value:?}; expected `0` or `1`"
+            ));
+        }
+    };
+    if enabled && (!m3_tick_gate_enabled || !java_world_authority_enabled) {
+        return Err(
+            "Rust-owned M3 world time requires both the M3 tick gate and Java-world authority"
+                .into(),
+        );
     }
     Ok(enabled)
 }
@@ -1662,7 +1705,8 @@ mod tests {
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
-        parse_m3_java_world_authority, M3FailureRecoveryAction, Phase4SmokeMode,
+        parse_m3_java_world_authority, parse_m3_rust_world_time, M3FailureRecoveryAction,
+        Phase4SmokeMode,
     };
 
     #[test]
@@ -1740,6 +1784,7 @@ mod tests {
     fn m3_tick_gate_clock_fixture_and_player_transport_use_separate_rust_authority_drivers() {
         assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3RustWorldTime.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
     }
 
@@ -1769,5 +1814,16 @@ mod tests {
         assert!(parse_m3_java_world_authority(Some("1"), true).unwrap());
         assert!(parse_m3_java_world_authority(Some("2"), true).is_err());
         assert!(parse_m3_java_world_authority(Some("1"), false).is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_rust_world_time_is_opt_in_and_requires_the_java_world_gate() {
+        assert!(!parse_m3_rust_world_time(None, true, false).unwrap());
+        assert!(!parse_m3_rust_world_time(Some("0"), true, true).unwrap());
+        assert!(parse_m3_rust_world_time(Some("1"), true, true).unwrap());
+        assert!(parse_m3_rust_world_time(Some("2"), true, true).is_err());
+        assert!(parse_m3_rust_world_time(Some("1"), false, true).is_err());
+        assert!(parse_m3_rust_world_time(Some("1"), true, false).is_err());
     }
 }

@@ -1402,6 +1402,113 @@ def parse_m3_java_world_tick_summary(line):
     return no_op_ticks, world_phases, block_writes, (x, y, z)
 
 
+def parse_m3_rust_world_time_summary(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(0|[1-9]\d*) "
+        r"domain_world_ticks=(0|[1-9]\d*) domain_server_ticks=(0|[1-9]\d*) "
+        r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=(.*)",
+        line,
+    )
+    if not match:
+        return None
+    rust_ticks, world_ticks, server_ticks = map(int, match.groups()[:3])
+    fallback_ticks = {}
+    encoded_fallback = match.group(4)
+    if encoded_fallback:
+        for entry in encoded_fallback.split("|"):
+            fallback = re.fullmatch(r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)", entry)
+            if not fallback or fallback.group(1) in fallback_ticks:
+                return None
+            fallback_ticks[fallback.group(1)] = int(fallback.group(2))
+    return rust_ticks, world_ticks, server_ticks, fallback_ticks
+
+
+def m3_rust_world_time_evidence_matches(lines, expected_ticks):
+    """Require Rust time only on Overworld and actual vanilla fallback in every other loaded world."""
+    captured_dimensions = m3_world_dispatch_dimensions(lines)
+    if captured_dimensions is None or "minecraft:overworld" not in captured_dimensions:
+        return False
+    summaries = [
+        parse_m3_rust_world_time_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
+    ]
+    if len(summaries) != 1 or summaries[0] is None:
+        return False
+    rust_ticks, world_ticks, server_ticks, fallback_ticks = summaries[0]
+    expected_fallback = {
+        dimension: expected_ticks
+        for dimension in captured_dimensions
+        if dimension != "minecraft:overworld"
+    }
+    if (
+        rust_ticks != expected_ticks
+        or world_ticks != expected_ticks * len(captured_dimensions)
+        or server_ticks != expected_ticks
+        or fallback_ticks != expected_fallback
+    ):
+        return False
+
+    expected_masks = {
+        dimension: (4, (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1 ^ 4)
+        if dimension == "minecraft:overworld"
+        else (0, (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1)
+        for dimension in captured_dimensions
+    }
+    for marker in ("RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT ", "RS_FABRIC_M3_WORLD_OWNER_FINAL "):
+        assignments = {}
+        for line in lines:
+            normalized = _m3_world_dispatch_marker(line)
+            if normalized is None or marker not in normalized:
+                continue
+            match = re.fullmatch(
+                re.escape(marker.rstrip())
+                + r"(?: sequence=1)? dimension=([a-z0-9_.-]+:[a-z0-9_./-]+) "
+                + r"rust_mask=(0|[1-9]\d*) java_mask=(0|[1-9]\d*)",
+                normalized,
+            )
+            if not match or match.group(1) in assignments:
+                return False
+            assignments[match.group(1)] = (int(match.group(2)), int(match.group(3)))
+        if assignments != expected_masks:
+            return False
+
+    first_time_transition = [
+        _m3_world_dispatch_marker(line)
+        for line in lines
+        if "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 " in line
+    ]
+    if len(first_time_transition) != 1 or first_time_transition[0] is None:
+        return False
+    first = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+        r"should_tick_time=true game_before=(-?\d+) game_after=(-?\d+) "
+        r"day_before=(-?\d+) day_after=(-?\d+) daylight_cycle=true "
+        r"owner=rust java_commit_adapter=true",
+        first_time_transition[0],
+    )
+    if not first:
+        return False
+    game_before, game_after, day_before, day_after = map(int, first.groups())
+    signed_long = lambda value: ((value + (1 << 63)) % (1 << 64)) - (1 << 63)
+    return (
+        game_after == signed_long(game_before + 1)
+        and day_after == signed_long(day_before + 1)
+        and not any(
+            marker in line
+            for line in lines
+            for marker in (
+                "RS_FABRIC_M3_MARKER_CHUNK_PREPARED",
+                "RS_FABRIC_M3_MARKER_POSITION_REGISTERED",
+                "RS_FABRIC_M3_TRANSACTION_APPLIED",
+            )
+        )
+    )
+
+
 def parse_m3_world_owner_map_admitted(line):
     line = _m3_world_dispatch_marker(line)
     if line is None:
@@ -1935,6 +2042,7 @@ def launch_scenario(
     preserve_scenario=False,
     existing_run_directory=None,
     java_world_authority_ticks=False,
+    rust_world_time_domain=False,
     m3_chunk_serializer_failure=False,
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
@@ -2335,10 +2443,12 @@ def launch_scenario(
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
     environment["RS_FABRIC_PHASE4_MODE"] = (
         "phase10" if mode in ("phase10-restart", "phase11")
+        else "m3-rust-world-time" if rust_world_time_domain
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
         else mode
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
+    environment["RS_FABRIC_M3_RUST_WORLD_TIME"] = "1" if rust_world_time_domain else "0"
     environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode in ("phase10", "phase11") else "0"
     environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = (
         "1" if mode.startswith("phase10") or mode == "phase11" else "0"
@@ -2815,7 +2925,7 @@ def launch_scenario(
                         ]
                         if username is not None:
                             command.extend(["--username", username])
-                        if mode == "m3-tick-gate":
+                        if mode == "m3-tick-gate" and not rust_world_time_domain:
                             # Vanilla sends its first keep-alive later and sends more
                             # per-tick packets than the bounded Rust Only fixture.
                             marker_position = m3_marker_position(seen)
@@ -2824,6 +2934,12 @@ def launch_scenario(
                             )
                             command.extend(
                                 ["--expect-block-update", ",".join(map(str, marker_position))]
+                            )
+                        elif mode == "m3-tick-gate" and rust_world_time_domain:
+                            # The world-time authority fixture intentionally has no marker
+                            # chunk; still exercise a real protocol client handshake.
+                            command.extend(
+                                ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
                             )
                         elif mode in (
                             "m3-rust-player-session",
@@ -3656,7 +3772,7 @@ def launch_scenario(
                 )
         elif mode.startswith("m3-"):
             gate_counts = re.search(
-                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-player-session) "
+                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-world-time|m3-rust-player-session) "
                 r"rust_grants=(\d+) java_acks=(\d+) failure=([^\s]+)",
                 combined,
             )
@@ -3702,7 +3818,51 @@ def launch_scenario(
                         "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
                         f"{rust_clock and rust_clock.groups()}"
                     )
-            if mode != "m3-tick-gate-deny" and java_world_authority_ticks:
+            if mode != "m3-tick-gate-deny" and rust_world_time_domain:
+                owner_map_evidence_matches = m3_rust_world_time_evidence_matches(seen, java_acks)
+                world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
+                world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
+                if (
+                    mode != "m3-tick-gate"
+                    or rust_grants < 40
+                    or java_acks != rust_grants
+                    or start_ticks != java_acks
+                    or world_phase_ticks != java_acks
+                    or end_ticks != java_acks
+                    or gate_counts.group(4) != "None"
+                    or not owner_map_evidence_matches
+                    or not world_domain_evidence_matches
+                    or not world_dispatch_evidence_matches
+                    or not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
+                            "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=START_SERVER_TICK",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK phase=WORLD_TICK sequence=1",
+                            "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=minecraft:overworld "
+                            "domain=time boundary=begin",
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 ",
+                            "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=minecraft:overworld "
+                            "domain=time boundary=end",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=END_SERVER_TICK",
+                        ),
+                    )
+                    or "RS_FABRIC_M3_TICK_CANCELLED" in combined
+                    or "RS_FABRIC_M3_WORLD_TIME_REJECTED" in combined
+                    or "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED" in combined
+                    or "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED" in combined
+                    or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
+                ):
+                    raise AssertionError(
+                        "Rust must advance only Overworld time, let Java run time for every other world, "
+                        "and complete the same identity-bound Minecraft ticks: "
+                        f"{completion} / {observer_line} / owner_map_evidence={owner_map_evidence_matches} "
+                        f"domain_evidence={world_domain_evidence_matches} "
+                        f"dispatch_evidence={world_dispatch_evidence_matches}"
+                    )
+            elif mode != "m3-tick-gate-deny" and java_world_authority_ticks:
                 expected_marker_position = m3_marker_position(seen)
                 marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
                 first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
@@ -5560,6 +5720,7 @@ def run_smoke(
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
+    m3_rust_world_time_domain=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -5600,6 +5761,8 @@ def run_smoke(
             "--m3-player-persistence or --m3-player-action-persistence "
             "(persist glass baseline, restart and verify, break, then restart and verify air)"
         )
+    if m3_rust_world_time_domain and modes != ("m3-tick-gate",):
+        raise ValueError("--m3-rust-world-time-domain is one isolated M3 tick-gate scenario")
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
@@ -5846,8 +6009,10 @@ def run_smoke(
                 else None
             ),
             java_world_authority_ticks=(
-                m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
+                (m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES)
+                or (m3_rust_world_time_domain and mode == "m3-tick-gate")
             ),
+            rust_world_time_domain=m3_rust_world_time_domain and mode == "m3-tick-gate",
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE),
@@ -6020,6 +6185,11 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-domain",
+        action="store_true",
+        help="assign only the Overworld time domain to Rust and prove live Java fallback for all other loaded worlds",
+    )
+    parser.add_argument(
         "--m3-player-action-persistence",
         action="store_true",
         help=(
@@ -6102,7 +6272,7 @@ if __name__ == "__main__":
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
         phase10_only=arguments.phase10_only,
         phase11_only=arguments.phase11_only,
-        m3_tick_gate=arguments.m3_tick_gate,
+        m3_tick_gate=arguments.m3_tick_gate or arguments.m3_rust_world_time_domain,
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
         m3_player_action=arguments.m3_player_action,
@@ -6113,6 +6283,7 @@ if __name__ == "__main__":
         m3_player_queue_overflow=arguments.m3_player_queue_overflow,
         m3_player_queue_byte_overflow=arguments.m3_player_queue_byte_overflow,
         m3_java_world_authority_ticks=arguments.m3_java_world_authority_ticks,
+        m3_rust_world_time_domain=arguments.m3_rust_world_time_domain,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,

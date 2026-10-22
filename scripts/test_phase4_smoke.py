@@ -35,6 +35,8 @@ parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
 m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
 parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
 m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_matches
+parse_m3_rust_world_time_summary = smoke_module.parse_m3_rust_world_time_summary
+m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_matches
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -819,6 +821,63 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_world_owner_map_evidence_matches(
                 [admitted.replace("minecraft:the_end", "minecraft:overworld", 1), summary, expected], 2
+            )
+        )
+
+    def test_m3_rust_world_time_summary_requires_canonical_dimension_fallback_counts(self):
+        line = (
+            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
+            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
+            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2"
+        )
+        self.assertEqual(
+            (
+                2,
+                6,
+                2,
+                {"minecraft:the_end": 2, "minecraft:the_nether": 2},
+            ),
+            parse_m3_rust_world_time_summary(line),
+        )
+        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("=2|minecraft:the_nether", "=02|minecraft:the_nether")))
+        self.assertIsNone(parse_m3_rust_world_time_summary(line + "|minecraft:the_end=2"))
+        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("marker_block_writes=0", "marker_block_writes=1")))
+
+    def test_m3_rust_world_time_evidence_requires_exact_overworld_owner_and_java_fallback(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        lines = [
+            m3_world_dispatch_expected_line(dimensions),
+            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
+            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
+            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+            "should_tick_time=true game_before=0 game_after=1 day_before=0 day_after=1 "
+            "daylight_cycle=true owner=rust java_commit_adapter=true",
+        ]
+
+        self.assertTrue(m3_rust_world_time_evidence_matches(lines, 2))
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("minecraft:the_nether=2", "minecraft:the_nether=1") for entry in lines],
+                2,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("rust_mask=4", "rust_mask=0") for entry in lines],
+                2,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("day_after=1", "day_after=2") for entry in lines],
+                2,
             )
         )
 

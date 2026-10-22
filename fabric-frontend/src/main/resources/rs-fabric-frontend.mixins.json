@@ -11,6 +11,7 @@
     "ServerWorldTickGateMixin",
     "ThreadedAnvilChunkStorageSaveGuardMixin",
     "ServerWorldTickDomainTraceMixin",
+    "ServerWorldTimeAuthorityMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "BlockEntityOwnershipProbeMixin",
