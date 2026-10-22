@@ -1073,6 +1073,9 @@ public final class M3TickTransactionApplier {
                     : error;
             pending.phase.fail();
             M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-transaction-rejected");
+            if (INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.get() == pending.sequence) {
+                currentWorld.save(null, false, false);
+            }
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=transaction-failed error=%s%n",
                     pending.sequence,
