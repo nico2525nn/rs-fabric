@@ -8,7 +8,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.Chunk;
-/** Opt-in process crash after the exact pending marker region write, before journal promotion. */
+/** Opt-in process crash after forcing the exact pending marker region write, before receipt promotion. */
 public final class M3ChunkSerializerRegionWriteCrashProbe {
     private static final String PROPERTY = "rsfabric.m3.crashAfterMarkerRegionWrite";
     private static final AtomicInteger ACKNOWLEDGED_TICKS = new AtomicInteger();
@@ -66,6 +66,7 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+                        + "region_file_force=true region_directory_force=true "
                         + "participant_commit_recorded=false chunk_x=%d chunk_z=%d%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
