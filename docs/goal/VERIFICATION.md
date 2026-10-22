@@ -2714,4 +2714,4 @@ This docs-only follow-up records PR #135's strict-review result, unchanged-tree 
 
 | Gate | Exact command / scope | Result | Persistent evidence |
 |---|---|---|---|
-| Local ledger validation | `PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp python3 -u -m unittest discover -s scripts -p 'test_*.py' -v`; `git diff --check`; plan identity diff check. | Pass: 149 Python tests; whitespace and unchanged-plan checks passed. | `/run/media/nico/d/学校/app/rs-fabric-cache/pr135-merge-ledger-python.log`; SHA-256 `2a9a006c4f582ed63c31cfdfa85b9a72700dd441c40eb081e43df0560285f949`. |
+| Local ledger validation | `PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp python3 -u -m unittest discover -s scripts -p 'test_*.py' -v`; `git diff --check`; plan identity diff check. | Pass: 149 Python tests; whitespace and unchanged-plan checks passed. | `/run/media/nico/d/学校/app/rs-fabric-cache/pr135-merge-ledger-python.log`; SHA-256 `58b195a6dfdf7ac7b36434c6ca25bbc73578d27a4dd931ec2cba51bae68c770f`. |
