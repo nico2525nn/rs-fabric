@@ -1,0 +1,191 @@
+package dev.rsfabric.frontend;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class M3WorldCommitPersistentStateTest {
+    private static M3WorldCommitPersistentState.Snapshot snapshot(long sequence, long revision, String before, String after) {
+        return snapshot(
+                UUID.fromString("00000000-0000-0000-0000-000000000002"), sequence, revision, before, after);
+    }
+
+    private static M3WorldCommitPersistentState.Snapshot snapshot(
+            UUID epoch, long sequence, long revision, String before, String after) {
+        return M3WorldCommitPersistentState.Snapshot.create(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                epoch,
+                UUID.nameUUIDFromBytes(("m3-idempotency-" + epoch + "-" + sequence)
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                sequence,
+                revision,
+                "minecraft:overworld",
+                -16,
+                72,
+                32,
+                before,
+                (int) (500 + sequence),
+                after,
+                (int) (600 + sequence));
+    }
+
+    @Test
+    void persistentStateRoundTripsCommittedPendingAndRollbackJournalReceipts() {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block");
+        M3WorldCommitPersistentState.Snapshot pending = snapshot(6, 21, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot rollback = snapshot(5, 20, "minecraft:air", "minecraft:gold_block");
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV3(
+                committed.encode(), pending.encode(), ""));
+        NbtCompound serialized = loaded.writeNbt(new NbtCompound());
+
+        assertEquals(3, serialized.getInt("schema"));
+        assertEquals(committed.encode(), serialized.getString("committed_receipt"));
+        assertEquals(pending.encode(), serialized.getString("pending_receipt"));
+        assertEquals("", serialized.getString("rollback_receipt"));
+        assertEquals(committed, M3WorldCommitPersistentState.decodeSnapshot(serialized.getString("committed_receipt")));
+        assertEquals(pending, M3WorldCommitPersistentState.decodeSnapshot(serialized.getString("pending_receipt")));
+
+        NbtCompound firstCommitPending = M3WorldCommitPersistentState.fromNbt(nbtV3(
+                "", pending.encode(), rollback.encode())).writeNbt(new NbtCompound());
+        assertEquals(rollback.encode(), firstCommitPending.getString("rollback_receipt"));
+    }
+
+    @Test
+    void legacyReceiptLoadsAsUncommittedIntentForLiveChunkReconciliation() {
+        String legacyReceipt = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block").encode();
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV1(legacyReceipt));
+        NbtCompound migrated = loaded.writeNbt(new NbtCompound());
+
+        assertEquals(3, migrated.getInt("schema"));
+        assertEquals("", migrated.getString("committed_receipt"));
+        assertEquals(legacyReceipt, migrated.getString("pending_receipt"));
+        assertEquals(legacyReceipt, migrated.getString("rollback_receipt"));
+    }
+
+    @Test
+    void persistentStateRejectsChangedPayloadChecksumAndUnknownSchema() {
+        String encoded = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block").encode();
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.decodeSnapshot(encoded.replace("|19|", "|20|")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.decodeSnapshot(encoded + "|extra"));
+
+        NbtCompound unknownSchema = nbtV3("", "", "");
+        unknownSchema.putInt("schema", 4);
+        assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.fromNbt(unknownSchema));
+    }
+
+    @Test
+    void persistentStateRejectsInvalidJournalOrderAndMalformedReceipt() {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block");
+        M3WorldCommitPersistentState.Snapshot repeatedRevision = snapshot(5, 19, "minecraft:gold_block", "minecraft:iron_block");
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3(
+                        committed.encode(), repeatedRevision.encode(), "")));
+        M3WorldCommitPersistentState.Snapshot pending = snapshot(5, 20, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot tooNewRollback = snapshot(6, 21, "minecraft:air", "minecraft:gold_block");
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3(
+                        "", pending.encode(), tooNewRollback.encode())));
+        M3WorldCommitPersistentState.Snapshot sequenceAheadRollback = snapshot(
+                6, 19, "minecraft:air", "minecraft:gold_block");
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3(
+                        "", pending.encode(), sequenceAheadRollback.encode())));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3("", pending.encode(), "")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldCommitPersistentState.decodeSnapshot(
+                        "x".repeat(4097)));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(new NbtCompound()));
+    }
+
+    @Test
+    void journalAllowsSequenceResetOnlyAcrossEpochsWhileWorldRevisionContinues() {
+        UUID priorEpoch = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID restartedEpoch = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(
+                priorEpoch, 240, 40, "minecraft:iron_block", "minecraft:gold_block");
+        M3WorldCommitPersistentState.Snapshot pending = snapshot(
+                restartedEpoch, 1, 41, "minecraft:gold_block", "minecraft:iron_block");
+
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
+                nbtV3(committed.encode(), pending.encode(), ""));
+        NbtCompound serialized = loaded.writeNbt(new NbtCompound());
+        assertEquals(committed.encode(), serialized.getString("committed_receipt"));
+        assertEquals(pending.encode(), serialized.getString("pending_receipt"));
+
+        M3WorldCommitPersistentState.Snapshot rollback = snapshot(
+                priorEpoch, 240, 40, "minecraft:air", "minecraft:gold_block");
+        M3WorldCommitPersistentState firstPending = M3WorldCommitPersistentState.fromNbt(
+                nbtV3("", pending.encode(), rollback.encode()));
+        assertEquals(rollback.encode(), firstPending.writeNbt(new NbtCompound()).getString("rollback_receipt"));
+    }
+
+    @Test
+    void journalStillRejectsSequenceRegressionWithinTheSameEpoch() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000004");
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(
+                epoch, 240, 40, "minecraft:iron_block", "minecraft:gold_block");
+        M3WorldCommitPersistentState.Snapshot regressedPending = snapshot(
+                epoch, 1, 41, "minecraft:gold_block", "minecraft:iron_block");
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV3(committed.encode(), regressedPending.encode(), "")));
+    }
+
+    @Test
+    void existingCorruptParticipantFileIsRejectedInsteadOfBecomingAnEmptyState(@TempDir Path directory)
+            throws Exception {
+        Path participant = directory.resolve("rsfabric_m3_world_commit.dat");
+        Files.writeString(participant, "truncated compressed NBT");
+
+        assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.readPersistedState(participant));
+    }
+
+    @Test
+    void compressedParticipantCannotExpandBeyondTheNbtReadLimit(@TempDir Path directory) throws Exception {
+        Path participant = directory.resolve("rsfabric_m3_world_commit.dat");
+        NbtCompound root = new NbtCompound();
+        root.put("data", nbtV3("", "", ""));
+        root.putByteArray("oversized", new byte[2 * 1024 * 1024]);
+        NbtIo.writeCompressed(root, participant.toFile());
+
+        assertThrows(RuntimeException.class, () -> M3WorldCommitPersistentState.readPersistedState(participant));
+    }
+
+    private static NbtCompound nbtV1(String receipt) {
+        NbtCompound nbt = new NbtCompound();
+        nbt.putInt("schema", 1);
+        nbt.putString("receipt", receipt);
+        return nbt;
+    }
+
+    private static NbtCompound nbtV3(String committedReceipt, String pendingReceipt, String rollbackReceipt) {
+        NbtCompound nbt = new NbtCompound();
+        nbt.putInt("schema", 3);
+        nbt.putString("committed_receipt", committedReceipt);
+        nbt.putString("pending_receipt", pendingReceipt);
+        nbt.putString("rollback_receipt", rollbackReceipt);
+        return nbt;
+    }
+}

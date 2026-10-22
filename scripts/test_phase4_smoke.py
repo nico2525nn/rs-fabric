@@ -16,9 +16,11 @@ smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
+m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
 m3_registered_marker_position = smoke_module.m3_registered_marker_position
@@ -139,6 +141,7 @@ class CompressedNbtReaderTest(unittest.TestCase):
             read_compressed_nbt(path),
         )
 
+
     def test_rejects_invalid_empty_list_element_type(self):
         invalid_list = nbt_named(9, b"invalid", b"\x0d" + struct.pack(">i", 0))
         path = self.write_compressed("invalid-list.dat", b"\x0a" + nbt_string(b"") + invalid_list + b"\x00")
@@ -199,6 +202,27 @@ class CompressedNbtReaderTest(unittest.TestCase):
         with mock.patch.object(smoke_module.sys, "platform", "win32"):
             with self.assertRaisesRegex(ValueError, "requires Linux"):
                 read_compressed_nbt(path)
+
+
+class M3PersistedReceiptTest(unittest.TestCase):
+    def test_decodes_checksummed_receipt_fields(self):
+        payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"
+        payload += "|00000000-0000-0000-0000-000000000003|1|1|minecraft:overworld|1|80|0"
+        payload += "|minecraft:air|0|minecraft:gold_block|2091"
+        encoded = payload + "|" + smoke_module.hashlib.sha256(payload.encode("ascii")).hexdigest()
+
+        fields = m3_persisted_receipt_fields(encoded)
+
+        self.assertEqual("1", fields[5])
+        self.assertEqual("minecraft:air", fields[11])
+        self.assertEqual("minecraft:gold_block", fields[13])
+
+    def test_rejects_receipt_checksum_mismatch(self):
+        payload = "RSFCP|1|00000000-0000-0000-0000-000000000001|00000000-0000-0000-0000-000000000002"
+        payload += "|00000000-0000-0000-0000-000000000003|1|1|minecraft:overworld|1|80|0"
+        payload += "|minecraft:air|0|minecraft:gold_block|2091"
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            m3_persisted_receipt_fields(payload + "|" + "0" * 64)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
@@ -909,6 +933,36 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(m3_failure_drain_is_bounded(80, 79))
         self.assertFalse(m3_failure_drain_is_bounded(80, 82))
 
+    def test_m3_region_write_crash_requires_exact_write_before_halt_and_no_receipt(self):
+        target_write = "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=0 chunk_z=0"
+        halt = (
+            "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+            "participant_commit_recorded=false chunk_x=0 chunk_z=0"
+        )
+        valid = "\n".join(
+            (
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=4 chunk_z=5",
+                "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2",
+                "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=2 required_ticks=2",
+                target_write,
+                halt,
+            )
+        )
+        self.assertTrue(m3_region_write_crash_evidence_matches(valid, 76))
+        self.assertFalse(m3_region_write_crash_evidence_matches(valid, 0))
+        self.assertFalse(
+            m3_region_write_crash_evidence_matches(
+                valid.replace("acknowledged_ticks=1 required_ticks=2", "acknowledged_ticks=0 required_ticks=2"),
+                76,
+            )
+        )
+        self.assertFalse(
+            m3_region_write_crash_evidence_matches(
+                valid.replace(halt, "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=2 revision=2\n" + halt),
+                76,
+            )
+        )
+
     def test_m3_success_and_denial_are_isolated_scenarios(self):
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
         self.assertEqual(
@@ -923,6 +977,21 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(
             ("m3-tick-gate", "m3-tick-gate-deny"),
             selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),
+        )
+        self.assertEqual(
+            (smoke_module.M3_WORLD_COMMIT_RESTART_SEED_MODE, smoke_module.M3_WORLD_COMMIT_RESTART_RELOAD_MODE),
+            selected_smoke_modes(m3_world_commit_restart=True),
+        )
+        self.assertEqual(
+            (
+                smoke_module.M3_WORLD_COMMIT_CRASH_MODE,
+                smoke_module.M3_WORLD_COMMIT_CRASH_RELOAD_MODE,
+                smoke_module.M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
+                smoke_module.M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE,
+                smoke_module.M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
+                smoke_module.M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_chunk_serializer_crash_restart=True),
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)

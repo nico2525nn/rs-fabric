@@ -234,11 +234,12 @@ impl ValidatedTickInputBatch {
 pub(crate) fn block_marker_batch_for_tick_gate(
     request: TickRequest,
     marker_position: (i32, i32, i32),
+    revision: u64,
 ) -> Result<ValidatedTickInputBatch, TickGateFault> {
     const FORMAT_VERSION: &str = "4";
-    // The marker fixture uses its monotonic permit sequence as its logical
-    // applied revision. Production persistence owns a separate durable cursor.
-    let revision = request.identity.sequence;
+    if revision == 0 {
+        return Err(TickGateFault::WorldCommitRevisionMismatch);
+    }
     let block_id = if request.identity.sequence % 2 == 1 {
         "minecraft:gold_block"
     } else {
