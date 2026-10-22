@@ -236,6 +236,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
         self.assertEqual(
             (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
                 smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
                 smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
             ),
@@ -265,6 +266,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
             manifest,
             validate_m3_player_action_persistence_manifest(manifest),
         )
+        baseline_manifest = dict(manifest, block="minecraft:glass", state_id=95)
+        self.assertIs(
+            baseline_manifest,
+            validate_m3_player_action_persistence_manifest(
+                baseline_manifest,
+                expected_block="minecraft:glass",
+            ),
+        )
         for key, value in (
             ("state_id", True),
             ("block", "minecraft:stone"),
@@ -276,6 +285,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             invalid = dict(manifest, **{key: value})
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 validate_m3_player_action_persistence_manifest(invalid)
+        with self.assertRaisesRegex(ValueError, "unsupported expected block"):
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:stone")
 
     def test_action_persistence_manifest_reader_rejects_duplicate_keys_and_symlinks(self):
         manifest = {
@@ -302,18 +313,34 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
             path.write_text(json.dumps(manifest), encoding="utf-8")
             self.assertEqual(manifest, read_m3_player_action_persistence_manifest(path))
+            baseline_manifest = dict(manifest, block="minecraft:glass", state_id=95)
+            path.write_text(json.dumps(baseline_manifest), encoding="utf-8")
+            self.assertEqual(
+                baseline_manifest,
+                read_m3_player_action_persistence_manifest(path, expected_block="minecraft:glass"),
+            )
             if hasattr(os, "O_NOFOLLOW"):
                 link = root / "manifest-link.json"
                 link.symlink_to(path)
                 with self.assertRaises(OSError):
                     read_m3_player_action_persistence_manifest(link)
+            if hasattr(os, "mkfifo") and hasattr(os, "O_NONBLOCK"):
+                fifo = root / "manifest-fifo.json"
+                os.mkfifo(fifo)
+                with self.assertRaisesRegex(ValueError, "bounded regular file"):
+                    read_m3_player_action_persistence_manifest(fifo)
 
     def test_action_persistence_java_evidence_binds_exact_phase_player_and_block(self):
         player_uuid = "00000000-0000-0000-0000-000000000001"
-        seed = (
-            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_SEED_TARGET "
+        prepare = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED "
             "position=BlockPos{x=-206, y=80, z=388} block=minecraft:glass state_id=95 "
-            f"loaded=true exact_player=true player_uuid={player_uuid}"
+            f"loaded=true write=true exact_player=true player_uuid={player_uuid}"
+        )
+        seed = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_VERIFIED "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:glass state_id=95 "
+            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
         )
         reload = (
             "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
@@ -321,11 +348,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
             f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
         )
         self.assertEqual(((-206, 80, 388), 95, player_uuid),
+                         m3_player_action_persistence_java_evidence([prepare], "prepare"))
+        self.assertEqual(((-206, 80, 388), 95, player_uuid),
                          m3_player_action_persistence_java_evidence([seed], "seed"))
         self.assertEqual(((-206, 80, 388), 0, player_uuid),
                          m3_player_action_persistence_java_evidence([reload], "reload"))
         with self.assertRaisesRegex(AssertionError, "requires one exact"):
             m3_player_action_persistence_java_evidence([seed, seed], "seed")
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_action_persistence_java_evidence([seed.replace("write=false", "write=true")], "seed")
         with self.assertRaisesRegex(AssertionError, "malformed"):
             m3_player_action_persistence_java_evidence([reload.replace("write=false", "write=true")], "reload")
 

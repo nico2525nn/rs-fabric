@@ -75,8 +75,12 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            {"packetId": 10, "stateId": 1234},
+            {"packetId": 10, "position": position, "stateId": 1234},
             phase1.decode_block_update(body, position),
+        )
+        self.assertEqual(
+            {"packetId": 10, "position": position, "stateId": 1234},
+            phase1.decode_block_update(body),
         )
         wrong_packet_id_body = (
             phase1.encode_varint(11)
@@ -86,6 +90,64 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertIsNone(phase1.decode_block_update(wrong_packet_id_body, position))
         self.assertIsNone(phase1.decode_block_update(body, (1, 80, 0)))
         self.assertIsNone(phase1.decode_block_update(body + b"\x00", position))
+
+    def test_block_update_decoder_sign_extends_negative_packed_coordinates(self):
+        position = (-513, -64, -1025)
+        body = (
+            phase1.encode_varint(10)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(1234)
+        )
+
+        self.assertEqual(
+            {"packetId": 10, "position": position, "stateId": 1234},
+            phase1.decode_block_update(body),
+        )
+
+    def test_login_probe_matches_automatic_block_update_to_server_spawned_view(self):
+        position = (0, 65, 2)
+        update_body = (
+            phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+            + phase1.encoded_block_position(position)
+            + phase1.encode_varint(95)
+        )
+        compressed_update = (
+            phase1.encode_varint(len(update_body)) + zlib.compress(update_body)
+        )
+        frames = valid_login_response_frames()
+        # The explicit update may arrive before the spawn packet reveals its exact target.
+        frames.insert(-2, phase1.packet(compressed_update))
+        output = io.StringIO()
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_block_update="auto",
+            )
+
+        self.assertEqual((0, 65, 2), tuple(result["expectedBlockUpdate"]))
+        self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
+        self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 2) packet_id=10 state_id=95", output.getvalue())
 
     def test_inventory_decoder_requires_exact_persisted_item_and_player_screen_slot(self):
         item_id = 731
