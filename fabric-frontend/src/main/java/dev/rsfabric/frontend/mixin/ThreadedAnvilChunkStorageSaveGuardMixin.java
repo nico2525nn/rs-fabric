@@ -10,6 +10,7 @@ import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
+import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ChunkHolder;
@@ -75,6 +76,11 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             require = 1,
             expect = 1)
     private void rsfabric$blockUnsafeChunkSerialization(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
+        M3WorldTimeSaveFence.SaveDecision timeSaveDecision = M3WorldTimeSaveFence.beforeChunkSave(world.getServer());
+        if (timeSaveDecision != M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+            callbackInfo.setReturnValue(false);
+            return;
+        }
         long chunkPos = chunk.getPos().toLong();
         M3GuardedChunkSaveResult.prepare(world.getServer(), world, chunkPos, chunk::setNeedsSaving);
         if (M3UnsafeWorldSaveGuard.shouldDeferChunkSaveRetryForCurrentPass(

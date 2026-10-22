@@ -3,23 +3,37 @@ package dev.rsfabric.frontend;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.advancement.Advancement;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.passive.PigEntity;
+import net.minecraft.entity.vehicle.BoatEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.stat.Stats;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameRules;
+import net.minecraft.world.level.ServerWorldProperties;
 
 /** Validates M3 tick inputs and enforces their exact live Java world-tick phase. */
 public final class M3TickTransactionApplier {
@@ -28,6 +42,15 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
     private static final String JAVA_WORLD_AUTHORITY = "rsfabric.m3.javaWorldAuthority";
+    private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
+    private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
+            "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
+    private static final String WORLD_TIME_DISCONNECT_SAVE_SEQUENCE =
+            "rsfabric.m3.testInjectWorldTimeDisconnectSaveSequence";
+    private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
+    private static final String WORLD_TIME_DISCONNECT_SAVE_EVENT = "rsfabric:m3-world-time-disconnect-save";
+    private static final BlockPos WORLD_TIME_FINISH_FAILURE_POSITION = new BlockPos(0, 300, 0);
+    private static final BlockPos WORLD_TIME_DISCONNECT_SAVE_POSITION = new BlockPos(0, 300, 0);
     private static volatile BlockPos markerPosition;
     private static volatile BlockPos persistencePosition;
     private static volatile BlockPos interactionPosition;
@@ -35,7 +58,12 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong COMPLETED_WORLD_PHASES = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
+    private static final AtomicLong RUST_WORLD_TIME_DOMAIN_TICKS = new AtomicLong();
+    private static final AtomicLong INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE = new AtomicLong();
+    private static final AtomicLong INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = new AtomicLong();
+    private static final Map<String, Long> JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
+    private static final Map<String, M3WorldOwnership.Assignment> FIRST_WORLD_OWNER_ASSIGNMENTS = new TreeMap<>();
     private static long JAVA_WORLD_DOMAIN_WORLD_TICKS;
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
     private static long JAVA_WORLD_DISPATCH_SERVER_TICKS;
@@ -59,22 +87,35 @@ public final class M3TickTransactionApplier {
         private final ServerWorld world;
         private final TickOperation operation;
         private final long sequence;
+        private final UUID worldId;
+        private final UUID epoch;
+        private final UUID idempotencyKey;
         private final M3TickPhaseState phase = new M3TickPhaseState();
         private final M3WorldTickDomainTrace.WorldSet worldDomainTrace;
         private final M3WorldDispatchTrace.State worldDispatchTrace;
         private final M3WorldOwnership worldOwnership;
+        private final Set<ServerWorld> completedRustTimeWorlds =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        private ServerWorld activeWorldDomainWorld;
+        private M3WorldTickDomainTrace.Domain activeWorldDomain;
 
         private PendingTickInput(
                 MinecraftServer server,
                 ServerWorld world,
                 TickOperation operation,
                 long sequence,
-                M3WorldOwnership worldOwnership) {
+                M3WorldOwnership worldOwnership,
+                UUID worldId,
+                UUID epoch,
+                UUID idempotencyKey) {
             this.server = server;
             this.world = world;
             this.operation = operation;
             this.sequence = sequence;
             this.worldOwnership = worldOwnership;
+            this.worldId = worldId;
+            this.epoch = epoch;
+            this.idempotencyKey = idempotencyKey;
             this.worldDomainTrace = operation == JavaWorldEmptyTick.INSTANCE && worldOwnership != null
                     ? new M3WorldTickDomainTrace.WorldSet(server, sequence, worldOwnership)
                     : null;
@@ -86,6 +127,32 @@ public final class M3TickTransactionApplier {
         private boolean isJavaWorldEmptyTick() {
             return operation == JavaWorldEmptyTick.INSTANCE;
         }
+
+        private boolean rustOwnsTime(String dimensionId) {
+            M3WorldOwnership.Assignment assignment = worldOwnership == null
+                    ? null
+                    : worldOwnership.assignmentFor(dimensionId);
+            return assignment != null && assignment.rustOwns(M3WorldTickDomainTrace.Domain.TIME);
+        }
+
+        private void markRustTimeComplete(ServerWorld currentWorld) {
+            completedRustTimeWorlds.add(currentWorld);
+        }
+
+        private boolean rustTimeCompleted(ServerWorld currentWorld) {
+            return completedRustTimeWorlds.contains(currentWorld);
+        }
+
+        private boolean isWorldTimeDomainActive(ServerWorld currentWorld) {
+            return activeWorldDomainWorld == currentWorld
+                    && activeWorldDomain == M3WorldTickDomainTrace.Domain.TIME;
+        }
+    }
+
+    public enum WorldTimeAction {
+        JAVA,
+        RUST_APPLIED,
+        REJECTED
     }
 
     private M3TickTransactionApplier() {}
@@ -537,7 +604,10 @@ public final class M3TickTransactionApplier {
                 world,
                 new MarkerFixtureTransaction(transaction, expectedBeforeState, desiredState),
                 transaction.sequence(),
-                null);
+                null,
+                transaction.worldId(),
+                transaction.epoch(),
+                transaction.idempotencyKey());
         if (!pending.phase.stage(server, world, transaction.sequence())) {
             System.err.printf(
                     "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=phase-stage-failed%n",
@@ -582,10 +652,25 @@ public final class M3TickTransactionApplier {
             return false;
         }
         PendingTickInput pending = new PendingTickInput(
-                server, world, JavaWorldEmptyTick.INSTANCE, permit.sequence(), permit.worldOwnership());
+                server,
+                world,
+                JavaWorldEmptyTick.INSTANCE,
+                permit.sequence(),
+                permit.worldOwnership(),
+                permit.worldId(),
+                permit.epoch(),
+                permit.idempotencyKey());
         if (!pending.phase.stage(server, world, permit.sequence())) {
             System.err.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_REJECTED sequence=%d reason=phase-stage-failed%n",
+                    permit.sequence());
+            return false;
+        }
+        if (pending.rustOwnsTime("minecraft:overworld")
+                && !M3WorldTimeSaveFence.begin(server, permit.sequence())) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d reason=persistence-fence-unavailable%n",
                     permit.sequence());
             return false;
         }
@@ -593,12 +678,35 @@ public final class M3TickTransactionApplier {
         JAVA_WORLD_OWNER_MAP_TICKS.incrementAndGet();
         if (permit.sequence() == 1) {
             System.out.println("RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0");
-            System.out.printf(
-                    "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=%d ids=%s "
-                            + "rust_mask=0 java_mask=%d%n",
-                    permit.worldOwnership().assignments().size(),
-                    String.join("|", permit.worldOwnership().dimensions()),
-                    M3WorldOwnership.KNOWN_DOMAIN_MASK);
+            for (M3WorldOwnership.Assignment assignment : permit.worldOwnership().assignments()) {
+                FIRST_WORLD_OWNER_ASSIGNMENTS.put(assignment.dimensionId(), assignment);
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=%s "
+                                + "rust_mask=%d java_mask=%d%n",
+                        assignment.dimensionId(),
+                        assignment.rustOwnedMask(),
+                        assignment.javaOwnedMask());
+            }
+            if (FIRST_WORLD_OWNER_ASSIGNMENTS.values().stream()
+                    .allMatch(assignment -> assignment.rustOwnedMask() == 0)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=%d ids=%s "
+                                + "rust_mask=0 java_mask=%d%n",
+                        permit.worldOwnership().assignments().size(),
+                        String.join("|", permit.worldOwnership().dimensions()),
+                        M3WorldOwnership.KNOWN_DOMAIN_MASK);
+            } else {
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_OWNER_MAP_ADMITTED sequence=1 dimensions=%d "
+                                + "native_time_dimensions=%s%n",
+                        permit.worldOwnership().assignments().size(),
+                        String.join(
+                                "|",
+                                FIRST_WORLD_OWNER_ASSIGNMENTS.values().stream()
+                                        .filter(assignment -> assignment.rustOwnedMask() != 0)
+                                        .map(M3WorldOwnership.Assignment::dimensionId)
+                                        .toList()));
+            }
         }
         return true;
     }
@@ -852,7 +960,20 @@ public final class M3TickTransactionApplier {
         if (!pending.isJavaWorldEmptyTick()) {
             return true;
         }
+        if (pending.activeWorldDomain != null) {
+            pending.phase.fail();
+            return false;
+        }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        M3WorldOwnership.Assignment ownership = pending.worldOwnership == null
+                ? null
+                : pending.worldOwnership.assignmentFor(dimensionId);
+        if (ownership != null
+                && ownership.rustOwns(domain)
+                && domain != M3WorldTickDomainTrace.Domain.TIME) {
+            pending.phase.fail();
+            return false;
+        }
         if (pending.worldDomainTrace == null
                 || !pending.worldDomainTrace.begin(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
@@ -869,7 +990,355 @@ public final class M3TickTransactionApplier {
                     dimensionId,
                     domain.id());
         }
+        pending.activeWorldDomainWorld = currentWorld;
+        pending.activeWorldDomain = domain;
         return true;
+    }
+
+    /**
+     * Runs the Rust-owned portion of the pinned 1.20.1 `tickTime()` implementation.
+     * The one live ServerWorldProperties instance remains canonical; Java applies Rust's
+     * bounded values there and runs the vanilla scheduled-event callback between phases.
+     */
+    public static WorldTimeAction applyRustWorldTime(
+            ServerWorld currentWorld, ServerWorldProperties worldProperties, boolean shouldTickTime) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null || !pending.isJavaWorldEmptyTick() || currentWorld == null) {
+            return WorldTimeAction.JAVA;
+        }
+        String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (!pending.rustOwnsTime(dimensionId)) {
+            if (Boolean.getBoolean(RUST_WORLD_TIME)) {
+                JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.merge(dimensionId, 1L, Long::sum);
+            }
+            return WorldTimeAction.JAVA;
+        }
+        MinecraftServer server = currentWorld.getServer();
+        if (server == null
+                || server != pending.server
+                || !server.isOnThread()
+                || !pending.isWorldTimeDomainActive(currentWorld)
+                || worldProperties == null
+                || pending.worldDomainTrace == null) {
+            pending.phase.fail();
+            M3WorldTimeSaveFence.reject(
+                    pending.server, pending.sequence, "world-time-active-domain-identity-rejected");
+            return WorldTimeAction.REJECTED;
+        }
+        try {
+            long gameTimeBefore = worldProperties.getTime();
+            String beginEncoded = invokeWorldTimeBridge(
+                    "beginM3WorldTimeTick",
+                    new Class<?>[] {Object.class, long.class, String.class, long.class, boolean.class},
+                    server,
+                    pending.sequence,
+                    dimensionId,
+                    gameTimeBefore,
+                    shouldTickTime);
+            M3WorldTimeTransaction gameTime = decodeWorldTimeTransaction(
+                    beginEncoded,
+                    pending,
+                    dimensionId,
+                    shouldTickTime ? M3WorldTimeTransaction.Phase.GAME : M3WorldTimeTransaction.Phase.SKIPPED,
+                    gameTimeBefore,
+                    shouldTickTime ? gameTimeBefore + 1L : gameTimeBefore);
+            if (!shouldTickTime) {
+                pending.markRustTimeComplete(currentWorld);
+                long dayTime = worldProperties.getTimeOfDay();
+                reportRustWorldTime(gameTime, dayTime, dayTime, false, false);
+                return WorldTimeAction.RUST_APPLIED;
+            }
+
+            // Match ServerWorld.tickTime bytecode: update game time, then process the
+            // server's scheduled events using that exact value.
+            worldProperties.setTime(gameTime.after());
+            scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
+            worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
+
+            injectWorldTimeFinishFailureIfRequested(pending.sequence);
+
+            long dayTimeBefore = worldProperties.getTimeOfDay();
+            boolean doDaylightCycle = worldProperties.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE);
+            String finishEncoded = invokeWorldTimeBridge(
+                    "finishM3WorldTimeTick",
+                    new Class<?>[] {Object.class, long.class, String.class, long.class, boolean.class},
+                    server,
+                    pending.sequence,
+                    dimensionId,
+                    dayTimeBefore,
+                    doDaylightCycle);
+            M3WorldTimeTransaction dayTime = decodeWorldTimeTransaction(
+                    finishEncoded,
+                    pending,
+                    dimensionId,
+                    M3WorldTimeTransaction.Phase.DAY,
+                    dayTimeBefore,
+                    doDaylightCycle ? dayTimeBefore + 1L : dayTimeBefore);
+            if (doDaylightCycle) {
+                currentWorld.setTimeOfDay(dayTime.after());
+            }
+            pending.markRustTimeComplete(currentWorld);
+            reportRustWorldTime(gameTime, dayTime.before(), dayTime.after(), true, doDaylightCycle);
+            return WorldTimeAction.RUST_APPLIED;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            pending.phase.fail();
+            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-transaction-rejected");
+            if (INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.get() == pending.sequence) {
+                currentWorld.save(null, false, false);
+            }
+            String errorMessage = String.valueOf(cause.getMessage()).replace('\n', ' ').replace('\r', ' ');
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=transaction-failed "
+                            + "error=%s message=%s%n",
+                    pending.sequence,
+                    dimensionId,
+                    cause.getClass().getName(),
+                    errorMessage);
+            return WorldTimeAction.REJECTED;
+        }
+    }
+
+    private static String invokeWorldTimeBridge(String methodName, Class<?>[] parameterTypes, Object... arguments)
+            throws ReflectiveOperationException {
+        Class<?> bridge = Class.forName("dev.rsfabric.bridge.Phase4NativeEventBridge", true, ClassLoader.getSystemClassLoader());
+        Method method = bridge.getMethod(methodName, parameterTypes);
+        Object result = method.invoke(null, arguments);
+        if (!(result instanceof String encoded) || encoded.isEmpty()) {
+            throw new IllegalStateException("Rust returned no M3 world-time transaction");
+        }
+        return encoded;
+    }
+
+    private static M3WorldTimeTransaction decodeWorldTimeTransaction(
+            String encoded,
+            PendingTickInput pending,
+            String dimensionId,
+            M3WorldTimeTransaction.Phase phase,
+            long before,
+            long after) {
+        return M3WorldTimeTransaction.decode(
+                encoded,
+                pending.worldId,
+                pending.epoch,
+                pending.idempotencyKey,
+                pending.sequence,
+                dimensionId,
+                phase,
+                before,
+                after);
+    }
+
+    private static void reportRustWorldTime(
+            M3WorldTimeTransaction gameTime,
+            long dayTimeBefore,
+            long dayTimeAfter,
+            boolean shouldTickTime,
+            boolean doDaylightCycle) {
+        long count = RUST_WORLD_TIME_DOMAIN_TICKS.incrementAndGet();
+        if (count == 1 || count % 100 == 0) {
+            System.out.printf(
+                    "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=%d sequence=%d dimension=%s "
+                            + "should_tick_time=%s game_before=%d game_after=%d day_before=%d day_after=%d "
+                            + "daylight_cycle=%s owner=rust java_commit_adapter=true%n",
+                    count,
+                    gameTime.sequence(),
+                    gameTime.dimension(),
+                    shouldTickTime,
+                    gameTime.before(),
+                    gameTime.after(),
+                    dayTimeBefore,
+                    dayTimeAfter,
+                    doDaylightCycle);
+        }
+    }
+
+    private static long configuredWorldTimeFinishFailureSequence() {
+        String configured = System.getProperty(WORLD_TIME_FINISH_FAILURE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time finish failure injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time finish failure injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static long configuredWorldTimeDisconnectSaveSequence() {
+        String configured = System.getProperty(WORLD_TIME_DISCONNECT_SAVE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time disconnect-save injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time disconnect-save injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static void scheduleWorldTimeDisconnectSaveEventIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        if (configuredWorldTimeDisconnectSaveSequence() != pending.sequence) {
+            return;
+        }
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_DISCONNECT_SAVE_EVENT,
+                triggerTime,
+                (server, scheduledEvents, eventTime) -> {
+                    List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+                    if (players.size() != 1) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe requires exactly one connected player");
+                    }
+                    ServerPlayerEntity player = players.get(0);
+                    ServerWorld world = server.getOverworld();
+                    BoatEntity boat = new BoatEntity(EntityType.BOAT, world);
+                    boat.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0.0F, 0.0F);
+                    if (!world.spawnEntity(boat)) {
+                        throw new IllegalStateException("M3 world-time disconnect-save probe could not spawn its boat");
+                    }
+                    PigEntity passenger = new PigEntity(EntityType.PIG, world);
+                    passenger.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), 0.0F, 0.0F);
+                    if (!world.spawnEntity(passenger)
+                            || !passenger.startRiding(boat, true)
+                            || !player.startRiding(boat, true)
+                            || player.getRootVehicle() != boat
+                            || !boat.getPassengerList().contains(passenger)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mount its player and pig passenger");
+                    }
+                    ItemStack diamond = new ItemStack(Items.DIAMOND);
+                    if (!player.getInventory().insertStack(diamond) || !diamond.isEmpty()) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate player inventory");
+                    }
+                    player.increaseStat(Stats.CUSTOM.getOrCreateStat(Stats.PLAY_TIME), 1);
+                    Advancement rootAdvancement = server.getAdvancementLoader()
+                            .get(Identifier.of("minecraft", "story/root"));
+                    if (rootAdvancement == null
+                            || !player.getAdvancementTracker().grantCriterion(rootAdvancement, "crafting_table")) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate player advancement state");
+                    }
+                    BlockState before = world.getBlockState(WORLD_TIME_DISCONNECT_SAVE_POSITION);
+                    if (!before.isAir()
+                            || !world.setBlockState(
+                                    WORLD_TIME_DISCONNECT_SAVE_POSITION,
+                                    Blocks.GOLD_BLOCK.getDefaultState(),
+                                    3)
+                            || !world.getBlockState(WORLD_TIME_DISCONNECT_SAVE_POSITION)
+                                    .isOf(Blocks.GOLD_BLOCK)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe could not mutate its chunk");
+                    }
+                    UUID playerUuid = player.getUuid();
+                    UUID boatUuid = boat.getUuid();
+                    UUID passengerUuid = passenger.getUuid();
+                    server.getPlayerManager().remove(player);
+                    if (server.getPlayerManager().getPlayer(playerUuid) != player
+                            || !player.hasVehicle()
+                            || player.getRootVehicle() != boat
+                            || !boat.getPassengerList().contains(passenger)) {
+                        throw new IllegalStateException(
+                                "M3 world-time disconnect-save probe did not preserve the mounted player until ACK");
+                    }
+                    System.err.printf(
+                            "RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=%d event=%s "
+                                    + "scheduled_time=%d player_uuid=%s vehicle_uuid=%s passenger_uuid=%s "
+                                    + "inventory_mutation=minecraft:diamond removal_deferred=true mounted=true%n",
+                            pending.sequence,
+                            WORLD_TIME_DISCONNECT_SAVE_EVENT,
+                            eventTime,
+                            playerUuid,
+                            boatUuid,
+                            passengerUuid);
+                    if (!INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE.compareAndSet(0, pending.sequence)) {
+                        throw new IllegalStateException("M3 world-time disconnect-save probe ran more than once");
+                    }
+                    if (configuredWorldTimeFinishFailureSequence() == pending.sequence) {
+                        System.err.printf(
+                                "RS_FABRIC_M3_WORLD_TIME_DISCONNECT_REMOVAL_PENDING sequence=%d uuid=%s "
+                                        + "connection_close=server-shutdown%n",
+                                pending.sequence,
+                                playerUuid);
+                    } else {
+                        player.networkHandler.disconnect(Text.literal("M3 world-time disconnect-save probe"));
+                    }
+                });
+    }
+
+    private static void scheduleWorldTimeFinishFailureEventIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        // The combined rejection fixture already mutates this world in its disconnect event.
+        if (configuredWorldTimeFinishFailureSequence() != pending.sequence
+                || configuredWorldTimeDisconnectSaveSequence() == pending.sequence) {
+            return;
+        }
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_FINISH_FAILURE_EVENT,
+                triggerTime,
+                (server, scheduledEvents, eventTime) -> {
+                    ServerWorld world = server.getOverworld();
+                    List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+                    if (players.size() != 1) {
+                        throw new IllegalStateException(
+                                "M3 world-time scheduled failure probe requires exactly one connected player");
+                    }
+                    ServerPlayerEntity player = players.get(0);
+                    ItemStack diamond = new ItemStack(Items.DIAMOND);
+                    if (!player.getInventory().insertStack(diamond) || !diamond.isEmpty()) {
+                        throw new IllegalStateException(
+                                "M3 world-time scheduled failure probe could not mutate player inventory");
+                    }
+                    BlockState before = world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION);
+                    if (!before.isAir()
+                            || !world.setBlockState(
+                                    WORLD_TIME_FINISH_FAILURE_POSITION, Blocks.GOLD_BLOCK.getDefaultState(), 3)
+                            || !world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).isOf(Blocks.GOLD_BLOCK)) {
+                        throw new IllegalStateException("M3 world-time scheduled failure probe could not mutate its chunk");
+                    }
+                    System.err.printf(
+                            "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=%d event=%s "
+                                    + "scheduled_time=%d dimension=%s position=%s before=%s after=%s "
+                                    + "player_uuid=%s inventory_mutation=minecraft:diamond%n",
+                            pending.sequence,
+                            WORLD_TIME_FINISH_FAILURE_EVENT,
+                            eventTime,
+                            world.getRegistryKey().getValue(),
+                            WORLD_TIME_FINISH_FAILURE_POSITION,
+                            Registries.BLOCK.getId(before.getBlock()),
+                            Registries.BLOCK.getId(world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).getBlock()),
+                            player.getUuid());
+                });
+    }
+
+    private static void injectWorldTimeFinishFailureIfRequested(long sequence) {
+        long requestedSequence = configuredWorldTimeFinishFailureSequence();
+        if (requestedSequence == 0) {
+            return;
+        }
+        if (sequence == requestedSequence
+                && INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.compareAndSet(0, sequence)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=%d "
+                            + "stage=after-game-time-and-scheduled-events%n",
+                    sequence);
+            throw new IllegalStateException("injected M3 world-time finish failure after game-time commit");
+        }
     }
 
     public static boolean endWorldDomain(ServerWorld currentWorld, M3WorldTickDomainTrace.Domain domain) {
@@ -890,6 +1359,16 @@ public final class M3TickTransactionApplier {
             return true;
         }
         String dimensionId = currentWorld.getRegistryKey().getValue().toString();
+        if (domain == M3WorldTickDomainTrace.Domain.TIME
+                && pending.rustOwnsTime(dimensionId)
+                && !pending.rustTimeCompleted(currentWorld)) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=rust-domain-not-applied%n",
+                    pending.sequence,
+                    dimensionId);
+            return false;
+        }
         if (pending.worldDomainTrace == null
                 || !pending.worldDomainTrace.end(server, currentWorld, dimensionId, domain)) {
             pending.phase.fail();
@@ -900,6 +1379,8 @@ public final class M3TickTransactionApplier {
                     domain.id());
             return false;
         }
+        pending.activeWorldDomainWorld = null;
+        pending.activeWorldDomain = null;
         if (pending.sequence == 1) {
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=%s domain=%s boundary=end%n",
@@ -1134,6 +1615,9 @@ public final class M3TickTransactionApplier {
                 && server.isOnThread()
                 && pending.phase.complete(server);
         PENDING_TICK.remove();
+        if (!complete && pending.rustOwnsTime("minecraft:overworld")) {
+            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-tick-phase-incomplete");
+        }
         if (!complete) {
             System.err.printf(
                     "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return sequence=%d reason=phase-incomplete%n",
@@ -1159,7 +1643,11 @@ public final class M3TickTransactionApplier {
         COMPLETED_WORLD_PHASES.set(0);
         JAVA_WORLD_NOOP_TICKS.set(0);
         JAVA_WORLD_OWNER_MAP_TICKS.set(0);
+        RUST_WORLD_TIME_DOMAIN_TICKS.set(0);
+        INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.set(0);
+        JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.clear();
         JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();
+        FIRST_WORLD_OWNER_ASSIGNMENTS.clear();
         JAVA_WORLD_DOMAIN_WORLD_TICKS = 0;
         JAVA_WORLD_DISPATCH_COUNTS.clear();
         JAVA_WORLD_DISPATCH_SERVER_TICKS = 0;
@@ -1190,6 +1678,28 @@ public final class M3TickTransactionApplier {
             return;
         }
         if (Boolean.getBoolean(JAVA_WORLD_AUTHORITY)) {
+            if (Boolean.getBoolean(RUST_WORLD_TIME)) {
+                System.out.printf(
+                        "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=%d domain_world_ticks=%d "
+                                + "domain_server_ticks=%d all_other_domain_masks=java marker_block_writes=0 "
+                                + "java_time_fallback_ticks=%s%n",
+                        RUST_WORLD_TIME_DOMAIN_TICKS.get(),
+                        JAVA_WORLD_DOMAIN_WORLD_TICKS,
+                        JAVA_WORLD_DISPATCH_SERVER_TICKS,
+                        JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.entrySet().stream()
+                                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                                .collect(java.util.stream.Collectors.joining("|")));
+                for (M3WorldOwnership.Assignment assignment : FIRST_WORLD_OWNER_ASSIGNMENTS.values()) {
+                    System.out.printf(
+                            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=%s rust_mask=%d java_mask=%d%n",
+                            assignment.dimensionId(),
+                            assignment.rustOwnedMask(),
+                            assignment.javaOwnedMask());
+                }
+                reportWorldDomainCounts();
+                reportWorldDispatchCounts();
+                return;
+            }
             System.out.printf(
                     "RS_FABRIC_M3_JAVA_WORLD_TICK_SUMMARY no_op_ticks=%d world_phases=%d "
                             + "tick_batch_block_writes=%d marker_position=%s%n",
@@ -1202,37 +1712,8 @@ public final class M3TickTransactionApplier {
                             + "java_owned_domain_mask=%d%n",
                     JAVA_WORLD_OWNER_MAP_TICKS.get(),
                     M3WorldOwnership.KNOWN_DOMAIN_MASK);
-            StringBuilder domainSummary = new StringBuilder(
-                    "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
-                            + " world_ticks=" + JAVA_WORLD_DOMAIN_WORLD_TICKS
-                            + " dimension_domain_counts=");
-            boolean firstDomainCount = true;
-            for (Map.Entry<String, long[]> dimension : JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.entrySet()) {
-                for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
-                    if (!firstDomainCount) {
-                        domainSummary.append('|');
-                    }
-                    firstDomainCount = false;
-                    domainSummary.append(dimension.getKey())
-                            .append('/')
-                            .append(domain.id())
-                            .append('=')
-                            .append(dimension.getValue()[domain.ordinal()]);
-                }
-            }
-            System.out.println(domainSummary);
-            StringBuilder dispatchSummary = new StringBuilder(
-                    "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
-                            + " world_ticks=" + JAVA_WORLD_DISPATCH_WORLD_TICKS + " dimension_counts=");
-            boolean firstDimension = true;
-            for (Map.Entry<String, Long> entry : JAVA_WORLD_DISPATCH_COUNTS.entrySet()) {
-                if (!firstDimension) {
-                    dispatchSummary.append('|');
-                }
-                firstDimension = false;
-                dispatchSummary.append(entry.getKey()).append('=').append(entry.getValue());
-            }
-            System.out.println(dispatchSummary);
+            reportWorldDomainCounts();
+            reportWorldDispatchCounts();
             return;
         }
         System.out.printf(
@@ -1241,5 +1722,42 @@ public final class M3TickTransactionApplier {
                 LAST_SEQUENCE.get(),
                 markerPosition,
                 LAST_BLOCK_ID);
+    }
+
+    private static void reportWorldDomainCounts() {
+        StringBuilder domainSummary = new StringBuilder(
+                "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
+                        + " world_ticks=" + JAVA_WORLD_DOMAIN_WORLD_TICKS
+                        + " dimension_domain_counts=");
+        boolean firstDomainCount = true;
+        for (Map.Entry<String, long[]> dimension : JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.entrySet()) {
+            for (M3WorldTickDomainTrace.Domain domain : M3WorldTickDomainTrace.Domain.values()) {
+                if (!firstDomainCount) {
+                    domainSummary.append('|');
+                }
+                firstDomainCount = false;
+                domainSummary.append(dimension.getKey())
+                        .append('/')
+                        .append(domain.id())
+                        .append('=')
+                        .append(dimension.getValue()[domain.ordinal()]);
+            }
+        }
+        System.out.println(domainSummary);
+    }
+
+    private static void reportWorldDispatchCounts() {
+        StringBuilder dispatchSummary = new StringBuilder(
+                "RS_FABRIC_M3_WORLD_DISPATCH_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
+                        + " world_ticks=" + JAVA_WORLD_DISPATCH_WORLD_TICKS + " dimension_counts=");
+        boolean firstDimension = true;
+        for (Map.Entry<String, Long> entry : JAVA_WORLD_DISPATCH_COUNTS.entrySet()) {
+            if (!firstDimension) {
+                dispatchSummary.append('|');
+            }
+            firstDimension = false;
+            dispatchSummary.append(entry.getKey()).append('=').append(entry.getValue());
+        }
+        System.out.println(dispatchSummary);
     }
 }

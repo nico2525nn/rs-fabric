@@ -29,6 +29,14 @@ final class M3WorldOwnership {
         boolean javaOwns(M3WorldTickDomainTrace.Domain domain) {
             return domain != null && (javaOwnedMask & (1 << domain.ordinal())) != 0;
         }
+
+        boolean rustOwns(M3WorldTickDomainTrace.Domain domain) {
+            return domain != null && (rustOwnedMask & (1 << domain.ordinal())) != 0;
+        }
+
+        boolean owns(M3WorldTickDomainTrace.Domain domain) {
+            return javaOwns(domain) || rustOwns(domain);
+        }
     }
 
     private final List<Assignment> assignments;
@@ -79,15 +87,25 @@ final class M3WorldOwnership {
             throw new IllegalArgumentException("M3 tick permit has an invalid world owner map length");
         }
         List<Assignment> assignments = new ArrayList<>(count);
+        boolean nativeTimeAssigned = false;
         for (int index = 0; index < count; index++) {
             int field = firstField + index * 3;
             Assignment assignment = new Assignment(
                     fields[field],
                     parseCanonicalMask(fields[field + 1], "Rust owner mask"),
                     parseCanonicalMask(fields[field + 2], "Java owner mask"));
-            if (assignment.rustOwnedMask() != 0 || assignment.javaOwnedMask() != KNOWN_DOMAIN_MASK) {
+            int nativeTimeMask = 1 << M3WorldTickDomainTrace.Domain.TIME.ordinal();
+            if ((assignment.rustOwnedMask() != 0 && assignment.rustOwnedMask() != nativeTimeMask)
+                    || assignment.javaOwnedMask() != (KNOWN_DOMAIN_MASK ^ assignment.rustOwnedMask())) {
                 throw new IllegalArgumentException(
-                        "M3 Java-world permit cannot grant native ownership without a native world mutation path");
+                        "M3 Java-world permit contains an unsupported native world domain assignment");
+            }
+            if (assignment.rustOwnedMask() != 0) {
+                if (nativeTimeAssigned || !"minecraft:overworld".equals(assignment.dimensionId())) {
+                    throw new IllegalArgumentException(
+                            "M3 Rust time ownership is limited to one exact Overworld assignment");
+                }
+                nativeTimeAssigned = true;
             }
             assignments.add(assignment);
         }
@@ -143,7 +161,7 @@ final class M3WorldOwnership {
         }
     }
 
-    private static void requireDimensionId(String dimensionId) {
+    static void requireDimensionId(String dimensionId) {
         if (dimensionId == null
                 || dimensionId.length() > MAX_DIMENSION_ID_BYTES
                 || !validResourceId(dimensionId)) {

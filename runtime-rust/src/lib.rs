@@ -13,6 +13,7 @@ pub mod m3_tick_gate;
 pub mod m3_world_commit;
 pub mod m3_world_owner;
 pub mod m3_world_snapshot;
+pub mod m3_world_time;
 pub mod object_handles;
 #[cfg(target_os = "linux")]
 pub(crate) mod phase8_lifecycle_evidence;

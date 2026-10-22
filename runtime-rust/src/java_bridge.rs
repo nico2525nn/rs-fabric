@@ -59,6 +59,74 @@ const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
 const M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH";
 const M3_CHUNK_REGION_WRITE_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
+const M3_WORLD_TIME_FINISH_FAILURE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE";
+const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
+
+fn m3_world_time_test_injection_jvm_options(
+    m3_rust_world_time_probe: bool,
+    finish_failure_sequence: Option<&str>,
+    disconnect_save_sequence: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let finish_failure_sequence = finish_failure_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err(
+                    "world-time finish failure injection requires the Rust-world-time probe".into(),
+                );
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time finish failure injection sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err("world-time finish failure injection sequence is not canonical".into());
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    let disconnect_save_sequence = disconnect_save_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err(
+                    "world-time disconnect-save injection requires the Rust-world-time probe"
+                        .into(),
+                );
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time disconnect-save injection sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err(
+                    "world-time disconnect-save injection sequence is not canonical".into(),
+                );
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    if finish_failure_sequence.is_some()
+        && disconnect_save_sequence.is_some()
+        && finish_failure_sequence != disconnect_save_sequence
+    {
+        return Err(
+            "world-time disconnect-save and finish-failure injections must target the same tick"
+                .into(),
+        );
+    }
+
+    let mut options = Vec::new();
+    if let Some(sequence) = finish_failure_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={sequence}"
+        ));
+    }
+    if let Some(sequence) = disconnect_save_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence={sequence}"
+        ));
+    }
+    Ok(options)
+}
 
 fn m3_chunk_serializer_failure_jvm_options(
     enabled: Option<&str>,
@@ -1008,6 +1076,7 @@ struct Phase4CallbackState {
     phase7_probe: bool,
     phase10_probe: bool,
     phase8_world_state_probe: bool,
+    m3_rust_world_time_finish_failure_probe: bool,
     m3_tick_gate: Option<M3TickGate<'static>>,
     phase8_promotion_context: Option<Phase8PromotionContext>,
     phase8_promotion_saved_state: Mutex<Option<Phase8PromotionSavedState>>,
@@ -1028,6 +1097,7 @@ impl Phase4CallbackState {
         phase7_probe: bool,
         phase10_probe: bool,
         phase8_world_state_probe: bool,
+        m3_rust_world_time_finish_failure_probe: bool,
         phase8_promotion_context: Option<Phase8PromotionContext>,
         m3_tick_gate: Option<M3TickGate<'static>>,
     ) -> Self {
@@ -1050,6 +1120,7 @@ impl Phase4CallbackState {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_finish_failure_probe,
             m3_tick_gate,
             phase8_promotion_context,
             phase8_promotion_saved_state: Mutex::new(None),
@@ -1708,6 +1779,19 @@ impl Phase4CallbackState {
     }
 }
 
+fn expected_rust_world_time_finish_failure_stop(
+    probe_enabled: bool,
+    failure: Option<TickGateFault>,
+    granted_ticks: u64,
+    acknowledged_ticks: u64,
+    has_pending_request: bool,
+) -> bool {
+    probe_enabled
+        && failure == Some(TickGateFault::Cancelled)
+        && granted_ticks == acknowledged_ticks.saturating_add(1)
+        && !has_pending_request
+}
+
 /// Persistent handle for the optional JVM island used by the runtime.
 #[derive(bevy_ecs::prelude::Resource)]
 pub struct JavaCallbackRuntime {
@@ -1732,6 +1816,8 @@ pub struct EmbeddedFabricProbes {
     pub phase8_promotion: bool,
     pub m3_tick_gate: bool,
     pub m3_java_world_authority: bool,
+    pub m3_rust_world_time: bool,
+    pub m3_rust_world_time_finish_failure: bool,
 }
 
 impl JavaCallbackRuntime {
@@ -1779,6 +1865,8 @@ impl JavaCallbackRuntime {
             phase8_promotion: phase8_promotion_probe,
             m3_tick_gate: m3_tick_gate_probe,
             m3_java_world_authority: m3_java_world_authority_probe,
+            m3_rust_world_time: m3_rust_world_time_probe,
+            m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
         } = probes;
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
@@ -1812,6 +1900,12 @@ impl JavaCallbackRuntime {
         }
         if m3_java_world_authority_probe && !m3_tick_gate_probe {
             return Err("M3 Java world authority requires the M3 tick gate".into());
+        }
+        if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
+            return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
+        }
+        if m3_rust_world_time_finish_failure_probe && !m3_rust_world_time_probe {
+            return Err("M3 world-time finish-failure probe requires Rust-owned world time".into());
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -2004,6 +2098,18 @@ impl JavaCallbackRuntime {
             if m3_java_world_authority_probe {
                 jvm_options.push("-Drsfabric.m3.javaWorldAuthority=true".into());
             }
+            if m3_rust_world_time_probe {
+                jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
+            }
+            jvm_options.extend(m3_world_time_test_injection_jvm_options(
+                m3_rust_world_time_probe,
+                std::env::var(M3_WORLD_TIME_FINISH_FAILURE_ENV)
+                    .ok()
+                    .as_deref(),
+                std::env::var(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)
+                    .ok()
+                    .as_deref(),
+            )?);
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
@@ -2185,7 +2291,13 @@ impl JavaCallbackRuntime {
         retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         let m3_tick_gate = if m3_tick_gate_probe {
             Some(
-                if m3_java_world_authority_probe {
+                if m3_rust_world_time_probe {
+                    M3TickGate::new_rust_world_time_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else if m3_java_world_authority_probe {
                     M3TickGate::new_java_world_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
@@ -2209,6 +2321,7 @@ impl JavaCallbackRuntime {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_finish_failure_probe,
             promotion_context,
             m3_tick_gate,
         ));
@@ -3086,6 +3199,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3WorldTimeTick"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            m3_begin_world_time_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeFinishM3WorldTimeTick"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            m3_finish_world_time_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
@@ -3356,10 +3479,18 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback was repeated".into())
                     } else {
                         callbacks.server_started.store(false, Ordering::Release);
-                        let tick_gate_closed_cleanly = callbacks
-                            .m3_tick_gate
-                            .as_ref()
-                            .is_none_or(|gate| gate.close_after_server_stop());
+                        let tick_gate_closed_cleanly = callbacks.m3_tick_gate.as_ref().is_none_or(|gate| {
+                            let closed_cleanly = gate.close_after_server_stop();
+                            let expected_world_time_finish_failure =
+                                expected_rust_world_time_finish_failure_stop(
+                                    callbacks.m3_rust_world_time_finish_failure_probe,
+                                    gate.failure(),
+                                    gate.granted_ticks(),
+                                    gate.acknowledged_ticks(),
+                                    gate.has_pending_request(),
+                                );
+                            closed_cleanly || expected_world_time_finish_failure
+                        });
                         let mut handles = callbacks
                             .phase6_handles
                             .lock()
@@ -3982,6 +4113,105 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_world_time_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    current_game_time: jlong,
+    should_tick_time: jboolean,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world-time begin arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 world-time begin arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            let transaction = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time dimension")?;
+                gate.begin_world_time_tick(
+                    sequence as u64,
+                    dimension,
+                    current_game_time,
+                    should_tick_time,
+                )
+                .map_err(|fault| format!("M3 world-time begin rejected: {fault:?}"))
+            })();
+            match transaction {
+                Ok(transaction) => environment.new_string(transaction.encode()),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_finish_world_time_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    current_day_time: jlong,
+    do_daylight_cycle: jboolean,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks
+                    .fail("M3 world-time finish arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 world-time finish arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            let transaction = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time dimension")?;
+                gate.finish_world_time_tick(
+                    sequence as u64,
+                    dimension,
+                    current_day_time,
+                    do_daylight_cycle,
+                )
+                .map_err(|fault| format!("M3 world-time finish rejected: {fault:?}"))
+            })();
+            match transaction {
+                Ok(transaction) => environment.new_string(transaction.encode()),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
                 }
             }
         })
@@ -5081,6 +5311,39 @@ mod m3_chunk_serializer_failure_probe_tests {
 }
 
 #[cfg(test)]
+mod m3_world_time_test_injection_tests {
+    use super::m3_world_time_test_injection_jvm_options;
+
+    #[test]
+    fn disconnect_and_finish_failure_can_share_one_exact_tick() {
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, Some("320"), None).unwrap(),
+            ["-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320"]
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, Some("200")).unwrap(),
+            ["-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=200"]
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("320")).unwrap(),
+            [
+                "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320",
+                "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=320",
+            ]
+        );
+        assert!(m3_world_time_test_injection_jvm_options(true, Some("320"), Some("200")).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(false, Some("320"), None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(false, None, Some("320")).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, Some("0320"), None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, None, Some("0")).is_err());
+    }
+}
+
+#[cfg(test)]
 mod world_directory_tests {
     use std::{path::Path, process::Command, sync::OnceLock};
 
@@ -5219,11 +5482,51 @@ mod jni_owner_thread_tests {
 mod phase4_stop_lifecycle_tests {
     use std::sync::atomic::Ordering;
 
-    use super::Phase4CallbackState;
+    use super::{expected_rust_world_time_finish_failure_stop, Phase4CallbackState};
+    use crate::tick_authority::TickGateFault;
+
+    #[test]
+    fn expected_world_time_failure_stop_requires_one_cancelled_unacknowledged_grant() {
+        assert!(expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            false,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::PermitDeadlineExpired),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            42,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            true,
+        ));
+    }
 
     #[test]
     fn stop_is_pending_until_the_post_cleanup_callback_completes() {
-        let callbacks = Phase4CallbackState::new(false, false, false, None, None);
+        let callbacks = Phase4CallbackState::new(false, false, false, false, None, None);
 
         assert!(!callbacks.server_stop_pending());
         callbacks.server_stopped.store(true, Ordering::Release);

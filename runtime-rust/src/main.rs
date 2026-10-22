@@ -302,10 +302,14 @@ fn start_optional_java_runtime(
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
             Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
+            Ok("m3-rust-world-time") => Phase4SmokeMode::M3RustWorldTime,
+            Ok("m3-rust-world-time-finish-failure") => {
+                Phase4SmokeMode::M3RustWorldTimeFinishFailure
+            }
             Ok("m3-rust-player-session") => Phase4SmokeMode::M3RustPlayerSession,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, or `m3-rust-player-session`"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, or an M3 player/world-time mode"
                 ));
             }
             Err(_) => {
@@ -320,6 +324,11 @@ fn start_optional_java_runtime(
                 .ok()
                 .as_deref(),
             mode.is_m3_tick_gate(),
+        )?;
+        let m3_rust_world_time = parse_m3_rust_world_time(
+            env::var("RS_FABRIC_M3_RUST_WORLD_TIME").ok().as_deref(),
+            mode.is_m3_tick_gate(),
+            m3_java_world_authority,
         )?;
         let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
         let java_callback =
@@ -341,6 +350,9 @@ fn start_optional_java_runtime(
                         && phase8_promotion_worker,
                     m3_tick_gate: mode.is_m3_tick_gate(),
                     m3_java_world_authority,
+                    m3_rust_world_time,
+                    m3_rust_world_time_finish_failure: mode
+                        == Phase4SmokeMode::M3RustWorldTimeFinishFailure,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -370,6 +382,9 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
     if env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
         || env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
         || env::var_os("RS_FABRIC_M3_JAVA_WORLD_AUTHORITY").is_some()
+        || env::var_os("RS_FABRIC_M3_RUST_WORLD_TIME").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
@@ -389,6 +404,8 @@ enum Phase4SmokeMode {
     Phase8RuntimeGuard,
     M3TickGate,
     M3TickGateDeny,
+    M3RustWorldTime,
+    M3RustWorldTimeFinishFailure,
     M3RustPlayerSession,
 }
 
@@ -405,6 +422,8 @@ impl Phase4SmokeMode {
             Self::Phase8RuntimeGuard => "phase8-guard",
             Self::M3TickGate => "m3-tick-gate",
             Self::M3TickGateDeny => "m3-tick-gate-deny",
+            Self::M3RustWorldTime => "m3-rust-world-time",
+            Self::M3RustWorldTimeFinishFailure => "m3-rust-world-time-finish-failure",
             Self::M3RustPlayerSession => "m3-rust-player-session",
         }
     }
@@ -424,12 +443,22 @@ impl Phase4SmokeMode {
     fn is_m3_tick_gate(self) -> bool {
         matches!(
             self,
-            Self::M3TickGate | Self::M3TickGateDeny | Self::M3RustPlayerSession
+            Self::M3TickGate
+                | Self::M3TickGateDeny
+                | Self::M3RustWorldTime
+                | Self::M3RustWorldTimeFinishFailure
+                | Self::M3RustPlayerSession
         )
     }
 
     fn uses_bevy_tick_gate(self) -> bool {
-        matches!(self, Self::M3TickGate | Self::M3TickGateDeny)
+        matches!(
+            self,
+            Self::M3TickGate
+                | Self::M3TickGateDeny
+                | Self::M3RustWorldTime
+                | Self::M3RustWorldTimeFinishFailure
+        )
     }
 }
 
@@ -605,7 +634,11 @@ fn drive_m3_bevy_tick_gate(
             .protocol_gate
             .as_ref()
             .is_none_or(|path| path.is_file());
-        if harness.ready_reported && gate_released && !harness.stop_requested {
+        if harness.mode != Phase4SmokeMode::M3RustWorldTimeFinishFailure
+            && harness.ready_reported
+            && gate_released
+            && !harness.stop_requested
+        {
             runtime
                 .request_fabric_server_stop()
                 .unwrap_or_else(|error| phase4_smoke_failure(error));
@@ -635,6 +668,36 @@ fn drive_m3_bevy_tick_gate(
                     "injected denial did not cancel before tick mutation: grants={granted}, acknowledgements={acknowledged}, failure={gate_failure:?}"
                 ));
             }
+        } else if harness.mode == Phase4SmokeMode::M3RustWorldTimeFinishFailure {
+            let expected_failure =
+                Some(rs_fabric_runtime::tick_authority::TickGateFault::Cancelled);
+            if acknowledged.saturating_add(1) != granted
+                || granted < REQUIRED_ACKNOWLEDGED_TICKS
+                || harness.rust_tick_clock.issued_opportunities() != granted
+                || gate_failure != expected_failure
+                || !harness.ready_reported
+                || !harness.clock_pause_verified
+                || harness.stop_requested
+            {
+                phase4_smoke_failure(format!(
+                    "M3 injected world-time failure did not stop exactly one granted, unacknowledged tick: grants={granted}, acknowledgements={acknowledged}, opportunities={}, failure={gate_failure:?}, ready={}, clock_pause_verified={}, stop_requested={}",
+                    harness.rust_tick_clock.issued_opportunities(),
+                    harness.ready_reported,
+                    harness.clock_pause_verified,
+                    harness.stop_requested
+                ));
+            }
+            println!(
+                "RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE rust_grants={granted} java_acks={acknowledged} failure={gate_failure:?} unacknowledged_ticks=1"
+            );
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+            runtime
+                .flush_m3_tick_gate_observation()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+            harness.complete = true;
+            app_exit.send(AppExit::Success);
+            return;
         } else if acknowledged < REQUIRED_ACKNOWLEDGED_TICKS
             || granted != acknowledged
             || harness.rust_tick_clock.issued_opportunities() != granted
@@ -723,8 +786,11 @@ fn drive_m3_bevy_tick_gate(
 
 #[cfg(feature = "jvm-callback")]
 fn m3_tick_gate_failure_is_expected(mode: Phase4SmokeMode, failure: &str) -> bool {
-    mode == Phase4SmokeMode::M3TickGateDeny
-        && failure == "M3 tick request rejected: PermitDeadlineExpired"
+    (mode == Phase4SmokeMode::M3TickGateDeny
+        && failure == "M3 tick request rejected: PermitDeadlineExpired")
+        || (mode == Phase4SmokeMode::M3RustWorldTimeFinishFailure
+            && failure
+                == "M3 server stopped with an unanswered, unacknowledged, or failed tick permit")
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -1377,8 +1443,13 @@ fn drive_phase4_harness(
                 dispatcher.native_ticks()
             );
         }
-        Phase4SmokeMode::M3TickGate | Phase4SmokeMode::M3TickGateDeny => {
+        Phase4SmokeMode::M3TickGate
+        | Phase4SmokeMode::M3TickGateDeny
+        | Phase4SmokeMode::M3RustWorldTimeFinishFailure => {
             phase4_smoke_failure("M3 tick-gate modes must bypass the Valence app loop".into());
+        }
+        Phase4SmokeMode::M3RustWorldTime => {
+            phase4_smoke_failure("M3 world-time mode must bypass the Valence app loop".into());
         }
         Phase4SmokeMode::M3RustPlayerSession => {
             phase4_smoke_failure(
@@ -1422,6 +1493,30 @@ fn parse_m3_java_world_authority(
     };
     if enabled && !m3_tick_gate_enabled {
         return Err("M3 Java world authority requires an M3 tick-gate runtime".into());
+    }
+    Ok(enabled)
+}
+
+#[cfg(feature = "jvm-callback")]
+fn parse_m3_rust_world_time(
+    value: Option<&str>,
+    m3_tick_gate_enabled: bool,
+    java_world_authority_enabled: bool,
+) -> Result<bool, String> {
+    let enabled = match value {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(value) => {
+            return Err(format!(
+                "invalid RS_FABRIC_M3_RUST_WORLD_TIME value {value:?}; expected `0` or `1`"
+            ));
+        }
+    };
+    if enabled && (!m3_tick_gate_enabled || !java_world_authority_enabled) {
+        return Err(
+            "Rust-owned M3 world time requires both the M3 tick gate and Java-world authority"
+                .into(),
+        );
     }
     Ok(enabled)
 }
@@ -1662,7 +1757,8 @@ mod tests {
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
-        parse_m3_java_world_authority, M3FailureRecoveryAction, Phase4SmokeMode,
+        parse_m3_java_world_authority, parse_m3_rust_world_time, M3FailureRecoveryAction,
+        Phase4SmokeMode,
     };
 
     #[test]
@@ -1740,6 +1836,8 @@ mod tests {
     fn m3_tick_gate_clock_fixture_and_player_transport_use_separate_rust_authority_drivers() {
         assert!(Phase4SmokeMode::M3TickGate.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3TickGateDeny.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3RustWorldTime.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3RustWorldTimeFinishFailure.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
     }
 
@@ -1763,11 +1861,41 @@ mod tests {
 
     #[cfg(feature = "jvm-callback")]
     #[test]
+    fn m3_unacknowledged_time_tick_is_expected_only_in_the_failure_injection_fixture() {
+        let expected =
+            "M3 server stopped with an unanswered, unacknowledged, or failed tick permit";
+        assert!(m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3RustWorldTimeFinishFailure,
+            expected
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3RustWorldTime,
+            expected
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3TickGate,
+            expected
+        ));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
     fn m3_java_world_authority_is_opt_in_and_requires_the_m3_gate() {
         assert!(!parse_m3_java_world_authority(None, true).unwrap());
         assert!(!parse_m3_java_world_authority(Some("0"), true).unwrap());
         assert!(parse_m3_java_world_authority(Some("1"), true).unwrap());
         assert!(parse_m3_java_world_authority(Some("2"), true).is_err());
         assert!(parse_m3_java_world_authority(Some("1"), false).is_err());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_rust_world_time_is_opt_in_and_requires_the_java_world_gate() {
+        assert!(!parse_m3_rust_world_time(None, true, false).unwrap());
+        assert!(!parse_m3_rust_world_time(Some("0"), true, true).unwrap());
+        assert!(parse_m3_rust_world_time(Some("1"), true, true).unwrap());
+        assert!(parse_m3_rust_world_time(Some("2"), true, true).is_err());
+        assert!(parse_m3_rust_world_time(Some("1"), false, true).is_err());
+        assert!(parse_m3_rust_world_time(Some("1"), true, false).is_err());
     }
 }
