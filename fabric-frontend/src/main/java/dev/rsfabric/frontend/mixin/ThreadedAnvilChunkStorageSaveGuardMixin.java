@@ -2,6 +2,7 @@ package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3ChunkSerializerFailureProbe;
 import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
+import dev.rsfabric.frontend.M3ChunkSerializerRegionWriteCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
@@ -126,6 +127,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
+        M3ChunkSerializerRegionWriteCrashProbe.haltAfterCompletedWrite(server, world, chunk);
     }
 
     @Redirect(
