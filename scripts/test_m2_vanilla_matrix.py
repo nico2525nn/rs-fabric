@@ -88,7 +88,10 @@ child = subprocess.Popen(
     stderr=subprocess.DEVNULL,
     start_new_session=True,
 )
-pathlib.Path(sys.argv[2]).write_text(str(child.pid), encoding="ascii")
+pid_path = pathlib.Path(sys.argv[2])
+pending_pid_path = pid_path.with_suffix(".tmp")
+pending_pid_path.write_text(str(child.pid), encoding="ascii")
+pending_pid_path.replace(pid_path)
 try:
     m2.wait_for_grouped_process(child, 60, 2, "interrupt fixture", pathlib.Path("fixture.log"))
 except KeyboardInterrupt:
