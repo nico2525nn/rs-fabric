@@ -65,6 +65,7 @@ M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE = "m3-rust-world-time-disconnect-reloa
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE = "m3-rust-world-time-failure-reload"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MANIFEST = ".rs-fabric-m3-world-time-failure-reload.json"
+M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME = "phase8-custom-world"
 M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = 200
 M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE = M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
@@ -934,6 +935,7 @@ def sha256_file(path):
 def validate_m3_world_time_failure_reload_manifest(value):
     required_fields = {
         "schema",
+        "level_name",
         "world_identity_sha256",
         "level_data_sha256",
         "region_file",
@@ -945,6 +947,7 @@ def validate_m3_world_time_failure_reload_manifest(value):
         or set(value) != required_fields
         or type(value.get("schema")) is not int
         or value["schema"] != 1
+        or value["level_name"] != M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME
         or any(
             not isinstance(value.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", value[key])
             for key in ("world_identity_sha256", "level_data_sha256")
@@ -2026,6 +2029,101 @@ def server_properties(java_server_port, whitelist_enabled=False):
     return os.linesep.join(properties)
 
 
+def java_properties_entries(contents):
+    logical_lines = []
+    continued_line = ""
+    continuing = False
+    for physical_line in contents.splitlines():
+        if continuing:
+            continued_line += physical_line.lstrip(" \t\f")
+        else:
+            continued_line = physical_line
+        trailing_backslashes = len(continued_line) - len(continued_line.rstrip("\\"))
+        if trailing_backslashes % 2:
+            continued_line = continued_line[:-1]
+            continuing = True
+            continue
+        logical_lines.append(continued_line)
+        continued_line = ""
+        continuing = False
+    if continuing:
+        logical_lines.append(continued_line)
+
+    def unescape(token):
+        decoded = []
+        index = 0
+        while index < len(token):
+            if token[index] != "\\" or index + 1 == len(token):
+                decoded.append(token[index])
+                index += 1
+                continue
+            escaped = token[index + 1]
+            if escaped == "u":
+                unicode_escape = token[index + 2:index + 6]
+                if not re.fullmatch(r"[0-9a-fA-F]{4}", unicode_escape):
+                    raise ValueError("M3 world-time failure reload has an invalid Java properties Unicode escape")
+                decoded.append(chr(int(unicode_escape, 16)))
+                index += 6
+            else:
+                decoded.append({"t": "\t", "n": "\n", "r": "\r", "f": "\f"}.get(escaped, escaped))
+                index += 2
+        return "".join(decoded)
+
+    entries = []
+    for line in logical_lines:
+        line = line.lstrip(" \t\f")
+        if not line or line.startswith(("#", "!")):
+            continue
+        key_end = 0
+        while key_end < len(line):
+            if line[key_end] == "\\":
+                key_end += min(2, len(line) - key_end)
+            elif line[key_end] in "=: \t\f":
+                break
+            else:
+                key_end += 1
+        raw_key = line[:key_end]
+        value_start = key_end
+        while value_start < len(line) and line[value_start] in " \t\f":
+            value_start += 1
+        if value_start < len(line) and line[value_start] in "=:":
+            value_start += 1
+        while value_start < len(line) and line[value_start] in " \t\f":
+            value_start += 1
+        entries.append((unescape(raw_key), unescape(line[value_start:])))
+    return entries
+
+
+def validate_m3_world_time_failure_reload_server_properties(contents):
+    entries = java_properties_entries(contents)
+    port_matches = [value for key, value in entries if key == "server-port"]
+    if len(port_matches) != 1:
+        raise ValueError("M3 world-time failure reload requires exactly one server-port")
+    try:
+        java_server_port = int(port_matches[0])
+    except ValueError as error:
+        raise ValueError("M3 world-time failure reload has a non-numeric server-port") from error
+    if not 1 <= java_server_port <= 65535:
+        raise ValueError("M3 world-time failure reload has an invalid server-port")
+    level_names = [value for key, value in entries if key == "level-name"]
+    if level_names != [M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME]:
+        raise ValueError("M3 world-time failure reload requires one canonical level-name")
+    parsed = {}
+    for key, value in entries:
+        parsed.setdefault(key, []).append(value)
+    expected_entries = java_properties_entries(server_properties(java_server_port))
+    if any(parsed.get(key) != [value] for key, value in expected_entries):
+        raise ValueError(
+            "M3 world-time failure reload server.properties differs from the generated fixture settings"
+        )
+    return java_server_port, M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME
+
+
+def m3_failure_reload_loaded_level_matches(output, expected_level_name):
+    loaded_level_names = re.findall(r'Preparing level "([^"]+)"', output)
+    return loaded_level_names == [expected_level_name]
+
+
 def prepare_generated_directory(
     directory,
     mod_jar,
@@ -2272,10 +2370,10 @@ def launch_scenario(
         properties_path = run_directory / "server.properties"
         reject_symlink_path(cache_root, properties_path)
         properties = properties_path.read_text(encoding="utf-8")
-        port_match = re.search(r"^server-port=(\d+)\s*$", properties, re.MULTILINE)
-        if not port_match:
-            raise RuntimeError(f"M3 world-time failure scenario has no server-port: {run_directory}")
-        java_port = int(port_match.group(1))
+        try:
+            java_port, level_name = validate_m3_world_time_failure_reload_server_properties(properties)
+        except ValueError as error:
+            raise RuntimeError(f"M3 world-time failure scenario has invalid server.properties: {run_directory}") from error
         manifest_path = run_directory / M3_RUST_WORLD_TIME_FAILURE_RELOAD_MANIFEST
         reject_symlink_path(cache_root, manifest_path)
         try:
@@ -2285,7 +2383,11 @@ def launch_scenario(
                 f"M3 world-time failure reload manifest is missing or invalid: {manifest_path}"
             ) from error
         manifest = world_time_failure_manifest_data
-        world_root = run_directory / "phase8-custom-world"
+        if manifest["level_name"] != level_name:
+            raise RuntimeError(
+                "M3 world-time failure reload server.properties level-name does not match its manifest"
+            )
+        world_root = run_directory / level_name
         world_identity = world_root / ".rs-fabric-world-identity.json"
         level_data = world_root / "level.dat"
         region_file = world_root / "region" / manifest["region_file"]
@@ -2304,7 +2406,8 @@ def launch_scenario(
         ):
             raise RuntimeError("M3 world-time failure persisted files changed between failure and restart")
         print(
-            f"M3_WORLD_TIME_FAILURE_SCENARIO_REUSED world_identity_sha256={manifest['world_identity_sha256']} "
+            f"M3_WORLD_TIME_FAILURE_SCENARIO_REUSED level_name={level_name} "
+            f"world_identity_sha256={manifest['world_identity_sha256']} "
             f"level_data_sha256={manifest['level_data_sha256']} region_file={manifest['region_file']} "
             f"region_sha256={manifest['region_sha256']}",
             flush=True,
@@ -4266,6 +4369,7 @@ def launch_scenario(
             if rust_world_time_failure_reload_seed:
                 manifest = {
                     "schema": 1,
+                    "level_name": M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
                     "world_identity_sha256": world_time_failure_identity_baseline,
                     "level_data_sha256": world_time_failure_level_data_baseline,
                     "region_file": "r.0.0.mca",
@@ -4285,6 +4389,7 @@ def launch_scenario(
                 temporary_manifest.replace(manifest_path)
                 print(
                     "M3_WORLD_TIME_FAILURE_RELOAD_SEED_SAVED "
+                    f"level_name={manifest['level_name']} "
                     f"world_identity_sha256={manifest['world_identity_sha256']} "
                     f"level_data_sha256={manifest['level_data_sha256']} "
                     f"region_file={manifest['region_file']} region_exists={manifest['region_exists']} "
@@ -6215,13 +6320,25 @@ def launch_scenario(
                 flush=True,
             )
     if rust_world_time_failure_reload:
+        manifest = world_time_failure_manifest_data
+        if manifest is None:
+            raise AssertionError("M3 world-time failure reload has no persisted world manifest")
+        reload_world_identity = run_directory / manifest["level_name"] / ".rs-fabric-world-identity.json"
+        reject_symlink_path(cache_root, reload_world_identity)
+        reload_world_identity_matches = (
+            reload_world_identity.is_file()
+            and sha256_file(reload_world_identity)
+            == manifest["world_identity_sha256"]
+        )
+        loaded_level_matches = m3_failure_reload_loaded_level_matches(combined, manifest["level_name"])
         block_air = re.search(
             r"RS_FABRIC_M3_WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR sequence=1 "
             r"dimension=minecraft:overworld position=BlockPos\{x=0, y=300, z=0\} block=minecraft:air",
             combined,
         )
         if (
-            world_time_failure_manifest_data is None
+            not reload_world_identity_matches
+            or not loaded_level_matches
             or not block_air
             or combined.count("RS_FABRIC_M3_WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR ") != 1
             or not markers_are_ordered(
@@ -6236,14 +6353,19 @@ def launch_scenario(
         ):
             raise AssertionError(
                 "restarted M3 world-time scenario did not prove the rejected block mutation remained absent "
-                f"before the first Rust-owned time tick: block_air={block_air and block_air.group(0)} "
-                f"manifest={world_time_failure_manifest_data} output={combined[-5000:]}"
+                "in the manifest-bound world before the first Rust-owned time tick: "
+                f"loaded_level_matches={loaded_level_matches} "
+                f"world_identity_matches={reload_world_identity_matches} "
+                f"block_air={block_air and block_air.group(0)} "
+                f"manifest={manifest} output={combined[-5000:]}"
             )
         print(
-            "M3_WORLD_TIME_FAILURE_RELOAD_VERIFIED same_world=true position=(0,300,0) block=minecraft:air "
-            f"world_identity_sha256={world_time_failure_manifest_data['world_identity_sha256']} "
-            f"level_data_sha256={world_time_failure_manifest_data['level_data_sha256']} "
-            f"region_sha256={world_time_failure_manifest_data['region_sha256']}",
+            f"M3_WORLD_TIME_FAILURE_RELOAD_VERIFIED same_world=true level_name={manifest['level_name']} "
+            "loaded_level_matches=true world_identity_matches=true "
+            "position=(0,300,0) block=minecraft:air "
+            f"world_identity_sha256={manifest['world_identity_sha256']} "
+            f"level_data_sha256={manifest['level_data_sha256']} "
+            f"region_sha256={manifest['region_sha256']}",
             flush=True,
         )
     if mode == "noop":

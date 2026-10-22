@@ -24,6 +24,10 @@ markers_are_ordered = smoke_module.markers_are_ordered
 m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
+validate_m3_world_time_failure_reload_server_properties = (
+    smoke_module.validate_m3_world_time_failure_reload_server_properties
+)
+m3_failure_reload_loaded_level_matches = smoke_module.m3_failure_reload_loaded_level_matches
 m3_marker_position = smoke_module.m3_marker_position
 m3_registered_marker_position = smoke_module.m3_registered_marker_position
 m3_applied_marker_positions = smoke_module.m3_applied_marker_positions
@@ -1334,6 +1338,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_m3_world_time_failure_reload_manifest_requires_exact_persisted_file_identity(self):
         valid = {
             "schema": 1,
+            "level_name": smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
             "world_identity_sha256": "a" * 64,
             "level_data_sha256": "b" * 64,
             "region_file": "r.0.0.mca",
@@ -1348,6 +1353,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             {**valid, "region_exists": False},
             {**valid, "region_file": "r.1.0.mca"},
             {**valid, "region_sha256": None},
+            {**valid, "level_name": "another-world"},
+            {key: value for key, value in valid.items() if key != "level_name"},
             {**valid, "extra": "not allowed"},
         ):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "invalid fields"):
@@ -1656,6 +1663,56 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_whitelist_regression_scenario_enables_minecraft_whitelist(self):
         self.assertNotIn("white-list=true", server_properties(25566))
         self.assertIn("white-list=true", server_properties(25566, whitelist_enabled=True))
+
+    def test_m3_failure_reload_binds_exact_server_properties_and_loaded_level(self):
+        properties = server_properties(25566)
+        self.assertEqual(
+            (25566, smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME),
+            validate_m3_world_time_failure_reload_server_properties(properties),
+        )
+        minecraft_normalized_properties = (
+            "#Minecraft server properties\n"
+            + properties.replace(r"level\u002dname=phase8-custom\u002dworld", "level-name=phase8-custom-world")
+            + "white-list=false\n"
+        )
+        self.assertEqual(
+            (25566, smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME),
+            validate_m3_world_time_failure_reload_server_properties(minecraft_normalized_properties),
+        )
+        level_property = r"level\u002dname=phase8-custom\u002dworld"
+        invalid_properties = (
+            properties.replace(level_property, ""),
+            properties.replace(level_property, "level-name=another-world"),
+            properties.replace(level_property, level_property + os.linesep + level_property),
+            properties + r"level\u002dname=another-world" + os.linesep,
+            properties.replace(level_property, r"level\u00zzname=phase8-custom-world"),
+            properties + "server-port=25567" + os.linesep,
+            properties.replace("server-port=25566", "server-port=0"),
+            properties.replace("server-port=25566", "server-port=not-a-number"),
+        )
+        for invalid in invalid_properties:
+            with self.subTest(properties=invalid), self.assertRaises(ValueError):
+                validate_m3_world_time_failure_reload_server_properties(invalid)
+
+        self.assertTrue(
+            m3_failure_reload_loaded_level_matches(
+                '[Server thread/INFO] Preparing level "phase8-custom-world"',
+                smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
+            )
+        )
+        self.assertFalse(
+            m3_failure_reload_loaded_level_matches(
+                '[Server thread/INFO] Preparing level "another-world"',
+                smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
+            )
+        )
+        self.assertFalse(
+            m3_failure_reload_loaded_level_matches(
+                '[Server thread/INFO] Preparing level "phase8-custom-world"\n'
+                '[Server thread/INFO] Preparing level "phase8-custom-world"',
+                smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
+            )
+        )
 
     def test_failure_client_uses_the_real_protocol_probe_and_holds_it_open(self):
         completed = mock.Mock(returncode=0, stdout="M3_FAILURE_CLIENT_DISCONNECTED after_login=true\n")
