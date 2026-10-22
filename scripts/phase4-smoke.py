@@ -3836,6 +3836,11 @@ def launch_scenario(
                 r"reason=unacknowledged-world-time",
                 combined,
             )
+            world_save_quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_WORLD_SAVE_QUARANTINED sequence=(\d+) "
+                r"dimension=minecraft:overworld",
+                combined,
+            )
             chunk_save_quarantined = re.search(
                 r"RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=(\d+)",
                 combined,
@@ -3857,6 +3862,7 @@ def launch_scenario(
                 or not injected
                 or not quarantined
                 or not server_save_quarantined
+                or not world_save_quarantined
                 or not chunk_save_quarantined
                 or not scheduled_event
                 or scheduled_event.group(1) != injected.group(1)
@@ -3866,6 +3872,7 @@ def launch_scenario(
                 or injected.group(1) != str(M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE)
                 or quarantined.group(1) != injected.group(1)
                 or server_save_quarantined.group(1) != injected.group(1)
+                or world_save_quarantined.group(1) != injected.group(1)
                 or chunk_save_quarantined.group(1) != injected.group(1)
                 or world_time_failure_level_data_baseline is None
                 or sha256_file(custom_level_data) != world_time_failure_level_data_baseline
@@ -3883,6 +3890,7 @@ def launch_scenario(
                     f"failure={failure and failure.groups()} injected={injected and injected.groups()} "
                     f"quarantine={quarantined and quarantined.groups()} "
                     f"server_save={server_save_quarantined and server_save_quarantined.groups()} "
+                    f"world_save={world_save_quarantined and world_save_quarantined.groups()} "
                     f"chunk_save={chunk_save_quarantined and chunk_save_quarantined.groups()} "
                     f"scheduled_event={scheduled_event and scheduled_event.groups()} "
                     f"level_baseline={world_time_failure_level_data_baseline} "
