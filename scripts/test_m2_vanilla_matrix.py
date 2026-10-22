@@ -38,13 +38,13 @@ def publish(path, value):
     pending.replace(path)
 
 child = None
-spawn_interrupt = [False]
+spawn_interrupts = []
 
-def defer_sigint_until_child_is_owned(_signum, _frame):
+def defer_termination_until_child_is_owned(signum, _frame):
     if child is None:
-        spawn_interrupt[0] = True
+        spawn_interrupts.append(signum)
         return
-    raise KeyboardInterrupt("received SIGINT after child ownership")
+    raise KeyboardInterrupt(f"received {signal.Signals(signum).name} after child ownership")
 
 try:
     real_stop = m2.stop_grouped_process
@@ -61,15 +61,20 @@ try:
         return real_wait(process, timeout=timeout)
     subprocess.Popen.wait = announce_protected_wait
 
-    previous_sigint_handler = signal.getsignal(signal.SIGINT)
-    signal.signal(signal.SIGINT, defer_sigint_until_child_is_owned)
+    termination_signals = (signal.SIGINT, signal.SIGTERM)
+    previous_termination_handlers = {
+        signum: signal.getsignal(signum) for signum in termination_signals
+    }
+    for signum in termination_signals:
+        signal.signal(signum, defer_termination_until_child_is_owned)
     try:
-        if mode == "interrupt-spawn":
+        if mode in ("interrupt-spawn", "terminate-spawn"):
             real_popen = subprocess.Popen
             def interrupt_before_popen_returns(*args, **kwargs):
                 spawned_child = real_popen(*args, **kwargs)
                 publish(spawned_path, str(spawned_child.pid))
-                os.kill(os.getpid(), signal.SIGINT)
+                signum = signal.SIGTERM if mode == "terminate-spawn" else signal.SIGINT
+                os.kill(os.getpid(), signum)
                 return spawned_child
             subprocess.Popen = interrupt_before_popen_returns
         child = subprocess.Popen(
@@ -79,9 +84,13 @@ try:
             start_new_session=True,
         )
     finally:
-        signal.signal(signal.SIGINT, previous_sigint_handler)
-    if spawn_interrupt[0]:
-        raise KeyboardInterrupt("SIGINT arrived while Popen was transferring child ownership")
+        signal.signal(signal.SIGINT, previous_termination_handlers[signal.SIGINT])
+        # The production main() converts SIGTERM into KeyboardInterrupt so the
+        # protected wait can enter the same grouped-process cleanup path.
+        signal.signal(signal.SIGTERM, m2.convert_sigterm_to_keyboard_interrupt)
+    if spawn_interrupts:
+        names = ",".join(signal.Signals(signum).name for signum in spawn_interrupts)
+        raise KeyboardInterrupt(f"{names} arrived while Popen was transferring child ownership")
     publish(spawned_path, str(child.pid))
 
     if mode == "fail-publish":
@@ -223,6 +232,43 @@ class VanillaMatrixEvidenceTest(unittest.TestCase):
                 if child_group is not None and m2.process_group_members(child_group):
                     m2.terminate_process_group(child_group, grace_seconds=1)
 
+    def test_sigterm_reaps_a_separately_grouped_child_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runner, pid_file, waiter_file, cleanup_file, _spawned_file = (
+                start_interrupt_fixture(directory, "terminate")
+            )
+            child_group = None
+            try:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not pid_file.exists():
+                    if runner.poll() is not None:
+                        self.fail("SIGTERM fixture exited before publishing its child group")
+                    time.sleep(0.01)
+                self.assertTrue(pid_file.is_file(), "SIGTERM fixture did not publish its child group")
+                child_group = int(pid_file.read_text(encoding="ascii"))
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not waiter_file.exists():
+                    if runner.poll() is not None:
+                        self.fail("SIGTERM fixture exited before entering its protected wait")
+                    time.sleep(0.01)
+                self.assertTrue(
+                    waiter_file.is_file(),
+                    "SIGTERM fixture did not enter the protected wait before termination",
+                )
+                os.kill(runner.pid, signal.SIGTERM)
+                self.assertEqual(130, runner.wait(timeout=10))
+                self.assertTrue(
+                    cleanup_file.is_file(),
+                    "SIGTERM did not enter the grouped-process cleanup path",
+                )
+                self.assertEqual([], m2.process_group_members(child_group))
+            finally:
+                if runner.poll() is None:
+                    runner.kill()
+                    runner.wait(timeout=5)
+                if child_group is not None and m2.process_group_members(child_group):
+                    m2.terminate_process_group(child_group, grace_seconds=1)
+
     def test_pid_publication_failure_cleans_up_the_spawned_child_group(self):
         with tempfile.TemporaryDirectory() as directory:
             runner, _pid_file, _waiter_file, cleanup_file, spawned_file = (
@@ -258,6 +304,28 @@ class VanillaMatrixEvidenceTest(unittest.TestCase):
                 self.assertTrue(
                     cleanup_file.is_file(),
                     "SIGINT during Popen handoff did not enter the cleanup path",
+                )
+                self.assertEqual([], m2.process_group_members(child_group))
+            finally:
+                if runner.poll() is None:
+                    runner.kill()
+                    runner.wait(timeout=5)
+                if child_group is not None and m2.process_group_members(child_group):
+                    m2.terminate_process_group(child_group, grace_seconds=1)
+
+    def test_sigterm_during_popen_handoff_cleans_up_the_spawned_child_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runner, _pid_file, _waiter_file, cleanup_file, spawned_file = (
+                start_interrupt_fixture(directory, "terminate-spawn")
+            )
+            child_group = None
+            try:
+                self.assertEqual(130, runner.wait(timeout=10))
+                self.assertTrue(spawned_file.is_file(), "fixture did not record its spawned child")
+                child_group = int(spawned_file.read_text(encoding="ascii"))
+                self.assertTrue(
+                    cleanup_file.is_file(),
+                    "SIGTERM during Popen handoff did not enter the cleanup path",
                 )
                 self.assertEqual([], m2.process_group_members(child_group))
             finally:
