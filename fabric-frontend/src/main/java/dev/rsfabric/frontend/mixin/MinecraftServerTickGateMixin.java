@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -131,6 +132,7 @@ public abstract class MinecraftServerTickGateMixin {
         MinecraftServer server = (MinecraftServer) (Object) this;
         if (!M3TickTransactionApplier.completeServerTick(server)) {
             M3WorldTimeSaveFence.reject(server, sequence, "tick-phase-incomplete");
+            rsfabric$replayQuarantinedM3PlayerRemovals(server, sequence);
             System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=phase-boundary-incomplete ticks=%d%n", ticks);
             stop(false);
             return;
@@ -141,6 +143,7 @@ public abstract class MinecraftServerTickGateMixin {
         if (!Boolean.TRUE.equals(acknowledged)) {
             M3WorldTimeSaveFence.reject(
                     (MinecraftServer) (Object) this, sequence, "rust-tick-acknowledgement-rejected");
+            rsfabric$replayQuarantinedM3PlayerRemovals(server, sequence);
             System.out.printf("RS_FABRIC_M3_TICK_STOPPED reason=acknowledgement-failed ticks=%d%n", ticks);
             stop(false);
             return;
@@ -194,6 +197,7 @@ public abstract class MinecraftServerTickGateMixin {
                 () -> M3DeferredChunkUnloads.retryAll(server));
         if (!postCommitAccepted) {
             M3WorldTimeSaveFence.reject(server, sequence, "post-commit-save-fence-rejected");
+            rsfabric$replayQuarantinedM3PlayerRemovals(server, sequence);
             System.err.printf(
                     "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected sequence=%d%n",
                     sequence);
@@ -203,6 +207,41 @@ public abstract class MinecraftServerTickGateMixin {
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerRegionWriteCrashProbe.afterAcknowledgedTick(server);
+    }
+
+    @Unique
+    private void rsfabric$replayQuarantinedM3PlayerRemovals(MinecraftServer server, long sequence) {
+        List<Object> removals = M3WorldTimeSaveFence.takeQuarantinedPlayerRemovals(server);
+        if (removals.isEmpty()) {
+            return;
+        }
+        var playerManager = server.getPlayerManager();
+        for (Object deferred : removals) {
+            ServerPlayerEntity player = (ServerPlayerEntity) deferred;
+            UUID playerUuid = player.getUuid();
+            boolean mounted = player.hasVehicle();
+            boolean removalInvoked = false;
+            boolean removed = playerManager.getPlayer(playerUuid) != player;
+            String failure = "none";
+            if (!removed) {
+                try {
+                    ((M3PlayerManagerRemoveInvoker) playerManager).rsfabric$invokeRemove(player);
+                    removalInvoked = true;
+                    removed = playerManager.getPlayer(playerUuid) != player;
+                } catch (RuntimeException | LinkageError error) {
+                    failure = error.getClass().getName();
+                }
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_REMOVAL_QUARANTINE_REPLAYED sequence=%d uuid=%s mounted=%s "
+                            + "invoked=%s removed=%s failure=%s%n",
+                    sequence,
+                    playerUuid,
+                    mounted,
+                    removalInvoked,
+                    removed,
+                    failure);
+        }
     }
 
     @Inject(

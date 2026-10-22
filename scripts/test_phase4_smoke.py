@@ -1267,6 +1267,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(m3_rust_world_time_disconnect_failure=True),
+        )
+        self.assertEqual(
             ("m3-tick-gate", smoke_module.M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             selected_smoke_modes(
                 m3_tick_gate=True,
