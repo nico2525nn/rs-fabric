@@ -64,6 +64,7 @@ M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE = "m3-rust-world-time-finish-failure"
 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE = "m3-rust-world-time-disconnect-reload"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = 200
+M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE = M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
 M3_PERSISTED_DIAMOND_COUNT = 3
 M3_PLAYER_INVENTORY_SLOT = 0
@@ -2100,6 +2101,7 @@ def launch_scenario(
     rust_world_time_domain=False,
     rust_world_time_finish_failure=False,
     m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
     m3_chunk_serializer_failure=False,
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
@@ -2607,6 +2609,10 @@ def launch_scenario(
     if m3_rust_world_time_disconnect_save:
         environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE"] = str(
             M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE
+        )
+    if m3_rust_world_time_disconnect_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE
         )
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
@@ -4000,6 +4006,37 @@ def launch_scenario(
                 r"inventory_mutation=minecraft:diamond",
                 combined,
             )
+            quarantined_disconnect = None
+            quarantined_deferred_removal = None
+            quarantined_replayed_removal = None
+            quarantined_single_player_save = None
+            if m3_rust_world_time_disconnect_failure:
+                quarantined_disconnect = re.search(
+                    r"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=(\d+) "
+                    r"event=rsfabric:m3-world-time-disconnect-save scheduled_time=(\d+) "
+                    r"player_uuid=(?P<uuid>[0-9a-f-]{36}) vehicle_uuid=[0-9a-f-]{36} "
+                    r"passenger_uuid=[0-9a-f-]{36} inventory_mutation=minecraft:diamond "
+                    r"removal_deferred=true mounted=true",
+                    combined,
+                )
+                scheduled_event = quarantined_disconnect
+                player_mutation = quarantined_disconnect
+                quarantined_deferred_removal = re.search(
+                    r"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED sequence=(\d+) "
+                    r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true",
+                    combined,
+                )
+                quarantined_replayed_removal = re.search(
+                    r"RS_FABRIC_M3_PLAYER_REMOVAL_QUARANTINE_REPLAYED sequence=(\d+) "
+                    r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true invoked=true removed=true failure=none",
+                    combined,
+                )
+                if quarantined_disconnect:
+                    quarantined_single_player_save = re.search(
+                        rf"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=single:{re.escape(quarantined_disconnect.group('uuid'))} "
+                        r"sequence=(\d+)",
+                        combined,
+                    )
             player_save_quarantined = re.search(
                 r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence=(\d+)",
                 combined,
@@ -4030,12 +4067,47 @@ def launch_scenario(
                 or not player_save_quarantined
                 or player_save_quarantined.group(1) != injected.group(1)
                 or not player_persistence_unchanged
+                or (
+                    m3_rust_world_time_disconnect_failure
+                    and (
+                        not quarantined_disconnect
+                        or not quarantined_deferred_removal
+                        or not quarantined_replayed_removal
+                        or not quarantined_single_player_save
+                        or quarantined_disconnect.group(1) != injected.group(1)
+                        or quarantined_deferred_removal.group(1) != injected.group(1)
+                        or quarantined_replayed_removal.group(1) != injected.group(1)
+                        or quarantined_single_player_save.group(1) != injected.group(1)
+                        or quarantined_disconnect.group("uuid") != quarantined_deferred_removal.group("uuid")
+                        or quarantined_disconnect.group("uuid") != quarantined_replayed_removal.group("uuid")
+                        or "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED" in combined
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED sequence={injected.group(1)} "
+                                f"uuid={quarantined_disconnect.group('uuid')}",
+                                f"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence={injected.group(1)}",
+                                f"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_REMOVAL_PENDING "
+                                f"sequence={injected.group(1)} uuid={quarantined_disconnect.group('uuid')} "
+                                "connection_close=server-shutdown",
+                                f"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence={injected.group(1)}",
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_QUARANTINE_REPLAYED sequence={injected.group(1)} "
+                                f"uuid={quarantined_disconnect.group('uuid')} mounted=true invoked=true "
+                                "removed=true failure=none",
+                            ),
+                        )
+                    )
+                )
                 or "All dimensions are saved" in combined
                 or "RS_FABRIC_M3_TICK_GATE_COMPLETE" in combined
                 or not m3_failure_client_output
                 or combined.count("RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=") != 1
                 or "STATUS_OK version=1.20.1 protocol=763" not in m3_failure_client_output
                 or "LOGIN_AND_CHUNKS_OK " not in m3_failure_client_output
+                or (
+                    m3_rust_world_time_disconnect_failure
+                    and "M3_FAILURE_CLIENT_DISCONNECTED after_login=true" not in m3_failure_client_output
+                )
             ):
                 raise AssertionError(
                     "the live Rust world-time failure did not quarantine the partially applied scheduled event "
@@ -4055,6 +4127,10 @@ def launch_scenario(
                     f"region_unchanged={region_unchanged} "
                     f"player_mutation={player_mutation and player_mutation.groupdict()} "
                     f"player_save={player_save_quarantined and player_save_quarantined.groups()} "
+                    f"disconnect={quarantined_disconnect and quarantined_disconnect.groupdict()} "
+                    f"deferred_removal={quarantined_deferred_removal and quarantined_deferred_removal.groupdict()} "
+                    f"quarantined_replay={quarantined_replayed_removal and quarantined_replayed_removal.groupdict()} "
+                    f"single_player_save={quarantined_single_player_save and quarantined_single_player_save.groups()} "
                     f"player_files_baseline={world_time_failure_player_persistence_baseline} "
                     f"player_files_after={player_persistence_after} "
                     f"player_files_unchanged={player_persistence_unchanged} "
@@ -6045,6 +6121,7 @@ def selected_smoke_modes(
     m3_player_action_persistence=False,
     m3_rust_world_time_finish_failure=False,
     m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
 ):
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
         raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
@@ -6073,6 +6150,7 @@ def selected_smoke_modes(
         or m3_whitelist_deny
         or m3_prestart_transport_failure
         or m3_rust_world_time_disconnect_save
+        or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_finish_failure
     ):
         if any(
@@ -6089,7 +6167,7 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_rust_world_time_finish_failure:
+        if m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_failure:
             modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
         elif m3_rust_world_time_disconnect_save:
             modes.extend(("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE))
@@ -6219,6 +6297,7 @@ def run_smoke(
     m3_rust_world_time_domain=False,
     m3_rust_world_time_finish_failure=False,
     m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -6254,6 +6333,7 @@ def run_smoke(
         m3_player_action_persistence,
         m3_rust_world_time_finish_failure,
         m3_rust_world_time_disconnect_save,
+        m3_rust_world_time_disconnect_failure,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -6267,7 +6347,11 @@ def run_smoke(
         ("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
     ):
         raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
-    if (m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_save) and not m3_rust_world_time_domain:
+    if (
+        m3_rust_world_time_finish_failure
+        or m3_rust_world_time_disconnect_save
+        or m3_rust_world_time_disconnect_failure
+    ) and not m3_rust_world_time_domain:
         raise ValueError("world-time failure/disconnect probes require --m3-rust-world-time-domain")
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
@@ -6537,6 +6621,9 @@ def run_smoke(
             ),
             rust_world_time_finish_failure=(mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
             m3_rust_world_time_disconnect_save=(m3_rust_world_time_disconnect_save and mode == "m3-tick-gate"),
+            m3_rust_world_time_disconnect_failure=(
+                m3_rust_world_time_disconnect_failure and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+            ),
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE),
@@ -6737,6 +6824,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-disconnect-failure",
+        action="store_true",
+        help=(
+            "disconnect the real player while a Rust world-time tick is pending, reject that tick, and verify "
+            "the already-cancelled vanilla removal is replayed under the persistence quarantine"
+        ),
+    )
+    parser.add_argument(
         "--m3-player-action-persistence",
         action="store_true",
         help=(
@@ -6824,6 +6919,7 @@ if __name__ == "__main__":
             or arguments.m3_rust_world_time_domain
             or arguments.m3_rust_world_time_finish_failure
             or arguments.m3_rust_world_time_disconnect_save
+            or arguments.m3_rust_world_time_disconnect_failure
         ),
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
@@ -6839,9 +6935,11 @@ if __name__ == "__main__":
             arguments.m3_rust_world_time_domain
             or arguments.m3_rust_world_time_finish_failure
             or arguments.m3_rust_world_time_disconnect_save
+            or arguments.m3_rust_world_time_disconnect_failure
         ),
         m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
         m3_rust_world_time_disconnect_save=arguments.m3_rust_world_time_disconnect_save,
+        m3_rust_world_time_disconnect_failure=arguments.m3_rust_world_time_disconnect_failure,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,

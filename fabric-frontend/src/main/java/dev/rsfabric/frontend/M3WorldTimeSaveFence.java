@@ -134,6 +134,18 @@ public final class M3WorldTimeSaveFence {
         return List.copyOf(state.deferredPlayerRemovals);
     }
 
+    /** Drains removals already cancelled by the Mixin so quarantine cannot strand disconnects. */
+    public static synchronized List<Object> takeQuarantinedPlayerRemovals(Object server) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || !state.quarantined || state.deferredPlayerRemovals.isEmpty()) {
+            return List.of();
+        }
+        List<Object> removals = List.copyOf(state.deferredPlayerRemovals);
+        state.deferredPlayerRemovals.clear();
+        state.deferredPlayerRemovalIdentities.clear();
+        return removals;
+    }
+
     /** Blocks direct chunk serialization that can bypass ServerWorld.save during shutdown. */
     public static synchronized SaveDecision beforeChunkSave(Object server) {
         SaveDecision decision = beforeWorldPersistence(server);
@@ -232,8 +244,6 @@ public final class M3WorldTimeSaveFence {
         state.quarantined = true;
         state.deferredPlayerSaves.clear();
         state.deferredPlayerSaveIdentities.clear();
-        state.deferredPlayerRemovals.clear();
-        state.deferredPlayerRemovalIdentities.clear();
         if (state.pendingSequence == 0) {
             state.pendingSequence = sequence;
         }

@@ -59,6 +59,74 @@ const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
 const M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH";
 const M3_CHUNK_REGION_WRITE_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
+const M3_WORLD_TIME_FINISH_FAILURE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE";
+const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
+
+fn m3_world_time_test_injection_jvm_options(
+    m3_rust_world_time_probe: bool,
+    finish_failure_sequence: Option<&str>,
+    disconnect_save_sequence: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let finish_failure_sequence = finish_failure_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err(
+                    "world-time finish failure injection requires the Rust-world-time probe".into(),
+                );
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time finish failure injection sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err("world-time finish failure injection sequence is not canonical".into());
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    let disconnect_save_sequence = disconnect_save_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err(
+                    "world-time disconnect-save injection requires the Rust-world-time probe"
+                        .into(),
+                );
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time disconnect-save injection sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err(
+                    "world-time disconnect-save injection sequence is not canonical".into(),
+                );
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    if finish_failure_sequence.is_some()
+        && disconnect_save_sequence.is_some()
+        && finish_failure_sequence != disconnect_save_sequence
+    {
+        return Err(
+            "world-time disconnect-save and finish-failure injections must target the same tick"
+                .into(),
+        );
+    }
+
+    let mut options = Vec::new();
+    if let Some(sequence) = finish_failure_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={sequence}"
+        ));
+    }
+    if let Some(sequence) = disconnect_save_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence={sequence}"
+        ));
+    }
+    Ok(options)
+}
 
 fn m3_chunk_serializer_failure_jvm_options(
     enabled: Option<&str>,
@@ -2033,55 +2101,15 @@ impl JavaCallbackRuntime {
             if m3_rust_world_time_probe {
                 jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
             }
-            if let Ok(sequence) =
-                std::env::var("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE")
-            {
-                if !m3_rust_world_time_probe {
-                    return Err(
-                        "world-time finish failure injection requires the Rust-world-time probe"
-                            .into(),
-                    );
-                }
-                let parsed = sequence.parse::<u64>().map_err(|error| {
-                    format!("world-time finish failure injection sequence is invalid: {error}")
-                })?;
-                if parsed == 0 || parsed.to_string() != sequence {
-                    return Err(
-                        "world-time finish failure injection sequence is not canonical".into(),
-                    );
-                }
-                jvm_options.push(format!(
-                    "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={parsed}"
-                ));
-            }
-            if let Ok(sequence) =
-                std::env::var("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE")
-            {
-                if !m3_rust_world_time_probe {
-                    return Err(
-                        "world-time disconnect-save injection requires the Rust-world-time probe"
-                            .into(),
-                    );
-                }
-                if std::env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE")
-                    .is_some()
-                {
-                    return Err(
-                        "world-time disconnect-save and finish-failure injections are mutually exclusive".into(),
-                    );
-                }
-                let parsed = sequence.parse::<u64>().map_err(|error| {
-                    format!("world-time disconnect-save injection sequence is invalid: {error}")
-                })?;
-                if parsed == 0 || parsed.to_string() != sequence {
-                    return Err(
-                        "world-time disconnect-save injection sequence is not canonical".into(),
-                    );
-                }
-                jvm_options.push(format!(
-                    "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence={parsed}"
-                ));
-            }
+            jvm_options.extend(m3_world_time_test_injection_jvm_options(
+                m3_rust_world_time_probe,
+                std::env::var(M3_WORLD_TIME_FINISH_FAILURE_ENV)
+                    .ok()
+                    .as_deref(),
+                std::env::var(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)
+                    .ok()
+                    .as_deref(),
+            )?);
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
@@ -5279,6 +5307,39 @@ mod m3_chunk_serializer_failure_probe_tests {
         );
         assert!(m3_chunk_region_write_crash_jvm_options(Some("1"), false).is_err());
         assert!(m3_chunk_region_write_crash_jvm_options(Some("true"), true).is_err());
+    }
+}
+
+#[cfg(test)]
+mod m3_world_time_test_injection_tests {
+    use super::m3_world_time_test_injection_jvm_options;
+
+    #[test]
+    fn disconnect_and_finish_failure_can_share_one_exact_tick() {
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, None).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, Some("320"), None).unwrap(),
+            ["-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320"]
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, Some("200")).unwrap(),
+            ["-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=200"]
+        );
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("320")).unwrap(),
+            [
+                "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320",
+                "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=320",
+            ]
+        );
+        assert!(m3_world_time_test_injection_jvm_options(true, Some("320"), Some("200")).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(false, Some("320"), None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(false, None, Some("320")).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, Some("0320"), None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, None, Some("0")).is_err());
     }
 }
 

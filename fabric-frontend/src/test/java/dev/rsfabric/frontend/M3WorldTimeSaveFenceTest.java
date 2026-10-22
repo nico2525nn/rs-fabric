@@ -77,7 +77,7 @@ final class M3WorldTimeSaveFenceTest {
     }
 
     @Test
-    void quarantineDropsDeferredRemovalReferencesButAllowsRemovalToProceed() {
+    void quarantineReplaysAlreadyCancelledRemovalAndAllowsLaterRemovalToProceed() {
         Object server = new Object();
         Object mountedPlayer = new Object();
 
@@ -88,6 +88,8 @@ final class M3WorldTimeSaveFenceTest {
         M3WorldTimeSaveFence.reject(server, 16, "injected-finish-failure");
 
         assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertEquals(List.of(mountedPlayer), M3WorldTimeSaveFence.takeQuarantinedPlayerRemovals(server));
+        assertTrue(M3WorldTimeSaveFence.takeQuarantinedPlayerRemovals(server).isEmpty());
         assertEquals(
                 M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
                 M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));

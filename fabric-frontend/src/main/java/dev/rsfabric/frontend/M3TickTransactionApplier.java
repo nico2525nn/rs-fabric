@@ -1269,13 +1269,23 @@ public final class M3TickTransactionApplier {
                     if (!INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE.compareAndSet(0, pending.sequence)) {
                         throw new IllegalStateException("M3 world-time disconnect-save probe ran more than once");
                     }
-                    player.networkHandler.disconnect(Text.literal("M3 world-time disconnect-save probe"));
+                    if (configuredWorldTimeFinishFailureSequence() == pending.sequence) {
+                        System.err.printf(
+                                "RS_FABRIC_M3_WORLD_TIME_DISCONNECT_REMOVAL_PENDING sequence=%d uuid=%s "
+                                        + "connection_close=server-shutdown%n",
+                                pending.sequence,
+                                playerUuid);
+                    } else {
+                        player.networkHandler.disconnect(Text.literal("M3 world-time disconnect-save probe"));
+                    }
                 });
     }
 
     private static void scheduleWorldTimeFinishFailureEventIfRequested(
             PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
-        if (configuredWorldTimeFinishFailureSequence() != pending.sequence) {
+        // The combined rejection fixture already mutates this world in its disconnect event.
+        if (configuredWorldTimeFinishFailureSequence() != pending.sequence
+                || configuredWorldTimeDisconnectSaveSequence() == pending.sequence) {
             return;
         }
         worldProperties.getScheduledEvents().setEvent(
