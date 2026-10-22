@@ -21,6 +21,7 @@ pub const M3_WORLD_TICK_DOMAIN_IDS: [&str; 11] = [
 ];
 
 pub const M3_WORLD_TICK_DOMAIN_MASK: u32 = (1u32 << M3_WORLD_TICK_DOMAIN_IDS.len()) - 1;
+pub const M3_WORLD_TIME_DOMAIN_MASK: u32 = 1 << 2;
 
 /// Ordered, validated dimension identifiers captured by Java immediately before tick admission.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -107,6 +108,30 @@ impl M3WorldOwnerMap {
         }
     }
 
+    /// Assigns only the pinned Overworld time transition to Rust. All other domains and
+    /// dimensions remain Java-owned. This narrow policy is currently used only by the
+    /// opt-in M3 transaction probe; normal startup still constructs an all-Java map.
+    pub fn rust_overworld_time(worlds: &M3LoadedWorldSet) -> Self {
+        Self {
+            assignments: worlds
+                .dimensions
+                .iter()
+                .map(|dimension_id| {
+                    let rust_owned_mask = if dimension_id == "minecraft:overworld" {
+                        M3_WORLD_TIME_DOMAIN_MASK
+                    } else {
+                        0
+                    };
+                    M3WorldDomainOwners {
+                        dimension_id: dimension_id.clone(),
+                        rust_owned_mask,
+                        java_owned_mask: M3_WORLD_TICK_DOMAIN_MASK ^ rust_owned_mask,
+                    }
+                })
+                .collect(),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.assignments.is_empty() || self.assignments.len() > MAX_M3_LOADED_WORLDS {
             return Err("world owner map has an invalid dimension count".into());
@@ -171,7 +196,7 @@ fn valid_resource_id(value: &str) -> bool {
 mod tests {
     use super::{
         M3LoadedWorldSet, M3WorldOwnerMap, M3_WORLD_TICK_DOMAIN_IDS, M3_WORLD_TICK_DOMAIN_MASK,
-        MAX_M3_LOADED_WORLDS,
+        M3_WORLD_TIME_DOMAIN_MASK, MAX_M3_LOADED_WORLDS,
     };
 
     #[test]
@@ -188,6 +213,27 @@ mod tests {
         owners.validate().unwrap();
         assert_eq!(owners.assignments().len(), 3);
         assert!(owners.assignments().iter().all(|assignment| {
+            assignment.rust_owned_mask() == 0
+                && assignment.java_owned_mask() == M3_WORLD_TICK_DOMAIN_MASK
+        }));
+    }
+
+    #[test]
+    fn rust_overworld_time_assigns_exactly_one_domain_to_one_exact_dimension() {
+        let worlds = M3LoadedWorldSet::decode_snapshot(
+            "RSFW|1|3|minecraft:overworld|minecraft:the_nether|minecraft:the_end",
+        )
+        .unwrap();
+        let owners = M3WorldOwnerMap::rust_overworld_time(&worlds);
+        owners.validate().unwrap();
+
+        let assignments = owners.assignments();
+        assert_eq!(assignments[0].rust_owned_mask(), M3_WORLD_TIME_DOMAIN_MASK);
+        assert_eq!(
+            assignments[0].java_owned_mask(),
+            M3_WORLD_TICK_DOMAIN_MASK ^ M3_WORLD_TIME_DOMAIN_MASK
+        );
+        assert!(assignments[1..].iter().all(|assignment| {
             assignment.rust_owned_mask() == 0
                 && assignment.java_owned_mask() == M3_WORLD_TICK_DOMAIN_MASK
         }));

@@ -60,6 +60,11 @@ M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
 M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE = "m3-world-commit-queued-crash-reload"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE = "m3-world-commit-region-write-crash"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE = "m3-world-commit-region-write-crash-reload"
+M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE = "m3-rust-world-time-finish-failure"
+M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE = "m3-rust-world-time-disconnect-reload"
+M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
+M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = 200
+M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE = M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
 M3_PERSISTED_DIAMOND_COUNT = 3
 M3_PLAYER_INVENTORY_SLOT = 0
@@ -156,6 +161,35 @@ def markers_are_ordered(text, markers):
     """Require lifecycle evidence to appear in the same order as its runtime boundary."""
     positions = [text.find(marker) for marker in markers]
     return all(position >= 0 for position in positions) and positions == sorted(positions)
+
+
+def m3_disconnect_root_vehicle_restore_matches(text, manifest):
+    """Require the relaunched JVM to restore the exact mounted vehicle tree from its manifest."""
+    if not isinstance(manifest, dict):
+        return False
+    restored = re.search(
+        r"RS_FABRIC_M3_ROOT_VEHICLE_RESTORED "
+        r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true "
+        r"vehicle=minecraft:boat vehicle_uuid=(?P<vehicle_uuid>[0-9a-f-]{36}) "
+        r"attached_uuid=(?P<attached_uuid>[0-9a-f-]{36}) "
+        r"pig_passenger_uuid=(?P<passenger_uuid>[0-9a-f-]{36})",
+        text,
+    )
+    return bool(
+        restored
+        and restored.group("uuid") == manifest.get("player_uuid")
+        and restored.group("vehicle_uuid") == manifest.get("vehicle_uuid")
+        and restored.group("attached_uuid") == manifest.get("vehicle_uuid")
+        and restored.group("passenger_uuid") == manifest.get("passenger_uuid")
+        and markers_are_ordered(
+            text,
+            (
+                "RS_FABRIC_PHASE4_JVM_STARTED mode=m3-rust-world-time",
+                f"RS_FABRIC_M3_ROOT_VEHICLE_RESTORED uuid={manifest.get('player_uuid')} "
+                "mounted=true vehicle=minecraft:boat",
+            ),
+        )
+    )
 
 
 def m3_region_write_crash_evidence_matches(text, exit_code):
@@ -895,6 +929,28 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def m3_player_persistence_snapshot(cache_root, world_root):
+    """Hash every existing vanilla player persistence file in an M3 fixture world."""
+    cache_root = Path(cache_root)
+    world_root = Path(world_root)
+    snapshot = {}
+    for directory_name in ("playerdata", "stats", "advancements"):
+        directory = world_root / directory_name
+        reject_symlink_path(cache_root, directory)
+        if not directory.exists():
+            continue
+        if not directory.is_dir():
+            raise RuntimeError(f"M3 player persistence path is not a directory: {directory}")
+        for path in sorted(directory.rglob("*")):
+            reject_symlink_path(cache_root, path)
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise RuntimeError(f"M3 player persistence entry is not a regular file: {path}")
+            snapshot[path.relative_to(world_root).as_posix()] = sha256_file(path)
+    return snapshot
+
+
 def m3_persistence_region_file(run_directory, position):
     region_x, region_z = position[0] // 512, position[2] // 512
     return Path(run_directory) / "phase8-custom-world" / "region" / f"r.{region_x}.{region_z}.mca"
@@ -1400,6 +1456,113 @@ def parse_m3_java_world_tick_summary(line):
     if block_writes != 0:
         return None
     return no_op_ticks, world_phases, block_writes, (x, y, z)
+
+
+def parse_m3_rust_world_time_summary(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=(0|[1-9]\d*) "
+        r"domain_world_ticks=(0|[1-9]\d*) domain_server_ticks=(0|[1-9]\d*) "
+        r"all_other_domain_masks=java marker_block_writes=0 java_time_fallback_ticks=(.*)",
+        line,
+    )
+    if not match:
+        return None
+    rust_ticks, world_ticks, server_ticks = map(int, match.groups()[:3])
+    fallback_ticks = {}
+    encoded_fallback = match.group(4)
+    if encoded_fallback:
+        for entry in encoded_fallback.split("|"):
+            fallback = re.fullmatch(r"([a-z0-9_.-]+:[a-z0-9_./-]+)=(0|[1-9]\d*)", entry)
+            if not fallback or fallback.group(1) in fallback_ticks:
+                return None
+            fallback_ticks[fallback.group(1)] = int(fallback.group(2))
+    return rust_ticks, world_ticks, server_ticks, fallback_ticks
+
+
+def m3_rust_world_time_evidence_matches(lines, expected_ticks):
+    """Require Rust time only on Overworld and actual vanilla fallback in every other loaded world."""
+    captured_dimensions = m3_world_dispatch_dimensions(lines)
+    if captured_dimensions is None or "minecraft:overworld" not in captured_dimensions:
+        return False
+    summaries = [
+        parse_m3_rust_world_time_summary(line)
+        for line in lines
+        if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
+    ]
+    if len(summaries) != 1 or summaries[0] is None:
+        return False
+    rust_ticks, world_ticks, server_ticks, fallback_ticks = summaries[0]
+    expected_fallback = {
+        dimension: expected_ticks
+        for dimension in captured_dimensions
+        if dimension != "minecraft:overworld"
+    }
+    if (
+        rust_ticks != expected_ticks
+        or world_ticks != expected_ticks * len(captured_dimensions)
+        or server_ticks != expected_ticks
+        or fallback_ticks != expected_fallback
+    ):
+        return False
+
+    expected_masks = {
+        dimension: (4, (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1 ^ 4)
+        if dimension == "minecraft:overworld"
+        else (0, (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1)
+        for dimension in captured_dimensions
+    }
+    for marker in ("RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT ", "RS_FABRIC_M3_WORLD_OWNER_FINAL "):
+        assignments = {}
+        for line in lines:
+            normalized = _m3_world_dispatch_marker(line)
+            if normalized is None or marker not in normalized:
+                continue
+            match = re.fullmatch(
+                re.escape(marker.rstrip())
+                + r"(?: sequence=1)? dimension=([a-z0-9_.-]+:[a-z0-9_./-]+) "
+                + r"rust_mask=(0|[1-9]\d*) java_mask=(0|[1-9]\d*)",
+                normalized,
+            )
+            if not match or match.group(1) in assignments:
+                return False
+            assignments[match.group(1)] = (int(match.group(2)), int(match.group(3)))
+        if assignments != expected_masks:
+            return False
+
+    first_time_transition = [
+        _m3_world_dispatch_marker(line)
+        for line in lines
+        if "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 " in line
+    ]
+    if len(first_time_transition) != 1 or first_time_transition[0] is None:
+        return False
+    first = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+        r"should_tick_time=true game_before=(-?\d+) game_after=(-?\d+) "
+        r"day_before=(-?\d+) day_after=(-?\d+) daylight_cycle=true "
+        r"owner=rust java_commit_adapter=true",
+        first_time_transition[0],
+    )
+    if not first:
+        return False
+    game_before, game_after, day_before, day_after = map(int, first.groups())
+    signed_long = lambda value: ((value + (1 << 63)) % (1 << 64)) - (1 << 63)
+    return (
+        game_after == signed_long(game_before + 1)
+        and day_after == signed_long(day_before + 1)
+        and not any(
+            marker in line
+            for line in lines
+            for marker in (
+                "RS_FABRIC_M3_MARKER_CHUNK_PREPARED",
+                "RS_FABRIC_M3_MARKER_POSITION_REGISTERED",
+                "RS_FABRIC_M3_TRANSACTION_APPLIED",
+            )
+        )
+    )
 
 
 def parse_m3_world_owner_map_admitted(line):
@@ -1935,6 +2098,10 @@ def launch_scenario(
     preserve_scenario=False,
     existing_run_directory=None,
     java_world_authority_ticks=False,
+    rust_world_time_domain=False,
+    rust_world_time_finish_failure=False,
+    m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
     m3_chunk_serializer_failure=False,
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
@@ -1942,6 +2109,7 @@ def launch_scenario(
     m3_region_force_failure=False,
     m3_region_worker_failure=False,
     m3_world_commit_restart_phase=None,
+    m3_rust_world_time_disconnect_reload=False,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
@@ -1951,6 +2119,7 @@ def launch_scenario(
     action_persistence_manifest_data = None
     action_persistence_position = None
     world_commit_restart_manifest_data = None
+    world_time_disconnect_manifest_data = None
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -1977,6 +2146,63 @@ def launch_scenario(
             )
         print(
             f"PHASE10_CREATE_COPIED_ARTIFACT_OK sha512={copied_digest} path={copied_create}",
+            flush=True,
+        )
+    elif m3_rust_world_time_disconnect_reload:
+        if mode != "m3-tick-gate" or existing_run_directory is None:
+            raise RuntimeError("M3 mounted-player reload requires its original Rust world-time scenario")
+        run_directory = Path(existing_run_directory)
+        reject_symlink_path(cache_root, run_directory)
+        marker = run_directory / SCENARIO_DIRECTORY_MARKER
+        reject_symlink_path(cache_root, marker)
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+            raise RuntimeError(f"refusing to reuse an unowned M3 mounted-player scenario: {run_directory}")
+        properties_path = run_directory / "server.properties"
+        reject_symlink_path(cache_root, properties_path)
+        properties = properties_path.read_text(encoding="utf-8")
+        port_match = re.search(r"^server-port=(\d+)\s*$", properties, re.MULTILINE)
+        if not port_match:
+            raise RuntimeError(f"M3 mounted-player scenario has no server-port: {run_directory}")
+        java_port = int(port_match.group(1))
+        manifest_path = run_directory / ".rs-fabric-m3-world-time-disconnect.json"
+        reject_symlink_path(cache_root, manifest_path)
+        try:
+            world_time_disconnect_manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"M3 mounted-player reload manifest is missing or invalid: {manifest_path}") from error
+        required_fields = {
+            "schema", "player_uuid", "vehicle_uuid", "passenger_uuid", "playerdata_file",
+            "playerdata_sha256", "world_identity_sha256",
+        }
+        manifest = world_time_disconnect_manifest_data
+        uuid_pattern = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        if (
+            not isinstance(manifest, dict)
+            or set(manifest) != required_fields
+            or manifest.get("schema") != 1
+            or any(not isinstance(manifest.get(key), str) or not re.fullmatch(uuid_pattern, manifest[key])
+                   for key in ("player_uuid", "vehicle_uuid", "passenger_uuid"))
+            or manifest.get("playerdata_file") != f"{manifest.get('player_uuid')}.dat"
+            or any(not re.fullmatch(r"[0-9a-f]{64}", manifest.get(key, ""))
+                   for key in ("playerdata_sha256", "world_identity_sha256"))
+        ):
+            raise RuntimeError(f"M3 mounted-player reload manifest has invalid fields: {manifest_path}")
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        playerdata_file = world_root / "playerdata" / manifest["playerdata_file"]
+        for path in (world_identity, playerdata_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise RuntimeError(f"M3 mounted-player reload artifact is missing: {path}")
+        if (
+            sha256_file(world_identity) != manifest["world_identity_sha256"]
+            or sha256_file(playerdata_file) != manifest["playerdata_sha256"]
+        ):
+            raise RuntimeError("M3 mounted-player world identity or saved NBT changed before reload")
+        print(
+            f"M3_WORLD_TIME_DISCONNECT_SCENARIO_REUSED player_uuid={manifest['player_uuid']} "
+            f"vehicle_uuid={manifest['vehicle_uuid']} passenger_uuid={manifest['passenger_uuid']} "
+            f"playerdata_sha256={manifest['playerdata_sha256']}",
             flush=True,
         )
     elif mode == M3_PLAYER_PERSISTENCE_RELOAD_MODE:
@@ -2335,10 +2561,13 @@ def launch_scenario(
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
     environment["RS_FABRIC_PHASE4_MODE"] = (
         "phase10" if mode in ("phase10-restart", "phase11")
+        else M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE if rust_world_time_finish_failure
+        else "m3-rust-world-time" if rust_world_time_domain
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
         else mode
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
+    environment["RS_FABRIC_M3_RUST_WORLD_TIME"] = "1" if rust_world_time_domain else "0"
     environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode in ("phase10", "phase11") else "0"
     environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = (
         "1" if mode.startswith("phase10") or mode == "phase11" else "0"
@@ -2371,6 +2600,20 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE", None)
+    if rust_world_time_finish_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
+        )
+    if m3_rust_world_time_disconnect_save:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE
+        )
+    if m3_rust_world_time_disconnect_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE
+        )
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -2491,6 +2734,11 @@ def launch_scenario(
     observed_action_persistence_state_id = None
     m3_player_action_persistence_player_uuid = None
     m3_failure_client_output = None
+    world_time_failure_level_data_baseline = None
+    world_time_failure_region_baseline = None
+    world_time_failure_region_baseline_exists = False
+    world_time_failure_player_persistence_baseline = None
+    world_time_disconnect_player_persistence_baseline = None
     completed_marker = {
         "noop": "PHASE4_NOOP_GUARD_OK",
         "tick": "PHASE4_TICK_CALLBACK_OK",
@@ -2503,6 +2751,7 @@ def launch_scenario(
         "phase8-guard": "PHASE8_RUNTIME_GUARD_OK",
         "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
         "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+        M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE: "RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE",
         "m3-rust-player-session": "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         M3_PLAYER_ACTION_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
         M3_PLAYER_FABRIC_MOD_MODE: "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
@@ -2605,6 +2854,7 @@ def launch_scenario(
             "phase8-guard": "RS_FABRIC_PHASE4_TICK_PROTOCOL_READY",
             "m3-tick-gate": "RS_FABRIC_M3_TICK_GATE_READY",
             "m3-tick-gate-deny": "RS_FABRIC_M3_TICK_GATE_COMPLETE",
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE: "RS_FABRIC_M3_TICK_GATE_READY",
             "m3-rust-player-session": "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_ACTION_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
             M3_PLAYER_FABRIC_MOD_MODE: "RS_FABRIC_M3_RUST_TRANSPORT_READY",
@@ -2656,6 +2906,19 @@ def launch_scenario(
             raise AssertionError(
                 "Minecraft must load and save the same custom level-name root claimed by Rust; "
                 f"custom={custom_level_data}, default={default_level_data}"
+            )
+        if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+            world_time_failure_level_data_baseline = sha256_file(custom_level_data)
+            world_time_failure_player_persistence_baseline = m3_player_persistence_snapshot(
+                cache_root, run_directory / "phase8-custom-world"
+            )
+            failure_region_file = run_directory / "phase8-custom-world" / "region" / "r.0.0.mca"
+            world_time_failure_region_baseline_exists = failure_region_file.is_file()
+            if world_time_failure_region_baseline_exists:
+                world_time_failure_region_baseline = sha256_file(failure_region_file)
+        if m3_rust_world_time_disconnect_save:
+            world_time_disconnect_player_persistence_baseline = m3_player_persistence_snapshot(
+                cache_root, run_directory / "phase8-custom-world"
             )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready or "")
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready or "")
@@ -2724,7 +2987,7 @@ def launch_scenario(
             completion = ready
         else:
             try:
-                server_port = java_port if mode == "m3-tick-gate" else rust_port
+                server_port = java_port if mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) else rust_port
                 if mode in M3_FAILURE_MODES:
                     overflow_packet_count = None
                     overflow_book_update_packet_id = None
@@ -2815,16 +3078,37 @@ def launch_scenario(
                         ]
                         if username is not None:
                             command.extend(["--username", username])
-                        if mode == "m3-tick-gate":
+                        if mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and not rust_world_time_domain:
                             # Vanilla sends its first keep-alive later and sends more
                             # per-tick packets than the bounded Rust Only fixture.
                             marker_position = m3_marker_position(seen)
                             command.extend(
-                                ["--timeout", "60", "--allow-variable-spawn", "--fabric-server-budget"]
+                                [
+                                    "--timeout",
+                                    "120" if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE else "60",
+                                    "--allow-variable-spawn",
+                                    "--fabric-server-budget",
+                                ]
                             )
                             command.extend(
                                 ["--expect-block-update", ",".join(map(str, marker_position))]
                             )
+                        elif mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and rust_world_time_domain:
+                            # The world-time authority fixtures intentionally have no marker
+                            # chunk; keep the real client alive through the configured Rust tick.
+                            command.extend(
+                                [
+                                    "--timeout",
+                                    "120" if (
+                                        mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+                                        or m3_rust_world_time_disconnect_save
+                                    ) else "60",
+                                    "--allow-variable-spawn",
+                                    "--fabric-server-budget",
+                                ]
+                            )
+                        if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE or m3_rust_world_time_disconnect_save:
+                            command.append("--hold-open-until-disconnect")
                         elif mode in (
                             "m3-rust-player-session",
                             M3_PLAYER_RECONNECT_MODE,
@@ -3077,20 +3361,25 @@ def launch_scenario(
                             client_command,
                             cwd=repository,
                             env=environment,
-                            check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            check=(mode not in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                    and mode not in M3_PLAYER_PERSISTENCE_MODES
                                    and mode not in M3_PLAYER_ACTION_PERSISTENCE_MODES),
                             timeout=300,
-                            capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            capture_output=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                     M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                             or mode in M3_PLAYER_PERSISTENCE_MODES
                                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            text=(mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                           M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                                   or mode in M3_PLAYER_PERSISTENCE_MODES
                                   or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES),
-                            encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            encoding="utf-8" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
-                            errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
+                            errors="replace" if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE,
+                                                          M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES else None,
                         )
@@ -3098,6 +3387,7 @@ def launch_scenario(
                             mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
                             or mode in M3_PLAYER_PERSISTENCE_MODES
                             or mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
+                            or mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
                         ):
                             print(client_result.stdout, end="" if client_result.stdout.endswith("\n") else "\n")
                             if client_result.stderr:
@@ -3109,6 +3399,8 @@ def launch_scenario(
                                     output=client_result.stdout,
                                     stderr=client_result.stderr,
                                 )
+                            if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+                                m3_failure_client_output = client_result.stdout
                             if mode in (
                                 M3_PLAYER_ACTION_MODE,
                                 M3_PLAYER_FABRIC_MOD_MODE,
@@ -3123,7 +3415,9 @@ def launch_scenario(
                                     "Protocol 763 client did not observe the Java glass update, both action "
                                     f"acknowledgements, and final state {expected_final_state_id}"
                                 )
-                            if mode in (
+                            if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+                                pass
+                            elif mode in (
                                 M3_PLAYER_ACTION_MODE,
                                 M3_PLAYER_FABRIC_MOD_MODE,
                                 M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -3186,7 +3480,7 @@ def launch_scenario(
             finally:
                 # Always release an M3 permit wait or the Phase 4 protocol gate.
                 protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
-                if mode in M3_FAILURE_MODES:
+                if mode in M3_FAILURE_MODES or mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
                     print("M3_FAILURE_PROTOCOL_GATE_RELEASED", flush=True)
 
             completion = read_until(
@@ -3654,9 +3948,207 @@ def launch_scenario(
                     "M3 region-write crash did not halt after worker completion and before participant promotion: "
                     f"exit={process.returncode} output={combined[-6000:]}"
                 )
+        elif mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+            failure = re.search(
+                r"RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE rust_grants=(\d+) "
+                r"java_acks=(\d+) failure=Some\(Cancelled\) unacknowledged_ticks=1",
+                combined,
+            )
+            injected = re.search(
+                r"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=(\d+) "
+                r"stage=after-game-time-and-scheduled-events",
+                combined,
+            )
+            quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
+                r"reason=world-time-transaction-rejected",
+                combined,
+            )
+            server_save_quarantined = re.search(
+                r"RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=(\d+) flush=(?:true|false) "
+                r"reason=unacknowledged-world-time",
+                combined,
+            )
+            world_save_quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_WORLD_SAVE_QUARANTINED sequence=(\d+) "
+                r"dimension=minecraft:overworld",
+                combined,
+            )
+            chunk_save_quarantined = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=(\d+)",
+                combined,
+            )
+            scheduled_event = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=(\d+) "
+                r"event=rsfabric:m3-world-time-failure scheduled_time=(\d+) "
+                r"dimension=minecraft:overworld position=BlockPos\{x=0, y=300, z=0\} "
+                r"before=minecraft:air after=minecraft:gold_block",
+                combined,
+            )
+            failure_region_file = run_directory / "phase8-custom-world" / "region" / "r.0.0.mca"
+            region_after_exists = failure_region_file.is_file()
+            region_unchanged = region_after_exists == world_time_failure_region_baseline_exists and (
+                not region_after_exists or sha256_file(failure_region_file) == world_time_failure_region_baseline
+            )
+            player_persistence_after = m3_player_persistence_snapshot(
+                cache_root, run_directory / "phase8-custom-world"
+            )
+            player_persistence_unchanged = (
+                world_time_failure_player_persistence_baseline is not None
+                and player_persistence_after == world_time_failure_player_persistence_baseline
+            )
+            player_mutation = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=(\d+) "
+                r"event=rsfabric:m3-world-time-failure scheduled_time=(\d+) "
+                r"dimension=minecraft:overworld position=BlockPos\{x=0, y=300, z=0\} "
+                r"before=minecraft:air after=minecraft:gold_block player_uuid="
+                r"(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) "
+                r"inventory_mutation=minecraft:diamond",
+                combined,
+            )
+            quarantined_disconnect = None
+            quarantined_deferred_removal = None
+            quarantined_replayed_removal = None
+            quarantined_single_player_save = None
+            if m3_rust_world_time_disconnect_failure:
+                quarantined_disconnect = re.search(
+                    r"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=(\d+) "
+                    r"event=rsfabric:m3-world-time-disconnect-save scheduled_time=(\d+) "
+                    r"player_uuid=(?P<uuid>[0-9a-f-]{36}) vehicle_uuid=[0-9a-f-]{36} "
+                    r"passenger_uuid=[0-9a-f-]{36} inventory_mutation=minecraft:diamond "
+                    r"removal_deferred=true mounted=true",
+                    combined,
+                )
+                scheduled_event = quarantined_disconnect
+                player_mutation = quarantined_disconnect
+                quarantined_deferred_removal = re.search(
+                    r"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED sequence=(\d+) "
+                    r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true",
+                    combined,
+                )
+                quarantined_replayed_removal = re.search(
+                    r"RS_FABRIC_M3_PLAYER_REMOVAL_QUARANTINE_REPLAYED sequence=(\d+) "
+                    r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true invoked=true removed=true failure=none",
+                    combined,
+                )
+                if quarantined_disconnect:
+                    quarantined_single_player_save = re.search(
+                        rf"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=single:{re.escape(quarantined_disconnect.group('uuid'))} "
+                        r"sequence=(\d+)",
+                        combined,
+                    )
+            player_save_quarantined = re.search(
+                r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence=(\d+)",
+                combined,
+            )
+            if (
+                not failure
+                or not injected
+                or not quarantined
+                or not server_save_quarantined
+                or not world_save_quarantined
+                or not chunk_save_quarantined
+                or not scheduled_event
+                or not player_mutation
+                or player_mutation.group(1) != injected.group(1)
+                or player_mutation.group(2) != injected.group(1)
+                or scheduled_event.group(1) != injected.group(1)
+                or scheduled_event.group(2) != injected.group(1)
+                or int(failure.group(1)) - int(failure.group(2)) != 1
+                or int(failure.group(1)) < 40
+                or injected.group(1) != str(M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE)
+                or quarantined.group(1) != injected.group(1)
+                or server_save_quarantined.group(1) != injected.group(1)
+                or world_save_quarantined.group(1) != injected.group(1)
+                or chunk_save_quarantined.group(1) != injected.group(1)
+                or world_time_failure_level_data_baseline is None
+                or sha256_file(custom_level_data) != world_time_failure_level_data_baseline
+                or not region_unchanged
+                or not player_save_quarantined
+                or player_save_quarantined.group(1) != injected.group(1)
+                or not player_persistence_unchanged
+                or (
+                    m3_rust_world_time_disconnect_failure
+                    and (
+                        not quarantined_disconnect
+                        or not quarantined_deferred_removal
+                        or not quarantined_replayed_removal
+                        or not quarantined_single_player_save
+                        or quarantined_disconnect.group(1) != injected.group(1)
+                        or quarantined_deferred_removal.group(1) != injected.group(1)
+                        or quarantined_replayed_removal.group(1) != injected.group(1)
+                        or quarantined_single_player_save.group(1) != injected.group(1)
+                        or quarantined_disconnect.group("uuid") != quarantined_deferred_removal.group("uuid")
+                        or quarantined_disconnect.group("uuid") != quarantined_replayed_removal.group("uuid")
+                        or "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED" in combined
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED sequence={injected.group(1)} "
+                                f"uuid={quarantined_disconnect.group('uuid')}",
+                                f"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence={injected.group(1)}",
+                                f"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_REMOVAL_PENDING "
+                                f"sequence={injected.group(1)} uuid={quarantined_disconnect.group('uuid')} "
+                                "connection_close=server-shutdown",
+                                f"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence={injected.group(1)}",
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_QUARANTINE_REPLAYED sequence={injected.group(1)} "
+                                f"uuid={quarantined_disconnect.group('uuid')} mounted=true invoked=true "
+                                "removed=true failure=none",
+                            ),
+                        )
+                    )
+                )
+                or "All dimensions are saved" in combined
+                or "RS_FABRIC_M3_TICK_GATE_COMPLETE" in combined
+                or not m3_failure_client_output
+                or combined.count("RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=") != 1
+                or "STATUS_OK version=1.20.1 protocol=763" not in m3_failure_client_output
+                or "LOGIN_AND_CHUNKS_OK " not in m3_failure_client_output
+                or (
+                    m3_rust_world_time_disconnect_failure
+                    and "M3_FAILURE_CLIENT_DISCONNECTED after_login=true" not in m3_failure_client_output
+                )
+            ):
+                raise AssertionError(
+                    "the live Rust world-time failure did not quarantine the partially applied scheduled event "
+                    "from whole-world and direct-chunk persistence: "
+                    f"failure={failure and failure.groups()} injected={injected and injected.groups()} "
+                    f"quarantine={quarantined and quarantined.groups()} "
+                    f"server_save={server_save_quarantined and server_save_quarantined.groups()} "
+                    f"world_save={world_save_quarantined and world_save_quarantined.groups()} "
+                    f"chunk_save={chunk_save_quarantined and chunk_save_quarantined.groups()} "
+                    f"scheduled_event={scheduled_event and scheduled_event.groups()} "
+                    f"level_baseline={world_time_failure_level_data_baseline} "
+                    f"level_after={custom_level_data.is_file() and sha256_file(custom_level_data)} "
+                    f"region_baseline_exists={world_time_failure_region_baseline_exists} "
+                    f"region_baseline={world_time_failure_region_baseline} "
+                    f"region_after_exists={region_after_exists} "
+                    f"region_after={failure_region_file.is_file() and sha256_file(failure_region_file)} "
+                    f"region_unchanged={region_unchanged} "
+                    f"player_mutation={player_mutation and player_mutation.groupdict()} "
+                    f"player_save={player_save_quarantined and player_save_quarantined.groups()} "
+                    f"disconnect={quarantined_disconnect and quarantined_disconnect.groupdict()} "
+                    f"deferred_removal={quarantined_deferred_removal and quarantined_deferred_removal.groupdict()} "
+                    f"quarantined_replay={quarantined_replayed_removal and quarantined_replayed_removal.groupdict()} "
+                    f"single_player_save={quarantined_single_player_save and quarantined_single_player_save.groups()} "
+                    f"player_files_baseline={world_time_failure_player_persistence_baseline} "
+                    f"player_files_after={player_persistence_after} "
+                    f"player_files_unchanged={player_persistence_unchanged} "
+                    f"client={m3_failure_client_output} output={combined[-6000:]}"
+                )
+            print(
+                "M3_WORLD_TIME_PLAYER_PERSISTENCE_QUARANTINE_OK "
+                f"sequence={player_save_quarantined.group(1)} player_uuid={player_mutation.group('uuid')} "
+                f"files_before={len(world_time_failure_player_persistence_baseline)} "
+                f"files_after={len(player_persistence_after)}",
+                flush=True,
+            )
+            status = process.wait(timeout=30)
+            if status != 0:
+                raise AssertionError(f"expected-failure M3 world-time smoke should exit cleanly, got {status}")
         elif mode.startswith("m3-"):
             gate_counts = re.search(
-                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-player-session) "
+                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-world-time|m3-rust-player-session) "
                 r"rust_grants=(\d+) java_acks=(\d+) failure=([^\s]+)",
                 combined,
             )
@@ -3702,7 +4194,237 @@ def launch_scenario(
                         "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
                         f"{rust_clock and rust_clock.groups()}"
                     )
-            if mode != "m3-tick-gate-deny" and java_world_authority_ticks:
+            if mode != "m3-tick-gate-deny" and rust_world_time_domain:
+                owner_map_evidence_matches = m3_rust_world_time_evidence_matches(seen, java_acks)
+                world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
+                world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
+                if (
+                    mode != "m3-tick-gate"
+                    or rust_grants < 40
+                    or java_acks != rust_grants
+                    or start_ticks != java_acks
+                    or world_phase_ticks != java_acks
+                    or end_ticks != java_acks
+                    or gate_counts.group(4) != "None"
+                    or not owner_map_evidence_matches
+                    or not world_domain_evidence_matches
+                    or not world_dispatch_evidence_matches
+                    or not markers_are_ordered(
+                        combined,
+                        (
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
+                            "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=START_SERVER_TICK",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK phase=WORLD_TICK sequence=1",
+                            "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=minecraft:overworld "
+                            "domain=time boundary=begin",
+                            "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 ",
+                            "RS_FABRIC_M3_WORLD_DOMAIN_PHASE sequence=1 dimension=minecraft:overworld "
+                            "domain=time boundary=end",
+                            "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=END_SERVER_TICK",
+                        ),
+                    )
+                    or "RS_FABRIC_M3_TICK_CANCELLED" in combined
+                    or "RS_FABRIC_M3_WORLD_TIME_REJECTED" in combined
+                    or "RS_FABRIC_M3_WORLD_DOMAIN_REJECTED" in combined
+                    or "RS_FABRIC_M3_WORLD_DISPATCH_REJECTED" in combined
+                    or "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED" in combined
+                ):
+                    raise AssertionError(
+                        "Rust must advance only Overworld time, let Java run time for every other world, "
+                        "and complete the same identity-bound Minecraft ticks: "
+                        f"{completion} / {observer_line} / owner_map_evidence={owner_map_evidence_matches} "
+                        f"domain_evidence={world_domain_evidence_matches} "
+                        f"dispatch_evidence={world_dispatch_evidence_matches}"
+                    )
+                if m3_rust_world_time_disconnect_save:
+                    disconnected = re.search(
+                        r"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED sequence=(\d+) "
+                        r"event=rsfabric:m3-world-time-disconnect-save scheduled_time=(\d+) "
+                        r"player_uuid=(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) "
+                        r"vehicle_uuid=(?P<vehicle_uuid>[0-9a-f-]{36}) "
+                        r"passenger_uuid=(?P<passenger_uuid>[0-9a-f-]{36}) "
+                        r"inventory_mutation=minecraft:diamond removal_deferred=true mounted=true",
+                        combined,
+                    )
+                    deferred_removal = re.search(
+                        r"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED sequence=(\d+) "
+                        r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true",
+                        combined,
+                    )
+                    replayed_removal = re.search(
+                        r"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
+                        r"uuid=(?P<uuid>[0-9a-f-]{36}) mounted=true vehicle=minecraft:boat",
+                        combined,
+                    )
+                    player_persistence_after = m3_player_persistence_snapshot(
+                        cache_root, run_directory / "phase8-custom-world"
+                    )
+                    expected_player_uuid = disconnected.group("uuid") if disconnected else None
+                    playerdata_name = f"playerdata/{expected_player_uuid}.dat" if expected_player_uuid else None
+                    stats_name = f"stats/{expected_player_uuid}.json" if expected_player_uuid else None
+                    advancements_name = f"advancements/{expected_player_uuid}.json" if expected_player_uuid else None
+                    playerdata_path = (
+                        run_directory / "phase8-custom-world" / playerdata_name if playerdata_name else None
+                    )
+                    stats_path = run_directory / "phase8-custom-world" / stats_name if stats_name else None
+                    advancements_path = (
+                        run_directory / "phase8-custom-world" / advancements_name if advancements_name else None
+                    )
+                    persisted_inventory = None
+                    persisted_player = None
+                    if playerdata_path is not None and playerdata_path.is_file():
+                        reject_symlink_path(cache_root, playerdata_path)
+                        persisted_player = read_compressed_nbt(playerdata_path)
+                        persisted_inventory = persisted_player.get("Inventory")
+                    persisted_stats = {}
+                    if stats_path is not None and stats_path.is_file():
+                        reject_symlink_path(cache_root, stats_path)
+                        persisted_stats = json.loads(stats_path.read_text(encoding="utf-8"))
+                    persisted_advancements = {}
+                    if advancements_path is not None and advancements_path.is_file():
+                        reject_symlink_path(cache_root, advancements_path)
+                        persisted_advancements = json.loads(advancements_path.read_text(encoding="utf-8"))
+                    diamond_count = sum(
+                        item.get("Count", 0)
+                        for item in persisted_inventory or []
+                        if isinstance(item, dict) and item.get("id") == "minecraft:diamond"
+                    )
+                    play_time_count = int(
+                        persisted_stats.get("stats", {}).get("minecraft:custom", {}).get("minecraft:play_time", 0)
+                    )
+                    root_advancement = persisted_advancements.get("minecraft:story/root", {})
+                    root_advancement_complete = bool(
+                        root_advancement.get("done")
+                        or root_advancement.get("criteria", {}).get("crafting_table")
+                    )
+                    root_vehicle = (persisted_player or {}).get("RootVehicle", {})
+                    vehicle_entity = root_vehicle.get("Entity", {})
+                    vehicle_passengers = vehicle_entity.get("Passengers", [])
+                    expected_vehicle_uuid = disconnected.group("vehicle_uuid") if disconnected else None
+                    expected_passenger_uuid = disconnected.group("passenger_uuid") if disconnected else None
+                    attached_vehicle_uuid = (
+                        str(uuid.UUID(bytes=root_vehicle["Attach"]))
+                        if isinstance(root_vehicle.get("Attach"), bytes) and len(root_vehicle["Attach"]) == 16
+                        else None
+                    )
+                    saved_vehicle_uuid = (
+                        str(uuid.UUID(bytes=vehicle_entity["UUID"]))
+                        if isinstance(vehicle_entity.get("UUID"), bytes) and len(vehicle_entity["UUID"]) == 16
+                        else None
+                    )
+                    saved_passenger_uuids = {
+                        str(uuid.UUID(bytes=passenger["UUID"]))
+                        for passenger in vehicle_passengers
+                        if isinstance(passenger, dict)
+                        and isinstance(passenger.get("UUID"), bytes)
+                        and len(passenger["UUID"]) == 16
+                    }
+                    mounted_state_persisted = bool(
+                        vehicle_entity.get("id") == "minecraft:boat"
+                        and attached_vehicle_uuid == expected_vehicle_uuid
+                        and saved_vehicle_uuid == expected_vehicle_uuid
+                        and expected_passenger_uuid in saved_passenger_uuids
+                    )
+                    if (
+                        not disconnected
+                        or not deferred_removal
+                        or not replayed_removal
+                        or expected_player_uuid != deferred_removal.group("uuid")
+                        or expected_player_uuid != replayed_removal.group("uuid")
+                        or int(disconnected.group(1)) != M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE
+                        or int(deferred_removal.group(1)) != M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE
+                        or int(replayed_removal.group(1)) != M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE
+                        or world_time_disconnect_player_persistence_baseline is None
+                        or world_time_disconnect_player_persistence_baseline
+                        or not {playerdata_name, stats_name, advancements_name}.issubset(player_persistence_after)
+                        or diamond_count != 1
+                        or play_time_count < 1
+                        or not root_advancement_complete
+                        or not mounted_state_persisted
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_DEFERRED "
+                                f"sequence={M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE} uuid={expected_player_uuid}",
+                                f"RS_FABRIC_M3_WORLD_TIME_DISCONNECT_SAVE_APPLIED "
+                                f"sequence={M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE}",
+                                f"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED "
+                                f"sequence={M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE} uuid={expected_player_uuid}",
+                            ),
+                        )
+                    ):
+                        raise AssertionError(
+                            "an acknowledged in-flight mounted disconnect must defer the whole vanilla removal "
+                            "until its player, boat, passenger tree, inventory, stats, and advancements are saved: "
+                            f"disconnected={disconnected and disconnected.groupdict()} "
+                            f"deferred_removal={deferred_removal and deferred_removal.groupdict()} "
+                            f"replayed_removal={replayed_removal and replayed_removal.groupdict()} "
+                            f"baseline={world_time_disconnect_player_persistence_baseline} "
+                            f"after={player_persistence_after} diamond_count={diamond_count} "
+                            f"play_time_count={play_time_count} root_advancement={root_advancement} "
+                            f"root_vehicle={root_vehicle} mounted_state_persisted={mounted_state_persisted}"
+                        )
+                    world_identity_path = (
+                        run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json"
+                    )
+                    reject_symlink_path(cache_root, world_identity_path)
+                    if not world_identity_path.is_file():
+                        raise AssertionError(
+                            f"mounted disconnect world identity is missing before restart: {world_identity_path}"
+                        )
+                    disconnect_manifest = {
+                        "schema": 1,
+                        "player_uuid": expected_player_uuid,
+                        "vehicle_uuid": expected_vehicle_uuid,
+                        "passenger_uuid": expected_passenger_uuid,
+                        "playerdata_file": f"{expected_player_uuid}.dat",
+                        "playerdata_sha256": player_persistence_after[playerdata_name],
+                        "world_identity_sha256": sha256_file(world_identity_path),
+                    }
+                    disconnect_manifest_path = (
+                        run_directory / ".rs-fabric-m3-world-time-disconnect.json"
+                    )
+                    reject_symlink_path(cache_root, disconnect_manifest_path)
+                    if disconnect_manifest_path.exists():
+                        raise RuntimeError(
+                            f"refusing to overwrite M3 mounted-player reload manifest: "
+                            f"{disconnect_manifest_path}"
+                        )
+                    temporary_disconnect_manifest = disconnect_manifest_path.with_suffix(".json.tmp")
+                    reject_symlink_path(cache_root, temporary_disconnect_manifest)
+                    temporary_disconnect_manifest.write_text(
+                        json.dumps(disconnect_manifest, sort_keys=True) + "\n",
+                        encoding="utf-8",
+                    )
+                    temporary_disconnect_manifest.replace(disconnect_manifest_path)
+                    print(
+                        "M3_WORLD_TIME_DISCONNECT_MOUNT_SAVE_REPLAY_OK "
+                        f"sequence={M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE} "
+                        f"uuid={expected_player_uuid} diamond_count={diamond_count} "
+                        f"play_time_count={play_time_count} root_advancement_complete={root_advancement_complete} "
+                        f"vehicle_uuid={expected_vehicle_uuid} passenger_uuid={expected_passenger_uuid} "
+                        f"mounted_state_persisted={mounted_state_persisted} "
+                        f"playerdata_sha256={player_persistence_after[playerdata_name]} "
+                        f"stats_sha256={player_persistence_after[stats_name]} "
+                        f"advancements_sha256={player_persistence_after[advancements_name]}",
+                        flush=True,
+                    )
+                if m3_rust_world_time_disconnect_reload:
+                    manifest = world_time_disconnect_manifest_data
+                    if not m3_disconnect_root_vehicle_restore_matches(combined, manifest):
+                        raise AssertionError(
+                            "a fresh Minecraft process must restore the exact persisted player-to-boat "
+                            f"attachment and pig passenger before completing login: manifest={manifest}"
+                        )
+                    print(
+                        "M3_WORLD_TIME_DISCONNECT_ROOT_VEHICLE_RELOAD_OK "
+                        f"player_uuid={manifest['player_uuid']} vehicle_uuid={manifest['vehicle_uuid']} "
+                        f"passenger_uuid={manifest['passenger_uuid']} restored=true",
+                        flush=True,
+                    )
+            elif mode != "m3-tick-gate-deny" and java_world_authority_ticks:
                 expected_marker_position = m3_marker_position(seen)
                 marker_chunk_prepared = combined.find("RS_FABRIC_M3_MARKER_CHUNK_PREPARED")
                 first_marker_application = combined.find("RS_FABRIC_M3_TRANSACTION_APPLIED")
@@ -5397,7 +6119,12 @@ def selected_smoke_modes(
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
+    m3_rust_world_time_finish_failure=False,
+    m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
 ):
+    if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
+        raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
     if (
         m3_tick_gate
         or m3_chunk_serializer_failure
@@ -5422,6 +6149,9 @@ def selected_smoke_modes(
         or m3_rust_transport_failure
         or m3_whitelist_deny
         or m3_prestart_transport_failure
+        or m3_rust_world_time_disconnect_save
+        or m3_rust_world_time_disconnect_failure
+        or m3_rust_world_time_finish_failure
     ):
         if any(
             (
@@ -5437,7 +6167,11 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_tick_gate or m3_chunk_serializer_failure:
+        if m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_failure:
+            modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+        elif m3_rust_world_time_disconnect_save:
+            modes.extend(("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE))
+        elif m3_tick_gate or m3_chunk_serializer_failure:
             modes.append("m3-tick-gate")
         if m3_tick_gate_deny:
             modes.append("m3-tick-gate-deny")
@@ -5560,6 +6294,10 @@ def run_smoke(
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
+    m3_rust_world_time_domain=False,
+    m3_rust_world_time_finish_failure=False,
+    m3_rust_world_time_disconnect_save=False,
+    m3_rust_world_time_disconnect_failure=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -5593,6 +6331,9 @@ def run_smoke(
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
         m3_player_action_persistence,
+        m3_rust_world_time_finish_failure,
+        m3_rust_world_time_disconnect_save,
+        m3_rust_world_time_disconnect_failure,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -5600,6 +6341,18 @@ def run_smoke(
             "--m3-player-persistence or --m3-player-action-persistence "
             "(persist glass baseline, restart and verify, break, then restart and verify air)"
         )
+    if m3_rust_world_time_domain and modes not in (
+        ("m3-tick-gate",),
+        (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+        ("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
+    ):
+        raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
+    if (
+        m3_rust_world_time_finish_failure
+        or m3_rust_world_time_disconnect_save
+        or m3_rust_world_time_disconnect_failure
+    ) and not m3_rust_world_time_domain:
+        raise ValueError("world-time failure/disconnect probes require --m3-rust-world-time-domain")
     include_phase5 = "phase5" in modes
     include_phase6 = "phase6" in modes
     include_phase7 = "phase7" in modes
@@ -5779,6 +6532,7 @@ def run_smoke(
     m3_world_commit_queued_crash_run_directory = None
     m3_world_commit_region_write_crash_run_directory = None
     m3_player_action_persistence_run_directory = None
+    m3_world_time_disconnect_run_directory = None
     for mode in modes:
         m3_world_commit_restart_phase = (
             "seed" if mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
@@ -5795,7 +6549,11 @@ def run_smoke(
             else "region-worker-failure-reload" if mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE
             else None
         )
-        launch_mode = "m3-tick-gate" if m3_world_commit_restart_phase else mode
+        launch_mode = (
+            "m3-tick-gate"
+            if m3_world_commit_restart_phase or mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE
+            else mode
+        )
         scenario_directory = launch_scenario(
             launch_mode,
             repository,
@@ -5811,6 +6569,7 @@ def run_smoke(
             preserve_scenario=(
                 mode in (
                     "phase10",
+                    M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
                     M3_PLAYER_PERSISTENCE_SEED_MODE,
                     M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
                     M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -5821,6 +6580,7 @@ def run_smoke(
                     M3_WORLD_COMMIT_FORCE_FAILURE_MODE,
                     M3_WORLD_COMMIT_WORKER_FAILURE_MODE,
                 )
+                or (m3_rust_world_time_disconnect_save and mode == "m3-tick-gate")
             ),
             existing_run_directory=(
                 phase10_run_directory if mode == "phase10-restart"
@@ -5831,6 +6591,8 @@ def run_smoke(
                     M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
                     M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
                 )
+                else m3_world_time_disconnect_run_directory
+                if mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE
                 else m3_world_commit_restart_run_directory
                 if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
                 else m3_world_commit_crash_run_directory
@@ -5846,7 +6608,21 @@ def run_smoke(
                 else None
             ),
             java_world_authority_ticks=(
-                m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
+                (m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES)
+                or (m3_rust_world_time_domain and mode == "m3-tick-gate")
+                or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE)
+            ),
+            rust_world_time_domain=m3_rust_world_time_domain
+            and mode in (
+                "m3-tick-gate",
+                M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+                M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
+            ),
+            rust_world_time_finish_failure=(mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
+            m3_rust_world_time_disconnect_save=(m3_rust_world_time_disconnect_save and mode == "m3-tick-gate"),
+            m3_rust_world_time_disconnect_failure=(
+                m3_rust_world_time_disconnect_failure and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
             ),
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
@@ -5855,6 +6631,7 @@ def run_smoke(
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
             m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
+            m3_rust_world_time_disconnect_reload=(mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
         )
         if mode == "phase10":
             phase10_run_directory = scenario_directory
@@ -5892,6 +6669,10 @@ def run_smoke(
             m3_world_commit_force_failure_run_directory = None
         elif mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE:
             m3_world_commit_worker_failure_run_directory = scenario_directory
+        elif mode == "m3-tick-gate" and m3_rust_world_time_disconnect_save:
+            m3_world_time_disconnect_run_directory = scenario_directory
+        elif mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE:
+            m3_world_time_disconnect_run_directory = None
         elif mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE:
             m3_world_commit_worker_failure_run_directory = None
     if include_phase8_runtime_guard:
@@ -5908,6 +6689,8 @@ def run_smoke(
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     elif m3_player_persistence:
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_rust_world_time_finish_failure:
+        print("M3_RUST_WORLD_TIME_FAILURE_SAVE_QUARANTINE_AND_PROTOCOL_OK")
     elif m3_world_commit_restart:
         print("M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK")
     elif m3_chunk_serializer_crash_restart:
@@ -6020,6 +6803,35 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-domain",
+        action="store_true",
+        help="assign only the Overworld time domain to Rust and prove live Java fallback for all other loaded worlds",
+    )
+    parser.add_argument(
+        "--m3-rust-world-time-finish-failure",
+        action="store_true",
+        help=(
+            "inject failure after Rust's game-time value and scheduled events, then prove the unacknowledged "
+            "world is quarantined from shutdown persistence"
+        ),
+    )
+    parser.add_argument(
+        "--m3-rust-world-time-disconnect-save",
+        action="store_true",
+        help=(
+            "disconnect the real player inside an acknowledged Rust world-time tick and verify its deferred "
+            "playerdata, stats, and advancements are replayed"
+        ),
+    )
+    parser.add_argument(
+        "--m3-rust-world-time-disconnect-failure",
+        action="store_true",
+        help=(
+            "disconnect the real player while a Rust world-time tick is pending, reject that tick, and verify "
+            "the already-cancelled vanilla removal is replayed under the persistence quarantine"
+        ),
+    )
+    parser.add_argument(
         "--m3-player-action-persistence",
         action="store_true",
         help=(
@@ -6102,7 +6914,13 @@ if __name__ == "__main__":
         include_phase8_runtime_guard=arguments.include_phase8_runtime_guard,
         phase10_only=arguments.phase10_only,
         phase11_only=arguments.phase11_only,
-        m3_tick_gate=arguments.m3_tick_gate,
+        m3_tick_gate=(
+            arguments.m3_tick_gate
+            or arguments.m3_rust_world_time_domain
+            or arguments.m3_rust_world_time_finish_failure
+            or arguments.m3_rust_world_time_disconnect_save
+            or arguments.m3_rust_world_time_disconnect_failure
+        ),
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
         m3_player_action=arguments.m3_player_action,
@@ -6113,6 +6931,15 @@ if __name__ == "__main__":
         m3_player_queue_overflow=arguments.m3_player_queue_overflow,
         m3_player_queue_byte_overflow=arguments.m3_player_queue_byte_overflow,
         m3_java_world_authority_ticks=arguments.m3_java_world_authority_ticks,
+        m3_rust_world_time_domain=(
+            arguments.m3_rust_world_time_domain
+            or arguments.m3_rust_world_time_finish_failure
+            or arguments.m3_rust_world_time_disconnect_save
+            or arguments.m3_rust_world_time_disconnect_failure
+        ),
+        m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
+        m3_rust_world_time_disconnect_save=arguments.m3_rust_world_time_disconnect_save,
+        m3_rust_world_time_disconnect_failure=arguments.m3_rust_world_time_disconnect_failure,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,

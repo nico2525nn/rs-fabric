@@ -21,6 +21,7 @@ m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
 m3_marker_position = smoke_module.m3_marker_position
@@ -35,6 +36,8 @@ parse_m3_world_domain_summary = smoke_module.parse_m3_world_domain_summary
 m3_world_domain_evidence_matches = smoke_module.m3_world_domain_evidence_matches
 parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
 m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_matches
+parse_m3_rust_world_time_summary = smoke_module.parse_m3_rust_world_time_summary
+m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_matches
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -53,6 +56,7 @@ read_m3_player_action_persistence_manifest = smoke_module.read_m3_player_action_
 m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 reject_symlink_path = smoke_module.reject_symlink_path
+m3_player_persistence_snapshot = smoke_module.m3_player_persistence_snapshot
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
@@ -228,6 +232,42 @@ class M3PersistedReceiptTest(unittest.TestCase):
         payload += "|minecraft:air|0|minecraft:gold_block|2091"
         with self.assertRaisesRegex(ValueError, "checksum"):
             m3_persisted_receipt_fields(payload + "|" + "0" * 64)
+
+
+class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
+    def test_snapshots_playerdata_stats_and_advancements_by_path_and_content(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            world = root / "world"
+            (world / "playerdata").mkdir(parents=True)
+            (world / "stats").mkdir()
+            (world / "advancements").mkdir()
+            (world / "playerdata" / "player.dat").write_bytes(b"player")
+            (world / "stats" / "player.json").write_bytes(b"stats")
+            (world / "advancements" / "player.json").write_bytes(b"advancements")
+
+            baseline = m3_player_persistence_snapshot(root, world)
+            self.assertEqual(
+                {"playerdata/player.dat", "stats/player.json", "advancements/player.json"},
+                set(baseline),
+            )
+            self.assertEqual(baseline, m3_player_persistence_snapshot(root, world))
+            (world / "playerdata" / "player.dat").write_bytes(b"changed")
+            self.assertNotEqual(baseline, m3_player_persistence_snapshot(root, world))
+
+    @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
+    def test_snapshot_rejects_playerdata_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            world = root / "world"
+            playerdata = world / "playerdata"
+            playerdata.mkdir(parents=True)
+            outside = root / "outside.dat"
+            outside.write_bytes(b"outside")
+            (playerdata / "linked.dat").symlink_to(outside)
+
+            with self.assertRaisesRegex(RuntimeError, "symbolic link"):
+                m3_player_persistence_snapshot(root, world)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
@@ -822,6 +862,63 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
+    def test_m3_rust_world_time_summary_requires_canonical_dimension_fallback_counts(self):
+        line = (
+            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
+            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
+            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2"
+        )
+        self.assertEqual(
+            (
+                2,
+                6,
+                2,
+                {"minecraft:the_end": 2, "minecraft:the_nether": 2},
+            ),
+            parse_m3_rust_world_time_summary(line),
+        )
+        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("=2|minecraft:the_nether", "=02|minecraft:the_nether")))
+        self.assertIsNone(parse_m3_rust_world_time_summary(line + "|minecraft:the_end=2"))
+        self.assertIsNone(parse_m3_rust_world_time_summary(line.replace("marker_block_writes=0", "marker_block_writes=1")))
+
+    def test_m3_rust_world_time_evidence_requires_exact_overworld_owner_and_java_fallback(self):
+        dimensions = smoke_module.M3_WORLD_TICK_DISPATCH_IDS
+        lines = [
+            m3_world_dispatch_expected_line(dimensions),
+            "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY rust_time_ticks=2 domain_world_ticks=6 "
+            "domain_server_ticks=2 all_other_domain_masks=java marker_block_writes=0 "
+            "java_time_fallback_ticks=minecraft:the_end=2|minecraft:the_nether=2",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT sequence=1 dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:overworld rust_mask=4 java_mask=2043",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_end rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_WORLD_OWNER_FINAL dimension=minecraft:the_nether rust_mask=0 java_mask=2047",
+            "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED count=1 sequence=1 dimension=minecraft:overworld "
+            "should_tick_time=true game_before=0 game_after=1 day_before=0 day_after=1 "
+            "daylight_cycle=true owner=rust java_commit_adapter=true",
+        ]
+
+        self.assertTrue(m3_rust_world_time_evidence_matches(lines, 2))
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("minecraft:the_nether=2", "minecraft:the_nether=1") for entry in lines],
+                2,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("rust_mask=4", "rust_mask=0") for entry in lines],
+                2,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_evidence_matches(
+                [entry.replace("day_after=1", "day_after=2") for entry in lines],
+                2,
+            )
+        )
+
     def test_m3_world_domain_summary_parses_all_dimensions_and_optional_phase_counts(self):
         dimensions = {
             "minecraft:overworld": 350,
@@ -1076,6 +1173,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
+    def test_m3_disconnect_reload_matches_mount_tree_in_relaunched_jvm(self):
+        manifest = {
+            "player_uuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+            "vehicle_uuid": "74fd278e-12c8-43aa-bd4c-496a7e071d93",
+            "passenger_uuid": "5c0d703f-03fe-4286-a5da-382c059e2408",
+        }
+        launch = "RS_FABRIC_PHASE4_JVM_STARTED mode=m3-rust-world-time"
+        restored = (
+            "RS_FABRIC_M3_ROOT_VEHICLE_RESTORED "
+            "uuid=8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0 mounted=true "
+            "vehicle=minecraft:boat vehicle_uuid=74fd278e-12c8-43aa-bd4c-496a7e071d93 "
+            "attached_uuid=74fd278e-12c8-43aa-bd4c-496a7e071d93 "
+            "pig_passenger_uuid=5c0d703f-03fe-4286-a5da-382c059e2408"
+        )
+
+        self.assertTrue(m3_disconnect_root_vehicle_restore_matches(f"{launch} {restored}", manifest))
+        self.assertFalse(m3_disconnect_root_vehicle_restore_matches(f"{restored} {launch}", manifest))
+        self.assertFalse(
+            m3_disconnect_root_vehicle_restore_matches(
+                f"{launch} {restored.replace(manifest['passenger_uuid'], '00000000-0000-0000-0000-000000000000')}",
+                manifest,
+            )
+        )
+
     def test_m3_failure_allows_only_one_already_granted_tick_to_drain(self):
         self.assertTrue(m3_failure_drain_is_bounded(80, 80))
         self.assertTrue(m3_failure_drain_is_bounded(80, 81))
@@ -1138,6 +1259,29 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(m3_tick_gate=True, m3_chunk_serializer_failure=True),
         )
         self.assertEqual(("m3-tick-gate-deny",), selected_smoke_modes(m3_tick_gate_deny=True))
+        self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(
+                m3_tick_gate=True,
+                m3_rust_world_time_finish_failure=True,
+            ),
+        )
+        self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(m3_rust_world_time_disconnect_failure=True),
+        )
+        self.assertEqual(
+            ("m3-tick-gate", smoke_module.M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
+            selected_smoke_modes(
+                m3_tick_gate=True,
+                m3_rust_world_time_disconnect_save=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "mutually exclusive"):
+            selected_smoke_modes(
+                m3_rust_world_time_finish_failure=True,
+                m3_rust_world_time_disconnect_save=True,
+            )
         self.assertEqual(
             ("m3-tick-gate", "m3-tick-gate-deny"),
             selected_smoke_modes(m3_tick_gate=True, m3_tick_gate_deny=True),

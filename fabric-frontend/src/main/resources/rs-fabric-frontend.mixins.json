@@ -7,10 +7,12 @@
   "mixins": [
     "MinecraftServerProbeMixin",
     "MinecraftServerTickGateMixin",
+    "PlayerManagerSaveGuardMixin",
     "StorageIoWorkerCrashProbeMixin",
     "ServerWorldTickGateMixin",
     "ThreadedAnvilChunkStorageSaveGuardMixin",
     "ServerWorldTickDomainTraceMixin",
+    "ServerWorldTimeAuthorityMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "BlockEntityOwnershipProbeMixin",

@@ -28,7 +28,7 @@ final class M3UnsafeWorldSaveGuardMixinTest {
                 .orElseThrow();
 
         assertEquals("HEAD", injection.at()[0].value());
-        assertFalse(injection.cancellable());
+        assertTrue(injection.cancellable());
         assertEquals(1, injection.require());
         assertEquals(1, injection.expect());
     }
@@ -74,6 +74,21 @@ final class M3UnsafeWorldSaveGuardMixinTest {
                 .findFirst()
                 .orElseThrow();
 
+        assertEquals("HEAD", injection.at()[0].value());
+        assertTrue(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
+    void rejectedWorldTimeQuarantineCancelsDirectChunkSerialization() {
+        Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$blockUnsafeChunkSerialization"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(injection.method()).contains("save(Lnet/minecraft/world/chunk/Chunk;)Z"));
         assertEquals("HEAD", injection.at()[0].value());
         assertTrue(injection.cancellable());
         assertEquals(1, injection.require());
