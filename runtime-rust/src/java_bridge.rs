@@ -54,6 +54,7 @@ const M3_CHUNK_SERIALIZER_FAILURE_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_FAI
 const M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE_ENV: &str =
     "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE";
 const M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH";
+const M3_CHUNK_REGION_WRITE_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
 
 fn m3_chunk_serializer_failure_jvm_options(
     enabled: Option<&str>,
@@ -110,6 +111,22 @@ fn m3_chunk_serializer_queued_crash_jvm_options(
         Some(_) => Err(format!(
             "{M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV} must be 0 or 1"
         )),
+    }
+}
+
+fn m3_chunk_region_write_crash_jvm_options(
+    enabled: Option<&str>,
+    m3_tick_gate: bool,
+) -> Result<Vec<String>, String> {
+    match enabled {
+        None | Some("0") => Ok(Vec::new()),
+        Some("1") if m3_tick_gate => {
+            Ok(vec!["-Drsfabric.m3.crashAfterMarkerRegionWrite=true".into()])
+        }
+        Some("1") => Err(format!(
+            "{M3_CHUNK_REGION_WRITE_CRASH_ENV} requires the M3 tick gate"
+        )),
+        Some(_) => Err(format!("{M3_CHUNK_REGION_WRITE_CRASH_ENV} must be 0 or 1")),
     }
 }
 
@@ -1986,6 +2003,17 @@ impl JavaCallbackRuntime {
                 .transpose()?;
         jvm_options.extend(m3_chunk_serializer_queued_crash_jvm_options(
             m3_chunk_serializer_queued_crash.as_deref(),
+            m3_tick_gate_probe,
+        )?);
+        let m3_chunk_region_write_crash = std::env::var_os(M3_CHUNK_REGION_WRITE_CRASH_ENV)
+            .map(|value| {
+                value
+                    .into_string()
+                    .map_err(|_| format!("{M3_CHUNK_REGION_WRITE_CRASH_ENV} must be valid UTF-8"))
+            })
+            .transpose()?;
+        jvm_options.extend(m3_chunk_region_write_crash_jvm_options(
+            m3_chunk_region_write_crash.as_deref(),
             m3_tick_gate_probe,
         )?);
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
@@ -4807,7 +4835,8 @@ mod m3_player_persistence_probe_tests {
 #[cfg(test)]
 mod m3_chunk_serializer_failure_probe_tests {
     use super::{
-        m3_chunk_serializer_failure_jvm_options, m3_chunk_serializer_queued_crash_jvm_options,
+        m3_chunk_region_write_crash_jvm_options, m3_chunk_serializer_failure_jvm_options,
+        m3_chunk_serializer_queued_crash_jvm_options,
     };
 
     #[test]
@@ -4850,6 +4879,20 @@ mod m3_chunk_serializer_failure_probe_tests {
         );
         assert!(m3_chunk_serializer_queued_crash_jvm_options(Some("1"), false).is_err());
         assert!(m3_chunk_serializer_queued_crash_jvm_options(Some("true"), true).is_err());
+    }
+
+    #[test]
+    fn completed_region_write_crash_probe_is_opt_in_and_requires_the_m3_tick_gate() {
+        assert_eq!(
+            m3_chunk_region_write_crash_jvm_options(None, true).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            m3_chunk_region_write_crash_jvm_options(Some("1"), true).unwrap(),
+            ["-Drsfabric.m3.crashAfterMarkerRegionWrite=true"]
+        );
+        assert!(m3_chunk_region_write_crash_jvm_options(Some("1"), false).is_err());
+        assert!(m3_chunk_region_write_crash_jvm_options(Some("true"), true).is_err());
     }
 }
 

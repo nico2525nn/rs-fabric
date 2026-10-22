@@ -3,6 +3,7 @@ package dev.rsfabric.frontend.mixin;
 import dev.rsfabric.frontend.M3AcknowledgedTickPostCommit;
 import dev.rsfabric.frontend.M3ChunkSerializerFailureProbe;
 import dev.rsfabric.frontend.M3ChunkSerializerQueuedCrashProbe;
+import dev.rsfabric.frontend.M3ChunkSerializerRegionWriteCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
@@ -151,6 +152,7 @@ public abstract class MinecraftServerTickGateMixin {
                 () -> M3DeferredChunkUnloads.retryAll(server));
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
+        M3ChunkSerializerRegionWriteCrashProbe.afterAcknowledgedTick(server);
     }
 
     @Inject(

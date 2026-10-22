@@ -49,6 +49,8 @@ M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
 M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE = "m3-world-commit-queued-crash-reload"
+M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE = "m3-world-commit-region-write-crash"
+M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE = "m3-world-commit-region-write-crash-reload"
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
 M3_PERSISTED_DIAMOND_COUNT = 3
 M3_PLAYER_INVENTORY_SLOT = 0
@@ -132,6 +134,40 @@ def markers_are_ordered(text, markers):
     """Require lifecycle evidence to appear in the same order as its runtime boundary."""
     positions = [text.find(marker) for marker in markers]
     return all(position >= 0 for position in positions) and positions == sorted(positions)
+
+
+def m3_region_write_crash_evidence_matches(text, exit_code):
+    """Require the exact pending chunk write to finish before the injected crash."""
+    halt = re.search(
+        r"RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+        r"participant_commit_recorded=false chunk_x=(-?\d+) chunk_z=(-?\d+)",
+        text,
+    )
+    if exit_code != 76 or halt is None:
+        return False
+    waiting = text.find(
+        "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2"
+    )
+    ready = text.find(
+        "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=2 required_ticks=2"
+    )
+    completed = text.rfind(
+        f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={halt.group(1)} chunk_z={halt.group(2)}",
+        0,
+        halt.start(),
+    )
+    if not (0 <= waiting < ready < completed < halt.start()):
+        return False
+    if re.search(
+        r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT(?:_ACCEPTED)?[^\n]* sequence=2 revision=2\b",
+        text,
+    ):
+        return False
+    return (
+        "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED" not in text
+        and "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED" not in text
+        and "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_FAILED" not in text
+    )
 
 
 def stream_output(process, lines):
@@ -1702,6 +1738,7 @@ def launch_scenario(
     m3_chunk_serializer_failure=False,
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
+    m3_chunk_region_write_crash=False,
     m3_world_commit_restart_phase=None,
 ):
     persistence_manifest = None
@@ -1863,7 +1900,9 @@ def launch_scenario(
             f"region_sha256={world_commit_restart_manifest_data['region_sha256']}",
             flush=True,
         )
-    elif m3_world_commit_restart_phase in ("crash-reload", "queued-crash-reload"):
+    elif m3_world_commit_restart_phase in (
+        "crash-reload", "queued-crash-reload", "region-write-crash-reload"
+    ):
         if mode != "m3-tick-gate" or existing_run_directory is None:
             raise RuntimeError("M3 crash-recovery reload requires its original marker-fixture scenario")
         run_directory = Path(existing_run_directory)
@@ -1875,6 +1914,8 @@ def launch_scenario(
         manifest_name = (
             ".rs-fabric-m3-world-commit-queued-crash.json"
             if m3_world_commit_restart_phase == "queued-crash-reload"
+            else ".rs-fabric-m3-world-commit-region-write-crash.json"
+            if m3_world_commit_restart_phase == "region-write-crash-reload"
             else ".rs-fabric-m3-world-commit-crash.json"
         )
         manifest_path = run_directory / manifest_name
@@ -2029,6 +2070,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE", None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE", None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH", None)
+    environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -2079,6 +2121,8 @@ def launch_scenario(
         environment["RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE"] = "1"
     if mode == "m3-tick-gate" and m3_chunk_serializer_queued_crash:
         environment["RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH"] = "1"
+    if mode == "m3-tick-gate" and m3_chunk_region_write_crash:
+        environment["RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH"] = "1"
 
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
@@ -2253,6 +2297,7 @@ def launch_scenario(
             mode == M3_PRESTART_FAILURE_MODE
             or m3_chunk_serializer_crash
             or m3_chunk_serializer_queued_crash
+            or m3_chunk_region_write_crash
         ) else read_until(
             process,
             reader,
@@ -2264,7 +2309,7 @@ def launch_scenario(
         )
         custom_level_data = run_directory / "phase8-custom-world" / "level.dat"
         default_level_data = run_directory / "world" / "level.dat"
-        if not (m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash) and mode not in (
+        if not (m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash or m3_chunk_region_write_crash) and mode not in (
             "m3-tick-gate-deny",
             "m3-player-session-failure",
             "m3-player-session-setup-failure",
@@ -2279,7 +2324,7 @@ def launch_scenario(
             )
         start_dispatches_match = re.search(r"rust_event_dispatches=(\d+)", ready or "")
         start_native_ticks_match = re.search(r"native_ticks=(\d+)", ready or "")
-        if m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash:
+        if m3_chunk_serializer_crash or m3_chunk_serializer_queued_crash or m3_chunk_region_write_crash:
             pass
         elif mode in (
             "tick", "phase5", "phase6", "phase7", "phase10", "phase11", "phase10-restart", "phase8-guard"
@@ -2315,6 +2360,19 @@ def launch_scenario(
             status = process.wait(timeout=15)
             if status != 74:
                 raise AssertionError(f"M3 queued chunk-write crash should exit 74, got {status}")
+        elif m3_chunk_region_write_crash:
+            completion = read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76" in line,
+                120,
+                "M3 halt after the pending marker region write and before receipt promotion",
+            )
+            status = process.wait(timeout=15)
+            if status != 76:
+                raise AssertionError(f"M3 completed region-write crash should exit 76, got {status}")
         elif mode == M3_PRESTART_FAILURE_MODE:
             protocol_gate.write_text("protocol smoke complete\n", encoding="utf-8")
             print("M3_FAILURE_PROTOCOL_GATE_RELEASED", flush=True)
@@ -2746,6 +2804,7 @@ def launch_scenario(
             mode.startswith("m3-")
             and not m3_chunk_serializer_crash
             and not m3_chunk_serializer_queued_crash
+            and not m3_chunk_region_write_crash
             and not markers_are_ordered(
             combined,
             (
@@ -3178,6 +3237,12 @@ def launch_scenario(
                     "M3 queued marker write did not halt inside StorageIoWorker before its region write: "
                     f"exit={process.returncode} output={combined[-6000:]}"
                 )
+        elif m3_chunk_region_write_crash:
+            if not m3_region_write_crash_evidence_matches(combined, process.returncode):
+                raise AssertionError(
+                    "M3 region-write crash did not halt after worker completion and before participant promotion: "
+                    f"exit={process.returncode} output={combined[-6000:]}"
+                )
         elif mode.startswith("m3-"):
             gate_counts = re.search(
                 r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=(m3-tick-gate(?:-deny)?|m3-rust-player-session) "
@@ -3444,6 +3509,54 @@ def launch_scenario(
                         ),
                     ):
                         raise AssertionError("M3 world-commit baseline was not restored before the first new tick")
+                elif m3_world_commit_restart_phase == "region-write-crash-reload":
+                    manifest = world_commit_restart_manifest_data
+                    recovered_promotion = re.search(
+                        r"RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted revision=2 "
+                        r"live_matches=pending",
+                        combined,
+                    )
+                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    if (
+                        manifest is None
+                        or not recovered_promotion
+                        or restored is None
+                        or len(baseline_restored) != 1
+                        or len(baseline_accepted) != 1
+                        or int(baseline_accepted[0]) != 2
+                        or restored[0] != manifest["world_id"]
+                        or int(restored[1]) != 2
+                        or int(restored[2]) != 2
+                        or restored[3] != "minecraft:overworld"
+                        or tuple(map(int, restored[4:7])) != tuple(manifest["position"])
+                        or restored[7] != "minecraft:iron_block"
+                        or int(restored[8]) <= 0
+                        or first_receipt[0] != manifest["world_id"]
+                        or int(first_receipt[3]) != 3
+                        or first_receipt[4] != "minecraft:overworld"
+                        or tuple(map(int, first_receipt[5:8])) != tuple(manifest["position"])
+                        or first_receipt[10] != "minecraft:gold_block"
+                        or int(first_receipt[11]) <= 0
+                        or int(final_commit.group("baseline_revision")) != 2
+                        or int(final_commit.group("revision")) != 2 + java_acks
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted revision=2 "
+                                "live_matches=pending",
+                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=2",
+                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED",
+                                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
+                            ),
+                        )
+                    ):
+                        raise AssertionError(
+                            "M3 restart did not promote the exact completed region write, restore revision 2, "
+                            "and commit the next epoch at revision 3: "
+                            f"promotion={recovered_promotion and recovered_promotion.group(0)} "
+                            f"baseline={restored} first_receipt={first_receipt} "
+                            f"final={final_commit.groupdict() if final_commit else None}"
+                        )
                 elif m3_world_commit_restart_phase in ("crash-reload", "queued-crash-reload"):
                     manifest = world_commit_restart_manifest_data
                     recovered_discard = re.search(
@@ -4143,7 +4256,7 @@ def launch_scenario(
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so these two
     # forced-crash scenarios cannot produce the orderly post-Mixin report.
     # Their restart phases still run the normal observer validation.
-    if m3_world_commit_restart_phase not in ("crash", "queued-crash"):
+    if m3_world_commit_restart_phase not in ("crash", "queued-crash", "region-write-crash"):
         verify_observation_report(report_path, require_phase7_mixin=(mode == "phase7"))
         print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
     if mode in M3_PLAYER_PERSISTENCE_MODES:
@@ -4231,7 +4344,7 @@ def launch_scenario(
                 f"diamond_item_id={m3_player_persistence_player_evidence['item_id']} count={M3_PERSISTED_DIAMOND_COUNT}",
                 flush=True,
             )
-    if m3_world_commit_restart_phase in ("crash", "queued-crash"):
+    if m3_world_commit_restart_phase in ("crash", "queued-crash", "region-write-crash"):
         if m3_world_commit_restart_phase == "crash" and (
             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_CRASH_RESTART_HALT exit=73 retry_attempted=false"
             not in combined
@@ -4242,6 +4355,10 @@ def launch_scenario(
             "region_write_complete=false" not in combined
         ):
             raise AssertionError("M3 queued-write scenario stopped without blocking before region I/O")
+        if m3_world_commit_restart_phase == "region-write-crash" and not m3_region_write_crash_evidence_matches(
+            combined, process.returncode
+        ):
+            raise AssertionError("M3 region-write scenario did not halt after the exact storage worker completed")
         if any(marker in combined for marker in (
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED",
@@ -4258,6 +4375,8 @@ def launch_scenario(
                 raise AssertionError(f"M3 crash-recovery journal artifact is missing after halt: {path}")
         reject_symlink_path(cache_root, region_file)
         region_digest = sha256_file(region_file) if region_file.is_file() else None
+        if m3_world_commit_restart_phase == "region-write-crash" and region_digest is None:
+            raise AssertionError("M3 completed region-write crash did not leave the region file on disk")
         first_receipt = re.search(
             r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=(\S+) epoch=\S+ idempotency_key=\S+ "
             r"sequence=1 revision=1 dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
@@ -4326,6 +4445,8 @@ def launch_scenario(
         manifest_name = (
             ".rs-fabric-m3-world-commit-queued-crash.json"
             if m3_world_commit_restart_phase == "queued-crash"
+            else ".rs-fabric-m3-world-commit-region-write-crash.json"
+            if m3_world_commit_restart_phase == "region-write-crash"
             else ".rs-fabric-m3-world-commit-crash.json"
         )
         manifest_path = run_directory / manifest_name
@@ -4390,7 +4511,9 @@ def launch_scenario(
                 f"participant_sha256={participant_digest} region_sha256={region_digest}",
                 flush=True,
             )
-        elif m3_world_commit_restart_phase in ("crash-reload", "queued-crash-reload"):
+        elif m3_world_commit_restart_phase in (
+            "crash-reload", "queued-crash-reload", "region-write-crash-reload"
+        ):
             manifest = world_commit_restart_manifest_data
             if (
                 manifest is None
@@ -4400,7 +4523,8 @@ def launch_scenario(
                 raise AssertionError("M3 crash-recovery did not rewrite its reconciled participant in the same world")
             print(
                 f"M3_WORLD_COMMIT_CRASH_RELOAD_VERIFIED world_id={manifest['world_id']} "
-                f"recovery=discarded-unapplied-intent participant_sha256_before="
+                f"recovery={'promoted-completed-write' if m3_world_commit_restart_phase == 'region-write-crash-reload' else 'discarded-unapplied-intent'} "
+                f"participant_sha256_before="
                 f"{manifest['participant_sha256']} participant_sha256_after={participant_digest} "
                 f"region_sha256={region_digest}",
                 flush=True,
@@ -4532,6 +4656,8 @@ def selected_smoke_modes(
                 M3_WORLD_COMMIT_CRASH_RELOAD_MODE,
                 M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
                 M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE,
+                M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
+                M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE,
             ))
         if m3_player_session_failure:
             modes.append("m3-player-session-failure")
@@ -4819,6 +4945,7 @@ def run_smoke(
     m3_world_commit_restart_run_directory = None
     m3_world_commit_crash_run_directory = None
     m3_world_commit_queued_crash_run_directory = None
+    m3_world_commit_region_write_crash_run_directory = None
     for mode in modes:
         m3_world_commit_restart_phase = (
             "seed" if mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
@@ -4827,6 +4954,8 @@ def run_smoke(
             else "crash-reload" if mode == M3_WORLD_COMMIT_CRASH_RELOAD_MODE
             else "queued-crash" if mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE
             else "queued-crash-reload" if mode == M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE
+            else "region-write-crash" if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE
+            else "region-write-crash-reload" if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE
             else None
         )
         launch_mode = "m3-tick-gate" if m3_world_commit_restart_phase else mode
@@ -4849,6 +4978,7 @@ def run_smoke(
                     M3_WORLD_COMMIT_RESTART_SEED_MODE,
                     M3_WORLD_COMMIT_CRASH_MODE,
                     M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
+                    M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
                 )
             ),
             existing_run_directory=(
@@ -4861,6 +4991,8 @@ def run_smoke(
                 if mode == M3_WORLD_COMMIT_CRASH_RELOAD_MODE
                 else m3_world_commit_queued_crash_run_directory
                 if mode == M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE
+                else m3_world_commit_region_write_crash_run_directory
+                if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE
                 else None
             ),
             java_world_authority_ticks=(
@@ -4869,6 +5001,7 @@ def run_smoke(
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE),
+            m3_chunk_region_write_crash=(mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
         )
         if mode == "phase10":
@@ -4891,6 +5024,10 @@ def run_smoke(
             m3_world_commit_queued_crash_run_directory = scenario_directory
         elif mode == M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE:
             m3_world_commit_queued_crash_run_directory = None
+        elif mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE:
+            m3_world_commit_region_write_crash_run_directory = scenario_directory
+        elif mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE:
+            m3_world_commit_region_write_crash_run_directory = None
     if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
     elif include_phase11:
@@ -4972,7 +5109,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--m3-chunk-serializer-crash-restart",
         action="store_true",
-        help="halt the JVM after a failed marker-chunk serializer and restart the same world to verify write-ahead journal recovery",
+        help="exercise crashes before retry, before region I/O, and after region I/O; restart the same world to verify journal discard and promotion",
     )
     parser.add_argument(
         "--m3-world-commit-restart",

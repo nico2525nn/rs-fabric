@@ -687,10 +687,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         Snapshot committedSnapshot = state.committedSnapshot();
         Snapshot pendingSnapshot = state.pendingSnapshot();
         Snapshot rollbackSnapshot = state.rollbackSnapshot();
+        boolean committedAndPendingShareEpoch = committedSnapshot != null
+                && pendingSnapshot != null
+                && committedSnapshot.epoch().equals(pendingSnapshot.epoch());
         if (committedSnapshot != null && pendingSnapshot != null
                 && (!committedSnapshot.worldId().equals(pendingSnapshot.worldId())
                         || committedSnapshot.revision() >= pendingSnapshot.revision()
-                        || committedSnapshot.sequence() >= pendingSnapshot.sequence()
+                        || (committedAndPendingShareEpoch
+                                && committedSnapshot.sequence() >= pendingSnapshot.sequence())
                         || committedSnapshot.x() != pendingSnapshot.x()
                         || committedSnapshot.y() != pendingSnapshot.y()
                         || committedSnapshot.z() != pendingSnapshot.z()
@@ -702,7 +706,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         || pendingSnapshot == null
                         || !rollbackSnapshot.worldId().equals(pendingSnapshot.worldId())
                         || rollbackSnapshot.revision() > pendingSnapshot.revision()
-                        || rollbackSnapshot.sequence() > pendingSnapshot.sequence()
+                        || (rollbackSnapshot.epoch().equals(pendingSnapshot.epoch())
+                                && rollbackSnapshot.sequence() > pendingSnapshot.sequence())
                         || rollbackSnapshot.x() != pendingSnapshot.x()
                         || rollbackSnapshot.y() != pendingSnapshot.y()
                         || rollbackSnapshot.z() != pendingSnapshot.z()
