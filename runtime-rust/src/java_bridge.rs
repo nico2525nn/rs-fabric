@@ -1732,6 +1732,7 @@ pub struct EmbeddedFabricProbes {
     pub phase8_promotion: bool,
     pub m3_tick_gate: bool,
     pub m3_java_world_authority: bool,
+    pub m3_rust_world_time: bool,
 }
 
 impl JavaCallbackRuntime {
@@ -1779,6 +1780,7 @@ impl JavaCallbackRuntime {
             phase8_promotion: phase8_promotion_probe,
             m3_tick_gate: m3_tick_gate_probe,
             m3_java_world_authority: m3_java_world_authority_probe,
+            m3_rust_world_time: m3_rust_world_time_probe,
         } = probes;
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
@@ -1812,6 +1814,9 @@ impl JavaCallbackRuntime {
         }
         if m3_java_world_authority_probe && !m3_tick_gate_probe {
             return Err("M3 Java world authority requires the M3 tick gate".into());
+        }
+        if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
+            return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -2004,6 +2009,9 @@ impl JavaCallbackRuntime {
             if m3_java_world_authority_probe {
                 jvm_options.push("-Drsfabric.m3.javaWorldAuthority=true".into());
             }
+            if m3_rust_world_time_probe {
+                jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
+            }
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
@@ -2185,7 +2193,13 @@ impl JavaCallbackRuntime {
         retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         let m3_tick_gate = if m3_tick_gate_probe {
             Some(
-                if m3_java_world_authority_probe {
+                if m3_rust_world_time_probe {
+                    M3TickGate::new_rust_world_time_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else if m3_java_world_authority_probe {
                     M3TickGate::new_java_world_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
@@ -3086,6 +3100,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3WorldTimeTick"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            m3_begin_world_time_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeFinishM3WorldTimeTick"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            m3_finish_world_time_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
@@ -3982,6 +4006,105 @@ extern "system" fn m3_record_world_durable_receipt<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_world_time_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    current_game_time: jlong,
+    should_tick_time: jboolean,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world-time begin arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 world-time begin arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            let transaction = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time dimension")?;
+                gate.begin_world_time_tick(
+                    sequence as u64,
+                    dimension,
+                    current_game_time,
+                    should_tick_time,
+                )
+                .map_err(|fault| format!("M3 world-time begin rejected: {fault:?}"))
+            })();
+            match transaction {
+                Ok(transaction) => environment.new_string(transaction.encode()),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_finish_world_time_tick<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    current_day_time: jlong,
+    do_daylight_cycle: jboolean,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks
+                    .fail("M3 world-time finish arrived with no configured coordinator".into());
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks
+                    .fail("M3 world-time finish arrived outside the live server lifecycle".into());
+                return environment.new_string("");
+            }
+            let transaction = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time dimension")?;
+                gate.finish_world_time_tick(
+                    sequence as u64,
+                    dimension,
+                    current_day_time,
+                    do_daylight_cycle,
+                )
+                .map_err(|fault| format!("M3 world-time finish rejected: {fault:?}"))
+            })();
+            match transaction {
+                Ok(transaction) => environment.new_string(transaction.encode()),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
                 }
             }
         })

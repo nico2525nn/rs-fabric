@@ -51,4 +51,23 @@ final class M3WorldOwnershipTest {
                         .toList());
         assertEquals(2047, M3WorldOwnership.KNOWN_DOMAIN_MASK);
     }
+
+    @Test
+    void admitsOnlyThePinnedTimeDomainAsRustOwned() {
+        String[] fields = {
+            "minecraft:overworld", "4", "2043",
+            "minecraft:the_nether", "0", "2047"
+        };
+        M3WorldOwnership owners = M3WorldOwnership.decodePermitFields(fields, 0, 2);
+        assertEquals(4, owners.assignmentFor("minecraft:overworld").rustOwnedMask());
+        assertEquals(2043, owners.assignmentFor("minecraft:overworld").javaOwnedMask());
+        assertEquals(0, owners.assignmentFor("minecraft:the_nether").rustOwnedMask());
+
+        for (String[] invalid : List.of(
+                new String[] {"minecraft:overworld", "8", "2039"},
+                new String[] {"minecraft:overworld", "4", "2047"},
+                new String[] {"minecraft:overworld", "5", "2042"})) {
+            assertThrows(IllegalArgumentException.class, () -> M3WorldOwnership.decodePermitFields(invalid, 0, 1));
+        }
+    }
 }

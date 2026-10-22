@@ -255,7 +255,7 @@ public final class M3WorldTickDomainTrace {
             M3WorldOwnership.Assignment ownership = worldOwnership.assignmentFor(dimensionId);
             if (world == null
                     || ownership == null
-                    || !ownership.javaOwns(domain)
+                    || !ownership.owns(domain)
                     || !world.state.begin(currentServer, currentWorld, domain)) {
                 fail();
                 return false;
@@ -268,7 +268,7 @@ public final class M3WorldTickDomainTrace {
             M3WorldOwnership.Assignment ownership = worldOwnership.assignmentFor(dimensionId);
             if (world == null
                     || ownership == null
-                    || !ownership.javaOwns(domain)
+                    || !ownership.owns(domain)
                     || !world.state.end(currentServer, currentWorld, domain)) {
                 fail();
                 return false;
