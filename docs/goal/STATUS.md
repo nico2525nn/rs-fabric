@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-22T04:07:41Z
+Updated: 2026-10-22T04:09:41Z
 
 - Plan identities: `PLAN.md` SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`; `docs/goal/MASTER_PLAN.md` and the untouched user-root `PLAN2.md` both SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No plan or architecture decision changed.
 - Base main SHA: `ae2583012c1f94029798744082a6f47f54a70ccd` (tree `1157bf7523d2a7e81d47c8cff03352b3a650c6cc`; PR #135 squash merge).
@@ -20,7 +20,7 @@ Updated: 2026-10-22T04:07:41Z
 ## Progress
 
 - PR #135 — M2 process-group fixture cleanup correction: exact head `8887653e2ce28b7e06da3b5362fb18caf1fc7f02` / tree `1157bf7523d2a7e81d47c8cff03352b3a650c6cc`, based on PR #134 merge `f93ec86ec6e2f15f4ad92a6f3b62e9810dc63468`, received independent strict review with zero findings (8/10) and was squash-merged unchanged as `ae2583012c1f94029798744082a6f47f54a70ccd`. Five SIGINT/SIGTERM and failure-injection cases passed 30 repetitions each; the full 149-test suite passed pre-merge and post-merge. The PR and repository remain private; no hosted checks or Actions ran. This test-harness/ledger-only PR closes no product acceptance gate. Exact logs and hashes are in `VERIFICATION.md`.
-- PR #134 — PR #133 review/merge ledger: final exact head `4768c079a119ecba3c750828d16925d49f2d048c` / tree `37db4604e7f39b87f49dff41cd4732b6f89139e3` received independent strict re-review with zero findings (8/10), then squash-merged unchanged as `f93ec86ec6e2f15f4ad92a6f3b62e9810dc63468`. Initial post-merge Python verification exposed an interrupted test-fixture file publication, now covered by PR #135's atomic PID publication and SIGINT/SIGTERM cleanup boundary tests. The first and second independent candidate reviews found handoff windows; both have been addressed and the latest exact-head review is pending. See `VERIFICATION.md` for exact evidence.
+- PR #134 — PR #133 review/merge ledger: final exact head `4768c079a119ecba3c750828d16925d49f2d048c` / tree `37db4604e7f39b87f49dff41cd4732b6f89139e3` received independent strict re-review with zero findings (8/10), then squash-merged unchanged as `f93ec86ec6e2f15f4ad92a6f3b62e9810dc63468`. Initial post-merge Python verification exposed an interrupted test-fixture file publication, now covered by PR #135's atomic PID publication and SIGINT/SIGTERM cleanup boundary tests. The SIGINT/SIGTERM handoff and protected-wait fixes, final independent review, and merge are recorded in the PR #135 progress row and `VERIFICATION.md`. See `VERIFICATION.md` for exact evidence.
 
 - Documentation PR #133 — PR #132 review/merge ledger: final exact head `3b700db1951c2875ffec367469079467a203a636` / tree `f95f9aed8481977853e9b34e232842dc65815fea` received an independent exact-head review with zero actionable findings (8/10), then squash-merged unchanged as `21b7174f59ad92bc7250320609158394bbc0880c`. Local and remote main retain the same tree. On the merge tree, the full 145-test Python suite and `git diff --check` passed; the private PR head has zero checks, status contexts and Actions runs. A first strict review caught a stale validation-head label; the ledger qualified historical/current heads and passed re-review. This docs-only PR closes no product gate. See `VERIFICATION.md`.
 
