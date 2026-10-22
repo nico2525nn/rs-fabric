@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-22T00:42:22Z
+Updated: 2026-10-22T00:46:21Z
 
 - Base main SHA: `c45cb7120b66ae754f09376289032bd83e9f3398` (tree `d6ead8c44a97198adec3b01d90173e2a88144d11`; PR #125 squash merge).
 - Ledger worktree branch: `goal/pr125-postmerge-ledger` / `/home/nico/.cache/rs-fabric-goal-m3/worktrees/pr125-postmerge-ledger`; dedicated worktree based on post-PR #125 `origin/main`. No direct `main` changes.
@@ -96,8 +96,8 @@ Updated: 2026-10-22T00:42:22Z
 
 ## Next executable actions
 
-1. Continue from PR #111's exact-world owner-map, PR #114/#116's opt-in player-action permit/observation foundations, and PR #118/#123's exact chunk-persistence guards. The next production slice must define and prove a bounded Rust mutation/commit path plus a callback-reachable authoritative state boundary, then admit a Rust-owned domain only when the exact transaction is ready and the pinned Java body can be suppressed safely. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown or unsupported ownership.
-2. Implement and prove the Java persistence participant and revision/flush boundary, then complete the M3 save/reload and failure-injection matrix, including unload and storage failures. PR #123 covers one live serializer exception/retry only. Do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
+1. Continue from PR #111's exact-world owner-map, PR #114/#116's opt-in player-action permit/observation foundations, PR #118/#123's exact-chunk persistence guards, and PR #125's opt-in exact-chunk journal-recovery fixture. The next production slice must define and prove a bounded Rust mutation/commit path plus a callback-reachable authoritative state boundary, then admit a Rust-owned domain only when the exact transaction is ready and the pinned Java body can be suppressed safely. Keep all domains Java-owned until those conditions are proven; reject missing, stale, unknown or unsupported ownership.
+2. Generalize PR #125's bounded Java persistence-participant fixture into the production authority path and prove the revision/flush boundary, then complete the full M3 save/reload and failure-injection matrix, including unload and storage failures. The fixture remains an opt-in Java physical writer (`durable=false`); it does not prove production Rust ownership or durable acknowledgement. Do not enable ordinary Hybrid or begin M4 selector admission until M3's exit gate is satisfied.
 3. Continue every remaining M0–M12 acceptance condition in `PLAN2.md` dependency order. Keep ordinary Hybrid disabled until its conservative selector and sole-authority evidence are complete, and keep this Goal active through same-RC M12 acceptance.
 
 ## Recovery notes
