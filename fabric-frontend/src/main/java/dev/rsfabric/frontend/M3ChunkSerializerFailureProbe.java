@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.server.MinecraftServer;
@@ -12,9 +13,11 @@ import net.minecraft.world.chunk.Chunk;
 /** One-shot, opt-in live Minecraft proof of exact M3 chunk-save failure and recovery. */
 public final class M3ChunkSerializerFailureProbe {
     private static final String PROPERTY = "rsfabric.m3.injectChunkSerializerFailureOnce";
+    private static final String CRASH_AFTER_FAILURE_PROPERTY = "rsfabric.m3.crashAfterChunkSerializerFailure";
     private static final AtomicBoolean FAILURE_INJECTED = new AtomicBoolean();
     private static final AtomicBoolean PROBE_RUNNING = new AtomicBoolean();
     private static final AtomicBoolean TERMINAL = new AtomicBoolean();
+    private static final AtomicInteger ACKNOWLEDGED_TICKS = new AtomicInteger();
 
     private M3ChunkSerializerFailureProbe() {}
 
@@ -39,7 +42,22 @@ public final class M3ChunkSerializerFailureProbe {
 
     /** Runs one normal full save that must fail the exact serializer, then a second that must recover. */
     public static void afterAcknowledgedTick(MinecraftServer server) {
-        if (!Boolean.getBoolean(PROPERTY) || TERMINAL.get() || !PROBE_RUNNING.compareAndSet(false, true)) {
+        if (!Boolean.getBoolean(PROPERTY) || TERMINAL.get()) {
+            return;
+        }
+        if (Boolean.getBoolean(CRASH_AFTER_FAILURE_PROPERTY)) {
+            int acknowledged = ACKNOWLEDGED_TICKS.incrementAndGet();
+            if (acknowledged < 2) {
+                System.out.printf(
+                        "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_WAITING acknowledged_ticks=%d required_ticks=2%n",
+                        acknowledged);
+                return;
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_READY acknowledged_ticks=%d required_ticks=2%n",
+                    acknowledged);
+        }
+        if (!PROBE_RUNNING.compareAndSet(false, true)) {
             return;
         }
         try {
@@ -98,6 +116,16 @@ public final class M3ChunkSerializerFailureProbe {
                     world.getRegistryKey().getValue(),
                     chunkPos.x,
                     chunkPos.z);
+
+            if (Boolean.getBoolean(CRASH_AFTER_FAILURE_PROPERTY)) {
+                TERMINAL.set(true);
+                System.out.println(
+                        "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_CRASH_RESTART_HALT exit=73 retry_attempted=false");
+                System.out.flush();
+                System.err.flush();
+                Runtime.getRuntime().halt(73);
+                return;
+            }
 
             boolean recoveryServerSaveReturned = server.saveAll(true, true, false);
             if (!recoveryServerSaveReturned) {

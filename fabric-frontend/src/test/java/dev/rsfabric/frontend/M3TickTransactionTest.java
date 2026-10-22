@@ -44,6 +44,16 @@ final class M3TickTransactionTest {
     }
 
     @Test
+    void allowsWorldRevisionToContinueAcrossANewTickEpoch() {
+        BlockPos expectedMarker = new BlockPos(32, 80, -64);
+        M3TickTransaction transaction = M3TickTransaction.decode(
+                encoded(1, 41, 7, expectedMarker), WORLD_ID, EPOCH, IDEMPOTENCY, 1, 7, expectedMarker);
+
+        assertEquals(1, transaction.sequence());
+        assertEquals(41, transaction.revision());
+    }
+
+    @Test
     void rejectsStalePermitIdentityAndUnsupportedPayloads() {
         BlockPos expectedMarker = new BlockPos(32, 80, -64);
         String valid = encoded(1, 7, expectedMarker);
@@ -144,7 +154,7 @@ final class M3TickTransactionTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> M3TickTransaction.decode(
-                        valid.substring(0, valid.lastIndexOf('|') + 1) + "2",
+                        valid.substring(0, valid.lastIndexOf('|') + 1) + "-1",
                         WORLD_ID,
                         EPOCH,
                         IDEMPOTENCY,
@@ -216,6 +226,10 @@ final class M3TickTransactionTest {
     }
 
     private static String encoded(long sequence, int tickCounterBefore, BlockPos markerPosition) {
+        return encoded(sequence, sequence, tickCounterBefore, markerPosition);
+    }
+
+    private static String encoded(long sequence, long revision, int tickCounterBefore, BlockPos markerPosition) {
         String block = (sequence & 1L) == 1L ? "minecraft:gold_block" : "minecraft:iron_block";
         return "RSFT|4|763|"
                 + WORLD_ID
@@ -236,6 +250,6 @@ final class M3TickTransactionTest {
                 + "|"
                 + block
                 + "|"
-                + sequence;
+                + revision;
     }
 }

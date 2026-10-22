@@ -130,6 +130,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
             M3TickTransactionApplier.reset();
             BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
             if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
+                M3WorldCommitPersistentState.restoreBaseline(server, markerPosition);
                 Object registered = invokeBridge(
                         "registerM3MarkerPosition",
                         new Class<?>[] {Object.class, int.class, int.class, int.class},
