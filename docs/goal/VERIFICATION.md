@@ -2600,3 +2600,26 @@ This docs-only PR records PR #130's independent review and exact-tree merge stat
 | Gate | Command / result | Persistent evidence |
 |---|---|---|
 | Ledger validation | `git diff --check` passed; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` passed all 145 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr131-docs-python-final.log`; SHA-256 `83425597438f42adb58796547df48e6139eb19599d4c41bd4733c6ea6a511751`. |
+
+
+## PR #131 independent review, merge and same-tree verification
+
+Documentation PR [#131](https://github.com/nico2525nn/rs-fabric/pull/131) records PR #130's review and merge evidence in STATUS.md, BLOCKERS.md and VERIFICATION.md. It changes no product source, plan, architecture decision or M0–M12 acceptance criterion.
+
+The independent strict review verified exact head `265e268a26dfe0db19022455d7efa0e0147263ed` / tree `fd191355672350a5c450ce59cd210fc39668819a` against base `dd6d77ac3962028ac1149e7131d063e02daf11c3` / tree `b6c54e19b87ec4c9dcaade2505c0ada246eb1856`. It found zero actionable findings and scored **8/10**. The reviewer verified PR #130's exact review/merge claims, both cited Python log hashes, updated M3 next actions, private repository state and empty hosted-check state. PR #131 squash-merged unchanged as `bd24ab85aae4a1ee0fcbd3f47bbff22b675d2998`; its merge tree equals the reviewed tree.
+
+| Gate | Command / scope | Result | Persistent evidence |
+|---|---|---|---|
+| Exact reviewed-head ledger validation | `git diff --check`; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v`. | Pass; 145 Python tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr131-docs-python-final.log`; SHA-256 `83425597438f42adb58796547df48e6139eb19599d4c41bd4733c6ea6a511751`. |
+| Merge identity and hosted work | PR API and GitHub commit tree/check/status/workflow APIs; `git rev-parse HEAD HEAD^{tree} origin/main origin/main^{tree}`; `git ls-remote origin refs/heads/main`. | Pass. PR #131 is `MERGED`; exact reviewed PR head and squash merge have identical tree `fd191355672350a5c450ce59cd210fc39668819a`. The private repository has zero check runs/status contexts/workflow runs; Actions were not started. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr131-postmerge-identity-final.log`; SHA-256 `fb3068970e59de710147e239dfeeaf6d1513b3344ba5affa82bdaa41ab92dc18`. |
+
+PR #131 is a documentation update and closes no product requirement. Keep B-M3 and the long-term Goal open.
+
+
+## PR #132 documentation-ledger validation
+
+This docs-only PR records PR #131's independent review and exact-tree merge state. It changes no product source, architecture decision or M0–M12 acceptance condition.
+
+| Gate | Command / result | Persistent evidence |
+|---|---|---|
+| Ledger validation | `git diff --check` passed; `env TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp PYTHONPYCACHEPREFIX=/home/nico/.cache/rs-fabric-goal-m3/pycache python3 -u -m unittest discover -s scripts -p 'test_*.py' -v` passed all 145 tests. | `/home/nico/.cache/rs-fabric-goal-m3/logs/pr132-docs-python-final.log`; SHA-256 `f4c4404865254355eace86b4f557ea9b6010dd4cce3f3ebe7f9b2702d05ef95c`. |
