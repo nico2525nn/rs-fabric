@@ -217,6 +217,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String encodedPendingReceipt = "";
     /** First uncommitted intent, retaining the last known disk state across coalesced ticks. */
     private String encodedRollbackReceipt = "";
+    /** In-memory proof that the current pending intent file and directory were forced before chunk I/O. */
+    private String forcedIntentReceipt = "";
+    /** In-memory proof that the current pending marker region file and directory were forced after chunk I/O. */
+    private String forcedRegionReceipt = "";
+    /** In-memory proof that both durable artifacts were forced again after Minecraft's complete world flush. */
+    private String forcedFlushParticipantReceipt = "";
+    private String forcedFlushRegionReceipt = "";
 
     private M3WorldCommitPersistentState() {}
 
@@ -271,6 +278,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             state.encodedRollbackReceipt = snapshot.encode();
         }
         state.encodedPendingReceipt = snapshot.encode();
+        state.forcedIntentReceipt = "";
+        state.forcedRegionReceipt = "";
+        state.forcedFlushParticipantReceipt = "";
+        state.forcedFlushRegionReceipt = "";
         state.markDirty();
         return snapshot;
     }
@@ -293,12 +304,43 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         requireSnapshotChunk(world, chunk, pending);
         persistAndVerify(server, state, state.encodedCommittedReceipt, state.encodedPendingReceipt,
                 "M3 write-ahead chunk-save intent");
+        state.forcedIntentReceipt = pending.encode();
+        state.forcedRegionReceipt = "";
         System.out.printf(
-                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=%d chunk_x=%d chunk_z=%d digest=%s%n",
+                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=%d chunk_x=%d chunk_z=%d "
+                        + "file_force=true directory_force=true digest=%s%n",
                 pending.revision(),
                 chunk.getPos().x,
                 chunk.getPos().z,
                 pending.digest());
+    }
+
+    /** Forces the exact region file only after Vanilla's storage worker completed this pending chunk write. */
+    public static void forceCompletedRegionWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {
+        requireServerThread(server, "force an M3 region write");
+        if (world == null || chunk == null || world != server.getOverworld()) {
+            throw new IllegalStateException("M3 region force has no exact live overworld chunk");
+        }
+        M3WorldCommitPersistentState state = state(server);
+        Snapshot pending = state.pendingSnapshot();
+        if (pending == null || !isSnapshotChunk(chunk, pending)) {
+            throw new IllegalStateException("M3 region force does not identify the pending marker chunk");
+        }
+        requireSnapshotChunk(world, chunk, pending);
+        if (!pending.encode().equals(state.forcedIntentReceipt)) {
+            throw new IllegalStateException("M3 region write began without its forced write-ahead intent");
+        }
+        try {
+            M3FileSystemDurability.forceFileAndParent(
+                    markerRegionPath(server, chunk), M3FileSystemDurability.Artifact.REGION);
+        } catch (IOException error) {
+            throw new IllegalStateException("could not force the exact M3 marker region file and directory", error);
+        }
+        state.forcedRegionReceipt = pending.encode();
+        System.out.printf(
+                "RS_FABRIC_M3_REGION_WRITE_FORCED revision=%d chunk_x=%d chunk_z=%d "
+                        + "file_force=true directory_force=true digest=%s%n",
+                pending.revision(), chunk.getPos().x, chunk.getPos().z, pending.digest());
     }
 
     /** Identifies the exact queued marker chunk whose storage worker must be joined. */
@@ -330,6 +372,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         requireSnapshotChunk(world, chunk, pending);
+        if (!pending.encode().equals(state.forcedIntentReceipt)
+                || !pending.encode().equals(state.forcedRegionReceipt)) {
+            throw new IllegalStateException("M3 marker chunk cannot commit without matching file-force proofs");
+        }
         if (chunk.needsSaving()) {
             throw new IllegalStateException("M3 marker chunk remained dirty after its successful serializer");
         }
@@ -340,7 +386,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         state.encodedRollbackReceipt = "";
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=%d chunk_x=%d chunk_z=%d "
-                        + "region_worker_complete=true digest=%s%n",
+                        + "region_worker_complete=true region_file_force=true region_directory_force=true digest=%s%n",
                 pending.revision(),
                 chunk.getPos().x,
                 chunk.getPos().z,
@@ -376,7 +422,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 snapshot.digest());
     }
 
-    /** Called only after a successful flush save; readback and the exact dirty-chunk guard gate durability. */
+    /** Called after a successful world flush; re-forced artifacts and exact readback gate durability. */
     public static void acknowledgeAfterSuccessfulFlush(MinecraftServer server) {
         requireServerThread(server, "acknowledge an M3 durable commit");
         M3WorldCommitPersistentState participant = state(server);
@@ -389,6 +435,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         if (expected == null) {
+            return;
+        }
+        if (!expected.encode().equals(participant.forcedIntentReceipt)
+                || !expected.encode().equals(participant.forcedRegionReceipt)) {
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d reason=matching-file-force-proof-missing%n",
+                    expected.revision());
             return;
         }
         ServerWorld world = server.getOverworld();
@@ -405,17 +458,25 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     expected.revision());
             return;
         }
-        if (!world.isChunkLoaded(position)) {
-            throw new IllegalStateException("M3 commit chunk unloaded before its durable receipt");
+        // recordSuccessfulChunkSave already validated this exact live chunk after its completed,
+        // forced region write. Vanilla may unload it during the surrounding world flush, so only
+        // repeat the live-state check while the chunk remains resident; never reload an unloaded
+        // chunk solely to acknowledge the proof already recorded above.
+        if (world.isChunkLoaded(position)) {
+            Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+            if (chunk.needsSaving()) {
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d reason=chunk-remains-dirty%n",
+                        expected.revision());
+                return;
+            }
+            requireLiveWorldMatches(server, position, expected);
         }
-        Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
-        if (chunk.needsSaving()) {
-            System.out.printf(
-                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d reason=chunk-remains-dirty%n",
-                    expected.revision());
-            return;
+        forceWorldCommitArtifactsAfterFlush(server, participant, expected);
+        if (!expected.encode().equals(participant.forcedFlushParticipantReceipt)
+                || !expected.encode().equals(participant.forcedFlushRegionReceipt)) {
+            throw new IllegalStateException("M3 participant and region lack matching post-flush force proofs");
         }
-        requireLiveWorldMatches(server, position, expected);
         M3WorldCommitPersistentState persisted = readPersistedState(server);
         if (!expected.equals(persisted.latestSnapshot())) {
             throw new IllegalStateException("M3 commit participant readback differs from the flushed snapshot");
@@ -428,7 +489,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "
-                        + "flush=true participant_readback=true chunk_clean=true digest=%s durable=true%n",
+                        + "flush=true participant_readback=true participant_pending_wal=true "
+                        + "participant_file_force=true "
+                        + "participant_directory_force=true region_file_force=true region_directory_force=true "
+                        + "flush_participant_file_force=true flush_participant_directory_force=true "
+                        + "flush_region_file_force=true flush_region_directory_force=true "
+                        + "chunk_clean_at_region_save=true digest=%s durable=true%n",
                 expected.worldId(),
                 expected.sequence(),
                 expected.revision(),
@@ -532,6 +598,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             String operation) {
         state.markDirty();
         server.getOverworld().getPersistentStateManager().save();
+        try {
+            M3FileSystemDurability.forceFileAndParent(
+                    participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT);
+        } catch (IOException error) {
+            throw new IllegalStateException(operation + " could not force its participant file and directory", error);
+        }
         M3WorldCommitPersistentState persisted = readPersistedState(server);
         if (!expectedCommitted.equals(persisted.encodedCommittedReceipt)
                 || !expectedPending.equals(persisted.encodedPendingReceipt)
@@ -569,6 +641,43 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private static Path participantPath(MinecraftServer server) {
         return server.getSavePath(WorldSavePath.ROOT).resolve("data").resolve(DATA_ID + ".dat");
+    }
+
+    private static Path markerRegionPath(MinecraftServer server, Chunk chunk) {
+        return server.getSavePath(WorldSavePath.ROOT)
+                .resolve("region")
+                .resolve("r." + (chunk.getPos().x >> 5) + "." + (chunk.getPos().z >> 5) + ".mca");
+    }
+
+    private static Path markerRegionPath(MinecraftServer server, Snapshot snapshot) {
+        int chunkX = snapshot.x() >> 4;
+        int chunkZ = snapshot.z() >> 4;
+        return server.getSavePath(WorldSavePath.ROOT)
+                .resolve("region")
+                .resolve("r." + (chunkX >> 5) + "." + (chunkZ >> 5) + ".mca");
+    }
+
+    private static void forceWorldCommitArtifactsAfterFlush(
+            MinecraftServer server, M3WorldCommitPersistentState participant, Snapshot snapshot) {
+        String encoded = snapshot.encode();
+        participant.forcedFlushParticipantReceipt = "";
+        participant.forcedFlushRegionReceipt = "";
+        try {
+            M3FileSystemDurability.forceFileAndParent(
+                    participantPath(server), M3FileSystemDurability.Artifact.PARTICIPANT);
+            M3FileSystemDurability.forceFileAndParent(
+                    markerRegionPath(server, snapshot), M3FileSystemDurability.Artifact.REGION);
+        } catch (IOException error) {
+            throw new IllegalStateException(
+                    "could not force the M3 participant and exact marker region after the complete world flush", error);
+        }
+        participant.forcedFlushParticipantReceipt = encoded;
+        participant.forcedFlushRegionReceipt = encoded;
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED revision=%d "
+                        + "participant_file_force=true participant_directory_force=true "
+                        + "region_file_force=true region_directory_force=true digest=%s%n",
+                snapshot.revision(), snapshot.digest());
     }
 
     private Snapshot committedSnapshot() {

@@ -36,14 +36,29 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     @Test
     void successfulMinecraftWorldSaveCompletesDeferredSaveRequests() {
         Inject injection = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$completeM3DeferredSavesAfterWorldSave"))
                 .map(method -> method.getAnnotation(Inject.class))
-                .filter(candidate -> candidate != null
-                        && Arrays.asList(candidate.method()).contains("save(ZZZ)Z"))
                 .findFirst()
                 .orElseThrow();
 
         assertEquals("RETURN", injection.at()[0].value());
         assertFalse(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
+    void durableReceiptHookRunsAtTheActualMinecraftSaveReturnUsedByShutdown() {
+        var hook = Arrays.stream(MinecraftServerTickGateMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$acknowledgeM3DurableCommitAfterFlush"))
+                .findFirst()
+                .orElseThrow();
+        Inject injection = hook.getAnnotation(Inject.class);
+
+        assertTrue(injection != null);
+        assertTrue(Arrays.asList(injection.method()).contains("save(ZZZ)Z"));
+        assertEquals("RETURN", injection.at()[0].value());
+        assertTrue(injection.cancellable());
         assertEquals(1, injection.require());
         assertEquals(1, injection.expect());
     }

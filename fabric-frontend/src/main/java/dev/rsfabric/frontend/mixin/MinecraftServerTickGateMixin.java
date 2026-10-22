@@ -171,8 +171,9 @@ public abstract class MinecraftServerTickGateMixin {
     }
 
     @Inject(
-            method = "saveAll(ZZZ)Z",
+            method = "save(ZZZ)Z",
             at = @At("RETURN"),
+            cancellable = true,
             require = 1,
             expect = 1)
     private void rsfabric$acknowledgeM3DurableCommitAfterFlush(
@@ -198,8 +199,9 @@ public abstract class MinecraftServerTickGateMixin {
             M3WorldCommitPersistentState.acknowledgeAfterSuccessfulFlush(server);
         } catch (RuntimeException error) {
             System.err.printf(
-                    "RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=participant-rejected error=%s%n",
-                    error.getClass().getName());
+                    "RS_FABRIC_M3_WORLD_DURABILITY_FAILED reason=participant-rejected error=%s message=%s%n",
+                    error.getClass().getName(),
+                    error.getMessage());
             server.stop(false);
             callbackInfo.setReturnValue(false);
         }

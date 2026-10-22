@@ -123,8 +123,10 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         // VersionedChunkStorage.setNbt discards StorageIoWorker's future. Vanilla's completeAll
         // joins that worker; do it for the guarded marker before advancing its durable receipt.
         ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+        M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
         System.out.printf(
-                "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d%n",
+                "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=%d chunk_z=%d "
+                        + "region_file_force=true region_directory_force=true%n",
                 chunk.getPos().x,
                 chunk.getPos().z);
         M3ChunkSerializerRegionWriteCrashProbe.haltAfterCompletedWrite(server, world, chunk);

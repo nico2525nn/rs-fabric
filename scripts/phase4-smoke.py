@@ -137,10 +137,11 @@ def markers_are_ordered(text, markers):
 
 
 def m3_region_write_crash_evidence_matches(text, exit_code):
-    """Require the exact pending chunk write to finish before the injected crash."""
+    """Require the exact WAL and region file to be forced before the injected crash."""
     halt = re.search(
         r"RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
-        r"participant_commit_recorded=false chunk_x=(-?\d+) chunk_z=(-?\d+)",
+        r"region_file_force=true region_directory_force=true participant_commit_recorded=false "
+        r"chunk_x=(-?\d+) chunk_z=(-?\d+)",
         text,
     )
     if exit_code != 76 or halt is None:
@@ -151,12 +152,26 @@ def m3_region_write_crash_evidence_matches(text, exit_code):
     ready = text.find(
         "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=2 required_ticks=2"
     )
+    intent = text.find(
+        "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=2 "
+        "chunk_x=" + halt.group(1) + " chunk_z=" + halt.group(2) + " "
+        "file_force=true directory_force=true",
+        0,
+        halt.start(),
+    )
+    forced_region = text.find(
+        "RS_FABRIC_M3_REGION_WRITE_FORCED revision=2 "
+        "chunk_x=" + halt.group(1) + " chunk_z=" + halt.group(2) + " "
+        "file_force=true directory_force=true",
+        0,
+        halt.start(),
+    )
     completed = text.rfind(
         f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={halt.group(1)} chunk_z={halt.group(2)}",
         0,
         halt.start(),
     )
-    if not (0 <= waiting < ready < completed < halt.start()):
+    if not (0 <= waiting < ready < intent < forced_region < completed < halt.start()):
         return False
     if re.search(
         r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT(?:_ACCEPTED)?[^\n]* sequence=2 revision=2\b",
@@ -3438,12 +3453,30 @@ def launch_scenario(
                     r"after=(\S+) after_state_id=(\d+) live_applied=true physical_writer=java durable=false",
                     combined,
                 )
+                durable_receipts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
+                    r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
+                    r"flush=true participant_readback=true participant_pending_wal=true participant_file_force=true "
+                    r"participant_directory_force=true region_file_force=true region_directory_force=true "
+                    r"flush_participant_file_force=true flush_participant_directory_force=true "
+                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
+                    combined,
+                )
+                durable_accepts = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=(\d+) revision=(\d+) "
+                    r"durable_revision=(\d+)",
+                    combined,
+                )
                 if not final_commit or len(first_receipts) != 1:
                     raise AssertionError(
                         "M3 world-commit restart did not report its final receipt and unique first-tick receipt"
                     )
                 first_receipt = first_receipts[0]
                 if m3_world_commit_restart_phase == "seed":
+                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
+                    durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
                         baseline_restored
                         or baseline_accepted
@@ -3456,6 +3489,31 @@ def launch_scenario(
                         or tuple(map(int, first_receipt[5:8])) != expected_marker_position
                         or first_receipt[10] != "minecraft:gold_block"
                         or int(first_receipt[11]) <= 0
+                        or final_commit.group("durable") != "true"
+                        or int(final_commit.group("durable_revision")) != durable_revision
+                        or len(durable_receipts) != 1
+                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or durable_receipt is None
+                        or durable_receipt[0] != first_receipt[0]
+                        or int(durable_receipt[1]) != durable_sequence
+                        or int(durable_receipt[2]) != durable_revision
+                        or durable_receipt[3] != "minecraft:overworld"
+                        or tuple(map(int, durable_receipt[4:7])) != expected_marker_position
+                        or durable_receipt[7] != final_commit.group("after")
+                        or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={durable_revision}",
+                                f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_FLUSH_ARTIFACTS_FORCED revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence={durable_sequence} "
+                                f"revision={durable_revision} durable_revision={durable_revision}",
+                                f"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id={first_receipt[0]} "
+                                f"sequence={durable_sequence} revision={durable_revision}",
+                            ),
+                        )
                     ):
                         raise AssertionError(
                             "M3 marker-fixture seed did not start at revision zero and finish at its local ACK count"
@@ -3473,6 +3531,9 @@ def launch_scenario(
                 elif m3_world_commit_restart_phase == "reload":
                     manifest = world_commit_restart_manifest_data
                     restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
+                    durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
                         manifest is None
                         or restored is None
@@ -3494,6 +3555,18 @@ def launch_scenario(
                         or int(first_receipt[11]) <= 0
                         or int(final_commit.group("baseline_revision")) != manifest["revision"]
                         or int(final_commit.group("revision")) != manifest["revision"] + java_acks
+                        or final_commit.group("durable") != "true"
+                        or int(final_commit.group("durable_revision")) != durable_revision
+                        or len(durable_receipts) != 1
+                        or durable_accepts != [(str(durable_sequence), str(durable_revision), str(durable_revision))]
+                        or durable_receipt is None
+                        or durable_receipt[0] != manifest["world_id"]
+                        or int(durable_receipt[1]) != durable_sequence
+                        or int(durable_receipt[2]) != durable_revision
+                        or durable_receipt[3] != "minecraft:overworld"
+                        or tuple(map(int, durable_receipt[4:7])) != tuple(manifest["position"])
+                        or durable_receipt[7] != final_commit.group("after")
+                        or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
                     ):
                         raise AssertionError(
                             "M3 process restart did not restore the exact persisted marker receipt and advance "
@@ -3632,7 +3705,12 @@ def launch_scenario(
                 durable_receipts = re.findall(
                     r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=(\S+) sequence=(\d+) revision=(\d+) "
                     r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) after=(\S+) after_state_id=(\d+) "
-                    r"flush=true participant_readback=true chunk_clean=true digest=([0-9a-f]{64}) durable=true",
+                    r"flush=true participant_readback=true participant_pending_wal=true "
+                    r"participant_file_force=true "
+                    r"participant_directory_force=true region_file_force=true region_directory_force=true "
+                    r"flush_participant_file_force=true flush_participant_directory_force=true "
+                    r"flush_region_file_force=true flush_region_directory_force=true "
+                    r"chunk_clean_at_region_save=true digest=([0-9a-f]{64}) durable=true",
                     combined,
                 )
                 if (
