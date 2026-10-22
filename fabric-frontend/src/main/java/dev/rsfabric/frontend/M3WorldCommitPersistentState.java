@@ -15,6 +15,8 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPInputStream;
 
 import net.minecraft.block.Block;
@@ -46,6 +48,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final long MAX_PARTICIPANT_NBT_BYTES = 1024 * 1024;
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
     private static final String FORCE_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
+    private static final String WORKER_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE";
+    private static final AtomicBoolean WORKER_FAILURE_INJECTED = new AtomicBoolean();
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -347,6 +351,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "RS_FABRIC_M3_REGION_WRITE_FORCED revision=%d chunk_x=%d chunk_z=%d "
                         + "file_force=true directory_force=true digest=%s%n",
                 pending.revision(), chunk.getPos().x, chunk.getPos().z, pending.digest());
+    }
+
+    /** Injects one failure at the guarded marker's worker-join boundary after setNbt queued its write. */
+    public static void injectRegionWorkerJoinFailureOnceForTest() {
+        if ("once".equals(System.getenv(WORKER_FAILURE_INJECTION_ENV))
+                && WORKER_FAILURE_INJECTED.compareAndSet(false, true)) {
+            System.err.println(
+                    "RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED boundary=complete_all retry=once");
+            throw new CompletionException("injected M3 region worker join failure", new IOException("test failpoint"));
+        }
     }
 
     /** Identifies the exact failed candidate whose WAL must remain unpromoted during shutdown. */
