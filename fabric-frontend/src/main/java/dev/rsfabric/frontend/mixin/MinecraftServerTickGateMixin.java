@@ -7,6 +7,7 @@ import dev.rsfabric.frontend.M3ChunkSerializerRegionWriteCrashProbe;
 import dev.rsfabric.frontend.M3DeferredChunkUnloads;
 import dev.rsfabric.frontend.M3PlayerSessionBridge;
 import dev.rsfabric.frontend.M3PlayerManagerSaveInvoker;
+import dev.rsfabric.frontend.M3PlayerManagerRemoveInvoker;
 import dev.rsfabric.frontend.M3TickTransactionApplier;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
@@ -23,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -147,10 +149,9 @@ public abstract class MinecraftServerTickGateMixin {
                 server,
                 sequence,
                 () -> {
-                    // A disconnect save is called before PlayerManager removes the player, so
-                    // saveAllPlayerData alone cannot replay it after the tick acknowledgement.
-                    // Persist detached instances first; the aggregate call covers players still
-                    // connected and preserves the original server-save ordering.
+                    // Replay explicit player saves while their retained objects are available,
+                    // then run vanilla removal only after ACK so mounted-player NBT is captured
+                    // before remove() dismounts the player and unloads the vehicle tree.
                     var playerManager = server.getPlayerManager();
                     for (Object deferred : M3WorldTimeSaveFence.deferredPlayerSaves(server)) {
                         ServerPlayerEntity player = (ServerPlayerEntity) deferred;
@@ -166,6 +167,23 @@ public abstract class MinecraftServerTickGateMixin {
                                     sequence,
                                     player.getUuid());
                         }
+                    }
+                    for (Object deferred : M3WorldTimeSaveFence.deferredPlayerRemovals(server)) {
+                        ServerPlayerEntity player = (ServerPlayerEntity) deferred;
+                        UUID playerUuid = player.getUuid();
+                        boolean mounted = player.hasVehicle();
+                        String vehicleId = mounted
+                                ? net.minecraft.registry.Registries.ENTITY_TYPE
+                                        .getId(player.getRootVehicle().getType())
+                                        .toString()
+                                : "none";
+                        ((M3PlayerManagerRemoveInvoker) playerManager).rsfabric$invokeRemove(player);
+                        System.err.printf(
+                                "RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=%d uuid=%s mounted=%s vehicle=%s%n",
+                                sequence,
+                                playerUuid,
+                                mounted,
+                                vehicleId);
                     }
                     playerManager.saveAllPlayerData();
                     if (!server.saveAll(true, false, false)) {

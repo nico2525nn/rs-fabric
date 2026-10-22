@@ -53,6 +53,47 @@ final class M3WorldTimeSaveFenceTest {
     }
 
     @Test
+    void defersTheWholePlayerRemovalUntilAcknowledgementAndDeduplicatesRequests() {
+        Object server = new Object();
+        Object mountedPlayer = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 15));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
+                M3WorldTimeSaveFence.acknowledge(server, 15));
+        assertEquals(List.of(mountedPlayer), M3WorldTimeSaveFence.deferredPlayerRemovals(server));
+
+        M3WorldTimeSaveFence.completeDeferredSave(server);
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void quarantineDropsDeferredRemovalReferencesButAllowsRemovalToProceed() {
+        Object server = new Object();
+        Object mountedPlayer = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 16));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));
+        M3WorldTimeSaveFence.reject(server, 16, "injected-finish-failure");
+
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, mountedPlayer));
+    }
+
+    @Test
     void rejectedTickDiscardsDeferredPlayerReferencesWithoutReplayingThem() {
         Object server = new Object();
         Object disconnectedPlayer = new Object();
