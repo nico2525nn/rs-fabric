@@ -49,6 +49,8 @@ m3_player_persistence_player = smoke_module.m3_player_persistence_player
 m3_player_persistence_client_inventory = smoke_module.m3_player_persistence_client_inventory
 m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
+validate_m3_world_time_failure_reload_manifest = smoke_module.validate_m3_world_time_failure_reload_manifest
+read_m3_world_time_failure_reload_manifest = smoke_module.read_m3_world_time_failure_reload_manifest
 validate_m3_player_persistence_manifest = smoke_module.validate_m3_player_persistence_manifest
 read_m3_player_persistence_manifest = smoke_module.read_m3_player_persistence_manifest
 validate_m3_player_action_persistence_manifest = smoke_module.validate_m3_player_action_persistence_manifest
@@ -1271,6 +1273,17 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(m3_rust_world_time_disconnect_failure=True),
         )
         self.assertEqual(
+            (
+                smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+                smoke_module.M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_rust_world_time_failure_reload=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated M3 scenario"):
+            selected_smoke_modes(m3_rust_world_time_failure_reload=True, m3_player_action=True)
+        with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
+            run_smoke(m3_rust_world_time_failure_reload=True)
+        self.assertEqual(
             ("m3-tick-gate", smoke_module.M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             selected_smoke_modes(
                 m3_tick_gate=True,
@@ -1317,6 +1330,42 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             selected_smoke_modes(m3_tick_gate=True, include_phase5=True)
+
+    def test_m3_world_time_failure_reload_manifest_requires_exact_persisted_file_identity(self):
+        valid = {
+            "schema": 1,
+            "world_identity_sha256": "a" * 64,
+            "level_data_sha256": "b" * 64,
+            "region_file": "r.0.0.mca",
+            "region_exists": True,
+            "region_sha256": "c" * 64,
+        }
+        self.assertEqual(valid, validate_m3_world_time_failure_reload_manifest(valid))
+        without_region = {**valid, "region_exists": False, "region_sha256": None}
+        self.assertEqual(without_region, validate_m3_world_time_failure_reload_manifest(without_region))
+        for invalid in (
+            {**valid, "schema": True},
+            {**valid, "region_exists": False},
+            {**valid, "region_file": "r.1.0.mca"},
+            {**valid, "region_sha256": None},
+            {**valid, "extra": "not allowed"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "invalid fields"):
+                validate_m3_world_time_failure_reload_manifest(invalid)
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "manifest.json"
+            path.write_text(
+                '{"schema":1,"schema":1,"world_identity_sha256":"'
+                + "a" * 64
+                + '","level_data_sha256":"'
+                + "b" * 64
+                + '","region_file":"r.0.0.mca","region_exists":true,"region_sha256":"'
+                + "c" * 64
+                + '"}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                read_m3_world_time_failure_reload_manifest(path)
 
     def test_m3_player_action_selects_only_its_real_protocol_scenario(self):
         self.assertEqual(

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.UUID;
 
@@ -45,6 +46,8 @@ public final class M3TickTransactionApplier {
     private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
     private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
+    private static final String WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR =
+            "rsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir";
     private static final String WORLD_TIME_DISCONNECT_SAVE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeDisconnectSaveSequence";
     private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
@@ -60,6 +63,7 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
     private static final AtomicLong RUST_WORLD_TIME_DOMAIN_TICKS = new AtomicLong();
     private static final AtomicLong INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE = new AtomicLong();
+    private static final AtomicBoolean WORLD_TIME_FAILURE_RELOAD_BLOCK_VERIFIED = new AtomicBoolean();
     private static final AtomicLong INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = new AtomicLong();
     private static final Map<String, Long> JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
@@ -1026,6 +1030,7 @@ public final class M3TickTransactionApplier {
             return WorldTimeAction.REJECTED;
         }
         try {
+            verifyWorldTimeFailureBlockDidNotPersist(currentWorld, pending.sequence);
             long gameTimeBefore = worldProperties.getTime();
             String beginEncoded = invokeWorldTimeBridge(
                     "beginM3WorldTimeTick",
@@ -1171,6 +1176,27 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("world-time finish failure injection sequence is not canonical");
         }
         return requestedSequence;
+    }
+
+    private static void verifyWorldTimeFailureBlockDidNotPersist(ServerWorld world, long sequence) {
+        if (sequence != 1
+                || !Boolean.getBoolean(WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR)
+                || !WORLD_TIME_FAILURE_RELOAD_BLOCK_VERIFIED.compareAndSet(false, true)) {
+            return;
+        }
+        BlockState persistedState = world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION);
+        if (!persistedState.isAir()) {
+            throw new IllegalStateException(
+                    "world-time failure block unexpectedly persisted across server restart: "
+                            + Registries.BLOCK.getId(persistedState.getBlock()));
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR sequence=%d dimension=%s position=%s "
+                        + "block=%s%n",
+                sequence,
+                world.getRegistryKey().getValue(),
+                WORLD_TIME_FINISH_FAILURE_POSITION,
+                Registries.BLOCK.getId(persistedState.getBlock()));
     }
 
     private static long configuredWorldTimeDisconnectSaveSequence() {
@@ -1645,6 +1671,7 @@ public final class M3TickTransactionApplier {
         JAVA_WORLD_OWNER_MAP_TICKS.set(0);
         RUST_WORLD_TIME_DOMAIN_TICKS.set(0);
         INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.set(0);
+        WORLD_TIME_FAILURE_RELOAD_BLOCK_VERIFIED.set(false);
         JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.clear();
         JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();
         FIRST_WORLD_OWNER_ASSIGNMENTS.clear();
