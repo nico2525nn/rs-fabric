@@ -76,6 +76,11 @@ public final class M3WorldTimeSaveFence {
         return beforeWorldPersistence(server);
     }
 
+    /** Blocks player NBT, statistics, and advancement writes through PlayerManager. */
+    public static synchronized SaveDecision beforePlayerSave(Object server) {
+        return beforeWorldPersistence(server);
+    }
+
     /** Blocks direct chunk serialization that can bypass ServerWorld.save during shutdown. */
     public static synchronized SaveDecision beforeChunkSave(Object server) {
         SaveDecision decision = beforeWorldPersistence(server);

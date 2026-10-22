@@ -897,6 +897,28 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def m3_player_persistence_snapshot(cache_root, world_root):
+    """Hash every existing vanilla player persistence file in an M3 fixture world."""
+    cache_root = Path(cache_root)
+    world_root = Path(world_root)
+    snapshot = {}
+    for directory_name in ("playerdata", "stats", "advancements"):
+        directory = world_root / directory_name
+        reject_symlink_path(cache_root, directory)
+        if not directory.exists():
+            continue
+        if not directory.is_dir():
+            raise RuntimeError(f"M3 player persistence path is not a directory: {directory}")
+        for path in sorted(directory.rglob("*")):
+            reject_symlink_path(cache_root, path)
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise RuntimeError(f"M3 player persistence entry is not a regular file: {path}")
+            snapshot[path.relative_to(world_root).as_posix()] = sha256_file(path)
+    return snapshot
+
+
 def m3_persistence_region_file(run_directory, position):
     region_x, region_z = position[0] // 512, position[2] // 512
     return Path(run_directory) / "phase8-custom-world" / "region" / f"r.{region_x}.{region_z}.mca"
@@ -2613,6 +2635,7 @@ def launch_scenario(
     world_time_failure_level_data_baseline = None
     world_time_failure_region_baseline = None
     world_time_failure_region_baseline_exists = False
+    world_time_failure_player_persistence_baseline = None
     completed_marker = {
         "noop": "PHASE4_NOOP_GUARD_OK",
         "tick": "PHASE4_TICK_CALLBACK_OK",
@@ -2783,6 +2806,9 @@ def launch_scenario(
             )
         if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
             world_time_failure_level_data_baseline = sha256_file(custom_level_data)
+            world_time_failure_player_persistence_baseline = m3_player_persistence_snapshot(
+                cache_root, run_directory / "phase8-custom-world"
+            )
             failure_region_file = run_directory / "phase8-custom-world" / "region" / "r.0.0.mca"
             world_time_failure_region_baseline_exists = failure_region_file.is_file()
             if world_time_failure_region_baseline_exists:
@@ -3857,6 +3883,26 @@ def launch_scenario(
             region_unchanged = region_after_exists == world_time_failure_region_baseline_exists and (
                 not region_after_exists or sha256_file(failure_region_file) == world_time_failure_region_baseline
             )
+            player_persistence_after = m3_player_persistence_snapshot(
+                cache_root, run_directory / "phase8-custom-world"
+            )
+            player_persistence_unchanged = (
+                world_time_failure_player_persistence_baseline is not None
+                and player_persistence_after == world_time_failure_player_persistence_baseline
+            )
+            player_mutation = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=(\d+) "
+                r"event=rsfabric:m3-world-time-failure scheduled_time=(\d+) "
+                r"dimension=minecraft:overworld position=BlockPos\{x=0, y=300, z=0\} "
+                r"before=minecraft:air after=minecraft:gold_block player_uuid="
+                r"(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) "
+                r"inventory_mutation=minecraft:diamond",
+                combined,
+            )
+            player_save_quarantined = re.search(
+                r"RS_FABRIC_M3_PLAYER_SAVE_QUARANTINED scope=all sequence=(\d+)",
+                combined,
+            )
             if (
                 not failure
                 or not injected
@@ -3865,6 +3911,9 @@ def launch_scenario(
                 or not world_save_quarantined
                 or not chunk_save_quarantined
                 or not scheduled_event
+                or not player_mutation
+                or player_mutation.group(1) != injected.group(1)
+                or player_mutation.group(2) != injected.group(1)
                 or scheduled_event.group(1) != injected.group(1)
                 or scheduled_event.group(2) != injected.group(1)
                 or int(failure.group(1)) - int(failure.group(2)) != 1
@@ -3877,6 +3926,9 @@ def launch_scenario(
                 or world_time_failure_level_data_baseline is None
                 or sha256_file(custom_level_data) != world_time_failure_level_data_baseline
                 or not region_unchanged
+                or not player_save_quarantined
+                or player_save_quarantined.group(1) != injected.group(1)
+                or not player_persistence_unchanged
                 or "All dimensions are saved" in combined
                 or "RS_FABRIC_M3_TICK_GATE_COMPLETE" in combined
                 or not m3_failure_client_output
@@ -3900,8 +3952,20 @@ def launch_scenario(
                     f"region_after_exists={region_after_exists} "
                     f"region_after={failure_region_file.is_file() and sha256_file(failure_region_file)} "
                     f"region_unchanged={region_unchanged} "
+                    f"player_mutation={player_mutation and player_mutation.groupdict()} "
+                    f"player_save={player_save_quarantined and player_save_quarantined.groups()} "
+                    f"player_files_baseline={world_time_failure_player_persistence_baseline} "
+                    f"player_files_after={player_persistence_after} "
+                    f"player_files_unchanged={player_persistence_unchanged} "
                     f"client={m3_failure_client_output} output={combined[-6000:]}"
                 )
+            print(
+                "M3_WORLD_TIME_PLAYER_PERSISTENCE_QUARANTINE_OK "
+                f"sequence={player_save_quarantined.group(1)} player_uuid={player_mutation.group('uuid')} "
+                f"files_before={len(world_time_failure_player_persistence_baseline)} "
+                f"files_after={len(player_persistence_after)}",
+                flush=True,
+            )
             status = process.wait(timeout=30)
             if status != 0:
                 raise AssertionError(f"expected-failure M3 world-time smoke should exit cleanly, got {status}")

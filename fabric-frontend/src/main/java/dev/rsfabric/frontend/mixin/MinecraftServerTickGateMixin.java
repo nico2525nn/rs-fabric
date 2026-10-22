@@ -145,9 +145,10 @@ public abstract class MinecraftServerTickGateMixin {
                 server,
                 sequence,
                 () -> {
-                    // Minecraft's autosave runs inside tick() before this RETURN injection. If it
-                    // was deferred while the mutation was unacknowledged, replay it only after Rust
-                    // commits and before a guarded unload callback can run.
+                    // PlayerManager can save playerdata, stats, and advancements before the
+                    // server/world save. Replay the whole vanilla persistence request only after
+                    // Rust commits and before a guarded unload callback can run.
+                    server.getPlayerManager().saveAllPlayerData();
                     if (!server.saveAll(true, false, false)) {
                         System.err.println(
                                 "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false");
