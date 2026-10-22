@@ -63,11 +63,13 @@ const M3_WORLD_TIME_FINISH_FAILURE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE";
 const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
+const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
 
 fn m3_world_time_test_injection_jvm_options(
     m3_rust_world_time_probe: bool,
     finish_failure_sequence: Option<&str>,
     disconnect_save_sequence: Option<&str>,
+    verify_failure_reload_block_air: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let finish_failure_sequence = finish_failure_sequence
         .map(|sequence| -> Result<u64, String> {
@@ -114,6 +116,21 @@ fn m3_world_time_test_injection_jvm_options(
         );
     }
 
+    let verify_failure_reload_block_air = match verify_failure_reload_block_air {
+        None | Some("0") => false,
+        Some("1") if m3_rust_world_time_probe => true,
+        Some("1") => {
+            return Err(
+                "world-time failure reload verification requires the Rust-world-time probe".into(),
+            )
+        }
+        Some(_) => {
+            return Err(format!(
+                "{M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV} must be 0 or 1"
+            ))
+        }
+    };
+
     let mut options = Vec::new();
     if let Some(sequence) = finish_failure_sequence {
         options.push(format!(
@@ -124,6 +141,9 @@ fn m3_world_time_test_injection_jvm_options(
         options.push(format!(
             "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence={sequence}"
         ));
+    }
+    if verify_failure_reload_block_air {
+        options.push("-Drsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir=true".into());
     }
     Ok(options)
 }
@@ -2107,6 +2127,9 @@ impl JavaCallbackRuntime {
                     .ok()
                     .as_deref(),
                 std::env::var(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)
+                    .ok()
+                    .as_deref(),
+                std::env::var(M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV)
                     .ok()
                     .as_deref(),
             )?);
@@ -5317,29 +5340,37 @@ mod m3_world_time_test_injection_tests {
     #[test]
     fn disconnect_and_finish_failure_can_share_one_exact_tick() {
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, None, None).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, None, None, None).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, Some("320"), None).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, Some("320"), None, None).unwrap(),
             ["-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320"]
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, None, Some("200")).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, None, Some("200"), None).unwrap(),
             ["-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=200"]
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("320")).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("320"), None).unwrap(),
             [
                 "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320",
                 "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=320",
             ]
         );
-        assert!(m3_world_time_test_injection_jvm_options(true, Some("320"), Some("200")).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(false, Some("320"), None).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(false, None, Some("320")).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(true, Some("0320"), None).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(true, None, Some("0")).is_err());
+        assert!(
+            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("200"), None).is_err()
+        );
+        assert!(m3_world_time_test_injection_jvm_options(false, Some("320"), None, None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(false, None, Some("320"), None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, Some("0320"), None, None).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, None, Some("0"), None).is_err());
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, None, Some("1")).unwrap(),
+            ["-Drsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir=true"]
+        );
+        assert!(m3_world_time_test_injection_jvm_options(false, None, None, Some("1")).is_err());
+        assert!(m3_world_time_test_injection_jvm_options(true, None, None, Some("true")).is_err());
     }
 }
 

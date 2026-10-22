@@ -385,6 +385,7 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
         || env::var_os("RS_FABRIC_M3_RUST_WORLD_TIME").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR").is_some()
     {
         Err("JVM runtime variables require the `jvm-callback` Cargo feature".into())
     } else {
