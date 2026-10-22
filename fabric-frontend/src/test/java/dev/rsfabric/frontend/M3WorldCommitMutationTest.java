@@ -90,6 +90,53 @@ final class M3WorldCommitMutationTest {
     }
 
     @Test
+    void callbackMutationAfterStagingIsPreservedAndRustMutationDoesNotStart() {
+        MutableWorld world = new MutableWorld(BEFORE);
+        world.write("fabric-callback-state");
+        AtomicBoolean mutationStarting = new AtomicBoolean();
+        AtomicBoolean unsafeRollback = new AtomicBoolean();
+
+        M3WorldCommitMutation.Result<String> result = M3WorldCommitMutation.apply(
+                world,
+                BEFORE,
+                DESIRED,
+                (receiptBefore, receiptAfter) -> {
+                    throw new AssertionError("a stale staged state must not request a receipt");
+                },
+                () -> mutationStarting.set(true),
+                () -> {},
+                () -> unsafeRollback.set(true));
+
+        assertFalse(result.accepted());
+        assertTrue(result.rollbackVerified());
+        assertEquals("expected-state-mismatch", result.failureReason());
+        assertEquals("fabric-callback-state", result.beforeState());
+        assertEquals("fabric-callback-state", world.read());
+        assertEquals(1, world.writeCount(), "only the simulated Fabric callback may write");
+        assertFalse(mutationStarting.get(), "save deferral must not be armed before a rejected CAS");
+        assertFalse(unsafeRollback.get(), "no rollback or chunk quarantine is needed before our write");
+    }
+
+    @Test
+    void compareAndSetMutationUsesTheCapturedStateWhenNoCallbackIntervenes() {
+        MutableWorld world = new MutableWorld(BEFORE);
+
+        M3WorldCommitMutation.Result<String> result = M3WorldCommitMutation.apply(
+                world,
+                BEFORE,
+                DESIRED,
+                (receiptBefore, receiptAfter) -> BEFORE.equals(receiptBefore) && DESIRED.equals(receiptAfter),
+                () -> {},
+                () -> {},
+                () -> {});
+
+        assertTrue(result.accepted());
+        assertEquals(BEFORE, result.beforeState());
+        assertEquals(DESIRED, world.read());
+        assertEquals(1, world.writeCount());
+    }
+
+    @Test
     void failedRestoreLeavesNoReceiptAndBlocksOnlyTheUnsafeChunkSave() {
         MutableWorld world = new MutableWorld(BEFORE) {
             @Override

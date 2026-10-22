@@ -46,7 +46,8 @@ public final class M3TickTransactionApplier {
 
     private sealed interface TickOperation permits MarkerFixtureTransaction, JavaWorldEmptyTick {}
 
-    private record MarkerFixtureTransaction(M3TickTransaction transaction, BlockState desiredState)
+    private record MarkerFixtureTransaction(
+            M3TickTransaction transaction, BlockState expectedBeforeState, BlockState desiredState)
             implements TickOperation {}
 
     private enum JavaWorldEmptyTick implements TickOperation {
@@ -516,6 +517,16 @@ public final class M3TickTransactionApplier {
                     expectedPosition);
             return false;
         }
+        final BlockState expectedBeforeState;
+        try {
+            expectedBeforeState = world.getBlockState(position);
+        } catch (RuntimeException | LinkageError error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TRANSACTION_REJECTED sequence=%d reason=before-state-read-failed error=%s%n",
+                    transaction.sequence(),
+                    error.getClass().getName());
+            return false;
+        }
         BlockState desiredState = switch (transaction.blockId()) {
             case "minecraft:gold_block" -> Blocks.GOLD_BLOCK.getDefaultState();
             case "minecraft:iron_block" -> Blocks.IRON_BLOCK.getDefaultState();
@@ -524,7 +535,7 @@ public final class M3TickTransactionApplier {
         PendingTickInput pending = new PendingTickInput(
                 server,
                 world,
-                new MarkerFixtureTransaction(transaction, desiredState),
+                new MarkerFixtureTransaction(transaction, expectedBeforeState, desiredState),
                 transaction.sequence(),
                 null);
         if (!pending.phase.stage(server, world, transaction.sequence())) {
@@ -678,6 +689,7 @@ public final class M3TickTransactionApplier {
                             currentWorld.setBlockState(position, state, 3);
                         }
                     },
+                    marker.expectedBeforeState(),
                     marker.desiredState(),
                     (beforeState, afterState) -> recordWorldCommitReceipt(
                             server, transaction, beforeState, afterState),
@@ -689,6 +701,23 @@ public final class M3TickTransactionApplier {
             applied = mutation.accepted();
             M3DeferredChunkUnloads.retry(currentWorld);
             if (!applied) {
+                if ("expected-state-mismatch".equals(mutation.failureReason())) {
+                    System.err.printf(
+                            "RS_FABRIC_M3_TRANSACTION_CONFLICT sequence=%d dimension=%s position=%s "
+                                    + "staged_state=%s staged_state_id=%d live_state=%s live_state_id=%d "
+                                    + "write_performed=false owner=java-callback%n",
+                            transaction.sequence(),
+                            transaction.dimension(),
+                            position,
+                            Registries.BLOCK.getId(marker.expectedBeforeState().getBlock()),
+                            Block.STATE_IDS.getRawId(marker.expectedBeforeState()),
+                            mutation.beforeState() == null
+                                    ? "unavailable"
+                                    : Registries.BLOCK.getId(mutation.beforeState().getBlock()),
+                            mutation.beforeState() == null
+                                    ? -1
+                                    : Block.STATE_IDS.getRawId(mutation.beforeState()));
+                }
                 System.err.printf(
                         "RS_FABRIC_M3_TRANSACTION_MUTATION_REJECTED sequence=%d rollback_verified=%s "
                                 + "chunk_save_blocked=%s reason=%s%n",

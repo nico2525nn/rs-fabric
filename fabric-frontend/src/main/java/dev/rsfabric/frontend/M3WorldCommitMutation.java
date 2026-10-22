@@ -20,7 +20,7 @@ final class M3WorldCommitMutation {
     private M3WorldCommitMutation() {}
 
     static <S> Result<S> apply(StateAccess<S> world, S desiredState, ReceiptRecorder<S> receiptRecorder) {
-        return apply(world, desiredState, receiptRecorder, () -> {}, () -> {}, () -> {});
+        return apply(world, null, false, desiredState, receiptRecorder, () -> {}, () -> {}, () -> {});
     }
 
     static <S> Result<S> apply(
@@ -28,11 +28,50 @@ final class M3WorldCommitMutation {
             S desiredState,
             ReceiptRecorder<S> receiptRecorder,
             Runnable onUnverifiedRollback) {
-        return apply(world, desiredState, receiptRecorder, () -> {}, () -> {}, onUnverifiedRollback);
+        return apply(world, null, false, desiredState, receiptRecorder, () -> {}, () -> {}, onUnverifiedRollback);
     }
 
     static <S> Result<S> apply(
             StateAccess<S> world,
+            S expectedBeforeState,
+            S desiredState,
+            ReceiptRecorder<S> receiptRecorder,
+            Runnable onMutationStarting,
+            Runnable onVerifiedRollback,
+            Runnable onUnverifiedRollback) {
+        return apply(
+                world,
+                expectedBeforeState,
+                true,
+                desiredState,
+                receiptRecorder,
+                onMutationStarting,
+                onVerifiedRollback,
+                onUnverifiedRollback);
+    }
+
+    static <S> Result<S> apply(
+            StateAccess<S> world,
+            S desiredState,
+            ReceiptRecorder<S> receiptRecorder,
+            Runnable onMutationStarting,
+            Runnable onVerifiedRollback,
+            Runnable onUnverifiedRollback) {
+        return apply(
+                world,
+                null,
+                false,
+                desiredState,
+                receiptRecorder,
+                onMutationStarting,
+                onVerifiedRollback,
+                onUnverifiedRollback);
+    }
+
+    private static <S> Result<S> apply(
+            StateAccess<S> world,
+            S expectedBeforeState,
+            boolean requireExpectedBeforeState,
             S desiredState,
             ReceiptRecorder<S> receiptRecorder,
             Runnable onMutationStarting,
@@ -49,6 +88,9 @@ final class M3WorldCommitMutation {
         }
         if (beforeState == null || desiredState == null) {
             return new Result<>(false, beforeState, null, false, "null-state");
+        }
+        if (requireExpectedBeforeState && !Objects.equals(expectedBeforeState, beforeState)) {
+            return new Result<>(false, beforeState, null, true, "expected-state-mismatch");
         }
 
         S appliedState = null;
