@@ -9,16 +9,23 @@ public final class M3AcknowledgedTickPostCommit {
      * callbacks. A queued callback persists its exact chunk first when needed; the enclosing server
      * save result alone cannot release that chunk's unload hold.
      */
-    public static void finish(
+    public static boolean finish(
             Object server,
             long sequence,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
+        M3WorldTimeSaveFence.Acknowledgement timeAcknowledgement =
+                M3WorldTimeSaveFence.acknowledge(server, sequence);
+        if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REJECTED) {
+            return false;
+        }
         boolean deferredSaveRequested =
                 M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
-        if (deferredSaveRequested) {
+        if (deferredSaveRequested
+                || timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE) {
             replayDeferredWorldSave.run();
         }
         retryDeferredChunkUnloads.run();
+        return true;
     }
 }

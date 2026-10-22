@@ -1008,6 +1008,7 @@ struct Phase4CallbackState {
     phase7_probe: bool,
     phase10_probe: bool,
     phase8_world_state_probe: bool,
+    m3_rust_world_time_finish_failure_probe: bool,
     m3_tick_gate: Option<M3TickGate<'static>>,
     phase8_promotion_context: Option<Phase8PromotionContext>,
     phase8_promotion_saved_state: Mutex<Option<Phase8PromotionSavedState>>,
@@ -1028,6 +1029,7 @@ impl Phase4CallbackState {
         phase7_probe: bool,
         phase10_probe: bool,
         phase8_world_state_probe: bool,
+        m3_rust_world_time_finish_failure_probe: bool,
         phase8_promotion_context: Option<Phase8PromotionContext>,
         m3_tick_gate: Option<M3TickGate<'static>>,
     ) -> Self {
@@ -1050,6 +1052,7 @@ impl Phase4CallbackState {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_finish_failure_probe,
             m3_tick_gate,
             phase8_promotion_context,
             phase8_promotion_saved_state: Mutex::new(None),
@@ -1708,6 +1711,19 @@ impl Phase4CallbackState {
     }
 }
 
+fn expected_rust_world_time_finish_failure_stop(
+    probe_enabled: bool,
+    failure: Option<TickGateFault>,
+    granted_ticks: u64,
+    acknowledged_ticks: u64,
+    has_pending_request: bool,
+) -> bool {
+    probe_enabled
+        && failure == Some(TickGateFault::Cancelled)
+        && granted_ticks == acknowledged_ticks.saturating_add(1)
+        && !has_pending_request
+}
+
 /// Persistent handle for the optional JVM island used by the runtime.
 #[derive(bevy_ecs::prelude::Resource)]
 pub struct JavaCallbackRuntime {
@@ -1733,6 +1749,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_tick_gate: bool,
     pub m3_java_world_authority: bool,
     pub m3_rust_world_time: bool,
+    pub m3_rust_world_time_finish_failure: bool,
 }
 
 impl JavaCallbackRuntime {
@@ -1781,6 +1798,7 @@ impl JavaCallbackRuntime {
             m3_tick_gate: m3_tick_gate_probe,
             m3_java_world_authority: m3_java_world_authority_probe,
             m3_rust_world_time: m3_rust_world_time_probe,
+            m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
         } = probes;
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
@@ -1817,6 +1835,9 @@ impl JavaCallbackRuntime {
         }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
+        }
+        if m3_rust_world_time_finish_failure_probe && !m3_rust_world_time_probe {
+            return Err("M3 world-time finish-failure probe requires Rust-owned world time".into());
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -2011,6 +2032,27 @@ impl JavaCallbackRuntime {
             }
             if m3_rust_world_time_probe {
                 jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
+            }
+            if let Ok(sequence) =
+                std::env::var("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE")
+            {
+                if !m3_rust_world_time_probe {
+                    return Err(
+                        "world-time finish failure injection requires the Rust-world-time probe"
+                            .into(),
+                    );
+                }
+                let parsed = sequence.parse::<u64>().map_err(|error| {
+                    format!("world-time finish failure injection sequence is invalid: {error}")
+                })?;
+                if parsed == 0 || parsed.to_string() != sequence {
+                    return Err(
+                        "world-time finish failure injection sequence is not canonical".into(),
+                    );
+                }
+                jvm_options.push(format!(
+                    "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={parsed}"
+                ));
             }
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
@@ -2223,6 +2265,7 @@ impl JavaCallbackRuntime {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_finish_failure_probe,
             promotion_context,
             m3_tick_gate,
         ));
@@ -3380,10 +3423,18 @@ extern "system" fn phase4_server_stopped<'local>(
                         Err("Fabric server-stopped lifecycle callback was repeated".into())
                     } else {
                         callbacks.server_started.store(false, Ordering::Release);
-                        let tick_gate_closed_cleanly = callbacks
-                            .m3_tick_gate
-                            .as_ref()
-                            .is_none_or(|gate| gate.close_after_server_stop());
+                        let tick_gate_closed_cleanly = callbacks.m3_tick_gate.as_ref().is_none_or(|gate| {
+                            let closed_cleanly = gate.close_after_server_stop();
+                            let expected_world_time_finish_failure =
+                                expected_rust_world_time_finish_failure_stop(
+                                    callbacks.m3_rust_world_time_finish_failure_probe,
+                                    gate.failure(),
+                                    gate.granted_ticks(),
+                                    gate.acknowledged_ticks(),
+                                    gate.has_pending_request(),
+                                );
+                            closed_cleanly || expected_world_time_finish_failure
+                        });
                         let mut handles = callbacks
                             .phase6_handles
                             .lock()
@@ -5342,11 +5393,51 @@ mod jni_owner_thread_tests {
 mod phase4_stop_lifecycle_tests {
     use std::sync::atomic::Ordering;
 
-    use super::Phase4CallbackState;
+    use super::{expected_rust_world_time_finish_failure_stop, Phase4CallbackState};
+    use crate::tick_authority::TickGateFault;
+
+    #[test]
+    fn expected_world_time_failure_stop_requires_one_cancelled_unacknowledged_grant() {
+        assert!(expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            false,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::PermitDeadlineExpired),
+            41,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            42,
+            40,
+            false,
+        ));
+        assert!(!expected_rust_world_time_finish_failure_stop(
+            true,
+            Some(TickGateFault::Cancelled),
+            41,
+            40,
+            true,
+        ));
+    }
 
     #[test]
     fn stop_is_pending_until_the_post_cleanup_callback_completes() {
-        let callbacks = Phase4CallbackState::new(false, false, false, None, None);
+        let callbacks = Phase4CallbackState::new(false, false, false, false, None, None);
 
         assert!(!callbacks.server_stop_pending());
         callbacks.server_stopped.store(true, Ordering::Release);

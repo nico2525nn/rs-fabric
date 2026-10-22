@@ -1,0 +1,185 @@
+package dev.rsfabric.frontend;
+
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * Prevents persistence of a live world-time tick until its Rust permit is acknowledged.
+ * A rejected time transition poisons the current server's save path until process exit,
+ * because scheduled-event callbacks may already have changed state beyond the clock fields.
+ */
+public final class M3WorldTimeSaveFence {
+    public enum SaveDecision {
+        ALLOW,
+        DEFER,
+        QUARANTINE
+    }
+
+    public enum Acknowledgement {
+        NOT_MANAGED,
+        COMPLETE,
+        REPLAY_DEFERRED_SAVE,
+        REJECTED
+    }
+
+    private static final class State {
+        private long pendingSequence;
+        private boolean deferredSave;
+        private boolean quarantined;
+        private boolean chunkQuarantineReported;
+    }
+
+    private static final Map<Object, State> STATES = new WeakHashMap<>();
+
+    private M3WorldTimeSaveFence() {}
+
+    /** Arms the whole-server persistence fence before this Rust-owned tick can mutate the world. */
+    public static synchronized boolean begin(Object server, long sequence) {
+        requireServerAndSequence(server, sequence);
+        State state = STATES.computeIfAbsent(server, ignored -> new State());
+        if (state.quarantined) {
+            return false;
+        }
+        if (state.pendingSequence != 0) {
+            quarantine(state, state.pendingSequence, "overlapping-world-time-ticks");
+            return false;
+        }
+        state.pendingSequence = sequence;
+        return true;
+    }
+
+    /** Defers periodic saveAll calls and quarantines a flush request made inside an open tick. */
+    public static synchronized SaveDecision beforeServerSave(Object server, boolean flush) {
+        if (server == null) {
+            return SaveDecision.ALLOW;
+        }
+        State state = STATES.get(server);
+        if (state == null) {
+            return SaveDecision.ALLOW;
+        }
+        if (state.quarantined) {
+            return SaveDecision.QUARANTINE;
+        }
+        if (state.pendingSequence == 0) {
+            return SaveDecision.ALLOW;
+        }
+        state.deferredSave = true;
+        if (flush) {
+            quarantine(state, state.pendingSequence, "flush-requested-before-tick-acknowledgement");
+            return SaveDecision.QUARANTINE;
+        }
+        return SaveDecision.DEFER;
+    }
+
+    /** Blocks direct per-world saves during an open tick or after the tick has been rejected. */
+    public static synchronized SaveDecision beforeWorldSave(Object server) {
+        return beforeWorldPersistence(server);
+    }
+
+    /** Blocks direct chunk serialization that can bypass ServerWorld.save during shutdown. */
+    public static synchronized SaveDecision beforeChunkSave(Object server) {
+        SaveDecision decision = beforeWorldPersistence(server);
+        if (decision == SaveDecision.QUARANTINE) {
+            State state = STATES.get(server);
+            if (state != null && !state.chunkQuarantineReported) {
+                state.chunkQuarantineReported = true;
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=%d%n",
+                        state.pendingSequence);
+            }
+        }
+        return decision;
+    }
+
+    private static SaveDecision beforeWorldPersistence(Object server) {
+        if (server == null) {
+            return SaveDecision.ALLOW;
+        }
+        State state = STATES.get(server);
+        if (state == null) {
+            return SaveDecision.ALLOW;
+        }
+        if (state.quarantined) {
+            return SaveDecision.QUARANTINE;
+        }
+        if (state.pendingSequence == 0) {
+            return SaveDecision.ALLOW;
+        }
+        state.deferredSave = true;
+        return SaveDecision.DEFER;
+    }
+
+    /** Quarantines all persistence for this server after any partially applied time transaction. */
+    public static synchronized void reject(Object server, long sequence, String reason) {
+        requireServerAndSequence(server, sequence);
+        State state = STATES.get(server);
+        if (state == null) {
+            return;
+        }
+        quarantine(state, sequence, reason);
+    }
+
+    /** Releases the fence only for the exact Rust-acknowledged tick. */
+    public static synchronized Acknowledgement acknowledge(Object server, long sequence) {
+        requireServerAndSequence(server, sequence);
+        State state = STATES.get(server);
+        if (state == null) {
+            return Acknowledgement.NOT_MANAGED;
+        }
+        if (state.quarantined || state.pendingSequence != sequence) {
+            if (!state.quarantined) {
+                quarantine(state, sequence, "acknowledgement-sequence-mismatch");
+            }
+            return Acknowledgement.REJECTED;
+        }
+        state.pendingSequence = 0;
+        if (state.deferredSave) {
+            return Acknowledgement.REPLAY_DEFERRED_SAVE;
+        }
+        STATES.remove(server);
+        return Acknowledgement.COMPLETE;
+    }
+
+    /** Clears a deferred replay only after Minecraft reports that the complete server save succeeded. */
+    public static synchronized void completeDeferredSave(Object server) {
+        if (server == null) {
+            throw new IllegalArgumentException("deferred world-time save completion requires a server");
+        }
+        State state = STATES.get(server);
+        if (state == null || state.quarantined || state.pendingSequence != 0) {
+            return;
+        }
+        state.deferredSave = false;
+        STATES.remove(server);
+    }
+
+    public static synchronized boolean isQuarantined(Object server) {
+        State state = server == null ? null : STATES.get(server);
+        return state != null && state.quarantined;
+    }
+
+    public static synchronized long pendingSequence(Object server) {
+        State state = server == null ? null : STATES.get(server);
+        return state == null ? 0 : state.pendingSequence;
+    }
+
+    private static void quarantine(State state, long sequence, String reason) {
+        if (state.quarantined) {
+            return;
+        }
+        state.quarantined = true;
+        if (state.pendingSequence == 0) {
+            state.pendingSequence = sequence;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=%d reason=%s%n",
+                sequence,
+                reason);
+    }
+
+    private static void requireServerAndSequence(Object server, long sequence) {
+        if (server == null || sequence <= 0) {
+            throw new IllegalArgumentException("world-time save fence requires a server and positive sequence");
+        }
+    }
+}

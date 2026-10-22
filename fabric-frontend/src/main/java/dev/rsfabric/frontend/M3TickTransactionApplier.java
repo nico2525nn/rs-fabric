@@ -35,6 +35,10 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
     private static final String JAVA_WORLD_AUTHORITY = "rsfabric.m3.javaWorldAuthority";
     private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
+    private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
+            "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
+    private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
+    private static final BlockPos WORLD_TIME_FINISH_FAILURE_POSITION = new BlockPos(0, 300, 0);
     private static volatile BlockPos markerPosition;
     private static volatile BlockPos persistencePosition;
     private static volatile BlockPos interactionPosition;
@@ -43,6 +47,7 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
     private static final AtomicLong RUST_WORLD_TIME_DOMAIN_TICKS = new AtomicLong();
+    private static final AtomicLong INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE = new AtomicLong();
     private static final Map<String, Long> JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, long[]> JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION = new TreeMap<>();
     private static final Map<String, M3WorldOwnership.Assignment> FIRST_WORLD_OWNER_ASSIGNMENTS = new TreeMap<>();
@@ -648,6 +653,14 @@ public final class M3TickTransactionApplier {
                     permit.sequence());
             return false;
         }
+        if (pending.rustOwnsTime("minecraft:overworld")
+                && !M3WorldTimeSaveFence.begin(server, permit.sequence())) {
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d reason=persistence-fence-unavailable%n",
+                    permit.sequence());
+            return false;
+        }
         PENDING_TICK.set(pending);
         JAVA_WORLD_OWNER_MAP_TICKS.incrementAndGet();
         if (permit.sequence() == 1) {
@@ -995,6 +1008,8 @@ public final class M3TickTransactionApplier {
                 || worldProperties == null
                 || pending.worldDomainTrace == null) {
             pending.phase.fail();
+            M3WorldTimeSaveFence.reject(
+                    pending.server, pending.sequence, "world-time-active-domain-identity-rejected");
             return WorldTimeAction.REJECTED;
         }
         try {
@@ -1024,7 +1039,10 @@ public final class M3TickTransactionApplier {
             // Match ServerWorld.tickTime bytecode: update game time, then process the
             // server's scheduled events using that exact value.
             worldProperties.setTime(gameTime.after());
+            scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
+
+            injectWorldTimeFinishFailureIfRequested(pending.sequence);
 
             long dayTimeBefore = worldProperties.getTimeOfDay();
             boolean doDaylightCycle = worldProperties.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE);
@@ -1054,6 +1072,7 @@ public final class M3TickTransactionApplier {
                     ? invocation.getCause()
                     : error;
             pending.phase.fail();
+            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-transaction-rejected");
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d dimension=%s reason=transaction-failed error=%s%n",
                     pending.sequence,
@@ -1114,6 +1133,68 @@ public final class M3TickTransactionApplier {
                     dayTimeBefore,
                     dayTimeAfter,
                     doDaylightCycle);
+        }
+    }
+
+    private static long configuredWorldTimeFinishFailureSequence() {
+        String configured = System.getProperty(WORLD_TIME_FINISH_FAILURE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time finish failure injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time finish failure injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static void scheduleWorldTimeFinishFailureEventIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        if (configuredWorldTimeFinishFailureSequence() != pending.sequence) {
+            return;
+        }
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_FINISH_FAILURE_EVENT,
+                triggerTime,
+                (server, scheduledEvents, eventTime) -> {
+                    ServerWorld world = server.getOverworld();
+                    BlockState before = world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION);
+                    if (!before.isAir()
+                            || !world.setBlockState(
+                                    WORLD_TIME_FINISH_FAILURE_POSITION, Blocks.GOLD_BLOCK.getDefaultState(), 3)
+                            || !world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).isOf(Blocks.GOLD_BLOCK)) {
+                        throw new IllegalStateException("M3 world-time scheduled failure probe could not mutate its chunk");
+                    }
+                    System.err.printf(
+                            "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=%d event=%s "
+                                    + "scheduled_time=%d dimension=%s position=%s before=%s after=%s%n",
+                            pending.sequence,
+                            WORLD_TIME_FINISH_FAILURE_EVENT,
+                            eventTime,
+                            world.getRegistryKey().getValue(),
+                            WORLD_TIME_FINISH_FAILURE_POSITION,
+                            Registries.BLOCK.getId(before.getBlock()),
+                            Registries.BLOCK.getId(world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).getBlock()));
+                });
+    }
+
+    private static void injectWorldTimeFinishFailureIfRequested(long sequence) {
+        long requestedSequence = configuredWorldTimeFinishFailureSequence();
+        if (requestedSequence == 0) {
+            return;
+        }
+        if (sequence == requestedSequence
+                && INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.compareAndSet(0, sequence)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=%d "
+                            + "stage=after-game-time-and-scheduled-events%n",
+                    sequence);
+            throw new IllegalStateException("injected M3 world-time finish failure after game-time commit");
         }
     }
 
@@ -1391,6 +1472,9 @@ public final class M3TickTransactionApplier {
                 && server.isOnThread()
                 && pending.phase.complete(server);
         PENDING_TICK.remove();
+        if (!complete && pending.rustOwnsTime("minecraft:overworld")) {
+            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-tick-phase-incomplete");
+        }
         if (!complete) {
             System.err.printf(
                     "RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return sequence=%d reason=phase-incomplete%n",
@@ -1417,6 +1501,7 @@ public final class M3TickTransactionApplier {
         JAVA_WORLD_NOOP_TICKS.set(0);
         JAVA_WORLD_OWNER_MAP_TICKS.set(0);
         RUST_WORLD_TIME_DOMAIN_TICKS.set(0);
+        INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.set(0);
         JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.clear();
         JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();
         FIRST_WORLD_OWNER_ASSIGNMENTS.clear();
