@@ -934,16 +934,30 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(m3_failure_drain_is_bounded(80, 82))
 
     def test_m3_region_write_crash_requires_exact_write_before_halt_and_no_receipt(self):
-        target_write = "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=0 chunk_z=0"
+        intent = (
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=2 chunk_x=0 chunk_z=0 "
+            "file_force=true directory_force=true"
+        )
+        forced_region = (
+            "RS_FABRIC_M3_REGION_WRITE_FORCED revision=2 chunk_x=0 chunk_z=0 "
+            "file_force=true directory_force=true"
+        )
+        target_write = (
+            "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=0 chunk_z=0 "
+            "region_file_force=true region_directory_force=true"
+        )
         halt = (
             "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
-            "participant_commit_recorded=false chunk_x=0 chunk_z=0"
+            "region_file_force=true region_directory_force=true participant_commit_recorded=false "
+            "chunk_x=0 chunk_z=0"
         )
         valid = "\n".join(
             (
                 "RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x=4 chunk_z=5",
                 "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2",
                 "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=2 required_ticks=2",
+                intent,
+                forced_region,
                 target_write,
                 halt,
             )
@@ -956,6 +970,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 76,
             )
         )
+        self.assertFalse(m3_region_write_crash_evidence_matches(valid.replace(forced_region, ""), 76))
         self.assertFalse(
             m3_region_write_crash_evidence_matches(
                 valid.replace(halt, "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=2 revision=2\n" + halt),
