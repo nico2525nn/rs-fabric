@@ -123,7 +123,44 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         // VersionedChunkStorage.setNbt discards StorageIoWorker's future. Vanilla's completeAll
         // joins that worker; do it for the guarded marker before advancing its durable receipt.
         try {
+            M3WorldCommitPersistentState.injectRegionWorkerJoinFailureOnceForTest();
             ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+        } catch (RuntimeException error) {
+            try {
+                M3WorldCommitPersistentState.recordRegionWriteFailure(server, world, chunk, error);
+            } catch (RuntimeException latchError) {
+                error.addSuppressed(latchError);
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED chunk_x=%d chunk_z=%d error=%s "
+                            + "retry=bounded-reserialize restart_reconciliation_required=true%n",
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    error.getClass().getName());
+            server.stop(false);
+            try {
+                // setNbt discards its worker future. Re-serialize and enqueue a fresh write so a
+                // transient worker failure gets an actual second write during server shutdown,
+                // where another normal tick (and its deferred-unload retry) will not run.
+                ((ThreadedAnvilChunkStorage) (Object) this).setNbt(
+                        chunk.getPos(), ChunkSerializer.serialize(world, chunk));
+                ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+                System.err.printf(
+                        "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED chunk_x=%d chunk_z=%d "
+                                + "attempt=1 reserialized=true durable_receipt=false%n",
+                        chunk.getPos().x,
+                        chunk.getPos().z);
+            } catch (RuntimeException retryError) {
+                error.addSuppressed(retryError);
+                System.err.printf(
+                        "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_FAILED chunk_x=%d chunk_z=%d "
+                                + "attempt=1 save_result=failed wal_reconciliation_required=true%n",
+                        chunk.getPos().x,
+                        chunk.getPos().z);
+                throw error;
+            }
+        }
+        try {
             M3WorldCommitPersistentState.forceCompletedRegionWrite(server, world, chunk);
         } catch (RuntimeException error) {
             try {
@@ -186,7 +223,19 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         // Vanilla converts serializer failures to a false result; record that exact result here.
         boolean guarded = M3GuardedChunkSaveResult.complete(
                 world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
-        if (!saved || !guarded) {
+        if (!saved) {
+            if (guarded
+                    && M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(
+                            world.getServer(), world, chunk)) {
+                System.err.printf(
+                        "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RETAINED chunk_x=%d chunk_z=%d "
+                                + "vanilla_save_completed=false dirty=true retry_protected=true%n",
+                        chunk.getPos().x,
+                        chunk.getPos().z);
+            }
+            return;
+        }
+        if (!guarded) {
             return;
         }
         if (M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(world.getServer(), world, chunk)) {
