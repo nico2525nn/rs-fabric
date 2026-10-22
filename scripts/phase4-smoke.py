@@ -45,6 +45,10 @@ M3_PLAYER_PERSISTENCE_SEED_MODE = "m3-player-persistence-seed"
 M3_PLAYER_PERSISTENCE_RELOAD_MODE = "m3-player-persistence-reload"
 M3_WORLD_COMMIT_RESTART_SEED_MODE = "m3-world-commit-restart-seed"
 M3_WORLD_COMMIT_RESTART_RELOAD_MODE = "m3-world-commit-restart-reload"
+M3_WORLD_COMMIT_FORCE_FAILURE_MODE = "m3-world-commit-region-force-failure"
+M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE = "m3-world-commit-region-force-failure-reload"
+M3_WORLD_COMMIT_WORKER_FAILURE_MODE = "m3-world-commit-region-worker-failure"
+M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE = "m3-world-commit-region-worker-failure-reload"
 M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
@@ -1754,6 +1758,8 @@ def launch_scenario(
     m3_chunk_serializer_crash=False,
     m3_chunk_serializer_queued_crash=False,
     m3_chunk_region_write_crash=False,
+    m3_region_force_failure=False,
+    m3_region_worker_failure=False,
     m3_world_commit_restart_phase=None,
 ):
     persistence_manifest = None
@@ -1850,7 +1856,11 @@ def launch_scenario(
             f"playerdata_sha256={manifest['playerdata_sha256']}",
             flush=True,
         )
-    elif m3_world_commit_restart_phase == "reload":
+    elif m3_world_commit_restart_phase in (
+        "reload",
+        "region-force-failure-reload",
+        "region-worker-failure-reload",
+    ):
         if mode != "m3-tick-gate" or existing_run_directory is None:
             raise RuntimeError("M3 world-commit reload requires its original marker-fixture scenario")
         run_directory = Path(existing_run_directory)
@@ -2086,6 +2096,8 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE", None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH", None)
     environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -2138,6 +2150,10 @@ def launch_scenario(
         environment["RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH"] = "1"
     if mode == "m3-tick-gate" and m3_chunk_region_write_crash:
         environment["RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH"] = "1"
+    if mode == "m3-tick-gate" and m3_region_force_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "region-directory"
+    if mode == "m3-tick-gate" and m3_region_worker_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE"] = "once"
 
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
@@ -3473,7 +3489,82 @@ def launch_scenario(
                         "M3 world-commit restart did not report its final receipt and unique first-tick receipt"
                     )
                 first_receipt = first_receipts[0]
-                if m3_world_commit_restart_phase == "seed":
+                if m3_world_commit_restart_phase in ("region-force-failure", "region-worker-failure"):
+                    failed_revision = int(final_commit.group("revision"))
+                    common_failure = (
+                        baseline_restored
+                        or baseline_accepted
+                        or int(final_commit.group("baseline_revision")) != 0
+                        or int(final_commit.group("sequence")) != java_acks
+                        or failed_revision != java_acks
+                        or final_commit.group("durable") != "false"
+                        or int(final_commit.group("durable_revision")) >= failed_revision
+                        or first_receipt[0] == ""
+                        or int(first_receipt[3]) != 1
+                        or tuple(map(int, first_receipt[5:8])) != expected_marker_position
+                        or any(int(receipt[2]) == failed_revision for receipt in durable_receipts)
+                        or any(int(accepted[1]) == failed_revision for accepted in durable_accepts)
+                        or f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision} " not in combined
+                        or "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED " not in combined
+                    )
+                    if m3_world_commit_restart_phase == "region-force-failure":
+                        failure_evidence = (
+                            "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=directory"
+                            in combined
+                            and "RS_FABRIC_M3_DURABILITY_FORCE_FAILED artifact=region boundary=directory"
+                            in combined
+                            and "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED " in combined
+                            and markers_are_ordered(
+                                combined,
+                                (
+                                    f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
+                                    "RS_FABRIC_M3_DURABILITY_FORCE_FAILURE_INJECTED artifact=region boundary=directory",
+                                    f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
+                                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED ",
+                                    "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED ",
+                                ),
+                            )
+                        )
+                        failure_description = "directory-force failure"
+                    else:
+                        failure_evidence = (
+                            combined.count("RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ") == 1
+                            and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED " in combined
+                            and "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED " in combined
+                            and re.search(
+                                rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ", combined
+                            )
+                            is not None
+                            and markers_are_ordered(
+                                combined,
+                                (
+                                    f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
+                                    "RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ",
+                                    f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
+                                    "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED ",
+                                    "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED ",
+                                    f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ",
+                                    "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED ",
+                                ),
+                            )
+                        )
+                        failure_description = "worker-join failure and retry"
+                    if common_failure or not failure_evidence:
+                        raise AssertionError(
+                            f"M3 region {failure_description} did not retain the pending receipt and block durable ACKs: "
+                            f"final={final_commit.groupdict()} receipts={durable_receipts} accepts={durable_accepts}"
+                        )
+                    world_commit_restart_seed_data = {
+                        "schema": 1,
+                        "world_id": first_receipt[0],
+                        "sequence": int(final_commit.group("sequence")),
+                        "revision": failed_revision,
+                        "dimension": final_commit.group("dimension"),
+                        "position": [int(final_commit.group(axis)) for axis in ("x", "y", "z")],
+                        "after_block_id": final_commit.group("after"),
+                        "after_state_id": int(final_commit.group("after_state_id")),
+                    }
+                elif m3_world_commit_restart_phase == "seed":
                     durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
@@ -3528,7 +3619,11 @@ def launch_scenario(
                         "after_block_id": final_commit.group("after"),
                         "after_state_id": int(final_commit.group("after_state_id")),
                     }
-                elif m3_world_commit_restart_phase == "reload":
+                elif m3_world_commit_restart_phase in (
+                    "reload",
+                    "region-force-failure-reload",
+                    "region-worker-failure-reload",
+                ):
                     manifest = world_commit_restart_manifest_data
                     restored = baseline_restored[0] if len(baseline_restored) == 1 else None
                     durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
@@ -3582,6 +3677,20 @@ def launch_scenario(
                         ),
                     ):
                         raise AssertionError("M3 world-commit baseline was not restored before the first new tick")
+                    if m3_world_commit_restart_phase in (
+                        "region-force-failure-reload",
+                        "region-worker-failure-reload",
+                    ):
+                        promotion = re.search(
+                            r"RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted "
+                            r"revision=(\d+) live_matches=pending",
+                            combined,
+                        )
+                        if not promotion or int(promotion.group(1)) != manifest["revision"]:
+                            raise AssertionError(
+                                "M3 failed region-force restart did not promote the exact pending candidate "
+                                f"revision={manifest['revision']} evidence={promotion and promotion.group(0)}"
+                            )
                 elif m3_world_commit_restart_phase == "region-write-crash-reload":
                     manifest = world_commit_restart_manifest_data
                     recovered_promotion = re.search(
@@ -4554,7 +4663,7 @@ def launch_scenario(
         region_file = m3_persistence_region_file(
             run_directory,
             tuple(world_commit_restart_seed_data["position"])
-            if m3_world_commit_restart_phase == "seed"
+            if m3_world_commit_restart_phase in ("seed", "region-force-failure", "region-worker-failure")
             else tuple(world_commit_restart_manifest_data["position"]),
         )
         for path in (world_identity, participant_file, level_data, region_file):
@@ -4564,9 +4673,33 @@ def launch_scenario(
         identity_digest = sha256_file(world_identity)
         participant_digest = sha256_file(participant_file)
         region_digest = sha256_file(region_file)
-        if m3_world_commit_restart_phase == "seed":
+        if m3_world_commit_restart_phase in ("seed", "region-force-failure", "region-worker-failure"):
             if world_commit_restart_seed_data is None:
                 raise AssertionError("M3 world-commit seed lost its validated final receipt")
+            if m3_world_commit_restart_phase in ("region-force-failure", "region-worker-failure"):
+                try:
+                    participant_data = read_compressed_nbt(participant_file).get("data")
+                    pending = m3_persisted_receipt_fields(
+                        participant_data.get("pending_receipt") if isinstance(participant_data, dict) else None
+                    )
+                except (OSError, ValueError, EOFError) as error:
+                    raise AssertionError(f"M3 failed region-force participant has no valid pending WAL: {error}") from error
+                if (
+                    not isinstance(participant_data, dict)
+                    or participant_data.get("schema") != 3
+                    or pending[2] != world_commit_restart_seed_data["world_id"]
+                    or int(pending[5]) != world_commit_restart_seed_data["sequence"]
+                    or int(pending[6]) != world_commit_restart_seed_data["revision"]
+                    or pending[7] != "minecraft:overworld"
+                    or tuple(map(int, pending[8:11])) != tuple(world_commit_restart_seed_data["position"])
+                    or pending[13] != world_commit_restart_seed_data["after_block_id"]
+                    or int(pending[14]) != world_commit_restart_seed_data["after_state_id"]
+                ):
+                    raise AssertionError(
+                        "M3 shutdown rewrote or lost the exact pending region-force receipt: "
+                        f"schema={participant_data and participant_data.get('schema')} pending={pending} "
+                        f"expected={world_commit_restart_seed_data}"
+                    )
             manifest = {
                 **world_commit_restart_seed_data,
                 "world_identity_sha256": identity_digest,
@@ -4667,6 +4800,8 @@ def selected_smoke_modes(
     m3_chunk_serializer_failure=False,
     m3_world_commit_restart=False,
     m3_chunk_serializer_crash_restart=False,
+    m3_region_force_failure_restart=False,
+    m3_region_worker_failure_restart=False,
 ):
     if (
         m3_tick_gate
@@ -4683,6 +4818,8 @@ def selected_smoke_modes(
         or m3_player_persistence
         or m3_world_commit_restart
         or m3_chunk_serializer_crash_restart
+        or m3_region_force_failure_restart
+        or m3_region_worker_failure_restart
         or m3_player_session_failure
         or m3_player_session_setup_failure
         or m3_player_session_bind_failure
@@ -4737,6 +4874,10 @@ def selected_smoke_modes(
                 M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
                 M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE,
             ))
+        if m3_region_force_failure_restart:
+            modes.extend((M3_WORLD_COMMIT_FORCE_FAILURE_MODE, M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE))
+        if m3_region_worker_failure_restart:
+            modes.extend((M3_WORLD_COMMIT_WORKER_FAILURE_MODE, M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE))
         if m3_player_session_failure:
             modes.append("m3-player-session-failure")
         if m3_player_session_setup_failure:
@@ -4812,6 +4953,8 @@ def run_smoke(
     m3_chunk_serializer_failure=False,
     m3_world_commit_restart=False,
     m3_chunk_serializer_crash_restart=False,
+    m3_region_force_failure_restart=False,
+    m3_region_worker_failure_restart=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -4842,6 +4985,8 @@ def run_smoke(
         m3_chunk_serializer_failure,
         m3_world_commit_restart,
         m3_chunk_serializer_crash_restart,
+        m3_region_force_failure_restart,
+        m3_region_worker_failure_restart,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -5021,6 +5166,8 @@ def run_smoke(
     phase10_run_directory = None
     m3_persistence_run_directory = None
     m3_world_commit_restart_run_directory = None
+    m3_world_commit_force_failure_run_directory = None
+    m3_world_commit_worker_failure_run_directory = None
     m3_world_commit_crash_run_directory = None
     m3_world_commit_queued_crash_run_directory = None
     m3_world_commit_region_write_crash_run_directory = None
@@ -5034,6 +5181,10 @@ def run_smoke(
             else "queued-crash-reload" if mode == M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE
             else "region-write-crash" if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE
             else "region-write-crash-reload" if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE
+            else "region-force-failure" if mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE
+            else "region-force-failure-reload" if mode == M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE
+            else "region-worker-failure" if mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE
+            else "region-worker-failure-reload" if mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE
             else None
         )
         launch_mode = "m3-tick-gate" if m3_world_commit_restart_phase else mode
@@ -5057,6 +5208,8 @@ def run_smoke(
                     M3_WORLD_COMMIT_CRASH_MODE,
                     M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
                     M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
+                    M3_WORLD_COMMIT_FORCE_FAILURE_MODE,
+                    M3_WORLD_COMMIT_WORKER_FAILURE_MODE,
                 )
             ),
             existing_run_directory=(
@@ -5071,6 +5224,10 @@ def run_smoke(
                 if mode == M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE
                 else m3_world_commit_region_write_crash_run_directory
                 if mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE
+                else m3_world_commit_force_failure_run_directory
+                if mode == M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE
+                else m3_world_commit_worker_failure_run_directory
+                if mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE
                 else None
             ),
             java_world_authority_ticks=(
@@ -5080,6 +5237,8 @@ def run_smoke(
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE),
             m3_chunk_region_write_crash=(mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE),
+            m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
+            m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
             m3_world_commit_restart_phase=m3_world_commit_restart_phase,
         )
         if mode == "phase10":
@@ -5106,6 +5265,14 @@ def run_smoke(
             m3_world_commit_region_write_crash_run_directory = scenario_directory
         elif mode == M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE:
             m3_world_commit_region_write_crash_run_directory = None
+        elif mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE:
+            m3_world_commit_force_failure_run_directory = scenario_directory
+        elif mode == M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE:
+            m3_world_commit_force_failure_run_directory = None
+        elif mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE:
+            m3_world_commit_worker_failure_run_directory = scenario_directory
+        elif mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE:
+            m3_world_commit_worker_failure_run_directory = None
     if include_phase8_runtime_guard:
         print("PHASE8_RUNTIME_REQUIREMENT_LATCH_AND_GUARDED_STOP_OK")
     elif include_phase11:
@@ -5124,6 +5291,10 @@ def run_smoke(
         print("M3_WORLD_COMMIT_PERSISTENCE_RESTART_AND_REVISION_CONTINUITY_OK")
     elif m3_chunk_serializer_crash_restart:
         print("M3_CHUNK_SERIALIZER_CRASH_RESTART_JOURNAL_RECOVERY_OK")
+    elif m3_region_force_failure_restart:
+        print("M3_REGION_FORCE_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK")
+    elif m3_region_worker_failure_restart:
+        print("M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK")
     elif m3_player_queue_recovery:
         print("M3_PLAYER_QUEUE_DISCONNECT_RECOVERY_PROTOCOL_OK")
     elif m3_chunk_serializer_failure:
@@ -5193,6 +5364,16 @@ if __name__ == "__main__":
         "--m3-world-commit-restart",
         action="store_true",
         help="save an applied Rust marker receipt, restart the same Minecraft world, restore its checksummed revision, and continue from it",
+    )
+    parser.add_argument(
+        "--m3-region-force-failure-restart",
+        action="store_true",
+        help="inject an exact region-directory force failure, stop without retrying that marker write, and recover the same world's pending WAL on restart",
+    )
+    parser.add_argument(
+        "--m3-region-worker-failure-retry-restart",
+        action="store_true",
+        help="inject one marker region worker-join failure, verify the bounded reserialization retry and pending-WAL recovery on same-world restart",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
@@ -5313,4 +5494,6 @@ if __name__ == "__main__":
         m3_chunk_serializer_failure=arguments.m3_chunk_serializer_failure,
         m3_world_commit_restart=arguments.m3_world_commit_restart,
         m3_chunk_serializer_crash_restart=arguments.m3_chunk_serializer_crash_restart,
+        m3_region_force_failure_restart=arguments.m3_region_force_failure_restart,
+        m3_region_worker_failure_restart=arguments.m3_region_worker_failure_retry_restart,
     )

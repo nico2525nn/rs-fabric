@@ -81,6 +81,25 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
+    void failedExactRegionForceContainsTheErrorAndLetsVanillaFinishShutdownSave() {
+        Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$waitForM3MarkerRegionWrite"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertFalse(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+        assertEquals("INVOKE", injection.at()[0].value());
+        assertEquals(
+                "Lnet/minecraft/server/world/ThreadedAnvilChunkStorage;setNbt("
+                        + "Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/nbt/NbtCompound;)V",
+                injection.at()[0].target());
+        assertEquals(org.spongepowered.asm.mixin.injection.At.Shift.AFTER, injection.at()[0].shift());
+    }
+
+    @Test
     void chunkSerializerReturnRecordsExactChunkPersistenceResult() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .map(method -> method.getAnnotation(Inject.class))
