@@ -193,14 +193,42 @@ fn m3_player_action_persistence_jvm_options(
         (None, Some(_)) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} requires {M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV}"
         )),
+        (Some("prepare"), None) => Ok(vec![
+            "-Drsfabric.m3.playerActionPersistenceProbe=prepare".into(),
+        ]),
+        (Some("prepare"), Some(_)) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be omitted during prepare"
+        )),
         (Some("seed"), _) if !interaction_probe_enabled => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} requires {M3_PLAYER_ACTION_PROBE_ENV}=1"
         )),
-        (Some("seed"), None) => Ok(vec![
-            "-Drsfabric.m3.playerActionPersistenceProbe=seed".into(),
-        ]),
-        (Some("seed"), Some(_)) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be omitted during seed"
+        (Some("seed"), Some(position)) => {
+            let coordinates = position
+                .split(',')
+                .map(str::parse::<i32>)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| {
+                    format!("{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} must be x,y,z integers")
+                })?;
+            if coordinates.len() != 3
+                || !(-30_000_000..=30_000_000).contains(&coordinates[0])
+                || !(-64..=319).contains(&coordinates[1])
+                || !(-30_000_000..=30_000_000).contains(&coordinates[2])
+            {
+                return Err(format!(
+                    "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is outside the Minecraft 1.20.1 world bounds"
+                ));
+            }
+            Ok(vec![
+                "-Drsfabric.m3.playerActionPersistenceProbe=seed".into(),
+                format!(
+                    "-Drsfabric.m3.playerActionPersistencePosition={},{},{}",
+                    coordinates[0], coordinates[1], coordinates[2]
+                ),
+            ])
+        }
+        (Some("seed"), None) => Err(format!(
+            "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during seed"
         )),
         (Some("reload"), Some(position)) => {
             let coordinates = position
@@ -231,7 +259,7 @@ fn m3_player_action_persistence_jvm_options(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `seed` or `reload`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, or `reload`"
         )),
     }
 }
@@ -4916,34 +4944,55 @@ mod m3_player_action_persistence_probe_tests {
     use super::m3_player_action_persistence_jvm_options;
 
     #[test]
-    fn action_persistence_seed_requires_the_real_action_probe_but_read_only_reload_does_not() {
+    fn action_persistence_prepare_and_restart_modes_bind_the_expected_options() {
         assert_eq!(
             m3_player_action_persistence_jvm_options(false, None, None).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            m3_player_action_persistence_jvm_options(true, Some("seed"), None).unwrap(),
-            ["-Drsfabric.m3.playerActionPersistenceProbe=seed"]
+            m3_player_action_persistence_jvm_options(false, Some("prepare"), None).unwrap(),
+            ["-Drsfabric.m3.playerActionPersistenceProbe=prepare"]
         );
         assert_eq!(
-            m3_player_action_persistence_jvm_options(false, Some("reload"), Some("-206,80,388"))
+            m3_player_action_persistence_jvm_options(true, Some("seed"), Some("-206,80,388"))
+                .unwrap(),
+            [
+                "-Drsfabric.m3.playerActionPersistenceProbe=seed",
+                "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
+            ]
+        );
+        assert_eq!(
+            m3_player_action_persistence_jvm_options(true, Some("reload"), Some("-206,80,388"))
                 .unwrap(),
             [
                 "-Drsfabric.m3.playerActionPersistenceProbe=reload",
                 "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
             ]
         );
-        assert!(m3_player_action_persistence_jvm_options(false, Some("seed"), None).is_err());
         assert!(
-            m3_player_action_persistence_jvm_options(true, Some("seed"), Some("0,80,0")).is_err()
+            m3_player_action_persistence_jvm_options(false, Some("prepare"), Some("0,80,0"))
+                .is_err()
         );
+        assert!(m3_player_action_persistence_jvm_options(true, Some("seed"), None).is_err());
+        assert!(
+            m3_player_action_persistence_jvm_options(false, Some("seed"), Some("0,80,0")).is_err()
+        );
+        assert!(
+            m3_player_action_persistence_jvm_options(true, Some("seed"), Some("0,80,0")).is_ok()
+        );
+        assert!(m3_player_action_persistence_jvm_options(
+            false,
+            Some("reload"),
+            Some("-206,80,388")
+        )
+        .is_ok());
         assert!(m3_player_action_persistence_jvm_options(true, Some("reload"), None).is_err());
         assert!(m3_player_action_persistence_jvm_options(true, Some("unknown"), None).is_err());
         assert!(m3_player_action_persistence_jvm_options(true, None, Some("0,80,0")).is_err());
     }
 
     #[test]
-    fn action_persistence_reload_position_requires_exact_bounded_coordinates() {
+    fn action_persistence_seed_and_reload_positions_require_exact_bounded_coordinates() {
         for position in [
             "0,80",
             "0,80,0,1",
@@ -4956,11 +5005,13 @@ mod m3_player_action_persistence_probe_tests {
             "0,320,0",
             "0,-65,0",
         ] {
-            assert!(
-                m3_player_action_persistence_jvm_options(true, Some("reload"), Some(position))
-                    .is_err(),
-                "position {position:?} must be rejected"
-            );
+            for phase in ["seed", "reload"] {
+                assert!(
+                    m3_player_action_persistence_jvm_options(true, Some(phase), Some(position))
+                        .is_err(),
+                    "phase {phase:?} position {position:?} must be rejected"
+                );
+            }
         }
     }
 }
