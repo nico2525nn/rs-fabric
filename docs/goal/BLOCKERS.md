@@ -1,6 +1,6 @@
 # Goal Blockers and Risks
 
-2026-10-22T09:38:45Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+2026-10-22T09:44:35Z. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ The current M3 candidate is isolated on `goal/m3-rust-world-time-ownership`, bas
 
 ## Environment risks
 
-- D drive: 65 GiB free, 87% used after cleanup on 2026-10-22; it is mounted as `fuseblk` (NTFS/FUSE). `/home` has 29 GiB free, 94% used; small Python test temporaries use `/home/nico/.cache/rs-fabric-goal-m3-player-save/python-tmp` on persistent ext4. Cleanup reclaimed about 58 GiB across both filesystems by deleting inactive Goal-specific Cargo targets, four historical Cargo target directories, one inactive worktree target, and 23 clean worktrees whose commits are already in `origin/main`; local branches and dirty/unmerged worktrees were preserved. The active M3 Cargo target and integration evidence remain under `/run/media/nico/d/学校/app/rs-fabric-cache/goal-m3-rust-world-time-player-save`. Check free space before future builds/soaks and keep cleaning generated Rust targets and safely merged worktrees.
+- D drive: 109 GiB free, 78% used after cleanup on 2026-10-22; it is mounted as `fuseblk` (NTFS/FUSE). `/home` has 29 GiB free, 94% used; small Python test temporaries use `/home/nico/.cache/rs-fabric-goal-m3-player-save/python-tmp` on persistent ext4. Earlier cleanup reclaimed about 58 GiB across both filesystems by deleting inactive Goal-specific Cargo targets, four historical Cargo target directories, one inactive worktree target, and 23 clean worktrees whose commits are already in `origin/main`. This update removed Cargo outputs from 18 inactive linked worktrees (Cargo reported about 50.3 GiB; D free space rose from 65 to 109 GiB) and six stale `/tmp` targets (927.3 MiB reported). The source trees and dirty/unmerged branches were preserved. The active M3 Cargo target and integration evidence remain under `/run/media/nico/d/学校/app/rs-fabric-cache/goal-m3-rust-world-time-player-save`; no Rust `target` directories remain under `/tmp`. Check free space before future builds/soaks and keep cleaning generated targets and safely merged worktrees.
 - `/tmp` is a 31 GiB tmpfs; no large artifact or cache is placed there. Build outputs and external caches remain on persistent disks.
 - Java 17 and Java 25 are installed. Exact paths and Gradle pins are in `VERIFICATION.md`.
 - GitHub automatically created four PR checks for PR #67, but every hosted job failed before starting because the account has a billing/spending-limit restriction. Local Rust/JNI, Java, Python, and real-Minecraft equivalents passed; do not initiate retries while this account restriction remains.
