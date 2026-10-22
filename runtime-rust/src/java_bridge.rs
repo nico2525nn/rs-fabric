@@ -5376,7 +5376,11 @@ mod m3_world_time_test_injection_tests {
 
 #[cfg(test)]
 mod world_directory_tests {
-    use std::{path::Path, process::Command, sync::OnceLock};
+    use std::{
+        path::{Path, PathBuf},
+        process::Command,
+        sync::OnceLock,
+    };
 
     use crate::world_authority::{world_directory_for_level_name, WorldAuthorityLease};
     use uuid::Uuid;
@@ -5385,7 +5389,32 @@ mod world_directory_tests {
 
     static TEST_PROCESS_WORLD_AUTHORITY: OnceLock<WorldAuthorityLease> = OnceLock::new();
 
+    const WORLD_AUTHORITY_OWNER_ENV: &str = "RS_FABRIC_WORLD_AUTHORITY_OWNER_ROOT";
     const WORLD_AUTHORITY_PROBE_ENV: &str = "RS_FABRIC_WORLD_AUTHORITY_PROBE_ROOT";
+
+    struct TestWorldDirectory(PathBuf);
+
+    impl TestWorldDirectory {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "rs-fabric-world-authority-process-test-{}-{}",
+                std::process::id(),
+                Uuid::new_v4()
+            ));
+            std::fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestWorldDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn world_authority_process_probe() {
@@ -5401,23 +5430,52 @@ mod world_directory_tests {
 
     #[test]
     fn process_lease_survives_the_startup_owner_scope_and_blocks_another_process() {
-        let root = std::env::temp_dir().join(format!(
-            "rs-fabric-world-authority-process-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        std::fs::create_dir(&root).unwrap();
-        {
-            let lease = WorldAuthorityLease::acquire(&root).unwrap();
-            retain_world_authority_until_process_exit(&TEST_PROCESS_WORLD_AUTHORITY, lease)
-                .unwrap();
-        }
+        let test_world = TestWorldDirectory::new();
+        let root = test_world.path().to_path_buf();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("java_bridge::world_directory_tests::process_lease_owner_probe")
+            .arg("--nocapture")
+            .env(WORLD_AUTHORITY_OWNER_ENV, &root)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "process owner probe failed: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .contains("RS_FABRIC_WORLD_AUTHORITY_OWNER_READY"),
+            "process owner probe did not verify the held lease: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+
+        let lease = WorldAuthorityLease::acquire(&root)
+            .expect("the owner process exit should release its world authority lease");
+        drop(lease);
+        drop(test_world);
+        assert!(
+            !root.exists(),
+            "the process-owned world test directory must be removed"
+        );
+    }
+
+    #[test]
+    fn process_lease_owner_probe() {
+        let Some(root) = std::env::var_os(WORLD_AUTHORITY_OWNER_ENV) else {
+            return;
+        };
+        let root = Path::new(&root);
+        let lease = WorldAuthorityLease::acquire(root).unwrap();
+        retain_world_authority_until_process_exit(&TEST_PROCESS_WORLD_AUTHORITY, lease).unwrap();
 
         let output = Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
             .arg("java_bridge::world_directory_tests::world_authority_process_probe")
             .arg("--nocapture")
-            .env(WORLD_AUTHORITY_PROBE_ENV, &root)
+            .env(WORLD_AUTHORITY_PROBE_ENV, root)
             .output()
             .unwrap();
         assert!(
@@ -5432,13 +5490,12 @@ mod world_directory_tests {
             "child probe did not observe the process-owned lease: {}",
             String::from_utf8_lossy(&output.stdout)
         );
-        // The lease is intentionally retained in a process-lifetime OnceLock,
-        // so the world directory remains locked until this test process exits.
         assert!(root.join(".rs-fabric-world-identity.json").is_file());
         #[cfg(target_os = "linux")]
         assert!(!root.join(".rs-fabric-authority.lock").exists());
         #[cfg(not(target_os = "linux"))]
         assert!(root.join(".rs-fabric-authority.lock").is_file());
+        println!("RS_FABRIC_WORLD_AUTHORITY_OWNER_READY");
     }
 
     #[test]
