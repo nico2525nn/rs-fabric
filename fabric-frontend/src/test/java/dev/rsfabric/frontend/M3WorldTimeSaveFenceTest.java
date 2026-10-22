@@ -14,6 +14,7 @@ final class M3WorldTimeSaveFenceTest {
         assertTrue(M3WorldTimeSaveFence.begin(server, 12));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeServerSave(server, false));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeWorldSave(server));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforePlayerSave(server));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeChunkSave(server));
         assertEquals(12, M3WorldTimeSaveFence.pendingSequence(server));
 
@@ -27,6 +28,20 @@ final class M3WorldTimeSaveFenceTest {
     }
 
     @Test
+    void defersPlayerPersistenceAndReplaysItOnlyAfterTheExactTickIsAcknowledged() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 13));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforePlayerSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
+                M3WorldTimeSaveFence.acknowledge(server, 13));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.ALLOW, M3WorldTimeSaveFence.beforePlayerSave(server));
+        M3WorldTimeSaveFence.completeDeferredSave(server);
+        assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
     void rejectionQuarantinesEverySaveAndCannotBeClearedByALaterAcknowledgement() {
         Object server = new Object();
 
@@ -35,6 +50,7 @@ final class M3WorldTimeSaveFenceTest {
 
         assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeServerSave(server, true));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeWorldSave(server));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforePlayerSave(server));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeChunkSave(server));
         assertEquals(M3WorldTimeSaveFence.Acknowledgement.REJECTED, M3WorldTimeSaveFence.acknowledge(server, 21));
         assertFalse(M3WorldTimeSaveFence.begin(server, 22));

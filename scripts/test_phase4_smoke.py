@@ -55,6 +55,7 @@ read_m3_player_action_persistence_manifest = smoke_module.read_m3_player_action_
 m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 reject_symlink_path = smoke_module.reject_symlink_path
+m3_player_persistence_snapshot = smoke_module.m3_player_persistence_snapshot
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
 m3_player_interaction_target_position = smoke_module.m3_player_interaction_target_position
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
@@ -230,6 +231,42 @@ class M3PersistedReceiptTest(unittest.TestCase):
         payload += "|minecraft:air|0|minecraft:gold_block|2091"
         with self.assertRaisesRegex(ValueError, "checksum"):
             m3_persisted_receipt_fields(payload + "|" + "0" * 64)
+
+
+class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
+    def test_snapshots_playerdata_stats_and_advancements_by_path_and_content(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            world = root / "world"
+            (world / "playerdata").mkdir(parents=True)
+            (world / "stats").mkdir()
+            (world / "advancements").mkdir()
+            (world / "playerdata" / "player.dat").write_bytes(b"player")
+            (world / "stats" / "player.json").write_bytes(b"stats")
+            (world / "advancements" / "player.json").write_bytes(b"advancements")
+
+            baseline = m3_player_persistence_snapshot(root, world)
+            self.assertEqual(
+                {"playerdata/player.dat", "stats/player.json", "advancements/player.json"},
+                set(baseline),
+            )
+            self.assertEqual(baseline, m3_player_persistence_snapshot(root, world))
+            (world / "playerdata" / "player.dat").write_bytes(b"changed")
+            self.assertNotEqual(baseline, m3_player_persistence_snapshot(root, world))
+
+    @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
+    def test_snapshot_rejects_playerdata_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            world = root / "world"
+            playerdata = world / "playerdata"
+            playerdata.mkdir(parents=True)
+            outside = root / "outside.dat"
+            outside.write_bytes(b"outside")
+            (playerdata / "linked.dat").symlink_to(outside)
+
+            with self.assertRaisesRegex(RuntimeError, "symbolic link"):
+                m3_player_persistence_snapshot(root, world)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):

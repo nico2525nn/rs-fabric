@@ -13,6 +13,7 @@ final class FrontendMixinConfigPluginTest {
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String server = "net.minecraft.server.MinecraftServer";
         String gateMixin = "dev.rsfabric.frontend.mixin.MinecraftServerTickGateMixin";
+        String playerSaveGuardMixin = "dev.rsfabric.frontend.mixin.PlayerManagerSaveGuardMixin";
         String worldGateMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickGateMixin";
         String chunkSaveGuardMixin =
                 "dev.rsfabric.frontend.mixin.ThreadedAnvilChunkStorageSaveGuardMixin";
@@ -24,6 +25,7 @@ final class FrontendMixinConfigPluginTest {
         try {
             System.clearProperty(property);
             assertFalse(plugin.shouldApplyMixin(server, gateMixin));
+            assertFalse(plugin.shouldApplyMixin("net.minecraft.server.PlayerManager", playerSaveGuardMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
             assertFalse(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
@@ -33,6 +35,7 @@ final class FrontendMixinConfigPluginTest {
 
             System.setProperty(property, "true");
             assertTrue(plugin.shouldApplyMixin(server, gateMixin));
+            assertTrue(plugin.shouldApplyMixin("net.minecraft.server.PlayerManager", playerSaveGuardMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
             assertTrue(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));

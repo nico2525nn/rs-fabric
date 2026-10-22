@@ -15,6 +15,7 @@ import java.util.UUID;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.registry.Registries;
@@ -1166,6 +1167,17 @@ public final class M3TickTransactionApplier {
                 triggerTime,
                 (server, scheduledEvents, eventTime) -> {
                     ServerWorld world = server.getOverworld();
+                    List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+                    if (players.size() != 1) {
+                        throw new IllegalStateException(
+                                "M3 world-time scheduled failure probe requires exactly one connected player");
+                    }
+                    ServerPlayerEntity player = players.get(0);
+                    ItemStack diamond = new ItemStack(Items.DIAMOND);
+                    if (!player.getInventory().insertStack(diamond) || !diamond.isEmpty()) {
+                        throw new IllegalStateException(
+                                "M3 world-time scheduled failure probe could not mutate player inventory");
+                    }
                     BlockState before = world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION);
                     if (!before.isAir()
                             || !world.setBlockState(
@@ -1175,14 +1187,16 @@ public final class M3TickTransactionApplier {
                     }
                     System.err.printf(
                             "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_EVENT_APPLIED sequence=%d event=%s "
-                                    + "scheduled_time=%d dimension=%s position=%s before=%s after=%s%n",
+                                    + "scheduled_time=%d dimension=%s position=%s before=%s after=%s "
+                                    + "player_uuid=%s inventory_mutation=minecraft:diamond%n",
                             pending.sequence,
                             WORLD_TIME_FINISH_FAILURE_EVENT,
                             eventTime,
                             world.getRegistryKey().getValue(),
                             WORLD_TIME_FINISH_FAILURE_POSITION,
                             Registries.BLOCK.getId(before.getBlock()),
-                            Registries.BLOCK.getId(world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).getBlock()));
+                            Registries.BLOCK.getId(world.getBlockState(WORLD_TIME_FINISH_FAILURE_POSITION).getBlock()),
+                            player.getUuid());
                 });
     }
 
