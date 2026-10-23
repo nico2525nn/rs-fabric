@@ -1,10 +1,23 @@
 {
   "schema": 1,
   "captured_at_utc": "2026-10-23T20:52:16Z",
-  "status": "candidate_unmerged_review_pending",
+  "status": "private_draft_pr_open_exact_head_review_pending",
   "branch": "goal/m3-rust-authority-next-ext4",
   "base": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
-  "source_identity_recorded_after_commit": false,
+  "source_identity_recorded_after_commit": true,
+  "source_commit": "7082b43e19f708ec703e36997ba04a3c6d723b5b",
+  "source_tree": "737fdd9cf429af984befd5e0f54252105d4acfdb",
+  "pull_request": {
+    "number": 171,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/171",
+    "visibility": "private",
+    "state": "open",
+    "draft": true,
+    "head_at_open": "7082b43e19f708ec703e36997ba04a3c6d723b5b",
+    "checks": 0,
+    "actions_runs": 0,
+    "independent_review": "pending"
+  },
   "integration": {
     "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
     "minecraft": "1.20.1",
@@ -55,6 +68,10 @@
     "free_bytes_before": 97864142848,
     "free_bytes_after": 102217666560,
     "free_bytes_increase": 4353523712,
+    "old_d_worktree_git_registration_removed": true,
+    "old_d_worktree_directory_removed": false,
+    "old_d_worktree_remaining_bytes": 32768,
+    "old_d_worktree_cleanup_error": "FUSE EIO while deleting generated test report directory; old branch ref lock creation also returned EIO",
     "large_tmp_output": false
   },
   "scope_limits": [
@@ -63,5 +80,5 @@
     "The interrupted-Air recovery branch was not tested with a crash injected between the Vanilla write and Fabric callback.",
     "This does not prove arbitrary Fabric, Mixin, Create, production Rust physical mutation, sole production world authority, or M3 completion."
   ],
-  "cleanup_pending_at_capture": false
+  "cleanup_pending_at_capture": true
 }
