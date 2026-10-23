@@ -51,6 +51,9 @@ public final class M3WorldTimeSaveFence {
         if (state.quarantined) {
             return false;
         }
+        if (state.pendingSequence == sequence) {
+            return true;
+        }
         if (state.pendingSequence != 0) {
             quarantine(state, state.pendingSequence, "overlapping-world-time-ticks");
             return false;

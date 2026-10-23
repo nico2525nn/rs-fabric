@@ -2535,6 +2535,24 @@ impl JavaCallbackRuntime {
             .map_err(|fault| format!("M3 tick grant rejected: {fault:?}"))
     }
 
+    pub fn m3_register_player_action_world_expectation(
+        &self,
+        expectation: &crate::m3_player_action::M3PlayerActionWorldExpectation,
+    ) -> Result<(), String> {
+        let callbacks = self
+            .phase4_callbacks
+            .as_ref()
+            .ok_or_else(|| "M3 player-action receipt needs embedded Fabric".to_string())?;
+        let gate = callbacks
+            .m3_tick_gate
+            .as_ref()
+            .ok_or_else(|| "M3 player-action receipt needs the tick gate".to_string())?;
+        gate.register_player_action_world_expectation(expectation.clone())
+            .map_err(|fault| {
+                format!("M3 Rust player-action receipt registration failed: {fault:?}")
+            })
+    }
+
     pub fn m3_tick_gate_acknowledged_ticks(&self) -> Result<u64, String> {
         let callbacks = self
             .phase4_callbacks
@@ -3204,8 +3222,13 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldSnapshot"),
-                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;Ljava/lang/String;IIILjava/lang/String;I)Z"),
+                            jni_str!("(Ljava/lang/Object;JJIJLjava/lang/String;IILjava/lang/String;ILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;I)Z"),
                             m3_record_world_snapshot as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3PlayerActionWorldCommit"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIII)Z"),
+                            m3_begin_player_action_world_commit as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldCommitReceipt"),
@@ -3897,6 +3920,13 @@ extern "system" fn m3_record_world_snapshot<'local>(
     server: JObject<'local>,
     sequence: jlong,
     generation: jlong,
+    action_receipt_version: jint,
+    action_operation_sequence: jlong,
+    action_idempotency_key: JString<'local>,
+    action_start_packet_sequence: jint,
+    action_completion_packet_sequence: jint,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
     player_uuid: JString<'local>,
     dimension: JString<'local>,
     x: jint,
@@ -3924,6 +3954,40 @@ extern "system" fn m3_record_world_snapshot<'local>(
                 return Ok(false);
             }
             let snapshot = (|| {
+                let action_idempotency_key = jstring_to_rust(
+                    environment,
+                    &action_idempotency_key,
+                    "M3 action receipt idempotency key",
+                )?;
+                let before_block_id = jstring_to_rust(
+                    environment,
+                    &before_block_id,
+                    "M3 action receipt before block ID",
+                )?;
+                let action_idempotency_key = if action_idempotency_key.is_empty() {
+                    Uuid::nil()
+                } else {
+                    let parsed = Uuid::parse_str(&action_idempotency_key).map_err(|error| {
+                        format!("M3 action receipt idempotency key is invalid: {error}")
+                    })?;
+                    if parsed.is_nil() || parsed.to_string() != action_idempotency_key {
+                        return Err("M3 action receipt idempotency key is not canonical".into());
+                    }
+                    parsed
+                };
+                let player_action_receipt = crate::m3_world_snapshot::M3PlayerActionWorldReceipt::new(
+                    u32::try_from(action_receipt_version)
+                        .map_err(|_| "M3 action receipt version is negative".to_string())?,
+                    u64::try_from(action_operation_sequence)
+                        .map_err(|_| "M3 action receipt sequence is negative".to_string())?,
+                    action_idempotency_key,
+                    u32::try_from(action_start_packet_sequence)
+                        .map_err(|_| "M3 action start packet sequence is negative".to_string())?,
+                    u32::try_from(action_completion_packet_sequence)
+                        .map_err(|_| "M3 action completion packet sequence is negative".to_string())?,
+                    before_block_id,
+                    before_block_state_id,
+                )?;
                 let player_uuid = jstring_to_rust(environment, &player_uuid, "M3 snapshot player UUID")?;
                 let dimension = jstring_to_rust(environment, &dimension, "M3 snapshot dimension")?;
                 let block_id = jstring_to_rust(environment, &block_id, "M3 snapshot block ID")?;
@@ -3945,6 +4009,7 @@ extern "system" fn m3_record_world_snapshot<'local>(
                     z,
                     block_id,
                     block_state_id,
+                    player_action_receipt,
                 )
                 .map_err(|fault| format!("M3 world snapshot rejected: {fault:?}"))
             })();
@@ -3954,7 +4019,7 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         .last_world_snapshot()
                         .expect("recorded M3 world snapshot must be retained");
                     println!(
-                        "RS_FABRIC_M3_WORLD_SNAPSHOT world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={}",
+                        "RS_FABRIC_M3_WORLD_SNAPSHOT world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={}",
                         snapshot.world_id(),
                         snapshot.epoch(),
                         snapshot.idempotency_key(),
@@ -3967,11 +4032,120 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         snapshot.position().2,
                         snapshot.block_id(),
                         snapshot.block_state_id(),
+                        snapshot.player_action_receipt().map_or_else(
+                            || "none".to_string(),
+                            |receipt| format!(
+                                "v1:{}:{}:{}:{}:{}:{}:{}",
+                                receipt.operation_sequence(),
+                                receipt.idempotency_key(),
+                                receipt.start_packet_sequence(),
+                                receipt.completion_packet_sequence(),
+                                receipt.before_block_id(),
+                                receipt.before_block_state_id(),
+                                snapshot.block_id(),
+                            ),
+                        ),
                     );
                     Ok(true)
                 }
                 Err(error) => {
                     callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_player_action_world_commit<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    operation_sequence: jlong,
+    idempotency_key: JString<'local>,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    start_packet_sequence: jint,
+    completion_packet_sequence: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 player-action commit arrived with no tick gate".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || operation_sequence <= 0
+                || generation <= 0
+                || start_packet_sequence < 0
+                || completion_packet_sequence <= start_packet_sequence
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 player-action commit arrived outside its valid server boundary".into());
+                return Ok(false);
+            }
+            let identity = (|| {
+                let idempotency_key = jstring_to_rust(
+                    environment,
+                    &idempotency_key,
+                    "M3 player-action commit idempotency key",
+                )?;
+                let player_uuid =
+                    jstring_to_rust(environment, &player_uuid, "M3 player-action commit UUID")?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 player-action {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 player-action {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&idempotency_key, "idempotency key")?,
+                    parse_canonical_uuid(&player_uuid, "player UUID")?,
+                ))
+            })();
+            let (idempotency_key, player_uuid) = match identity {
+                Ok(identity) => identity,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(false);
+                }
+            };
+            match gate.begin_player_action_world_commit(
+                tick_sequence as u64,
+                operation_sequence as u64,
+                idempotency_key,
+                generation as u64,
+                player_uuid,
+                (x, y, z),
+                start_packet_sequence as u32,
+                completion_packet_sequence as u32,
+            ) {
+                Ok(()) => {
+                    println!(
+                        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} start_packet_sequence={} completion_packet_sequence={}",
+                        tick_sequence,
+                        operation_sequence,
+                        idempotency_key,
+                        generation,
+                        player_uuid,
+                        start_packet_sequence,
+                        completion_packet_sequence,
+                    );
+                    Ok(true)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 player-action commit dispatch rejected: {fault:?}"));
                     Ok(false)
                 }
             }
