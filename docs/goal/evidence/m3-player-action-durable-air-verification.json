@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "merged-reviewed-m3-opt-in-durable-vanilla-player-action-slice",
-  "captured_at_utc": "2026-10-23T19:29:44Z",
+  "captured_at_utc": "2026-10-23T19:31:56Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -276,5 +276,26 @@
       "counted_as_verification": false,
       "resolution": "Created the exact task-owned target directory and reran successfully; no product source changed."
     }
-  ]
+  ],
+  "post_merge_ledger_pr": {
+    "number": 169,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/169",
+    "visibility": "private",
+    "state": "merged",
+    "base_commit": "6698bd0582b060d1ae69e0bfb11b1388a5fcee47",
+    "reviewed_head": "4ff6cb8b981485eb4813eda13dea4c1929ef0aa1",
+    "reviewed_tree": "49ac9cba3b3f431ced10f8fa94dee65a30ceca39",
+    "final_review_score_10": 8,
+    "final_review_actionable_findings": 0,
+    "merge_commit": "70d1079a96d37bc698c6c9776bd8ae5ef50d9401",
+    "merged_at": "2026-10-23T19:31:16Z",
+    "merge_tree": "49ac9cba3b3f431ced10f8fa94dee65a30ceca39",
+    "merge_parents": [
+      "6698bd0582b060d1ae69e0bfb11b1388a5fcee47",
+      "4ff6cb8b981485eb4813eda13dea4c1929ef0aa1"
+    ],
+    "hosted_check_runs": 0,
+    "branch_actions_runs": 0,
+    "documentation_only": true
+  }
 }
