@@ -84,6 +84,7 @@ pub struct M3PlayerActionPermit {
     phase: ActionPhase,
     packet_sequence: u32,
     result: M3PlayerActionResult,
+    deadline: Instant,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -98,9 +99,14 @@ pub struct M3PlayerActionWorldExpectation {
     start_packet_sequence: u32,
     completion_packet_sequence: u32,
     result: M3PlayerActionResult,
+    deadline: Instant,
 }
 
 impl M3PlayerActionWorldExpectation {
+    pub(crate) fn deadline(&self) -> Instant {
+        self.deadline
+    }
+
     pub fn world_id(&self) -> Uuid {
         self.world_id
     }
@@ -243,6 +249,7 @@ impl M3PlayerActionPermit {
             start_packet_sequence: self.start_packet_sequence,
             completion_packet_sequence: self.packet_sequence,
             result: self.result,
+            deadline: self.deadline,
         })
     }
 }
@@ -410,7 +417,7 @@ impl M3PlayerActionTracker {
                 Ok(())
             };
         };
-        if Instant::now() >= pending.deadline {
+        if snapshot.recorded_at() >= pending.deadline {
             self.pending_world_receipt = None;
             self.failed = true;
             return Err("M3 player-action result arrived after its monotonic deadline".into());
@@ -463,6 +470,7 @@ impl M3PlayerActionTracker {
             phase,
             packet_sequence,
             result: self.result,
+            deadline: pending.deadline,
         }
     }
 }
@@ -842,6 +850,73 @@ mod tests {
             0,
         );
         assert!(tracker.confirm_world_snapshot(&wrong_position).is_err());
+    }
+
+    #[test]
+    fn on_time_world_receipt_remains_valid_when_transport_observes_it_after_deadline() {
+        let started_at = Instant::now() - Duration::from_secs(10);
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(1, 70, 2);
+        let idempotency_key = Uuid::from_u128(4);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                started_at,
+            )
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 11),
+                started_at + Duration::from_millis(10),
+            )
+            .unwrap()
+            .unwrap();
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap();
+        let receipt_recorded_at = started_at + MAX_PLAYER_ACTION_AGE - Duration::from_nanos(1);
+        let snapshot = M3WorldSnapshot::new_at(
+            world_id,
+            epoch,
+            idempotency_key,
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            receipt,
+            receipt_recorded_at,
+        )
+        .unwrap();
+
+        assert!(Instant::now() >= started_at + MAX_PLAYER_ACTION_AGE);
+        tracker
+            .confirm_world_snapshot(&snapshot)
+            .expect("a timely gate receipt must not expire while transport is scheduled later");
     }
 
     #[test]

@@ -464,12 +464,23 @@ pub fn run(
 
         app.update();
 
-        let action_deadline_failure = app
-            .world_mut()
-            .resource_mut::<M3PlayerTransportState>()
-            .player_action_tracker
-            .as_mut()
-            .and_then(|tracker| tracker.check_deadline(Instant::now()).err());
+        let world_snapshot = if require_world_snapshot {
+            runtime.m3_last_world_snapshot()?
+        } else {
+            None
+        };
+        let unobserved_world_snapshot = world_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.sequence() > last_observed_world_snapshot_sequence);
+        let action_deadline_failure = if unobserved_world_snapshot {
+            None
+        } else {
+            app.world_mut()
+                .resource_mut::<M3PlayerTransportState>()
+                .player_action_tracker
+                .as_mut()
+                .and_then(|tracker| tracker.check_deadline(Instant::now()).err())
+        };
         if let Some(error) = action_deadline_failure {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
             state.failure = Some(error);
@@ -478,7 +489,7 @@ pub fn run(
         }
 
         if require_world_snapshot {
-            if let Some(snapshot) = runtime.m3_last_world_snapshot()? {
+            if let Some(snapshot) = world_snapshot {
                 if snapshot.sequence() > last_observed_world_snapshot_sequence {
                     let active = app
                         .world()

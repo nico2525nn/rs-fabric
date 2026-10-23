@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use uuid::Uuid;
 
 const MAX_REGISTRY_KEY_BYTES: usize = 256;
@@ -114,6 +116,7 @@ pub struct M3WorldSnapshot {
     block_id: String,
     block_state_id: i32,
     player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+    recorded_at: Instant,
 }
 
 impl M3WorldSnapshot {
@@ -132,6 +135,41 @@ impl M3WorldSnapshot {
         block_id: String,
         block_state_id: i32,
         player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+    ) -> Result<Self, String> {
+        Self::new_at(
+            world_id,
+            epoch,
+            idempotency_key,
+            sequence,
+            session_generation,
+            player_uuid,
+            dimension,
+            x,
+            y,
+            z,
+            block_id,
+            block_state_id,
+            player_action_receipt,
+            Instant::now(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_at(
+        world_id: Uuid,
+        epoch: Uuid,
+        idempotency_key: Uuid,
+        sequence: u64,
+        session_generation: u64,
+        player_uuid: Uuid,
+        dimension: String,
+        x: i32,
+        y: i32,
+        z: i32,
+        block_id: String,
+        block_state_id: i32,
+        player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+        recorded_at: Instant,
     ) -> Result<Self, String> {
         if world_id.is_nil() || epoch.is_nil() || idempotency_key.is_nil() || player_uuid.is_nil() {
             return Err("M3 world snapshot contains a nil identity".into());
@@ -171,6 +209,7 @@ impl M3WorldSnapshot {
             block_id,
             block_state_id,
             player_action_receipt,
+            recorded_at,
         })
     }
 
@@ -216,6 +255,10 @@ impl M3WorldSnapshot {
 
     pub fn player_action_receipt(&self) -> Option<&M3PlayerActionWorldReceipt> {
         self.player_action_receipt.as_ref()
+    }
+
+    pub(crate) fn recorded_at(&self) -> Instant {
+        self.recorded_at
     }
 }
 
