@@ -347,6 +347,7 @@ def perform_m3_player_block_break(
     max_response_packet_count,
     initial_block_updates=None,
     expected_final_state_id=0,
+    allow_abrupt_disconnect=False,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -408,6 +409,38 @@ def perform_m3_player_block_break(
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
             packet_id, body, threshold, _compressed_frame = read_play_packet(sock, compression_enabled)
+        except (ConnectionResetError, EOFError):
+            if not allow_abrupt_disconnect or not stop_sent:
+                raise
+            result = {
+                "position": list(position),
+                "unmatchedAbortSequence": 1,
+                "startSequence": 2,
+                "stopSequence": 3,
+                "unpairedAbortSent": True,
+                "stopSent": True,
+                "acknowledgedSequences": sorted(action_ack_sequences),
+                "initialBlockUpdates": initial_block_updates,
+                "glassUpdateObserved": any(
+                    update["stateId"] == expected_initial_state_id for update in initial_block_updates
+                ),
+                "expectedInitialStateId": expected_initial_state_id,
+                "expectedFinalStateId": expected_final_state_id,
+                "postStopBlockUpdates": post_stop_block_updates,
+                "blockUpdates": post_stop_block_updates,
+                "packetsObserved": packet_count,
+                "abruptDisconnect": True,
+            }
+            print(
+                "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT "
+                f"position={position} glass_update={result['glassUpdateObserved']} "
+                f"initial_state_id={expected_initial_state_id} unpaired_abort_sent=True "
+                "start_sent=True stop_sent=True "
+                f"start_ack={2 in action_ack_sequences} stop_ack={3 in action_ack_sequences} "
+                f"packets={packet_count}",
+                flush=True,
+            )
+            return result
         except socket.timeout:
             continue
         packet_count += 1
@@ -652,6 +685,7 @@ def verify_login_and_chunks(
     break_block_position=None,
     break_block_state_id=None,
     break_block_final_state_id=0,
+    allow_abrupt_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
@@ -921,6 +955,7 @@ def verify_login_and_chunks(
                 max_response_packet_count,
                 player_action_block_updates,
                 expected_final_state_id=break_block_final_state_id,
+                allow_abrupt_disconnect=allow_abrupt_disconnect,
             )
         if m3_queue_overflow_packet_count is not None:
             burst = m3_player_action_overflow_burst(
@@ -1091,6 +1126,11 @@ def main():
         help="exact final protocol block-state ID expected after a Fabric callback handles the M3 break",
     )
     parser.add_argument(
+        "--m3-break-allow-abrupt-disconnect",
+        action="store_true",
+        help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
+    )
+    parser.add_argument(
         "--fabric-server-budget",
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
@@ -1189,6 +1229,8 @@ def main():
         break_block_position is None or not 0 <= args.m3_break_final_state_id <= 1_048_575
     ):
         raise SystemExit("--m3-break-final-state-id requires --m3-break-block and a bounded state ID")
+    if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
+        raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
     if len({
         args.expect_inventory_packet_id is None,
         args.expect_inventory_item_id is None,
@@ -1230,6 +1272,7 @@ def main():
             break_block_final_state_id=(
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
             ),
+            allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,

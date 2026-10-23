@@ -33,14 +33,17 @@ public final class M3ChunkSerializerQueuedCrashProbe {
                     acknowledged);
             return;
         }
+        if (server == null || !server.isOnThread()) {
+            haltFailure("queued-write-probe-not-on-server-thread");
+        }
+        if (M3WorldCommitPersistentState.pendingCommitPosition(server) == null) {
+            return;
+        }
         System.out.printf(
                 "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=%d required_ticks=2%n",
                 acknowledged);
         if (!SAVE_STARTED.compareAndSet(false, true)) {
             return;
-        }
-        if (server == null || !server.isOnThread()) {
-            haltFailure("queued-write-probe-not-on-server-thread");
         }
         Thread watchdog = new Thread(M3ChunkSerializerQueuedCrashProbe::haltWhenWorkerIsBlocked,
                 "rsfabric-m3-queued-write-crash-watchdog");

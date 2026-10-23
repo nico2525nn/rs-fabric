@@ -64,6 +64,7 @@ struct ActivePlayerActionWorldExpectation {
 /// This mailbox does not own a world model and is not the production mode selector.
 pub struct M3TickGate<'world> {
     input_mode: M3TickInputMode,
+    require_player_action_world_commit: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
 }
@@ -112,12 +113,24 @@ impl<'world> M3TickGate<'world> {
         Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)
     }
 
+    /// Creates an opt-in Rust-time gate that requires an applied receipt for each admitted
+    /// Rust-bound player action before tick acknowledgement, then accepts durability only after
+    /// the Java persistence participant has flushed and read back that exact commit.
+    pub fn new_rust_world_time_player_commit_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        let mut gate = Self::new_with_input_mode(world_authority, M3TickInputMode::RustWorldTime)?;
+        gate.require_player_action_world_commit = true;
+        Ok(gate)
+    }
+
     fn new_with_input_mode(
         world_authority: &'world WorldAuthorityLease,
         input_mode: M3TickInputMode,
     ) -> Result<Self, TickCoordinatorError> {
         Ok(Self {
             input_mode,
+            require_player_action_world_commit: false,
             state: Mutex::new(GateState {
                 coordinator: TickPermitCoordinator::new(
                     world_authority,
@@ -972,7 +985,7 @@ impl<'world> M3TickGate<'world> {
         lock_state(&self.state).last_world_snapshot.clone()
     }
 
-    /// Records the exact live Java result of one Rust-issued marker mutation.
+    /// Records the exact live Java result of one Rust-authorized world mutation.
     /// This only acknowledges application; it is not a durable save receipt.
     #[allow(clippy::too_many_arguments)]
     pub fn record_world_commit_receipt(
@@ -990,7 +1003,8 @@ impl<'world> M3TickGate<'world> {
     ) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
         let result = (|| {
-            if self.input_mode != M3TickInputMode::MarkerFixture {
+            let marker_fixture = self.input_mode == M3TickInputMode::MarkerFixture;
+            if !marker_fixture && !self.require_player_action_world_commit {
                 return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
             let Some(permit) = state.permit.as_ref() else {
@@ -1005,24 +1019,54 @@ impl<'world> M3TickGate<'world> {
             if state.pending_world_commit_receipt.is_some() {
                 return Err(TickGateFault::DuplicateWorldCommitReceipt);
             }
-            let marker_position = state
-                .marker_position
-                .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
-            let (expected_revision, expected_dimension, expected_position, expected_block_id) =
-                decode_marker_transaction(permit, state.last_world_revision)?;
             let next_revision = state
                 .last_world_revision
                 .checked_add(1)
                 .ok_or(TickGateFault::WorldCommitRevisionMismatch)?;
-            if revision != expected_revision || revision != next_revision {
+            if revision != next_revision {
                 return Err(TickGateFault::WorldCommitRevisionMismatch);
             }
-            if marker_position != expected_position
-                || dimension != expected_dimension
-                || (x, y, z) != expected_position
-                || after_block_id != expected_block_id
-            {
-                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            if marker_fixture {
+                let marker_position = state
+                    .marker_position
+                    .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+                let (expected_revision, expected_dimension, expected_position, expected_block_id) =
+                    decode_marker_transaction(permit, state.last_world_revision)?;
+                if revision != expected_revision
+                    || marker_position != expected_position
+                    || dimension != expected_dimension
+                    || (x, y, z) != expected_position
+                    || after_block_id != expected_block_id
+                {
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
+            } else {
+                let active = state
+                    .active_player_action
+                    .as_ref()
+                    .filter(|active| active.tick_sequence == sequence && active.receipt_recorded)
+                    .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+                let snapshot = state
+                    .last_world_snapshot
+                    .as_ref()
+                    .filter(|snapshot| snapshot.sequence() == sequence)
+                    .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+                let action_receipt = snapshot
+                    .player_action_receipt()
+                    .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+                if !active.expectation.matches_snapshot(snapshot)
+                    || snapshot.world_id() != permit.world_id()
+                    || snapshot.epoch() != permit.epoch()
+                    || snapshot.idempotency_key() != permit.idempotency_key()
+                    || dimension != snapshot.dimension()
+                    || (x, y, z) != snapshot.position()
+                    || before_block_id != action_receipt.before_block_id()
+                    || before_block_state_id != action_receipt.before_block_state_id()
+                    || after_block_id != snapshot.block_id()
+                    || after_block_state_id != snapshot.block_state_id()
+                {
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
             }
             M3WorldCommitReceipt::new(
                 permit.world_id(),
@@ -1076,7 +1120,7 @@ impl<'world> M3TickGate<'world> {
         receipt: M3WorldCommitReceipt,
     ) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
-        let valid = self.input_mode == M3TickInputMode::MarkerFixture
+        let valid = self.supports_durable_world_commits()
             && state.coordinator.is_admitted()
             && receipt.world_id() == state.coordinator.world_id()
             && state.granted_ticks == 0
@@ -1106,7 +1150,7 @@ impl<'world> M3TickGate<'world> {
     ) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
         let result = (|| {
-            if self.input_mode != M3TickInputMode::MarkerFixture
+            if !self.supports_durable_world_commits()
                 || !state.coordinator.is_admitted()
                 || receipt.world_id() != state.coordinator.world_id()
             {
@@ -1143,6 +1187,10 @@ impl<'world> M3TickGate<'world> {
 
     pub fn durable_world_revision(&self) -> u64 {
         lock_state(&self.state).last_durable_world_revision
+    }
+
+    fn supports_durable_world_commits(&self) -> bool {
+        self.input_mode == M3TickInputMode::MarkerFixture || self.require_player_action_world_commit
     }
 
     pub fn world_id(&self) -> Uuid {
@@ -1212,7 +1260,9 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return false;
         }
-        if self.input_mode == M3TickInputMode::MarkerFixture
+        let player_action_commit_required =
+            self.require_player_action_world_commit && state.active_player_action.is_some();
+        if (self.input_mode == M3TickInputMode::MarkerFixture || player_action_commit_required)
             && state
                 .pending_world_commit_receipt
                 .as_ref()
@@ -1276,15 +1326,15 @@ impl<'world> M3TickGate<'world> {
         state.transaction_taken = false;
         state.active_world_owners = None;
         state.world_time_progress.clear();
-        state.active_player_action = None;
-        if self.input_mode == M3TickInputMode::MarkerFixture {
+        if self.input_mode == M3TickInputMode::MarkerFixture || player_action_commit_required {
             let receipt = state
                 .pending_world_commit_receipt
                 .take()
-                .expect("marker commit receipt was checked before tick acknowledgement");
+                .expect("required world commit receipt was checked before tick acknowledgement");
             state.last_world_revision = receipt.revision();
             state.last_world_commit_receipt = Some(receipt);
         }
+        state.active_player_action = None;
         state.acknowledged_ticks = state.acknowledged_ticks.saturating_add(1);
         true
     }
@@ -1507,14 +1557,17 @@ mod tests {
     fn player_action_expectation(
         gate: &M3TickGate<'_>,
     ) -> (M3PlayerActionWorldExpectation, Uuid, (i32, i32, i32)) {
+        player_action_expectation_with_result(gate, M3PlayerActionResult::Air)
+    }
+
+    fn player_action_expectation_with_result(
+        gate: &M3TickGate<'_>,
+        result: M3PlayerActionResult,
+    ) -> (M3PlayerActionWorldExpectation, Uuid, (i32, i32, i32)) {
         let player_uuid = Uuid::from_u128(5);
         let position = BlockPos::new(-16, 70, 32);
-        let mut tracker = M3PlayerActionTracker::new(
-            gate.world_id(),
-            gate.epoch().unwrap(),
-            M3PlayerActionResult::Air,
-        )
-        .unwrap();
+        let mut tracker =
+            M3PlayerActionTracker::new(gate.world_id(), gate.epoch().unwrap(), result).unwrap();
         tracker
             .observe(
                 7,
@@ -1580,6 +1633,30 @@ mod tests {
         position: (i32, i32, i32),
         now: Instant,
     ) -> Result<(), TickGateFault> {
+        record_player_action_snapshot_at_result(
+            gate,
+            sequence,
+            expectation,
+            player_uuid,
+            position,
+            now,
+            M3PlayerActionResult::Air,
+        )
+    }
+
+    fn record_player_action_snapshot_at_result(
+        gate: &M3TickGate<'_>,
+        sequence: u64,
+        expectation: &M3PlayerActionWorldExpectation,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        now: Instant,
+        result: M3PlayerActionResult,
+    ) -> Result<(), TickGateFault> {
+        let (block_id, block_state_id) = match result {
+            M3PlayerActionResult::Air => ("minecraft:air", 0),
+            M3PlayerActionResult::GoldBlock => ("minecraft:gold_block", 2091),
+        };
         let receipt = M3PlayerActionWorldReceipt::new(
             1,
             expectation.operation_sequence(),
@@ -1598,11 +1675,317 @@ mod tests {
             position.0,
             position.1,
             position.2,
-            "minecraft:air".into(),
-            0,
+            block_id.into(),
+            block_state_id,
             receipt,
             now,
         )
+    }
+
+    fn begin_player_action_world_time_commit(
+        gate: &M3TickGate<'_>,
+        expectation: &M3PlayerActionWorldExpectation,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+    ) -> u64 {
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(gate, 0);
+        gate.begin_player_action_world_commit(
+            sequence,
+            expectation.operation_sequence(),
+            expectation.idempotency_key(),
+            7,
+            player_uuid,
+            position,
+            expectation.start_packet_sequence(),
+            expectation.completion_packet_sequence(),
+        )
+        .unwrap();
+        sequence
+    }
+
+    fn complete_test_rust_world_time_tick(gate: &M3TickGate<'_>, sequence: u64) {
+        let game_time = gate
+            .begin_world_time_tick(sequence, "minecraft:overworld".into(), 10, 20, true)
+            .unwrap();
+        gate.record_world_time_commit(
+            sequence,
+            "minecraft:overworld".into(),
+            M3WorldTimePhase::GameTime,
+            game_time.after(),
+        )
+        .unwrap();
+        let day_time = gate
+            .finish_world_time_tick(
+                sequence,
+                "minecraft:overworld".into(),
+                game_time.after(),
+                20,
+                true,
+            )
+            .unwrap();
+        gate.record_world_time_commit(
+            sequence,
+            "minecraft:overworld".into(),
+            M3WorldTimePhase::DayTime,
+            day_time.after(),
+        )
+        .unwrap();
+        gate.validate_world_time_state(
+            sequence,
+            "minecraft:overworld".into(),
+            game_time.after(),
+            day_time.after(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn rust_world_time_player_action_requires_commit_receipt_before_acknowledgement() {
+        let directory = TestDirectory::new("m3-rust-time-player-commit-required");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-time-player-commit-required").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+        let sequence =
+            begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+        record_player_action_snapshot_at_result(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+
+        assert!(!gate.acknowledge_tick(sequence, 1));
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::MissingWorldCommitReceipt)
+        );
+        assert_eq!(gate.acknowledged_ticks(), 0);
+    }
+
+    #[test]
+    fn rust_world_time_player_action_commit_is_exact_and_restores_durable_revision() {
+        let directory = TestDirectory::new("m3-rust-time-player-commit-durable");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-time-player-commit-durable").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+        let baseline = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            Uuid::from_u128(20),
+            Uuid::from_u128(21),
+            240,
+            6,
+            "minecraft:overworld".into(),
+            -16,
+            70,
+            32,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        gate.restore_world_commit_baseline(
+            M3WorldCommitReceipt::decode_persisted(&baseline.encode_persisted()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(gate.initial_world_revision(), 6);
+        assert_eq!(gate.durable_world_revision(), 6);
+
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+        let sequence =
+            begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+        record_player_action_snapshot_at_result(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            7,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(&gate, sequence);
+
+        assert!(gate.acknowledge_tick(sequence, 1));
+        assert_eq!(gate.world_revision(), 7);
+        assert_eq!(gate.durable_world_revision(), 6);
+        let applied = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(applied.sequence(), sequence);
+        assert_eq!(applied.revision(), 7);
+        assert_eq!(applied.before_block(), ("minecraft:glass", 21));
+        assert_eq!(applied.after_block(), ("minecraft:gold_block", 2091));
+        gate.record_world_durable_receipt(applied).unwrap();
+        assert_eq!(gate.durable_world_revision(), 7);
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn rust_world_time_player_action_commit_rejects_each_snapshot_mismatch() {
+        let mismatches = [
+            (
+                "revision",
+                2,
+                "minecraft:overworld",
+                0,
+                0,
+                0,
+                "minecraft:glass",
+                21,
+                "minecraft:gold_block",
+                2091,
+                TickGateFault::WorldCommitRevisionMismatch,
+            ),
+            (
+                "dimension",
+                1,
+                "minecraft:the_nether",
+                -16,
+                70,
+                32,
+                "minecraft:glass",
+                21,
+                "minecraft:gold_block",
+                2091,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+            (
+                "position",
+                1,
+                "minecraft:overworld",
+                -15,
+                70,
+                32,
+                "minecraft:glass",
+                21,
+                "minecraft:gold_block",
+                2091,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+            (
+                "before-block",
+                1,
+                "minecraft:overworld",
+                -16,
+                70,
+                32,
+                "minecraft:stone",
+                21,
+                "minecraft:gold_block",
+                2091,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+            (
+                "before-state",
+                1,
+                "minecraft:overworld",
+                -16,
+                70,
+                32,
+                "minecraft:glass",
+                519,
+                "minecraft:gold_block",
+                2091,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+            (
+                "after-block",
+                1,
+                "minecraft:overworld",
+                -16,
+                70,
+                32,
+                "minecraft:glass",
+                21,
+                "minecraft:air",
+                0,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+            (
+                "after-state",
+                1,
+                "minecraft:overworld",
+                -16,
+                70,
+                32,
+                "minecraft:glass",
+                21,
+                "minecraft:gold_block",
+                1,
+                TickGateFault::InvalidWorldCommitReceipt,
+            ),
+        ];
+
+        for (name, revision, dimension, x, y, z, before, before_state, after, after_state, fault) in
+            mismatches
+        {
+            let directory = TestDirectory::new(&format!("m3-rust-time-player-commit-{name}"));
+            let prepared =
+                prepare_world_root(&directory, &format!("m3-rust-time-player-commit-{name}"))
+                    .unwrap();
+            let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+            let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+            let (expectation, player_uuid, position) =
+                player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+            let sequence =
+                begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+            record_player_action_snapshot_at_result(
+                &gate,
+                sequence,
+                &expectation,
+                player_uuid,
+                position,
+                Instant::now(),
+                M3PlayerActionResult::GoldBlock,
+            )
+            .unwrap();
+
+            assert_eq!(
+                gate.record_world_commit_receipt(
+                    sequence,
+                    revision,
+                    dimension.into(),
+                    x,
+                    y,
+                    z,
+                    before.into(),
+                    before_state,
+                    after.into(),
+                    after_state,
+                ),
+                Err(fault),
+                "mismatch case {name} must be rejected"
+            );
+            assert_eq!(
+                gate.failure(),
+                Some(fault),
+                "mismatch case {name} must fail closed"
+            );
+        }
     }
 
     #[test]

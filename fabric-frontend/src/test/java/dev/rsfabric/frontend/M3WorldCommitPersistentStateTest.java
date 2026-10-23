@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Files;
@@ -171,6 +172,21 @@ final class M3WorldCommitPersistentStateTest {
         NbtIo.writeCompressed(root, participant.toFile());
 
         assertThrows(RuntimeException.class, () -> M3WorldCommitPersistentState.readPersistedState(participant));
+    }
+
+    @Test
+    void startupRecoveryForcesAnAbsentRegionOnlyWhenDiscardingWithoutAPreviousCommit(@TempDir Path directory)
+            throws Exception {
+        Path missingRegion = directory.resolve("r.-1.2.mca");
+
+        assertFalse(M3WorldCommitPersistentState.forceStartupRecoveryRegion(missingRegion, false, false));
+        assertFalse(Files.exists(missingRegion));
+        assertThrows(
+                java.io.IOException.class,
+                () -> M3WorldCommitPersistentState.forceStartupRecoveryRegion(missingRegion, true, false));
+        assertThrows(
+                java.io.IOException.class,
+                () -> M3WorldCommitPersistentState.forceStartupRecoveryRegion(missingRegion, false, true));
     }
 
     private static NbtCompound nbtV1(String receipt) {

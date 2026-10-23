@@ -476,7 +476,9 @@ public final class M3TickTransactionApplier {
         if (!persistenceMode.isEmpty()
                 && !persistenceMode.equals("prepare")
                 && !persistenceMode.equals("seed")
-                && !persistenceMode.equals("reload")) {
+                && !persistenceMode.equals("reload")
+                && !persistenceMode.equals("reload-glass")
+                && !persistenceMode.equals("reload-gold")) {
             throw new IllegalStateException("unknown M3 player-action persistence probe phase: " + persistenceMode);
         }
         if (persistenceMode.equals("seed") && !interactionProbe) {
@@ -497,7 +499,7 @@ public final class M3TickTransactionApplier {
         // Keep the test fixture in the first block cell entered by the view ray. A farther
         // point can sit behind terrain and fail the actual ServerPlayerEntity raycast.
         BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
-        boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.equals("reload");
+        boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.startsWith("reload");
         BlockPos target = restartingSavedWorld
                 ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
                 : viewTarget;
@@ -513,19 +515,28 @@ public final class M3TickTransactionApplier {
         if (!world.isInBuildLimit(target) || !world.getWorldBorder().contains(target)) {
             throw new IllegalStateException("M3 player-interaction target is outside the overworld bounds");
         }
-        if (persistenceMode.equals("reload")) {
+        if (persistenceMode.startsWith("reload")) {
             BlockState loaded = world.getBlockState(target);
-            if (!loaded.isAir()) {
+            BlockState expected = switch (persistenceMode) {
+                case "reload-glass" -> Blocks.GLASS.getDefaultState();
+                case "reload-gold" -> Blocks.GOLD_BLOCK.getDefaultState();
+                case "reload" -> Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                        ? Blocks.GOLD_BLOCK.getDefaultState()
+                        : Blocks.AIR.getDefaultState();
+                default -> throw new IllegalStateException("unknown M3 player-action reload phase");
+            };
+            if (!loaded.equals(expected)) {
                 throw new IllegalStateException(
-                        "M3 player-action persistence reload did not load the saved air state: position="
-                                + target + " actual=" + loaded);
+                        "M3 player-action persistence reload did not load its exact saved state: position="
+                                + target + " expected=" + expected + " actual=" + loaded);
             }
             interactionPosition = target;
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
             System.out.printf(
-                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=%s block=minecraft:air state_id=%d "
+                    "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=%s block=%s state_id=%d "
                             + "loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
                     target,
+                    Registries.BLOCK.getId(loaded.getBlock()),
                     Block.STATE_IDS.getRawId(loaded),
                     player.getUuid());
             return;

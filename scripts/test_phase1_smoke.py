@@ -319,6 +319,72 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual(result_state_id, result["expectedFinalStateId"])
         self.assertEqual(result_state_id, result["finalStateId"])
 
+    def test_player_block_break_reports_expected_server_halt_after_start_and_stop(self):
+        position = (0, 65, 2)
+
+        class AbruptServerSocket:
+            def __init__(self):
+                self.sent = []
+
+            def recv(self, _count):
+                return b""
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = AbruptServerSocket()
+        with mock.patch.object(phase1.time, "monotonic", side_effect=[0.0, 0.8, 0.8, 0.8]), mock.patch(
+            "builtins.print"
+        ) as output:
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                expected_final_state_id=1729,
+                allow_abrupt_disconnect=True,
+            )
+
+        self.assertTrue(result["abruptDisconnect"])
+        self.assertTrue(result["unpairedAbortSent"])
+        self.assertTrue(result["stopSent"])
+        self.assertEqual([], result["acknowledgedSequences"])
+        self.assertEqual(3, len(sock.sent))
+        self.assertIn("M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT", output.call_args.args[0])
+
+    def test_player_block_break_rejects_unexpected_halt_by_default(self):
+        class AbruptServerSocket:
+            def recv(self, _count):
+                return b""
+
+            def sendall(self, _data):
+                pass
+
+            def settimeout(self, _timeout):
+                pass
+
+        with mock.patch.object(phase1.time, "monotonic", side_effect=[0.0, 0.8, 0.8, 0.8]):
+            with self.assertRaisesRegex(EOFError, "closed after"):
+                phase1.perform_m3_player_block_break(
+                    AbruptServerSocket(),
+                    (0, 65, 2),
+                    spawn_position=(0.5, 64.0, 0.5),
+                    expected_initial_state_id=95,
+                    timeout=5,
+                    compression_enabled=False,
+                    compression_threshold=None,
+                    max_response_packet_count=10,
+                    initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                )
+
     def test_player_block_break_rejects_out_of_reach_target_before_sending(self):
         class NoSendSocket:
             def sendall(self, _data):

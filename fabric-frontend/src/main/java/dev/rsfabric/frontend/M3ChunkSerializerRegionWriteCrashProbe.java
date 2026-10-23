@@ -8,7 +8,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.chunk.Chunk;
-/** Opt-in process crash after forcing the exact pending marker region write, before receipt promotion. */
+/** Opt-in process crash after forcing the exact pending commit region write, before receipt promotion. */
 public final class M3ChunkSerializerRegionWriteCrashProbe {
     private static final String PROPERTY = "rsfabric.m3.crashAfterMarkerRegionWrite";
     private static final AtomicInteger ACKNOWLEDGED_TICKS = new AtomicInteger();
@@ -27,32 +27,30 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
                     acknowledged);
             return;
         }
+        if (server == null || !server.isOnThread()) {
+            fail("completed-write-crash-probe-not-on-server-thread");
+            return;
+        }
+        ServerWorld world = server.getOverworld();
+        BlockPos commitPosition = M3WorldCommitPersistentState.pendingCommitPosition(server);
+        if (world == null || commitPosition == null || !world.isChunkLoaded(commitPosition)) {
+            return;
+        }
+        ChunkPos chunkPos = new ChunkPos(commitPosition);
+        Chunk chunk = world.getChunk(chunkPos.x, chunkPos.z);
+        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)
+                || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos.toLong())
+                || !chunk.needsSaving()) {
+            return;
+        }
         System.out.printf(
                 "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=%d required_ticks=2%n",
                 acknowledged);
         if (!SAVE_STARTED.compareAndSet(false, true)) {
             return;
         }
-        if (server == null || !server.isOnThread()) {
-            fail("completed-write-crash-probe-not-on-server-thread");
-            return;
-        }
-        ServerWorld world = server.getOverworld();
-        BlockPos markerPosition = M3TickTransactionApplier.markerPosition();
-        if (world == null || markerPosition == null || !world.isChunkLoaded(markerPosition)) {
-            fail("completed-write-crash-probe-marker-is-not-loaded");
-            return;
-        }
-        ChunkPos chunkPos = new ChunkPos(markerPosition);
-        Chunk chunk = world.getChunk(chunkPos.x, chunkPos.z);
-        if (!M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)
-                || !M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, chunkPos.toLong())
-                || !chunk.needsSaving()) {
-            fail("completed-write-crash-probe-marker-is-not-pending-and-dirty");
-            return;
-        }
         boolean saveReturned = server.saveAll(true, true, false);
-        fail("exact-marker-region-write-returned-without-forced-halt save_returned=" + saveReturned);
+        fail("exact-pending-region-write-returned-without-forced-halt save_returned=" + saveReturned);
     }
 
     public static void haltAfterCompletedWrite(MinecraftServer server, ServerWorld world, Chunk chunk) {
@@ -61,7 +59,7 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         }
         if (server == null || !server.isOnThread()
                 || !M3WorldCommitPersistentState.hasPendingChunkSave(server, world, chunk)) {
-            fail("completed-write-crash-probe-is-not-on-the-exact-pending-marker-chunk");
+            fail("completed-write-crash-probe-is-not-on-the-exact-pending-commit-chunk");
             return;
         }
         System.out.printf(

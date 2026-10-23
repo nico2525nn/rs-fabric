@@ -455,7 +455,7 @@ public final class Phase4NativeEventBridge {
                 && beforeBlockStateId <= 1_048_575;
     }
 
-    /** Records the exact live-world result of one Rust-issued marker fixture command. */
+    /** Records the exact live-world result of one Rust-issued M3 world commit. */
     public static boolean recordM3WorldCommitReceipt(
             Object server,
             long sequence,
@@ -502,7 +502,7 @@ public final class Phase4NativeEventBridge {
     /** Restores a checksummed, previously flushed marker revision before the first gated tick. */
     public static boolean restoreM3WorldCommitBaseline(Object server, String encodedReceipt) {
         return m3TickGateEnabled()
-                && !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
                 && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt);
@@ -511,10 +511,15 @@ public final class Phase4NativeEventBridge {
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
     public static boolean recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
         return m3TickGateEnabled()
-                && !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
                 && nativeRecordM3WorldDurableReceipt(server, encodedReceipt);
+    }
+
+    private static boolean m3WorldCommitParticipantAuthorityEnabled() {
+        return !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit");
     }
 
     private static boolean canonicalM3PersistenceReceipt(String encodedReceipt) {

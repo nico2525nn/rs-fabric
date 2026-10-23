@@ -35,6 +35,41 @@ final class M3FileSystemDurabilityTest {
     }
 
     @Test
+    void aMissingRegionForcesOnlyItsParentDirectory(@TempDir Path directory) throws Exception {
+        Path missingRegion = directory.resolve("r.-1.2.mca");
+        List<String> boundaries = new ArrayList<>();
+
+        M3FileSystemDurability.forceParentDirectory(
+                missingRegion,
+                M3FileSystemDurability.Artifact.REGION,
+                (artifact, boundary, target) -> boundaries.add(artifact + ":" + boundary + ":" + target));
+
+        assertEquals(
+                List.of("REGION:DIRECTORY:" + directory.toAbsolutePath().normalize()),
+                boundaries);
+        assertFalse(Files.exists(missingRegion));
+        assertThrows(IOException.class, () -> M3FileSystemDurability.forceFileAndParent(
+                missingRegion, M3FileSystemDurability.Artifact.REGION));
+    }
+
+    @Test
+    void aFailedAbsentRegionDirectoryForceDoesNotReportRecoveryAsComplete(@TempDir Path directory) {
+        Path missingRegion = directory.resolve("r.-1.2.mca");
+        List<M3FileSystemDurability.Boundary> boundaries = new ArrayList<>();
+
+        assertThrows(IOException.class, () -> M3FileSystemDurability.forceParentDirectory(
+                missingRegion,
+                M3FileSystemDurability.Artifact.REGION,
+                (artifact, boundary, target) -> {
+                    boundaries.add(boundary);
+                    throw new IOException("injected absent-region directory force failure");
+                }));
+
+        assertEquals(List.of(M3FileSystemDurability.Boundary.DIRECTORY), boundaries);
+        assertFalse(Files.exists(missingRegion));
+    }
+
+    @Test
     void aFailedFileForcePreventsDirectoryForce(@TempDir Path directory) throws Exception {
         Path file = Files.writeString(directory.resolve("region.mca"), "region");
         List<M3FileSystemDurability.Boundary> boundaries = new ArrayList<>();
