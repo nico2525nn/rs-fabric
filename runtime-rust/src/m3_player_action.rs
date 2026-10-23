@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::m3_world_snapshot::M3WorldSnapshot;
 use uuid::Uuid;
 use valence::protocol::{
     packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
@@ -25,6 +26,15 @@ impl M3PlayerActionResult {
         match self {
             Self::Air => "minecraft:air",
             Self::GoldBlock => "minecraft:gold_block",
+        }
+    }
+
+    fn matches_snapshot(self, snapshot: &M3WorldSnapshot) -> bool {
+        match self {
+            Self::Air => snapshot.block_id() == "minecraft:air" && snapshot.block_state_id() == 0,
+            Self::GoldBlock => {
+                snapshot.block_id() == "minecraft:gold_block" && snapshot.block_state_id() > 0
+            }
         }
     }
 }
@@ -55,6 +65,7 @@ struct PendingAction {
     position: BlockPos,
     direction: Direction,
     start_packet_sequence: u32,
+    completion_packet_sequence: Option<u32>,
     deadline: Instant,
 }
 
@@ -73,6 +84,87 @@ pub struct M3PlayerActionPermit {
     phase: ActionPhase,
     packet_sequence: u32,
     result: M3PlayerActionResult,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct M3PlayerActionWorldExpectation {
+    world_id: Uuid,
+    epoch: Uuid,
+    operation_sequence: u64,
+    idempotency_key: Uuid,
+    session_generation: u64,
+    player_uuid: Uuid,
+    position: BlockPos,
+    start_packet_sequence: u32,
+    completion_packet_sequence: u32,
+    result: M3PlayerActionResult,
+}
+
+impl M3PlayerActionWorldExpectation {
+    pub fn world_id(&self) -> Uuid {
+        self.world_id
+    }
+
+    pub fn epoch(&self) -> Uuid {
+        self.epoch
+    }
+
+    pub fn operation_sequence(&self) -> u64 {
+        self.operation_sequence
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.idempotency_key
+    }
+
+    pub fn start_packet_sequence(&self) -> u32 {
+        self.start_packet_sequence
+    }
+
+    pub fn completion_packet_sequence(&self) -> u32 {
+        self.completion_packet_sequence
+    }
+
+    pub fn matches_dispatch(
+        &self,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+    ) -> bool {
+        self.operation_sequence == operation_sequence
+            && self.idempotency_key == idempotency_key
+            && self.session_generation == session_generation
+            && self.player_uuid == player_uuid
+            && (self.position.x, self.position.y, self.position.z) == position
+            && self.start_packet_sequence == start_packet_sequence
+            && self.completion_packet_sequence == completion_packet_sequence
+    }
+
+    pub fn matches_snapshot(&self, snapshot: &M3WorldSnapshot) -> bool {
+        let Some(receipt) = snapshot.player_action_receipt() else {
+            return false;
+        };
+        snapshot.world_id() == self.world_id
+            && snapshot.epoch() == self.epoch
+            && receipt.operation_sequence() == self.operation_sequence
+            && receipt.idempotency_key() == self.idempotency_key
+            && receipt.start_packet_sequence() == self.start_packet_sequence
+            && receipt.completion_packet_sequence() == self.completion_packet_sequence
+            && snapshot.session_generation() == self.session_generation
+            && snapshot.player_uuid() == self.player_uuid
+            && snapshot.dimension() == "minecraft:overworld"
+            && snapshot.position() == (self.position.x, self.position.y, self.position.z)
+            && receipt.before_block_id() == "minecraft:glass"
+            && self.result.matches_snapshot(snapshot)
+    }
+
+    pub fn result_block_id(&self) -> &'static str {
+        self.result.block_id()
+    }
 }
 
 impl M3PlayerActionPermit {
@@ -134,6 +226,25 @@ impl M3PlayerActionPermit {
     pub fn packet_sequence(&self) -> u32 {
         self.packet_sequence
     }
+
+    pub fn start_packet_sequence(&self) -> u32 {
+        self.start_packet_sequence
+    }
+
+    pub fn world_commit_expectation(&self) -> Option<M3PlayerActionWorldExpectation> {
+        (self.phase == ActionPhase::Stop).then_some(M3PlayerActionWorldExpectation {
+            world_id: self.world_id,
+            epoch: self.epoch,
+            operation_sequence: self.operation_sequence,
+            idempotency_key: self.idempotency_key,
+            session_generation: self.session_generation,
+            player_uuid: self.player_uuid,
+            position: self.position,
+            start_packet_sequence: self.start_packet_sequence,
+            completion_packet_sequence: self.packet_sequence,
+            result: self.result,
+        })
+    }
 }
 
 /// Correlates one actual Rust-decoded START with its exact STOP or ABORT.
@@ -143,10 +254,22 @@ pub struct M3PlayerActionTracker {
     result: M3PlayerActionResult,
     next_operation_sequence: Option<u64>,
     pending: Option<PendingAction>,
+    pending_world_receipt: Option<PendingAction>,
+    require_world_receipt: bool,
+    failed: bool,
 }
 
 impl M3PlayerActionTracker {
     pub fn new(world_id: Uuid, epoch: Uuid, result: M3PlayerActionResult) -> Result<Self, String> {
+        Self::new_with_world_receipt(world_id, epoch, result, false)
+    }
+
+    pub fn new_with_world_receipt(
+        world_id: Uuid,
+        epoch: Uuid,
+        result: M3PlayerActionResult,
+        require_world_receipt: bool,
+    ) -> Result<Self, String> {
         if world_id.is_nil() || epoch.is_nil() {
             return Err("M3 player-action transaction requires non-nil world and epoch IDs".into());
         }
@@ -156,6 +279,9 @@ impl M3PlayerActionTracker {
             result,
             next_operation_sequence: Some(1),
             pending: None,
+            pending_world_receipt: None,
+            require_world_receipt,
+            failed: false,
         })
     }
 
@@ -166,6 +292,9 @@ impl M3PlayerActionTracker {
         packet: PlayerActionC2s,
         now: Instant,
     ) -> Result<Option<M3PlayerActionPermit>, String> {
+        if self.failed {
+            return Err("M3 player-action tracker is closed after a failed transaction".into());
+        }
         if session_generation == 0 || player_uuid.is_nil() {
             return Err("M3 player-action packet has no authenticated generation or UUID".into());
         }
@@ -178,9 +307,9 @@ impl M3PlayerActionTracker {
 
         match phase {
             ActionPhase::Start => {
-                if self.pending.is_some() {
+                if self.pending.is_some() || self.pending_world_receipt.is_some() {
                     return Err(
-                        "M3 player-action START arrived before the prior action completed".into(),
+                        "M3 player-action START arrived before the prior action completed and was read back".into(),
                     );
                 }
                 let operation_sequence = self
@@ -198,6 +327,7 @@ impl M3PlayerActionTracker {
                     position: packet.position,
                     direction: packet.direction,
                     start_packet_sequence: packet_sequence,
+                    completion_packet_sequence: None,
                     deadline,
                 };
                 let permit = self.permit(&pending, ActionPhase::Start, packet_sequence);
@@ -233,6 +363,11 @@ impl M3PlayerActionTracker {
                     return Err("M3 player-action completion sequence did not advance".into());
                 }
                 let permit = self.permit(pending, phase, packet_sequence);
+                if phase == ActionPhase::Stop && self.require_world_receipt {
+                    let mut committed = pending.clone();
+                    committed.completion_packet_sequence = Some(packet_sequence);
+                    self.pending_world_receipt = Some(committed);
+                }
                 self.pending = None;
                 Ok(Some(permit))
             }
@@ -246,10 +381,66 @@ impl M3PlayerActionTracker {
             .is_some_and(|pending| now >= pending.deadline)
         {
             self.pending = None;
+            self.failed = true;
             return Err(
                 "M3 player-action START expired before a matching completion packet".into(),
             );
         }
+        if self
+            .pending_world_receipt
+            .as_ref()
+            .is_some_and(|pending| now >= pending.deadline)
+        {
+            self.pending_world_receipt = None;
+            self.failed = true;
+            return Err(
+                "M3 player-action result was not read back before its monotonic deadline".into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Accepts only the exact live-world state produced by this Rust-issued STOP operation.
+    pub fn confirm_world_snapshot(&mut self, snapshot: &M3WorldSnapshot) -> Result<(), String> {
+        let Some(pending) = self.pending_world_receipt.as_ref() else {
+            return if self.require_world_receipt {
+                self.failed = true;
+                Err("M3 player-action world snapshot has no pending Rust STOP operation".into())
+            } else {
+                Ok(())
+            };
+        };
+        if Instant::now() >= pending.deadline {
+            self.pending_world_receipt = None;
+            self.failed = true;
+            return Err("M3 player-action result arrived after its monotonic deadline".into());
+        }
+        let Some(receipt) = snapshot.player_action_receipt() else {
+            self.pending_world_receipt = None;
+            self.failed = true;
+            return Err("M3 player-action world snapshot omitted its versioned receipt".into());
+        };
+        let matches = snapshot.world_id() == self.world_id
+            && snapshot.epoch() == self.epoch
+            && receipt.operation_sequence() == pending.operation_sequence
+            && receipt.idempotency_key() == pending.idempotency_key
+            && receipt.start_packet_sequence() == pending.start_packet_sequence
+            && Some(receipt.completion_packet_sequence()) == pending.completion_packet_sequence
+            && snapshot.session_generation() == pending.session_generation
+            && snapshot.player_uuid() == pending.player_uuid
+            && snapshot.dimension() == "minecraft:overworld"
+            && snapshot.position() == (pending.position.x, pending.position.y, pending.position.z)
+            && receipt.before_block_id() == "minecraft:glass"
+            && self.result.matches_snapshot(snapshot);
+        if !matches {
+            self.pending_world_receipt = None;
+            self.failed = true;
+            return Err(
+                "M3 live-world receipt does not match the exact Rust player-action operation"
+                    .into(),
+            );
+        }
+        self.pending_world_receipt = None;
         Ok(())
     }
 
@@ -313,6 +504,7 @@ fn direction_name(direction: Direction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE};
+    use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
     use std::time::{Duration, Instant};
     use uuid::Uuid;
     use valence::protocol::{
@@ -325,6 +517,47 @@ mod tests {
             Uuid::parse_str("a3dc97a6-00bb-49b6-a8b2-30c723400001").unwrap(),
             Uuid::parse_str("a3dc97a6-00bb-49b6-a8b2-30c723400002").unwrap(),
             result,
+        )
+        .unwrap()
+    }
+
+    fn receipt_snapshot(
+        world_id: Uuid,
+        epoch: Uuid,
+        player: Uuid,
+        position: BlockPos,
+        operation_sequence: u64,
+        action_idempotency_key: Uuid,
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        before_block_id: &str,
+        after_block_id: &str,
+        after_block_state_id: i32,
+    ) -> M3WorldSnapshot {
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            operation_sequence,
+            action_idempotency_key,
+            start_packet_sequence,
+            completion_packet_sequence,
+            before_block_id.to_owned(),
+            21,
+        )
+        .unwrap();
+        M3WorldSnapshot::new(
+            world_id,
+            epoch,
+            Uuid::from_u128(99),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            after_block_id.into(),
+            after_block_state_id,
+            receipt,
         )
         .unwrap()
     }
@@ -481,5 +714,236 @@ mod tests {
             )
             .is_err());
         assert!(expired.check_deadline(now + MAX_PLAYER_ACTION_AGE).is_ok());
+    }
+
+    #[test]
+    fn accepts_only_the_exact_rust_action_receipt_and_consumes_it_once() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        let start = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 33),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 34),
+                now + Duration::from_millis(100),
+            )
+            .unwrap()
+            .unwrap();
+        let snapshot = receipt_snapshot(
+            world_id,
+            epoch,
+            player,
+            position,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            start.packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass",
+            "minecraft:air",
+            0,
+        );
+
+        tracker.confirm_world_snapshot(&snapshot).unwrap();
+        assert!(tracker.confirm_world_snapshot(&snapshot).is_err());
+    }
+
+    #[test]
+    fn rejects_player_action_receipts_with_wrong_operation_or_live_world_result() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 33),
+                now,
+            )
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 34),
+                now + Duration::from_millis(100),
+            )
+            .unwrap()
+            .unwrap();
+
+        let wrong_operation = receipt_snapshot(
+            world_id,
+            epoch,
+            player,
+            position,
+            stop.operation_sequence() + 1,
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass",
+            "minecraft:air",
+            0,
+        );
+        assert!(tracker.confirm_world_snapshot(&wrong_operation).is_err());
+
+        let wrong_after_state = receipt_snapshot(
+            world_id,
+            epoch,
+            player,
+            position,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass",
+            "minecraft:gold_block",
+            2091,
+        );
+        assert!(tracker.confirm_world_snapshot(&wrong_after_state).is_err());
+
+        let wrong_position = receipt_snapshot(
+            world_id,
+            epoch,
+            player,
+            BlockPos::new(position.x + 1, position.y, position.z),
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass",
+            "minecraft:air",
+            0,
+        );
+        assert!(tracker.confirm_world_snapshot(&wrong_position).is_err());
+    }
+
+    #[test]
+    fn missing_action_world_receipt_expires_and_blocks_the_next_operation() {
+        let now = Instant::now();
+        let position = BlockPos::new(1, 70, 2);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                Uuid::from_u128(3),
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                now,
+            )
+            .unwrap();
+        tracker
+            .observe(
+                7,
+                Uuid::from_u128(3),
+                packet(PlayerAction::StopDestroyBlock, position, 11),
+                now + Duration::from_millis(10),
+            )
+            .unwrap();
+        assert!(tracker.check_deadline(now + MAX_PLAYER_ACTION_AGE).is_err());
+        let next_operation = tracker
+            .observe(
+                7,
+                Uuid::from_u128(3),
+                packet(PlayerAction::StartDestroyBlock, position, 12),
+                now + Duration::from_millis(20),
+            )
+            .expect_err("expired required receipt must close the tracker");
+        assert!(next_operation.contains("closed after a failed transaction"));
+    }
+
+    #[test]
+    fn missing_action_world_receipt_fails_the_tracker_immediately() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(1, 70, 2);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                now,
+            )
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 11),
+                now + Duration::from_millis(10),
+            )
+            .unwrap()
+            .unwrap();
+        let snapshot = M3WorldSnapshot::new(
+            world_id,
+            epoch,
+            Uuid::from_u128(99),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            None,
+        )
+        .unwrap();
+
+        let missing_receipt = tracker
+            .confirm_world_snapshot(&snapshot)
+            .expect_err("a strict action transaction must require its exact receipt");
+        assert!(missing_receipt.contains("omitted its versioned receipt"));
+        let next_operation = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 12),
+                now + Duration::from_millis(20),
+            )
+            .expect_err("a missing receipt must fail the tracker closed immediately");
+        assert!(next_operation.contains("closed after a failed transaction"));
+        assert_eq!(stop.operation_sequence(), 1);
     }
 }

@@ -1124,9 +1124,9 @@ def m3_player_interaction_target(lines):
         expected = tuple(
             math.floor(value)
             for value in (
-                player_x + look[0] * 2.3,
-                player_y + 1.62 + look[1] * 2.3,
-                player_z + look[2] * 2.3,
+                player_x + look[0] * 0.7,
+                player_y + 1.62 + look[1] * 0.7,
+                player_z + look[2] * 0.7,
             )
         )
         if (x, y, z) != expected:
@@ -2074,7 +2074,7 @@ def verify_observation_report(report_path, require_phase7_mixin=False):
         )
 
 
-def server_properties(java_server_port, whitelist_enabled=False):
+def server_properties(java_server_port, whitelist_enabled=False, view_distance=None):
     properties = [
         "server-ip=127.0.0.1",
         f"server-port={java_server_port}",
@@ -2086,6 +2086,10 @@ def server_properties(java_server_port, whitelist_enabled=False):
     ]
     if whitelist_enabled:
         properties.append("white-list=true")
+    if view_distance is not None:
+        if isinstance(view_distance, bool) or not isinstance(view_distance, int) or not 3 <= view_distance <= 32:
+            raise ValueError("Phase 4 view distance must be between 3 and 32 chunks")
+        properties.extend((f"view-distance={view_distance}", f"simulation-distance={view_distance}"))
     properties.append("")
     return os.linesep.join(properties)
 
@@ -2193,6 +2197,7 @@ def prepare_generated_directory(
     phase5_mod_jar=None,
     additional_mod_jars=(),
     whitelist_enabled=False,
+    view_distance=None,
 ):
     reject_symlink_path(cache_root, directory)
     if directory.exists():
@@ -2202,7 +2207,12 @@ def prepare_generated_directory(
     marker.write_text(SCENARIO_DIRECTORY_MARKER_CONTENT, encoding="utf-8")
     (directory / "eula.txt").write_text(f"eula=true{os.linesep}", encoding="utf-8")
     (directory / "server.properties").write_text(
-        server_properties(java_server_port, whitelist_enabled=whitelist_enabled), encoding="utf-8"
+        server_properties(
+            java_server_port,
+            whitelist_enabled=whitelist_enabled,
+            view_distance=view_distance,
+        ),
+        encoding="utf-8",
     )
     mods = directory / "mods"
     mods.mkdir()
@@ -2791,6 +2801,7 @@ def launch_scenario(
             phase5_mod_jar if mode in ("phase5", "phase6", "phase7") else None,
             additional_mod_jars if mode in ("phase10", "phase11") else (),
             whitelist_enabled=mode == "m3-whitelist-deny",
+            view_distance=3 if mode in M3_PLAYER_SESSION_MODES else None,
         )
         if mode in ("phase10", "phase11"):
             create_sources = [path for path in additional_mod_jars if path.name == CREATE_FILE]

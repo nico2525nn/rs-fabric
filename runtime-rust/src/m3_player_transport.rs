@@ -21,7 +21,9 @@ use valence::{
 };
 
 use crate::java_bridge::JavaCallbackRuntime;
-use crate::m3_player_action::{M3PlayerActionResult, M3PlayerActionTracker};
+use crate::m3_player_action::{
+    M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
+};
 use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
@@ -215,6 +217,18 @@ pub fn world_snapshot_expectation(
     })
 }
 
+pub fn require_player_action_world_receipt(
+    player_action_probe: bool,
+    transaction_probe: bool,
+) -> Result<bool, String> {
+    if transaction_probe && !player_action_probe {
+        return Err(
+            "M3 player-action transaction receipts require the player-action world probe".into(),
+        );
+    }
+    Ok(transaction_probe)
+}
+
 impl M3WorldSnapshotExpectation {
     fn matches(self, block_id: &str, block_state_id: i32) -> bool {
         match self {
@@ -228,6 +242,7 @@ impl M3WorldSnapshotExpectation {
 struct M3PlayerTransportState {
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
+    require_player_action_world_receipt: bool,
     packet_drain_paused: bool,
     next_generation: u64,
     active: Option<ActiveSession>,
@@ -244,6 +259,7 @@ struct M3PlayerTransportState {
 struct InboundPacket {
     frame: Vec<u8>,
     action_permit: Option<String>,
+    action_world_expectation: Option<M3PlayerActionWorldExpectation>,
 }
 
 impl M3PlayerTransportState {
@@ -251,10 +267,12 @@ impl M3PlayerTransportState {
         required_sessions: u64,
         pause_packet_drain_after_player_action: bool,
         player_action_tracker: Option<M3PlayerActionTracker>,
+        require_player_action_world_receipt: bool,
     ) -> Self {
         Self {
             required_sessions,
             pause_packet_drain_after_player_action,
+            require_player_action_world_receipt,
             packet_drain_paused: false,
             next_generation: 0,
             active: None,
@@ -278,8 +296,12 @@ pub fn run(
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    require_player_action_world_receipt: bool,
 ) -> Result<(), String> {
     let require_world_snapshot = expected_world_snapshot.is_some();
+    if require_player_action_world_receipt && !require_world_snapshot {
+        return Err("M3 player-action world receipts require the live world snapshot probe".into());
+    }
     let player_action_tracker = expected_world_snapshot
         .map(|expected| {
             let (world_id, epoch) = runtime.m3_tick_gate_identity()?;
@@ -287,7 +309,12 @@ pub fn run(
                 M3WorldSnapshotExpectation::Air => M3PlayerActionResult::Air,
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
             };
-            M3PlayerActionTracker::new(world_id, epoch, result)
+            M3PlayerActionTracker::new_with_world_receipt(
+                world_id,
+                epoch,
+                result,
+                require_player_action_world_receipt,
+            )
         })
         .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
@@ -309,6 +336,7 @@ pub fn run(
         required_sessions,
         pause_packet_drain_after_player_action,
         player_action_tracker,
+        require_player_action_world_receipt,
     ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
     .add_systems(
@@ -474,9 +502,20 @@ pub fn run(
                             active.profile.uuid,
                         ));
                     }
+                    if let Some(error) = app
+                        .world_mut()
+                        .resource_mut::<M3PlayerTransportState>()
+                        .player_action_tracker
+                        .as_mut()
+                        .and_then(|tracker| tracker.confirm_world_snapshot(&snapshot).err())
+                    {
+                        return Err(format!(
+                            "M3 Rust rejected the player-action world receipt: {error}; snapshot={snapshot:?}"
+                        ));
+                    }
                     last_observed_world_snapshot_sequence = snapshot.sequence();
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={}",
+                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={}",
                         snapshot.world_id(),
                         snapshot.epoch(),
                         snapshot.idempotency_key(),
@@ -489,6 +528,18 @@ pub fn run(
                         snapshot.position().2,
                         snapshot.block_id(),
                         snapshot.block_state_id(),
+                        snapshot.player_action_receipt().map_or_else(
+                            || "none".to_string(),
+                            |receipt| format!(
+                                "v1:{}:{}:{}:{}:{}:{}",
+                                receipt.operation_sequence(),
+                                receipt.idempotency_key(),
+                                receipt.start_packet_sequence(),
+                                receipt.completion_packet_sequence(),
+                                receipt.before_block_id(),
+                                receipt.before_block_state_id(),
+                            ),
+                        ),
                     );
                 }
             }
@@ -898,6 +949,7 @@ fn collect_player_packets(
                 "RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation={generation} trigger=valid-player-action"
             );
         }
+        let require_action_receipt = state.require_player_action_world_receipt;
         let action_permit = if let Some(tracker) = state.player_action_tracker.as_mut() {
             if let Some(action) =
                 packet.decode::<valence::protocol::packets::play::PlayerActionC2s>()
@@ -917,7 +969,12 @@ fn collect_player_packets(
                             permit.phase(),
                             permit.packet_sequence(),
                         );
-                        Some(encoded)
+                        let expectation = if require_action_receipt {
+                            permit.world_commit_expectation()
+                        } else {
+                            None
+                        };
+                        Some((encoded, expectation))
                     }
                     Ok(None) => None,
                     Err(error) => {
@@ -949,7 +1006,9 @@ fn collect_player_packets(
             }
         };
         let queued = match action_permit {
-            Some(permit) => enqueue_inbound_packet(&mut state, generation, frame, Some(permit)),
+            Some((permit, expectation)) => {
+                enqueue_inbound_packet(&mut state, generation, frame, Some(permit), expectation)
+            }
             None => enqueue_inbound_frame(&mut state, generation, frame),
         };
         if queued.is_err() {
@@ -963,7 +1022,7 @@ fn enqueue_inbound_frame(
     generation: u64,
     frame: Vec<u8>,
 ) -> Result<(), String> {
-    enqueue_inbound_packet(state, generation, frame, None)
+    enqueue_inbound_packet(state, generation, frame, None, None)
 }
 
 fn enqueue_inbound_packet(
@@ -971,6 +1030,7 @@ fn enqueue_inbound_packet(
     generation: u64,
     frame: Vec<u8>,
     action_permit: Option<String>,
+    action_world_expectation: Option<M3PlayerActionWorldExpectation>,
 ) -> Result<(), String> {
     let frame_count = state.inbound_to_java.len();
     let queued_bytes = state.inbound_bytes;
@@ -1021,6 +1081,7 @@ fn enqueue_inbound_packet(
     state.inbound_to_java.push_back(InboundPacket {
         frame,
         action_permit,
+        action_world_expectation,
     });
     Ok(())
 }
@@ -1112,6 +1173,9 @@ fn transfer_rust_packets_to_java(
         let Some(packet) = packet else {
             break;
         };
+        if let Some(expectation) = packet.action_world_expectation.as_ref() {
+            runtime.m3_register_player_action_world_expectation(expectation)?;
+        }
         if !runtime.m3_send_player_packet_with_action_permit(
             generation,
             &packet.frame,
@@ -1367,9 +1431,9 @@ mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
-        valid_frame, world_snapshot_expectation, M3PlayerTransportState,
-        M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
-        MAX_SESSION_QUEUE_FRAMES,
+        require_player_action_world_receipt, valid_frame, world_snapshot_expectation,
+        M3PlayerTransportState, M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES,
+        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
     };
 
     #[test]
@@ -1386,6 +1450,16 @@ mod tests {
         assert!(world_snapshot_expectation(false, true)
             .unwrap_err()
             .contains("requires the Rust player-action world snapshot probe"));
+    }
+
+    #[test]
+    fn transaction_receipt_mode_requires_the_exact_player_action_probe() {
+        assert!(!require_player_action_world_receipt(false, false).unwrap());
+        assert!(!require_player_action_world_receipt(true, false).unwrap());
+        assert!(require_player_action_world_receipt(true, true).unwrap());
+        assert!(require_player_action_world_receipt(false, true)
+            .unwrap_err()
+            .contains("require the player-action world probe"));
     }
 
     #[test]
@@ -1449,7 +1523,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
-        let mut state = M3PlayerTransportState::new(1, false, None);
+        let mut state = M3PlayerTransportState::new(1, false, None, false);
         let frame = encode_frame(0, &[]).unwrap();
         for _ in 0..MAX_SESSION_QUEUE_FRAMES {
             enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
@@ -1469,7 +1543,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
-        let mut state = M3PlayerTransportState::new(1, false, None);
+        let mut state = M3PlayerTransportState::new(1, false, None, false);
         let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
         assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
         assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);

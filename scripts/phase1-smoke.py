@@ -332,7 +332,7 @@ def player_action_target_from_view(position, rotation):
         math.cos(yaw) * math.cos(pitch),
     )
     eye_position = (position[0], position[1] + 1.62, position[2])
-    point = tuple(eye_position[index] + 2.3 * look[index] for index in range(3))
+    point = tuple(eye_position[index] + 0.7 * look[index] for index in range(3))
     return tuple(math.floor(value) for value in point)
 
 

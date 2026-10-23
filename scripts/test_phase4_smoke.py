@@ -503,18 +503,18 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_m3_player_target_matches_the_bound_player_view_ray(self):
         self.assertEqual(
-            (-3, 155, 8),
+            (-3, 155, 7),
             m3_player_interaction_target_position(
                 ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
-                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass state_id=95 "
+                 "position=BlockPos{x=-3, y=155, z=7} block=minecraft:glass state_id=95 "
                  "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
             ),
         )
         self.assertEqual(
-            ((-3, 155, 8), 95),
+            ((-3, 155, 7), 95),
             m3_player_interaction_target(
                 ["RS_FABRIC_M3_PLAYER_INTERACTION_TARGET "
-                 "position=BlockPos{x=-3, y=155, z=8} block=minecraft:glass state_id=95 "
+                 "position=BlockPos{x=-3, y=155, z=7} block=minecraft:glass state_id=95 "
                  "player_x=-2.500 player_y=154.000 player_z=6.500 yaw=0.000 pitch=0.000 loaded=true"]
             ),
         )
@@ -1715,6 +1715,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
     def test_whitelist_regression_scenario_enables_minecraft_whitelist(self):
         self.assertNotIn("white-list=true", server_properties(25566))
         self.assertIn("white-list=true", server_properties(25566, whitelist_enabled=True))
+
+    def test_player_session_fixtures_bound_chunk_generation_and_save_cost(self):
+        properties = server_properties(25566, view_distance=3)
+        self.assertIn("view-distance=3", properties)
+        self.assertIn("simulation-distance=3", properties)
+        for invalid in (True, 2, 33, "3"):
+            with self.subTest(view_distance=invalid), self.assertRaises(ValueError):
+                server_properties(25566, view_distance=invalid)
 
     def test_m3_failure_reload_binds_exact_server_properties_and_loaded_level(self):
         properties = server_properties(25566)

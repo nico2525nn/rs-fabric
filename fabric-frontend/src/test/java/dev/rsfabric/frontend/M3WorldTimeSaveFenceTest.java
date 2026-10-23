@@ -14,6 +14,7 @@ final class M3WorldTimeSaveFenceTest {
         Object server = new Object();
 
         assertTrue(M3WorldTimeSaveFence.begin(server, 12));
+        assertTrue(M3WorldTimeSaveFence.begin(server, 12));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeServerSave(server, false));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeWorldSave(server));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforePlayerSave(server));
