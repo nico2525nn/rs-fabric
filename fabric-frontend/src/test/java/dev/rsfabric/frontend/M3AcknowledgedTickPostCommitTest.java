@@ -119,4 +119,45 @@ final class M3AcknowledgedTickPostCommitTest {
         M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
         assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
     }
+
+    @Test
+    void actionReceiptCarryDefersWorldSaveAndChunkUnloadUntilTheReceiptTick() {
+        Object server = new Object();
+        Object world = new Object();
+        M3WorldTimeSaveFence.begin(server, 25);
+        M3WorldTimeSaveFence.beforeServerSave(server, false);
+        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(server, world, 25, CHUNK);
+        M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
+        List<String> events = new ArrayList<>();
+
+        assertTrue(M3AcknowledgedTickPostCommit.finish(
+                server,
+                25,
+                true,
+                () -> events.add("premature-save"),
+                () -> events.add("premature-unload-retry")));
+
+        assertTrue(events.isEmpty());
+        assertEquals(26, M3WorldTimeSaveFence.pendingSequence(server));
+        assertTrue(M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(server, world, CHUNK));
+        assertTrue(M3UnsafeWorldSaveGuard.shouldDeferChunkUnload(server, world, CHUNK));
+        assertTrue(M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server));
+        assertTrue(M3WorldTimeSaveFence.begin(server, 26));
+
+        assertTrue(M3AcknowledgedTickPostCommit.finish(
+                server,
+                26,
+                false,
+                () -> {
+                    events.add("receipt-save");
+                    assertTrue(M3UnsafeWorldSaveGuard.recordChunkPersistenceResult(server, world, CHUNK, true));
+                    M3UnsafeWorldSaveGuard.completeDeferredWorldSavesAfterSuccessfulSave(server);
+                    M3WorldTimeSaveFence.completeDeferredSave(server);
+                },
+                () -> events.add("receipt-unload-retry")));
+
+        assertEquals(List.of("receipt-save", "receipt-unload-retry"), events);
+        assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
+        assertFalse(M3UnsafeWorldSaveGuard.shouldDeferChunkUnload(server, world, CHUNK));
+    }
 }

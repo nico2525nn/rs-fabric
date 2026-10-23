@@ -5315,12 +5315,32 @@ def launch_scenario(
                     r"reason=Rust_transport_closed",
                     combined,
                 )
+                deferred_player_removal = re.search(
+                    r"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
+                    r"uuid=([0-9a-f-]+) mounted=\S+ vehicle=\S+",
+                    combined,
+                )
                 session = re.search(
                     r"RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation=(\d+) "
                     r"uuid=([0-9a-f-]+) username=(\S+) rust_packets_to_java=(\d+) "
                     r"java_packets_to_rust=(\d+) java_outbound_bytes=(\d+) "
                     r"rust_disconnect=true java_close=true",
                     completion,
+                )
+                closed_player_count = int(closed.group(2)) if closed else -1
+                deferred_removal_after_close = (
+                    closed is not None
+                    and deferred_player_removal is not None
+                    and deferred_player_removal.group(2) == authenticated.group(2)
+                    and deferred_player_removal.start() > closed.start()
+                ) if authenticated else False
+                cleanup_complete = (
+                    closed_player_count == 0
+                    or (
+                        bound is not None
+                        and closed_player_count == int(bound.group(4))
+                        and deferred_removal_after_close
+                    )
                 )
                 if (
                     not authenticated
@@ -5332,7 +5352,7 @@ def launch_scenario(
                     or int(bound.group(4)) != 1
                     or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
                     or closed.group(1) != bound.group(1)
-                    or int(closed.group(2)) != 0
+                    or not cleanup_complete
                     or int(session.group(4)) == 0
                     or int(session.group(5)) == 0
                     or int(session.group(6)) == 0
@@ -5342,6 +5362,7 @@ def launch_scenario(
                         "did not share one session identity: "
                         f"authenticated={authenticated and authenticated.groups()} "
                         f"bound={bound and bound.groups()} closed={closed and closed.groups()} "
+                        f"deferred_removal={deferred_player_removal and deferred_player_removal.groups()} "
                         f"session={session and session.groups()}"
                     )
                 if "compression=disabled" not in combined or "java_close=true" not in completion:

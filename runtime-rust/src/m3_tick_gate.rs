@@ -41,6 +41,7 @@ struct GateState<'world> {
     last_durable_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_durable_world_revision: u64,
     registered_player_action: Option<M3PlayerActionWorldExpectation>,
+    registered_player_action_after_tick_sequence: Option<u64>,
     active_player_action: Option<ActivePlayerActionWorldExpectation>,
 }
 
@@ -131,6 +132,7 @@ impl<'world> M3TickGate<'world> {
                 last_durable_world_commit_receipt: None,
                 last_durable_world_revision: 0,
                 registered_player_action: None,
+                registered_player_action_after_tick_sequence: None,
                 active_player_action: None,
             }),
             wake: Condvar::new(),
@@ -353,6 +355,12 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
+        state.registered_player_action_after_tick_sequence = Some(
+            state
+                .permit
+                .as_ref()
+                .map_or(state.acknowledged_ticks, |permit| permit.sequence()),
+        );
         state.registered_player_action = Some(expectation);
         Ok(())
     }
@@ -403,6 +411,7 @@ impl<'world> M3TickGate<'world> {
             .registered_player_action
             .take()
             .expect("registered action expectation was checked above");
+        state.registered_player_action_after_tick_sequence = None;
         state.active_player_action = Some(ActivePlayerActionWorldExpectation {
             tick_sequence,
             expectation,
@@ -967,10 +976,17 @@ impl<'world> M3TickGate<'world> {
             state.permit = None;
             return false;
         }
-        if state
-            .active_player_action
-            .as_ref()
-            .is_some_and(|active| active.tick_sequence != sequence || !active.receipt_recorded)
+        let undispatched_player_action_expired = state.registered_player_action.is_some()
+            && state
+                .registered_player_action_after_tick_sequence
+                .map_or(true, |registered_after_sequence| {
+                    sequence > registered_after_sequence
+                });
+        if undispatched_player_action_expired
+            || state
+                .active_player_action
+                .as_ref()
+                .is_some_and(|active| active.tick_sequence != sequence || !active.receipt_recorded)
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             state.permit = None;
@@ -1204,10 +1220,17 @@ mod tests {
     }
 
     fn begin_java_world_tick(gate: &M3TickGate<'_>) -> u64 {
+        begin_java_world_tick_with_counter(gate, 0)
+    }
+
+    fn begin_java_world_tick_with_counter(gate: &M3TickGate<'_>, tick_counter_before: u32) -> u64 {
         thread::scope(|scope| {
             let waiter_gate = gate;
             let waiter = scope.spawn(move || {
-                waiter_gate.request_and_wait_with_world_snapshot(0, "RSFW|1|1|minecraft:overworld")
+                waiter_gate.request_and_wait_with_world_snapshot(
+                    tick_counter_before,
+                    "RSFW|1|1|minecraft:overworld",
+                )
             });
             let deadline = std::time::Instant::now() + Duration::from_secs(1);
             while !gate.has_pending_request() && std::time::Instant::now() < deadline {
@@ -1341,6 +1364,45 @@ mod tests {
         assert!(!gate.acknowledge_tick(sequence, 1));
         assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
         assert_eq!(gate.acknowledged_ticks(), 0);
+    }
+
+    #[test]
+    fn undispatched_player_action_expectation_fails_the_tick_closed() {
+        let directory = TestDirectory::new("m3-tick-gate-player-action-undispatched-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-tick-gate-player-action-undispatched").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+        let (expectation, _player_uuid, _position) = player_action_expectation(&gate);
+        gate.register_player_action_world_expectation(expectation)
+            .unwrap();
+        let sequence = begin_java_world_tick(&gate);
+
+        assert!(!gate.acknowledge_tick(sequence, 1));
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+        assert_eq!(gate.acknowledged_ticks(), 0);
+    }
+
+    #[test]
+    fn registered_action_allows_its_in_flight_tick_but_fails_at_the_next_undispatched_tick() {
+        let directory = TestDirectory::new("m3-tick-gate-player-action-dispatch-deadline-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-tick-gate-player-action-dispatch-deadline").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+        let first_sequence = begin_java_world_tick(&gate);
+        let (expectation, _player_uuid, _position) = player_action_expectation(&gate);
+        gate.register_player_action_world_expectation(expectation)
+            .unwrap();
+
+        assert!(gate.acknowledge_tick(first_sequence, 1));
+        assert_eq!(gate.acknowledged_ticks(), 1);
+
+        let next_sequence = begin_java_world_tick_with_counter(&gate, 1);
+        assert!(next_sequence > first_sequence);
+        assert!(!gate.acknowledge_tick(next_sequence, 2));
+        assert_eq!(gate.failure(), Some(TickGateFault::InvalidWorldSnapshot));
+        assert_eq!(gate.acknowledged_ticks(), 1);
     }
 
     #[test]
