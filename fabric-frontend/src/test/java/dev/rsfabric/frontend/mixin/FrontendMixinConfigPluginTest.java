@@ -18,6 +18,8 @@ final class FrontendMixinConfigPluginTest {
         String chunkSaveGuardMixin =
                 "dev.rsfabric.frontend.mixin.ThreadedAnvilChunkStorageSaveGuardMixin";
         String worldDomainTraceMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickDomainTraceMixin";
+        String worldTimeWriteGuardMixin = "dev.rsfabric.frontend.mixin.M3WorldTimeWriteGuardMixin";
+        String worldPropertiesAccessorMixin = "dev.rsfabric.frontend.mixin.M3ServerWorldPropertiesAccessor";
         String serverWorldDispatchTraceMixin =
                 "dev.rsfabric.frontend.mixin.MinecraftServerWorldDispatchTraceMixin";
         String observerMixin = "dev.rsfabric.frontend.mixin.MinecraftServerProbeMixin";
@@ -30,6 +32,8 @@ final class FrontendMixinConfigPluginTest {
             assertFalse(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
+            assertFalse(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
+            assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldPropertiesAccessorMixin));
             assertFalse(plugin.shouldApplyMixin(server, serverWorldDispatchTraceMixin));
             assertTrue(plugin.shouldApplyMixin(server, observerMixin));
 
@@ -40,6 +44,8 @@ final class FrontendMixinConfigPluginTest {
             assertTrue(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
+            assertTrue(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
+            assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldPropertiesAccessorMixin));
             assertTrue(plugin.shouldApplyMixin(server, serverWorldDispatchTraceMixin));
         } finally {
             if (previousValue == null) {
