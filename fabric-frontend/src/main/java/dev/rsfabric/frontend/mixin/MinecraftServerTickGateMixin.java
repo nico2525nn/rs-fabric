@@ -300,7 +300,8 @@ public abstract class MinecraftServerTickGateMixin {
             boolean force,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         if (!Boolean.getBoolean("rsfabric.m3.tickGate")
-                || Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || (Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                        && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"))
                 || !flush) {
             return;
         }
