@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "status": "corrected-product-and-ledger-verified-pr-description-refreshed-exact-head-review-pending",
-  "captured_at_utc": "2026-10-23T19:14:53Z",
+  "status": "product-verified-pr-168-ledger-corrections-pushed-final-exact-head-review-pending",
+  "captured_at_utc": "2026-10-23T19:19:31Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -142,14 +142,14 @@
     "visibility": "private",
     "state": "open",
     "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
-    "prior_reviewed_head": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
-    "prior_review_score_10": 6,
+    "prior_reviewed_head": "7d3cdd7b6261475001bee323bc29460c86e58ff7",
+    "prior_review_score_10": 5,
     "prior_actionable_findings": {
       "P2": 1,
       "P3": 1,
       "details": [
-        "P2: the prior classifier-only test did not demonstrate pass-through and permit availability at the guard state transition; replace it with a production-shared stateful routing object and test foreign-world pass-through followed by exact target one-shot consumption.",
-        "P3: PR body described superseded 315/49 results and old tested product commit; refresh before final review."
+        "P2: docs/goal/STATUS.md described 55c7c7c… as the latest ledger snapshot although PR head was 7d3cdd7b6261475001bee323bc29460c86e58ff7; exact current identity must not be stale.",
+        "P3: STATUS repeated the earlier 10-log/1,297,887-byte cleanup snapshot and free-space delta as if it were current; label historical and report the current 14-log cleanup measurement."
       ]
     },
     "corrected_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -178,6 +178,21 @@
           "P3": 1
         },
         "status": "stateful routing regression and PR description correction prepared; exact refreshed head review pending"
+      },
+      {
+        "head": "7d3cdd7b6261475001bee323bc29460c86e58ff7",
+        "tree": "219be0a5f254fac02ea2d6acc3d92c13fbd7b8eb",
+        "score_10": 5,
+        "actionable_findings": {
+          "P2": 1,
+          "P3": 1
+        },
+        "details": [
+          "Stale current-head identity in STATUS.",
+          "Earlier cleanup counts/free-space values presented without historical label."
+        ],
+        "source_or_test_findings": 0,
+        "status": "documentation findings corrected in follow-up commit; next exact head requires independent re-review"
       }
     ],
     "body_refreshed_at_utc": "2026-10-23T19:14:19Z",
@@ -189,7 +204,14 @@
     "body_refreshed_for_head": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
     "body_refreshed_for_tree": "bba24cceec7e3716b4579d495f3f6fa7470437a3",
     "ledger_head_at_body_refresh": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
-    "final_review_state": "pending-independent-review-of-current-pushed-branch-head"
+    "final_review_state": "ledger-findings-corrected-follow-up-exact-head-review-pending",
+    "last_reviewed_head": "7d3cdd7b6261475001bee323bc29460c86e58ff7",
+    "last_reviewed_tree": "219be0a5f254fac02ea2d6acc3d92c13fbd7b8eb",
+    "last_review_score_10": 5,
+    "last_review_actionable_findings": {
+      "P2": 1,
+      "P3": 1
+    }
   },
   "setup_attempts_not_counted": [
     {
