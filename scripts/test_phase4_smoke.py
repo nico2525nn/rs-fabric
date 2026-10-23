@@ -1302,6 +1302,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             selected_smoke_modes(m3_rust_world_time_disconnect_failure=True),
         )
         self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(m3_rust_world_time_callback_write=True),
+        )
+        self.assertEqual(
             (
                 smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
                 smoke_module.M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
@@ -1336,6 +1340,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             run_smoke(m3_rust_world_time_failure_reload=True)
         with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
             run_smoke(m3_rust_world_time_state_divergence=True)
+        with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
+            run_smoke(m3_rust_world_time_callback_write=True)
         with self.assertRaisesRegex(ValueError, "isolated failure-reload probe"):
             selected_smoke_modes(
                 m3_rust_world_time_state_divergence=True,
