@@ -549,15 +549,14 @@ public final class M3PlayerSessionBridge {
         }
         M3PlayerActionTransaction transaction = pendingActionWriteIntent;
         MinecraftServer server = boundServer;
-        if (transaction == null
-                || server == null
-                || position == null
-                || !position.equals(transaction.position())) {
+        if (!isPendingDurablePlayerActionWriteTarget(
+                Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                transaction != null,
+                server != null,
+                server != null && candidateWorld == server.getOverworld(),
+                position,
+                transaction == null ? null : transaction.position())) {
             return true;
-        }
-        if (candidateWorld != server.getOverworld()) {
-            rejectPlayerActionWriteIntent(server, "target-position-write-arrived-from-another-world");
-            return false;
         }
         if (!server.isOnThread()) {
             rejectPlayerActionWriteIntent(server, "block-write-arrived-off-server-thread");
@@ -606,6 +605,21 @@ public final class M3PlayerSessionBridge {
                 position,
                 currentStateId);
         return true;
+    }
+
+    static boolean isPendingDurablePlayerActionWriteTarget(
+            boolean durableCommitEnabled,
+            boolean intentPending,
+            boolean serverBound,
+            boolean candidateIsOverworld,
+            BlockPos candidatePosition,
+            BlockPos intentPosition) {
+        return durableCommitEnabled
+                && intentPending
+                && serverBound
+                && candidateIsOverworld
+                && candidatePosition != null
+                && candidatePosition.equals(intentPosition);
     }
 
     static boolean hasConsumedDurablePlayerActionWrite(
