@@ -3789,6 +3789,8 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    use crate::test_support::TestDirectory;
+
     use super::classpath_content_sha256_for_entries;
     #[cfg(target_os = "linux")]
     use super::expected_world_authority_native_agent;
@@ -3939,7 +3941,7 @@ mod tests {
 
     #[test]
     fn server_properties_snapshot_hashes_the_exact_bytes_used_for_world_selection() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let properties_path = directory.path().join("server.properties");
         let bytes = b"# world\nlevel\\u002dname=phase8\\u002dworld\n";
         fs::write(&properties_path, bytes).unwrap();
@@ -3955,7 +3957,7 @@ mod tests {
 
     #[test]
     fn authenticated_v2_requires_raw_server_properties_before_world_resolution() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let properties_path = directory.path().join("server.properties");
 
         let error =
@@ -3971,7 +3973,7 @@ mod tests {
 
     #[test]
     fn authenticated_v2_pins_numeric_bind_endpoint_without_collapsing_mapped_ipv6() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let properties_path = directory.path().join("server.properties");
         fs::write(
             &properties_path,
@@ -3994,7 +3996,7 @@ mod tests {
 
     #[test]
     fn authenticated_v2_rejects_scoped_ipv6_before_world_resolution() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let properties_path = directory.path().join("server.properties");
         fs::write(
             &properties_path,
@@ -4012,7 +4014,7 @@ mod tests {
 
     #[test]
     fn authenticated_v2_resolves_hostname_bind_candidates_before_world_selection() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let properties_path = directory.path().join("server.properties");
         fs::write(
             &properties_path,
@@ -4277,15 +4279,13 @@ mod tests {
         AUTHENTICATED_V2_MAGIC,
     };
 
-    static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
-
     #[cfg(target_os = "linux")]
     #[test]
     fn spawned_child_is_stopped_and_reaped_when_reader_attachment_fails() {
         use crate::world_authority::{prepare_world_root, WorldAuthorityLease};
         use std::{process::Stdio, time::Instant};
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/reader-attachment").unwrap();
@@ -4376,7 +4376,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/unwind-supervisor").unwrap();
@@ -4470,7 +4470,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/readiness-unwind").unwrap();
@@ -4550,7 +4550,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/forced-stop").unwrap();
@@ -4819,7 +4819,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared =
@@ -4961,7 +4961,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/phase8-ignored-sigterm").unwrap();
@@ -5077,7 +5077,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let world_name = "saves/phase8-hybrid-ignored-sigint";
@@ -5227,7 +5227,7 @@ mod tests {
             time::Instant,
         };
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/phase8-try-wait-error").unwrap();
@@ -5366,7 +5366,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn launch_preflight_rejects_relative_tmpdir_before_world_identity_creation() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let native_agent = directory.path().join("native-agent.so");
@@ -5390,7 +5390,7 @@ mod tests {
     fn launch_preflight_rejects_non_utf8_tmpdir_before_world_identity_creation() {
         use std::os::unix::ffi::OsStringExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let temporary_directory = directory
             .path()
             .join(std::ffi::OsString::from_vec(vec![b't', 0xff]));
@@ -5420,8 +5420,6 @@ mod tests {
         assert!(error.contains("not valid UTF-8"), "{error}");
     }
 
-    struct TestDirectory(std::path::PathBuf);
-
     #[cfg(target_os = "linux")]
     fn acquire_world_authority_after_child_reap(
         world_root: &Path,
@@ -5447,54 +5445,14 @@ mod tests {
         }
     }
 
-    impl TestDirectory {
-        fn new() -> Self {
-            let id = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-            let directory = std::env::temp_dir().join(format!(
-                "rs-fabric-execution-profile-test-{}-{id}",
-                std::process::id()
-            ));
-            fs::create_dir(&directory).unwrap();
-            Self(directory)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDirectory {
-        fn drop(&mut self) {
-            for attempt in 0..5 {
-                match fs::remove_dir_all(&self.0) {
-                    Ok(()) => return,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                    Err(error)
-                        if error.kind() == std::io::ErrorKind::DirectoryNotEmpty && attempt < 4 =>
-                    {
-                        thread::sleep(Duration::from_millis(20));
-                    }
-                    Err(error) => panic!(
-                        "cannot remove execution-profile test directory {}: {error}",
-                        self.0.display()
-                    ),
-                }
-            }
-            panic!(
-                "execution-profile test directory remained nonempty after bounded cleanup retries: {}",
-                self.0.display()
-            );
-        }
-    }
-
     fn empty_fingerprint() -> ModpackFingerprint {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fingerprint_modpack(directory.path(), "1.20.1", "0.19.5", "0.92.12+1.20.1").unwrap()
     }
 
     #[test]
     fn eula_requires_explicit_acceptance_and_never_modifies_the_file() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let eula_path = directory.path().join("eula.txt");
 
         let error = require_eula_acceptance(directory.path()).unwrap_err();
@@ -5518,7 +5476,7 @@ mod tests {
     fn eula_rejects_a_symlink_without_touching_its_target() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let target = directory.path().join("operator-eula.txt");
         let eula_path = directory.path().join("eula.txt");
         fs::write(&target, "eula=true\n").unwrap();
@@ -5539,7 +5497,7 @@ mod tests {
     fn java_version_probe_clears_injected_launcher_options() {
         use std::{os::unix::fs::PermissionsExt, process::Command};
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let java_home = directory.path();
         let bin = java_home.join("bin");
         fs::create_dir(&bin).unwrap();
@@ -5596,7 +5554,7 @@ mod tests {
     }
 
     fn launch_fixture() -> (TestDirectory, FabricLaunchConfig, std::path::PathBuf) {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let build = directory.path().join("fabric-frontend/build");
         let working_directory = build.join("phase4-runs/phase4-run");
         let config_path = build.join("phase4/embedded-runtime.json");
@@ -5737,7 +5695,7 @@ mod tests {
 
     #[test]
     fn an_unverified_modpack_selects_full_java_even_when_the_archive_is_well_formed() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::create_dir(directory.path().join("mods")).unwrap();
         fs::write(
             directory.path().join("mods/example.jar"),
@@ -5762,7 +5720,7 @@ mod tests {
 
     #[test]
     fn fingerprint_covers_runtime_versions_paths_and_exact_bytes() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let mods = directory.path().join("mods");
         fs::create_dir(&mods).unwrap();
         fs::write(mods.join("sample.jar"), b"first").unwrap();
@@ -5828,7 +5786,7 @@ mod tests {
     fn installed_observer_report_path_is_unique_for_each_launch_invocation() {
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let first =
             reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
@@ -5859,7 +5817,7 @@ mod tests {
     fn installed_observer_report_retention_is_bounded() {
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         for index in 0..(super::MAX_OBSERVER_REPORTS + 17) {
             fs::write(
@@ -5891,7 +5849,7 @@ mod tests {
     fn installed_observer_report_reservations_bound_concurrent_pending_launches() {
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let launch_count = super::MAX_OBSERVER_REPORTS + 1;
         let barrier = Arc::new(std::sync::Barrier::new(launch_count));
@@ -5949,7 +5907,7 @@ mod tests {
     fn installed_observer_report_temp_is_kept_until_its_launch_releases_the_reservation() {
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let reservation =
             reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
@@ -5979,7 +5937,7 @@ mod tests {
         use std::os::fd::AsRawFd;
         use std::os::unix::fs::PermissionsExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let reservation =
             reserve_installed_observer_report_path_at(directory.path(), directory.path()).unwrap();
@@ -6116,7 +6074,7 @@ mod tests {
 
     #[test]
     fn classpath_snapshot_rehash_preserves_source_identity_and_checks_relocated_bytes() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let source = directory.path().join("source.jar");
         let snapshot = directory.path().join("snapshot.jar");
         fs::write(&source, b"pinned launch artifact").unwrap();
@@ -6501,7 +6459,7 @@ mod tests {
             "live snapshot test requires JDK 17"
         );
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let source_directory = directory.path().join("source");
         let classpath_directory = directory.path().join("classes");
         let package_directory = source_directory.join("snapshotprobe");
@@ -6641,7 +6599,7 @@ mod tests {
     fn symbolic_links_in_the_modpack_are_rejected_before_selection() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("execution-profile-test");
         let mods = directory.path().join("mods");
         fs::create_dir(&mods).unwrap();
         let outside = directory.path().join("outside.jar");
