@@ -27,6 +27,10 @@ record M3WorldTimeTransaction(
             this.value = value;
         }
 
+        String wireValue() {
+            return value;
+        }
+
         static Phase parse(String value) {
             for (Phase phase : values()) {
                 if (phase.value.equals(value)) {

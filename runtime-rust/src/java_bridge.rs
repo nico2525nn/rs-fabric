@@ -25,6 +25,7 @@ use crate::{
         JAVA_BLOCK_ENTITY_MASK,
     },
     m3_tick_gate::M3TickGate,
+    m3_world_time::M3WorldTimePhase,
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     tick_authority::TickGateFault,
     type_ownership::OwnershipDecision,
@@ -3232,6 +3233,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_finish_world_time_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3WorldTimeCommit"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;J)Z"),
+                            m3_record_world_time_commit as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
                             jni_str!("(Ljava/lang/String;)V"),
                             phase4_launch_failed as *mut std::ffi::c_void,
@@ -4235,6 +4241,66 @@ extern "system" fn m3_finish_world_time_tick<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_world_time_commit<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    phase: JString<'local>,
+    observed_value: jlong,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world-time commit arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world-time commit arrived outside the live server lifecycle".into(),
+                );
+                return Ok(false);
+            }
+            let receipt = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time commit dimension")?;
+                let phase = jstring_to_rust(environment, &phase, "M3 world-time commit phase")?;
+                let phase = M3WorldTimePhase::parse(&phase)?;
+                gate.record_world_time_commit(
+                    sequence as u64,
+                    dimension,
+                    phase,
+                    observed_value,
+                )
+                .map_err(|fault| format!("M3 world-time commit rejected: {fault:?}"))?;
+                Ok(phase)
+            })();
+            match receipt {
+                Ok(phase) => {
+                    if sequence == 1 || sequence % 100 == 0 {
+                        println!(
+                            "RS_FABRIC_M3_WORLD_TIME_COMMIT_ACCEPTED sequence={sequence} phase={phase:?} observed_value={observed_value}"
+                        );
+                    }
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
                 }
             }
         })
