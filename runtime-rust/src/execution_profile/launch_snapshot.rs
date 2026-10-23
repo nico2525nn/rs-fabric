@@ -1435,6 +1435,7 @@ fn collect_directories(root: &Path) -> Result<Vec<PathBuf>, String> {
 mod tests {
     use super::*;
     use std::{
+        ops::Deref,
         os::unix::process::CommandExt,
         process::Command,
         time::{SystemTime, UNIX_EPOCH},
@@ -1449,15 +1450,49 @@ mod tests {
         }
     }
 
-    fn unique_temp_directory() -> PathBuf {
+    struct TestDirectory(PathBuf);
+
+    impl Deref for TestDirectory {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for TestDirectory {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn unique_temp_directory() -> TestDirectory {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
         let path = std::env::temp_dir().join(format!("rs-fabric-snapshot-test-{nonce}"));
         fs::create_dir(&path).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-        path
+        let directory = TestDirectory(path);
+        fs::set_permissions(&*directory, fs::Permissions::from_mode(0o700)).unwrap();
+        directory
+    }
+
+    #[test]
+    fn temporary_test_directory_is_removed_when_its_guard_drops() {
+        let path;
+        {
+            let directory = unique_temp_directory();
+            path = directory.to_path_buf();
+            assert!(path.is_dir());
+        }
+        assert!(!path.exists());
     }
 
     fn create_test_snapshot(source_root: &Path) -> LaunchArtifactSnapshot {
@@ -1543,7 +1578,6 @@ mod tests {
         );
 
         drop(snapshot);
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1613,7 +1647,6 @@ mod tests {
         assert!(!snapshot_mods.join("unselected.jar").exists());
 
         drop(snapshot);
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1671,7 +1704,6 @@ mod tests {
             error.contains("inspected \"not-installed\", snapshot contains \"0.92.12+1.20.1\""),
             "{error}"
         );
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1722,7 +1754,6 @@ mod tests {
             fs::read(mods.join("example.jar")).unwrap(),
             b"replacement after fingerprint"
         );
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1770,7 +1801,6 @@ mod tests {
             !snapshot_root.exists(),
             "reaper must remove an unlocked stale snapshot"
         );
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1796,7 +1826,8 @@ mod tests {
             .join(".cache")
             .join(format!("rs-fabric-insecure-cache-test-{nonce}"));
         fs::create_dir(&preferred_root).unwrap();
-        fs::set_permissions(&preferred_root, fs::Permissions::from_mode(0o770)).unwrap();
+        let preferred_root = TestDirectory(preferred_root);
+        fs::set_permissions(&*preferred_root, fs::Permissions::from_mode(0o770)).unwrap();
 
         let classpath = source_root.join("classpath.jar");
         let observer = source_root.join("observer.jar");
@@ -1826,9 +1857,6 @@ mod tests {
         .expect("insecure snapshot parent must be rejected");
         assert!(error.contains("not protected from other users"));
         assert_eq!(fs::read_dir(&preferred_root).unwrap().count(), 0);
-
-        fs::remove_dir(preferred_root).unwrap();
-        fs::remove_dir_all(source_root).unwrap();
     }
 
     #[test]
@@ -1840,9 +1868,7 @@ mod tests {
         }
 
         let directories = collect_directories(&snapshot_root).unwrap();
-        assert_eq!(directories, vec![snapshot_root.clone()]);
-
-        fs::remove_dir_all(snapshot_root).unwrap();
+        assert_eq!(directories, vec![snapshot_root.to_path_buf()]);
     }
 
     #[test]
@@ -1861,6 +1887,5 @@ mod tests {
             .unwrap()
             .file_type()
             .is_symlink());
-        fs::remove_dir_all(source_root).unwrap();
     }
 }
