@@ -126,6 +126,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
         // the normal Minecraft stop/save path.
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
+        M3WorldTimePersistenceProbe.recordLoaded(server);
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
@@ -162,6 +163,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
 
     private static void releaseServer(MinecraftServer server) {
         Throwable failure = null;
+        failure = captureStopFailure(failure, () -> M3WorldTimePersistenceProbe.recordSaved(server));
         failure = captureStopFailure(failure, () -> Phase10ContaminationTracker.clearAtServerStop(server));
         if (Boolean.getBoolean(PROMOTION_PROBE_PROPERTY)
                 && Boolean.getBoolean(PROMOTION_WORKER_PROPERTY)) {
