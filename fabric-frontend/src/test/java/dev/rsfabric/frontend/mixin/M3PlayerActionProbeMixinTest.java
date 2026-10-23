@@ -2,6 +2,7 @@ package dev.rsfabric.frontend.mixin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Method;
 
@@ -27,6 +28,7 @@ final class M3PlayerActionProbeMixinTest {
         Inject injection = observer.getAnnotation(Inject.class);
 
         assertNotNull(injection);
+        assertTrue(injection.cancellable());
         assertEquals(1, injection.require());
         assertEquals(1, injection.expect());
         assertEquals(PLAYER_ACTION_METHOD, injection.method()[0]);
