@@ -853,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn on_time_world_receipt_remains_valid_when_transport_observes_it_after_deadline() {
+    fn tracker_accepts_snapshot_recorded_before_deadline_even_if_confirmed_afterward() {
         let started_at = Instant::now() - Duration::from_secs(10);
         let world_id = Uuid::from_u128(1);
         let epoch = Uuid::from_u128(2);
