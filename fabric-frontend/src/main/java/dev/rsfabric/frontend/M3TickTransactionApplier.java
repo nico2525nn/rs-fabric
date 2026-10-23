@@ -672,7 +672,8 @@ public final class M3TickTransactionApplier {
                     permit.sequence());
             return false;
         }
-        if (pending.rustOwnsTime("minecraft:overworld")
+        boolean playerActionTransactionProbe = M3PlayerSessionBridge.playerActionTransactionProbeEnabled();
+        if ((pending.rustOwnsTime("minecraft:overworld") || playerActionTransactionProbe)
                 && !M3WorldTimeSaveFence.begin(server, permit.sequence())) {
             pending.phase.fail();
             System.err.printf(

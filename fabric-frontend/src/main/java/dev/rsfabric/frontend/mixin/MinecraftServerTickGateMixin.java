@@ -151,6 +151,7 @@ public abstract class MinecraftServerTickGateMixin {
         boolean postCommitAccepted = M3AcknowledgedTickPostCommit.finish(
                 server,
                 sequence,
+                M3PlayerSessionBridge.playerActionWorldReceiptPending(server),
                 () -> {
                     // Replay explicit player saves while their retained objects are available,
                     // then run vanilla removal only after ACK so mounted-player NBT is captured

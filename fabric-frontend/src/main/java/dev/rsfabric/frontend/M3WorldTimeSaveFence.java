@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Prevents persistence of a live world-time tick until its Rust permit is acknowledged.
- * A rejected time transition poisons the current server's save path until process exit,
+ * Prevents persistence of a live Rust-coordinated world tick until its permit is acknowledged.
+ * A rejected world transaction poisons the current server's save path until process exit,
  * because scheduled-event callbacks may already have changed state beyond the clock fields.
  */
 public final class M3WorldTimeSaveFence {
@@ -23,6 +23,7 @@ public final class M3WorldTimeSaveFence {
     public enum Acknowledgement {
         NOT_MANAGED,
         COMPLETE,
+        HELD_FOR_PLAYER_ACTION,
         REPLAY_DEFERRED_SAVE,
         REJECTED
     }
@@ -44,7 +45,7 @@ public final class M3WorldTimeSaveFence {
 
     private M3WorldTimeSaveFence() {}
 
-    /** Arms the whole-server persistence fence before this Rust-owned tick can mutate the world. */
+    /** Arms the whole-server persistence fence before this coordinated tick can mutate the world. */
     public static synchronized boolean begin(Object server, long sequence) {
         requireServerAndSequence(server, sequence);
         State state = STATES.computeIfAbsent(server, ignored -> new State());
@@ -182,21 +183,41 @@ public final class M3WorldTimeSaveFence {
         return SaveDecision.DEFER;
     }
 
-    /** Quarantines all persistence for this server after any partially applied time transaction. */
+    /** Quarantines all persistence for this server after any rejected or incomplete world transaction. */
     public static synchronized void reject(Object server, long sequence, String reason) {
         requireServerAndSequence(server, sequence);
-        State state = STATES.get(server);
-        if (state == null) {
-            return;
-        }
+        State state = STATES.computeIfAbsent(server, ignored -> new State());
         quarantine(state, sequence, reason);
     }
 
-    /** Releases the fence only for the exact Rust-acknowledged tick. */
+    /** Quarantines persistence when a transaction loses its sequence before terminal cleanup. */
+    public static synchronized void reject(Object server, String reason) {
+        if (server == null) {
+            throw new IllegalArgumentException("world-time save fence rejection requires a server");
+        }
+        State state = STATES.computeIfAbsent(server, ignored -> new State());
+        quarantine(state, state.pendingSequence, reason);
+    }
+
+    /** Releases or carries the fence only for the exact Rust-acknowledged tick. */
     public static synchronized Acknowledgement acknowledge(Object server, long sequence) {
+        return acknowledge(server, sequence, false);
+    }
+
+    /**
+     * Carries the fence into the next tick while a player action still lacks its world receipt.
+     * This preserves queued persistence requests across the single permitted in-flight handoff.
+     */
+    public static synchronized Acknowledgement acknowledge(
+            Object server, long sequence, boolean holdForPlayerAction) {
         requireServerAndSequence(server, sequence);
         State state = STATES.get(server);
         if (state == null) {
+            if (holdForPlayerAction) {
+                state = STATES.computeIfAbsent(server, ignored -> new State());
+                quarantine(state, sequence, "player-action-receipt-without-armed-save-fence");
+                return Acknowledgement.REJECTED;
+            }
             return Acknowledgement.NOT_MANAGED;
         }
         if (state.quarantined || state.pendingSequence != sequence) {
@@ -204,6 +225,14 @@ public final class M3WorldTimeSaveFence {
                 quarantine(state, sequence, "acknowledgement-sequence-mismatch");
             }
             return Acknowledgement.REJECTED;
+        }
+        if (holdForPlayerAction) {
+            if (sequence == Long.MAX_VALUE) {
+                quarantine(state, sequence, "player-action-save-fence-sequence-exhausted");
+                return Acknowledgement.REJECTED;
+            }
+            state.pendingSequence = sequence + 1;
+            return Acknowledgement.HELD_FOR_PLAYER_ACTION;
         }
         state.pendingSequence = 0;
         if (state.deferredSave) {
