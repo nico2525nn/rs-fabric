@@ -78,4 +78,27 @@ final class FrontendMixinConfigPluginTest {
             }
         }
     }
+
+    @Test
+    void m3DurablePlayerActionWorldWriteGuardIsAbsentUnlessItsDedicatedPropertyIsEnabled() {
+        String property = "rsfabric.m3.playerActionDurableCommit";
+        String previousValue = System.getProperty(property);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.world.World";
+        String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
+
+        try {
+            System.clearProperty(property);
+            assertFalse(plugin.shouldApplyMixin(target, guardMixin));
+
+            System.setProperty(property, "true");
+            assertTrue(plugin.shouldApplyMixin(target, guardMixin));
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousValue);
+            }
+        }
+    }
 }

@@ -1,0 +1,32 @@
+package dev.rsfabric.frontend.mixin;
+
+import dev.rsfabric.frontend.M3PlayerSessionBridge;
+import net.minecraft.block.BlockState;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/** Restricts the opt-in durable player action to its forced, single-use Glass-to-Air intent. */
+@Mixin(World.class)
+public abstract class M3PlayerActionWorldWriteIntentMixin {
+    @Inject(
+            method = "setBlockState(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;II)Z",
+            at = @At("HEAD"),
+            cancellable = true,
+            require = 1,
+            expect = 1)
+    private void rsfabric$guardM3PlayerActionWorldWrite(
+            BlockPos position,
+            BlockState nextState,
+            int flags,
+            int maxUpdateDepth,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        if (!M3PlayerSessionBridge.allowDurablePlayerActionBlockWrite(
+                (World) (Object) this, position, nextState)) {
+            callbackInfo.setReturnValue(false);
+        }
+    }
+}

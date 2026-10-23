@@ -17,6 +17,7 @@
     "M3WorldTimeWriteGuardMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
+    "M3PlayerActionWorldWriteIntentMixin",
     "BlockEntityOwnershipProbeMixin",
     "WorldChunkContaminationMixin",
     "ServerPropertiesEvidenceMapAccessor",

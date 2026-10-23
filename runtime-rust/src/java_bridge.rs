@@ -375,7 +375,7 @@ fn m3_player_action_persistence_jvm_options(
         (Some("seed"), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during seed"
         )),
-        (Some(phase @ ("reload" | "reload-glass" | "reload-gold")), Some(position)) => {
+        (Some(phase @ ("reload" | "reload-air" | "reload-glass" | "reload-gold")), Some(position)) => {
             let coordinates = position
                 .split(',')
                 .map(str::parse::<i32>)
@@ -400,11 +400,11 @@ fn m3_player_action_persistence_jvm_options(
                 ),
             ])
         }
-        (Some("reload" | "reload-glass" | "reload-gold"), None) => Err(format!(
+        (Some("reload" | "reload-air" | "reload-glass" | "reload-gold"), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-glass`, or `reload-gold`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, or `reload-gold`"
         )),
     }
 }
@@ -5622,7 +5622,7 @@ mod m3_player_action_persistence_probe_tests {
                 "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
             ]
         );
-        for phase in ["reload", "reload-glass", "reload-gold"] {
+        for phase in ["reload", "reload-air", "reload-glass", "reload-gold"] {
             assert_eq!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), Some("-206,80,388"))
                     .unwrap(),
@@ -5650,7 +5650,7 @@ mod m3_player_action_persistence_probe_tests {
             Some("-206,80,388")
         )
         .is_ok());
-        for phase in ["reload", "reload-glass", "reload-gold"] {
+        for phase in ["reload", "reload-air", "reload-glass", "reload-gold"] {
             assert!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), None).is_err(),
                 "reload phase {phase:?} must require a target position"
@@ -5674,7 +5674,13 @@ mod m3_player_action_persistence_probe_tests {
             "0,320,0",
             "0,-65,0",
         ] {
-            for phase in ["seed", "reload", "reload-glass", "reload-gold"] {
+            for phase in [
+                "seed",
+                "reload",
+                "reload-air",
+                "reload-glass",
+                "reload-gold",
+            ] {
                 assert!(
                     m3_player_action_persistence_jvm_options(true, Some(phase), Some(position))
                         .is_err(),

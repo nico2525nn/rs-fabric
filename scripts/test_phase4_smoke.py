@@ -51,6 +51,7 @@ m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
+m3_player_action_result_state_id = smoke_module.m3_player_action_result_state_id
 m3_player_fabric_result_state_id = smoke_module.m3_player_fabric_result_state_id
 m3_player_persistence_probe = smoke_module.m3_player_persistence_probe
 m3_player_persistence_expected_item_id = smoke_module.m3_player_persistence_expected_item_id
@@ -267,7 +268,8 @@ class M3PersistedReceiptTest(unittest.TestCase):
             "commit_sequence": 351,
             "commit_revision": 1,
             "position": position,
-            "state_id": 2091,
+            "block": "minecraft:air",
+            "state_id": 0,
             "commit_digest": digest,
         }
         empty_participant = {
@@ -308,8 +310,8 @@ class M3PersistedReceiptTest(unittest.TestCase):
             *map(str, position),
             "minecraft:glass",
             "519",
-            "minecraft:gold_block",
-            "2091",
+            "minecraft:air",
+            "0",
         ]
         receipt_payload = "|".join(receipt_fields)
         candidate["commit_digest"] = hashlib.sha256(receipt_payload.encode("ascii")).hexdigest()
@@ -511,19 +513,32 @@ class SmokeModeSelectionTest(unittest.TestCase):
         x, y, z = -206, 80, 388
         chunk_x, chunk_z = x >> 4, z >> 4
         common = [
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
+            "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "before_state_id=95 after=minecraft:air after_state_id=0 participant_readback=true "
+            "file_force=true directory_force=true chunk_save_held_until_ack=true "
+            f"before_vanilla_write=true digest={digest}",
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
             "idempotency_key=00000000-0000-0000-0000-000000000003 generation=1 "
             "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
-            "result=minecraft:gold_block state_id=2091 vanilla_handler=true server_thread=true durable=false",
+            "result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
+            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
+            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "before_state_id=95 after=minecraft:gold_block after_state_id=2091 "
-            f"rust_accepted=true chunk_save_held_until_ack=true durable=false digest={digest}",
+            "before_state_id=95 after=minecraft:air after_state_id=0 "
+            f"rust_accepted=true intent_forced_before_mutation=true "
+            f"chunk_save_held_until_ack=true durable=false digest={digest}",
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 "
             "live_applied=true durable=false",
             f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1 chunk_x={chunk_x} "
@@ -542,7 +557,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "region_write_complete=false",
         ]
         self.assertEqual(
-            (41, 1, digest, (x, y, z), 2091),
+            (41, 1, digest, (x, y, z), 0),
             m3_player_action_durable_crash_evidence(queued, "queued-crash", 74),
         )
         with self.assertRaisesRegex(AssertionError, "expected candidate"):
@@ -583,7 +598,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             f"chunk_x={chunk_x} chunk_z={chunk_z}",
         ]
         self.assertEqual(
-            (41, 1, digest, (x, y, z), 2091),
+            (41, 1, digest, (x, y, z), 0),
             m3_player_action_durable_crash_evidence(region_write, "region-write-crash", 76),
         )
         reordered = list(region_write)
@@ -613,9 +628,9 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
 
-    def test_durable_player_action_seed_expects_gold_after_the_saved_mutation(self):
+    def test_durable_player_action_seed_expects_air_after_the_vanilla_mutation(self):
         self.assertEqual(
-            "minecraft:gold_block",
+            "minecraft:air",
             m3_player_action_expected_result(
                 smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
                 durable_commit=True,
@@ -675,8 +690,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
         manifest = {
             "schema": 3,
             "position": [-206, 80, 388],
-            "block": "minecraft:gold_block",
-            "state_id": 2091,
+            "block": "minecraft:air",
+            "state_id": 0,
             "world_identity_sha256": "a" * 64,
             "region_file": "r.-1.0.mca",
             "region_sha256": "b" * 64,
@@ -691,35 +706,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
         }
         self.assertIs(
             manifest,
-            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:gold_block"),
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air"),
         )
         for key, value in (("commit_sequence", 0), ("commit_revision", True), ("commit_digest", "x" * 64)):
             invalid = dict(manifest, **{key: value})
             with self.subTest(key=key), self.assertRaises(ValueError):
-                validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:gold_block")
-        with self.assertRaisesRegex(ValueError, "unexpected schema"):
-            validate_m3_player_action_persistence_manifest(manifest)
+                validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:air")
+        with self.assertRaisesRegex(ValueError, "invalid data"):
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:gold_block")
 
     def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
         lines = [
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
+            "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "before_state_id=95 after=minecraft:air after_state_id=0 participant_readback=true "
+            "file_force=true directory_force=true chunk_save_held_until_ack=true "
+            "before_vanilla_write=true digest=" + "a" * 64,
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
             "idempotency_key=00000000-0000-0000-0000-000000000003 generation=1 "
             "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
-            "result=minecraft:gold_block state_id=2091 vanilla_handler=true server_thread=true durable=false",
+            "result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
+            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
+            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "before_state_id=95 after=minecraft:gold_block after_state_id=2091 "
-            "rust_accepted=true chunk_save_held_until_ack=true durable=false digest=" + "a" * 64,
+            "before_state_id=95 after=minecraft:air after_state_id=0 "
+            "rust_accepted=true intent_forced_before_mutation=true "
+            "chunk_save_held_until_ack=true durable=false digest=" + "a" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
             "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
             "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
             "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
-            "after=minecraft:gold_block after_state_id=2091 flush=true participant_readback=true "
+            "after=minecraft:air after_state_id=0 flush=true participant_readback=true "
             "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
             "region_file_force=true region_directory_force=true flush_participant_file_force=true "
             "flush_participant_directory_force=true flush_region_file_force=true "
@@ -734,14 +762,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence([line + "\r\n" for line in lines]),
         )
-        duplicate = lines + [lines[4]]
+        duplicate = lines + [lines[6]]
         with self.assertRaisesRegex(AssertionError, "exact post-flush"):
             m3_player_action_durable_commit_evidence(duplicate)
 
     def test_durable_action_reload_restores_exact_rust_revision_before_tick(self):
         manifest = {
             "position": [-206, 80, 388],
-            "state_id": 2091,
+            "state_id": 0,
             "commit_sequence": 41,
             "commit_revision": 1,
             "commit_digest": "a" * 64,
@@ -749,8 +777,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
         lines = [
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
             "world_id=00000000-0000-0000-0000-000000000001 sequence=41 revision=1 "
-            "dimension=minecraft:overworld position=-206,80,388 after=minecraft:gold_block "
-            "after_state_id=2091 digest=" + "a" * 64,
+            "dimension=minecraft:overworld position=-206,80,388 after=minecraft:air "
+            "after_state_id=0 digest=" + "a" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
         ]
         self.assertEqual((41, 1), m3_player_action_durable_baseline_evidence(lines, manifest))
@@ -831,7 +859,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         durable_reload = (
             "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
-            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:gold_block state_id=2091 "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:air state_id=0 "
             f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
         )
         self.assertEqual(((-206, 80, 388), 95, player_uuid),
@@ -841,9 +869,9 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(((-206, 80, 388), 0, player_uuid),
                          m3_player_action_persistence_java_evidence([reload], "reload"))
         self.assertEqual(
-            ((-206, 80, 388), 2091, player_uuid),
+            ((-206, 80, 388), 0, player_uuid),
             m3_player_action_persistence_java_evidence(
-                [durable_reload], "reload", expected_result_block="minecraft:gold_block"
+                [durable_reload], "reload", expected_result_block="minecraft:air"
             ),
         )
         with self.assertRaisesRegex(AssertionError, "requires one exact"):
@@ -2132,6 +2160,25 @@ class SmokeModeSelectionTest(unittest.TestCase):
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT "
                     "block=minecraft:gold_block state_id=1048576"
                 ]
+            )
+
+    def test_m3_durable_player_action_result_requires_canonical_air_state_id(self):
+        self.assertEqual(
+            0,
+            m3_player_action_result_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:air state_id=0"],
+                "minecraft:air",
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "canonical"):
+            m3_player_action_result_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:air state_id=1"],
+                "minecraft:air",
+            )
+        with self.assertRaisesRegex(AssertionError, "malformed"):
+            m3_player_action_result_state_id(
+                ["RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:gold_block state_id=41"],
+                "minecraft:air",
             )
 
     def test_m3_player_world_snapshot_failure_selects_only_its_fault_injection_scenario(self):
