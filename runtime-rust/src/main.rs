@@ -171,15 +171,22 @@ fn main() {
         let state_divergence_probe = phase4_harness
             .as_ref()
             .is_some_and(|harness| harness.m3_rust_world_time_state_divergence);
-        app.insert_resource(M3BevyTickGateHarness::new(mode, state_divergence_probe))
-            .add_systems(
-                Update,
-                (
-                    initialize_clients,
-                    stream_visible_chunks.after(initialize_clients),
-                    drive_m3_bevy_tick_gate.after(stream_visible_chunks),
-                ),
-            );
+        let java_world_authority = phase4_harness
+            .as_ref()
+            .is_some_and(|harness| harness.m3_java_world_authority);
+        app.insert_resource(M3BevyTickGateHarness::new(
+            mode,
+            java_world_authority,
+            state_divergence_probe,
+        ))
+        .add_systems(
+            Update,
+            (
+                initialize_clients,
+                stream_visible_chunks.after(initialize_clients),
+                drive_m3_bevy_tick_gate.after(stream_visible_chunks),
+            ),
+        );
     } else {
         install_fixed_tick_schedule(&mut app);
     }
@@ -374,6 +381,7 @@ fn start_optional_java_runtime(
             Some(java_callback),
             Some(Phase4SmokeHarness::new(
                 mode,
+                m3_java_world_authority,
                 m3_rust_world_time_state_divergence,
             )),
         ));
@@ -486,9 +494,18 @@ impl Phase4SmokeMode {
 }
 
 #[cfg(feature = "jvm-callback")]
+fn m3_tick_gate_requires_world_commit_receipt(
+    mode: Phase4SmokeMode,
+    m3_java_world_authority: bool,
+) -> bool {
+    mode == Phase4SmokeMode::M3TickGate && !m3_java_world_authority
+}
+
+#[cfg(feature = "jvm-callback")]
 #[derive(bevy_ecs::prelude::Resource)]
 struct M3BevyTickGateHarness {
     mode: Phase4SmokeMode,
+    m3_java_world_authority: bool,
     m3_rust_world_time_state_divergence: bool,
     started_at: Instant,
     rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler,
@@ -503,10 +520,15 @@ struct M3BevyTickGateHarness {
 
 #[cfg(feature = "jvm-callback")]
 impl M3BevyTickGateHarness {
-    fn new(mode: Phase4SmokeMode, m3_rust_world_time_state_divergence: bool) -> Self {
+    fn new(
+        mode: Phase4SmokeMode,
+        m3_java_world_authority: bool,
+        m3_rust_world_time_state_divergence: bool,
+    ) -> Self {
         assert!(mode.uses_bevy_tick_gate());
         Self {
             mode,
+            m3_java_world_authority,
             m3_rust_world_time_state_divergence,
             started_at: Instant::now(),
             rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler::default(),
@@ -743,7 +765,8 @@ fn drive_m3_bevy_tick_gate(
                 harness.clock_pause_verified
             ));
         }
-        if harness.mode == Phase4SmokeMode::M3TickGate {
+        if m3_tick_gate_requires_world_commit_receipt(harness.mode, harness.m3_java_world_authority)
+        {
             let receipt = runtime
                 .m3_last_world_commit_receipt()
                 .unwrap_or_else(|error| phase4_smoke_failure(error))
@@ -836,6 +859,7 @@ fn m3_tick_gate_failure_is_expected(
 #[derive(bevy_ecs::prelude::Resource)]
 struct Phase4SmokeHarness {
     mode: Phase4SmokeMode,
+    m3_java_world_authority: bool,
     m3_rust_world_time_state_divergence: bool,
     started_at_tick: Option<u64>,
     stop_requested_at_tick: Option<u64>,
@@ -851,9 +875,14 @@ struct Phase4SmokeHarness {
 
 #[cfg(feature = "jvm-callback")]
 impl Phase4SmokeHarness {
-    fn new(mode: Phase4SmokeMode, m3_rust_world_time_state_divergence: bool) -> Self {
+    fn new(
+        mode: Phase4SmokeMode,
+        m3_java_world_authority: bool,
+        m3_rust_world_time_state_divergence: bool,
+    ) -> Self {
         Self {
             mode,
+            m3_java_world_authority,
             m3_rust_world_time_state_divergence,
             started_at_tick: None,
             stop_requested_at_tick: None,
@@ -1829,8 +1858,9 @@ mod tests {
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
-        parse_m3_java_world_authority, parse_m3_rust_world_time,
-        parse_m3_rust_world_time_state_divergence, M3FailureRecoveryAction, Phase4SmokeMode,
+        m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
+        parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
+        M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -1911,6 +1941,23 @@ mod tests {
         assert!(Phase4SmokeMode::M3RustWorldTime.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3RustWorldTimeFinishFailure.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn java_owned_m3_tick_gate_does_not_require_a_rust_world_commit_receipt() {
+        assert!(m3_tick_gate_requires_world_commit_receipt(
+            Phase4SmokeMode::M3TickGate,
+            false
+        ));
+        assert!(!m3_tick_gate_requires_world_commit_receipt(
+            Phase4SmokeMode::M3TickGate,
+            true
+        ));
+        assert!(!m3_tick_gate_requires_world_commit_receipt(
+            Phase4SmokeMode::M3RustWorldTime,
+            false
+        ));
     }
 
     #[cfg(feature = "jvm-callback")]
