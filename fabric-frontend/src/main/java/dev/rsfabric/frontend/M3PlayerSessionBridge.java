@@ -111,8 +111,7 @@ public final class M3PlayerSessionBridge {
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
     private static volatile M3PlayerActionTransaction pendingActionWriteIntent;
-    private static volatile boolean pendingActionWriteIntentPrepared;
-    private static volatile boolean pendingActionWritePermitConsumed;
+    private static volatile M3PlayerActionBlockWriteIntent pendingActionBlockWriteIntent;
     private static MinecraftServer actionReceiptPendingServer;
     private static long pendingActionDeadlineNanos;
     private static boolean actionTransactionCommitObserved;
@@ -260,8 +259,7 @@ public final class M3PlayerSessionBridge {
         pendingActionStart = null;
         pendingActionCommit = null;
         pendingActionWriteIntent = null;
-        pendingActionWriteIntentPrepared = false;
-        pendingActionWritePermitConsumed = false;
+        pendingActionBlockWriteIntent = null;
         pendingActionDeadlineNanos = 0;
         actionTransactionCommitObserved = false;
     }
@@ -472,8 +470,7 @@ public final class M3PlayerSessionBridge {
                 beginRustPlayerActionWorldCommit(server, player, transaction);
                 if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
                     pendingActionWriteIntent = transaction;
-                    pendingActionWritePermitConsumed = false;
-                    pendingActionWriteIntentPrepared = false;
+                    pendingActionBlockWriteIntent = null;
                     if (!"minecraft:air".equals(transaction.resultBlock())
                             || !player.getMainHandStack().isEmpty()
                             || !player.getOffHandStack().isEmpty()) {
@@ -481,10 +478,13 @@ public final class M3PlayerSessionBridge {
                         return false;
                     }
                     try {
+                        M3PlayerActionBlockWriteIntent writeIntent = new M3PlayerActionBlockWriteIntent(
+                                server.getOverworld(), transaction.position());
+                        pendingActionBlockWriteIntent = writeIntent;
                         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
                         M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
                                 server, tickSequence, transaction, targetStateId);
-                        pendingActionWriteIntentPrepared = true;
+                        writeIntent.markPrepared();
                     } catch (RuntimeException error) {
                         rejectPlayerActionWriteIntent(
                                 server, "durable-intent-force-failed:" + error.getClass().getSimpleName());
@@ -502,8 +502,7 @@ public final class M3PlayerSessionBridge {
                 pendingActionStart = null;
                 pendingActionCommit = null;
                 pendingActionWriteIntent = null;
-                pendingActionWriteIntentPrepared = false;
-                pendingActionWritePermitConsumed = false;
+                pendingActionBlockWriteIntent = null;
                 if (actionReceiptPendingServer == server) {
                     actionReceiptPendingServer = null;
                 }
@@ -548,25 +547,25 @@ public final class M3PlayerSessionBridge {
             return true;
         }
         M3PlayerActionTransaction transaction = pendingActionWriteIntent;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         MinecraftServer server = boundServer;
-        if (!isPendingDurablePlayerActionWriteTarget(
-                Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
-                transaction != null,
-                server != null,
-                server != null && candidateWorld == server.getOverworld(),
-                position,
-                transaction == null ? null : transaction.position())) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                || transaction == null
+                || writeIntent == null
+                || server == null
+                || writeIntent.route(candidateWorld, position)
+                        == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_TO_VANILLA) {
             return true;
         }
         if (!server.isOnThread()) {
             rejectPlayerActionWriteIntent(server, "block-write-arrived-off-server-thread");
             return false;
         }
-        if (!pendingActionWriteIntentPrepared) {
+        if (!writeIntent.prepared()) {
             rejectPlayerActionWriteIntent(server, "block-write-arrived-before-intent-force-completed");
             return false;
         }
-        if (pendingActionWritePermitConsumed) {
+        if (writeIntent.consumed()) {
             rejectPlayerActionWriteIntent(server, "duplicate-block-write-after-intent-consumption");
             return false;
         }
@@ -593,7 +592,7 @@ public final class M3PlayerSessionBridge {
                     nextStateId);
             return false;
         }
-        pendingActionWritePermitConsumed = true;
+        writeIntent.consume();
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=%d operation_sequence=%d "
                         + "idempotency_key=%s dimension=minecraft:overworld position=%s "
@@ -607,35 +606,24 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
-    static boolean isPendingDurablePlayerActionWriteTarget(
-            boolean durableCommitEnabled,
-            boolean intentPending,
-            boolean serverBound,
-            boolean candidateIsOverworld,
-            BlockPos candidatePosition,
-            BlockPos intentPosition) {
-        return durableCommitEnabled
-                && intentPending
-                && serverBound
-                && candidateIsOverworld
-                && candidatePosition != null
-                && candidatePosition.equals(intentPosition);
-    }
-
     static boolean hasConsumedDurablePlayerActionWrite(
             MinecraftServer server, M3PlayerActionTransaction transaction) {
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         return Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 && server != null
                 && server == boundServer
                 && transaction != null
                 && transaction == pendingActionWriteIntent
-                && pendingActionWriteIntentPrepared
-                && pendingActionWritePermitConsumed;
+                && writeIntent != null
+                && writeIntent.prepared()
+                && writeIntent.consumed();
     }
 
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {
-        pendingActionWriteIntentPrepared = false;
-        pendingActionWritePermitConsumed = false;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
+        if (writeIntent != null) {
+            writeIntent.invalidate();
+        }
         if (server == null) {
             return;
         }
@@ -884,8 +872,7 @@ public final class M3PlayerSessionBridge {
             }
             if (snapshotTransaction != null && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
                 pendingActionWriteIntent = null;
-                pendingActionWriteIntentPrepared = false;
-                pendingActionWritePermitConsumed = false;
+                pendingActionBlockWriteIntent = null;
             }
         } catch (ReflectiveOperationException error) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-bridge-failed");
@@ -1158,8 +1145,7 @@ public final class M3PlayerSessionBridge {
             return;
         }
         pendingActionWriteIntent = null;
-        pendingActionWriteIntentPrepared = false;
-        pendingActionWritePermitConsumed = false;
+        pendingActionBlockWriteIntent = null;
         boundServer = null;
         boundGeneration = 0;
         boundPlayer = null;
