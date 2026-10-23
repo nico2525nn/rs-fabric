@@ -63,10 +63,14 @@ M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE = "m3-world-commit-region-write-c
 M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE = "m3-rust-world-time-finish-failure"
 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE = "m3-rust-world-time-disconnect-reload"
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE = "m3-rust-world-time-failure-reload"
+M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE = "m3-rust-world-time-persistence-seed"
+M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE = "m3-rust-world-time-persistence-reload"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MANIFEST = ".rs-fabric-m3-world-time-failure-reload.json"
+M3_RUST_WORLD_TIME_PERSISTENCE_MANIFEST = ".rs-fabric-m3-world-time-persistence.json"
 M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME = "phase8-custom-world"
 MAX_M3_WORLD_TIME_FAILURE_RELOAD_MANIFEST_BYTES = 2048
+MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES = 2048
 M3_RUST_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = 200
 M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE = M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
 PROTOCOL_763_BLOCK_UPDATE_PACKET_ID = 10
@@ -1043,6 +1047,122 @@ def read_m3_world_time_failure_reload_manifest(path):
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("M3 world-time failure reload manifest is not valid UTF-8 JSON") from error
     return validate_m3_world_time_failure_reload_manifest(manifest)
+
+
+def validate_m3_rust_world_time_persistence_manifest(value):
+    required_fields = {
+        "schema",
+        "level_name",
+        "world_identity_sha256",
+        "level_data_sha256",
+        "loaded_game_time",
+        "loaded_day_time",
+        "saved_game_time",
+        "saved_day_time",
+        "rust_time_ticks",
+    }
+    if (
+        not isinstance(value, dict)
+        or set(value) != required_fields
+        or type(value.get("schema")) is not int
+        or value["schema"] != 1
+        or value.get("level_name") != M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME
+        or any(
+            not isinstance(value.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", value[key])
+            for key in ("world_identity_sha256", "level_data_sha256")
+        )
+        or any(
+            type(value.get(key)) is not int or not (0 <= value[key] <= (1 << 63) - 1)
+            for key in ("loaded_game_time", "loaded_day_time", "saved_game_time", "saved_day_time")
+        )
+        or type(value.get("rust_time_ticks")) is not int
+        or value["rust_time_ticks"] < 40
+        or value["saved_game_time"] - value["loaded_game_time"] != value["rust_time_ticks"]
+        or value["saved_day_time"] - value["loaded_day_time"] != value["rust_time_ticks"]
+    ):
+        raise ValueError("M3 Rust world-time persistence manifest has invalid fields or time deltas")
+    return value
+
+
+def read_m3_rust_world_time_persistence_manifest(path):
+    path = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        path_before = os.stat(path, follow_symlinks=False)
+    except OSError as error:
+        raise ValueError("M3 Rust world-time persistence manifest cannot be inspected safely") from error
+    if not stat.S_ISREG(path_before.st_mode) or path_before.st_size > MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES:
+        raise ValueError("M3 Rust world-time persistence manifest is not a bounded regular file")
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as error:
+        raise ValueError("M3 Rust world-time persistence manifest cannot be opened safely") from error
+    try:
+        before = os.fstat(descriptor)
+        identity = lambda info: (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        if not stat.S_ISREG(before.st_mode) or identity(path_before) != identity(before):
+            raise ValueError("M3 Rust world-time persistence manifest changed before reading")
+        contents = bytearray()
+        while len(contents) <= MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES:
+            chunk = os.read(descriptor, MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES + 1 - len(contents))
+            if not chunk:
+                break
+            contents.extend(chunk)
+        after = os.fstat(descriptor)
+        path_after = os.stat(path, follow_symlinks=False)
+        if (
+            len(contents) != before.st_size
+            or len(contents) > MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES
+            or identity(before) != identity(after)
+            or not stat.S_ISREG(path_after.st_mode)
+            or identity(after) != identity(path_after)
+        ):
+            raise ValueError("M3 Rust world-time persistence manifest changed while reading")
+    finally:
+        os.close(descriptor)
+
+    def reject_duplicate_keys(pairs):
+        result = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError(f"M3 Rust world-time persistence manifest has duplicate key {key!r}")
+            result[key] = item
+        return result
+
+    try:
+        manifest = json.loads(bytes(contents).decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("M3 Rust world-time persistence manifest is not valid UTF-8 JSON") from error
+    return validate_m3_rust_world_time_persistence_manifest(manifest)
+
+
+def parse_m3_rust_world_time_persistence_observations(output):
+    observations = {}
+    pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE phase=(loaded|saved) dimension=minecraft:overworld "
+        r"game_time=(0|[1-9]\d*) day_time=(0|[1-9]\d*) server_thread=true"
+    )
+    for line in output.splitlines():
+        if "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE " not in line:
+            continue
+        match = pattern.fullmatch(line)
+        if not match or match.group(1) in observations:
+            return None
+        observations[match.group(1)] = (int(match.group(2)), int(match.group(3)))
+    return observations
+
+
+def read_m3_saved_level_times(path):
+    """Read the vanilla level.dat clock values through the bounded NBT reader."""
+    root = read_compressed_nbt(path)
+    data = root.get("Data") if isinstance(root, dict) else None
+    if not isinstance(data, dict):
+        raise ValueError(f"saved Minecraft level.dat has no Data compound: {path}")
+    game_time = data.get("Time")
+    day_time = data.get("DayTime")
+    if any(type(value) is not int or not 0 <= value <= (1 << 63) - 1 for value in (game_time, day_time)):
+        raise ValueError(f"saved Minecraft level.dat has invalid Time or DayTime values: {path}")
+    return game_time, day_time
 
 
 def m3_player_persistence_snapshot(cache_root, world_root):
@@ -2352,6 +2472,7 @@ def launch_scenario(
     m3_rust_world_time_disconnect_reload=False,
     rust_world_time_failure_reload=False,
     rust_world_time_failure_reload_seed=False,
+    m3_rust_world_time_persistence_phase=None,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
@@ -2363,6 +2484,7 @@ def launch_scenario(
     world_commit_restart_manifest_data = None
     world_time_disconnect_manifest_data = None
     world_time_failure_manifest_data = None
+    world_time_persistence_manifest_data = None
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -2500,6 +2622,49 @@ def launch_scenario(
             f"world_identity_sha256={manifest['world_identity_sha256']} "
             f"level_data_sha256={manifest['level_data_sha256']} region_file={manifest['region_file']} "
             f"region_sha256={manifest['region_sha256']}",
+            flush=True,
+        )
+    elif m3_rust_world_time_persistence_phase == "reload":
+        if mode != "m3-tick-gate" or existing_run_directory is None:
+            raise RuntimeError("M3 Rust world-time persistence reload requires its seed scenario directory")
+        run_directory = Path(existing_run_directory)
+        reject_symlink_path(cache_root, run_directory)
+        marker = run_directory / SCENARIO_DIRECTORY_MARKER
+        reject_symlink_path(cache_root, marker)
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != SCENARIO_DIRECTORY_MARKER_CONTENT:
+            raise RuntimeError(f"refusing to reuse an unowned M3 world-time persistence directory: {run_directory}")
+        properties_path = run_directory / "server.properties"
+        reject_symlink_path(cache_root, properties_path)
+        properties = properties_path.read_text(encoding="utf-8")
+        try:
+            java_port, level_name = validate_m3_world_time_failure_reload_server_properties(properties)
+        except ValueError as error:
+            raise RuntimeError(f"M3 world-time persistence server.properties is invalid: {run_directory}") from error
+        manifest_path = run_directory / M3_RUST_WORLD_TIME_PERSISTENCE_MANIFEST
+        reject_symlink_path(cache_root, manifest_path)
+        try:
+            world_time_persistence_manifest_data = read_m3_rust_world_time_persistence_manifest(manifest_path)
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"M3 Rust world-time persistence manifest is missing or invalid: {manifest_path}") from error
+        manifest = world_time_persistence_manifest_data
+        world_root = run_directory / level_name
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        level_data = world_root / "level.dat"
+        reject_symlink_path(cache_root, world_identity)
+        reject_symlink_path(cache_root, level_data)
+        if (
+            manifest["level_name"] != level_name
+            or not world_identity.is_file()
+            or sha256_file(world_identity) != manifest["world_identity_sha256"]
+            or not level_data.is_file()
+            or sha256_file(level_data) != manifest["level_data_sha256"]
+        ):
+            raise RuntimeError("M3 Rust world-time persistence seed files changed before restart")
+        print(
+            f"M3_RUST_WORLD_TIME_PERSISTENCE_SCENARIO_REUSED level_name={level_name} "
+            f"world_identity_sha256={manifest['world_identity_sha256']} "
+            f"level_data_sha256={manifest['level_data_sha256']} "
+            f"saved_game_time={manifest['saved_game_time']} saved_day_time={manifest['saved_day_time']}",
             flush=True,
         )
     elif mode == M3_PLAYER_PERSISTENCE_RELOAD_MODE:
@@ -2867,6 +3032,9 @@ def launch_scenario(
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
     environment["RS_FABRIC_M3_RUST_WORLD_TIME"] = "1" if rust_world_time_domain else "0"
+    environment.pop("RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE", None)
+    if m3_rust_world_time_persistence_phase is not None:
+        environment["RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE"] = "1"
     environment["RS_FABRIC_CREATE_KINETIC_PROBE"] = "1" if mode in ("phase10", "phase11") else "0"
     environment["RS_FABRIC_PHASE10_CREATE_SPATIAL_PROBE"] = (
         "1" if mode.startswith("phase10") or mode == "phase11" else "0"
@@ -3396,7 +3564,11 @@ def launch_scenario(
                         ]
                         if username is not None:
                             command.extend(["--username", username])
-                        if mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and not rust_world_time_domain:
+                        if (
+                            mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                            and not rust_world_time_domain
+                            and m3_rust_world_time_persistence_phase != "reload"
+                        ):
                             # Vanilla sends its first keep-alive later and sends more
                             # per-tick packets than the bounded Rust Only fixture.
                             marker_position = m3_marker_position(seen)
@@ -3411,7 +3583,13 @@ def launch_scenario(
                             command.extend(
                                 ["--expect-block-update", ",".join(map(str, marker_position))]
                             )
-                        elif mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE) and rust_world_time_domain:
+                        elif (
+                            mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+                            and (
+                                rust_world_time_domain
+                                or m3_rust_world_time_persistence_phase == "reload"
+                            )
+                        ):
                             # The world-time authority fixtures intentionally have no marker
                             # chunk; keep the real client alive through the configured Rust tick.
                             command.extend(
@@ -4821,7 +4999,10 @@ def launch_scenario(
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
                 world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
                 if (
-                    mode not in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
+                    (
+                        mode not in M3_JAVA_WORLD_AUTHORITY_TICK_MODES
+                        and m3_rust_world_time_persistence_phase != "reload"
+                    )
                     or rust_grants < 40
                     or java_acks != rust_grants
                     or start_ticks != java_acks
@@ -6041,8 +6222,18 @@ def launch_scenario(
                     process.terminate()
                 else:
                     os.killpg(process.pid, signal.SIGTERM)
-                process.wait(timeout=20)
-                raise TimeoutError(f"{mode} Rust runtime did not stop after SIGINT")
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    if os.name == "nt":
+                        process.kill()
+                    else:
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    process.wait(timeout=10)
+                raise TimeoutError(f"{mode} Rust runtime required forced cleanup after SIGINT")
             # POSIX shells report the intentional SIGINT as exit status 130.
             allowed_statuses = (1,) if mode in M3_FAILURE_MODES else (0, 130)
             if status not in allowed_statuses:
@@ -6524,6 +6715,119 @@ def launch_scenario(
             f"region_sha256={manifest['region_sha256']}",
             flush=True,
         )
+    if m3_rust_world_time_persistence_phase is not None:
+        observations = parse_m3_rust_world_time_persistence_observations(combined)
+        if observations is None or set(observations) != {"loaded", "saved"}:
+            raise AssertionError(
+                "M3 Rust world-time persistence must emit exactly one server-thread loaded and saved observation: "
+                f"observations={observations} output={combined[-3000:]}"
+            )
+        loaded_times = observations["loaded"]
+        saved_times = observations["saved"]
+        rust_time_summaries = [
+            parse_m3_rust_world_time_summary(line)
+            for line in seen
+            if "RS_FABRIC_M3_RUST_WORLD_TIME_SUMMARY " in line
+        ]
+        if m3_rust_world_time_persistence_phase == "seed":
+            if len(rust_time_summaries) != 1 or rust_time_summaries[0] is None:
+                raise AssertionError("M3 Rust world-time persistence seed has no unique Rust tick summary")
+            rust_time_ticks = rust_time_summaries[0][0]
+            if rust_time_ticks < 40 or any(
+                after - before != rust_time_ticks
+                for before, after in zip(loaded_times, saved_times)
+            ):
+                raise AssertionError(
+                    "saved Overworld time did not advance exactly once per Rust-owned time tick: "
+                    f"loaded={loaded_times} saved={saved_times} rust_time_ticks={rust_time_ticks}"
+                )
+            level_name = M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME
+            world_root = run_directory / level_name
+            world_identity = world_root / ".rs-fabric-world-identity.json"
+            level_data = world_root / "level.dat"
+            for path in (world_identity, level_data):
+                reject_symlink_path(cache_root, path)
+                if not path.is_file():
+                    raise AssertionError(f"M3 Rust world-time persistence seed artifact is missing: {path}")
+            persisted_times = read_m3_saved_level_times(level_data)
+            if persisted_times != saved_times:
+                raise AssertionError(
+                    "normal Minecraft save did not persist the server-thread Overworld clock observation: "
+                    f"observed={saved_times} level_dat={persisted_times}"
+                )
+            manifest = validate_m3_rust_world_time_persistence_manifest({
+                "schema": 1,
+                "level_name": level_name,
+                "world_identity_sha256": sha256_file(world_identity),
+                "level_data_sha256": sha256_file(level_data),
+                "loaded_game_time": loaded_times[0],
+                "loaded_day_time": loaded_times[1],
+                "saved_game_time": saved_times[0],
+                "saved_day_time": saved_times[1],
+                "rust_time_ticks": rust_time_ticks,
+            })
+            manifest_path = run_directory / M3_RUST_WORLD_TIME_PERSISTENCE_MANIFEST
+            temporary_manifest = manifest_path.with_suffix(".json.tmp")
+            for path in (manifest_path, temporary_manifest):
+                reject_symlink_path(cache_root, path)
+            if manifest_path.exists() or temporary_manifest.exists():
+                raise RuntimeError(f"refusing to overwrite M3 Rust world-time persistence evidence: {manifest_path}")
+            temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+            temporary_manifest.replace(manifest_path)
+            print(
+                "M3_RUST_WORLD_TIME_PERSISTENCE_SEED_SAVED "
+                f"same_world=true level_name={level_name} rust_time_ticks={rust_time_ticks} "
+                f"loaded_game_time={loaded_times[0]} loaded_day_time={loaded_times[1]} "
+                f"saved_game_time={saved_times[0]} saved_day_time={saved_times[1]} "
+                f"world_identity_sha256={manifest['world_identity_sha256']} "
+                f"level_data_sha256={manifest['level_data_sha256']}",
+                flush=True,
+            )
+        elif m3_rust_world_time_persistence_phase == "reload":
+            manifest = world_time_persistence_manifest_data
+            if manifest is None:
+                raise AssertionError("M3 Rust world-time persistence reload has no validated seed manifest")
+            world_root = run_directory / manifest["level_name"]
+            world_identity = world_root / ".rs-fabric-world-identity.json"
+            level_data = world_root / "level.dat"
+            for path in (world_identity, level_data):
+                reject_symlink_path(cache_root, path)
+                if not path.is_file():
+                    raise AssertionError(f"M3 Rust world-time persistence reload artifact is missing: {path}")
+            identity_digest = sha256_file(world_identity)
+            level_data_digest = sha256_file(level_data)
+            persisted_times = read_m3_saved_level_times(level_data)
+            if (
+                identity_digest != manifest["world_identity_sha256"]
+                or loaded_times != (manifest["saved_game_time"], manifest["saved_day_time"])
+                or persisted_times != saved_times
+                or any(after - before != java_acks for before, after in zip(loaded_times, saved_times))
+                or level_data_digest == manifest["level_data_sha256"]
+                or "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY" in combined
+                or "RS_FABRIC_M3_RUST_WORLD_TIME_APPLIED" in combined
+            ):
+                raise AssertionError(
+                    "same-world Java-owned restart did not load and normally save the exact prior Rust clock: "
+                    f"identity_matches={identity_digest == manifest['world_identity_sha256']} "
+                    f"loaded={loaded_times} expected_loaded="
+                    f"{(manifest['saved_game_time'], manifest['saved_day_time'])} "
+                    f"saved_observation={saved_times} level_dat={persisted_times} java_acks={java_acks} "
+                    f"level_data_changed={level_data_digest != manifest['level_data_sha256']}"
+                )
+            print(
+                "M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_VERIFIED same_world=true "
+                "restarted_under=java loaded_before_first_tick=true "
+                f"loaded_game_time={loaded_times[0]} loaded_day_time={loaded_times[1]} "
+                f"saved_game_time={saved_times[0]} saved_day_time={saved_times[1]} "
+                f"java_ticks={java_acks} world_identity_sha256={identity_digest} "
+                f"level_data_sha256_before={manifest['level_data_sha256']} "
+                f"level_data_sha256_after={level_data_digest}",
+                flush=True,
+            )
+        else:
+            raise AssertionError(
+                f"unknown M3 Rust world-time persistence phase: {m3_rust_world_time_persistence_phase}"
+            )
     if mode == "noop":
         remove_successful_embedded_run_directory(repository, run_directory)
     elif not preserve_scenario:
@@ -6579,6 +6883,7 @@ def selected_smoke_modes(
     m3_rust_world_time_disconnect_save=False,
     m3_rust_world_time_disconnect_failure=False,
     m3_rust_world_time_failure_reload=False,
+    m3_rust_world_time_persistence=False,
 ):
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
         raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
@@ -6587,8 +6892,39 @@ def selected_smoke_modes(
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_failure_reload
+        or m3_rust_world_time_persistence
     ):
         raise ValueError("world-time state-divergence quarantine is an isolated failure-reload probe")
+    if m3_rust_world_time_persistence and any((
+        m3_rust_world_time_finish_failure,
+        m3_rust_world_time_state_divergence,
+        m3_rust_world_time_disconnect_save,
+        m3_rust_world_time_disconnect_failure,
+        m3_rust_world_time_failure_reload,
+        m3_tick_gate_deny,
+        m3_rust_player_session,
+        m3_player_action,
+        m3_player_fabric_mod,
+        m3_player_world_snapshot_failure,
+        m3_player_reconnect,
+        m3_player_queue_recovery,
+        m3_player_queue_overflow,
+        m3_player_queue_byte_overflow,
+        m3_chunk_serializer_failure,
+        m3_player_session_failure,
+        m3_player_session_setup_failure,
+        m3_player_session_bind_failure,
+        m3_rust_transport_failure,
+        m3_whitelist_deny,
+        m3_prestart_transport_failure,
+        m3_player_persistence,
+        m3_player_action_persistence,
+        m3_world_commit_restart,
+        m3_chunk_serializer_crash_restart,
+        m3_region_force_failure_restart,
+        m3_region_worker_failure_restart,
+    )):
+        raise ValueError("Rust world-time persistence is an isolated M3 success/reload probe")
     if (
         m3_tick_gate
         or m3_chunk_serializer_failure
@@ -6618,6 +6954,7 @@ def selected_smoke_modes(
         or m3_rust_world_time_finish_failure
         or m3_rust_world_time_state_divergence
         or m3_rust_world_time_failure_reload
+        or m3_rust_world_time_persistence
     ):
         if any(
             (
@@ -6633,7 +6970,9 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence:
+        if m3_rust_world_time_persistence:
+            modes.extend((M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE, M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE))
+        elif m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence:
             modes.extend((M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE))
         elif m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_failure:
             modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
@@ -6773,6 +7112,7 @@ def run_smoke(
     m3_rust_world_time_disconnect_save=False,
     m3_rust_world_time_disconnect_failure=False,
     m3_rust_world_time_failure_reload=False,
+    m3_rust_world_time_persistence=False,
 ):
     modes = selected_smoke_modes(
         include_phase5,
@@ -6811,6 +7151,7 @@ def run_smoke(
         m3_rust_world_time_disconnect_save,
         m3_rust_world_time_disconnect_failure,
         m3_rust_world_time_failure_reload,
+        m3_rust_world_time_persistence,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -6823,6 +7164,7 @@ def run_smoke(
         (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
         (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE),
         ("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
+        (M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE, M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE),
     ):
         raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
     if (
@@ -6831,6 +7173,7 @@ def run_smoke(
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_failure_reload
+        or m3_rust_world_time_persistence
     ) and not m3_rust_world_time_domain:
         raise ValueError("world-time failure/disconnect probes require --m3-rust-world-time-domain")
     include_phase5 = "phase5" in modes
@@ -6868,7 +7211,12 @@ def run_smoke(
     cache_root.mkdir(parents=True, exist_ok=True)
     tmp_directory = Path(initial_environment.get("TMPDIR") or cache_root / "tmp").expanduser()
     tmp_directory.mkdir(parents=True, exist_ok=True)
-    gradle_home = cache_root / "gradle-home"
+    gradle_home_value = initial_environment.get("GRADLE_USER_HOME")
+    gradle_home = (
+        Path(gradle_home_value).expanduser().resolve()
+        if gradle_home_value
+        else cache_root / "gradle-home"
+    )
     target_directory = cache_root / "phase4-cargo-target"
     gradle_home.mkdir(parents=True, exist_ok=True)
 
@@ -7014,6 +7362,7 @@ def run_smoke(
     m3_player_action_persistence_run_directory = None
     m3_world_time_disconnect_run_directory = None
     m3_rust_world_time_failure_run_directory = None
+    m3_rust_world_time_persistence_run_directory = None
     for mode in modes:
         m3_world_commit_restart_phase = (
             "seed" if mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
@@ -7036,6 +7385,8 @@ def run_smoke(
             or mode in (
                 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
                 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
+                M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
+                M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE,
             )
             else mode
         )
@@ -7064,6 +7415,7 @@ def run_smoke(
                     M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
                     M3_WORLD_COMMIT_FORCE_FAILURE_MODE,
                     M3_WORLD_COMMIT_WORKER_FAILURE_MODE,
+                    M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
                 )
                 or (m3_rust_world_time_disconnect_save and mode == "m3-tick-gate")
             ),
@@ -7080,6 +7432,8 @@ def run_smoke(
                 if mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE
                 else m3_rust_world_time_failure_run_directory
                 if mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE
+                else m3_rust_world_time_persistence_run_directory
+                if mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE
                 else m3_world_commit_restart_run_directory
                 if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
                 else m3_world_commit_crash_run_directory
@@ -7100,6 +7454,8 @@ def run_smoke(
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE)
+                or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE)
+                or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE)
             ),
             rust_world_time_domain=m3_rust_world_time_domain
             and mode in (
@@ -7107,6 +7463,7 @@ def run_smoke(
                 M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
                 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
                 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
+                M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
             ),
             rust_world_time_finish_failure=(mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
             rust_world_time_state_divergence_failure=(
@@ -7128,6 +7485,11 @@ def run_smoke(
             rust_world_time_failure_reload_seed=(
                 mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
                 and (m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence)
+            ),
+            m3_rust_world_time_persistence_phase=(
+                "seed" if mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE
+                else "reload" if mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE
+                else None
             ),
         )
         if mode == "phase10":
@@ -7176,6 +7538,10 @@ def run_smoke(
             m3_rust_world_time_failure_run_directory = scenario_directory
         elif mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE:
             m3_rust_world_time_failure_run_directory = None
+        elif mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE:
+            m3_rust_world_time_persistence_run_directory = scenario_directory
+        elif mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE:
+            m3_rust_world_time_persistence_run_directory = None
         elif mode == M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE:
             m3_world_commit_worker_failure_run_directory = None
     if include_phase8_runtime_guard:
@@ -7192,6 +7558,8 @@ def run_smoke(
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     elif m3_player_persistence:
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_rust_world_time_persistence:
+        print("M3_RUST_WORLD_TIME_PERSISTENCE_SAVE_JAVA_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_state_divergence:
         print("M3_RUST_WORLD_TIME_STATE_DIVERGENCE_QUARANTINE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_failure_reload:
@@ -7355,6 +7723,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-persistence",
+        action="store_true",
+        help=(
+            "advance Overworld time through the Rust-owned M3 tick path, save the same world, restart it under "
+            "Java ownership, and verify the exact level.dat clock values before its first tick"
+        ),
+    )
+    parser.add_argument(
         "--m3-player-action-persistence",
         action="store_true",
         help=(
@@ -7445,6 +7821,7 @@ if __name__ == "__main__":
             or arguments.m3_rust_world_time_disconnect_save
             or arguments.m3_rust_world_time_disconnect_failure
             or arguments.m3_rust_world_time_failure_reload
+            or arguments.m3_rust_world_time_persistence
         ),
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
@@ -7463,12 +7840,14 @@ if __name__ == "__main__":
             or arguments.m3_rust_world_time_disconnect_save
             or arguments.m3_rust_world_time_disconnect_failure
             or arguments.m3_rust_world_time_failure_reload
+            or arguments.m3_rust_world_time_persistence
         ),
         m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
         m3_rust_world_time_state_divergence=arguments.m3_rust_world_time_state_divergence,
         m3_rust_world_time_disconnect_save=arguments.m3_rust_world_time_disconnect_save,
         m3_rust_world_time_disconnect_failure=arguments.m3_rust_world_time_disconnect_failure,
         m3_rust_world_time_failure_reload=arguments.m3_rust_world_time_failure_reload,
+        m3_rust_world_time_persistence=arguments.m3_rust_world_time_persistence,
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_player_session_failure=arguments.m3_player_session_failure,
