@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{self, Write},
     ops::Deref,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -15,6 +16,10 @@ pub(crate) struct TestDirectory(PathBuf);
 
 impl TestDirectory {
     pub(crate) fn new(prefix: &str) -> Self {
+        Self::new_in(&std::env::temp_dir(), prefix)
+    }
+
+    pub(crate) fn new_in(parent: &Path, prefix: &str) -> Self {
         assert!(
             !prefix.is_empty()
                 && prefix
@@ -24,7 +29,7 @@ impl TestDirectory {
         );
 
         let id = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
+        let path = parent.join(format!(
             "rs-fabric-{prefix}-{}-{}-{id}",
             std::process::id(),
             Uuid::new_v4()
@@ -38,6 +43,14 @@ impl TestDirectory {
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }
+}
+
+fn write_cleanup_error(writer: &mut impl Write, path: &Path, error: &io::Error) -> io::Result<()> {
+    writeln!(
+        writer,
+        "cannot remove test directory {}: {error}",
+        path.display()
+    )
 }
 
 impl Deref for TestDirectory {
@@ -70,7 +83,7 @@ impl Drop for TestDirectory {
                     thread::sleep(Duration::from_millis(20));
                 }
                 Err(error) if thread::panicking() => {
-                    eprintln!("cannot remove test directory {}: {error}", self.0.display());
+                    let _ = write_cleanup_error(&mut io::stderr().lock(), &self.0, &error);
                     return;
                 }
                 Err(error) => panic!("cannot remove test directory {}: {error}", self.0.display()),
@@ -81,9 +94,27 @@ impl Drop for TestDirectory {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, panic::AssertUnwindSafe};
+    use std::{fs, io, panic::AssertUnwindSafe, path::Path};
 
     use super::TestDirectory;
+
+    struct BrokenPipeWriter;
+
+    impl io::Write for BrokenPipeWriter {
+        fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "simulated unavailable stderr",
+            ))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "simulated unavailable stderr",
+            ))
+        }
+    }
 
     #[test]
     fn removes_directory_after_normal_scope_exit() {
@@ -108,5 +139,19 @@ mod tests {
 
         assert!(result.is_err());
         assert!(!path.unwrap().exists());
+    }
+
+    #[test]
+    fn cleanup_error_reporting_does_not_panic_when_stderr_write_fails() {
+        let error = io::Error::other("simulated cleanup failure");
+        let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let _ = super::write_cleanup_error(
+                &mut BrokenPipeWriter,
+                Path::new("test-fixture"),
+                &error,
+            );
+        }));
+
+        assert!(result.is_ok());
     }
 }

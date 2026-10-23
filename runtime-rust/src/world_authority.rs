@@ -1372,7 +1372,6 @@ mod tests {
     use std::{
         fs,
         path::{Path, PathBuf},
-        sync::atomic::{AtomicU64, Ordering},
         thread,
         time::{Duration, Instant},
     };
@@ -1386,12 +1385,12 @@ mod tests {
 
     use uuid::Uuid;
 
+    use crate::test_support::TestDirectory;
+
     #[cfg(unix)]
     use super::prepare_world_directory;
     use super::prepare_world_root_with_hooks;
     use super::{prepare_world_root, WorldAuthorityLease, AUTHORITY_LOCK_FILE, IDENTITY_FILE};
-
-    static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
     #[cfg(unix)]
     fn identity_staging_file_count(directory: &Path) -> usize {
@@ -1404,24 +1403,6 @@ mod tests {
                 })
             })
             .count()
-    }
-
-    struct TestDirectory(PathBuf);
-
-    impl TestDirectory {
-        fn new() -> Self {
-            let id = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-            let directory = std::env::temp_dir().join(format!(
-                "rs-fabric-world-authority-test-{}-{id}",
-                std::process::id()
-            ));
-            fs::create_dir(&directory).unwrap();
-            Self(directory)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
     }
 
     fn acquire_after_release(world_root: &Path) -> Result<WorldAuthorityLease, String> {
@@ -1444,36 +1425,9 @@ mod tests {
         }
     }
 
-    impl Drop for TestDirectory {
-        fn drop(&mut self) {
-            for attempt in 0..5 {
-                match fs::remove_dir_all(&self.0) {
-                    Ok(()) => return,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                    Err(error)
-                        if error.kind() == std::io::ErrorKind::DirectoryNotEmpty && attempt < 4 =>
-                    {
-                        // The configured persistent TMPDIR can be FUSE-backed;
-                        // retry its transient directory-entry visibility delay,
-                        // but still fail if cleanup does not settle promptly.
-                        thread::sleep(Duration::from_millis(20));
-                    }
-                    Err(error) => panic!(
-                        "cannot remove world-authority test directory {}: {error}",
-                        self.0.display()
-                    ),
-                }
-            }
-            panic!(
-                "world-authority test directory remained nonempty after bounded cleanup retries: {}",
-                self.0.display()
-            );
-        }
-    }
-
     #[test]
     fn identity_is_stable_across_exclusive_lease_reacquisition() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
         let first_id = first.world_id();
         assert_eq!(first.world_root(), directory.path().canonicalize().unwrap());
@@ -1491,7 +1445,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn retry_syncs_identity_after_directory_sync_failed_after_publication() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let sync_calls = std::cell::Cell::new(0);
         let mut sync_directory = |path: &Path| {
             sync_calls.set(sync_calls.get() + 1);
@@ -1534,7 +1488,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn retry_accepts_durable_identity_after_staging_cleanup_failed() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let sync_calls = std::cell::Cell::new(0);
         let mut sync_directory = |path: &Path| {
             sync_calls.set(sync_calls.get() + 1);
@@ -1587,7 +1541,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn windows_identity_commit_does_not_replace_an_existing_identity() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let staging = directory.path().join("identity.staged");
         let identity = directory.path().join(IDENTITY_FILE);
         fs::write(&staging, b"new identity").unwrap();
@@ -1603,7 +1557,7 @@ mod tests {
 
     #[test]
     fn nested_world_path_is_created_component_by_component_under_the_game_directory() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
 
@@ -1624,7 +1578,7 @@ mod tests {
 
     #[test]
     fn parent_directory_sync_failure_prevents_world_startup() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let sync_calls = std::cell::Cell::new(0);
@@ -1687,7 +1641,7 @@ mod tests {
     fn nested_symlink_world_path_never_creates_or_claims_data_outside_game_directory() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         let external_directory = directory.path().join("external");
         fs::create_dir(&game_directory).unwrap();
@@ -1709,7 +1663,7 @@ mod tests {
 
     #[test]
     fn authority_acquisition_does_not_create_an_unprepared_world_path() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let missing_world = directory.path().join("missing").join("world");
 
         let error = WorldAuthorityLease::acquire(&missing_world).err().unwrap();
@@ -1726,7 +1680,7 @@ mod tests {
 
     #[test]
     fn concurrent_world_authority_is_rejected_until_the_owner_releases_it() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
         let error = WorldAuthorityLease::acquire(directory.path())
             .err()
@@ -1744,7 +1698,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn child_handoff_keeps_world_inode_and_lock_after_visible_path_is_replaced() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/phase8-world").unwrap();
@@ -1800,7 +1754,7 @@ mod tests {
         const WORLD_ROOT_ENV: &str = "RS_FABRIC_TEST_INHERITED_WORLD_ROOT";
         const WORLD_ID_ENV: &str = "RS_FABRIC_TEST_INHERITED_WORLD_ID";
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         fs::create_dir(&game_directory).unwrap();
         let prepared = prepare_world_root(&game_directory, "saves/phase8-world").unwrap();
@@ -1906,7 +1860,7 @@ mod tests {
     fn inherited_authority_rejects_an_independent_descriptor_while_parent_holds_lease() {
         use std::os::fd::AsRawFd;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let prepared = prepare_world_root(directory.path(), "phase8-world").unwrap();
         let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let world_root = lease.world_root().to_path_buf();
@@ -1935,7 +1889,7 @@ mod tests {
     fn inherited_authority_rejects_a_descriptor_without_an_active_parent_lease() {
         use std::os::fd::AsRawFd;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let prepared = prepare_world_root(directory.path(), "phase8-world").unwrap();
         let lease = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let world_root = lease.world_root().to_path_buf();
@@ -1991,7 +1945,7 @@ mod tests {
     fn game_directory_symlink_swap_is_rejected_before_external_world_creation() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         let moved_game_directory = directory.path().join("game-original");
         let external_directory = directory.path().join("external");
@@ -2031,7 +1985,7 @@ mod tests {
     fn nested_world_parent_symlink_swap_is_rejected_without_external_side_effects() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let game_directory = directory.path().join("game");
         let world_parent = game_directory.join("saves");
         let moved_world_parent = game_directory.join("saves-original");
@@ -2074,7 +2028,7 @@ mod tests {
     fn world_root_symlink_swap_is_rejected_before_external_identity_or_lock_creation() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let world_root = directory.path().join("world");
         let moved_world_root = directory.path().join("world-original");
         let external_directory = directory.path().join("external");
@@ -2101,7 +2055,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn authority_directory_lock_survives_unlinking_a_legacy_sidecar_name() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
         let old_sidecar = directory.path().join(".rs-fabric-authority.lock");
         fs::write(&old_sidecar, "legacy sidecar").unwrap();
@@ -2122,7 +2076,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn stale_sidecar_does_not_make_an_unidentified_world_look_empty() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         fs::write(directory.path().join(AUTHORITY_LOCK_FILE), b"stale lock").unwrap();
 
         let error = WorldAuthorityLease::acquire(directory.path())
@@ -2139,7 +2093,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn sidecar_entry_must_still_name_the_active_lock_inode_during_identity_creation() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let lock_path = directory.path().join(AUTHORITY_LOCK_FILE);
         fs::write(&lock_path, b"active lock inode").unwrap();
         let lock_file = super::open_legacy_lock_file(&lock_path).unwrap();
@@ -2150,7 +2104,7 @@ mod tests {
         // replacement and make this identity check nondeterministic. Move its
         // name outside the scanned world root; some FUSE filesystems expose a
         // temporary unlink entry there until the final open descriptor closes.
-        let displaced_lock_directory = TestDirectory::new();
+        let displaced_lock_directory = TestDirectory::new("world-authority-test");
         fs::rename(
             &lock_path,
             displaced_lock_directory.path().join("displaced-lock"),
@@ -2174,7 +2128,7 @@ mod tests {
 
     #[test]
     fn only_lock_contention_uses_the_busy_marker() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let busy = super::lock_error_message(directory.path(), std::fs::TryLockError::WouldBlock);
         let io_failure = super::lock_error_message(
             directory.path(),
@@ -2191,7 +2145,7 @@ mod tests {
 
     #[test]
     fn existing_unidentified_world_data_is_not_silently_adopted() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         fs::write(directory.path().join("region.r.0.0"), b"world data").unwrap();
 
         let error = WorldAuthorityLease::acquire(directory.path())
@@ -2206,7 +2160,7 @@ mod tests {
 
     #[test]
     fn partial_identity_stage_does_not_allow_adopting_unidentified_world_data() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let staging_path = directory
             .path()
             .join(super::identity_staging_file_name(Uuid::new_v4()));
@@ -2229,7 +2183,7 @@ mod tests {
 
     #[test]
     fn non_file_identity_stage_entry_is_rejected_and_preserved() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let staging_path = directory
             .path()
             .join(super::identity_staging_file_name(Uuid::new_v4()));
@@ -2252,8 +2206,8 @@ mod tests {
     fn symlink_identity_stage_entry_is_rejected_without_following_it() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
-        let external_directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
+        let external_directory = TestDirectory::new("world-authority-test");
         let external_target = external_directory.path().join("target");
         fs::write(&external_target, b"external data").unwrap();
         let staging_path = directory
@@ -2279,7 +2233,7 @@ mod tests {
 
     #[test]
     fn corrupt_identity_is_fail_closed_without_replacing_it() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let identity = directory.path().join(IDENTITY_FILE);
         fs::write(
             &identity,
@@ -2300,7 +2254,7 @@ mod tests {
 
     #[test]
     fn partial_identity_staging_files_are_preserved_and_new_identity_is_published() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let mut staging_files = Vec::new();
         for _ in 0..20 {
             let staging_file = directory
@@ -2321,7 +2275,7 @@ mod tests {
 
     #[test]
     fn unclaimed_world_scan_accepts_4096_entries_and_rejects_4097() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let sidecar_lock_entries = usize::from(!cfg!(target_os = "linux"));
         let staging_entries_allowed = super::MAX_UNCLAIMED_WORLD_ENTRIES - sidecar_lock_entries;
         let staging_paths: Vec<_> = (1..=staging_entries_allowed)
@@ -2367,7 +2321,7 @@ mod tests {
 
     #[test]
     fn identity_retry_preserves_unrelated_staging_lookalike_data() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
         let world_id = first.world_id();
         drop(first);
@@ -2382,7 +2336,7 @@ mod tests {
 
     #[test]
     fn identity_retry_preserves_conflicting_exact_staging_path() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let first = WorldAuthorityLease::acquire(directory.path()).unwrap();
         let world_id = first.world_id();
         drop(first);
@@ -2400,7 +2354,7 @@ mod tests {
 
     #[test]
     fn nil_world_identity_is_rejected_without_repairing_the_file() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("world-authority-test");
         let identity = directory.path().join(IDENTITY_FILE);
         fs::write(
             &identity,

@@ -5376,14 +5376,12 @@ mod m3_world_time_test_injection_tests {
 
 #[cfg(test)]
 mod world_directory_tests {
-    use std::{
-        path::{Path, PathBuf},
-        process::Command,
-        sync::OnceLock,
-    };
+    use std::{path::Path, process::Command, sync::OnceLock};
 
-    use crate::world_authority::{world_directory_for_level_name, WorldAuthorityLease};
-    use uuid::Uuid;
+    use crate::{
+        test_support::TestDirectory,
+        world_authority::{world_directory_for_level_name, WorldAuthorityLease},
+    };
 
     use super::{reject_world_directory_overrides, retain_world_authority_until_process_exit};
 
@@ -5391,30 +5389,6 @@ mod world_directory_tests {
 
     const WORLD_AUTHORITY_OWNER_ENV: &str = "RS_FABRIC_WORLD_AUTHORITY_OWNER_ROOT";
     const WORLD_AUTHORITY_PROBE_ENV: &str = "RS_FABRIC_WORLD_AUTHORITY_PROBE_ROOT";
-
-    struct TestWorldDirectory(PathBuf);
-
-    impl TestWorldDirectory {
-        fn new() -> Self {
-            let root = std::env::temp_dir().join(format!(
-                "rs-fabric-world-authority-process-test-{}-{}",
-                std::process::id(),
-                Uuid::new_v4()
-            ));
-            std::fs::create_dir(&root).unwrap();
-            Self(root)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestWorldDirectory {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     #[test]
     fn world_authority_process_probe() {
@@ -5430,7 +5404,7 @@ mod world_directory_tests {
 
     #[test]
     fn process_lease_survives_the_startup_owner_scope_and_blocks_another_process() {
-        let test_world = TestWorldDirectory::new();
+        let test_world = TestDirectory::new("world-authority-process-test");
         let root = test_world.path().to_path_buf();
         let output = Command::new(std::env::current_exe().unwrap())
             .arg("--exact")

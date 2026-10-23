@@ -1434,12 +1434,9 @@ fn collect_directories(root: &Path) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        ops::Deref,
-        os::unix::process::CommandExt,
-        process::Command,
-        time::{SystemTime, UNIX_EPOCH},
-    };
+    use std::{os::unix::process::CommandExt, process::Command};
+
+    use crate::test_support::TestDirectory;
 
     struct RepeatingReader;
 
@@ -1450,37 +1447,9 @@ mod tests {
         }
     }
 
-    struct TestDirectory(PathBuf);
-
-    impl Deref for TestDirectory {
-        type Target = Path;
-
-        fn deref(&self) -> &Self::Target {
-            &self.0
-        }
-    }
-
-    impl AsRef<Path> for TestDirectory {
-        fn as_ref(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDirectory {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     fn unique_temp_directory() -> TestDirectory {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("rs-fabric-snapshot-test-{nonce}"));
-        fs::create_dir(&path).unwrap();
-        let directory = TestDirectory(path);
-        fs::set_permissions(&*directory, fs::Permissions::from_mode(0o700)).unwrap();
+        let directory = TestDirectory::new("snapshot-test");
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         directory
     }
 
@@ -1816,18 +1785,12 @@ mod tests {
     #[test]
     fn insecure_snapshot_parent_fails_closed_without_creating_a_snapshot() {
         let source_root = unique_temp_directory();
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let preferred_root = std::env::var_os("HOME")
+        let preferred_parent = std::env::var_os("HOME")
             .map(PathBuf::from)
             .expect("test requires HOME")
-            .join(".cache")
-            .join(format!("rs-fabric-insecure-cache-test-{nonce}"));
-        fs::create_dir(&preferred_root).unwrap();
-        let preferred_root = TestDirectory(preferred_root);
-        fs::set_permissions(&*preferred_root, fs::Permissions::from_mode(0o770)).unwrap();
+            .join(".cache");
+        let preferred_root = TestDirectory::new_in(&preferred_parent, "insecure-cache-test");
+        fs::set_permissions(preferred_root.path(), fs::Permissions::from_mode(0o770)).unwrap();
 
         let classpath = source_root.join("classpath.jar");
         let observer = source_root.join("observer.jar");
