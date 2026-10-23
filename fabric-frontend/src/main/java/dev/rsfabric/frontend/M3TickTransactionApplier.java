@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend;
 
+import dev.rsfabric.frontend.mixin.M3ServerWorldPropertiesAccessor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -80,6 +81,81 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong LAST_SEQUENCE = new AtomicLong();
     private static volatile String LAST_BLOCK_ID = "unapplied";
     private static final ThreadLocal<PendingTickInput> PENDING_TICK = new ThreadLocal<>();
+    private static final M3WorldTimeWriteGuard WORLD_TIME_WRITE_GUARD = new M3WorldTimeWriteGuard();
+
+    public enum WorldTimeField {
+        GAME_TIME,
+        DAY_TIME
+    }
+
+    /** Setter hook used by the M3-only LevelProperties Mixin. */
+    public static boolean authorizeWorldTimeWrite(Object properties, WorldTimeField field, long value) {
+        M3WorldTimeWriteGuard.Field guardedField = switch (field) {
+            case GAME_TIME -> M3WorldTimeWriteGuard.Field.GAME_TIME;
+            case DAY_TIME -> M3WorldTimeWriteGuard.Field.DAY_TIME;
+        };
+        if (WORLD_TIME_WRITE_GUARD.authorize(properties, guardedField, value, Thread.currentThread())) {
+            return true;
+        }
+        Object owner = WORLD_TIME_WRITE_GUARD.serverFor(properties);
+        if (owner instanceof MinecraftServer server) {
+            long sequence = WORLD_TIME_WRITE_GUARD.sequence(server);
+            String rejection = WORLD_TIME_WRITE_GUARD.rejection(server);
+            if (sequence > 0) {
+                M3WorldTimeSaveFence.reject(
+                        server,
+                        sequence,
+                        rejection == null ? "unauthorized-world-time-write" : rejection);
+            } else {
+                M3WorldTimeSaveFence.reject(server, "unauthorized-world-time-write");
+            }
+            PendingTickInput pending = PENDING_TICK.get();
+            if (pending != null && pending.server == server && pending.sequence == sequence) {
+                pending.phase.fail();
+            }
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_JAVA_WRITE_BLOCKED sequence=%d field=%s value=%d thread=%s%n",
+                    sequence,
+                    guardedField.name().toLowerCase(java.util.Locale.ROOT),
+                    value,
+                    Thread.currentThread().getName());
+            server.stop(false);
+        }
+        return false;
+    }
+
+    private static boolean writeRustWorldTime(
+            MinecraftServer server, ServerWorldProperties properties, WorldTimeField field, long value) {
+        M3WorldTimeWriteGuard.Field guardedField = switch (field) {
+            case GAME_TIME -> M3WorldTimeWriteGuard.Field.GAME_TIME;
+            case DAY_TIME -> M3WorldTimeWriteGuard.Field.DAY_TIME;
+        };
+        return WORLD_TIME_WRITE_GUARD.writeFromRust(server, properties, guardedField, value, () -> {
+            if (field == WorldTimeField.GAME_TIME) {
+                properties.setTime(value);
+            } else {
+                properties.setTimeOfDay(value);
+            }
+        });
+    }
+
+    private static void rejectWorldTimeWriteBoundary(
+            PendingTickInput pending, ServerWorldProperties properties, String reason) {
+        WORLD_TIME_WRITE_GUARD.reject(pending.server, pending.sequence, reason);
+        pending.phase.fail();
+        M3WorldTimeSaveFence.reject(pending.server, pending.sequence, reason);
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_TIME_WRITE_BOUNDARY_REJECTED sequence=%d reason=%s game_time=%d day_time=%d%n",
+                pending.sequence,
+                reason,
+                properties.getTime(),
+                properties.getTimeOfDay());
+        pending.server.stop(false);
+    }
+
+    public static void serverStopped(Object server) {
+        WORLD_TIME_WRITE_GUARD.clear(server);
+    }
 
     private sealed interface TickOperation permits MarkerFixtureTransaction, JavaWorldEmptyTick {}
 
@@ -686,6 +762,25 @@ public final class M3TickTransactionApplier {
                     permit.sequence());
             return false;
         }
+        if (pending.rustOwnsTime("minecraft:overworld")) {
+            ServerWorldProperties properties =
+                    ((M3ServerWorldPropertiesAccessor) (Object) world).rsfabric$getWorldProperties();
+            if (!WORLD_TIME_WRITE_GUARD.activate(
+                    server,
+                    properties,
+                    permit.sequence(),
+                    properties.getTime(),
+                    properties.getTimeOfDay(),
+                    Thread.currentThread())) {
+                pending.phase.fail();
+                M3WorldTimeSaveFence.reject(server, permit.sequence(), "world-time-write-guard-unavailable");
+                server.stop(false);
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_REJECTED sequence=%d reason=write-guard-unavailable%n",
+                        permit.sequence());
+                return false;
+            }
+        }
         PENDING_TICK.set(pending);
         JAVA_WORLD_OWNER_MAP_TICKS.incrementAndGet();
         if (permit.sequence() == 1) {
@@ -750,6 +845,19 @@ public final class M3TickTransactionApplier {
         if (pending == null || currentWorld == null) {
             System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=world reason=missing-transaction-or-world");
             return false;
+        }
+        if (pending.isJavaWorldEmptyTick() && pending.rustOwnsTime("minecraft:overworld")) {
+            ServerWorldProperties properties =
+                    ((M3ServerWorldPropertiesAccessor) (Object) pending.world).rsfabric$getWorldProperties();
+            String rejection = WORLD_TIME_WRITE_GUARD.rejection(pending.server, pending.sequence);
+            if (rejection != null || !WORLD_TIME_WRITE_GUARD.matches(
+                    properties, pending.sequence, properties.getTime(), properties.getTimeOfDay())) {
+                rejectWorldTimeWriteBoundary(
+                        pending,
+                        properties,
+                        rejection == null ? "world-time-state-changed-before-world-tick" : rejection);
+                return false;
+            }
         }
         MinecraftServer server = currentWorld.getServer();
         M3TickPhaseState.WorldTickAction action = pending.phase.beginWorldTick(server, currentWorld);
@@ -1041,6 +1149,12 @@ public final class M3TickTransactionApplier {
             verifyWorldTimeFailureBlockDidNotPersist(currentWorld, pending.sequence);
             long gameTimeBefore = worldProperties.getTime();
             long dayTimeBefore = worldProperties.getTimeOfDay();
+            if (!WORLD_TIME_WRITE_GUARD.matches(
+                    worldProperties, pending.sequence, gameTimeBefore, dayTimeBefore)) {
+                rejectWorldTimeWriteBoundary(
+                        pending, worldProperties, "world-time-state-changed-before-rust-commit");
+                return WorldTimeAction.REJECTED;
+            }
             String beginEncoded = invokeWorldTimeBridge(
                     "beginM3WorldTimeTick",
                     new Class<?>[] {
@@ -1073,7 +1187,10 @@ public final class M3TickTransactionApplier {
 
             // Match ServerWorld.tickTime bytecode: update game time, then process the
             // server's scheduled events using that exact value.
-            worldProperties.setTime(gameTime.after());
+            if (!writeRustWorldTime(
+                    server, worldProperties, WorldTimeField.GAME_TIME, gameTime.after())) {
+                throw new IllegalStateException("Rust game-time setter permit was not consumed exactly once");
+            }
             long observedGameTime = worldProperties.getTime();
             if (observedGameTime != gameTime.after()
                     || !recordRustWorldTimeCommit(server, gameTime, observedGameTime)) {
@@ -1087,6 +1204,10 @@ public final class M3TickTransactionApplier {
 
             long gameTimeAfterScheduledEvents = worldProperties.getTime();
             dayTimeBefore = worldProperties.getTimeOfDay();
+            if (!WORLD_TIME_WRITE_GUARD.matches(
+                    worldProperties, pending.sequence, gameTimeAfterScheduledEvents, dayTimeBefore)) {
+                throw new IllegalStateException("Java callback changed a Rust-owned world-time field");
+            }
             boolean doDaylightCycle = worldProperties.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE);
             String finishEncoded = invokeWorldTimeBridge(
                     "finishM3WorldTimeTick",
@@ -1107,12 +1228,19 @@ public final class M3TickTransactionApplier {
                     dayTimeBefore,
                     doDaylightCycle ? dayTimeBefore + 1L : dayTimeBefore);
             if (doDaylightCycle) {
-                currentWorld.setTimeOfDay(dayTime.after());
+                if (!writeRustWorldTime(
+                        server, worldProperties, WorldTimeField.DAY_TIME, dayTime.after())) {
+                    throw new IllegalStateException("Rust day-time setter permit was not consumed exactly once");
+                }
             }
             long observedDayTime = worldProperties.getTimeOfDay();
             if (observedDayTime != dayTime.after()
                     || !recordRustWorldTimeCommit(server, dayTime, observedDayTime)) {
                 throw new IllegalStateException("Rust-owned day-time value was not committed");
+            }
+            if (!WORLD_TIME_WRITE_GUARD.matches(
+                    worldProperties, pending.sequence, worldProperties.getTime(), observedDayTime)) {
+                throw new IllegalStateException("Rust-owned world time diverged before the tick callback boundary");
             }
             pending.markRustTimeComplete(currentWorld);
             reportRustWorldTime(gameTime, dayTime.before(), observedDayTime, true, doDaylightCycle);
@@ -1704,6 +1832,23 @@ public final class M3TickTransactionApplier {
             return false;
         }
         String failureReason = "world-time-tick-phase-incomplete";
+        if (pending.server == server
+                && pending.isJavaWorldEmptyTick()
+                && pending.rustOwnsTime("minecraft:overworld")) {
+            String rejected = WORLD_TIME_WRITE_GUARD.rejection(server, pending.sequence);
+            ServerWorldProperties properties =
+                    ((M3ServerWorldPropertiesAccessor) (Object) pending.world).rsfabric$getWorldProperties();
+            if (rejected != null) {
+                pending.phase.fail();
+                failureReason = "world-time-callback-write-rejected";
+            } else if (!WORLD_TIME_WRITE_GUARD.matches(
+                    properties, pending.sequence, properties.getTime(), properties.getTimeOfDay())) {
+                WORLD_TIME_WRITE_GUARD.reject(
+                        server, pending.sequence, "world-time-state-changed-after-rust-commit");
+                pending.phase.fail();
+                failureReason = "world-time-state-validation-rejected";
+            }
+        }
         boolean complete = pending.server == server
                 && server.isOnThread()
                 && pending.phase.complete(server);
@@ -1791,6 +1936,12 @@ public final class M3TickTransactionApplier {
                 if (!Boolean.TRUE.equals(result)) {
                     throw new IllegalStateException("Rust rejected the end-of-tick world-time state");
                 }
+                ServerWorldProperties properties =
+                        ((M3ServerWorldPropertiesAccessor) (Object) world).rsfabric$getWorldProperties();
+                if (!WORLD_TIME_WRITE_GUARD.matches(
+                        properties, pending.sequence, properties.getTime(), properties.getTimeOfDay())) {
+                    throw new IllegalStateException("world-time state changed outside the Rust commit permit");
+                }
                 validatedDimensions.add(dimensionId);
             }
             for (M3WorldOwnership.Assignment assignment : pending.worldOwnership.assignments()) {
@@ -1822,9 +1973,17 @@ public final class M3TickTransactionApplier {
                 || !INJECTED_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE.compareAndSet(0, pending.sequence)) {
             return;
         }
-        world.setTimeOfDay(world.getTimeOfDay() + 1L);
+        try {
+            ServerWorldProperties properties =
+                    ((M3ServerWorldPropertiesAccessor) (Object) world).rsfabric$getWorldProperties();
+            java.lang.reflect.Field timeOfDay = properties.getClass().getDeclaredField("timeOfDay");
+            timeOfDay.setAccessible(true);
+            timeOfDay.setLong(properties, world.getTimeOfDay() + 1L);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("could not inject reflective world-time divergence", error);
+        }
         System.err.printf(
-                "RS_FABRIC_M3_WORLD_TIME_STATE_DIVERGENCE_INJECTED sequence=%d dimension=%s field=day-time%n",
+                "RS_FABRIC_M3_WORLD_TIME_STATE_DIVERGENCE_INJECTED sequence=%d dimension=%s field=day-time method=reflection%n",
                 pending.sequence,
                 world.getRegistryKey().getValue());
     }
@@ -1839,6 +1998,7 @@ public final class M3TickTransactionApplier {
 
     public static void reset() {
         PENDING_TICK.remove();
+        WORLD_TIME_WRITE_GUARD.clear();
         markerPosition = null;
         persistencePosition = null;
         interactionPosition = null;

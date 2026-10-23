@@ -13,6 +13,8 @@
     "ThreadedAnvilChunkStorageSaveGuardMixin",
     "ServerWorldTickDomainTraceMixin",
     "ServerWorldTimeAuthorityMixin",
+    "M3ServerWorldPropertiesAccessor",
+    "M3WorldTimeWriteGuardMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "BlockEntityOwnershipProbeMixin",
