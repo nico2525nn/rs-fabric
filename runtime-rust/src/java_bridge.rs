@@ -36,7 +36,7 @@ use jni::{
     jni_sig, jni_str,
     objects::{Global, JByteArray, JClass, JFloatArray, JObject, JString, JValue, ReleaseMode},
     strings::JNIString,
-    sys::{jboolean, jfloat, jint, jlong},
+    sys::{jboolean, jfloat, jint, jlong, JNI_FALSE, JNI_TRUE},
     EnvUnowned, InitArgsBuilder, JNIVersion, JavaVM, NativeMethod,
 };
 #[cfg(target_os = "linux")]
@@ -62,6 +62,10 @@ const M3_CHUNK_SERIALIZER_QUEUED_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_SERIALIZE
 const M3_CHUNK_REGION_WRITE_CRASH_ENV: &str = "RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH";
 const M3_WORLD_TIME_FINISH_FAILURE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE";
+const M3_WORLD_TIME_FAILURE_EVENT_ENV: &str =
+    "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE";
+const M3_WORLD_TIME_STATE_DIVERGENCE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE";
 const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
 const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
@@ -69,6 +73,8 @@ const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_
 fn m3_world_time_test_injection_jvm_options(
     m3_rust_world_time_probe: bool,
     finish_failure_sequence: Option<&str>,
+    failure_event_sequence: Option<&str>,
+    state_divergence_sequence: Option<&str>,
     disconnect_save_sequence: Option<&str>,
     verify_failure_reload_block_air: Option<&str>,
 ) -> Result<Vec<String>, String> {
@@ -84,6 +90,36 @@ fn m3_world_time_test_injection_jvm_options(
             })?;
             if parsed == 0 || parsed.to_string() != sequence {
                 return Err("world-time finish failure injection sequence is not canonical".into());
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    let failure_event_sequence = failure_event_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err("world-time failure event requires the Rust-world-time probe".into());
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time failure event sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err("world-time failure event sequence is not canonical".into());
+            }
+            Ok(parsed)
+        })
+        .transpose()?;
+    let state_divergence_sequence = state_divergence_sequence
+        .map(|sequence| -> Result<u64, String> {
+            if !m3_rust_world_time_probe {
+                return Err(
+                    "world-time state divergence requires the Rust-world-time probe".into(),
+                );
+            }
+            let parsed = sequence.parse::<u64>().map_err(|error| {
+                format!("world-time state divergence sequence is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != sequence {
+                return Err("world-time state divergence sequence is not canonical".into());
             }
             Ok(parsed)
         })
@@ -116,6 +152,16 @@ fn m3_world_time_test_injection_jvm_options(
                 .into(),
         );
     }
+    if let Some(state_divergence_sequence) = state_divergence_sequence {
+        if finish_failure_sequence.is_some() {
+            return Err(
+                "world-time finish failure and state divergence are mutually exclusive".into(),
+            );
+        }
+        if failure_event_sequence != Some(state_divergence_sequence) {
+            return Err("world-time state divergence requires its same-tick failure event".into());
+        }
+    }
 
     let verify_failure_reload_block_air = match verify_failure_reload_block_air {
         None | Some("0") => false,
@@ -136,6 +182,16 @@ fn m3_world_time_test_injection_jvm_options(
     if let Some(sequence) = finish_failure_sequence {
         options.push(format!(
             "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence={sequence}"
+        ));
+    }
+    if let Some(sequence) = failure_event_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testScheduleWorldTimeFailureEventSequence={sequence}"
+        ));
+    }
+    if let Some(sequence) = state_divergence_sequence {
+        options.push(format!(
+            "-Drsfabric.m3.testInjectWorldTimeStateDivergenceSequence={sequence}"
         ));
     }
     if let Some(sequence) = disconnect_save_sequence {
@@ -1097,6 +1153,7 @@ struct Phase4CallbackState {
     phase7_probe: bool,
     phase10_probe: bool,
     phase8_world_state_probe: bool,
+    m3_rust_world_time_state_divergence_probe: bool,
     m3_rust_world_time_finish_failure_probe: bool,
     m3_tick_gate: Option<M3TickGate<'static>>,
     phase8_promotion_context: Option<Phase8PromotionContext>,
@@ -1118,6 +1175,7 @@ impl Phase4CallbackState {
         phase7_probe: bool,
         phase10_probe: bool,
         phase8_world_state_probe: bool,
+        m3_rust_world_time_state_divergence_probe: bool,
         m3_rust_world_time_finish_failure_probe: bool,
         phase8_promotion_context: Option<Phase8PromotionContext>,
         m3_tick_gate: Option<M3TickGate<'static>>,
@@ -1141,6 +1199,7 @@ impl Phase4CallbackState {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure_probe,
             m3_tick_gate,
             phase8_promotion_context,
@@ -1802,13 +1861,19 @@ impl Phase4CallbackState {
 
 fn expected_rust_world_time_finish_failure_stop(
     probe_enabled: bool,
+    state_divergence_probe_enabled: bool,
     failure: Option<TickGateFault>,
     granted_ticks: u64,
     acknowledged_ticks: u64,
     has_pending_request: bool,
 ) -> bool {
     probe_enabled
-        && failure == Some(TickGateFault::Cancelled)
+        && failure
+            == Some(if state_divergence_probe_enabled {
+                TickGateFault::WorldTimeStateDiverged
+            } else {
+                TickGateFault::Cancelled
+            })
         && granted_ticks == acknowledged_ticks.saturating_add(1)
         && !has_pending_request
 }
@@ -1838,6 +1903,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_tick_gate: bool,
     pub m3_java_world_authority: bool,
     pub m3_rust_world_time: bool,
+    pub m3_rust_world_time_state_divergence: bool,
     pub m3_rust_world_time_finish_failure: bool,
 }
 
@@ -1887,6 +1953,7 @@ impl JavaCallbackRuntime {
             m3_tick_gate: m3_tick_gate_probe,
             m3_java_world_authority: m3_java_world_authority_probe,
             m3_rust_world_time: m3_rust_world_time_probe,
+            m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
         } = probes;
         if phase6_probe && phase7_probe {
@@ -1927,6 +1994,14 @@ impl JavaCallbackRuntime {
         }
         if m3_rust_world_time_finish_failure_probe && !m3_rust_world_time_probe {
             return Err("M3 world-time finish-failure probe requires Rust-owned world time".into());
+        }
+        if m3_rust_world_time_state_divergence_probe
+            && (!m3_rust_world_time_finish_failure_probe || !m3_rust_world_time_probe)
+        {
+            return Err(
+                "M3 world-time state divergence requires the isolated Rust-world-time failure probe"
+                    .into(),
+            );
         }
         #[cfg(target_os = "linux")]
         let promotion_worker = if phase8_promotion_probe {
@@ -2125,6 +2200,12 @@ impl JavaCallbackRuntime {
             jvm_options.extend(m3_world_time_test_injection_jvm_options(
                 m3_rust_world_time_probe,
                 std::env::var(M3_WORLD_TIME_FINISH_FAILURE_ENV)
+                    .ok()
+                    .as_deref(),
+                std::env::var(M3_WORLD_TIME_FAILURE_EVENT_ENV)
+                    .ok()
+                    .as_deref(),
+                std::env::var(M3_WORLD_TIME_STATE_DIVERGENCE_ENV)
                     .ok()
                     .as_deref(),
                 std::env::var(M3_WORLD_TIME_DISCONNECT_SAVE_ENV)
@@ -2345,6 +2426,7 @@ impl JavaCallbackRuntime {
             phase7_probe,
             phase10_probe,
             phase8_world_state_probe,
+            m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure_probe,
             promotion_context,
             m3_tick_gate,
@@ -3247,18 +3329,23 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeBeginM3WorldTimeTick"),
-                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JJZ)Ljava/lang/String;"),
                             m3_begin_world_time_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeFinishM3WorldTimeTick"),
-                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JZ)Ljava/lang/String;"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JJZ)Ljava/lang/String;"),
                             m3_finish_world_time_tick as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldTimeCommit"),
                             jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;J)Z"),
                             m3_record_world_time_commit as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeValidateM3WorldTimeState"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;JJ)Z"),
+                            m3_validate_world_time_state as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("onLaunchFailure"),
@@ -3536,6 +3623,7 @@ extern "system" fn phase4_server_stopped<'local>(
                             let expected_world_time_finish_failure =
                                 expected_rust_world_time_finish_failure_stop(
                                     callbacks.m3_rust_world_time_finish_failure_probe,
+                                    callbacks.m3_rust_world_time_state_divergence_probe,
                                     gate.failure(),
                                     gate.granted_ticks(),
                                     gate.acknowledged_ticks(),
@@ -4329,6 +4417,7 @@ extern "system" fn m3_begin_world_time_tick<'local>(
     sequence: jlong,
     dimension: JString<'local>,
     current_game_time: jlong,
+    current_day_time: jlong,
     should_tick_time: jboolean,
 ) -> JString<'local> {
     unowned_env
@@ -4356,6 +4445,7 @@ extern "system" fn m3_begin_world_time_tick<'local>(
                     sequence as u64,
                     dimension,
                     current_game_time,
+                    current_day_time,
                     should_tick_time,
                 )
                 .map_err(|fault| format!("M3 world-time begin rejected: {fault:?}"))
@@ -4377,6 +4467,7 @@ extern "system" fn m3_finish_world_time_tick<'local>(
     server: JObject<'local>,
     sequence: jlong,
     dimension: JString<'local>,
+    current_game_time: jlong,
     current_day_time: jlong,
     do_daylight_cycle: jboolean,
 ) -> JString<'local> {
@@ -4405,6 +4496,7 @@ extern "system" fn m3_finish_world_time_tick<'local>(
                 gate.finish_world_time_tick(
                     sequence as u64,
                     dimension,
+                    current_game_time,
                     current_day_time,
                     do_daylight_cycle,
                 )
@@ -4415,6 +4507,59 @@ extern "system" fn m3_finish_world_time_tick<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_validate_world_time_state<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    sequence: jlong,
+    dimension: JString<'local>,
+    observed_game_time: jlong,
+    observed_day_time: jlong,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(JNI_FALSE);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 world-time state validation arrived with no configured coordinator".into(),
+                );
+                return Ok(JNI_FALSE);
+            };
+            if server.is_null()
+                || sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world-time state validation arrived outside the live server lifecycle"
+                        .into(),
+                );
+                return Ok(JNI_FALSE);
+            }
+            let result = (|| {
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 world-time state dimension")?;
+                gate.validate_world_time_state(
+                    sequence as u64,
+                    dimension,
+                    observed_game_time,
+                    observed_day_time,
+                )
+                .map_err(|fault| format!("M3 world-time state validation rejected: {fault:?}"))
+            })();
+            match result {
+                Ok(()) => Ok(JNI_TRUE),
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(JNI_FALSE)
                 }
             }
         })
@@ -5580,37 +5725,134 @@ mod m3_world_time_test_injection_tests {
     #[test]
     fn disconnect_and_finish_failure_can_share_one_exact_tick() {
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, None, None, None).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, None, None, None, None, None).unwrap(),
             Vec::<String>::new()
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, Some("320"), None, None).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, Some("320"), None, None, None, None)
+                .unwrap(),
             ["-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320"]
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, None, Some("200"), None).unwrap(),
+            m3_world_time_test_injection_jvm_options(true, None, None, None, Some("200"), None)
+                .unwrap(),
             ["-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=200"]
         );
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("320"), None).unwrap(),
+            m3_world_time_test_injection_jvm_options(
+                true,
+                Some("320"),
+                None,
+                None,
+                Some("320"),
+                None
+            )
+            .unwrap(),
             [
                 "-Drsfabric.m3.testInjectWorldTimeFinishFailureSequence=320",
                 "-Drsfabric.m3.testInjectWorldTimeDisconnectSaveSequence=320",
             ]
         );
+        assert!(m3_world_time_test_injection_jvm_options(
+            true,
+            Some("320"),
+            None,
+            None,
+            Some("200"),
+            None
+        )
+        .is_err());
+        assert!(m3_world_time_test_injection_jvm_options(
+            false,
+            Some("320"),
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(m3_world_time_test_injection_jvm_options(
+            false,
+            None,
+            None,
+            None,
+            Some("320"),
+            None
+        )
+        .is_err());
+        assert!(m3_world_time_test_injection_jvm_options(
+            true,
+            Some("0320"),
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err());
         assert!(
-            m3_world_time_test_injection_jvm_options(true, Some("320"), Some("200"), None).is_err()
+            m3_world_time_test_injection_jvm_options(true, None, None, None, Some("0"), None)
+                .is_err()
         );
-        assert!(m3_world_time_test_injection_jvm_options(false, Some("320"), None, None).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(false, None, Some("320"), None).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(true, Some("0320"), None, None).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(true, None, Some("0"), None).is_err());
         assert_eq!(
-            m3_world_time_test_injection_jvm_options(true, None, None, Some("1")).unwrap(),
+            m3_world_time_test_injection_jvm_options(
+                true,
+                None,
+                Some("320"),
+                Some("320"),
+                None,
+                None
+            )
+            .unwrap(),
+            [
+                "-Drsfabric.m3.testScheduleWorldTimeFailureEventSequence=320",
+                "-Drsfabric.m3.testInjectWorldTimeStateDivergenceSequence=320",
+            ]
+        );
+        assert!(m3_world_time_test_injection_jvm_options(
+            true,
+            None,
+            None,
+            Some("320"),
+            None,
+            None
+        )
+        .is_err());
+        assert!(m3_world_time_test_injection_jvm_options(
+            false,
+            None,
+            Some("320"),
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(m3_world_time_test_injection_jvm_options(
+            true,
+            Some("320"),
+            Some("320"),
+            Some("320"),
+            None,
+            None
+        )
+        .is_err());
+        assert_eq!(
+            m3_world_time_test_injection_jvm_options(true, None, None, None, None, Some("1"))
+                .unwrap(),
             ["-Drsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir=true"]
         );
-        assert!(m3_world_time_test_injection_jvm_options(false, None, None, Some("1")).is_err());
-        assert!(m3_world_time_test_injection_jvm_options(true, None, None, Some("true")).is_err());
+        assert!(
+            m3_world_time_test_injection_jvm_options(false, None, None, None, None, Some("1"))
+                .is_err()
+        );
+        assert!(m3_world_time_test_injection_jvm_options(
+            true,
+            None,
+            None,
+            None,
+            None,
+            Some("true")
+        )
+        .is_err());
     }
 }
 
@@ -5788,15 +6030,26 @@ mod phase4_stop_lifecycle_tests {
     use crate::tick_authority::TickGateFault;
 
     #[test]
-    fn expected_world_time_failure_stop_requires_one_cancelled_unacknowledged_grant() {
+    fn expected_world_time_failure_stop_requires_exact_injected_fault_and_one_unacknowledged_grant()
+    {
         assert!(expected_rust_world_time_finish_failure_stop(
             true,
+            false,
             Some(TickGateFault::Cancelled),
             41,
             40,
             false,
         ));
+        assert!(expected_rust_world_time_finish_failure_stop(
+            true,
+            true,
+            Some(TickGateFault::WorldTimeStateDiverged),
+            41,
+            40,
+            false,
+        ));
         assert!(!expected_rust_world_time_finish_failure_stop(
+            false,
             false,
             Some(TickGateFault::Cancelled),
             41,
@@ -5805,6 +6058,7 @@ mod phase4_stop_lifecycle_tests {
         ));
         assert!(!expected_rust_world_time_finish_failure_stop(
             true,
+            false,
             Some(TickGateFault::PermitDeadlineExpired),
             41,
             40,
@@ -5812,6 +6066,7 @@ mod phase4_stop_lifecycle_tests {
         ));
         assert!(!expected_rust_world_time_finish_failure_stop(
             true,
+            false,
             Some(TickGateFault::Cancelled),
             42,
             40,
@@ -5819,6 +6074,7 @@ mod phase4_stop_lifecycle_tests {
         ));
         assert!(!expected_rust_world_time_finish_failure_stop(
             true,
+            false,
             Some(TickGateFault::Cancelled),
             41,
             40,
@@ -5828,7 +6084,7 @@ mod phase4_stop_lifecycle_tests {
 
     #[test]
     fn stop_is_pending_until_the_post_cleanup_callback_completes() {
-        let callbacks = Phase4CallbackState::new(false, false, false, false, None, None);
+        let callbacks = Phase4CallbackState::new(false, false, false, false, false, None, None);
 
         assert!(!callbacks.server_stop_pending());
         callbacks.server_stopped.store(true, Ordering::Release);
