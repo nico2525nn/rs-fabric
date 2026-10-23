@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -6,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -44,6 +46,8 @@ m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_mat
 parse_m3_rust_world_time_summary = smoke_module.parse_m3_rust_world_time_summary
 m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_matches
 m3_rust_world_time_mode_sequence_supported = smoke_module.m3_rust_world_time_mode_sequence_supported
+phase4_runtime_mode = smoke_module.phase4_runtime_mode
+m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -68,7 +72,15 @@ read_m3_player_persistence_manifest = smoke_module.read_m3_player_persistence_ma
 validate_m3_player_action_persistence_manifest = smoke_module.validate_m3_player_action_persistence_manifest
 read_m3_player_action_persistence_manifest = smoke_module.read_m3_player_action_persistence_manifest
 m3_region_file_contains_chunk = smoke_module.m3_region_file_contains_chunk
+m3_region_chunk_payload_sha256 = smoke_module.m3_region_chunk_payload_sha256
+m3_region_chunk_block_name = smoke_module.m3_region_chunk_block_name
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
+m3_player_action_durable_commit_evidence = smoke_module.m3_player_action_durable_commit_evidence
+m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
+m3_player_action_durable_recovery_resolution = smoke_module.m3_player_action_durable_recovery_resolution
+m3_queued_crash_evidence_matches = smoke_module.m3_queued_crash_evidence_matches
+m3_missing_region_discard_evidence_matches = smoke_module.m3_missing_region_discard_evidence_matches
+m3_player_action_durable_baseline_evidence = smoke_module.m3_player_action_durable_baseline_evidence
 reject_symlink_path = smoke_module.reject_symlink_path
 m3_player_persistence_snapshot = smoke_module.m3_player_persistence_snapshot
 m3_player_interaction_target = smoke_module.m3_player_interaction_target
@@ -247,6 +259,86 @@ class M3PersistedReceiptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             m3_persisted_receipt_fields(payload + "|" + "0" * 64)
 
+    def test_durable_recovery_requires_empty_or_exactly_promoted_disk_participant(self):
+        world_id = "00000000-0000-0000-0000-000000000001"
+        position = [-8, 72, -7]
+        digest = "a" * 64
+        candidate = {
+            "commit_sequence": 351,
+            "commit_revision": 1,
+            "position": position,
+            "state_id": 2091,
+            "commit_digest": digest,
+        }
+        empty_participant = {
+            "schema": 3,
+            "committed_receipt": "",
+            "pending_receipt": "",
+            "rollback_receipt": "",
+        }
+        self.assertEqual(
+            "discarded",
+            m3_player_action_durable_recovery_resolution(
+                empty_participant,
+                phase="queued-reload",
+                world_id=world_id,
+                candidate_manifest={},
+                baseline_state_id=519,
+            ),
+        )
+        stale_participant = {**empty_participant, "pending_receipt": "stale"}
+        with self.assertRaisesRegex(ValueError, "stale WAL"):
+            m3_player_action_durable_recovery_resolution(
+                stale_participant,
+                phase="queued-reload",
+                world_id=world_id,
+                candidate_manifest={},
+                baseline_state_id=519,
+            )
+
+        receipt_fields = [
+            "RSFCP",
+            "1",
+            world_id,
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000003",
+            "351",
+            "1",
+            "minecraft:overworld",
+            *map(str, position),
+            "minecraft:glass",
+            "519",
+            "minecraft:gold_block",
+            "2091",
+        ]
+        receipt_payload = "|".join(receipt_fields)
+        candidate["commit_digest"] = hashlib.sha256(receipt_payload.encode("ascii")).hexdigest()
+        receipt = receipt_payload + "|" + candidate["commit_digest"]
+        promoted_participant = {
+            "schema": 3,
+            "committed_receipt": receipt,
+            "pending_receipt": "",
+            "rollback_receipt": "",
+        }
+        self.assertEqual(
+            "promoted",
+            m3_player_action_durable_recovery_resolution(
+                promoted_participant,
+                phase="region-write-reload",
+                world_id=world_id,
+                candidate_manifest=candidate,
+                baseline_state_id=519,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "exact promoted receipt"):
+            m3_player_action_durable_recovery_resolution(
+                promoted_participant,
+                phase="region-write-reload",
+                world_id=world_id,
+                candidate_manifest={**candidate, "commit_digest": "b" * 64},
+                baseline_state_id=519,
+            )
+
 
 class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
     def test_snapshots_playerdata_stats_and_advancements_by_path_and_content(self):
@@ -321,15 +413,233 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
+    def test_rust_player_action_durable_commit_selects_isolated_rust_owned_sequence(self):
+        modes = selected_smoke_modes(m3_rust_player_action_durable_commit=True)
+
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            modes,
+        )
+        self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
+        self.assertTrue(m3_rust_world_time_mode_sequence_supported(modes))
+
+    def test_durable_player_action_crash_recovery_selects_both_exact_world_sequences(self):
+        modes = selected_smoke_modes(m3_rust_player_action_durable_crash_recovery=True)
+
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
+            ),
+            modes,
+        )
+        self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
+        self.assertTrue(m3_rust_world_time_mode_sequence_supported(modes))
+
+    def test_queued_chunk_crash_allows_probe_readiness_after_the_two_tick_minimum(self):
+        prefix = [
+            "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2",
+            "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1 chunk_x=0 chunk_z=1 "
+            "file_force=true directory_force=true digest=" + "a" * 64,
+            "RS_FABRIC_M3_CHUNK_WRITE_QUEUED crash_probe_armed=true chunk_x=0 chunk_z=1",
+            "[23:54:22] [IO-Worker-18/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_CHUNK_WRITE_WORKER_BLOCKED region_write_started=false forced_halt_pending=true",
+            "[23:54:22] [rsfabric-m3-queued-write-crash-watchdog/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_CHUNK_WRITE_QUEUED_CRASH_HALT exit=74 storage_worker_blocked=true "
+            "region_write_complete=false",
+        ]
+        for acknowledged_ticks in ("2", "351"):
+            with self.subTest(acknowledged_ticks=acknowledged_ticks):
+                evidence = [
+                    prefix[0],
+                    f"RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY "
+                    f"acknowledged_ticks={acknowledged_ticks} required_ticks=2",
+                    *prefix[1:],
+                ]
+                self.assertTrue(m3_queued_crash_evidence_matches("\n".join(evidence), 74))
+
+        too_early = [
+            prefix[0],
+            "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=1 required_ticks=2",
+            *prefix[1:],
+        ]
+        self.assertFalse(m3_queued_crash_evidence_matches("\n".join(too_early), 74))
+        self.assertFalse(m3_queued_crash_evidence_matches("\n".join(prefix), 73))
+
+        reordered = [
+            prefix[0],
+            "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=351 required_ticks=2",
+            prefix[2],
+            prefix[1],
+            *prefix[3:],
+        ]
+        self.assertFalse(m3_queued_crash_evidence_matches("\n".join(reordered), 74))
+
+    def test_missing_region_wal_discard_forces_only_directory_and_participant(self):
+        digest = "b" * 64
+        valid = (
+            "[00:00:01] [Server thread/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded revision=2 "
+            "block=minecraft:iron_block region_file_force=false region_directory_force=true "
+            "participant_readback=true participant_file_force=true participant_directory_force=true "
+            f"region_file_absent=true digest={digest}"
+        )
+        self.assertTrue(m3_missing_region_discard_evidence_matches(valid, 2, "minecraft:iron_block"))
+        for invalid in (
+            valid.replace("region_file_force=false", "region_file_force=true"),
+            valid.replace("region_directory_force=true", "region_directory_force=false"),
+            valid.replace("participant_readback=true", "participant_readback=false"),
+            valid.replace("outcome=discarded", "outcome=promoted"),
+            valid.replace(f"digest={digest}", "digest=invalid"),
+            valid + "\n" + valid,
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(
+                    m3_missing_region_discard_evidence_matches(invalid, 2, "minecraft:iron_block")
+                )
+
+    def test_durable_player_action_crash_evidence_requires_the_exact_side_of_region_io(self):
+        digest = "a" * 64
+        x, y, z = -206, 80, 388
+        chunk_x, chunk_z = x >> 4, z >> 4
+        common = [
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 generation=1 "
+            "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
+            "result=minecraft:gold_block state_id=2091 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
+            "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "before_state_id=95 after=minecraft:gold_block after_state_id=2091 "
+            f"rust_accepted=true chunk_save_held_until_ack=true durable=false digest={digest}",
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 "
+            "live_applied=true durable=false",
+            f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=1 chunk_x={chunk_x} "
+            f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}",
+        ]
+
+        queued = common[:-1] + [
+            "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2",
+            "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=350 required_ticks=2",
+            common[-1],
+            f"RS_FABRIC_M3_CHUNK_WRITE_QUEUED crash_probe_armed=true chunk_x={chunk_x} chunk_z={chunk_z}",
+            "[23:54:22] [IO-Worker-18/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_CHUNK_WRITE_WORKER_BLOCKED region_write_started=false forced_halt_pending=true",
+            "[23:54:22] [rsfabric-m3-queued-write-crash-watchdog/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_CHUNK_WRITE_QUEUED_CRASH_HALT exit=74 storage_worker_blocked=true "
+            "region_write_complete=false",
+        ]
+        self.assertEqual(
+            (41, 1, digest, (x, y, z), 2091),
+            m3_player_action_durable_crash_evidence(queued, "queued-crash", 74),
+        )
+        with self.assertRaisesRegex(AssertionError, "expected candidate"):
+            m3_player_action_durable_crash_evidence(queued, "queued-crash", 76)
+        reordered_queued = list(queued)
+        ready_index = next(i for i, line in enumerate(reordered_queued) if "QUEUED_CRASH_PROBE_READY" in line)
+        write_index = next(i for i, line in enumerate(reordered_queued) if "CHUNK_WRITE_QUEUED crash_probe" in line)
+        reordered_queued[ready_index], reordered_queued[write_index] = (
+            reordered_queued[write_index],
+            reordered_queued[ready_index],
+        )
+        with self.assertRaisesRegex(AssertionError, "exact queued-crash boundary"):
+            m3_player_action_durable_crash_evidence(reordered_queued, "queued-crash", 74)
+
+        wal_after_queue = list(queued)
+        intent_index = next(i for i, line in enumerate(wal_after_queue) if "WORLD_COMMIT_INTENT_PERSISTED" in line)
+        write_index = next(i for i, line in enumerate(wal_after_queue) if "CHUNK_WRITE_QUEUED crash_probe" in line)
+        wal_after_queue[intent_index], wal_after_queue[write_index] = (
+            wal_after_queue[write_index],
+            wal_after_queue[intent_index],
+        )
+        with self.assertRaisesRegex(AssertionError, "exact queued-crash boundary"):
+            m3_player_action_durable_crash_evidence(wal_after_queue, "queued-crash", 74)
+
+        region_write = common[:-1] + [
+            "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2",
+            "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=350 required_ticks=2",
+            common[-1],
+            f"[23:54:22] [IO-Worker-18/INFO] (Minecraft) [STDOUT]: "
+            f"RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x={chunk_x} chunk_z={chunk_z} "
+            f"file_force=true directory_force=true digest={digest}",
+            f"[23:54:22] [IO-Worker-18/INFO] (Minecraft) [STDOUT]: "
+            f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={chunk_x} chunk_z={chunk_z} "
+            "region_file_force=true region_directory_force=true",
+            "[23:54:22] [rsfabric-m3-region-write-crash-watchdog/INFO] (Minecraft) [STDOUT]: "
+            "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+            "region_file_force=true region_directory_force=true participant_commit_recorded=false "
+            f"chunk_x={chunk_x} chunk_z={chunk_z}",
+        ]
+        self.assertEqual(
+            (41, 1, digest, (x, y, z), 2091),
+            m3_player_action_durable_crash_evidence(region_write, "region-write-crash", 76),
+        )
+        reordered = list(region_write)
+        forced_index = next(i for i, line in enumerate(reordered) if "REGION_WRITE_FORCED " in line)
+        completed_index = next(i for i, line in enumerate(reordered) if "REGION_WRITE_COMPLETED " in line)
+        reordered[forced_index], reordered[completed_index] = reordered[completed_index], reordered[forced_index]
+        with self.assertRaisesRegex(AssertionError, "exact region-write-crash boundary"):
+            m3_player_action_durable_crash_evidence(reordered, "region-write-crash", 76)
+
+    def test_durable_player_action_runs_the_rust_player_transport_with_rust_world_time(self):
+        for mode in smoke_module.M3_PLAYER_ACTION_PERSISTENCE_MODES:
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    "m3-rust-player-session",
+                    phase4_runtime_mode(
+                        mode,
+                        rust_world_time_domain=True,
+                        m3_rust_player_action_durable_commit=True,
+                    ),
+                )
+
+        self.assertEqual(
+            "m3-rust-world-time",
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                rust_world_time_domain=True,
+            ),
+        )
+
+    def test_durable_player_action_seed_expects_gold_after_the_saved_mutation(self):
+        self.assertEqual(
+            "minecraft:gold_block",
+            m3_player_action_expected_result(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                durable_commit=True,
+            ),
+        )
+        self.assertEqual(
+            "minecraft:air",
+            m3_player_action_expected_result(smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE),
+        )
+        self.assertEqual(
+            "minecraft:gold_block",
+            m3_player_action_expected_result(smoke_module.M3_PLAYER_FABRIC_MOD_MODE),
+        )
+
     def test_action_persistence_manifest_requires_exact_bounded_saved_state_identity(self):
         manifest = {
-            "schema": 1,
+            "schema": 2,
             "position": [-206, 80, 388],
             "block": "minecraft:air",
             "state_id": 0,
             "world_identity_sha256": "a" * 64,
             "region_file": "r.-1.0.mca",
             "region_sha256": "b" * 64,
+            "region_chunk_sha256": "d" * 64,
             "player_uuid": "00000000-0000-0000-0000-000000000001",
             "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
             "playerdata_sha256": "c" * 64,
@@ -352,6 +662,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ("position", [30_000_001, 80, 0]),
             ("position", [0, 320, 0]),
             ("region_file", "../r.0.0.mca"),
+            ("region_chunk_sha256", "bad"),
             ("playerdata_file", "other-player.dat"),
         ):
             invalid = dict(manifest, **{key: value})
@@ -360,15 +671,114 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported expected block"):
             validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:stone")
 
+    def test_durable_action_manifest_binds_rust_receipt_and_participant_file(self):
+        manifest = {
+            "schema": 3,
+            "position": [-206, 80, 388],
+            "block": "minecraft:gold_block",
+            "state_id": 2091,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-1.0.mca",
+            "region_sha256": "b" * 64,
+            "region_chunk_sha256": "f" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000001",
+            "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
+            "playerdata_sha256": "c" * 64,
+            "commit_sequence": 41,
+            "commit_revision": 1,
+            "commit_digest": "d" * 64,
+            "participant_sha256": "e" * 64,
+        }
+        self.assertIs(
+            manifest,
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:gold_block"),
+        )
+        for key, value in (("commit_sequence", 0), ("commit_revision", True), ("commit_digest", "x" * 64)):
+            invalid = dict(manifest, **{key: value})
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:gold_block")
+        with self.assertRaisesRegex(ValueError, "unexpected schema"):
+            validate_m3_player_action_persistence_manifest(manifest)
+
+    def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
+        lines = [
+            "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 generation=1 "
+            "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
+            "result=minecraft:gold_block state_id=2091 vanilla_handler=true server_thread=true durable=false",
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
+            "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "before_state_id=95 after=minecraft:gold_block after_state_id=2091 "
+            "rust_accepted=true chunk_save_held_until_ack=true durable=false digest=" + "a" * 64,
+            "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence=41 revision=1 live_applied=true durable=false",
+            "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED sequence=41 revision=1 durable_revision=1",
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+            "sequence=41 revision=1 dimension=minecraft:overworld position=-206,80,388 "
+            "after=minecraft:gold_block after_state_id=2091 flush=true participant_readback=true "
+            "participant_pending_wal=true participant_file_force=true participant_directory_force=true "
+            "region_file_force=true region_directory_force=true flush_participant_file_force=true "
+            "flush_participant_directory_force=true flush_region_file_force=true "
+            "flush_region_directory_force=true chunk_clean_at_region_save=true digest=" + "a" * 64 + " durable=true",
+            "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=-13 chunk_z=24 "
+            "region_worker_complete=true region_file_force=true region_directory_force=true digest=" + "a" * 64,
+            "RS_FABRIC_M3_REGION_WRITE_FORCED revision=1 chunk_x=-13 chunk_z=24 "
+            "file_force=true directory_force=true digest=" + "a" * 64,
+        ]
+        self.assertEqual((41, 1, "a" * 64), m3_player_action_durable_commit_evidence(lines))
+        self.assertEqual(
+            (41, 1, "a" * 64),
+            m3_player_action_durable_commit_evidence([line + "\r\n" for line in lines]),
+        )
+        duplicate = lines + [lines[4]]
+        with self.assertRaisesRegex(AssertionError, "exact post-flush"):
+            m3_player_action_durable_commit_evidence(duplicate)
+
+    def test_durable_action_reload_restores_exact_rust_revision_before_tick(self):
+        manifest = {
+            "position": [-206, 80, 388],
+            "state_id": 2091,
+            "commit_sequence": 41,
+            "commit_revision": 1,
+            "commit_digest": "a" * 64,
+        }
+        lines = [
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            "world_id=00000000-0000-0000-0000-000000000001 sequence=41 revision=1 "
+            "dimension=minecraft:overworld position=-206,80,388 after=minecraft:gold_block "
+            "after_state_id=2091 digest=" + "a" * 64,
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
+        ]
+        self.assertEqual((41, 1), m3_player_action_durable_baseline_evidence(lines, manifest))
+        self.assertEqual(
+            (41, 1),
+            m3_player_action_durable_baseline_evidence([line + "\n" for line in lines], manifest),
+        )
+        with self.assertRaisesRegex(AssertionError, "before ticking"):
+            m3_player_action_durable_baseline_evidence(lines[:1], manifest)
+        with self.assertRaisesRegex(AssertionError, "already-reconciled baseline"):
+            m3_player_action_durable_baseline_evidence(
+                lines + [
+                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=1 "
+                    "reason=matching-file-force-proof-missing"
+                ],
+                manifest,
+            )
+
     def test_action_persistence_manifest_reader_rejects_duplicate_keys_and_symlinks(self):
         manifest = {
-            "schema": 1,
+            "schema": 2,
             "position": [-206, 80, 388],
             "block": "minecraft:air",
             "state_id": 0,
             "world_identity_sha256": "a" * 64,
             "region_file": "r.-1.0.mca",
             "region_sha256": "b" * 64,
+            "region_chunk_sha256": "d" * 64,
             "player_uuid": "00000000-0000-0000-0000-000000000001",
             "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
             "playerdata_sha256": "c" * 64,
@@ -377,7 +787,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             root = Path(temporary_directory)
             path = root / "manifest.json"
             path.write_text(
-                json.dumps(manifest).replace('"schema": 1,', '"schema": 1, "schema": 1,'),
+                json.dumps(manifest).replace('"schema": 2,', '"schema": 2, "schema": 2,'),
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "duplicate key"):
@@ -419,12 +829,23 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "position=BlockPos{x=-206, y=80, z=388} block=minecraft:air state_id=0 "
             f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
         )
+        durable_reload = (
+            "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
+            "position=BlockPos{x=-206, y=80, z=388} block=minecraft:gold_block state_id=2091 "
+            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
+        )
         self.assertEqual(((-206, 80, 388), 95, player_uuid),
                          m3_player_action_persistence_java_evidence([prepare], "prepare"))
         self.assertEqual(((-206, 80, 388), 95, player_uuid),
                          m3_player_action_persistence_java_evidence([seed], "seed"))
         self.assertEqual(((-206, 80, 388), 0, player_uuid),
                          m3_player_action_persistence_java_evidence([reload], "reload"))
+        self.assertEqual(
+            ((-206, 80, 388), 2091, player_uuid),
+            m3_player_action_persistence_java_evidence(
+                [durable_reload], "reload", expected_result_block="minecraft:gold_block"
+            ),
+        )
         with self.assertRaisesRegex(AssertionError, "requires one exact"):
             m3_player_action_persistence_java_evidence([seed, seed], "seed")
         with self.assertRaisesRegex(AssertionError, "malformed"):
@@ -434,18 +855,122 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_action_persistence_requires_the_exact_mca_chunk_location_entry(self):
         position = (137, 80, -28)
+        same_region_sibling = (position[0] + 16, position[1], position[2])
         header = bytearray(8192)
         entry = ((((position[0] >> 4) & 31) + ((position[2] >> 4) & 31) * 32) * 4)
+        sibling_entry = (
+            (((same_region_sibling[0] >> 4) & 31) + ((same_region_sibling[2] >> 4) & 31) * 32) * 4
+        )
         header[entry : entry + 4] = (2).to_bytes(3, "big") + bytes((1,))
+        header[sibling_entry : sibling_entry + 4] = (3).to_bytes(3, "big") + bytes((1,))
         with tempfile.TemporaryDirectory() as temporary_directory:
             region_file = Path(temporary_directory) / "r.0.-1.mca"
-            region_file.write_bytes(header + bytes(4096))
+
+            def record_sector(record):
+                return len(record).to_bytes(4, "big") + record + bytes(4092 - len(record))
+
+            target_record = b"\x02first-target-chunk"
+            sibling_record = b"\x02first-sibling-chunk"
+            region_file.write_bytes(
+                header + record_sector(target_record) + record_sector(sibling_record)
+            )
 
             self.assertTrue(m3_region_file_contains_chunk(region_file, position))
             self.assertFalse(m3_region_file_contains_chunk(region_file, (0, 80, 0)))
+            target_digest = m3_region_chunk_payload_sha256(region_file, position)
+            region_file.write_bytes(
+                header + record_sector(target_record) + record_sector(b"\x02updated-sibling")
+            )
+            self.assertEqual(target_digest, m3_region_chunk_payload_sha256(region_file, position))
+            region_file.write_bytes(
+                header + record_sector(b"\x02changed-target") + record_sector(b"\x02updated-sibling")
+            )
+            self.assertNotEqual(target_digest, m3_region_chunk_payload_sha256(region_file, position))
             header[entry : entry + 4] = (255).to_bytes(3, "big") + bytes((1,))
-            region_file.write_bytes(header + bytes(4096))
+            region_file.write_bytes(
+                header + record_sector(target_record) + record_sector(sibling_record)
+            )
             self.assertFalse(m3_region_file_contains_chunk(region_file, position))
+
+    def test_action_persistence_accepts_a_complete_last_record_without_sector_padding(self):
+        position = (-654, 66, -231)
+        header = bytearray(8192)
+        entry = (((position[0] >> 4) & 31) + (((position[2] >> 4) & 31) * 32)) * 4
+        header[entry : entry + 4] = (2).to_bytes(3, "big") + bytes((2,))
+        record = b"\x02" + b"x" * 5000
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            region_file = Path(temporary_directory) / "r.-2.-1.mca"
+            region_file.write_bytes(header + len(record).to_bytes(4, "big") + record)
+
+            self.assertLess(region_file.stat().st_size, (2 + 2) * 4096)
+            self.assertTrue(m3_region_file_contains_chunk(region_file, position))
+            digest = m3_region_chunk_payload_sha256(region_file, position)
+            self.assertEqual(hashlib.sha256(record).hexdigest(), digest)
+
+            region_file.write_bytes(region_file.read_bytes()[:-1])
+            self.assertFalse(m3_region_file_contains_chunk(region_file, position))
+            with self.assertRaisesRegex(ValueError, "chunk length is invalid"):
+                m3_region_chunk_payload_sha256(region_file, position)
+
+    def test_action_crash_reads_the_exact_persisted_block_from_chunk_nbt(self):
+        position = (2, 96, 3)
+
+        def nbt_string(value):
+            encoded = value.encode("ascii")
+            return len(encoded).to_bytes(2, "big") + encoded
+
+        def named_tag(tag_id, name, payload):
+            return bytes((tag_id,)) + nbt_string(name) + payload
+
+        def compound(tags):
+            return b"".join(tags) + b"\x00"
+
+        def chunk_nbt(target_palette_index):
+            packed = bytearray(256 * 8)
+            block_index = ((position[1] & 15) << 8) | ((position[2] & 15) << 4) | (position[0] & 15)
+            values_per_long = 16
+            long_index = block_index // values_per_long
+            shift = (block_index % values_per_long) * 4
+            current = int.from_bytes(packed[long_index * 8 : long_index * 8 + 8], "big")
+            current |= target_palette_index << shift
+            packed[long_index * 8 : long_index * 8 + 8] = current.to_bytes(8, "big")
+            palette = named_tag(
+                9,
+                "palette",
+                b"\x0a" + (2).to_bytes(4, "big", signed=True)
+                + compound((named_tag(8, "Name", nbt_string("minecraft:glass")),))
+                + compound((named_tag(8, "Name", nbt_string("minecraft:gold_block")),)),
+            )
+            data = named_tag(12, "data", (len(packed) // 8).to_bytes(4, "big", signed=True) + packed)
+            block_states = named_tag(10, "block_states", compound((palette, data)))
+            section = compound((named_tag(1, "Y", b"\x06"), block_states))
+            sections = named_tag(
+                9,
+                "sections",
+                b"\x0a" + (1).to_bytes(4, "big", signed=True) + section,
+            )
+            return b"\x0a" + nbt_string("") + compound((
+                named_tag(3, "xPos", (position[0] >> 4).to_bytes(4, "big", signed=True)),
+                named_tag(3, "zPos", (position[2] >> 4).to_bytes(4, "big", signed=True)),
+                sections,
+            ))
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            region_file = Path(temporary_directory) / "r.0.0.mca"
+            header = bytearray(8192)
+            location_entry = (((position[0] >> 4) & 31) + ((position[2] >> 4) & 31) * 32) * 4
+            header[location_entry : location_entry + 4] = (2).to_bytes(3, "big") + b"\x01"
+
+            def write_chunk(target_palette_index):
+                compressed = zlib.compress(chunk_nbt(target_palette_index))
+                record = b"\x02" + compressed
+                sector = len(record).to_bytes(4, "big") + record + bytes(4092 - len(record))
+                region_file.write_bytes(header + sector)
+
+            write_chunk(0)
+            self.assertEqual("minecraft:glass", m3_region_chunk_block_name(region_file, position))
+            write_chunk(1)
+            self.assertEqual("minecraft:gold_block", m3_region_chunk_block_name(region_file, position))
 
     @unittest.skipUnless(os.name == "posix", "symlink fixture requires POSIX test privileges")
     def test_owned_scenario_reuse_paths_reject_symlink_components(self):

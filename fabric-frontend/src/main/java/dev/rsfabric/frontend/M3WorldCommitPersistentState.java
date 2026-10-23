@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPInputStream;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
@@ -33,7 +35,7 @@ import net.minecraft.world.PersistentState;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.registry.Registries;
 
-/** Java persistence participant for the bounded M3 marker commit fixture. */
+/** Java persistence participant for bounded M3 marker and player-action commits. */
 public final class M3WorldCommitPersistentState extends PersistentState {
     static final String DATA_ID = "rsfabric_m3_world_commit";
     private static final String SCHEMA_KEY = "schema";
@@ -257,17 +259,6 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             String afterBlockId,
             int afterBlockStateId) {
-        requireServerThread(server, "stage an M3 applied commit");
-        M3WorldCommitPersistentState state = state(server);
-        if (!state.failedRegionWriteReceipt.isEmpty()) {
-            throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
-        }
-        Snapshot previous = state.latestSnapshot();
-        long expectedRevision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
-        if ((previous != null && !previous.worldId().equals(transaction.worldId()))
-                || transaction.revision() != expectedRevision) {
-            throw new IllegalStateException("M3 applied commit does not extend the persisted world revision");
-        }
         Snapshot snapshot = Snapshot.create(
                 transaction.worldId(),
                 transaction.epoch(),
@@ -282,8 +273,145 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 beforeBlockStateId,
                 afterBlockId,
                 afterBlockStateId);
+        return stageSnapshot(server, snapshot);
+    }
+
+    /**
+     * Stages a checksummed write-ahead receipt for the exact Rust-authorized Fabric player action.
+     * Rust first verifies the receipt against its active tick permit and the just-accepted player
+     * action snapshot. The Java journal then protects that same Overworld chunk until tick ACK.
+     */
+    static Snapshot stagePlayerActionCommit(
+            MinecraftServer server,
+            long tickSequence,
+            M3PlayerActionTransaction transaction,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId) {
+        requireServerThread(server, "stage an M3 player-action commit");
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
+                || tickSequence <= 0
+                || transaction == null
+                || !"minecraft:overworld".equals(transaction.dimension())
+                || !"minecraft:glass".equals(transaction.expectedBlock())
+                || !"minecraft:gold_block".equals(transaction.resultBlock())
+                || !"minecraft:glass".equals(beforeBlockId)
+                || !"minecraft:gold_block".equals(afterBlockId)
+                || beforeBlockStateId <= 0
+                || afterBlockStateId <= 0
+                || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
+                || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
+            throw new IllegalStateException("M3 player-action durable commit has an invalid authority or action identity");
+        }
+        ServerWorld world = server.getOverworld();
+        BlockPos position = new BlockPos(transaction.x(), transaction.y(), transaction.z());
+        if (world == null
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)) {
+            throw new IllegalStateException("M3 player-action durable commit has no exact loaded Overworld target");
+        }
+        BlockState live = world.getBlockState(position);
+        if (!live.isOf(Blocks.GOLD_BLOCK) || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
+            throw new IllegalStateException("M3 player-action durable commit does not match the exact live Gold result");
+        }
+        String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
+        UUID tickKey = parseUuid(tickIdempotencyKey, "active tick idempotency key");
+        M3WorldCommitPersistentState participant = state(server);
+        if (!participant.failedRegionWriteReceipt.isEmpty()) {
+            throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
+        }
+        Snapshot previous = participant.latestSnapshot();
+        if (previous != null && !previous.worldId().equals(transaction.worldId())) {
+            throw new IllegalStateException("M3 player-action durable commit changed the persisted world identity");
+        }
+        long revision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
+        Snapshot snapshot = Snapshot.create(
+                transaction.worldId(),
+                transaction.epoch(),
+                tickKey,
+                tickSequence,
+                revision,
+                transaction.dimension(),
+                transaction.x(),
+                transaction.y(),
+                transaction.z(),
+                beforeBlockId,
+                beforeBlockStateId,
+                afterBlockId,
+                afterBlockStateId);
+        boolean accepted = Boolean.TRUE.equals(invokeBridge(
+                "recordM3WorldCommitReceipt",
+                new Class<?>[] {
+                    Object.class,
+                    long.class,
+                    long.class,
+                    String.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    String.class,
+                    int.class,
+                    String.class,
+                    int.class
+                },
+                server,
+                snapshot.sequence(),
+                snapshot.revision(),
+                snapshot.dimension(),
+                snapshot.x(),
+                snapshot.y(),
+                snapshot.z(),
+                snapshot.beforeBlockId(),
+                snapshot.beforeBlockStateId(),
+                snapshot.afterBlockId(),
+                snapshot.afterBlockStateId()));
+        if (!accepted) {
+            throw new IllegalStateException("Rust rejected the exact M3 player-action world commit receipt");
+        }
+        Snapshot staged = stageSnapshot(server, snapshot);
+        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                server, world, tickSequence, new ChunkPos(position).toLong());
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=%d revision=%d "
+                        + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
+                        + "dimension=%s position=%d,%d,%d before=%s before_state_id=%d after=%s "
+                        + "after_state_id=%d rust_accepted=true chunk_save_held_until_ack=true durable=false digest=%s%n",
+                staged.sequence(),
+                staged.revision(),
+                transaction.operationSequence(),
+                transaction.idempotencyKey(),
+                tickKey,
+                staged.dimension(),
+                staged.x(),
+                staged.y(),
+                staged.z(),
+                staged.beforeBlockId(),
+                staged.beforeBlockStateId(),
+                staged.afterBlockId(),
+                staged.afterBlockStateId(),
+                staged.digest());
+        return staged;
+    }
+
+    private static Snapshot stageSnapshot(MinecraftServer server, Snapshot snapshot) {
+        requireServerThread(server, "stage an M3 applied commit");
+        M3WorldCommitPersistentState state = state(server);
+        if (!state.failedRegionWriteReceipt.isEmpty()) {
+            throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
+        }
+        Snapshot previous = state.latestSnapshot();
+        long expectedRevision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
+        if ((previous != null && !previous.worldId().equals(snapshot.worldId()))
+                || snapshot.revision() != expectedRevision) {
+            throw new IllegalStateException("M3 applied commit does not extend the persisted world revision");
+        }
         if (state.committedSnapshot() == null && state.encodedRollbackReceipt.isEmpty()) {
-            // Several accepted ticks may coalesce before the first marker chunk save. Preserve
+            // Several accepted ticks may coalesce before the first exact chunk save. Preserve
             // the oldest on-disk block state while replacing the latest candidate intent.
             state.encodedRollbackReceipt = snapshot.encode();
         }
@@ -450,7 +578,45 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     static void restoreBaseline(MinecraftServer server, BlockPos expectedMarkerPosition) {
         requireServerThread(server, "restore an M3 commit baseline");
         M3WorldCommitPersistentState state = state(server);
+        Snapshot pendingBeforeRecovery = state.pendingSnapshot();
         Snapshot snapshot = state.reconcileStartupChunk(server, expectedMarkerPosition);
+        if (pendingBeforeRecovery != null) {
+            Path recoveryRegion = markerRegionPath(server, pendingBeforeRecovery);
+            boolean regionFileForced;
+            // Resolve the exact region bytes before replacing the durable WAL with its reconciled
+            // participant state. A missing region is valid only for the unchanged initial state
+            // with no prior commit; in that case force the containing directory so the verified
+            // absence is durable. Never promote a candidate (or accept a prior commit) without
+            // an exact region artifact. If any force or save fails, startup fails closed.
+            try {
+                regionFileForced = forceStartupRecoveryRegion(
+                        recoveryRegion, snapshot != null, !state.encodedCommittedReceipt.isEmpty());
+            } catch (IOException error) {
+                throw new IllegalStateException(
+                        "could not force the M3 region selected by startup WAL reconciliation", error);
+            }
+            persistAndVerify(
+                    server,
+                    state,
+                    state.encodedCommittedReceipt,
+                    state.encodedPendingReceipt,
+                    "M3 startup WAL reconciliation");
+            String outcome = snapshot != null && snapshot.equals(pendingBeforeRecovery)
+                    ? "promoted"
+                    : "discarded";
+            String block = snapshot == null ? pendingBeforeRecovery.beforeBlockId() : snapshot.afterBlockId();
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=%s revision=%d block=%s "
+                            + "region_file_force=%s region_directory_force=true participant_readback=true "
+                            + "participant_file_force=true participant_directory_force=true region_file_absent=%s "
+                            + "digest=%s%n",
+                    outcome,
+                    pendingBeforeRecovery.revision(),
+                    block,
+                    regionFileForced,
+                    !regionFileForced,
+                    pendingBeforeRecovery.digest());
+        }
         if (snapshot == null) {
             return;
         }
@@ -475,6 +641,41 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 snapshot.digest());
     }
 
+    static boolean forceStartupRecoveryRegion(
+            Path region, boolean resolvedToCommit, boolean previousCommitExists) throws IOException {
+        if (!Files.notExists(region, LinkOption.NOFOLLOW_LINKS)) {
+            M3FileSystemDurability.forceFileAndParent(region, M3FileSystemDurability.Artifact.REGION);
+            return true;
+        }
+        if (resolvedToCommit || previousCommitExists) {
+            throw new IOException("M3 WAL resolved to an existing commit without its exact region file");
+        }
+        M3FileSystemDurability.forceParentDirectory(region, M3FileSystemDurability.Artifact.REGION);
+        return false;
+    }
+
+    /** Reconciles and restores the participant's persisted player-action position before the first Rust-time tick. */
+    static void restorePlayerActionBaseline(MinecraftServer server) {
+        requireServerThread(server, "restore an M3 player-action commit baseline");
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot latest = participant.latestSnapshot();
+        if (latest == null) {
+            return;
+        }
+        if (!"minecraft:overworld".equals(latest.dimension())
+                || latest.worldId() == null
+                || server.getOverworld() == null) {
+            throw new IllegalStateException("M3 player-action baseline has no matching saved Overworld");
+        }
+        BlockPos position = new BlockPos(latest.x(), latest.y(), latest.z());
+        ServerWorld world = server.getOverworld();
+        world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        if (!world.isChunkLoaded(position)) {
+            throw new IllegalStateException("M3 player-action baseline chunk failed to load before the first tick");
+        }
+        restoreBaseline(server, position);
+    }
+
     /** Called after a successful world flush; re-forced artifacts and exact readback gate durability. */
     public static void acknowledgeAfterSuccessfulFlush(MinecraftServer server) {
         requireServerThread(server, "acknowledge an M3 durable commit");
@@ -492,9 +693,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         if (!expected.encode().equals(participant.forcedIntentReceipt)
                 || !expected.encode().equals(participant.forcedRegionReceipt)) {
-            System.out.printf(
-                    "RS_FABRIC_M3_WORLD_DURABILITY_DEFERRED revision=%d reason=matching-file-force-proof-missing%n",
-                    expected.revision());
+            // A restored baseline has already passed startup WAL/chunk reconciliation and was
+            // accepted by Rust as durable. Its force proofs belong to the process that committed
+            // it, so there is no new candidate for this process to acknowledge.
             return;
         }
         ServerWorld world = server.getOverworld();
@@ -567,6 +768,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static boolean hasSnapshot(MinecraftServer server) {
         requireServerThread(server, "inspect the M3 commit participant");
         return state(server).latestSnapshot() != null;
+    }
+
+    static BlockPos pendingCommitPosition(MinecraftServer server) {
+        requireServerThread(server, "inspect the pending M3 commit position");
+        Snapshot pending = state(server).pendingSnapshot();
+        return pending == null ? null : new BlockPos(pending.x(), pending.y(), pending.z());
     }
 
     private static void requireLiveWorldMatches(MinecraftServer server, BlockPos expectedPosition, Snapshot snapshot) {

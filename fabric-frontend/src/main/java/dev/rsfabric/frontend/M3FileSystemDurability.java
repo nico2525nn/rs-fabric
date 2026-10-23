@@ -59,6 +59,28 @@ final class M3FileSystemDurability {
                 LinkOption.NOFOLLOW_LINKS);
     }
 
+    /** Forces the containing directory when the exact region artifact is absent during recovery. */
+    static void forceParentDirectory(Path file, Artifact artifact) throws IOException {
+        forceParentDirectory(file, artifact, (ignoredArtifact, ignoredBoundary, ignoredTarget) -> {});
+    }
+
+    static void forceParentDirectory(Path file, Artifact artifact, BeforeForce beforeForce) throws IOException {
+        if (file == null || artifact == null || beforeForce == null) {
+            throw new IllegalArgumentException("M3 directory durability force requires a file path, artifact, and observer");
+        }
+        Path parent = file.toAbsolutePath().normalize().getParent();
+        if (parent == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("M3 artifact parent is not a real directory: " + parent);
+        }
+        forceBoundary(
+                parent,
+                artifact,
+                Boundary.DIRECTORY,
+                beforeForce,
+                StandardOpenOption.READ,
+                LinkOption.NOFOLLOW_LINKS);
+    }
+
     private static void forceBoundary(
             Path target,
             Artifact artifact,

@@ -40,6 +40,7 @@ public final class M3PlayerSessionBridge {
     private static final String SYSTEM_BRIDGE = "dev.rsfabric.bridge.Phase4NativeEventBridge";
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
+    private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
@@ -703,6 +704,29 @@ public final class M3PlayerSessionBridge {
                         target);
                 server.stop(false);
                 return;
+            }
+            if (snapshotTransaction != null && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)) {
+                try {
+                    M3WorldCommitPersistentState.stagePlayerActionCommit(
+                            server,
+                            tickSequence,
+                            snapshotTransaction,
+                            observedTargetBlockId,
+                            observedTargetStateId,
+                            blockId,
+                            blockStateId);
+                } catch (RuntimeException error) {
+                    M3WorldTimeSaveFence.reject(
+                            server, tickSequence, "player-action-durable-commit-stage-failed");
+                    System.err.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_REJECTED sequence=%d "
+                                    + "operation_sequence=%d reason=%s%n",
+                            tickSequence,
+                            snapshotTransaction.operationSequence(),
+                            error.getClass().getName());
+                    server.stop(false);
+                    return;
+                }
             }
             if (snapshotTransaction != null && actionReceiptPendingServer == server) {
                 actionReceiptPendingServer = null;
