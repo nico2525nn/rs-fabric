@@ -1993,7 +1993,16 @@ def reject_symlink_path(root, target):
             raise RuntimeError(f"refusing a symbolic link in a generated path: {current}")
 
 
-def read_until(process, reader, lines, seen, predicate, timeout, description):
+def read_until(
+    process,
+    reader,
+    lines,
+    seen,
+    predicate,
+    timeout,
+    description,
+    expected_failure=None,
+):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -2008,8 +2017,17 @@ def read_until(process, reader, lines, seen, predicate, timeout, description):
         if predicate(line):
             return line.rstrip()
         if "PHASE4_SMOKE_FAILED" in line or "JVM callback startup failed" in line:
+            if expected_failure is not None and expected_failure(line):
+                continue
             raise RuntimeError(f"Phase 4 runtime reported a failure: {line.rstrip()}")
     raise TimeoutError(f"timed out waiting for {description} after {timeout} seconds")
+
+
+def expected_m3_world_time_divergence_failure(line, enabled):
+    return enabled and line.rstrip() == (
+        "PHASE4_SMOKE_FAILED M3 JNI callback failed: "
+        "M3 world-time state validation rejected: WorldTimeStateDiverged"
+    )
 
 
 def verify_observation_report(report_path, require_phase7_mixin=False):
@@ -2321,6 +2339,7 @@ def launch_scenario(
     java_world_authority_ticks=False,
     rust_world_time_domain=False,
     rust_world_time_finish_failure=False,
+    rust_world_time_state_divergence_failure=False,
     m3_rust_world_time_disconnect_save=False,
     m3_rust_world_time_disconnect_failure=False,
     m3_chunk_serializer_failure=False,
@@ -2840,7 +2859,8 @@ def launch_scenario(
         environment["RS_FABRIC_GAME_DIRECTORY"] = str(run_directory)
     environment["RS_FABRIC_PHASE4_MODE"] = (
         "phase10" if mode in ("phase10-restart", "phase11")
-        else M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE if rust_world_time_finish_failure
+        else M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+        if rust_world_time_finish_failure or rust_world_time_state_divergence_failure
         else "m3-rust-world-time" if rust_world_time_domain
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
         else mode
@@ -2880,12 +2900,22 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE", None)
+    environment.pop("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE", None)
+    environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR", None)
     if rust_world_time_failure_reload:
         environment["RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR"] = "1"
-    if rust_world_time_finish_failure:
+    if rust_world_time_finish_failure or rust_world_time_state_divergence_failure:
+        environment["RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
+        )
+    if rust_world_time_finish_failure and not rust_world_time_state_divergence_failure:
         environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE"] = str(
+            M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
+        )
+    if rust_world_time_state_divergence_failure:
+        environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE"] = str(
             M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
         )
     if m3_rust_world_time_disconnect_save:
@@ -3779,6 +3809,9 @@ def launch_scenario(
                 lambda line: completed_marker in line,
                 900,
                 f"{mode} guarded-dispatch proof",
+                expected_failure=lambda line: expected_m3_world_time_divergence_failure(
+                    line, rust_world_time_state_divergence_failure
+                ),
             )
         combined = "".join(seen)
         if mode in (M3_PLAYER_RECONNECT_MODE, M3_PLAYER_QUEUE_RECOVERY_MODE) and not m3_reconnect_session_evidence(
@@ -4239,17 +4272,27 @@ def launch_scenario(
         elif mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
             failure = re.search(
                 r"RS_FABRIC_M3_RUST_WORLD_TIME_FAILURE_COMPLETE rust_grants=(\d+) "
-                r"java_acks=(\d+) failure=Some\(Cancelled\) unacknowledged_ticks=1",
+                r"java_acks=(\d+) failure=Some\((Cancelled|WorldTimeStateDiverged)\) "
+                r"unacknowledged_ticks=1",
                 combined,
             )
             injected = re.search(
-                r"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=(\d+) "
-                r"stage=after-game-time-and-scheduled-events",
+                (
+                    r"RS_FABRIC_M3_WORLD_TIME_STATE_DIVERGENCE_INJECTED sequence=(\d+) "
+                    r"dimension=minecraft:overworld field=day-time"
+                    if rust_world_time_state_divergence_failure
+                    else r"RS_FABRIC_M3_RUST_WORLD_TIME_FINISH_FAILURE_INJECTED sequence=(\d+) "
+                    r"stage=after-game-time-and-scheduled-events"
+                ),
                 combined,
             )
             quarantined = re.search(
                 r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
-                r"reason=world-time-transaction-rejected",
+                + (
+                    r"reason=world-time-state-validation-rejected"
+                    if rust_world_time_state_divergence_failure
+                    else r"reason=world-time-transaction-rejected"
+                ),
                 combined,
             )
             server_save_quarantined = re.search(
@@ -4260,6 +4303,12 @@ def launch_scenario(
             world_save_quarantined = re.search(
                 r"RS_FABRIC_M3_WORLD_TIME_WORLD_SAVE_QUARANTINED sequence=(\d+) "
                 r"dimension=minecraft:overworld",
+                combined,
+            )
+            direct_world_save_probe_attempt = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_DIRECT_WORLD_SAVE_PROBE_ATTEMPT sequence=(\d+) "
+                r"dimension=minecraft:overworld reason=(?:world-time-transaction-rejected|"
+                r"world-time-state-validation-rejected)",
                 combined,
             )
             chunk_save_quarantined = re.search(
@@ -4334,7 +4383,6 @@ def launch_scenario(
                 or not injected
                 or not quarantined
                 or not server_save_quarantined
-                or not world_save_quarantined
                 or not chunk_save_quarantined
                 or not scheduled_event
                 or not player_mutation
@@ -4342,12 +4390,17 @@ def launch_scenario(
                 or player_mutation.group(2) != injected.group(1)
                 or scheduled_event.group(1) != injected.group(1)
                 or scheduled_event.group(2) != injected.group(1)
+                or failure.group(3)
+                != ("WorldTimeStateDiverged" if rust_world_time_state_divergence_failure else "Cancelled")
                 or int(failure.group(1)) - int(failure.group(2)) != 1
                 or int(failure.group(1)) < 40
                 or injected.group(1) != str(M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE)
                 or quarantined.group(1) != injected.group(1)
                 or server_save_quarantined.group(1) != injected.group(1)
+                or not world_save_quarantined
                 or world_save_quarantined.group(1) != injected.group(1)
+                or not direct_world_save_probe_attempt
+                or direct_world_save_probe_attempt.group(1) != injected.group(1)
                 or chunk_save_quarantined.group(1) != injected.group(1)
                 or world_time_failure_level_data_baseline is None
                 or sha256_file(custom_level_data) != world_time_failure_level_data_baseline
@@ -4396,6 +4449,15 @@ def launch_scenario(
                 or combined.count("RS_FABRIC_M3_WORLD_TIME_CHUNK_SAVE_QUARANTINED sequence=") != 1
                 or "STATUS_OK version=1.20.1 protocol=763" not in m3_failure_client_output
                 or "LOGIN_AND_CHUNKS_OK " not in m3_failure_client_output
+                or not markers_are_ordered(
+                    combined,
+                    (
+                        "RS_FABRIC_M3_WORLD_TIME_DIRECT_WORLD_SAVE_PROBE_ATTEMPT "
+                        f"sequence={injected.group(1)} dimension=minecraft:overworld",
+                        "RS_FABRIC_M3_WORLD_TIME_WORLD_SAVE_QUARANTINED "
+                        f"sequence={injected.group(1)} dimension=minecraft:overworld",
+                    ),
+                )
                 or (
                     m3_rust_world_time_disconnect_failure
                     and "M3_FAILURE_CLIENT_DISCONNECTED after_login=true" not in m3_failure_client_output
@@ -4408,6 +4470,7 @@ def launch_scenario(
                     f"quarantine={quarantined and quarantined.groups()} "
                     f"server_save={server_save_quarantined and server_save_quarantined.groups()} "
                     f"world_save={world_save_quarantined and world_save_quarantined.groups()} "
+                    f"direct_world_save_probe={direct_world_save_probe_attempt and direct_world_save_probe_attempt.groups()} "
                     f"chunk_save={chunk_save_quarantined and chunk_save_quarantined.groups()} "
                     f"scheduled_event={scheduled_event and scheduled_event.groups()} "
                     f"level_baseline={world_time_failure_level_data_baseline} "
@@ -6512,12 +6575,20 @@ def selected_smoke_modes(
     m3_region_worker_failure_restart=False,
     m3_player_action_persistence=False,
     m3_rust_world_time_finish_failure=False,
+    m3_rust_world_time_state_divergence=False,
     m3_rust_world_time_disconnect_save=False,
     m3_rust_world_time_disconnect_failure=False,
     m3_rust_world_time_failure_reload=False,
 ):
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
         raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
+    if m3_rust_world_time_state_divergence and (
+        m3_rust_world_time_finish_failure
+        or m3_rust_world_time_disconnect_save
+        or m3_rust_world_time_disconnect_failure
+        or m3_rust_world_time_failure_reload
+    ):
+        raise ValueError("world-time state-divergence quarantine is an isolated failure-reload probe")
     if (
         m3_tick_gate
         or m3_chunk_serializer_failure
@@ -6545,6 +6616,7 @@ def selected_smoke_modes(
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_finish_failure
+        or m3_rust_world_time_state_divergence
         or m3_rust_world_time_failure_reload
     ):
         if any(
@@ -6561,7 +6633,7 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_rust_world_time_failure_reload:
+        if m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence:
             modes.extend((M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE))
         elif m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_failure:
             modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
@@ -6624,7 +6696,7 @@ def selected_smoke_modes(
             modes.append("m3-whitelist-deny")
         if m3_prestart_transport_failure:
             modes.append(M3_PRESTART_FAILURE_MODE)
-        if m3_rust_world_time_failure_reload and tuple(modes) != (
+        if (m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence) and tuple(modes) != (
             M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
             M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
         ):
@@ -6697,6 +6769,7 @@ def run_smoke(
     m3_player_action_persistence=False,
     m3_rust_world_time_domain=False,
     m3_rust_world_time_finish_failure=False,
+    m3_rust_world_time_state_divergence=False,
     m3_rust_world_time_disconnect_save=False,
     m3_rust_world_time_disconnect_failure=False,
     m3_rust_world_time_failure_reload=False,
@@ -6734,6 +6807,7 @@ def run_smoke(
         m3_region_worker_failure_restart,
         m3_player_action_persistence,
         m3_rust_world_time_finish_failure,
+        m3_rust_world_time_state_divergence,
         m3_rust_world_time_disconnect_save,
         m3_rust_world_time_disconnect_failure,
         m3_rust_world_time_failure_reload,
@@ -6753,6 +6827,7 @@ def run_smoke(
         raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
     if (
         m3_rust_world_time_finish_failure
+        or m3_rust_world_time_state_divergence
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_failure_reload
@@ -7034,6 +7109,9 @@ def run_smoke(
                 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
             ),
             rust_world_time_finish_failure=(mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE),
+            rust_world_time_state_divergence_failure=(
+                m3_rust_world_time_state_divergence and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+            ),
             m3_rust_world_time_disconnect_save=(m3_rust_world_time_disconnect_save and mode == "m3-tick-gate"),
             m3_rust_world_time_disconnect_failure=(
                 m3_rust_world_time_disconnect_failure and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
@@ -7048,7 +7126,8 @@ def run_smoke(
             m3_rust_world_time_disconnect_reload=(mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             rust_world_time_failure_reload=(mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE),
             rust_world_time_failure_reload_seed=(
-                mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE and m3_rust_world_time_failure_reload
+                mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+                and (m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence)
             ),
         )
         if mode == "phase10":
@@ -7091,7 +7170,9 @@ def run_smoke(
             m3_world_time_disconnect_run_directory = scenario_directory
         elif mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE:
             m3_world_time_disconnect_run_directory = None
-        elif mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE and m3_rust_world_time_failure_reload:
+        elif mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE and (
+            m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence
+        ):
             m3_rust_world_time_failure_run_directory = scenario_directory
         elif mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE:
             m3_rust_world_time_failure_run_directory = None
@@ -7111,6 +7192,8 @@ def run_smoke(
         print("PHASE5_JAVA_OWNERSHIP_AND_PROTOCOL_OK")
     elif m3_player_persistence:
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_rust_world_time_state_divergence:
+        print("M3_RUST_WORLD_TIME_STATE_DIVERGENCE_QUARANTINE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_failure_reload:
         print("M3_RUST_WORLD_TIME_FAILURE_QUARANTINE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_finish_failure:
@@ -7240,6 +7323,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-state-divergence",
+        action="store_true",
+        help=(
+            "inject an out-of-band Overworld clock mutation at tick end, require Rust to reject ACK and quarantine "
+            "all saves, then restart the same world and verify the rejected event did not persist"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-world-time-disconnect-save",
         action="store_true",
         help=(
@@ -7350,6 +7441,7 @@ if __name__ == "__main__":
             arguments.m3_tick_gate
             or arguments.m3_rust_world_time_domain
             or arguments.m3_rust_world_time_finish_failure
+            or arguments.m3_rust_world_time_state_divergence
             or arguments.m3_rust_world_time_disconnect_save
             or arguments.m3_rust_world_time_disconnect_failure
             or arguments.m3_rust_world_time_failure_reload
@@ -7367,11 +7459,13 @@ if __name__ == "__main__":
         m3_rust_world_time_domain=(
             arguments.m3_rust_world_time_domain
             or arguments.m3_rust_world_time_finish_failure
+            or arguments.m3_rust_world_time_state_divergence
             or arguments.m3_rust_world_time_disconnect_save
             or arguments.m3_rust_world_time_disconnect_failure
             or arguments.m3_rust_world_time_failure_reload
         ),
         m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
+        m3_rust_world_time_state_divergence=arguments.m3_rust_world_time_state_divergence,
         m3_rust_world_time_disconnect_save=arguments.m3_rust_world_time_disconnect_save,
         m3_rust_world_time_disconnect_failure=arguments.m3_rust_world_time_disconnect_failure,
         m3_rust_world_time_failure_reload=arguments.m3_rust_world_time_failure_reload,

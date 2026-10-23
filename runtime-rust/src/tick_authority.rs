@@ -131,10 +131,13 @@ pub enum TickGateFault {
     InvalidWorldCommitReceipt,
     WorldTimeOutsideActiveTick,
     WorldTimeSequenceMismatch,
+    WorldTimeStateDiverged,
+    WorldTimeAuthorityStateLimitExceeded,
     WorldTimePhaseMismatch,
     WorldTimeCommitMismatch,
     DuplicateWorldTimeTransition,
     MissingWorldTimeTransition,
+    MissingWorldTimeStateValidation,
     InvalidWorldTimeTransaction,
 }
 
