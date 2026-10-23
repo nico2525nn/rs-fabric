@@ -20,6 +20,8 @@ pub(crate) mod phase8_lifecycle_evidence;
 pub mod pumpkin_adapter;
 pub mod readiness_protocol;
 pub mod runtime_guard;
+#[cfg(test)]
+mod test_support;
 pub mod tick;
 pub mod tick_authority;
 pub mod type_ownership;

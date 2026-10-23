@@ -912,13 +912,12 @@ impl<'world> TickPermitCoordinator<'world> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::sync::{Arc, Barrier, Mutex};
     use std::time::{Duration, Instant};
 
     use uuid::Uuid;
 
-    use crate::world_authority::WorldAuthorityLease;
+    use crate::{test_support::TestDirectory, world_authority::WorldAuthorityLease};
 
     use super::{
         test_world_id, RustTickPermitScheduler, TickCoordinatorError, TickGateFault,
@@ -1004,12 +1003,7 @@ mod tests {
 
     #[test]
     fn production_constructor_binds_the_world_lease_and_rejects_unnegotiated_version() {
-        let world_root = std::env::temp_dir().join(format!(
-            "rs-fabric-tick-authority-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&world_root).unwrap();
+        let world_root = TestDirectory::new("tick-authority-test");
         let world_authority = WorldAuthorityLease::acquire(&world_root).unwrap();
         let coordinator = TickPermitCoordinator::new(&world_authority, 7).unwrap();
         let next_process_epoch = TickPermitCoordinator::new(&world_authority, 7).unwrap();
@@ -1028,7 +1022,6 @@ mod tests {
         drop(coordinator);
         drop(next_process_epoch);
         drop(world_authority);
-        fs::remove_dir_all(world_root).unwrap();
     }
 
     #[test]
