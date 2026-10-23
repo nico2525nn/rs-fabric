@@ -3347,7 +3347,7 @@ This is a bounded fail-closed guard for the already opt-in Rust-owned Overworld 
 
 ### Local verification on the exact product source
 
-All local verification completed at `2026-10-23T12:10:34Z` or earlier. Actions were not used. The run used Linux x86_64, Rust/Cargo 1.98.1, Java 25 for Gradle 9.8.1 / Fabric Loom 1.18.3, Java 17 for Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API `0.92.12+1.20.1`, and Protocol 763. Gradle reused the existing persistent D-volume `GRADLE_USER_HOME`; Cargo used the D-volume crate-source cache but set `CARGO_TARGET_DIR=/home/nico/.cache/rs-fabric-m3-callback/phase4-cargo-target` on ext4 and task `TMPDIR=/home/nico/.cache/rs-fabric-tmp/m3-time-write-guard/tmp`. The ext4 target and TMPDIR were removed after verification.
+All local verification completed at `2026-10-23T12:21:34Z` or earlier, matching the captured Gradle test-summary timestamp. Actions were not used. The run used Linux x86_64, Rust/Cargo 1.98.1, Java 25 for Gradle 9.8.1 / Fabric Loom 1.18.3, Java 17 for Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API `0.92.12+1.20.1`, and Protocol 763. Gradle reused the existing persistent D-volume `GRADLE_USER_HOME`; Cargo used the D-volume crate-source cache but set `CARGO_TARGET_DIR=/home/nico/.cache/rs-fabric-m3-callback/phase4-cargo-target` on ext4 and task `TMPDIR=/home/nico/.cache/rs-fabric-tmp/m3-time-write-guard/tmp`. The ext4 target and TMPDIR were removed after verification.
 
 | Gate | Command / scope | Result and persistent evidence |
 |---|---|---|
