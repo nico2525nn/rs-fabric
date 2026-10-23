@@ -5,6 +5,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import net.fabricmc.api.ModInitializer;
@@ -30,6 +31,8 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_JAVA_WORLD_AUTHORITY_PROPERTY = "rsfabric.m3.javaWorldAuthority";
     private static final String M3_RUST_WORLD_TIME_PROPERTY = "rsfabric.m3.rustWorldTime";
+    private static final String M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY =
+            "rsfabric.m3.worldTimeCallbackWriteProbe";
     private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
             "rsfabric.m3.playerFabricModMutationProbe";
     private static final String WORLD_STATE_PROBE_PROPERTY = "rsfabric.phase8.worldStateProbe";
@@ -54,6 +57,8 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final AtomicLong DELIVERED_RUST_EVENTS = new AtomicLong();
     private static final AtomicLong M3_START_TICKS = new AtomicLong();
     private static final AtomicLong M3_END_TICKS = new AtomicLong();
+    private static final AtomicBoolean M3_WORLD_TIME_CALLBACK_WRITE_ATTEMPTED = new AtomicBoolean();
+    private static final long M3_WORLD_TIME_CALLBACK_WRITE_SEQUENCE = 320L;
     private static volatile boolean serverCaptured;
 
     @Override
@@ -84,6 +89,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 }
                 M3_START_TICKS.incrementAndGet();
             });
+            if (Boolean.getBoolean(M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY)) {
+                ServerTickEvents.START_SERVER_TICK.register(Phase4EventProbeMod::probeRustWorldTimeCallbackWrite);
+            }
             ServerTickEvents.END_SERVER_TICK.register(server -> {
                 if (!M3TickTransactionApplier.endServerTick(server)) {
                     System.err.println(
@@ -161,6 +169,28 @@ public final class Phase4EventProbeMod implements ModInitializer {
         }
     }
 
+    private static void probeRustWorldTimeCallbackWrite(MinecraftServer server) {
+        long sequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (sequence != M3_WORLD_TIME_CALLBACK_WRITE_SEQUENCE
+                || !M3_WORLD_TIME_CALLBACK_WRITE_ATTEMPTED.compareAndSet(false, true)) {
+            return;
+        }
+        long before = server.getOverworld().getTimeOfDay();
+        server.getOverworld().setTimeOfDay(before + 37L);
+        long after = server.getOverworld().getTimeOfDay();
+        if (sequence <= 0 || after != before) {
+            throw new IllegalStateException(
+                    "Rust-owned world time was writable from START_SERVER_TICK: sequence="
+                            + sequence + " before=" + before + " after=" + after);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_PROBE_BLOCKED sequence=%d field=day-time "
+                        + "before=%d after=%d unchanged=true%n",
+                sequence,
+                before,
+                after);
+    }
+
     private static void releaseServer(MinecraftServer server) {
         Throwable failure = null;
         failure = captureStopFailure(failure, () -> M3WorldTimePersistenceProbe.recordSaved(server));
@@ -183,6 +213,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
                     () -> System.out.printf(
                             "RS_FABRIC_M3_TICK_PHASE_COUNTS world=%d%n",
                             M3TickTransactionApplier.completedWorldPhases()));
+            failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
         }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
         serverCaptured = false;
