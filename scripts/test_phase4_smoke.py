@@ -43,6 +43,7 @@ parse_m3_world_dispatch_summary = smoke_module.parse_m3_world_dispatch_summary
 m3_world_dispatch_evidence_matches = smoke_module.m3_world_dispatch_evidence_matches
 parse_m3_rust_world_time_summary = smoke_module.parse_m3_rust_world_time_summary
 m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_matches
+m3_rust_world_time_mode_sequence_supported = smoke_module.m3_rust_world_time_mode_sequence_supported
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -1280,6 +1281,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
 
     def test_m3_success_and_denial_are_isolated_scenarios(self):
+        self.assertTrue(
+            m3_rust_world_time_mode_sequence_supported(
+                (smoke_module.M3_PLAYER_FABRIC_MOD_MODE,)
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_mode_sequence_supported((smoke_module.M3_PLAYER_ACTION_MODE,))
+        )
+        self.assertFalse(
+            m3_rust_world_time_mode_sequence_supported(
+                (smoke_module.M3_PLAYER_FABRIC_MOD_MODE, "m3-tick-gate")
+            )
+        )
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
         self.assertEqual(
             ("m3-tick-gate",),
