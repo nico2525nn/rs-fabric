@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-23T18:47:02Z",
+  "captured_at_utc": "2026-10-23T19:13:17Z",
   "tested_source": {
-    "commit": "3d9ba966b328944fec36ed91d56b5b4cd86e092a",
-    "tree": "b0cd70de3eb6efadd7053101b507daeabca93679"
+    "commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+    "tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5"
   },
-  "invocation": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+  "invocation": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
   "result": "BUILD SUCCESSFUL",
   "aggregate": {
     "tests": 317,
@@ -16,20 +16,20 @@
   },
   "regression_tests": [
     {
-      "suite": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+      "suite": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
       "name": "sameCoordinatesInAnotherDimensionDoNotConsumeTheOverworldIntent()",
-      "result": "passed"
+      "result": "passed; foreign-world candidate passes through while prepared intent remains unconsumed; exact target then routes to validation and consumes once"
     },
     {
-      "suite": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+      "suite": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
       "name": "onlyTheExactOverworldPositionIsGuardedByThePendingIntent()",
       "result": "passed"
     }
   ],
   "log": {
-    "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-gradle.log",
-    "bytes": 7184,
-    "sha256": "ff4a8f096588892dec62ee086727ae4c5f69d2f238278c8a0e0c79b7daeae76e"
+    "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
+    "bytes": 7206,
+    "sha256": "c3348f8312b49fcaabe947a7e30f9b70fc26bbb3e73a5b6de42c13e336f22ae4"
   },
   "junit_xml_directory": "fabric-frontend/build/test-results/test",
   "suites": [
@@ -146,12 +146,12 @@
       "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml"
     },
     {
-      "name": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+      "name": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
       "tests": 2,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml"
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml"
     },
     {
       "name": "dev.rsfabric.frontend.M3PlayerSessionCleanupTest",

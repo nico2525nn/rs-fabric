@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "status": "local-verification-passed-corrected-pr-head-independent-review-pending",
-  "captured_at_utc": "2026-10-23T18:50:28Z",
+  "status": "corrected-product-verified-pr-description-refresh-and-exact-head-review-pending",
+  "captured_at_utc": "2026-10-23T19:13:17Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
-  "tested_product_commit": "3d9ba966b328944fec36ed91d56b5b4cd86e092a",
-  "tested_product_tree": "b0cd70de3eb6efadd7053101b507daeabca93679",
+  "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+  "tested_product_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
   "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
   "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
   "environment": {
@@ -17,13 +17,13 @@
     "minecraft_toolchain_java": "/run/media/nico/d/学校/app/rs-fabric-cache/toolchains/jdk-17",
     "rust_cargo_home": "/run/media/nico/d/学校/app/rs-fabric-cache/cargo-home",
     "gradle_user_home": "/run/media/nico/d/学校/app/rs-fabric-cache/gradle-home",
-    "task_tmpdir": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix-cache/tmp",
+    "task_tmpdir": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache/tmp",
     "large_outputs_written_to_tmp": false
   },
   "checks": {
     "gradle": {
       "working_directory": "fabric-frontend",
-      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
       "tests": 317,
       "suites": 50,
       "failures": 0,
@@ -32,21 +32,25 @@
       "clean": true,
       "result": "BUILD SUCCESSFUL",
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-gradle.log",
-        "bytes": 7184,
-        "sha256": "ff4a8f096588892dec62ee086727ae4c5f69d2f238278c8a0e0c79b7daeae76e"
+        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
+        "bytes": 7206,
+        "sha256": "c3348f8312b49fcaabe947a7e30f9b70fc26bbb3e73a5b6de42c13e336f22ae4"
       },
       "per_suite_summary": "docs/goal/evidence/m3-pr168-world-routing-gradle-tests.json",
       "raw_xml_reports_retained": false,
-      "raw_xml_reports_note": "XML was parsed into the durable per-suite summary before generated build output cleanup; clean-run console log and summary JSON remain."
+      "raw_xml_reports_note": "XML was parsed into the durable per-suite summary before generated build output cleanup; clean-run console log and summary JSON remain.",
+      "regression_tests": [
+        "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.sameCoordinatesInAnotherDimensionDoNotConsumeTheOverworldIntent()",
+        "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.onlyTheExactOverworldPositionIsGuardedByThePendingIntent()"
+      ]
     },
     "rust_default": {
       "command": "cargo test --locked -p rs-fabric-runtime",
       "library_passed": 305,
       "library_ignored": 1,
       "other_reported_suites_passed": true,
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-crash-recovery.log",
-      "log_sha256": "0bede050c36b93c7fcd8578dd697b1a33a1aa7d3a04d7fc5819e7097066c48f5",
+      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+      "log_sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662",
       "binary_passed": 15,
       "cli_gate_passed": 0,
       "doc_passed": 1
@@ -56,8 +60,8 @@
       "library_passed": 272,
       "library_ignored": 1,
       "other_reported_suites_passed": true,
-      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-crash-recovery.log",
-      "log_sha256": "0bede050c36b93c7fcd8578dd697b1a33a1aa7d3a04d7fc5819e7097066c48f5",
+      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+      "log_sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662",
       "binary_passed": 4,
       "cli_gate_passed": 1,
       "doc_passed": 1
@@ -78,55 +82,55 @@
     },
     "durable_player_action": {
       "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
-      "result": "passed-real-minecraft-restart-and-protocol-763-client-exit-0",
+      "result": "passed-fixed-source-real-minecraft-restart-and-protocol-763-client-exit-0",
       "evidence": [
-        "Glass state 519 -> Air state 0; exact Rust action receipt accepted",
-        "participant WAL forced and read back before the Vanilla world setter",
-        "one-shot World.setBlockState authorization consumed by the real Vanilla player break",
-        "region and participant files forced; durable receipt reports durable=true",
-        "same-world restart loads Air state 0 and the Protocol 763 client observes state 0"
+        "Real Overworld Glass (519) -> Air (0); exact Rust action receipt accepted.",
+        "Forced action intent preceded the Vanilla setter; exact one-shot authorization was consumed by the real player break.",
+        "Participant WAL and region data were forced/read back; durable receipt accepted; same-world restart and Protocol 763 client observed Air (0)."
       ],
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-live-commit-verified-status.log",
-        "bytes": 190767,
-        "sha256": "e51ea849026abe756b5b9e190992b4bf19a63d94ab675fd4b6122ff1c605a728"
+        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit-rerun.log",
+        "bytes": 202149,
+        "sha256": "a1a3292f392b17b8a2d928a7ee1bd8120702234b730e50a0ca3806a9cf1c53e5"
       }
     },
     "durable_player_action_crash_recovery": {
       "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
-      "result": "passed-fixed-source-real-minecraft-abrupt-halts-restarts-and-protocol-763-clients-exit-0",
+      "result": "passed-corrected-source-real-minecraft-abrupt-halts-restarts-and-protocol-763-clients-exit-0",
       "process_exit_status": 0,
-      "queued_write_crash": "exit 74 before region I/O; exact Overworld action WAL remained unpromoted; restart discarded the candidate, reloaded Glass state 519, and the Protocol 763 client observed state 519",
-      "region_write_crash": "exit 76 after exact region-file and directory force but before participant promotion; restart promoted the WAL, reloaded Air state 0 in the same world, and the Protocol 763 client observed state 0",
+      "queued_write_crash": "exit 74 before region I/O; WAL remained unpromoted; same-world restart discarded the candidate, reloaded Glass state 519, and Protocol 763 client observed 519",
+      "region_write_crash": "exit 76 after the exact region file and directory were forced but before participant promotion; same-world restart promoted the WAL, reloaded Air state 0, and Protocol 763 client observed 0",
       "success_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
       "log": {
-        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix-crash-recovery.log",
-        "bytes": 274409,
-        "sha256": "0bede050c36b93c7fcd8578dd697b1a33a1aa7d3a04d7fc5819e7097066c48f5"
-      }
+        "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-crash-recovery.log",
+        "bytes": 274105,
+        "sha256": "5b6d1648361a7293513ed738206d22c2c74accd7c11d93566974936804ded662"
+      },
+      "harness_exit_marker": "PHASE4_CRASH_RECOVERY_EXIT_STATUS=0"
     }
   },
   "limitations": [
-    "This is an opt-in, bounded Vanilla Overworld Glass-to-Air action; the tested physical block and region writer remains the Vanilla Java server.",
-    "Normal launch selection is unchanged and remains Full Java.",
-    "The added dimension guard test proves an unrelated same-coordinate non-Overworld setter does not consume or reject the Overworld intent; this does not prove broad Fabric/Mixin/Create compatibility, arbitrary Mod rollback, production mode selection, Rust physical world writes, or M3 exit acceptance.",
-    "PR #168 remains open pending independent strict review of the corrected exact pushed head; M3 and M4-M12 remain open."
+    "This is an opt-in, bounded Vanilla Overworld Glass-to-Air action; tested physical block, chunk, and region writers remain Vanilla Java.",
+    "Normal startup selection remains Full Java.",
+    "The new regression exercises the same stateful one-shot routing object called by the production guard: a same-coordinate foreign-world candidate passes through without consuming the prepared intent, then the exact world and position validate and consume once. Its world identities are unit fixtures; it is not a multi-dimension Minecraft integration run.",
+    "This proof does not establish broad Fabric/Mixin/Create compatibility, arbitrary Mod rollback, Rust physical world writes, production mode selection, or M3 exit acceptance.",
+    "PR #168 remains open pending independent strict review of the refreshed exact pushed head; M3 and M4-M12 remain open."
   ],
   "cleanup": {
     "removed": [
-      "exact task Cargo target at /run/media/nico/d/学校/app/rs-fabric-cache/goal-m3-pr168-review-fix/phase4-cargo-target (3.5 GiB by du)",
-      "exact task HOME review-fix-cache, including its TMP/scenario files and the Cargo-target symlink",
-      "fabric-frontend/build (8.7 MiB)",
+      "/run/media/nico/d/学校/app/rs-fabric-cache/goal-m3-pr168-review-fix2/phase4-cargo-target (3.5 GiB by du)",
+      "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/review-fix2-cache, including TMP/scenario files and Cargo-target symlink",
+      "fabric-frontend/build (8.6 MiB)",
       "fabric-frontend/.gradle (58 MiB)",
-      "untracked fabric-frontend/logs directory (empty)",
+      "fabric-frontend/logs (empty generated directory)",
       "scripts/__pycache__ (8 KiB)"
     ],
-    "d_free_before_bytes": 273140129792,
-    "d_free_after_bytes": 276883169280,
-    "d_free_increase_bytes": 3743039488,
+    "d_free_before_bytes": 273139261440,
+    "d_free_after_bytes": 276882259968,
+    "d_free_increase_bytes": 3742998528,
     "retained_logs_directory": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs",
-    "retained_logs_file_count": 10,
-    "retained_logs_total_bytes": 1297887,
+    "retained_logs_file_count": 14,
+    "retained_logs_total_bytes": 1799375,
     "shared_cargo_gradle_caches_and_toolchains_preserved": true,
     "dedicated_worktree_generated_target_build_gradle_or_python_cache_directories": 0,
     "large_output_written_to_tmp": false,
@@ -138,12 +142,51 @@
     "visibility": "private",
     "state": "open",
     "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
-    "prior_reviewed_head": "22fa22ecdbaf66c44980e083d2f4c013ba607bae",
-    "prior_review_score_10": 5,
+    "prior_reviewed_head": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
+    "prior_review_score_10": 6,
     "prior_actionable_findings": {
-      "P2": 2,
-      "P3": 2
+      "P2": 1,
+      "P3": 1,
+      "details": [
+        "P2: the prior classifier-only test did not demonstrate pass-through and permit availability at the guard state transition; replace it with a production-shared stateful routing object and test foreign-world pass-through followed by exact target one-shot consumption.",
+        "P3: PR body described superseded 315/49 results and old tested product commit; refresh before final review."
+      ]
     },
-    "corrected_product_commit": "3d9ba966b328944fec36ed91d56b5b4cd86e092a"
-  }
+    "corrected_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+    "head_before_final_ledger_commit": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
+    "head_before_final_ledger_tree": "44c9fac0c0757418fce4f76d020171b00ec8e7d3",
+    "corrected_product_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
+    "corrective_source_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+    "corrective_source_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
+    "final_exact_head_review_pending": true,
+    "reviews": [
+      {
+        "head": "22fa22ecdbaf66c44980e083d2f4c013ba607bae",
+        "score_10": 5,
+        "actionable_findings": {
+          "P2": 2,
+          "P3": 2
+        },
+        "status": "implementation and evidence corrections applied; historical review retained"
+      },
+      {
+        "head": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
+        "tree": "44c9fac0c0757418fce4f76d020171b00ec8e7d3",
+        "score_10": 6,
+        "actionable_findings": {
+          "P2": 1,
+          "P3": 1
+        },
+        "status": "stateful routing regression and PR description correction prepared; exact refreshed head review pending"
+      }
+    ]
+  },
+  "setup_attempts_not_counted": [
+    {
+      "cause": "The exact D-volume Cargo target directory did not exist when the task-owned symlink was first used; Cargo exited before running the Rust tests.",
+      "log": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-live-commit.log",
+      "counted_as_verification": false,
+      "resolution": "Created the exact task-owned target directory and reran successfully; no product source changed."
+    }
+  ]
 }
