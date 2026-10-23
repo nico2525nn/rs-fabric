@@ -101,6 +101,9 @@ public final class Phase4NativeEventBridge {
     private static native String nativeFinishM3WorldTimeTick(
             Object server, long sequence, String dimension, long currentDayTime, boolean doDaylightCycle);
 
+    private static native boolean nativeRecordM3WorldTimeCommit(
+            Object server, long sequence, String dimension, String phase, long observedValue);
+
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
     }
@@ -237,6 +240,18 @@ public final class Phase4NativeEventBridge {
         }
         String encoded = nativeFinishM3WorldTimeTick(server, sequence, dimension, currentDayTime, doDaylightCycle);
         return encoded == null ? "" : encoded;
+    }
+
+    public static boolean recordM3WorldTimeCommit(
+            Object server, long sequence, String dimension, String phase, long observedValue) {
+        if (!m3TickGateEnabled()
+                || sequence <= 0
+                || dimension == null
+                || phase == null
+                || requireLiveServerThread() != server) {
+            return false;
+        }
+        return nativeRecordM3WorldTimeCommit(server, sequence, dimension, phase, observedValue);
     }
 
     public static String m3TickIdempotencyKey(Object server, long sequence) {

@@ -132,6 +132,7 @@ pub enum TickGateFault {
     WorldTimeOutsideActiveTick,
     WorldTimeSequenceMismatch,
     WorldTimePhaseMismatch,
+    WorldTimeCommitMismatch,
     DuplicateWorldTimeTransition,
     MissingWorldTimeTransition,
     InvalidWorldTimeTransaction,
