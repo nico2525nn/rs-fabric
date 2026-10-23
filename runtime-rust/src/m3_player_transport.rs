@@ -24,6 +24,7 @@ use crate::java_bridge::JavaCallbackRuntime;
 use crate::m3_player_action::{
     M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
 };
+use crate::m3_world_snapshot::M3WorldSnapshot;
 use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
@@ -45,6 +46,28 @@ fn player_session_tick_counts_match(
     clock_opportunities == clock_matched_grants
         && clock_matched_grants == granted_ticks
         && granted_ticks == acknowledged_ticks
+}
+
+fn poll_world_snapshot_before_action_deadline(
+    require_world_snapshot: bool,
+    last_observed_world_snapshot_sequence: u64,
+    poll_world_snapshot: impl FnOnce() -> Result<Option<M3WorldSnapshot>, String>,
+    check_action_deadline: impl FnOnce() -> Option<String>,
+) -> Result<(Option<M3WorldSnapshot>, Option<String>), String> {
+    let world_snapshot = if require_world_snapshot {
+        poll_world_snapshot()?
+    } else {
+        None
+    };
+    let unobserved_world_snapshot = world_snapshot
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.sequence() > last_observed_world_snapshot_sequence);
+    let action_deadline_failure = if unobserved_world_snapshot {
+        None
+    } else {
+        check_action_deadline()
+    };
+    Ok((world_snapshot, action_deadline_failure))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -464,23 +487,18 @@ pub fn run(
 
         app.update();
 
-        let world_snapshot = if require_world_snapshot {
-            runtime.m3_last_world_snapshot()?
-        } else {
-            None
-        };
-        let unobserved_world_snapshot = world_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.sequence() > last_observed_world_snapshot_sequence);
-        let action_deadline_failure = if unobserved_world_snapshot {
-            None
-        } else {
-            app.world_mut()
-                .resource_mut::<M3PlayerTransportState>()
-                .player_action_tracker
-                .as_mut()
-                .and_then(|tracker| tracker.check_deadline(Instant::now()).err())
-        };
+        let (world_snapshot, action_deadline_failure) = poll_world_snapshot_before_action_deadline(
+            require_world_snapshot,
+            last_observed_world_snapshot_sequence,
+            || runtime.m3_last_world_snapshot(),
+            || {
+                app.world_mut()
+                    .resource_mut::<M3PlayerTransportState>()
+                    .player_action_tracker
+                    .as_mut()
+                    .and_then(|tracker| tracker.check_deadline(Instant::now()).err())
+            },
+        )?;
         if let Some(error) = action_deadline_failure {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
             state.failure = Some(error);
@@ -1442,10 +1460,120 @@ mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
-        require_player_action_world_receipt, valid_frame, world_snapshot_expectation,
-        M3PlayerTransportState, M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES,
-        MAX_SESSION_QUEUE_BYTES, MAX_SESSION_QUEUE_FRAMES,
+        poll_world_snapshot_before_action_deadline, require_player_action_world_receipt,
+        valid_frame, world_snapshot_expectation, M3PlayerTransportState,
+        M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
+        MAX_SESSION_QUEUE_FRAMES,
     };
+    use crate::m3_player_action::{
+        M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
+    };
+    use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
+    use std::{
+        cell::RefCell,
+        time::{Duration, Instant},
+    };
+    use uuid::Uuid;
+    use valence::protocol::{
+        packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
+        BlockPos, Direction, VarInt,
+    };
+
+    fn player_action_packet(
+        action: PlayerAction,
+        position: BlockPos,
+        sequence: i32,
+    ) -> PlayerActionC2s {
+        PlayerActionC2s {
+            action,
+            position,
+            direction: Direction::Up,
+            sequence: VarInt(sequence),
+        }
+    }
+
+    #[test]
+    fn unobserved_world_receipt_is_polled_before_expiring_the_action_tracker() {
+        let started_at = Instant::now() - Duration::from_secs(10);
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(1, 70, 2);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                player,
+                player_action_packet(PlayerAction::StartDestroyBlock, position, 10),
+                started_at,
+            )
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                player_action_packet(PlayerAction::StopDestroyBlock, position, 11),
+                started_at + Duration::from_millis(10),
+            )
+            .unwrap()
+            .unwrap();
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap();
+        let deadline = started_at + MAX_PLAYER_ACTION_AGE;
+        let snapshot = M3WorldSnapshot::new_at(
+            world_id,
+            epoch,
+            Uuid::from_u128(4),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            receipt,
+            deadline - Duration::from_nanos(1),
+        )
+        .unwrap();
+        assert!(Instant::now() >= deadline);
+
+        let calls = RefCell::new(Vec::new());
+        let (snapshot, deadline_failure) = poll_world_snapshot_before_action_deadline(
+            true,
+            2,
+            || {
+                calls.borrow_mut().push("snapshot");
+                Ok(Some(snapshot))
+            },
+            || {
+                calls.borrow_mut().push("deadline");
+                tracker.check_deadline(Instant::now()).err()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(*calls.borrow(), ["snapshot"]);
+        assert!(deadline_failure.is_none());
+        tracker
+            .confirm_world_snapshot(&snapshot.unwrap())
+            .expect("the on-time snapshot must be confirmed after deadline polling is skipped");
+    }
 
     #[test]
     fn world_snapshot_expectation_requires_the_player_action_probe_and_selects_exact_mode() {
