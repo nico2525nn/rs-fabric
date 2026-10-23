@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "product-verified-pr-168-ledger-corrections-pushed-final-exact-head-review-pending",
-  "captured_at_utc": "2026-10-23T19:21:20Z",
+  "captured_at_utc": "2026-10-23T19:21:37Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
