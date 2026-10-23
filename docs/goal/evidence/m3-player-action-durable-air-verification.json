@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "merged-reviewed-m3-opt-in-durable-vanilla-player-action-slice",
-  "captured_at_utc": "2026-10-23T19:25:24Z",
+  "captured_at_utc": "2026-10-23T19:29:44Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -112,9 +112,9 @@
   "limitations": [
     "This is an opt-in, bounded Vanilla Overworld Glass-to-Air action; tested physical block, chunk, and region writers remain Vanilla Java.",
     "Normal startup selection remains Full Java.",
-    "The new regression exercises the same stateful one-shot routing object called by the production guard: a same-coordinate foreign-world candidate passes through without consuming the prepared intent, then the exact world and position validate and consume once. Its world identities are unit fixtures; it is not a multi-dimension Minecraft integration run.",
+    "The stateful routing regression exercises the production-shared one-shot intent: a same-coordinate foreign-world candidate passes through without consuming the prepared intent, then the exact world and position validate and consume once. Its world identities are unit fixtures, not a multi-dimension Minecraft integration run.",
     "This proof does not establish broad Fabric/Mixin/Create compatibility, arbitrary Mod rollback, Rust physical world writes, production mode selection, or M3 exit acceptance.",
-    "PR #168 remains open pending independent strict review of the refreshed exact pushed head; M3 and M4-M12 remain open."
+    "PR #168 merged as `6698bd0582b060d1ae69e0bfb11b1388a5fcee47` after zero-finding independent review; B-M3 and M4-M12 remain open."
   ],
   "cleanup": {
     "removed": [
@@ -221,7 +221,7 @@
     "branch_actions_runs": 0,
     "body_refreshed_for_head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
     "body_refreshed_for_tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
-    "ledger_head_at_body_refresh": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
+    "ledger_head_at_body_refresh": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
     "final_review_state": "zero-actionable-findings-8-of-10-merged",
     "last_reviewed_head": "11471e8191ae9f64c926f4dbec162744d1a604b2",
     "last_reviewed_tree": "ec47481032acced3723f7fffb2e8e2a157690eec",
@@ -249,7 +249,25 @@
     "final_review_score_10": 8,
     "final_review_actionable_findings": 0,
     "final_review_recommendation": "merge",
-    "source_pr_worktree_removed_after_merge": true
+    "source_pr_worktree_removed_after_merge": true,
+    "body_refresh_history": [
+      {
+        "at_utc": "2026-10-23T19:14:19Z",
+        "head": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
+        "tree": "bba24cceec7e3716b4579d495f3f6fa7470437a3",
+        "ledger_head": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
+        "purpose": "correct tested product SHA and 317/50 Gradle results"
+      },
+      {
+        "at_utc": "2026-10-23T19:25:24Z",
+        "head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
+        "tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
+        "ledger_head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
+        "purpose": "record zero-finding final review and merge result"
+      }
+    ],
+    "feature_branch_deleted": true,
+    "feature_worktree_removed": true
   },
   "setup_attempts_not_counted": [
     {
