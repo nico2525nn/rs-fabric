@@ -64,7 +64,10 @@ enum M3TickInputMode {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum WorldTimeProgress {
+    AwaitingGameTimeCommit { expected_after: i64 },
     AwaitingDayTime,
+    AwaitingDayTimeCommit { expected_after: i64 },
+    AwaitingSkippedCommit { expected_value: i64 },
     Complete,
 }
 
@@ -397,16 +400,21 @@ impl<'world> M3TickGate<'world> {
 
             let identity = (permit.world_id(), permit.epoch(), permit.idempotency_key());
             let (phase, after, progress) = if should_tick_time {
+                let after = M3WorldTimeTransaction::advance_game_time(current_game_time);
                 (
                     M3WorldTimePhase::GameTime,
-                    M3WorldTimeTransaction::advance_game_time(current_game_time),
-                    WorldTimeProgress::AwaitingDayTime,
+                    after,
+                    WorldTimeProgress::AwaitingGameTimeCommit {
+                        expected_after: after,
+                    },
                 )
             } else {
                 (
                     M3WorldTimePhase::Skipped,
                     current_game_time,
-                    WorldTimeProgress::Complete,
+                    WorldTimeProgress::AwaitingSkippedCommit {
+                        expected_value: current_game_time,
+                    },
                 )
             };
             let transaction = M3WorldTimeTransaction::new(
@@ -428,6 +436,81 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(fault);
         }
+        result
+    }
+
+    /// Advances the active time phase only after Java read back the value committed to the
+    /// canonical live world properties. A missing, repeated, reordered, or mismatched receipt
+    /// makes the tick ineligible for acknowledgement.
+    pub fn record_world_time_commit(
+        &self,
+        sequence: u64,
+        dimension: String,
+        phase: M3WorldTimePhase,
+        observed_value: i64,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let result = (|| {
+            if self.input_mode != M3TickInputMode::RustWorldTime
+                || !state.coordinator.is_admitted()
+                || !state.tick_started
+                || !state.transaction_taken
+            {
+                return Err(TickGateFault::WorldTimeOutsideActiveTick);
+            }
+            let permit = state
+                .permit
+                .as_ref()
+                .ok_or(TickGateFault::WorldTimeOutsideActiveTick)?;
+            if permit.sequence() != sequence {
+                return Err(TickGateFault::WorldTimeSequenceMismatch);
+            }
+            let assignment = state
+                .active_world_owners
+                .as_ref()
+                .and_then(|owners| {
+                    owners
+                        .assignments()
+                        .iter()
+                        .find(|owner| owner.dimension_id() == dimension)
+                })
+                .ok_or(TickGateFault::InvalidWorldOwnerMap)?;
+            if assignment.rust_owned_mask() & M3_WORLD_TIME_DOMAIN_MASK == 0 {
+                return Err(TickGateFault::InvalidWorldOwnerMap);
+            }
+            let progress = state
+                .world_time_progress
+                .get_mut(&dimension)
+                .ok_or(TickGateFault::WorldTimePhaseMismatch)?;
+            match (*progress, phase) {
+                (
+                    WorldTimeProgress::AwaitingGameTimeCommit { expected_after },
+                    M3WorldTimePhase::GameTime,
+                ) if observed_value == expected_after => {
+                    *progress = WorldTimeProgress::AwaitingDayTime;
+                }
+                (
+                    WorldTimeProgress::AwaitingSkippedCommit { expected_value },
+                    M3WorldTimePhase::Skipped,
+                ) if observed_value == expected_value => {
+                    *progress = WorldTimeProgress::Complete;
+                }
+                (
+                    WorldTimeProgress::AwaitingDayTimeCommit { expected_after },
+                    M3WorldTimePhase::DayTime,
+                ) if observed_value == expected_after => {
+                    *progress = WorldTimeProgress::Complete;
+                }
+                _ => return Err(TickGateFault::WorldTimeCommitMismatch),
+            }
+            Ok(())
+        })();
+        if let Err(fault) = result {
+            fail_gate(&mut state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+        self.wake.notify_all();
         result
     }
 
@@ -490,9 +573,12 @@ impl<'world> M3TickGate<'world> {
                 after,
             )
             .map_err(|_| TickGateFault::InvalidWorldTimeTransaction)?;
-            state
-                .world_time_progress
-                .insert(dimension, WorldTimeProgress::Complete);
+            state.world_time_progress.insert(
+                dimension,
+                WorldTimeProgress::AwaitingDayTimeCommit {
+                    expected_after: transaction.after(),
+                },
+            );
             Ok(transaction)
         })();
         if let Err(fault) = result {
@@ -1272,6 +1358,13 @@ mod tests {
                 M3WorldTimeTransaction::decode(&game_time.encode()).unwrap(),
                 game_time
             );
+            gate.record_world_time_commit(
+                sequence,
+                "minecraft:overworld".into(),
+                M3WorldTimePhase::GameTime,
+                i64::MIN,
+            )
+            .unwrap();
 
             let day_time = gate
                 .finish_world_time_tick(sequence, "minecraft:overworld".into(), 24_000, true)
@@ -1279,6 +1372,13 @@ mod tests {
             assert_eq!(day_time.phase(), M3WorldTimePhase::DayTime);
             assert_eq!(day_time.before(), 24_000);
             assert_eq!(day_time.after(), 24_001);
+            gate.record_world_time_commit(
+                sequence,
+                "minecraft:overworld".into(),
+                M3WorldTimePhase::DayTime,
+                24_001,
+            )
+            .unwrap();
             assert!(gate.acknowledge_tick(sequence, 18));
             assert_eq!(gate.acknowledged_ticks(), 1);
             assert_eq!(gate.failure(), None);
@@ -1314,8 +1414,86 @@ mod tests {
                 .unwrap();
             assert_eq!(skipped.phase(), M3WorldTimePhase::Skipped);
             assert_eq!(skipped.before(), skipped.after());
+            gate.record_world_time_commit(
+                sequence,
+                "minecraft:overworld".into(),
+                M3WorldTimePhase::Skipped,
+                1234,
+            )
+            .unwrap();
             assert!(gate.acknowledge_tick(sequence, 1));
             assert_eq!(gate.failure(), None);
+        });
+
+        drop(gate);
+        drop(authority);
+    }
+
+    #[test]
+    fn rust_world_time_tick_rejects_missing_and_mismatched_live_commit_receipts() {
+        let directory = TestDirectory::new("m3-rust-world-time-commit-receipt-test");
+        let prepared = prepare_world_root(&directory, "m3-rust-world-time-commit-receipt").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new_rust_world_time_authority(&authority).unwrap());
+        let snapshot = "RSFW|1|1|minecraft:overworld";
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter =
+                scope.spawn(move || waiter_gate.request_and_wait_with_world_snapshot(0, snapshot));
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            gate.take_started_transaction(sequence).unwrap();
+            let transaction = gate
+                .begin_world_time_tick(sequence, "minecraft:overworld".into(), 7, true)
+                .unwrap();
+            assert_eq!(transaction.after(), 8);
+            assert!(matches!(
+                gate.record_world_time_commit(
+                    sequence,
+                    "minecraft:overworld".into(),
+                    M3WorldTimePhase::GameTime,
+                    9,
+                ),
+                Err(TickGateFault::WorldTimeCommitMismatch)
+            ));
+            assert_eq!(gate.failure(), Some(TickGateFault::WorldTimeCommitMismatch));
+            assert!(!gate.acknowledge_tick(sequence, 1));
+        });
+
+        drop(gate);
+        drop(authority);
+
+        let directory = TestDirectory::new("m3-rust-world-time-missing-commit-test");
+        let prepared = prepare_world_root(&directory, "m3-rust-world-time-missing-commit").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = Arc::new(M3TickGate::new_rust_world_time_authority(&authority).unwrap());
+
+        thread::scope(|scope| {
+            let waiter_gate = Arc::clone(&gate);
+            let waiter = scope.spawn(move || {
+                waiter_gate.request_and_wait_with_world_snapshot(0, "RSFW|1|1|minecraft:overworld")
+            });
+            let deadline = std::time::Instant::now() + Duration::from_secs(1);
+            while !gate.has_pending_request() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            assert!(gate.service_pending_request().unwrap());
+            let sequence = waiter.join().unwrap().unwrap();
+            assert!(gate.begin_tick(sequence));
+            gate.take_started_transaction(sequence).unwrap();
+            gate.begin_world_time_tick(sequence, "minecraft:overworld".into(), 7, true)
+                .unwrap();
+            assert!(!gate.acknowledge_tick(sequence, 1));
+            assert_eq!(
+                gate.failure(),
+                Some(TickGateFault::MissingWorldTimeTransition)
+            );
         });
 
         drop(gate);

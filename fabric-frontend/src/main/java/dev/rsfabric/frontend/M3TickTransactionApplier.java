@@ -1048,6 +1048,11 @@ public final class M3TickTransactionApplier {
                     gameTimeBefore,
                     shouldTickTime ? gameTimeBefore + 1L : gameTimeBefore);
             if (!shouldTickTime) {
+                long observedGameTime = worldProperties.getTime();
+                if (observedGameTime != gameTime.after()
+                        || !recordRustWorldTimeCommit(server, gameTime, observedGameTime)) {
+                    throw new IllegalStateException("Rust-owned skipped game-time value was not committed");
+                }
                 pending.markRustTimeComplete(currentWorld);
                 long dayTime = worldProperties.getTimeOfDay();
                 reportRustWorldTime(gameTime, dayTime, dayTime, false, false);
@@ -1057,6 +1062,11 @@ public final class M3TickTransactionApplier {
             // Match ServerWorld.tickTime bytecode: update game time, then process the
             // server's scheduled events using that exact value.
             worldProperties.setTime(gameTime.after());
+            long observedGameTime = worldProperties.getTime();
+            if (observedGameTime != gameTime.after()
+                    || !recordRustWorldTimeCommit(server, gameTime, observedGameTime)) {
+                throw new IllegalStateException("Rust-owned game-time value was not committed");
+            }
             scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
@@ -1083,8 +1093,13 @@ public final class M3TickTransactionApplier {
             if (doDaylightCycle) {
                 currentWorld.setTimeOfDay(dayTime.after());
             }
+            long observedDayTime = worldProperties.getTimeOfDay();
+            if (observedDayTime != dayTime.after()
+                    || !recordRustWorldTimeCommit(server, dayTime, observedDayTime)) {
+                throw new IllegalStateException("Rust-owned day-time value was not committed");
+            }
             pending.markRustTimeComplete(currentWorld);
-            reportRustWorldTime(gameTime, dayTime.before(), dayTime.after(), true, doDaylightCycle);
+            reportRustWorldTime(gameTime, dayTime.before(), observedDayTime, true, doDaylightCycle);
             return WorldTimeAction.RUST_APPLIED;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
@@ -1116,6 +1131,23 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("Rust returned no M3 world-time transaction");
         }
         return encoded;
+    }
+
+    private static boolean recordRustWorldTimeCommit(
+            MinecraftServer server, M3WorldTimeTransaction transaction, long observedValue)
+            throws ReflectiveOperationException {
+        Class<?> bridge = Class.forName(
+                "dev.rsfabric.bridge.Phase4NativeEventBridge", true, ClassLoader.getSystemClassLoader());
+        Method method = bridge.getMethod(
+                "recordM3WorldTimeCommit", Object.class, long.class, String.class, String.class, long.class);
+        Object result = method.invoke(
+                null,
+                server,
+                transaction.sequence(),
+                transaction.dimension(),
+                transaction.phase().wireValue(),
+                observedValue);
+        return Boolean.TRUE.equals(result);
     }
 
     private static M3WorldTimeTransaction decodeWorldTimeTransaction(
