@@ -21,7 +21,10 @@ use valence::{
 };
 
 use crate::java_bridge::JavaCallbackRuntime;
-use crate::m3_player_action::{M3PlayerActionResult, M3PlayerActionTracker};
+use crate::m3_player_action::{
+    M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
+};
+use crate::m3_world_snapshot::M3WorldSnapshot;
 use crate::tick_authority::{RustTickPermitScheduler, RUST_TICK_INTERVAL};
 
 const REQUIRED_ACKNOWLEDGED_TICKS: u64 = 40;
@@ -43,6 +46,28 @@ fn player_session_tick_counts_match(
     clock_opportunities == clock_matched_grants
         && clock_matched_grants == granted_ticks
         && granted_ticks == acknowledged_ticks
+}
+
+fn poll_world_snapshot_before_action_deadline(
+    require_world_snapshot: bool,
+    last_observed_world_snapshot_sequence: u64,
+    poll_world_snapshot: impl FnOnce() -> Result<Option<M3WorldSnapshot>, String>,
+    check_action_deadline: impl FnOnce() -> Option<String>,
+) -> Result<(Option<M3WorldSnapshot>, Option<String>), String> {
+    let world_snapshot = if require_world_snapshot {
+        poll_world_snapshot()?
+    } else {
+        None
+    };
+    let unobserved_world_snapshot = world_snapshot
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.sequence() > last_observed_world_snapshot_sequence);
+    let action_deadline_failure = if unobserved_world_snapshot {
+        None
+    } else {
+        check_action_deadline()
+    };
+    Ok((world_snapshot, action_deadline_failure))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -215,6 +240,18 @@ pub fn world_snapshot_expectation(
     })
 }
 
+pub fn require_player_action_world_receipt(
+    player_action_probe: bool,
+    transaction_probe: bool,
+) -> Result<bool, String> {
+    if transaction_probe && !player_action_probe {
+        return Err(
+            "M3 player-action transaction receipts require the player-action world probe".into(),
+        );
+    }
+    Ok(transaction_probe)
+}
+
 impl M3WorldSnapshotExpectation {
     fn matches(self, block_id: &str, block_state_id: i32) -> bool {
         match self {
@@ -228,6 +265,7 @@ impl M3WorldSnapshotExpectation {
 struct M3PlayerTransportState {
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
+    require_player_action_world_receipt: bool,
     packet_drain_paused: bool,
     next_generation: u64,
     active: Option<ActiveSession>,
@@ -244,6 +282,7 @@ struct M3PlayerTransportState {
 struct InboundPacket {
     frame: Vec<u8>,
     action_permit: Option<String>,
+    action_world_expectation: Option<M3PlayerActionWorldExpectation>,
 }
 
 impl M3PlayerTransportState {
@@ -251,10 +290,12 @@ impl M3PlayerTransportState {
         required_sessions: u64,
         pause_packet_drain_after_player_action: bool,
         player_action_tracker: Option<M3PlayerActionTracker>,
+        require_player_action_world_receipt: bool,
     ) -> Self {
         Self {
             required_sessions,
             pause_packet_drain_after_player_action,
+            require_player_action_world_receipt,
             packet_drain_paused: false,
             next_generation: 0,
             active: None,
@@ -278,8 +319,12 @@ pub fn run(
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    require_player_action_world_receipt: bool,
 ) -> Result<(), String> {
     let require_world_snapshot = expected_world_snapshot.is_some();
+    if require_player_action_world_receipt && !require_world_snapshot {
+        return Err("M3 player-action world receipts require the live world snapshot probe".into());
+    }
     let player_action_tracker = expected_world_snapshot
         .map(|expected| {
             let (world_id, epoch) = runtime.m3_tick_gate_identity()?;
@@ -287,7 +332,12 @@ pub fn run(
                 M3WorldSnapshotExpectation::Air => M3PlayerActionResult::Air,
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
             };
-            M3PlayerActionTracker::new(world_id, epoch, result)
+            M3PlayerActionTracker::new_with_world_receipt(
+                world_id,
+                epoch,
+                result,
+                require_player_action_world_receipt,
+            )
         })
         .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
@@ -309,6 +359,7 @@ pub fn run(
         required_sessions,
         pause_packet_drain_after_player_action,
         player_action_tracker,
+        require_player_action_world_receipt,
     ))
     .add_plugins((ServerPlugin, EventLoopPlugin, NetworkPlugin))
     .add_systems(
@@ -436,12 +487,18 @@ pub fn run(
 
         app.update();
 
-        let action_deadline_failure = app
-            .world_mut()
-            .resource_mut::<M3PlayerTransportState>()
-            .player_action_tracker
-            .as_mut()
-            .and_then(|tracker| tracker.check_deadline(Instant::now()).err());
+        let (world_snapshot, action_deadline_failure) = poll_world_snapshot_before_action_deadline(
+            require_world_snapshot,
+            last_observed_world_snapshot_sequence,
+            || runtime.m3_last_world_snapshot(),
+            || {
+                app.world_mut()
+                    .resource_mut::<M3PlayerTransportState>()
+                    .player_action_tracker
+                    .as_mut()
+                    .and_then(|tracker| tracker.check_deadline(Instant::now()).err())
+            },
+        )?;
         if let Some(error) = action_deadline_failure {
             let mut state = app.world_mut().resource_mut::<M3PlayerTransportState>();
             state.failure = Some(error);
@@ -450,7 +507,7 @@ pub fn run(
         }
 
         if require_world_snapshot {
-            if let Some(snapshot) = runtime.m3_last_world_snapshot()? {
+            if let Some(snapshot) = world_snapshot {
                 if snapshot.sequence() > last_observed_world_snapshot_sequence {
                     let active = app
                         .world()
@@ -474,9 +531,20 @@ pub fn run(
                             active.profile.uuid,
                         ));
                     }
+                    if let Some(error) = app
+                        .world_mut()
+                        .resource_mut::<M3PlayerTransportState>()
+                        .player_action_tracker
+                        .as_mut()
+                        .and_then(|tracker| tracker.confirm_world_snapshot(&snapshot).err())
+                    {
+                        return Err(format!(
+                            "M3 Rust rejected the player-action world receipt: {error}; snapshot={snapshot:?}"
+                        ));
+                    }
                     last_observed_world_snapshot_sequence = snapshot.sequence();
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={}",
+                        "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={}",
                         snapshot.world_id(),
                         snapshot.epoch(),
                         snapshot.idempotency_key(),
@@ -489,6 +557,18 @@ pub fn run(
                         snapshot.position().2,
                         snapshot.block_id(),
                         snapshot.block_state_id(),
+                        snapshot.player_action_receipt().map_or_else(
+                            || "none".to_string(),
+                            |receipt| format!(
+                                "v1:{}:{}:{}:{}:{}:{}",
+                                receipt.operation_sequence(),
+                                receipt.idempotency_key(),
+                                receipt.start_packet_sequence(),
+                                receipt.completion_packet_sequence(),
+                                receipt.before_block_id(),
+                                receipt.before_block_state_id(),
+                            ),
+                        ),
                     );
                 }
             }
@@ -898,6 +978,7 @@ fn collect_player_packets(
                 "RS_FABRIC_M3_TEST_PACKET_DRAIN_PAUSED generation={generation} trigger=valid-player-action"
             );
         }
+        let require_action_receipt = state.require_player_action_world_receipt;
         let action_permit = if let Some(tracker) = state.player_action_tracker.as_mut() {
             if let Some(action) =
                 packet.decode::<valence::protocol::packets::play::PlayerActionC2s>()
@@ -917,7 +998,12 @@ fn collect_player_packets(
                             permit.phase(),
                             permit.packet_sequence(),
                         );
-                        Some(encoded)
+                        let expectation = if require_action_receipt {
+                            permit.world_commit_expectation()
+                        } else {
+                            None
+                        };
+                        Some((encoded, expectation))
                     }
                     Ok(None) => None,
                     Err(error) => {
@@ -949,7 +1035,9 @@ fn collect_player_packets(
             }
         };
         let queued = match action_permit {
-            Some(permit) => enqueue_inbound_packet(&mut state, generation, frame, Some(permit)),
+            Some((permit, expectation)) => {
+                enqueue_inbound_packet(&mut state, generation, frame, Some(permit), expectation)
+            }
             None => enqueue_inbound_frame(&mut state, generation, frame),
         };
         if queued.is_err() {
@@ -963,7 +1051,7 @@ fn enqueue_inbound_frame(
     generation: u64,
     frame: Vec<u8>,
 ) -> Result<(), String> {
-    enqueue_inbound_packet(state, generation, frame, None)
+    enqueue_inbound_packet(state, generation, frame, None, None)
 }
 
 fn enqueue_inbound_packet(
@@ -971,6 +1059,7 @@ fn enqueue_inbound_packet(
     generation: u64,
     frame: Vec<u8>,
     action_permit: Option<String>,
+    action_world_expectation: Option<M3PlayerActionWorldExpectation>,
 ) -> Result<(), String> {
     let frame_count = state.inbound_to_java.len();
     let queued_bytes = state.inbound_bytes;
@@ -1021,6 +1110,7 @@ fn enqueue_inbound_packet(
     state.inbound_to_java.push_back(InboundPacket {
         frame,
         action_permit,
+        action_world_expectation,
     });
     Ok(())
 }
@@ -1112,6 +1202,9 @@ fn transfer_rust_packets_to_java(
         let Some(packet) = packet else {
             break;
         };
+        if let Some(expectation) = packet.action_world_expectation.as_ref() {
+            runtime.m3_register_player_action_world_expectation(expectation)?;
+        }
         if !runtime.m3_send_player_packet_with_action_permit(
             generation,
             &packet.frame,
@@ -1367,10 +1460,120 @@ mod tests {
     use super::{
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
+        poll_world_snapshot_before_action_deadline, require_player_action_world_receipt,
         valid_frame, world_snapshot_expectation, M3PlayerTransportState,
         M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
         MAX_SESSION_QUEUE_FRAMES,
     };
+    use crate::m3_player_action::{
+        M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE,
+    };
+    use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
+    use std::{
+        cell::RefCell,
+        time::{Duration, Instant},
+    };
+    use uuid::Uuid;
+    use valence::protocol::{
+        packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
+        BlockPos, Direction, VarInt,
+    };
+
+    fn player_action_packet(
+        action: PlayerAction,
+        position: BlockPos,
+        sequence: i32,
+    ) -> PlayerActionC2s {
+        PlayerActionC2s {
+            action,
+            position,
+            direction: Direction::Up,
+            sequence: VarInt(sequence),
+        }
+    }
+
+    #[test]
+    fn unobserved_world_receipt_is_polled_before_expiring_the_action_tracker() {
+        let started_at = Instant::now() - Duration::from_secs(10);
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(1, 70, 2);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+        )
+        .unwrap();
+        tracker
+            .observe(
+                7,
+                player,
+                player_action_packet(PlayerAction::StartDestroyBlock, position, 10),
+                started_at,
+            )
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                player_action_packet(PlayerAction::StopDestroyBlock, position, 11),
+                started_at + Duration::from_millis(10),
+            )
+            .unwrap()
+            .unwrap();
+        let receipt = M3PlayerActionWorldReceipt::new(
+            1,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap();
+        let deadline = started_at + MAX_PLAYER_ACTION_AGE;
+        let snapshot = M3WorldSnapshot::new_at(
+            world_id,
+            epoch,
+            Uuid::from_u128(4),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            receipt,
+            deadline - Duration::from_nanos(1),
+        )
+        .unwrap();
+        assert!(Instant::now() >= deadline);
+
+        let calls = RefCell::new(Vec::new());
+        let (snapshot, deadline_failure) = poll_world_snapshot_before_action_deadline(
+            true,
+            2,
+            || {
+                calls.borrow_mut().push("snapshot");
+                Ok(Some(snapshot))
+            },
+            || {
+                calls.borrow_mut().push("deadline");
+                tracker.check_deadline(Instant::now()).err()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(*calls.borrow(), ["snapshot"]);
+        assert!(deadline_failure.is_none());
+        tracker
+            .confirm_world_snapshot(&snapshot.unwrap())
+            .expect("the on-time snapshot must be confirmed after deadline polling is skipped");
+    }
 
     #[test]
     fn world_snapshot_expectation_requires_the_player_action_probe_and_selects_exact_mode() {
@@ -1386,6 +1589,16 @@ mod tests {
         assert!(world_snapshot_expectation(false, true)
             .unwrap_err()
             .contains("requires the Rust player-action world snapshot probe"));
+    }
+
+    #[test]
+    fn transaction_receipt_mode_requires_the_exact_player_action_probe() {
+        assert!(!require_player_action_world_receipt(false, false).unwrap());
+        assert!(!require_player_action_world_receipt(true, false).unwrap());
+        assert!(require_player_action_world_receipt(true, true).unwrap());
+        assert!(require_player_action_world_receipt(false, true)
+            .unwrap_err()
+            .contains("require the player-action world probe"));
     }
 
     #[test]
@@ -1449,7 +1662,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_frame_limit_then_discards_the_batch_on_overflow() {
-        let mut state = M3PlayerTransportState::new(1, false, None);
+        let mut state = M3PlayerTransportState::new(1, false, None, false);
         let frame = encode_frame(0, &[]).unwrap();
         for _ in 0..MAX_SESSION_QUEUE_FRAMES {
             enqueue_inbound_frame(&mut state, 7, frame.clone()).unwrap();
@@ -1469,7 +1682,7 @@ mod tests {
 
     #[test]
     fn inbound_packet_queue_accepts_exact_byte_limit_then_fails_closed() {
-        let mut state = M3PlayerTransportState::new(1, false, None);
+        let mut state = M3PlayerTransportState::new(1, false, None, false);
         let largest_frame = encode_frame(0, &vec![0; MAX_PROTOCOL_FRAME_BYTES - 4]).unwrap();
         assert_eq!(largest_frame.len(), MAX_PROTOCOL_FRAME_BYTES);
         assert_eq!(MAX_SESSION_QUEUE_BYTES, 4 * MAX_PROTOCOL_FRAME_BYTES);

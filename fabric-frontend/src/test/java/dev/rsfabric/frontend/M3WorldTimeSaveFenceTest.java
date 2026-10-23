@@ -14,6 +14,7 @@ final class M3WorldTimeSaveFenceTest {
         Object server = new Object();
 
         assertTrue(M3WorldTimeSaveFence.begin(server, 12));
+        assertTrue(M3WorldTimeSaveFence.begin(server, 12));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeServerSave(server, false));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeWorldSave(server));
         assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforePlayerSave(server));
@@ -27,6 +28,80 @@ final class M3WorldTimeSaveFenceTest {
         M3WorldTimeSaveFence.completeDeferredSave(server);
         assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
         assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void carriesDeferredPersistenceAcrossAcknowledgedTicksUntilThePlayerActionReceiptCompletes() {
+        Object server = new Object();
+        Object disconnectedPlayer = new Object();
+        Object removedPlayer = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 31));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeServerSave(server, false));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerSave(server, disconnectedPlayer));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, removedPlayer));
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.HELD_FOR_PLAYER_ACTION,
+                M3WorldTimeSaveFence.acknowledge(server, 31, true));
+        assertEquals(32, M3WorldTimeSaveFence.pendingSequence(server));
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerSaves(server).isEmpty());
+        assertTrue(M3WorldTimeSaveFence.deferredPlayerRemovals(server).isEmpty());
+        assertTrue(M3WorldTimeSaveFence.begin(server, 32));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeWorldSave(server));
+
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
+                M3WorldTimeSaveFence.acknowledge(server, 32));
+        assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
+        assertEquals(List.of(disconnectedPlayer), M3WorldTimeSaveFence.deferredPlayerSaves(server));
+        assertEquals(List.of(removedPlayer), M3WorldTimeSaveFence.deferredPlayerRemovals(server));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.ALLOW, M3WorldTimeSaveFence.beforeServerSave(server, true));
+        M3WorldTimeSaveFence.completeDeferredSave(server);
+        assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void exhaustingTickSequenceWhileCarryingTheFenceQuarantinesPersistence() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, Long.MAX_VALUE));
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REJECTED,
+                M3WorldTimeSaveFence.acknowledge(server, Long.MAX_VALUE, true));
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+    }
+
+    @Test
+    void missingFenceCannotReleasePersistenceWhileAPlayerActionReceiptIsPending() {
+        Object server = new Object();
+
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REJECTED,
+                M3WorldTimeSaveFence.acknowledge(server, 33, true));
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+    }
+
+    @Test
+    void unresolvedReceiptWithoutATickSequenceStillQuarantinesServerPersistence() {
+        Object server = new Object();
+
+        M3WorldTimeSaveFence.reject(server, "injected-unsequenced-server-stop");
+
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+        assertEquals(M3WorldTimeSaveFence.Acknowledgement.REJECTED, M3WorldTimeSaveFence.acknowledge(server, 1));
     }
 
     @Test
@@ -126,6 +201,29 @@ final class M3WorldTimeSaveFenceTest {
         assertEquals(M3WorldTimeSaveFence.Acknowledgement.REJECTED, M3WorldTimeSaveFence.acknowledge(server, 21));
         assertFalse(M3WorldTimeSaveFence.begin(server, 22));
         assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void rejectionWithoutAnArmedFenceQuarantinesEveryPersistencePath() {
+        Object server = new Object();
+        Object player = new Object();
+
+        M3WorldTimeSaveFence.reject(server, 22, "injected-undispatched-action");
+
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(22, M3WorldTimeSaveFence.pendingSequence(server));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeServerSave(server, true));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeWorldSave(server));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforePlayerSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforePlayerSave(server, player));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforePlayerRemoval(server, player));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.QUARANTINE, M3WorldTimeSaveFence.beforeChunkSave(server));
+        assertEquals(M3WorldTimeSaveFence.Acknowledgement.REJECTED, M3WorldTimeSaveFence.acknowledge(server, 22));
+        assertFalse(M3WorldTimeSaveFence.begin(server, 23));
     }
 
     @Test

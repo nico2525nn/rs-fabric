@@ -62,12 +62,32 @@ public final class M3PlayerSessionBridge {
             Object.class,
             long.class,
             long.class,
+            int.class,
+            long.class,
+            String.class,
+            int.class,
+            int.class,
+            String.class,
+            int.class,
             String.class,
             String.class,
             int.class,
             int.class,
             int.class,
             String.class,
+            int.class);
+    private static final Method BEGIN_PLAYER_ACTION_WORLD_COMMIT = bridgeMethod(
+            "beginM3PlayerActionWorldCommit",
+            Object.class,
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class,
             int.class);
 
     private static MinecraftServer boundServer;
@@ -83,11 +103,13 @@ public final class M3PlayerSessionBridge {
     private static int observedStopDestroyPackets;
     private static long observedPlayerActionGeneration;
     private static int observedTargetStateId = -1;
+    private static String observedTargetBlockId;
     private static boolean interactionWorldChangeObserved;
     private static int observedFabricModMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
+    private static MinecraftServer actionReceiptPendingServer;
     private static long pendingActionDeadlineNanos;
     private static boolean actionTransactionCommitObserved;
 
@@ -191,6 +213,10 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        if (actionReceiptPendingServer == server) {
+            M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");
+            actionReceiptPendingServer = null;
+        }
         if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")) {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY generation=%d start_packets=%d stop_packets=%d "
@@ -214,10 +240,16 @@ public final class M3PlayerSessionBridge {
     }
 
     public static void resetPlayerActionProbe() {
+        MinecraftServer unresolvedServer = actionReceiptPendingServer;
+        if (unresolvedServer != null) {
+            M3WorldTimeSaveFence.reject(unresolvedServer, "player-action-probe-reset-with-unresolved-receipt");
+            actionReceiptPendingServer = null;
+        }
         observedStartDestroyPackets = 0;
         observedStopDestroyPackets = 0;
         observedPlayerActionGeneration = 0;
         observedTargetStateId = -1;
+        observedTargetBlockId = null;
         interactionWorldChangeObserved = false;
         observedFabricModMutations = 0;
         injectedWorldSnapshotSequenceMismatch = false;
@@ -305,6 +337,14 @@ public final class M3PlayerSessionBridge {
                     error.getClass().getSimpleName());
             return "";
         }
+    }
+
+    static boolean playerActionTransactionProbeEnabled() {
+        return Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
+    }
+
+    public static boolean playerActionWorldReceiptPending(MinecraftServer server) {
+        return server != null && actionReceiptPendingServer == server;
     }
 
     /** Called by the opt-in Mixin on the exact handler retained for the Rust transport session. */
@@ -403,8 +443,10 @@ public final class M3PlayerSessionBridge {
                         "M3 player action target is not on the bound player's six-block view ray: " + lookedAt);
             }
             observedTargetStateId = targetStateId;
+            observedTargetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
             if (transactionProbe) {
                 pendingActionStart = transaction;
+                actionReceiptPendingServer = server;
                 pendingActionDeadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
                         transaction.maxAgeMillis());
             }
@@ -420,11 +462,15 @@ public final class M3PlayerSessionBridge {
             if (transactionProbe) {
                 pendingActionCommit = transaction;
                 pendingActionStart = null;
+                beginRustPlayerActionWorldCommit(server, player, transaction);
             }
         } else if (abort) {
             if (transactionProbe) {
                 pendingActionStart = null;
                 pendingActionCommit = null;
+                if (actionReceiptPendingServer == server) {
+                    actionReceiptPendingServer = null;
+                }
                 pendingActionDeadlineNanos = 0;
                 System.out.printf(
                         "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_ABORTED generation=%d uuid=%s "
@@ -482,6 +528,39 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    private static void beginRustPlayerActionWorldCommit(
+            MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (tickSequence <= 0) {
+            throw new IllegalStateException("M3 Rust player-action mutation has no active staged tick permit");
+        }
+        if (!M3WorldTimeSaveFence.begin(server, tickSequence)) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-save-fence-unavailable");
+            throw new IllegalStateException("M3 Rust player-action mutation has no active tick save fence");
+        }
+        try {
+            if (!Boolean.TRUE.equals(invoke(
+                    BEGIN_PLAYER_ACTION_WORLD_COMMIT,
+                    server,
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey().toString(),
+                    transaction.sessionGeneration(),
+                    player.getUuid().toString(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    transaction.startPacketSequence(),
+                    transaction.packetSequence()))) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-dispatch-rejected");
+                throw new IllegalStateException("Rust rejected the exact M3 player-action commit dispatch");
+            }
+        } catch (ReflectiveOperationException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-bridge-failed");
+            throw new IllegalStateException("M3 player-action commit could not reach Rust", error);
+        }
+    }
+
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
     public static void afterServerTick(MinecraftServer server, long tickSequence) {
         if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || interactionWorldChangeObserved) {
@@ -498,7 +577,9 @@ public final class M3PlayerSessionBridge {
         if (Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
                 && (pendingActionStart != null || pendingActionCommit != null)
                 && System.nanoTime() >= pendingActionDeadlineNanos) {
-            throw new IllegalStateException("M3 Java player-action transaction exceeded its monotonic deadline");
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-transaction-deadline-expired");
+            server.stop(false);
+            return;
         }
         if (observedStartDestroyPackets == 0 || observedStopDestroyPackets == 0) {
             return;
@@ -506,14 +587,16 @@ public final class M3PlayerSessionBridge {
         if (player.getWorld() != server.getOverworld()
                 || player.networkHandler == null
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player) {
-            throw new IllegalStateException("M3 player/world authority changed during a block interaction");
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-authority-changed");
+            server.stop(false);
+            return;
         }
         var state = server.getOverworld().getBlockState(target);
         if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             if (observedFabricModMutations != 1 || !state.isOf(Blocks.GOLD_BLOCK)) {
-                throw new IllegalStateException("M3 Fabric Mod callback did not produce exactly one gold block"
-                        + " callbackCount=" + observedFabricModMutations
-                        + " finalState=" + state);
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-fabric-result-mismatch");
+                server.stop(false);
+                return;
             }
         } else if (!state.isAir()) {
             return;
@@ -521,6 +604,7 @@ public final class M3PlayerSessionBridge {
         String dimension = server.getOverworld().getRegistryKey().getValue().toString();
         String blockId = Registries.BLOCK.getId(state.getBlock()).toString();
         int blockStateId = Block.STATE_IDS.getRawId(state);
+        M3PlayerActionTransaction snapshotTransaction = null;
         if (Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)) {
             M3PlayerActionTransaction transaction = pendingActionCommit;
             if (transaction == null
@@ -529,9 +613,17 @@ public final class M3PlayerSessionBridge {
                     || !transaction.dimension().equals(dimension)
                     || !transaction.position().equals(target)
                     || !transaction.resultBlock().equals(blockId)) {
-                throw new IllegalStateException(
-                        "M3 Java world result does not match the pending Rust player-action transaction");
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-result-mismatch");
+                System.err.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_REJECTED sequence=%d operation_sequence=%s position=%s result=%s%n",
+                        tickSequence,
+                        transaction == null ? "missing" : Long.toString(transaction.operationSequence()),
+                        target,
+                        blockId);
+                server.stop(false);
+                return;
             }
+            snapshotTransaction = transaction;
             actionTransactionCommitObserved = true;
             pendingActionCommit = null;
             pendingActionDeadlineNanos = 0;
@@ -587,6 +679,13 @@ public final class M3PlayerSessionBridge {
                     server,
                     snapshotSequence,
                     boundGeneration,
+                    snapshotTransaction == null ? 0 : 1,
+                    snapshotTransaction == null ? 0 : snapshotTransaction.operationSequence(),
+                    snapshotTransaction == null ? "" : snapshotTransaction.idempotencyKey().toString(),
+                    snapshotTransaction == null ? 0 : snapshotTransaction.startPacketSequence(),
+                    snapshotTransaction == null ? 0 : snapshotTransaction.packetSequence(),
+                    snapshotTransaction == null ? "" : observedTargetBlockId,
+                    snapshotTransaction == null ? -1 : observedTargetStateId,
                     player.getUuid().toString(),
                     dimension,
                     target.getX(),
@@ -594,6 +693,7 @@ public final class M3PlayerSessionBridge {
                     target.getZ(),
                     blockId,
                     blockStateId))) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-rejected");
                 System.err.printf(
                         "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
                                 + "generation=%d position=%s%n",
@@ -604,7 +704,11 @@ public final class M3PlayerSessionBridge {
                 server.stop(false);
                 return;
             }
+            if (snapshotTransaction != null && actionReceiptPendingServer == server) {
+                actionReceiptPendingServer = null;
+            }
         } catch (ReflectiveOperationException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-bridge-failed");
             System.err.printf(
                     "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
                             + "generation=%d reason=%s%n",

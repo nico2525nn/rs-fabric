@@ -105,7 +105,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         )
 
     def test_login_probe_matches_automatic_block_update_to_server_spawned_view(self):
-        position = (0, 65, 2)
+        position = (0, 65, 1)
         update_body = (
             phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
             + phase1.encoded_block_position(position)
@@ -145,9 +145,9 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 expect_block_update="auto",
             )
 
-        self.assertEqual((0, 65, 2), tuple(result["expectedBlockUpdate"]))
+        self.assertEqual((0, 65, 1), tuple(result["expectedBlockUpdate"]))
         self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
-        self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 2) packet_id=10 state_id=95", output.getvalue())
+        self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 1) packet_id=10 state_id=95", output.getvalue())
 
     def test_inventory_decoder_requires_exact_persisted_item_and_player_screen_slot(self):
         item_id = 731
@@ -203,7 +203,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
     def test_player_action_target_uses_the_server_authoritative_position_and_rotation(self):
         self.assertEqual(
-            (-3, 155, 8),
+            (-3, 155, 7),
             phase1.player_action_target_from_view((-2.5, 154.0, 6.5), (0.0, 0.0)),
         )
         with self.assertRaisesRegex(ValueError, "non-finite"):
