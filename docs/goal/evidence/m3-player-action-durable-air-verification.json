@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "product-verified-pr-168-ledger-corrections-pushed-final-exact-head-review-pending",
-  "captured_at_utc": "2026-10-23T19:19:31Z",
+  "captured_at_utc": "2026-10-23T19:21:20Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -153,8 +153,6 @@
       ]
     },
     "corrected_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
-    "head_before_final_ledger_commit": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
-    "head_before_final_ledger_tree": "44c9fac0c0757418fce4f76d020171b00ec8e7d3",
     "corrected_product_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
     "corrective_source_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
     "corrective_source_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
@@ -193,6 +191,19 @@
         ],
         "source_or_test_findings": 0,
         "status": "documentation findings corrected in follow-up commit; next exact head requires independent re-review"
+      },
+      {
+        "head": "11471e8191ae9f64c926f4dbec162744d1a604b2",
+        "tree": "ec47481032acced3723f7fffb2e8e2a157690eec",
+        "score_10": 6,
+        "actionable_findings": {
+          "P3": 1
+        },
+        "details": [
+          "Evidence field names conflated the corrective source parent with the parent of a later ledger commit."
+        ],
+        "source_or_test_findings": 0,
+        "status": "ancestry fields corrected in a docs-only follow-up; exact-head review pending"
       }
     ],
     "body_refreshed_at_utc": "2026-10-23T19:14:19Z",
@@ -205,13 +216,20 @@
     "body_refreshed_for_tree": "bba24cceec7e3716b4579d495f3f6fa7470437a3",
     "ledger_head_at_body_refresh": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
     "final_review_state": "ledger-findings-corrected-follow-up-exact-head-review-pending",
-    "last_reviewed_head": "7d3cdd7b6261475001bee323bc29460c86e58ff7",
-    "last_reviewed_tree": "219be0a5f254fac02ea2d6acc3d92c13fbd7b8eb",
-    "last_review_score_10": 5,
+    "last_reviewed_head": "11471e8191ae9f64c926f4dbec162744d1a604b2",
+    "last_reviewed_tree": "ec47481032acced3723f7fffb2e8e2a157690eec",
+    "last_review_score_10": 6,
     "last_review_actionable_findings": {
-      "P2": 1,
-      "P3": 1
-    }
+      "P3": 1,
+      "details": [
+        "Evidence JSON misnamed e3fb764… / 44c9fac… as the head before the final ledger commit; these are the parent of corrective source commit 1077686…. The first post-fix ledger commit 4777753… instead has source commit 1077686… / tree b3a1181… as its parent. Fields renamed and both ancestry relationships made explicit."
+      ]
+    },
+    "corrective_source_parent_commit": "e3fb764ba0f29d21fc14f6044f9858ecf5d3b1a6",
+    "corrective_source_parent_tree": "44c9fac0c0757418fce4f76d020171b00ec8e7d3",
+    "first_postfix_ledger_commit": "47777538aa23f102c40730cd79239e9a7d6482da",
+    "first_postfix_ledger_parent_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+    "first_postfix_ledger_parent_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5"
   },
   "setup_attempts_not_counted": [
     {
