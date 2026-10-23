@@ -145,6 +145,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 System.out.println(
                         "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
                                 + "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false");
+                // Rust-owned time skips the marker-chunk fixture entirely. Player-session
+                // probes still need registry IDs before the smoke client opens its session.
+                M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
             } else {
                 BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
                 if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
