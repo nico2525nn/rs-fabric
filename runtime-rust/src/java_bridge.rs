@@ -375,7 +375,7 @@ fn m3_player_action_persistence_jvm_options(
         (Some("seed"), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during seed"
         )),
-        (Some("reload"), Some(position)) => {
+        (Some(phase @ ("reload" | "reload-glass" | "reload-gold")), Some(position)) => {
             let coordinates = position
                 .split(',')
                 .map(str::parse::<i32>)
@@ -393,18 +393,18 @@ fn m3_player_action_persistence_jvm_options(
                 ));
             }
             Ok(vec![
-                "-Drsfabric.m3.playerActionPersistenceProbe=reload".into(),
+                format!("-Drsfabric.m3.playerActionPersistenceProbe={phase}"),
                 format!(
                     "-Drsfabric.m3.playerActionPersistencePosition={},{},{}",
                     coordinates[0], coordinates[1], coordinates[2]
                 ),
             ])
         }
-        (Some("reload"), None) => Err(format!(
+        (Some("reload" | "reload-glass" | "reload-gold"), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, or `reload`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-glass`, or `reload-gold`"
         )),
     }
 }
@@ -1956,6 +1956,8 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
         } = probes;
+        let m3_player_action_durable_commit_probe =
+            std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
@@ -1991,6 +1993,14 @@ impl JavaCallbackRuntime {
         }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
+        }
+        if m3_player_action_durable_commit_probe
+            && (!m3_rust_world_time_probe || !m3_java_world_authority_probe)
+        {
+            return Err(
+                "M3 player-action durability requires Rust world time and Java tick dispatch authority"
+                    .into(),
+            );
         }
         if m3_rust_world_time_finish_failure_probe && !m3_rust_world_time_probe {
             return Err("M3 world-time finish-failure probe requires Rust-owned world time".into());
@@ -2197,6 +2207,9 @@ impl JavaCallbackRuntime {
             if m3_rust_world_time_probe {
                 jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
             }
+            if m3_player_action_durable_commit_probe {
+                jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
+            }
             jvm_options.extend(m3_world_time_test_injection_jvm_options(
                 m3_rust_world_time_probe,
                 std::env::var(M3_WORLD_TIME_FINISH_FAILURE_ENV)
@@ -2396,7 +2409,13 @@ impl JavaCallbackRuntime {
         retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         let m3_tick_gate = if m3_tick_gate_probe {
             Some(
-                if m3_rust_world_time_probe {
+                if m3_player_action_durable_commit_probe {
+                    M3TickGate::new_rust_world_time_player_commit_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else if m3_rust_world_time_probe {
                     M3TickGate::new_rust_world_time_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
@@ -4298,7 +4317,11 @@ extern "system" fn m3_record_world_commit_receipt<'local>(
             })();
             match receipt {
                 Ok(()) => {
-                    if sequence == 1 || sequence % 100 == 0 {
+                    if sequence == 1
+                        || sequence % 100 == 0
+                        || std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref()
+                            == Ok("1")
+                    {
                         println!(
                             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED sequence={sequence} revision={revision} live_applied=true durable=false"
                         );
@@ -5599,14 +5622,17 @@ mod m3_player_action_persistence_probe_tests {
                 "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
             ]
         );
-        assert_eq!(
-            m3_player_action_persistence_jvm_options(true, Some("reload"), Some("-206,80,388"))
-                .unwrap(),
-            [
-                "-Drsfabric.m3.playerActionPersistenceProbe=reload",
-                "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
-            ]
-        );
+        for phase in ["reload", "reload-glass", "reload-gold"] {
+            assert_eq!(
+                m3_player_action_persistence_jvm_options(true, Some(phase), Some("-206,80,388"))
+                    .unwrap(),
+                [
+                    format!("-Drsfabric.m3.playerActionPersistenceProbe={phase}"),
+                    "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388".into()
+                ],
+                "reload phase {phase:?} must reach Java unchanged"
+            );
+        }
         assert!(
             m3_player_action_persistence_jvm_options(false, Some("prepare"), Some("0,80,0"))
                 .is_err()
@@ -5624,7 +5650,12 @@ mod m3_player_action_persistence_probe_tests {
             Some("-206,80,388")
         )
         .is_ok());
-        assert!(m3_player_action_persistence_jvm_options(true, Some("reload"), None).is_err());
+        for phase in ["reload", "reload-glass", "reload-gold"] {
+            assert!(
+                m3_player_action_persistence_jvm_options(true, Some(phase), None).is_err(),
+                "reload phase {phase:?} must require a target position"
+            );
+        }
         assert!(m3_player_action_persistence_jvm_options(true, Some("unknown"), None).is_err());
         assert!(m3_player_action_persistence_jvm_options(true, None, Some("0,80,0")).is_err());
     }
@@ -5643,7 +5674,7 @@ mod m3_player_action_persistence_probe_tests {
             "0,320,0",
             "0,-65,0",
         ] {
-            for phase in ["seed", "reload"] {
+            for phase in ["seed", "reload", "reload-glass", "reload-gold"] {
                 assert!(
                     m3_player_action_persistence_jvm_options(true, Some(phase), Some(position))
                         .is_err(),
