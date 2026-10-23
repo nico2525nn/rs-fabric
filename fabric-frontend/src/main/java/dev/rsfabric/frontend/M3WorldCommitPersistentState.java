@@ -276,7 +276,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return stageSnapshot(server, snapshot);
     }
 
-    /** Forces the exact Rust-selected Glass-to-Air intent before Vanilla can write the block. */
+    /** Forces the exact Rust-selected Glass result before Vanilla or its admitted Fabric callback can write. */
     static Snapshot preparePlayerActionCommitIntent(
             MinecraftServer server,
             long tickSequence,
@@ -291,7 +291,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
                 || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !"minecraft:air".equals(transaction.resultBlock())
+                || !("minecraft:air".equals(transaction.resultBlock())
+                        || ("minecraft:gold_block".equals(transaction.resultBlock())
+                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")))
                 || beforeBlockStateId <= 0
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
@@ -306,12 +308,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 player-action write intent has no exact loaded Overworld target");
         }
         BlockState before = world.getBlockState(position);
-        BlockState after = Blocks.AIR.getDefaultState();
+        BlockState after = "minecraft:air".equals(transaction.resultBlock())
+                ? Blocks.AIR.getDefaultState()
+                : Blocks.GOLD_BLOCK.getDefaultState();
+        String afterBlockId = Registries.BLOCK.getId(after.getBlock()).toString();
         int afterBlockStateId = Block.STATE_IDS.getRawId(after);
         if (!before.isOf(Blocks.GLASS)
                 || Block.STATE_IDS.getRawId(before) != beforeBlockStateId
-                || afterBlockStateId != 0) {
-            throw new IllegalStateException("M3 player-action write intent does not match exact Glass and Air states");
+                || !afterBlockId.equals(transaction.resultBlock())
+                || ("minecraft:air".equals(afterBlockId) && afterBlockStateId != 0)
+                || ("minecraft:gold_block".equals(afterBlockId) && afterBlockStateId <= 0)) {
+            throw new IllegalStateException("M3 player-action write intent does not match its exact Glass result");
         }
 
         String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
@@ -337,7 +344,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 transaction.z(),
                 "minecraft:glass",
                 beforeBlockStateId,
-                "minecraft:air",
+                afterBlockId,
                 afterBlockStateId);
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
@@ -355,7 +362,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=%d revision=%d "
                         + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
                         + "dimension=minecraft:overworld position=%d,%d,%d before=minecraft:glass "
-                        + "before_state_id=%d after=minecraft:air after_state_id=0 "
+                        + "before_state_id=%d after=%s after_state_id=%d "
                         + "participant_readback=true file_force=true directory_force=true "
                         + "chunk_save_held_until_ack=true before_vanilla_write=true digest=%s%n",
                 staged.sequence(),
@@ -367,6 +374,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 staged.y(),
                 staged.z(),
                 staged.beforeBlockStateId(),
+                staged.afterBlockId(),
+                staged.afterBlockStateId(),
                 staged.digest());
         return staged;
     }
@@ -389,11 +398,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
                 || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !"minecraft:air".equals(transaction.resultBlock())
+                || !("minecraft:air".equals(transaction.resultBlock())
+                        || ("minecraft:gold_block".equals(transaction.resultBlock())
+                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")))
                 || !"minecraft:glass".equals(beforeBlockId)
-                || !"minecraft:air".equals(afterBlockId)
+                || !transaction.resultBlock().equals(afterBlockId)
                 || beforeBlockStateId <= 0
-                || afterBlockStateId != 0
+                || ("minecraft:air".equals(afterBlockId) && afterBlockStateId != 0)
+                || ("minecraft:gold_block".equals(afterBlockId) && afterBlockStateId <= 0)
                 || !M3PlayerSessionBridge.hasConsumedDurablePlayerActionWrite(server, transaction)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
@@ -408,8 +420,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 player-action durable commit has no exact loaded Overworld target");
         }
         BlockState live = world.getBlockState(position);
-        if (!live.isAir() || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
-            throw new IllegalStateException("M3 player-action durable commit does not match the exact live Air result");
+        if (!Registries.BLOCK.getId(live.getBlock()).toString().equals(afterBlockId)
+                || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
+            throw new IllegalStateException("M3 player-action durable commit does not match its exact live result");
         }
         String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
         UUID tickKey = parseUuid(tickIdempotencyKey, "active tick idempotency key");
@@ -1091,6 +1104,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         expectedMarkerPosition,
                         rollback.beforeBlockId(),
                         rollback.beforeBlockStateId());
+        boolean matchesFabricMutationIntermediate = "minecraft:glass".equals(pending.beforeBlockId())
+                && "minecraft:gold_block".equals(pending.afterBlockId())
+                && liveBlockMatches(world, expectedMarkerPosition, "minecraft:air", 0);
 
         if (matchesCommitted) {
             // The serializer did not advance the marker beyond its prior known saved state.
@@ -1122,6 +1138,26 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                             + "live_matches=initial-before%n",
                     pending.revision());
             return null;
+        }
+        if (matchesFabricMutationIntermediate) {
+            BlockState rollbackState = Blocks.GLASS.getDefaultState();
+            if (Block.STATE_IDS.getRawId(rollbackState) != pending.beforeBlockStateId()
+                    || !world.setBlockState(expectedMarkerPosition, rollbackState, 3)
+                    || !liveBlockMatches(
+                            world,
+                            expectedMarkerPosition,
+                            pending.beforeBlockId(),
+                            pending.beforeBlockStateId())) {
+                throw new IllegalStateException("M3 interrupted Fabric callback could not restore its Glass baseline");
+            }
+            encodedPendingReceipt = "";
+            encodedRollbackReceipt = "";
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rolled-back-fabric-intermediate "
+                            + "revision=%d live_matches=air restored=minecraft:glass state_id=%d%n",
+                    pending.revision(),
+                    pending.beforeBlockStateId());
+            return committed;
         }
         throw new IllegalStateException(
                 "M3 pending commit matches neither its previous saved state nor its candidate chunk state");

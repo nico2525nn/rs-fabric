@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-23T20:52:16Z",
+  "status": "candidate_unmerged_review_pending",
+  "branch": "goal/m3-rust-authority-next-ext4",
+  "base": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
+  "source_identity_recorded_after_commit": false,
+  "integration": {
+    "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "java_runtime": "17",
+    "protocol": 763,
+    "outcome": "pass",
+    "exit_code": 0,
+    "position": [233, 65, 514],
+    "state_sequence": [
+      {"block": "minecraft:glass", "state_id": 519, "writer": "vanilla-break"},
+      {"block": "minecraft:air", "state_id": 0, "writer": "vanilla-break"},
+      {"block": "minecraft:gold_block", "state_id": 2091, "writer": "PlayerBlockBreakEvents.AFTER"}
+    ],
+    "same_world_identity_sha256": "78829d1108ad5956627446d1fcbce820455a647fc60b02a37cdde762b49a6c22",
+    "reload_server_state_id": 2091,
+    "reload_protocol_client_state_id": 2091,
+    "final_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+    "log": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-local-minecraft-ext4-final5.log",
+      "bytes": 190853,
+      "sha256": "4776410b32b3df4868aab683787770ef727bad42a8a1be0ba1a9b6c2c1ce0762"
+    }
+  },
+  "local_tests": {
+    "gradle": {"result": "pass", "junit_tests": 319, "suites": 50, "failures": 0, "errors": 0, "skipped": 0},
+    "rust_default": {"library_passed": 305, "library_ignored": 1, "runtime_binary_passed": 15, "doc_passed": 1},
+    "rust_jvm_callback": {"library_passed": 272, "library_ignored": 1, "runtime_binary_passed": 4, "cli_gate_passed": 1, "doc_passed": 1},
+    "python": {
+      "command": "python3 scripts/test_phase4_smoke.py",
+      "passed": 100,
+      "result": "pass",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-fabric-callback-python-tests.log",
+      "log_sha256": "14918d9bc485f0701a313add4695a88b59c55dddd7713b2b549867b5edb69957"
+    },
+    "rustfmt": {"command": "cargo fmt --all --check", "result": "pass"},
+    "diff_check": {"command": "git diff --check", "result": "pass"}
+  },
+  "hosted_actions": "not_used",
+  "cleanup": {
+    "completed_at_utc": "2026-10-23T20:55:24Z",
+    "cargo_clean_removed_files": 3997,
+    "cargo_clean_reported_size": "3.9 GiB (Cargo output)",
+    "ownership_marked_scenario_directories_removed": 6,
+    "gradle_clean": "pass",
+    "task_specific_gradle_and_tmp_caches_removed": true,
+    "filesystem": "/",
+    "free_bytes_before": 97864142848,
+    "free_bytes_after": 102217666560,
+    "free_bytes_increase": 4353523712,
+    "large_tmp_output": false
+  },
+  "scope_limits": [
+    "This is one opt-in synthetic Fabric callback probe and one offline Protocol 763 test identity.",
+    "Vanilla/Java remains the physical world writer.",
+    "The interrupted-Air recovery branch was not tested with a crash injected between the Vanilla write and Fabric callback.",
+    "This does not prove arbitrary Fabric, Mixin, Create, production Rust physical mutation, sole production world authority, or M3 completion."
+  ],
+  "cleanup_pending_at_capture": false
+}
