@@ -25,7 +25,7 @@ impl M3WorldTimePhase {
         }
     }
 
-    fn parse(value: &str) -> Result<Self, String> {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
         match value {
             "game" => Ok(Self::GameTime),
             "day" => Ok(Self::DayTime),
