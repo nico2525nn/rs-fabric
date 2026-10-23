@@ -3041,7 +3041,7 @@ A final self-audit found that PID plus a process-local counter could reuse a sta
 | Dedicated Cargo output cleanup | `cargo clean --manifest-path runtime-rust/Cargo.toml` after all Rust processes exited | Removed 3,129 files; Cargo reported 2.7 GiB. The target had 2,922,822,580 logical bytes; D free space increased from 267,623,862,272 to 270,091,632,640 bytes (2,467,770,368 recovered). Log `/run/media/nico/d/学校/app/rs-fabric-cache/logs/goal/pr-147-cargo-clean-final.log`; SHA-256 `6a028cd53de08e4b304448fb9defafc8bb9979ae9c288330d816ac1bdff50dfb`. |
 | Task temporary configuration | `TMPDIR=/home/nico/.cache/rs-fabric-pr147-corrected/tmp`; `XDG_CACHE_HOME=/home/nico/.cache/rs-fabric-pr147-corrected-xdg` | Both task-owned roots were deleted after testing. No large output used `/tmp`. Final ledger `/run/media/nico/d/学校/app/rs-fabric-cache/cleanup-ledger/2026-10-23-pr147-rust-target-cleanup-final.json`; SHA-256 `7e3c97e0717191f572eee7e2ecfc4fa773b7ff97dc36b237f36c6c5e7e68030e`. The earlier ledger without `-final` records the superseded pre-UUID run. |
 
-The PR remains test-infrastructure-only and awaits independent exact-head review after the UUID correction. It does not prove production Rust world mutation, sole-writer behavior, or M3–M12 acceptance.
+Historical pre-review checkpoint, superseded by the final zero-finding exact-head review and merge recorded below: at that point the PR awaited independent review after the UUID correction. It remained test-infrastructure-only and did not prove production Rust world mutation, sole-writer behavior, or M3–M12 acceptance.
 
 ## PR #147 strict-review remediation and unified fixture cleanup — 2026-10-23
 
