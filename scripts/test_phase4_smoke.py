@@ -48,6 +48,10 @@ m3_rust_world_time_evidence_matches = smoke_module.m3_rust_world_time_evidence_m
 m3_rust_world_time_mode_sequence_supported = smoke_module.m3_rust_world_time_mode_sequence_supported
 phase4_runtime_mode = smoke_module.phase4_runtime_mode
 m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
+m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
+m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
+m3_player_action_persistence_probe_phase = smoke_module.m3_player_action_persistence_probe_phase
+m3_player_action_expected_result_state_id = smoke_module.m3_player_action_expected_result_state_id
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
 m3_player_expected_glass_state_id = smoke_module.m3_player_expected_glass_state_id
@@ -628,6 +632,18 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
 
+        fabric_modes = selected_smoke_modes(m3_rust_player_action_durable_fabric_mod_commit=True)
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            fabric_modes,
+        )
+        self.assertTrue(smoke_module.m3_rust_world_time_mode_sequence_supported(fabric_modes))
+        self.assertTrue(smoke_module.m3_java_world_authority_mode_sequence_supported(fabric_modes))
+
     def test_durable_player_action_seed_expects_air_after_the_vanilla_mutation(self):
         self.assertEqual(
             "minecraft:air",
@@ -643,6 +659,104 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(
             "minecraft:gold_block",
             m3_player_action_expected_result(smoke_module.M3_PLAYER_FABRIC_MOD_MODE),
+        )
+        self.assertEqual(
+            "minecraft:gold_block",
+            m3_player_action_expected_result(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                durable_commit=True,
+                fabric_mod=True,
+            ),
+        )
+
+    def test_player_action_client_result_state_matches_durable_fabric_callback(self):
+        air_registry = [
+            "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:air state_id=0"
+        ]
+        gold_registry = [
+            "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT "
+            "block=minecraft:gold_block state_id=1729"
+        ]
+
+        self.assertEqual(
+            0,
+            m3_player_action_expected_result_state_id(
+                air_registry,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                durable_commit=True,
+            ),
+        )
+        self.assertEqual(
+            1729,
+            m3_player_action_expected_result_state_id(
+                gold_registry,
+                smoke_module.M3_PLAYER_FABRIC_MOD_MODE,
+            ),
+        )
+        self.assertEqual(
+            1729,
+            m3_player_action_expected_result_state_id(
+                gold_registry,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                durable_commit=True,
+                durable_fabric_mod_commit=True,
+            ),
+        )
+        self.assertTrue(
+            m3_durable_fabric_callback_enabled(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                durable_fabric_mod_commit=True,
+            )
+        )
+        self.assertFalse(
+            m3_durable_fabric_callback_enabled(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                durable_fabric_mod_commit=True,
+            )
+        )
+        self.assertEqual(
+            "minecraft:gold_block",
+            m3_player_action_persistence_expected_block(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                durable_commit=True,
+                durable_fabric_mod_commit=True,
+            ),
+        )
+        self.assertEqual(
+            "minecraft:air",
+            m3_player_action_persistence_expected_block(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                durable_commit=True,
+            ),
+        )
+        self.assertEqual(
+            "minecraft:glass",
+            m3_player_action_persistence_expected_block(
+                smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE,
+                durable_commit=True,
+                durable_crash_phase="queued-reload",
+            ),
+        )
+        self.assertEqual(
+            "reload-gold",
+            m3_player_action_persistence_probe_phase(
+                None,
+                durable_fabric_mod_commit=True,
+            ),
+        )
+        self.assertEqual(
+            "reload",
+            m3_player_action_persistence_probe_phase(
+                None,
+                durable_fabric_mod_commit=False,
+            ),
+        )
+        self.assertEqual(
+            "reload-glass",
+            m3_player_action_persistence_probe_phase(
+                "queued-reload",
+                durable_fabric_mod_commit=True,
+            ),
         )
 
     def test_action_persistence_manifest_requires_exact_bounded_saved_state_identity(self):
@@ -766,9 +880,54 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "exact post-flush"):
             m3_player_action_durable_commit_evidence(duplicate)
 
+        gold_lines = []
+        for line in lines:
+            if line.startswith((
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ",
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+            )):
+                line = line.replace(
+                    "after=minecraft:air after_state_id=0",
+                    "after=minecraft:gold_block after_state_id=2091",
+                )
+            elif line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "):
+                line = line.replace(
+                    "result=minecraft:air state_id=0",
+                    "result=minecraft:gold_block state_id=2091",
+                )
+            elif line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED "):
+                line = line.replace(
+                    "position=BlockPos{x=-206, y=80, z=388} before=",
+                    "position=BlockPos{x=-206, y=80, z=388} phase=vanilla_break before=",
+                )
+            gold_lines.append(line)
+        callback_write = (
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} phase=fabric_callback before=minecraft:air "
+            "before_state_id=0 after=minecraft:gold_block after_state_id=2091 single_use=true "
+            "callback=PlayerBlockBreakEvents.AFTER physical_writer=vanilla-server-world "
+            "wal_forced_before_write=true"
+        )
+        gold_lines.insert(3, callback_write)
+        self.assertEqual(
+            (41, 1, "a" * 64),
+            m3_player_action_durable_commit_evidence(
+                gold_lines,
+                expected_result_block="minecraft:gold_block",
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "both writes"):
+            m3_player_action_durable_commit_evidence(
+                [line for line in gold_lines if line != callback_write],
+                expected_result_block="minecraft:gold_block",
+            )
+
     def test_durable_action_reload_restores_exact_rust_revision_before_tick(self):
         manifest = {
             "position": [-206, 80, 388],
+            "block": "minecraft:air",
             "state_id": 0,
             "commit_sequence": 41,
             "commit_revision": 1,
@@ -796,6 +955,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 ],
                 manifest,
             )
+
+    def test_durable_fabric_reload_restores_exact_gold_revision_before_tick(self):
+        manifest = {
+            "position": [-206, 80, 388],
+            "block": "minecraft:gold_block",
+            "state_id": 2091,
+            "commit_sequence": 41,
+            "commit_revision": 1,
+            "commit_digest": "a" * 64,
+        }
+        lines = [
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
+            "world_id=00000000-0000-0000-0000-000000000001 sequence=41 revision=1 "
+            "dimension=minecraft:overworld position=-206,80,388 after=minecraft:gold_block "
+            "after_state_id=2091 digest=" + "a" * 64,
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
+        ]
+        self.assertEqual((41, 1), m3_player_action_durable_baseline_evidence(lines, manifest))
 
     def test_action_persistence_manifest_reader_rejects_duplicate_keys_and_symlinks(self):
         manifest = {

@@ -13,12 +13,22 @@ final class M3PlayerActionBlockWriteIntent {
 
     private final Object targetWorld;
     private final BlockPos targetPosition;
-    private volatile boolean prepared;
-    private volatile boolean consumed;
+    private final boolean requiresFabricCallbackWrite;
+    private Stage stage = Stage.UNPREPARED;
 
-    M3PlayerActionBlockWriteIntent(Object targetWorld, BlockPos targetPosition) {
+    private enum Stage {
+        UNPREPARED,
+        VANILLA_WRITE_PENDING,
+        FABRIC_CALLBACK_WRITE_PENDING,
+        FABRIC_CALLBACK_WRITE_ARMED,
+        COMPLETE,
+        INVALID
+    }
+
+    M3PlayerActionBlockWriteIntent(Object targetWorld, BlockPos targetPosition, boolean requiresFabricCallbackWrite) {
         this.targetWorld = Objects.requireNonNull(targetWorld, "targetWorld");
         this.targetPosition = Objects.requireNonNull(targetPosition, "targetPosition").toImmutable();
+        this.requiresFabricCallbackWrite = requiresFabricCallbackWrite;
     }
 
     Route route(Object candidateWorld, BlockPos candidatePosition) {
@@ -29,27 +39,51 @@ final class M3PlayerActionBlockWriteIntent {
                 : Route.PASS_THROUGH_TO_VANILLA;
     }
 
-    boolean prepared() {
-        return prepared;
+    synchronized boolean prepared() {
+        return stage != Stage.UNPREPARED && stage != Stage.INVALID;
     }
 
-    boolean consumed() {
-        return consumed;
+    synchronized boolean consumed() {
+        return stage == Stage.COMPLETE;
     }
 
-    void markPrepared() {
-        prepared = true;
+    synchronized boolean fabricCallbackWriteArmed() {
+        return stage == Stage.FABRIC_CALLBACK_WRITE_ARMED;
     }
 
-    void consume() {
-        if (!prepared || consumed) {
-            throw new IllegalStateException("M3 player-action write permit is not available");
+    synchronized boolean stageForExpectedResultIsVanillaOnly() {
+        return !requiresFabricCallbackWrite;
+    }
+
+    synchronized void markPrepared() {
+        if (stage != Stage.UNPREPARED) {
+            throw new IllegalStateException("M3 player-action write permit cannot be prepared twice");
         }
-        consumed = true;
+        stage = Stage.VANILLA_WRITE_PENDING;
     }
 
-    void invalidate() {
-        prepared = false;
-        consumed = false;
+    synchronized void consumeVanillaWrite() {
+        if (stage != Stage.VANILLA_WRITE_PENDING) {
+            throw new IllegalStateException("M3 player-action Vanilla write permit is not available");
+        }
+        stage = requiresFabricCallbackWrite ? Stage.FABRIC_CALLBACK_WRITE_PENDING : Stage.COMPLETE;
+    }
+
+    synchronized void armFabricCallbackWrite() {
+        if (!requiresFabricCallbackWrite || stage != Stage.FABRIC_CALLBACK_WRITE_PENDING) {
+            throw new IllegalStateException("M3 player-action Fabric callback write is not available");
+        }
+        stage = Stage.FABRIC_CALLBACK_WRITE_ARMED;
+    }
+
+    synchronized void consumeFabricCallbackWrite() {
+        if (stage != Stage.FABRIC_CALLBACK_WRITE_ARMED) {
+            throw new IllegalStateException("M3 player-action Fabric callback write permit is not armed");
+        }
+        stage = Stage.COMPLETE;
+    }
+
+    synchronized void invalidate() {
+        stage = Stage.INVALID;
     }
 }
