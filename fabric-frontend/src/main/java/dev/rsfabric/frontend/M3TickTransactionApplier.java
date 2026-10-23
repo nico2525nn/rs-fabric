@@ -330,6 +330,13 @@ public final class M3TickTransactionApplier {
         }
 
         interactionPosition = null;
+        reportPlayerInteractionExpectedBlockStates();
+        return position;
+    }
+
+    /** Reports registry IDs needed before a Rust-bound player can be opened by the smoke client. */
+    static void reportPlayerInteractionExpectedBlockStates() {
+        String persistenceMode = System.getProperty(PLAYER_PERSISTENCE_PROBE, "");
         if (Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || !persistenceMode.isEmpty()) {
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
@@ -344,7 +351,6 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:gold_block state_id=%d%n",
                     resultStateId);
         }
-        return position;
     }
 
     /** Encodes the exact ordered loaded dimensions before Rust admits this tick. */

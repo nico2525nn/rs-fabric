@@ -99,6 +99,20 @@ M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES = (
         M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
     ),
 )
+M3_RUST_WORLD_TIME_MODE_SEQUENCES = (
+    ("m3-tick-gate",),
+    (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+    (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE),
+    ("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
+    (M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE, M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE),
+    (M3_PLAYER_FABRIC_MOD_MODE,),
+)
+
+
+def m3_rust_world_time_mode_sequence_supported(modes):
+    return modes in M3_RUST_WORLD_TIME_MODE_SEQUENCES
+
+
 M3_WORLD_TICK_DOMAIN_IDS = (
     "world_border",
     "weather",
@@ -3027,8 +3041,8 @@ def launch_scenario(
         "phase10" if mode in ("phase10-restart", "phase11")
         else M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
         if rust_world_time_callback_write or rust_world_time_finish_failure or rust_world_time_state_divergence_failure
-        else "m3-rust-world-time" if rust_world_time_domain
         else "m3-rust-player-session" if mode in (M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES)
+        else "m3-rust-world-time" if rust_world_time_domain
         else mode
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
@@ -4818,7 +4832,9 @@ def launch_scenario(
                 raise AssertionError(f"M3 world-phase count is missing or malformed: {phase_count_line}")
             rust_grants, java_acks = map(int, gate_counts.groups()[1:3])
             start_ticks, end_ticks = map(int, observer_counts.groups())
-            if mode == "m3-rust-player-session":
+            if mode == "m3-rust-player-session" or (
+                rust_world_time_domain and mode == M3_PLAYER_FABRIC_MOD_MODE
+            ):
                 rust_clock = re.search(
                     r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
                     r"rust_grants=(\d+) java_acks=(\d+) failure=None "
@@ -4848,7 +4864,7 @@ def launch_scenario(
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
                 world_dispatch_evidence_matches = m3_world_dispatch_evidence_matches(seen, java_acks)
                 if (
-                    mode != "m3-tick-gate"
+                    mode not in ("m3-tick-gate", M3_PLAYER_FABRIC_MOD_MODE)
                     or rust_grants < 40
                     or java_acks != rust_grants
                     or start_ticks != java_acks
@@ -7251,13 +7267,7 @@ def run_smoke(
             "--m3-player-persistence or --m3-player-action-persistence "
             "(persist glass baseline, restart and verify, break, then restart and verify air)"
         )
-    if m3_rust_world_time_domain and modes not in (
-        ("m3-tick-gate",),
-        (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
-        (M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE),
-        ("m3-tick-gate", M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
-        (M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE, M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE),
-    ):
+    if m3_rust_world_time_domain and not m3_rust_world_time_mode_sequence_supported(modes):
         raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
     if (
         m3_rust_world_time_finish_failure
@@ -7549,6 +7559,7 @@ def run_smoke(
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE)
+                or (m3_rust_world_time_domain and mode == M3_PLAYER_FABRIC_MOD_MODE)
             ),
             rust_world_time_domain=m3_rust_world_time_domain
             and mode in (
@@ -7557,6 +7568,7 @@ def run_smoke(
                 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
                 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
                 M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
+                M3_PLAYER_FABRIC_MOD_MODE,
             ),
             rust_world_time_callback_write=(
                 m3_rust_world_time_callback_write and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
@@ -7919,7 +7931,7 @@ if __name__ == "__main__":
         phase11_only=arguments.phase11_only,
         m3_tick_gate=(
             arguments.m3_tick_gate
-            or arguments.m3_rust_world_time_domain
+            or (arguments.m3_rust_world_time_domain and not arguments.m3_player_fabric_mod)
             or arguments.m3_rust_world_time_callback_write
             or arguments.m3_rust_world_time_finish_failure
             or arguments.m3_rust_world_time_state_divergence
