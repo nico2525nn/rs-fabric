@@ -960,13 +960,14 @@ fn lock_state<'state, 'world>(
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, sync::Arc, thread, time::Duration};
+    use std::{sync::Arc, thread, time::Duration};
 
     use uuid::Uuid;
 
     use crate::{
         m3_world_commit::M3WorldCommitReceipt,
         m3_world_time::{M3WorldTimePhase, M3WorldTimeTransaction},
+        test_support::TestDirectory,
         tick_authority::TickGateFault,
         world_authority::{prepare_world_root, WorldAuthorityLease},
     };
@@ -986,12 +987,7 @@ mod tests {
 
     #[test]
     fn java_request_waits_for_one_rust_grant_and_matching_acknowledgement() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1082,17 +1078,11 @@ mod tests {
         });
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn restored_durable_revision_advances_independently_of_the_new_tick_sequence() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-durable-baseline-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-durable-baseline");
         let prepared = prepare_world_root(&directory, "m3-durable-baseline").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1168,17 +1158,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn java_owned_world_gate_grants_an_empty_versioned_batch_without_a_marker() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-java-world-tick-gate-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-java-world-tick-gate-test");
         let prepared = prepare_world_root(&directory, "m3-java-world-authority").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new_java_world_authority(&authority).unwrap());
@@ -1236,17 +1220,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn rust_world_time_gate_issues_identity_bound_transitions_and_requires_both_phases() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-rust-world-time-gate-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-rust-world-time-gate-test");
         let prepared = prepare_world_root(&directory, "m3-rust-world-time").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new_rust_world_time_authority(&authority).unwrap());
@@ -1309,17 +1287,11 @@ mod tests {
         assert!(gate.close_after_server_stop());
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn rust_world_time_gate_skips_disabled_world_time_without_mutating_or_running_phase_two() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-rust-world-time-skip-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-rust-world-time-skip-test");
         let prepared = prepare_world_root(&directory, "m3-rust-world-time-skip").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new_rust_world_time_authority(&authority).unwrap());
@@ -1348,17 +1320,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn java_owned_world_gate_fails_closed_when_the_world_owner_snapshot_is_invalid() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-invalid-world-owner-gate-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-invalid-world-owner-gate-test");
         let prepared = prepare_world_root(&directory, "m3-invalid-world-owner-map").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
@@ -1375,17 +1341,11 @@ mod tests {
         assert!(!gate.has_pending_request());
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn world_snapshot_from_a_different_sequence_closes_the_active_permit() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-snapshot-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-snapshot-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-snapshot").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1426,17 +1386,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn duplicate_world_snapshot_closes_the_active_permit() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-duplicate-snapshot-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-duplicate-snapshot-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-duplicate-snapshot").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1488,17 +1442,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn tick_cannot_be_acknowledged_until_its_transaction_is_taken_once() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-transaction-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-transaction-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-transaction").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1523,17 +1471,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_tick_cannot_be_acknowledged_without_an_applied_commit_receipt() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-missing-commit-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-missing-commit-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-missing-commit").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1561,17 +1503,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_commit_receipts_are_single_use_and_must_match_the_next_revision() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-commit-revision-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-commit-revision-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-commit-revision").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1614,17 +1550,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_commit_receipts_must_match_the_transaction_and_be_single_use() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-commit-identity-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-commit-identity-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-commit-identity").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1665,17 +1595,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn duplicate_marker_commit_receipt_fails_the_tick_closed() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-duplicate-commit-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-duplicate-commit-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-duplicate-commit").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1731,17 +1655,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn server_stop_closes_an_idle_gate_without_recording_a_failure() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-stop-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-stop-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-stop").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new(&authority).unwrap();
@@ -1753,17 +1671,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn server_stop_cancels_and_wakes_an_unanswered_java_request() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-cancel-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-cancel-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-cancel").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1784,17 +1696,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn server_stop_cancels_a_started_tick_that_was_never_acknowledged() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-started-stop-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-started-stop-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-started-stop").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1818,17 +1724,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_position_is_bound_once_and_duplicate_registration_fails_closed() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-marker-duplicate-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-marker-duplicate-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-duplicate").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new(&authority).unwrap();
@@ -1846,17 +1746,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_position_must_be_registered_before_the_first_tick_request() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-marker-late-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-marker-late-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-late").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1886,17 +1780,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn tick_request_without_a_marker_fails_closed_and_wakes_the_server_thread() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-marker-missing-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-marker-missing-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-missing").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = Arc::new(M3TickGate::new(&authority).unwrap());
@@ -1922,17 +1810,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn out_of_range_marker_coordinates_fail_closed() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-marker-invalid-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-marker-invalid-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-invalid").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new(&authority).unwrap();
@@ -1945,17 +1827,11 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn marker_height_must_match_the_fixture_fail_closed() {
-        let directory = std::env::temp_dir().join(format!(
-            "rs-fabric-m3-tick-gate-marker-height-test-{}-{}",
-            std::process::id(),
-            Uuid::new_v4()
-        ));
-        fs::create_dir(&directory).unwrap();
+        let directory = TestDirectory::new("m3-tick-gate-marker-height-test");
         let prepared = prepare_world_root(&directory, "m3-tick-gate-marker-height").unwrap();
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new(&authority).unwrap();
@@ -1968,6 +1844,5 @@ mod tests {
 
         drop(gate);
         drop(authority);
-        fs::remove_dir_all(directory).unwrap();
     }
 }

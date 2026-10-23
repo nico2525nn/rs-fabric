@@ -542,7 +542,9 @@ pub(super) fn discover_fabric_api_version(mods_directory: &Path) -> Result<Strin
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, io::Write, path::PathBuf};
+    use std::{fs, io::Write};
+
+    use crate::test_support::TestDirectory;
 
     use super::{
         parse_manifest, parse_properties, validate_server_jar_setting,
@@ -619,17 +621,9 @@ mod tests {
             super::discover_fabric_api_version(&mods).unwrap(),
             "0.92.12+1.20.1"
         );
-
-        fs::remove_dir_all(mods).unwrap();
     }
 
-    fn unique_test_directory() -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "rs-fabric-fabric-install-test-{}-{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        fs::create_dir(&path).unwrap();
-        path
+    fn unique_test_directory() -> TestDirectory {
+        TestDirectory::new("fabric-install-test")
     }
 }

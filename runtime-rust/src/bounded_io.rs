@@ -95,61 +95,16 @@ mod tests {
     use std::{
         fs::{self, OpenOptions},
         io::Write,
-        path::PathBuf,
-        sync::atomic::{AtomicU64, Ordering},
-        thread,
         time::Duration,
     };
 
+    use crate::test_support::TestDirectory;
+
     use super::{open_regular_file, read_open_file_bounded, read_regular_file};
-
-    static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
-
-    struct TestDirectory(PathBuf);
-
-    impl TestDirectory {
-        fn new() -> Self {
-            let id = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-            let directory = std::env::temp_dir().join(format!(
-                "rs-fabric-bounded-io-test-{}-{id}",
-                std::process::id()
-            ));
-            fs::create_dir(&directory).unwrap();
-            Self(directory)
-        }
-
-        fn path(&self) -> &PathBuf {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDirectory {
-        fn drop(&mut self) {
-            for attempt in 0..5 {
-                match fs::remove_dir_all(&self.0) {
-                    Ok(()) => return,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                    Err(error)
-                        if error.kind() == std::io::ErrorKind::DirectoryNotEmpty && attempt < 4 =>
-                    {
-                        thread::sleep(Duration::from_millis(20));
-                    }
-                    Err(error) => panic!(
-                        "cannot remove bounded-I/O test directory {}: {error}",
-                        self.0.display()
-                    ),
-                }
-            }
-            panic!(
-                "bounded-I/O test directory remained nonempty after bounded cleanup retries: {}",
-                self.0.display()
-            );
-        }
-    }
 
     #[test]
     fn accepts_the_limit_and_rejects_one_byte_over_it() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let path = directory.path().join("input");
         fs::write(&path, b"1234").unwrap();
         assert_eq!(read_regular_file(&path, 4, "test input").unwrap(), b"1234");
@@ -161,7 +116,7 @@ mod tests {
 
     #[test]
     fn caps_reads_when_the_open_file_grows_after_the_path_was_inspected() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let path = directory.path().join("input");
         let mut writer = OpenOptions::new()
             .create_new(true)
@@ -179,7 +134,7 @@ mod tests {
 
     #[test]
     fn reads_the_opened_inode_if_the_path_is_replaced() {
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let path = directory.path().join("input");
         let moved_path = directory.path().join("opened-input");
         fs::write(&path, b"old").unwrap();
@@ -198,7 +153,7 @@ mod tests {
     fn refuses_a_final_component_symlink() {
         use std::os::unix::fs::symlink;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let target = directory.path().join("target");
         let link = directory.path().join("link");
         fs::write(&target, b"content").unwrap();
@@ -212,7 +167,7 @@ mod tests {
     fn refuses_a_final_component_symlink_reparse_point() {
         use std::os::windows::ffi::OsStrExt;
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let target = directory.path().join("target");
         let link = directory.path().join("link");
         fs::write(&target, b"content").unwrap();
@@ -251,7 +206,7 @@ mod tests {
     fn refuses_a_fifo_without_waiting_for_a_writer() {
         use std::{ffi::CString, os::unix::ffi::OsStrExt, time::Instant};
 
-        let directory = TestDirectory::new();
+        let directory = TestDirectory::new("bounded-io-test");
         let fifo = directory.path().join("input");
         let fifo_path = CString::new(fifo.as_os_str().as_bytes()).unwrap();
         // SAFETY: `fifo_path` is a valid NUL-terminated path and mkfifo does
