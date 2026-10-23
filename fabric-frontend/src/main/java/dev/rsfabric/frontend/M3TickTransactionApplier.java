@@ -342,7 +342,15 @@ public final class M3TickTransactionApplier {
                     "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE block=minecraft:glass state_id=%d%n",
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
-        if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
+        if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            int resultStateId = Block.STATE_IDS.getRawId(Blocks.AIR.getDefaultState());
+            if (resultStateId != 0) {
+                throw new IllegalStateException("M3 durable player-action Air state ID is not canonical");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:air state_id=%d%n",
+                    resultStateId);
+        } else if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             int resultStateId = Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState());
             if (resultStateId <= 0) {
                 throw new IllegalStateException("M3 Fabric Mod result block has an invalid registry state ID");
@@ -478,8 +486,11 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("seed")
                 && !persistenceMode.equals("reload")
                 && !persistenceMode.equals("reload-glass")
+                && !persistenceMode.equals("reload-air")
                 && !persistenceMode.equals("reload-gold")) {
-            throw new IllegalStateException("unknown M3 player-action persistence probe phase: " + persistenceMode);
+            throw new IllegalStateException(
+                    "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
+                            + "reload-glass, reload-air, reload-gold): " + persistenceMode);
         }
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
@@ -517,13 +528,11 @@ public final class M3TickTransactionApplier {
         }
         if (persistenceMode.startsWith("reload")) {
             BlockState loaded = world.getBlockState(target);
-            BlockState expected = switch (persistenceMode) {
-                case "reload-glass" -> Blocks.GLASS.getDefaultState();
-                case "reload-gold" -> Blocks.GOLD_BLOCK.getDefaultState();
-                case "reload" -> Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                        ? Blocks.GOLD_BLOCK.getDefaultState()
-                        : Blocks.AIR.getDefaultState();
-                default -> throw new IllegalStateException("unknown M3 player-action reload phase");
+            BlockState expected = switch (playerActionPersistenceExpectedBlockId(persistenceMode)) {
+                case "minecraft:glass" -> Blocks.GLASS.getDefaultState();
+                case "minecraft:gold_block" -> Blocks.GOLD_BLOCK.getDefaultState();
+                case "minecraft:air" -> Blocks.AIR.getDefaultState();
+                default -> throw new IllegalStateException("unknown M3 player-action reload block");
             };
             if (!loaded.equals(expected)) {
                 throw new IllegalStateException(
@@ -634,6 +643,16 @@ public final class M3TickTransactionApplier {
                     target,
                     installedStateId);
         }
+    }
+
+    static String playerActionPersistenceExpectedBlockId(String persistenceMode) {
+        return switch (persistenceMode) {
+            case "reload-glass" -> "minecraft:glass";
+            case "reload-air" -> "minecraft:air";
+            case "reload-gold" -> "minecraft:gold_block";
+            case "reload" -> "minecraft:air";
+            default -> throw new IllegalStateException("unknown M3 player-action reload phase");
+        };
     }
 
     public static boolean stage(

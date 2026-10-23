@@ -276,11 +276,102 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return stageSnapshot(server, snapshot);
     }
 
-    /**
-     * Stages a checksummed write-ahead receipt for the exact Rust-authorized Fabric player action.
-     * Rust first verifies the receipt against its active tick permit and the just-accepted player
-     * action snapshot. The Java journal then protects that same Overworld chunk until tick ACK.
-     */
+    /** Forces the exact Rust-selected Glass-to-Air intent before Vanilla can write the block. */
+    static Snapshot preparePlayerActionCommitIntent(
+            MinecraftServer server,
+            long tickSequence,
+            M3PlayerActionTransaction transaction,
+            int beforeBlockStateId) {
+        requireServerThread(server, "prepare an M3 player-action write intent");
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
+                || tickSequence <= 0
+                || transaction == null
+                || !"minecraft:overworld".equals(transaction.dimension())
+                || !"minecraft:glass".equals(transaction.expectedBlock())
+                || !"minecraft:air".equals(transaction.resultBlock())
+                || beforeBlockStateId <= 0
+                || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
+                || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
+            throw new IllegalStateException("M3 player-action write intent has an invalid authority or action identity");
+        }
+        ServerWorld world = server.getOverworld();
+        BlockPos position = transaction.position();
+        if (world == null
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)
+                || !world.isChunkLoaded(position)) {
+            throw new IllegalStateException("M3 player-action write intent has no exact loaded Overworld target");
+        }
+        BlockState before = world.getBlockState(position);
+        BlockState after = Blocks.AIR.getDefaultState();
+        int afterBlockStateId = Block.STATE_IDS.getRawId(after);
+        if (!before.isOf(Blocks.GLASS)
+                || Block.STATE_IDS.getRawId(before) != beforeBlockStateId
+                || afterBlockStateId != 0) {
+            throw new IllegalStateException("M3 player-action write intent does not match exact Glass and Air states");
+        }
+
+        String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
+        UUID tickKey = parseUuid(tickIdempotencyKey, "active tick idempotency key");
+        M3WorldCommitPersistentState participant = state(server);
+        if (!participant.failedRegionWriteReceipt.isEmpty() || participant.pendingSnapshot() != null) {
+            throw new IllegalStateException("M3 player-action intent cannot replace an unresolved world commit");
+        }
+        Snapshot previous = participant.committedSnapshot();
+        if (previous != null && !previous.worldId().equals(transaction.worldId())) {
+            throw new IllegalStateException("M3 player-action write intent changed the persisted world identity");
+        }
+        long revision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
+        Snapshot snapshot = Snapshot.create(
+                transaction.worldId(),
+                transaction.epoch(),
+                tickKey,
+                tickSequence,
+                revision,
+                transaction.dimension(),
+                transaction.x(),
+                transaction.y(),
+                transaction.z(),
+                "minecraft:glass",
+                beforeBlockStateId,
+                "minecraft:air",
+                afterBlockStateId);
+
+        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
+                server, world, tickSequence, new ChunkPos(position).toLong());
+        Snapshot staged = stageSnapshot(server, snapshot);
+        persistAndVerify(
+                server,
+                participant,
+                participant.encodedCommittedReceipt,
+                participant.encodedPendingReceipt,
+                "M3 pre-mutation player-action intent");
+        participant.forcedIntentReceipt = staged.encode();
+        participant.forcedRegionReceipt = "";
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=%d revision=%d "
+                        + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
+                        + "dimension=minecraft:overworld position=%d,%d,%d before=minecraft:glass "
+                        + "before_state_id=%d after=minecraft:air after_state_id=0 "
+                        + "participant_readback=true file_force=true directory_force=true "
+                        + "chunk_save_held_until_ack=true before_vanilla_write=true digest=%s%n",
+                staged.sequence(),
+                staged.revision(),
+                transaction.operationSequence(),
+                transaction.idempotencyKey(),
+                tickKey,
+                staged.x(),
+                staged.y(),
+                staged.z(),
+                staged.beforeBlockStateId(),
+                staged.digest());
+        return staged;
+    }
+
+    /** Confirms Rust's applied receipt against the exact pre-forced intent and live block result. */
     static Snapshot stagePlayerActionCommit(
             MinecraftServer server,
             long tickSequence,
@@ -298,11 +389,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
                 || !"minecraft:glass".equals(transaction.expectedBlock())
-                || !"minecraft:gold_block".equals(transaction.resultBlock())
+                || !"minecraft:air".equals(transaction.resultBlock())
                 || !"minecraft:glass".equals(beforeBlockId)
-                || !"minecraft:gold_block".equals(afterBlockId)
+                || !"minecraft:air".equals(afterBlockId)
                 || beforeBlockStateId <= 0
-                || afterBlockStateId <= 0
+                || afterBlockStateId != 0
+                || !M3PlayerSessionBridge.hasConsumedDurablePlayerActionWrite(server, transaction)
                 || !transaction.worldId().toString().equals(System.getProperty("rsfabric.m3.worldId", ""))
                 || !transaction.epoch().toString().equals(System.getProperty("rsfabric.m3.tickEpoch", ""))) {
             throw new IllegalStateException("M3 player-action durable commit has an invalid authority or action identity");
@@ -316,8 +408,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 player-action durable commit has no exact loaded Overworld target");
         }
         BlockState live = world.getBlockState(position);
-        if (!live.isOf(Blocks.GOLD_BLOCK) || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
-            throw new IllegalStateException("M3 player-action durable commit does not match the exact live Gold result");
+        if (!live.isAir() || Block.STATE_IDS.getRawId(live) != afterBlockStateId) {
+            throw new IllegalStateException("M3 player-action durable commit does not match the exact live Air result");
         }
         String tickIdempotencyKey = M3PlayerSessionBridge.activeTickIdempotencyKey(server, tickSequence);
         UUID tickKey = parseUuid(tickIdempotencyKey, "active tick idempotency key");
@@ -325,25 +417,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!participant.failedRegionWriteReceipt.isEmpty()) {
             throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
         }
-        Snapshot previous = participant.latestSnapshot();
-        if (previous != null && !previous.worldId().equals(transaction.worldId())) {
-            throw new IllegalStateException("M3 player-action durable commit changed the persisted world identity");
+        Snapshot snapshot = participant.pendingSnapshot();
+        if (snapshot == null
+                || !snapshot.worldId().equals(transaction.worldId())
+                || !snapshot.epoch().equals(transaction.epoch())
+                || !snapshot.idempotencyKey().equals(tickKey)
+                || snapshot.sequence() != tickSequence
+                || !snapshot.dimension().equals(transaction.dimension())
+                || snapshot.x() != transaction.x()
+                || snapshot.y() != transaction.y()
+                || snapshot.z() != transaction.z()
+                || !snapshot.beforeBlockId().equals(beforeBlockId)
+                || snapshot.beforeBlockStateId() != beforeBlockStateId
+                || !snapshot.afterBlockId().equals(afterBlockId)
+                || snapshot.afterBlockStateId() != afterBlockStateId
+                || !snapshot.encode().equals(participant.forcedIntentReceipt)) {
+            throw new IllegalStateException("M3 player-action commit does not match its forced pre-mutation intent");
         }
-        long revision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
-        Snapshot snapshot = Snapshot.create(
-                transaction.worldId(),
-                transaction.epoch(),
-                tickKey,
-                tickSequence,
-                revision,
-                transaction.dimension(),
-                transaction.x(),
-                transaction.y(),
-                transaction.z(),
-                beforeBlockId,
-                beforeBlockStateId,
-                afterBlockId,
-                afterBlockStateId);
         boolean accepted = Boolean.TRUE.equals(invokeBridge(
                 "recordM3WorldCommitReceipt",
                 new Class<?>[] {
@@ -373,29 +463,27 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!accepted) {
             throw new IllegalStateException("Rust rejected the exact M3 player-action world commit receipt");
         }
-        Snapshot staged = stageSnapshot(server, snapshot);
-        M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
-                server, world, tickSequence, new ChunkPos(position).toLong());
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=%d revision=%d "
                         + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
                         + "dimension=%s position=%d,%d,%d before=%s before_state_id=%d after=%s "
-                        + "after_state_id=%d rust_accepted=true chunk_save_held_until_ack=true durable=false digest=%s%n",
-                staged.sequence(),
-                staged.revision(),
+                        + "after_state_id=%d rust_accepted=true intent_forced_before_mutation=true "
+                        + "chunk_save_held_until_ack=true durable=false digest=%s%n",
+                snapshot.sequence(),
+                snapshot.revision(),
                 transaction.operationSequence(),
                 transaction.idempotencyKey(),
                 tickKey,
-                staged.dimension(),
-                staged.x(),
-                staged.y(),
-                staged.z(),
-                staged.beforeBlockId(),
-                staged.beforeBlockStateId(),
-                staged.afterBlockId(),
-                staged.afterBlockStateId(),
-                staged.digest());
-        return staged;
+                snapshot.dimension(),
+                snapshot.x(),
+                snapshot.y(),
+                snapshot.z(),
+                snapshot.beforeBlockId(),
+                snapshot.beforeBlockStateId(),
+                snapshot.afterBlockId(),
+                snapshot.afterBlockStateId(),
+                snapshot.digest());
+        return snapshot;
     }
 
     private static Snapshot stageSnapshot(MinecraftServer server, Snapshot snapshot) {

@@ -1,0 +1,440 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-23T19:13:17Z",
+  "tested_source": {
+    "commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
+    "tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5"
+  },
+  "invocation": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/run/media/nico/d/rs-fabric-cache/toolchains/jdk-17 clean bridgeJar noopModJar test remapJar writeEmbeddedRuntimeConfig",
+  "result": "BUILD SUCCESSFUL",
+  "aggregate": {
+    "tests": 317,
+    "suites": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "regression_tests": [
+    {
+      "suite": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
+      "name": "sameCoordinatesInAnotherDimensionDoNotConsumeTheOverworldIntent()",
+      "result": "passed; foreign-world candidate passes through while prepared intent remains unconsumed; exact target then routes to validation and consumes once"
+    },
+    {
+      "suite": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
+      "name": "onlyTheExactOverworldPositionIsGuardedByThePendingIntent()",
+      "result": "passed"
+    }
+  ],
+  "log": {
+    "path": "/home/nico/.cache/rs-fabric/m3-rust-block-mutation-intent/logs/pr168-review-fix2-gradle.log",
+    "bytes": 7206,
+    "sha256": "c3348f8312b49fcaabe947a7e30f9b70fc26bbb3e73a5b6de42c13e336f22ae4"
+  },
+  "junit_xml_directory": "fabric-frontend/build/test-results/test",
+  "suites": [
+    {
+      "name": "dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.FullJavaReadinessProtocolTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.M3PlayerSessionMailboxTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.Phase4NativeEventBridgeTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.RuntimeDispatchAdmissionTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.ServerPropertiesEvidenceTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.ServerSetupReadinessProviderTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.bridge.SessionPathReadinessProviderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3FileSystemDurabilityTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3JavaWorldTickPermitTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionTransactionTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerSessionCleanupTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3TickPhaseStateTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3TickTransactionTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldCommitMutationTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldCommitPersistentStateTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldDispatchTraceTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldOwnershipTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTickDomainTraceTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeSaveFenceTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeTransactionTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeWriteGuardTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.Phase4WorldStateTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.ClassObservationTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricNestedModLineageTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest",
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.Phase3CallbackProbeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest",
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest",
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml": "TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml"
+    }
+  ],
+  "working_directory": "fabric-frontend",
+  "raw_junit_xml_retained": false,
+  "raw_junit_xml_note": "The clean-run XML reports were parsed into this per-suite summary and then removed with task-owned frontend build output."
+}
