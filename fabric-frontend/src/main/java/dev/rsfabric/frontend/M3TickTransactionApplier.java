@@ -46,6 +46,10 @@ public final class M3TickTransactionApplier {
     private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
     private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeFinishFailureSequence";
+    private static final String WORLD_TIME_FAILURE_EVENT_SEQUENCE =
+            "rsfabric.m3.testScheduleWorldTimeFailureEventSequence";
+    private static final String WORLD_TIME_STATE_DIVERGENCE_SEQUENCE =
+            "rsfabric.m3.testInjectWorldTimeStateDivergenceSequence";
     private static final String WORLD_TIME_FAILURE_RELOAD_BLOCK_AIR =
             "rsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir";
     private static final String WORLD_TIME_DISCONNECT_SAVE_SEQUENCE =
@@ -63,6 +67,7 @@ public final class M3TickTransactionApplier {
     private static final AtomicLong JAVA_WORLD_OWNER_MAP_TICKS = new AtomicLong();
     private static final AtomicLong RUST_WORLD_TIME_DOMAIN_TICKS = new AtomicLong();
     private static final AtomicLong INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE = new AtomicLong();
+    private static final AtomicLong INJECTED_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE = new AtomicLong();
     private static final AtomicBoolean WORLD_TIME_FAILURE_RELOAD_BLOCK_VERIFIED = new AtomicBoolean();
     private static final AtomicLong INJECTED_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE = new AtomicLong();
     private static final Map<String, Long> JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION = new TreeMap<>();
@@ -1035,13 +1040,17 @@ public final class M3TickTransactionApplier {
         try {
             verifyWorldTimeFailureBlockDidNotPersist(currentWorld, pending.sequence);
             long gameTimeBefore = worldProperties.getTime();
+            long dayTimeBefore = worldProperties.getTimeOfDay();
             String beginEncoded = invokeWorldTimeBridge(
                     "beginM3WorldTimeTick",
-                    new Class<?>[] {Object.class, long.class, String.class, long.class, boolean.class},
+                    new Class<?>[] {
+                        Object.class, long.class, String.class, long.class, long.class, boolean.class
+                    },
                     server,
                     pending.sequence,
                     dimensionId,
                     gameTimeBefore,
+                    dayTimeBefore,
                     shouldTickTime);
             M3WorldTimeTransaction gameTime = decodeWorldTimeTransaction(
                     beginEncoded,
@@ -1076,14 +1085,18 @@ public final class M3TickTransactionApplier {
 
             injectWorldTimeFinishFailureIfRequested(pending.sequence);
 
-            long dayTimeBefore = worldProperties.getTimeOfDay();
+            long gameTimeAfterScheduledEvents = worldProperties.getTime();
+            dayTimeBefore = worldProperties.getTimeOfDay();
             boolean doDaylightCycle = worldProperties.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE);
             String finishEncoded = invokeWorldTimeBridge(
                     "finishM3WorldTimeTick",
-                    new Class<?>[] {Object.class, long.class, String.class, long.class, boolean.class},
+                    new Class<?>[] {
+                        Object.class, long.class, String.class, long.class, long.class, boolean.class
+                    },
                     server,
                     pending.sequence,
                     dimensionId,
+                    gameTimeAfterScheduledEvents,
                     dayTimeBefore,
                     doDaylightCycle);
             M3WorldTimeTransaction dayTime = decodeWorldTimeTransaction(
@@ -1111,7 +1124,8 @@ public final class M3TickTransactionApplier {
             pending.phase.fail();
             M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-transaction-rejected");
             if (INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.get() == pending.sequence) {
-                currentWorld.save(null, false, false);
+                attemptDirectWorldSaveAfterRejectedTick(
+                        currentWorld, pending.sequence, "world-time-transaction-rejected");
             }
             String errorMessage = String.valueOf(cause.getMessage()).replace('\n', ' ').replace('\r', ' ');
             System.err.printf(
@@ -1209,6 +1223,23 @@ public final class M3TickTransactionApplier {
         }
         if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
             throw new IllegalStateException("world-time finish failure injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static long configuredWorldTimeFailureEventSequence() {
+        String configured = System.getProperty(WORLD_TIME_FAILURE_EVENT_SEQUENCE);
+        if (configured == null) {
+            return configuredWorldTimeFinishFailureSequence();
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time failure event sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time failure event sequence is not canonical");
         }
         return requestedSequence;
     }
@@ -1345,7 +1376,7 @@ public final class M3TickTransactionApplier {
     private static void scheduleWorldTimeFinishFailureEventIfRequested(
             PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
         // The combined rejection fixture already mutates this world in its disconnect event.
-        if (configuredWorldTimeFinishFailureSequence() != pending.sequence
+        if (configuredWorldTimeFailureEventSequence() != pending.sequence
                 || configuredWorldTimeDisconnectSaveSequence() == pending.sequence) {
             return;
         }
@@ -1672,12 +1703,32 @@ public final class M3TickTransactionApplier {
             System.err.println("RS_FABRIC_M3_TICK_PHASE_REJECTED phase=return reason=missing-transaction");
             return false;
         }
+        String failureReason = "world-time-tick-phase-incomplete";
         boolean complete = pending.server == server
                 && server.isOnThread()
                 && pending.phase.complete(server);
+        if (complete && pending.isJavaWorldEmptyTick()) {
+            complete = validateRustWorldTimeAtServerTickEnd(pending);
+            if (!complete) {
+                failureReason = "world-time-state-validation-rejected";
+            }
+        }
         PENDING_TICK.remove();
         if (!complete && pending.rustOwnsTime("minecraft:overworld")) {
-            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, "world-time-tick-phase-incomplete");
+            M3WorldTimeSaveFence.reject(pending.server, pending.sequence, failureReason);
+            if ("world-time-state-validation-rejected".equals(failureReason)
+                    && Long.getLong(WORLD_TIME_STATE_DIVERGENCE_SEQUENCE, 0L) == pending.sequence
+                    && INJECTED_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE.get() == pending.sequence) {
+                for (ServerWorld world : pending.server.getWorlds()) {
+                    if (world != null
+                            && world.getServer() == pending.server
+                            && world.getRegistryKey() != null
+                            && pending.rustOwnsTime(world.getRegistryKey().getValue().toString())) {
+                        attemptDirectWorldSaveAfterRejectedTick(
+                                world, pending.sequence, "world-time-state-validation-rejected");
+                    }
+                }
+            }
         }
         if (!complete) {
             System.err.printf(
@@ -1685,6 +1736,97 @@ public final class M3TickTransactionApplier {
                     pending.sequence);
         }
         return complete;
+    }
+
+    private static void attemptDirectWorldSaveAfterRejectedTick(ServerWorld world, long sequence, String reason) {
+        if (world == null || sequence <= 0 || reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("direct rejected-world save probe requires a world, sequence, and reason");
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_TIME_DIRECT_WORLD_SAVE_PROBE_ATTEMPT sequence=%d dimension=%s reason=%s%n",
+                sequence,
+                world.getRegistryKey().getValue(),
+                reason);
+        world.save(null, false, false);
+    }
+
+    private static boolean validateRustWorldTimeAtServerTickEnd(PendingTickInput pending) {
+        if (pending.worldOwnership == null) {
+            return true;
+        }
+        Set<String> validatedDimensions = new java.util.HashSet<>();
+        try {
+            for (ServerWorld world : pending.server.getWorlds()) {
+                if (world == null
+                        || world.getServer() != pending.server
+                        || world.getRegistryKey() == null) {
+                    throw new IllegalStateException("server tick end contains an invalid world");
+                }
+                String dimensionId = world.getRegistryKey().getValue().toString();
+                if (!pending.rustOwnsTime(dimensionId)) {
+                    continue;
+                }
+                if (!pending.rustTimeCompleted(world)) {
+                    throw new IllegalStateException("Rust-owned time domain did not complete its world phase");
+                }
+                injectWorldTimeStateDivergenceIfRequested(pending, world);
+                Class<?> bridge = Class.forName(
+                        "dev.rsfabric.bridge.Phase4NativeEventBridge",
+                        true,
+                        ClassLoader.getSystemClassLoader());
+                Method method = bridge.getMethod(
+                        "validateM3WorldTimeState",
+                        Object.class,
+                        long.class,
+                        String.class,
+                        long.class,
+                        long.class);
+                Object result = method.invoke(
+                        null,
+                        pending.server,
+                        pending.sequence,
+                        dimensionId,
+                        world.getTime(),
+                        world.getTimeOfDay());
+                if (!Boolean.TRUE.equals(result)) {
+                    throw new IllegalStateException("Rust rejected the end-of-tick world-time state");
+                }
+                validatedDimensions.add(dimensionId);
+            }
+            for (M3WorldOwnership.Assignment assignment : pending.worldOwnership.assignments()) {
+                if (assignment.rustOwns(M3WorldTickDomainTrace.Domain.TIME)
+                        && !validatedDimensions.contains(assignment.dimensionId())) {
+                    throw new IllegalStateException(
+                            "Rust-owned time dimension was not present for end-of-tick validation");
+                }
+            }
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            Throwable cause = error instanceof InvocationTargetException invocation && invocation.getCause() != null
+                    ? invocation.getCause()
+                    : error;
+            pending.phase.fail();
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_STATE_REJECTED sequence=%d reason=end-of-tick-validation "
+                            + "error=%s message=%s%n",
+                    pending.sequence,
+                    cause.getClass().getName(),
+                    String.valueOf(cause.getMessage()).replace('\n', ' ').replace('\r', ' '));
+            return false;
+        }
+    }
+
+    private static void injectWorldTimeStateDivergenceIfRequested(PendingTickInput pending, ServerWorld world) {
+        long requestedSequence = Long.getLong(WORLD_TIME_STATE_DIVERGENCE_SEQUENCE, 0L);
+        if (requestedSequence != pending.sequence
+                || !INJECTED_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE.compareAndSet(0, pending.sequence)) {
+            return;
+        }
+        world.setTimeOfDay(world.getTimeOfDay() + 1L);
+        System.err.printf(
+                "RS_FABRIC_M3_WORLD_TIME_STATE_DIVERGENCE_INJECTED sequence=%d dimension=%s field=day-time%n",
+                pending.sequence,
+                world.getRegistryKey().getValue());
     }
 
     public static long appliedTransactions() {
@@ -1706,6 +1848,7 @@ public final class M3TickTransactionApplier {
         JAVA_WORLD_OWNER_MAP_TICKS.set(0);
         RUST_WORLD_TIME_DOMAIN_TICKS.set(0);
         INJECTED_WORLD_TIME_FINISH_FAILURE_SEQUENCE.set(0);
+        INJECTED_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE.set(0);
         WORLD_TIME_FAILURE_RELOAD_BLOCK_VERIFIED.set(false);
         JAVA_WORLD_TIME_FALLBACK_TICKS_BY_DIMENSION.clear();
         JAVA_WORLD_DOMAIN_COUNTS_BY_DIMENSION.clear();

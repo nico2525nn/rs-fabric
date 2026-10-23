@@ -48,6 +48,9 @@ const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
 // World generation can leave substantially more work for the normal Minecraft save path.
 // Allow slow disk saves to finish without leaving the smoke harness unbounded.
 const EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS: u64 = 6_000;
+#[cfg(feature = "jvm-callback")]
+const M3_WORLD_TIME_STATE_DIVERGENCE_ENV: &str =
+    "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE";
 
 fn main() {
     let command = selected_runtime_command().unwrap_or_else(|error| {
@@ -165,7 +168,10 @@ fn main() {
             "RS_FABRIC_M3_TICK_GATE_DRIVER mode={} driver=bevy-update fixed_tick_clock=disabled",
             mode.as_str()
         );
-        app.insert_resource(M3BevyTickGateHarness::new(mode))
+        let state_divergence_probe = phase4_harness
+            .as_ref()
+            .is_some_and(|harness| harness.m3_rust_world_time_state_divergence);
+        app.insert_resource(M3BevyTickGateHarness::new(mode, state_divergence_probe))
             .add_systems(
                 Update,
                 (
@@ -332,6 +338,11 @@ fn start_optional_java_runtime(
             mode.is_m3_tick_gate(),
             m3_java_world_authority,
         )?;
+        let m3_rust_world_time_state_divergence = parse_m3_rust_world_time_state_divergence(
+            env::var(M3_WORLD_TIME_STATE_DIVERGENCE_ENV).ok().as_deref(),
+            mode,
+            m3_rust_world_time,
+        )?;
         let game_directory = env::var_os("RS_FABRIC_GAME_DIRECTORY").map(std::path::PathBuf::from);
         let java_callback =
             rs_fabric_runtime::java_bridge::JavaCallbackRuntime::start_embedded_fabric(
@@ -353,12 +364,19 @@ fn start_optional_java_runtime(
                     m3_tick_gate: mode.is_m3_tick_gate(),
                     m3_java_world_authority,
                     m3_rust_world_time,
+                    m3_rust_world_time_state_divergence,
                     m3_rust_world_time_finish_failure: mode
                         == Phase4SmokeMode::M3RustWorldTimeFinishFailure,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
-        return Ok((Some(java_callback), Some(Phase4SmokeHarness::new(mode))));
+        return Ok((
+            Some(java_callback),
+            Some(Phase4SmokeHarness::new(
+                mode,
+                m3_rust_world_time_state_divergence,
+            )),
+        ));
     }
 
     let Some(callback_jar) = callback_jar else {
@@ -386,6 +404,8 @@ fn reject_jvm_options_without_feature() -> Result<(), String> {
         || env::var_os("RS_FABRIC_M3_JAVA_WORLD_AUTHORITY").is_some()
         || env::var_os("RS_FABRIC_M3_RUST_WORLD_TIME").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE").is_some()
+        || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE").is_some()
         || env::var_os("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR").is_some()
     {
@@ -469,6 +489,7 @@ impl Phase4SmokeMode {
 #[derive(bevy_ecs::prelude::Resource)]
 struct M3BevyTickGateHarness {
     mode: Phase4SmokeMode,
+    m3_rust_world_time_state_divergence: bool,
     started_at: Instant,
     rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler,
     protocol_gate: Option<PathBuf>,
@@ -482,10 +503,11 @@ struct M3BevyTickGateHarness {
 
 #[cfg(feature = "jvm-callback")]
 impl M3BevyTickGateHarness {
-    fn new(mode: Phase4SmokeMode) -> Self {
+    fn new(mode: Phase4SmokeMode, m3_rust_world_time_state_divergence: bool) -> Self {
         assert!(mode.uses_bevy_tick_gate());
         Self {
             mode,
+            m3_rust_world_time_state_divergence,
             started_at: Instant::now(),
             rust_tick_clock: rs_fabric_runtime::tick_authority::RustTickPermitScheduler::default(),
             protocol_gate: env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from),
@@ -519,7 +541,11 @@ fn drive_m3_bevy_tick_gate(
         if runtime.phase4_server_stop_pending() {
             return;
         }
-        if !m3_tick_gate_failure_is_expected(harness.mode, &failure) {
+        if !m3_tick_gate_failure_is_expected(
+            harness.mode,
+            &failure,
+            harness.m3_rust_world_time_state_divergence,
+        ) {
             phase4_smoke_failure(format!("M3 JNI callback failed: {failure}"));
         }
     }
@@ -672,8 +698,11 @@ fn drive_m3_bevy_tick_gate(
                 ));
             }
         } else if harness.mode == Phase4SmokeMode::M3RustWorldTimeFinishFailure {
-            let expected_failure =
-                Some(rs_fabric_runtime::tick_authority::TickGateFault::Cancelled);
+            let expected_failure = Some(if harness.m3_rust_world_time_state_divergence {
+                rs_fabric_runtime::tick_authority::TickGateFault::WorldTimeStateDiverged
+            } else {
+                rs_fabric_runtime::tick_authority::TickGateFault::Cancelled
+            });
             if acknowledged.saturating_add(1) != granted
                 || granted < REQUIRED_ACKNOWLEDGED_TICKS
                 || harness.rust_tick_clock.issued_opportunities() != granted
@@ -788,18 +817,26 @@ fn drive_m3_bevy_tick_gate(
 }
 
 #[cfg(feature = "jvm-callback")]
-fn m3_tick_gate_failure_is_expected(mode: Phase4SmokeMode, failure: &str) -> bool {
+fn m3_tick_gate_failure_is_expected(
+    mode: Phase4SmokeMode,
+    failure: &str,
+    m3_rust_world_time_state_divergence: bool,
+) -> bool {
     (mode == Phase4SmokeMode::M3TickGateDeny
         && failure == "M3 tick request rejected: PermitDeadlineExpired")
         || (mode == Phase4SmokeMode::M3RustWorldTimeFinishFailure
             && failure
                 == "M3 server stopped with an unanswered, unacknowledged, or failed tick permit")
+        || (mode == Phase4SmokeMode::M3RustWorldTimeFinishFailure
+            && m3_rust_world_time_state_divergence
+            && failure == "M3 world-time state validation rejected: WorldTimeStateDiverged")
 }
 
 #[cfg(feature = "jvm-callback")]
 #[derive(bevy_ecs::prelude::Resource)]
 struct Phase4SmokeHarness {
     mode: Phase4SmokeMode,
+    m3_rust_world_time_state_divergence: bool,
     started_at_tick: Option<u64>,
     stop_requested_at_tick: Option<u64>,
     protocol_gate: Option<PathBuf>,
@@ -814,9 +851,10 @@ struct Phase4SmokeHarness {
 
 #[cfg(feature = "jvm-callback")]
 impl Phase4SmokeHarness {
-    fn new(mode: Phase4SmokeMode) -> Self {
+    fn new(mode: Phase4SmokeMode, m3_rust_world_time_state_divergence: bool) -> Self {
         Self {
             mode,
+            m3_rust_world_time_state_divergence,
             started_at_tick: None,
             stop_requested_at_tick: None,
             protocol_gate: env::var_os("RS_FABRIC_PHASE4_PROTOCOL_GATE").map(PathBuf::from),
@@ -1525,6 +1563,31 @@ fn parse_m3_rust_world_time(
 }
 
 #[cfg(feature = "jvm-callback")]
+fn parse_m3_rust_world_time_state_divergence(
+    value: Option<&str>,
+    mode: Phase4SmokeMode,
+    rust_world_time_enabled: bool,
+) -> Result<bool, String> {
+    let Some(sequence) = value else {
+        return Ok(false);
+    };
+    let parsed = sequence.parse::<u64>().map_err(|error| {
+        format!("invalid {M3_WORLD_TIME_STATE_DIVERGENCE_ENV} sequence: {error}")
+    })?;
+    if parsed == 0 || parsed.to_string() != sequence {
+        return Err(format!(
+            "{M3_WORLD_TIME_STATE_DIVERGENCE_ENV} sequence is not canonical"
+        ));
+    }
+    if mode != Phase4SmokeMode::M3RustWorldTimeFinishFailure || !rust_world_time_enabled {
+        return Err(format!(
+            "{M3_WORLD_TIME_STATE_DIVERGENCE_ENV} requires the isolated Rust world-time failure probe"
+        ));
+    }
+    Ok(true)
+}
+
+#[cfg(feature = "jvm-callback")]
 fn phase8_source_requirement_subject_matches(subject: &str, expected_sequence: u64) -> bool {
     const EXPECTED_CLASS: &str =
         "com/llamalad7/mixinextras/sugar/impl/ref/generated/LocalBooleanRefImpl";
@@ -1766,8 +1829,8 @@ mod tests {
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
-        parse_m3_java_world_authority, parse_m3_rust_world_time, M3FailureRecoveryAction,
-        Phase4SmokeMode,
+        parse_m3_java_world_authority, parse_m3_rust_world_time,
+        parse_m3_rust_world_time_state_divergence, M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -1856,15 +1919,18 @@ mod tests {
         let expected = "M3 tick request rejected: PermitDeadlineExpired";
         assert!(m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3TickGateDeny,
-            expected
+            expected,
+            false
         ));
         assert!(!m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3TickGate,
-            expected
+            expected,
+            false
         ));
         assert!(!m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3TickGateDeny,
-            "M3 tick request rejected: InvalidWorldCommitReceipt"
+            "M3 tick request rejected: InvalidWorldCommitReceipt",
+            false
         ));
     }
 
@@ -1875,16 +1941,58 @@ mod tests {
             "M3 server stopped with an unanswered, unacknowledged, or failed tick permit";
         assert!(m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3RustWorldTimeFinishFailure,
-            expected
+            expected,
+            false
         ));
         assert!(!m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3RustWorldTime,
-            expected
+            expected,
+            false
         ));
         assert!(!m3_tick_gate_failure_is_expected(
             Phase4SmokeMode::M3TickGate,
-            expected
+            expected,
+            false
         ));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn world_time_state_divergence_failure_is_expected_only_when_explicitly_injected() {
+        let expected = "M3 world-time state validation rejected: WorldTimeStateDiverged";
+        assert!(m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3RustWorldTimeFinishFailure,
+            expected,
+            true,
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3RustWorldTimeFinishFailure,
+            expected,
+            false,
+        ));
+        assert!(!m3_tick_gate_failure_is_expected(
+            Phase4SmokeMode::M3RustWorldTime,
+            expected,
+            true,
+        ));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn world_time_state_divergence_sequence_is_canonical_and_probe_scoped() {
+        let mode = Phase4SmokeMode::M3RustWorldTimeFinishFailure;
+        assert!(!parse_m3_rust_world_time_state_divergence(None, mode, true).unwrap());
+        assert!(parse_m3_rust_world_time_state_divergence(Some("320"), mode, true).unwrap());
+        for invalid in ["", "0", "0320", "+320", "320 "] {
+            assert!(parse_m3_rust_world_time_state_divergence(Some(invalid), mode, true).is_err());
+        }
+        assert!(parse_m3_rust_world_time_state_divergence(Some("320"), mode, false).is_err());
+        assert!(parse_m3_rust_world_time_state_divergence(
+            Some("320"),
+            Phase4SmokeMode::M3RustWorldTime,
+            true,
+        )
+        .is_err());
     }
 
     #[cfg(feature = "jvm-callback")]

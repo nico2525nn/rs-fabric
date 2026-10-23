@@ -15,6 +15,7 @@ smoke_module_spec = importlib.util.spec_from_file_location("phase4_smoke_module"
 smoke_module = importlib.util.module_from_spec(smoke_module_spec)
 smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
+expected_m3_world_time_divergence_failure = smoke_module.expected_m3_world_time_divergence_failure
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
@@ -277,6 +278,24 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_only_the_exact_injected_world_time_divergence_failure_is_tolerated(self):
+        expected = (
+            "PHASE4_SMOKE_FAILED M3 JNI callback failed: "
+            "M3 world-time state validation rejected: WorldTimeStateDiverged\n"
+        )
+        self.assertTrue(expected_m3_world_time_divergence_failure(expected, True))
+        self.assertFalse(expected_m3_world_time_divergence_failure(expected, False))
+        self.assertFalse(
+            expected_m3_world_time_divergence_failure(
+                expected.replace("WorldTimeStateDiverged", "InvalidWorldOwnerMap"), True
+            )
+        )
+        self.assertFalse(
+            expected_m3_world_time_divergence_failure(
+                expected.rstrip() + " with extra context", True
+            )
+        )
+
     def test_action_persistence_selects_seed_and_same_world_reload(self):
         modes = selected_smoke_modes(m3_player_action_persistence=True)
 
@@ -1283,10 +1302,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
             selected_smoke_modes(m3_rust_world_time_failure_reload=True),
         )
+        self.assertEqual(
+            (
+                smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+                smoke_module.M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
+            ),
+            selected_smoke_modes(m3_rust_world_time_state_divergence=True),
+        )
         with self.assertRaisesRegex(ValueError, "isolated M3 scenario"):
             selected_smoke_modes(m3_rust_world_time_failure_reload=True, m3_player_action=True)
         with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
             run_smoke(m3_rust_world_time_failure_reload=True)
+        with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
+            run_smoke(m3_rust_world_time_state_divergence=True)
+        with self.assertRaisesRegex(ValueError, "isolated failure-reload probe"):
+            selected_smoke_modes(
+                m3_rust_world_time_state_divergence=True,
+                m3_rust_world_time_finish_failure=True,
+            )
         self.assertEqual(
             ("m3-tick-gate", smoke_module.M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE),
             selected_smoke_modes(

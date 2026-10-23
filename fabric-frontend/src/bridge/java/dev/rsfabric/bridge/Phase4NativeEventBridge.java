@@ -116,13 +116,26 @@ public final class Phase4NativeEventBridge {
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
-            Object server, long sequence, String dimension, long currentGameTime, boolean shouldTickTime);
+            Object server,
+            long sequence,
+            String dimension,
+            long currentGameTime,
+            long currentDayTime,
+            boolean shouldTickTime);
 
     private static native String nativeFinishM3WorldTimeTick(
-            Object server, long sequence, String dimension, long currentDayTime, boolean doDaylightCycle);
+            Object server,
+            long sequence,
+            String dimension,
+            long currentGameTime,
+            long currentDayTime,
+            boolean doDaylightCycle);
 
     private static native boolean nativeRecordM3WorldTimeCommit(
             Object server, long sequence, String dimension, String phase, long observedValue);
+
+    private static native boolean nativeValidateM3WorldTimeState(
+            Object server, long sequence, String dimension, long observedGameTime, long observedDayTime);
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
@@ -239,26 +252,38 @@ public final class Phase4NativeEventBridge {
     }
 
     public static String beginM3WorldTimeTick(
-            Object server, long sequence, String dimension, long currentGameTime, boolean shouldTickTime) {
+            Object server,
+            long sequence,
+            String dimension,
+            long currentGameTime,
+            long currentDayTime,
+            boolean shouldTickTime) {
         if (!m3TickGateEnabled()
                 || sequence <= 0
                 || dimension == null
                 || requireLiveServerThread() != server) {
             return "";
         }
-        String encoded = nativeBeginM3WorldTimeTick(server, sequence, dimension, currentGameTime, shouldTickTime);
+        String encoded = nativeBeginM3WorldTimeTick(
+                server, sequence, dimension, currentGameTime, currentDayTime, shouldTickTime);
         return encoded == null ? "" : encoded;
     }
 
     public static String finishM3WorldTimeTick(
-            Object server, long sequence, String dimension, long currentDayTime, boolean doDaylightCycle) {
+            Object server,
+            long sequence,
+            String dimension,
+            long currentGameTime,
+            long currentDayTime,
+            boolean doDaylightCycle) {
         if (!m3TickGateEnabled()
                 || sequence <= 0
                 || dimension == null
                 || requireLiveServerThread() != server) {
             return "";
         }
-        String encoded = nativeFinishM3WorldTimeTick(server, sequence, dimension, currentDayTime, doDaylightCycle);
+        String encoded = nativeFinishM3WorldTimeTick(
+                server, sequence, dimension, currentGameTime, currentDayTime, doDaylightCycle);
         return encoded == null ? "" : encoded;
     }
 
@@ -272,6 +297,17 @@ public final class Phase4NativeEventBridge {
             return false;
         }
         return nativeRecordM3WorldTimeCommit(server, sequence, dimension, phase, observedValue);
+    }
+
+    public static boolean validateM3WorldTimeState(
+            Object server, long sequence, String dimension, long observedGameTime, long observedDayTime) {
+        if (!m3TickGateEnabled()
+                || sequence <= 0
+                || dimension == null
+                || requireLiveServerThread() != server) {
+            return false;
+        }
+        return nativeValidateM3WorldTimeState(server, sequence, dimension, observedGameTime, observedDayTime);
     }
 
     public static String m3TickIdempotencyKey(Object server, long sequence) {
