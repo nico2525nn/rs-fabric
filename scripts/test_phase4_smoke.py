@@ -56,6 +56,12 @@ m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_s
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
 validate_m3_world_time_failure_reload_manifest = smoke_module.validate_m3_world_time_failure_reload_manifest
 read_m3_world_time_failure_reload_manifest = smoke_module.read_m3_world_time_failure_reload_manifest
+validate_m3_rust_world_time_persistence_manifest = smoke_module.validate_m3_rust_world_time_persistence_manifest
+read_m3_rust_world_time_persistence_manifest = smoke_module.read_m3_rust_world_time_persistence_manifest
+parse_m3_rust_world_time_persistence_observations = (
+    smoke_module.parse_m3_rust_world_time_persistence_observations
+)
+read_m3_saved_level_times = smoke_module.read_m3_saved_level_times
 validate_m3_player_persistence_manifest = smoke_module.validate_m3_player_persistence_manifest
 read_m3_player_persistence_manifest = smoke_module.read_m3_player_persistence_manifest
 validate_m3_player_action_persistence_manifest = smoke_module.validate_m3_player_action_persistence_manifest
@@ -1309,6 +1315,21 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
             selected_smoke_modes(m3_rust_world_time_state_divergence=True),
         )
+        persistence_modes = (
+            smoke_module.M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
+            smoke_module.M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE,
+        )
+        self.assertEqual(persistence_modes, selected_smoke_modes(m3_rust_world_time_persistence=True))
+        self.assertEqual(
+            persistence_modes,
+            selected_smoke_modes(m3_tick_gate=True, m3_rust_world_time_persistence=True),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated M3 success/reload probe"):
+            selected_smoke_modes(m3_rust_world_time_persistence=True, m3_player_action=True)
+        with self.assertRaisesRegex(ValueError, "isolated M3 success/reload probe"):
+            selected_smoke_modes(m3_rust_world_time_persistence=True, m3_tick_gate_deny=True)
+        with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
+            run_smoke(m3_rust_world_time_persistence=True)
         with self.assertRaisesRegex(ValueError, "isolated M3 scenario"):
             selected_smoke_modes(m3_rust_world_time_failure_reload=True, m3_player_action=True)
         with self.assertRaisesRegex(ValueError, "require --m3-rust-world-time-domain"):
@@ -1458,6 +1479,82 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "duplicate key"):
                 read_m3_world_time_failure_reload_manifest(duplicate_path)
+
+    def test_m3_rust_world_time_persistence_manifest_and_observations_are_exact(self):
+        valid = {
+            "schema": 1,
+            "level_name": smoke_module.M3_RUST_WORLD_TIME_FAILURE_LEVEL_NAME,
+            "world_identity_sha256": "a" * 64,
+            "level_data_sha256": "b" * 64,
+            "loaded_game_time": 12,
+            "loaded_day_time": 42,
+            "saved_game_time": 62,
+            "saved_day_time": 92,
+            "rust_time_ticks": 50,
+        }
+        self.assertEqual(valid, validate_m3_rust_world_time_persistence_manifest(valid))
+        for invalid in (
+            {**valid, "schema": True},
+            {**valid, "level_name": "another-world"},
+            {**valid, "world_identity_sha256": "z" * 64},
+            {**valid, "saved_game_time": 61},
+            {**valid, "saved_day_time": 91},
+            {**valid, "rust_time_ticks": 39},
+            {**valid, "saved_game_time": 1 << 63, "loaded_game_time": 0, "rust_time_ticks": 1 << 63},
+            {**valid, "extra": "not allowed"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "invalid fields"):
+                validate_m3_rust_world_time_persistence_manifest(invalid)
+
+        output = (
+            "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE phase=loaded dimension=minecraft:overworld "
+            "game_time=12 day_time=42 server_thread=true\n"
+            "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE phase=saved dimension=minecraft:overworld "
+            "game_time=62 day_time=92 server_thread=true\n"
+        )
+        self.assertEqual({"loaded": (12, 42), "saved": (62, 92)},
+                         parse_m3_rust_world_time_persistence_observations(output))
+        self.assertIsNone(parse_m3_rust_world_time_persistence_observations(
+            output + output.splitlines()[0] + "\n"
+        ))
+        self.assertIsNone(parse_m3_rust_world_time_persistence_observations(
+            output.replace("server_thread=true", "server_thread=false")
+        ))
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            level_path = Path(temporary_directory) / "level.dat"
+            nbt_string = lambda value: len(value).to_bytes(2, "big") + value.encode("ascii")
+            level_nbt = (
+                b"\x0a" + nbt_string("")
+                + b"\x0a" + nbt_string("Data")
+                + b"\x04" + nbt_string("Time") + struct.pack(">q", 62)
+                + b"\x04" + nbt_string("DayTime") + struct.pack(">q", 92)
+                + b"\x00\x00"
+            )
+            level_path.write_bytes(gzip.compress(level_nbt))
+            self.assertEqual((62, 92), read_m3_saved_level_times(level_path))
+
+            valid_path = Path(temporary_directory) / "valid.json"
+            valid_path.write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(valid, read_m3_rust_world_time_persistence_manifest(valid_path))
+            duplicate_path = Path(temporary_directory) / "duplicate.json"
+            duplicate_path.write_text(
+                json.dumps(valid).replace('"schema": 1,', '"schema": 1, "schema": 1,'),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                read_m3_rust_world_time_persistence_manifest(duplicate_path)
+            oversized_path = Path(temporary_directory) / "oversized.json"
+            oversized_path.write_text(
+                "x" * (smoke_module.MAX_M3_WORLD_TIME_PERSISTENCE_MANIFEST_BYTES + 1),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "bounded regular file"):
+                read_m3_rust_world_time_persistence_manifest(oversized_path)
+            directory_path = Path(temporary_directory) / "directory"
+            directory_path.mkdir()
+            with self.assertRaisesRegex(ValueError, "bounded regular file"):
+                read_m3_rust_world_time_persistence_manifest(directory_path)
 
     def test_m3_player_action_selects_only_its_real_protocol_scenario(self):
         self.assertEqual(
