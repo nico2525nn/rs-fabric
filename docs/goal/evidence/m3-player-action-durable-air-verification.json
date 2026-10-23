@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "status": "corrected-product-verified-pr-description-refresh-and-exact-head-review-pending",
-  "captured_at_utc": "2026-10-23T19:13:17Z",
+  "status": "corrected-product-and-ledger-verified-pr-description-refreshed-exact-head-review-pending",
+  "captured_at_utc": "2026-10-23T19:14:19Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -179,7 +179,15 @@
         },
         "status": "stateful routing regression and PR description correction prepared; exact refreshed head review pending"
       }
-    ]
+    ],
+    "reviewed_head_pending": "47777538aa23f102c40730cd79239e9a7d6482da",
+    "reviewed_head_tree_pending": "80949ebdd31faaa39f8ed40f9a96f9fe6579b819",
+    "body_refreshed_at_utc": "2026-10-23T19:14:19Z",
+    "body_matches_tested_product_commit": true,
+    "private_repository_confirmed": true,
+    "draft": false,
+    "hosted_check_runs": 0,
+    "branch_actions_runs": 0
   },
   "setup_attempts_not_counted": [
     {
