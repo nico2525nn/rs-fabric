@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "status": "product-verified-pr-168-ledger-corrections-pushed-final-exact-head-review-pending",
-  "captured_at_utc": "2026-10-23T19:21:37Z",
+  "status": "merged-reviewed-m3-opt-in-durable-vanilla-player-action-slice",
+  "captured_at_utc": "2026-10-23T19:25:24Z",
   "branch": "goal/m3-rust-block-mutation-intent",
   "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
   "tested_product_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
@@ -140,7 +140,7 @@
     "number": 168,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/168",
     "visibility": "private",
-    "state": "open",
+    "state": "merged",
     "base_commit": "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
     "prior_reviewed_head": "7d3cdd7b6261475001bee323bc29460c86e58ff7",
     "prior_review_score_10": 5,
@@ -156,7 +156,7 @@
     "corrected_product_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
     "corrective_source_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
     "corrective_source_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
-    "final_exact_head_review_pending": true,
+    "final_exact_head_review_pending": false,
     "reviews": [
       {
         "head": "22fa22ecdbaf66c44980e083d2f4c013ba607bae",
@@ -204,18 +204,25 @@
         ],
         "source_or_test_findings": 0,
         "status": "ancestry fields corrected in a docs-only follow-up; exact-head review pending"
+      },
+      {
+        "head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
+        "tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
+        "score_10": 8,
+        "actionable_findings": {},
+        "status": "final independent exact-head review; zero actionable findings; merged with exact tree"
       }
     ],
-    "body_refreshed_at_utc": "2026-10-23T19:14:19Z",
+    "body_refreshed_at_utc": "2026-10-23T19:25:24Z",
     "body_matches_tested_product_commit": true,
     "private_repository_confirmed": true,
     "draft": false,
     "hosted_check_runs": 0,
     "branch_actions_runs": 0,
-    "body_refreshed_for_head": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
-    "body_refreshed_for_tree": "bba24cceec7e3716b4579d495f3f6fa7470437a3",
+    "body_refreshed_for_head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
+    "body_refreshed_for_tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
     "ledger_head_at_body_refresh": "55c7c7c8c1a22a7db1994113c70e2ce6eed38d7d",
-    "final_review_state": "ledger-findings-corrected-follow-up-exact-head-review-pending",
+    "final_review_state": "zero-actionable-findings-8-of-10-merged",
     "last_reviewed_head": "11471e8191ae9f64c926f4dbec162744d1a604b2",
     "last_reviewed_tree": "ec47481032acced3723f7fffb2e8e2a157690eec",
     "last_review_score_10": 6,
@@ -229,7 +236,20 @@
     "corrective_source_parent_tree": "44c9fac0c0757418fce4f76d020171b00ec8e7d3",
     "first_postfix_ledger_commit": "47777538aa23f102c40730cd79239e9a7d6482da",
     "first_postfix_ledger_parent_commit": "1077686ebffcff8b007b0b1f660f9231591f63ff",
-    "first_postfix_ledger_parent_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5"
+    "first_postfix_ledger_parent_tree": "b3a1181f12fece7b109e54e528b90fcf04fe67f5",
+    "merged_at": "2026-10-23T19:24:17Z",
+    "merge_commit": "6698bd0582b060d1ae69e0bfb11b1388a5fcee47",
+    "merge_tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
+    "merge_parents": [
+      "1ed22c7fd6f9a9635dc38bbc1183f82f8ea924c9",
+      "2e788f594da68587e3ec1f131c2656d0b8a74f92"
+    ],
+    "reviewed_head": "2e788f594da68587e3ec1f131c2656d0b8a74f92",
+    "reviewed_tree": "2c5c4d0a03e7de324cace90e51dd958309f0d1e8",
+    "final_review_score_10": 8,
+    "final_review_actionable_findings": 0,
+    "final_review_recommendation": "merge",
+    "source_pr_worktree_removed_after_merge": true
   },
   "setup_attempts_not_counted": [
     {
