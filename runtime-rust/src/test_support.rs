@@ -6,6 +6,7 @@ use std::{
     thread,
     time::Duration,
 };
+use uuid::Uuid;
 
 static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
@@ -23,8 +24,11 @@ impl TestDirectory {
         );
 
         let id = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("rs-fabric-{prefix}-{}-{id}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "rs-fabric-{prefix}-{}-{}-{id}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
         fs::create_dir(&path).unwrap_or_else(|error| {
             panic!("cannot create test directory {}: {error}", path.display())
         });
