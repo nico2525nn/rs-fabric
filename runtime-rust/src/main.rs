@@ -32,6 +32,7 @@ struct M3PlayerSessionConfig {
     pause_packet_drain_after_player_action: bool,
     expected_world_snapshot:
         Option<rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation>,
+    require_player_action_world_receipt: bool,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -130,6 +131,7 @@ fn main() {
                 config.required_sessions,
                 config.pause_packet_drain_after_player_action,
                 config.expected_world_snapshot,
+                config.require_player_action_world_receipt,
             ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
@@ -1694,6 +1696,11 @@ fn preflight_m3_player_session(
                 .as_deref(),
         )?;
     let player_action_probe = env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1");
+    let require_player_action_world_receipt =
+        rs_fabric_runtime::m3_player_transport::require_player_action_world_receipt(
+            player_action_probe,
+            env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref() == Ok("1"),
+        )?;
     let fabric_mod_mutation_probe =
         env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1");
     let expected_world_snapshot =
@@ -1707,6 +1714,7 @@ fn preflight_m3_player_session(
         required_sessions,
         pause_packet_drain_after_player_action,
         expected_world_snapshot,
+        require_player_action_world_receipt,
     }))
 }
 

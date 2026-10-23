@@ -70,6 +70,13 @@ public final class Phase4NativeEventBridge {
             Object server,
             long sequence,
             long generation,
+            int actionReceiptVersion,
+            long actionOperationSequence,
+            String actionIdempotencyKey,
+            int actionStartPacketSequence,
+            int actionCompletionPacketSequence,
+            String beforeBlockId,
+            int beforeBlockStateId,
             String playerUuid,
             String dimension,
             int x,
@@ -77,6 +84,19 @@ public final class Phase4NativeEventBridge {
             int z,
             String blockId,
             int blockStateId);
+
+    private static native boolean nativeBeginM3PlayerActionWorldCommit(
+            Object server,
+            long tickSequence,
+            long operationSequence,
+            String idempotencyKey,
+            long generation,
+            String playerUuid,
+            int x,
+            int y,
+            int z,
+            int startPacketSequence,
+            int completionPacketSequence);
 
     private static native boolean nativeRecordM3WorldCommitReceipt(
             Object server,
@@ -274,6 +294,13 @@ public final class Phase4NativeEventBridge {
             Object server,
             long sequence,
             long generation,
+            int actionReceiptVersion,
+            long actionOperationSequence,
+            String actionIdempotencyKey,
+            int actionStartPacketSequence,
+            int actionCompletionPacketSequence,
+            String beforeBlockId,
+            int beforeBlockStateId,
             String playerUuid,
             String dimension,
             int x,
@@ -285,6 +312,14 @@ public final class Phase4NativeEventBridge {
                 || sequence <= 0
                 || generation <= 0
                 || requireLiveServerThread() != server
+                || !validM3PlayerActionReceipt(
+                        actionReceiptVersion,
+                        actionOperationSequence,
+                        actionIdempotencyKey,
+                        actionStartPacketSequence,
+                        actionCompletionPacketSequence,
+                        beforeBlockId,
+                        beforeBlockStateId)
                 || !canonicalUuid(playerUuid)
                 || !canonicalResourceIdentifier(dimension)
                 || !canonicalResourceIdentifier(blockId)
@@ -297,7 +332,91 @@ public final class Phase4NativeEventBridge {
             return false;
         }
         return nativeRecordM3WorldSnapshot(
-                server, sequence, generation, playerUuid, dimension, x, y, z, blockId, blockStateId);
+                server,
+                sequence,
+                generation,
+                actionReceiptVersion,
+                actionOperationSequence,
+                actionIdempotencyKey,
+                actionStartPacketSequence,
+                actionCompletionPacketSequence,
+                beforeBlockId,
+                beforeBlockStateId,
+                playerUuid,
+                dimension,
+                x,
+                y,
+                z,
+                blockId,
+                blockStateId);
+    }
+
+    /** Binds one exact Rust-issued STOP operation to the active world tick before vanilla mutates it. */
+    public static boolean beginM3PlayerActionWorldCommit(
+            Object server,
+            long tickSequence,
+            long operationSequence,
+            String idempotencyKey,
+            long generation,
+            String playerUuid,
+            int x,
+            int y,
+            int z,
+            int startPacketSequence,
+            int completionPacketSequence) {
+        if (!m3TickGateEnabled()
+                || tickSequence <= 0
+                || operationSequence <= 0
+                || generation <= 0
+                || requireLiveServerThread() != server
+                || !canonicalUuid(idempotencyKey)
+                || !canonicalUuid(playerUuid)
+                || Math.abs((long) x) > 29_999_984L
+                || y < -64
+                || y > 319
+                || Math.abs((long) z) > 29_999_984L
+                || startPacketSequence < 0
+                || completionPacketSequence <= startPacketSequence) {
+            return false;
+        }
+        return nativeBeginM3PlayerActionWorldCommit(
+                server,
+                tickSequence,
+                operationSequence,
+                idempotencyKey,
+                generation,
+                playerUuid,
+                x,
+                y,
+                z,
+                startPacketSequence,
+                completionPacketSequence);
+    }
+
+    private static boolean validM3PlayerActionReceipt(
+            int version,
+            long operationSequence,
+            String idempotencyKey,
+            int startPacketSequence,
+            int completionPacketSequence,
+            String beforeBlockId,
+            int beforeBlockStateId) {
+        if (version == 0) {
+            return operationSequence == 0
+                    && "".equals(idempotencyKey)
+                    && startPacketSequence == 0
+                    && completionPacketSequence == 0
+                    && "".equals(beforeBlockId)
+                    && beforeBlockStateId == -1;
+        }
+        return version == 1
+                && operationSequence > 0
+                && canonicalUuid(idempotencyKey)
+                && startPacketSequence >= 0
+                && completionPacketSequence > startPacketSequence
+                && canonicalResourceIdentifier(beforeBlockId)
+                && beforeBlockStateId >= 0
+                && beforeBlockStateId <= 1_048_575;
     }
 
     /** Records the exact live-world result of one Rust-issued marker fixture command. */

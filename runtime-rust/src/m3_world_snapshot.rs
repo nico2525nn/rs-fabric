@@ -1,8 +1,101 @@
+use std::time::Instant;
+
 use uuid::Uuid;
 
 const MAX_REGISTRY_KEY_BYTES: usize = 256;
 const MAX_BLOCK_STATE_ID: i32 = 1_048_575;
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
+pub const M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION: u32 = 1;
+
+/// Rust action identity echoed with the result read back from the live Java world.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct M3PlayerActionWorldReceipt {
+    operation_sequence: u64,
+    idempotency_key: Uuid,
+    start_packet_sequence: u32,
+    completion_packet_sequence: u32,
+    before_block_id: String,
+    before_block_state_id: i32,
+}
+
+impl M3PlayerActionWorldReceipt {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        version: u32,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        before_block_id: String,
+        before_block_state_id: i32,
+    ) -> Result<Option<Self>, String> {
+        if version == 0 {
+            if operation_sequence == 0
+                && idempotency_key.is_nil()
+                && start_packet_sequence == 0
+                && completion_packet_sequence == 0
+                && before_block_id.is_empty()
+                && before_block_state_id == -1
+            {
+                return Ok(None);
+            }
+            return Err(
+                "M3 player-action receipt fields must be empty when receipt version is zero".into(),
+            );
+        }
+        if version != M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION {
+            return Err("M3 player-action world receipt has an unsupported version".into());
+        }
+        if operation_sequence == 0
+            || idempotency_key.is_nil()
+            || completion_packet_sequence <= start_packet_sequence
+        {
+            return Err(
+                "M3 player-action receipt has an invalid identity or packet sequence".into(),
+            );
+        }
+        if !valid_resource_key(&before_block_id) || before_block_id.len() > MAX_REGISTRY_KEY_BYTES {
+            return Err("M3 player-action receipt has an invalid before-block identifier".into());
+        }
+        if !(0..=MAX_BLOCK_STATE_ID).contains(&before_block_state_id) {
+            return Err(
+                "M3 player-action receipt has an out-of-range before-block state ID".into(),
+            );
+        }
+        Ok(Some(Self {
+            operation_sequence,
+            idempotency_key,
+            start_packet_sequence,
+            completion_packet_sequence,
+            before_block_id,
+            before_block_state_id,
+        }))
+    }
+
+    pub fn operation_sequence(&self) -> u64 {
+        self.operation_sequence
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.idempotency_key
+    }
+
+    pub fn start_packet_sequence(&self) -> u32 {
+        self.start_packet_sequence
+    }
+
+    pub fn completion_packet_sequence(&self) -> u32 {
+        self.completion_packet_sequence
+    }
+
+    pub fn before_block_id(&self) -> &str {
+        &self.before_block_id
+    }
+
+    pub fn before_block_state_id(&self) -> i32 {
+        self.before_block_state_id
+    }
+}
 
 /// Immutable, version-scoped observation read from the Java-owned live world.
 ///
@@ -22,6 +115,8 @@ pub struct M3WorldSnapshot {
     z: i32,
     block_id: String,
     block_state_id: i32,
+    player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+    recorded_at: Instant,
 }
 
 impl M3WorldSnapshot {
@@ -39,6 +134,42 @@ impl M3WorldSnapshot {
         z: i32,
         block_id: String,
         block_state_id: i32,
+        player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+    ) -> Result<Self, String> {
+        Self::new_at(
+            world_id,
+            epoch,
+            idempotency_key,
+            sequence,
+            session_generation,
+            player_uuid,
+            dimension,
+            x,
+            y,
+            z,
+            block_id,
+            block_state_id,
+            player_action_receipt,
+            Instant::now(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_at(
+        world_id: Uuid,
+        epoch: Uuid,
+        idempotency_key: Uuid,
+        sequence: u64,
+        session_generation: u64,
+        player_uuid: Uuid,
+        dimension: String,
+        x: i32,
+        y: i32,
+        z: i32,
+        block_id: String,
+        block_state_id: i32,
+        player_action_receipt: Option<M3PlayerActionWorldReceipt>,
+        recorded_at: Instant,
     ) -> Result<Self, String> {
         if world_id.is_nil() || epoch.is_nil() || idempotency_key.is_nil() || player_uuid.is_nil() {
             return Err("M3 world snapshot contains a nil identity".into());
@@ -77,6 +208,8 @@ impl M3WorldSnapshot {
             z,
             block_id,
             block_state_id,
+            player_action_receipt,
+            recorded_at,
         })
     }
 
@@ -119,6 +252,14 @@ impl M3WorldSnapshot {
     pub fn block_state_id(&self) -> i32 {
         self.block_state_id
     }
+
+    pub fn player_action_receipt(&self) -> Option<&M3PlayerActionWorldReceipt> {
+        self.player_action_receipt.as_ref()
+    }
+
+    pub(crate) fn recorded_at(&self) -> Instant {
+        self.recorded_at
+    }
 }
 
 fn valid_resource_key(value: &str) -> bool {
@@ -139,7 +280,7 @@ fn valid_resource_key(value: &str) -> bool {
 mod tests {
     use uuid::Uuid;
 
-    use super::{M3WorldSnapshot, MAX_BLOCK_STATE_ID};
+    use super::{M3PlayerActionWorldReceipt, M3WorldSnapshot, MAX_BLOCK_STATE_ID};
 
     fn snapshot() -> M3WorldSnapshot {
         M3WorldSnapshot::new(
@@ -155,6 +296,7 @@ mod tests {
             32,
             "minecraft:air".into(),
             0,
+            None,
         )
         .unwrap()
     }
@@ -172,6 +314,106 @@ mod tests {
         assert_eq!(snapshot.position(), (-16, 72, 32));
         assert_eq!(snapshot.block_id(), "minecraft:air");
         assert_eq!(snapshot.block_state_id(), 0);
+        assert_eq!(snapshot.player_action_receipt(), None);
+    }
+
+    #[test]
+    fn action_receipt_is_versioned_and_retains_the_exact_rust_operation_identity() {
+        let action = M3PlayerActionWorldReceipt::new(
+            1,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21,
+        )
+        .unwrap()
+        .unwrap();
+        let mut arguments = snapshot_arguments();
+        arguments.player_action_receipt = Some(action);
+        let snapshot = arguments.build().unwrap();
+        let receipt = snapshot.player_action_receipt().unwrap();
+        assert_eq!(receipt.operation_sequence(), 12);
+        assert_eq!(receipt.idempotency_key(), Uuid::from_u128(7));
+        assert_eq!(receipt.start_packet_sequence(), 33);
+        assert_eq!(receipt.completion_packet_sequence(), 34);
+        assert_eq!(receipt.before_block_id(), "minecraft:glass");
+        assert_eq!(receipt.before_block_state_id(), 21);
+    }
+
+    #[test]
+    fn action_receipt_rejects_unknown_versions_incomplete_identity_and_reordered_packets() {
+        assert!(M3PlayerActionWorldReceipt::new(
+            2,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            1,
+            0,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            1,
+            12,
+            Uuid::nil(),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            1,
+            12,
+            Uuid::from_u128(7),
+            34,
+            34,
+            "minecraft:glass".into(),
+            21
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            1,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "Minecraft:glass".into(),
+            21
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            1,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            MAX_BLOCK_STATE_ID + 1
+        )
+        .is_err());
+        assert!(M3PlayerActionWorldReceipt::new(
+            0,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21
+        )
+        .is_err());
     }
 
     #[test]
@@ -254,6 +496,7 @@ mod tests {
         z: i32,
         block_id: String,
         block_state_id: i32,
+        player_action_receipt: Option<M3PlayerActionWorldReceipt>,
     }
 
     impl SnapshotArguments {
@@ -271,6 +514,7 @@ mod tests {
                 self.z,
                 self.block_id,
                 self.block_state_id,
+                self.player_action_receipt,
             )
         }
     }
@@ -289,6 +533,7 @@ mod tests {
             z: 32,
             block_id: "minecraft:air".into(),
             block_state_id: 0,
+            player_action_receipt: None,
         }
     }
 }

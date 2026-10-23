@@ -14,14 +14,33 @@ public final class M3AcknowledgedTickPostCommit {
             long sequence,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
+        return finish(server, sequence, false, replayDeferredWorldSave, retryDeferredChunkUnloads);
+    }
+
+    /**
+     * Commits one acknowledged tick while retaining the whole-server save fence if a Rust player
+     * action still has no matching Java world receipt. Chunk holds for this exact tick are released,
+     * but their save replay and unload callbacks wait until the carried fence is finally released.
+     */
+    public static boolean finish(
+            Object server,
+            long sequence,
+            boolean holdForPlayerAction,
+            Runnable replayDeferredWorldSave,
+            Runnable retryDeferredChunkUnloads) {
         M3WorldTimeSaveFence.Acknowledgement timeAcknowledgement =
-                M3WorldTimeSaveFence.acknowledge(server, sequence);
+                M3WorldTimeSaveFence.acknowledge(server, sequence, holdForPlayerAction);
         if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REJECTED) {
             return false;
         }
         boolean deferredSaveRequested =
                 M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
+        if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.HELD_FOR_PLAYER_ACTION) {
+            return true;
+        }
+        boolean chunkSaveReady = M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server);
         if (deferredSaveRequested
+                || chunkSaveReady
                 || timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE) {
             replayDeferredWorldSave.run();
         }

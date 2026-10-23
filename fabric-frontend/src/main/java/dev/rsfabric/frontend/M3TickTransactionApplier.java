@@ -407,7 +407,9 @@ public final class M3TickTransactionApplier {
         ServerWorld world = server.getOverworld();
         Vec3d eye = player.getEyePos();
         Vec3d look = player.getRotationVec(1.0F);
-        BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(2.3)));
+        // Keep the test fixture in the first block cell entered by the view ray. A farther
+        // point can sit behind terrain and fail the actual ServerPlayerEntity raycast.
+        BlockPos viewTarget = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
         boolean restartingSavedWorld = persistenceMode.equals("seed") || persistenceMode.equals("reload");
         BlockPos target = restartingSavedWorld
                 ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
@@ -670,7 +672,8 @@ public final class M3TickTransactionApplier {
                     permit.sequence());
             return false;
         }
-        if (pending.rustOwnsTime("minecraft:overworld")
+        boolean playerActionTransactionProbe = M3PlayerSessionBridge.playerActionTransactionProbeEnabled();
+        if ((pending.rustOwnsTime("minecraft:overworld") || playerActionTransactionProbe)
                 && !M3WorldTimeSaveFence.begin(server, permit.sequence())) {
             pending.phase.fail();
             System.err.printf(
@@ -1717,6 +1720,19 @@ public final class M3TickTransactionApplier {
 
     public static BlockPos interactionPosition() {
         return interactionPosition;
+    }
+
+    /** Returns the staged Rust permit for this exact server-thread tick, or zero outside it. */
+    public static long activeTickSequence(MinecraftServer server) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (server == null
+                || !server.isOnThread()
+                || pending == null
+                || pending.server != server
+                || pending.sequence <= 0) {
+            return 0;
+        }
+        return pending.sequence;
     }
 
     static BlockPos markerPosition() {
