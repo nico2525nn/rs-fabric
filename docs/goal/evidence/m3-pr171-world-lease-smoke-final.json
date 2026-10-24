@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T06:00:17Z",
+  "captured_at_utc": "2026-10-24T06:11:31Z",
   "purpose": "Exact-head verification of M3 world-lease smoke ordering and durable crash recovery",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -41,6 +41,13 @@
       "finding": "P2: VERIFICATION.md recorded an incorrect SHA-256 for the d6 integration log; the evidence JSON matched the raw log.",
       "fixed_by_current_ledger_follow_up": true,
       "correct_sha256": "aca1167a10065074752104b0b38e41ed21f593de272e43988593e6bc95ab7998"
+    },
+    "last_completed_exact_head_review": {
+      "reviewed_head": "0188be081a1175e72bc0dc33f5a3938f369fa068",
+      "reviewed_tree": "2c31dbcd6db24a21f5710c0e2e804e403686a889",
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "result": "zero-actionable-findings"
     },
     "current_exact_head_review": "pending"
   },
