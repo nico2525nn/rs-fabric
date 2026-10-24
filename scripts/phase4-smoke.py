@@ -3706,6 +3706,31 @@ def read_until(
     raise TimeoutError(f"timed out waiting for {description} after {timeout} seconds")
 
 
+def read_until_or_previously_seen(
+    process,
+    reader,
+    lines,
+    seen,
+    predicate,
+    timeout,
+    description,
+    expected_failure=None,
+):
+    for line in seen:
+        if predicate(line):
+            return line.rstrip()
+    return read_until(
+        process,
+        reader,
+        lines,
+        seen,
+        predicate,
+        timeout,
+        description,
+        expected_failure=expected_failure,
+    )
+
+
 def expected_m3_world_time_divergence_failure(line, enabled):
     return enabled and line.rstrip() == (
         "PHASE4_SMOKE_FAILED M3 JNI callback failed: "
@@ -4956,8 +4981,12 @@ def launch_scenario(
                 "a second Rust runtime must fail before opening the already-owned world; "
                 f"exit={competing_runtime.returncode}, output={competing_runtime.stdout}"
             )
+        print(
+            f"RS_FABRIC_PHASE4_COMPETING_WORLD_AUTHORITY_REJECTED mode={mode} "
+            f"exit={competing_runtime.returncode} marker=RS_FABRIC_WORLD_AUTHORITY_BUSY"
+        )
         if mode == "noop":
-            read_until(
+            read_until_or_previously_seen(
                 process,
                 reader,
                 lines,
@@ -4967,7 +4996,7 @@ def launch_scenario(
                 "zero-interest probe initialization",
             )
         elif mode.startswith("m3-"):
-            read_until(
+            read_until_or_previously_seen(
                 process,
                 reader,
                 lines,
@@ -4977,7 +5006,7 @@ def launch_scenario(
                 "real Minecraft tick-gate observer registration",
             )
         else:
-            read_until(
+            read_until_or_previously_seen(
                 process,
                 reader,
                 lines,
