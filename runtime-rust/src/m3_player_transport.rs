@@ -36,6 +36,8 @@ const MAX_OUTBOUND_PACKETS_PER_LOOP: usize = 128;
 const MAX_PLAYER_ACTION_PERMIT_BYTES: usize = 2048;
 const MAX_RUN_SECONDS: u64 = 900;
 const MAX_REQUIRED_SESSIONS: u64 = 16;
+/// Allows Minecraft's world and region saves to finish before an M3 smoke fails closed.
+pub const M3_SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn player_session_tick_counts_match(
     clock_opportunities: u64,
@@ -649,9 +651,12 @@ pub fn run(
         }
 
         if stop_requested
-            && stop_requested_at.is_some_and(|started| started.elapsed() > Duration::from_secs(30))
+            && stop_requested_at.is_some_and(|started| started.elapsed() > M3_SERVER_STOP_TIMEOUT)
         {
-            return Err("M3 Fabric server did not stop within 30 seconds after the Rust player session closed".into());
+            return Err(format!(
+                "M3 Fabric server did not stop within {} seconds after the Rust player session closed",
+                M3_SERVER_STOP_TIMEOUT.as_secs()
+            ));
         }
         thread::sleep(Duration::from_millis(1));
     }

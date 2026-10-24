@@ -55,6 +55,7 @@ m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
 m3_player_action_persistence_probe_phase = smoke_module.m3_player_action_persistence_probe_phase
+m3_require_empty_hotbar_slot = smoke_module.m3_require_empty_hotbar_slot
 m3_player_action_expected_result_state_id = smoke_module.m3_player_action_expected_result_state_id
 run_smoke = smoke_module.run_smoke
 parse_m3_world_phase_count = smoke_module.parse_m3_world_phase_count
@@ -448,6 +449,34 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "symbolic link"):
                 m3_player_persistence_snapshot(root, world)
+
+
+class M3DurableHotbarSelectionTest(unittest.TestCase):
+    def test_requires_the_exact_selected_hotbar_slot_to_be_empty(self):
+        with mock.patch.object(
+            smoke_module,
+            "read_compressed_nbt",
+            return_value={"Inventory": [{"Slot": 0, "id": "minecraft:wheat_seeds", "Count": 1}]},
+        ):
+            self.assertTrue(m3_require_empty_hotbar_slot(Path("player.dat"), 1))
+
+    def test_rejects_an_occupied_or_malformed_hotbar_slot(self):
+        for inventory in (
+            [{"Slot": 1, "id": "minecraft:stone", "Count": 1}],
+            [{"Slot": "1", "id": "minecraft:stone", "Count": 1}],
+        ):
+            with self.subTest(inventory=inventory), mock.patch.object(
+                smoke_module,
+                "read_compressed_nbt",
+                return_value={"Inventory": inventory},
+            ):
+                with self.assertRaises(AssertionError):
+                    m3_require_empty_hotbar_slot(Path("player.dat"), 1)
+
+    def test_rejects_invalid_hotbar_indices(self):
+        for slot in (-1, 9, True):
+            with self.subTest(slot=slot), self.assertRaisesRegex(ValueError, "between 0 and 8"):
+                m3_require_empty_hotbar_slot(Path("player.dat"), slot)
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
