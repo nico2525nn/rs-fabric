@@ -48,14 +48,14 @@ public final class M3ChunkSerializerFailureProbe {
         if (Boolean.getBoolean(CRASH_AFTER_FAILURE_PROPERTY)) {
             int acknowledged = ACKNOWLEDGED_TICKS.incrementAndGet();
             if (acknowledged < 2) {
-                System.out.printf(
-                        "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_WAITING acknowledged_ticks=%d required_ticks=2%n",
-                        acknowledged);
+                System.out.println(
+                        "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_WAITING acknowledged_ticks="
+                                + acknowledged + " required_ticks=2");
                 return;
             }
-            System.out.printf(
-                    "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_READY acknowledged_ticks=%d required_ticks=2%n",
-                    acknowledged);
+            System.out.println(
+                    "RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_PROBE_READY acknowledged_ticks="
+                            + acknowledged + " required_ticks=2");
         }
         if (!PROBE_RUNNING.compareAndSet(false, true)) {
             return;

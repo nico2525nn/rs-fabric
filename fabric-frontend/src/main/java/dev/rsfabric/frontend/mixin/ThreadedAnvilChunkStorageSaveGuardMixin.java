@@ -69,6 +69,16 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         }
     }
 
+    @Override
+    @Unique
+    public boolean rsfabric$saveChunkSynchronously(Chunk chunk) {
+        if (chunk == null || !world.getServer().isOnThread()
+                || !world.isChunkLoaded(chunk.getPos().x, chunk.getPos().z)) {
+            throw new IllegalStateException("M3 exact chunk save must run on the server thread for a loaded chunk");
+        }
+        return rsfabric$saveChunk(chunk);
+    }
+
     @Inject(
             method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
             at = @At("HEAD"),
@@ -76,8 +86,14 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             require = 1,
             expect = 1)
     private void rsfabric$blockUnsafeChunkSerialization(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
-        M3WorldTimeSaveFence.SaveDecision timeSaveDecision = M3WorldTimeSaveFence.beforeChunkSave(world.getServer());
-        if (timeSaveDecision != M3WorldTimeSaveFence.SaveDecision.ALLOW) {
+        MinecraftServer server = world.getServer();
+        boolean intermediateAirCrashProbeSave =
+                M3ChunkSerializerRegionWriteCrashProbe.consumeIntermediateAirChunkSavePermit(
+                        server, world, chunk.getPos().toLong());
+        M3WorldTimeSaveFence.SaveDecision timeSaveDecision = M3WorldTimeSaveFence.beforeChunkSave(server);
+        if (timeSaveDecision != M3WorldTimeSaveFence.SaveDecision.ALLOW
+                && !(timeSaveDecision == M3WorldTimeSaveFence.SaveDecision.DEFER
+                        && intermediateAirCrashProbeSave)) {
             callbackInfo.setReturnValue(false);
             return;
         }
@@ -88,7 +104,8 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             callbackInfo.setReturnValue(false);
             return;
         }
-        if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(world.getServer(), world, chunkPos)) {
+        if (!M3UnsafeWorldSaveGuard.shouldSkipChunkSave(
+                server, world, chunkPos, intermediateAirCrashProbeSave)) {
             if (M3UnsafeWorldSaveGuard.isAwaitingChunkPersistence(world.getServer(), world, chunkPos)) {
                 try {
                     M3WorldCommitPersistentState.persistPendingBeforeChunkSave(world.getServer(), world, chunk);
@@ -175,10 +192,12 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 error.addSuppressed(latchError);
             }
             System.err.printf(
-                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED chunk_x=%d chunk_z=%d error=%s%n",
+                    "RS_FABRIC_M3_REGION_WRITE_FORCE_FAILED chunk_x=%d chunk_z=%d error=%s message=%s cause=%s%n",
                     chunk.getPos().x,
                     chunk.getPos().z,
-                    error.getClass().getName());
+                    error.getClass().getName(),
+                    error.getMessage(),
+                    error.getCause());
             server.stop(false);
             return;
         }

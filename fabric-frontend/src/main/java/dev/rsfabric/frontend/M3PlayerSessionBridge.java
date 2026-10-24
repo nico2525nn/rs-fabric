@@ -322,6 +322,7 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "fabric-callback-write-does-not-match-pending-rust-intent");
                 throw new IllegalStateException("M3 Fabric Mod callback has no exact Rust-authorized durable intent");
             }
+            M3WorldCommitPersistentState.persistFabricIntermediateAirForCrashTest(server, world, position);
             try {
                 durableWriteIntent.armFabricCallbackWrite();
             } catch (RuntimeException error) {
