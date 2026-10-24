@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T01:19:55Z",
+  "captured_at_utc": "2026-10-24T01:35:01Z",
   "purpose": "Final tested M3 durable player-action crash-recovery tree after strict-review P1 fixes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -9,8 +9,8 @@
   "pull_request": {
     "number": 172,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/172",
-    "state": "open",
-    "draft": true,
+    "state": "closed",
+    "draft": false,
     "branch": "goal/m3-durable-action-crash-recovery",
     "base_branch": "goal/m3-rust-authority-next-ext4",
     "base_commit": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
@@ -19,15 +19,35 @@
     "github_status_checks": 0,
     "github_actions_runs": 0,
     "final_exact_head_independent_review": {
-      "reviewed_head": "41d7b85d4436705bf782a2ced0183b7df584f6f9",
-      "reviewed_tree": "19fac37cf782be03c0cbdf0f220def85c798fa19",
+      "reviewed_head": "2f6af8d68596ae68fda97a0930e5480f3e878d10",
+      "reviewed_tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
       "score_out_of_10": 9,
       "actionable_findings": 0,
-      "recommendation": "merge-ready for narrow PR scope; do not merge while stacked PR #171 awaits combined-head review"
+      "recommendation": "merge into stacked PR #171 feature branch only; review combined exact head before main"
     },
     "previous_reviewed_head": "bdc43155880bb07e6df136d343fe280ba2c309d5",
     "previous_reviewed_tree": "40f960a803b29d78a442829836c583b741cf0e47",
-    "post_evidence_update_exact_head_review": "pending"
+    "post_evidence_update_exact_head_review": {
+      "head": "2f6af8d68596ae68fda97a0930e5480f3e878d10",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "merged": true,
+    "merged_at": "2026-10-24T01:25:54Z",
+    "merge_commit_sha": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+    "merged_to_main": false,
+    "resulting_feature_head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+    "resulting_feature_tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+    "combined_pr_171_review": {
+      "head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+      "tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+      "base": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
+      "score_out_of_10": 8,
+      "actionable_findings": 1,
+      "finding": "P2: STATUS.md and BLOCKERS.md reported PR #172 open/pending and PR #171 at the prior head after the stacked merge.",
+      "fixed_by_current_docs_follow_up": true,
+      "post_fix_exact_head_review": "pending"
+    }
   },
   "source": {
     "local_commit": "741e0bd21ec4cc243a36d0962deab3167c758526",
@@ -212,7 +232,7 @@
     "It does not prove production Rust physical world writes or sole production World Authority.",
     "It does not prove arbitrary Fabric, Mixin, or Create compatibility.",
     "M3 and M4-M12 remain incomplete; the long Goal remains active.",
-    "The 9/10 zero-finding independent review applies to PR #172 head 41d7b85d4436705bf782a2ced0183b7df584f6f9; the docs/evidence follow-up commit still needs exact-head review, and the combined PR #171 head must be reviewed before integration to main."
+    "The combined PR #171 head cbe50719b328503a3e1bba49e96ee040139b7c94 received an 8/10 review with one P2 stale-ledger finding; this follow-up corrects STATUS/BLOCKERS, and the new exact head must be reviewed before any main merge."
   ],
   "follow_up_review": {
     "pr_number": 172,
@@ -224,5 +244,5 @@
     "fixed_in_local_commit": "734a2e5748ed73586e40be8051893225e90280a2",
     "fixed_in_remote_source_commit": "f737aadd9ed91a2d1793169780d17e950d656575"
   },
-  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r7.md"
+  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r8.md"
 }
