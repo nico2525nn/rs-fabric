@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "captured_utc": "2026-10-24T12:19:37Z",
+  "scope": "Post-relocation audit. All inspected/deleted paths were under /home/nico/dev, /home/nico/.cache, or /tmp; the former external volume was not accessed. At the evidence capture, the 15 non-documentation worktrees and the dedicated documentation PR worktree were recorded separately. The 15-entry count is an accounting view, not a separately timestamped earlier snapshot.",
+  "repository": {
+    "path": "/home/nico/dev/rs-fabric",
+    "branch": "main",
+    "head": "01190fa125f8ffb39f92ff994a607c6d690ea418",
+    "origin_main": "01190fa125f8ffb39f92ff994a607c6d690ea418"
+  },
+  "user_plan_files": {
+    "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
+  },
+  "worktrees": {
+    "baseline_count": 15,
+    "baseline_dirty_count": 13,
+    "baseline_clean_count": 2,
+    "baseline_generated_output_directories": [],
+    "external_volume_symlinks_across_baseline_plus_audit_and_local_caches": [],
+    "stale_metadata_prune_candidates": [],
+    "baseline_entries": [
+      {
+        "path": "/home/nico/dev/rs-fabric",
+        "branch": "main",
+        "head": "01190fa125f8ffb39f92ff994a607c6d690ea418",
+        "status_entries": 2
+      },
+      {
+        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "branch": "detached",
+        "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
+        "status_entries": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8",
+        "branch": "phase-8/runtime-deoptimization",
+        "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+        "status_entries": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "branch": "phase-8/06-class-origin-containment",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "status_entries": 84
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "branch": "phase8/definition-admission-integration",
+        "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
+        "status_entries": 17
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "branch": "phase8/f-promotion-v1",
+        "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
+        "status_entries": 20
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "branch": "phase8/f-fulljava-promotion-refresh",
+        "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
+        "status_entries": 18
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "branch": "phase8/f-supervisor-v4",
+        "head": "932afa296abc55b366a085c1a281e1f389cd4157",
+        "status_entries": 22
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "branch": "phase8/full-java-readiness",
+        "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
+        "status_entries": 25
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "branch": "phase8/02-runtime-definition-admission",
+        "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
+        "status_entries": 21
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "branch": "phase-8/07-class-origin-snapshot",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "status_entries": 11
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "branch": "phase8/full-java-readiness-bind-failure-proof",
+        "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+        "status_entries": 2
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "branch": "wip/phase8-integrated-split",
+        "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
+        "status_entries": 48
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+        "branch": "phase8/supervisor-full-java-promotion-rebased",
+        "head": "f543065ccc1c97a939b573338109581051569309",
+        "status_entries": 1
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "branch": "poc/phase8-full-java-selection",
+        "head": "b4653bc540155dd5898a5217689fecf8780f096d",
+        "status_entries": 14
+      }
+    ],
+    "documentation_pr_worktree": {
+      "path": "/home/nico/dev/rs-fabric-workspace-relocation-audit",
+      "branch": "goal/workspace-relocation-audit-20261024",
+      "head": "01190fa125f8ffb39f92ff994a607c6d690ea418",
+      "status_entries": 3
+    },
+    "baseline_definition": "The 15 entries exclude the separately listed documentation PR worktree. All 16 registered worktrees were present at captured_utc; no earlier time is asserted for the 15-entry accounting view."
+  },
+  "open_private_draft_prs": [
+    {
+      "number": 9,
+      "head_ref": "phase-8/runtime-deoptimization",
+      "remote_head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+      "local_path": "/home/nico/dev/rs-fabric-phase8",
+      "local_head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+      "local_status_entries": 0,
+      "local_ahead": 0,
+      "local_behind": 0,
+      "draft": true
+    },
+    {
+      "number": 35,
+      "head_ref": "phase8/supervisor-full-java-promotion-rebased",
+      "remote_head": "f543065ccc1c97a939b573338109581051569309",
+      "local_path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+      "local_head": "f543065ccc1c97a939b573338109581051569309",
+      "local_status_entries": 1,
+      "local_ahead": 0,
+      "local_behind": 0,
+      "draft": true
+    },
+    {
+      "number": 37,
+      "head_ref": "phase8/full-java-readiness",
+      "remote_head": "29465f43f70a77e121de2c9cf93ef3007987b4ff",
+      "local_path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+      "local_head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
+      "local_status_entries": 25,
+      "local_ahead": 0,
+      "local_behind": 1,
+      "draft": true
+    },
+    {
+      "number": 39,
+      "head_ref": "phase8/full-java-readiness-bind-failure-proof",
+      "remote_head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+      "local_path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+      "local_head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+      "local_status_entries": 2,
+      "local_ahead": 0,
+      "local_behind": 0,
+      "draft": true
+    }
+  ],
+  "storage": {
+    "filesystem": "local NVMe",
+    "repo_mount": {
+      "total_bytes": 501809635328,
+      "used_bytes": 421609963520,
+      "available_bytes": 54633869312
+    },
+    "tmpfs": {
+      "total_bytes": 32809381888,
+      "used_bytes": 1840955392,
+      "available_bytes": 30968426496
+    },
+    "cache_allocated_bytes": {
+      "/home/nico/dev/rs-fabric-cache": 4909060096,
+      "/home/nico/.cache/rs-fabric-goal-m3": 719867904
+    },
+    "tmp_rsfabric_named_paths_found_at_depth_5": []
+  },
+  "cleanup": [
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-time-authority-state/integration-cache/phase4-cargo-target",
+      "kind": "stale Cargo target",
+      "apparent_bytes": 93078,
+      "allocated_bytes": 118784,
+      "reason": "No CACHEDIR.TAG; no active Cargo/Rust process; exact task-specific local path verified."
+    },
+    {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/m3-repo/scripts/__pycache__",
+      "kind": "generated Python bytecode",
+      "apparent_bytes": 532810,
+      "allocated_bytes": 540672
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-worktree-paths.txt",
+      "kind": "stale generated worktree inventory",
+      "bytes": 794
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-goal-m3-worktrees",
+      "kind": "empty obsolete worktree parent",
+      "bytes": 0
+    }
+  ],
+  "preserved": {
+    "dirty_phase8_worktrees": 12,
+    "open_prs_unchanged": [
+      9,
+      35,
+      37,
+      39
+    ],
+    "unrelated_project_targets": [
+      "/home/nico/dev/omp-pad/src-tauri/target",
+      "/home/nico/dev/herdr-mobile/daemon/target"
+    ],
+    "root_plan_files_unchanged": true
+  },
+  "verification": {
+    "product_build_or_tests_run": false,
+    "reason": "Documentation and audit ledger only; no product code changed.",
+    "checks": [
+      "Git worktree status census",
+      "git worktree prune --dry-run --verbose",
+      "generated-directory scan in baseline worktrees",
+      "symlink scan of worktrees and local RS-Fabric caches",
+      "local disk/TMPDIR/cache-size scan",
+      "root plan SHA-256 verification",
+      "local cache scan of target/build/.gradle/__pycache__ directory names, with dependency-source matches classified separately"
+    ]
+  },
+  "actions_runs_created": 0,
+  "local_cache_scan": {
+    "captured_utc": "2026-10-24T12:23:38Z",
+    "roots": [
+      "/home/nico/dev/rs-fabric-cache",
+      "/home/nico/.cache/rs-fabric-goal-m3"
+    ],
+    "directory_names_scanned": [
+      "target",
+      "build",
+      ".gradle",
+      "__pycache__"
+    ],
+    "generated_output_directories_remaining": [],
+    "retained_source_directories_named_like_outputs": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/git/checkouts/valence-c9e0a67ab67a2d0a/c4177ca/crates/valence_generated/build",
+        "classification": "cached dependency source tree"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/cc-1.6.0/src/target",
+        "classification": "cached dependency source/test fixture"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-1.0.69/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/git/checkouts/valence-c9e0a67ab67a2d0a/c4177ca/crates/valence_generated/build",
+        "classification": "cached dependency source tree"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/cc-1.6.0/src/target",
+        "classification": "cached dependency source/test fixture"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-1.0.69/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/build",
+        "classification": "cached dependency build-script source"
+      }
+    ],
+    "interpretation": "The eight matches are Rust dependency source/build-script/test-fixture directories inside Cargo registry sources or Git checkouts, not Cargo target output, Gradle output, or Python bytecode. The task-specific Cargo target and __pycache__ are absent after the recorded cleanup."
+  }
+}
