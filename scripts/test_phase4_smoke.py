@@ -92,6 +92,10 @@ m3_player_action_startup_rollback_crash_evidence = smoke_module.m3_player_action
 m3_player_action_startup_rollback_reload_evidence = (
     smoke_module.m3_player_action_startup_rollback_reload_evidence
 )
+m3_startup_rollback_candidate_source = smoke_module.m3_startup_rollback_candidate_source
+m3_startup_rollback_receipts_match = smoke_module.m3_startup_rollback_receipts_match
+m3_startup_rollback_source_marker_fields = smoke_module.m3_startup_rollback_source_marker_fields
+m3_startup_rollback_source_recovery_fields = smoke_module.m3_startup_rollback_source_recovery_fields
 m3_player_action_durable_recovery_resolution = smoke_module.m3_player_action_durable_recovery_resolution
 m3_queued_crash_evidence_matches = smoke_module.m3_queued_crash_evidence_matches
 m3_missing_region_discard_evidence_matches = smoke_module.m3_missing_region_discard_evidence_matches
@@ -103,6 +107,58 @@ m3_player_interaction_target_position = smoke_module.m3_player_interaction_targe
 m3_player_action_identity_matches = smoke_module.m3_player_action_identity_matches
 m3_player_action_transaction_matches = smoke_module.m3_player_action_transaction_matches
 m3_reconnect_session_evidence = smoke_module.m3_reconnect_session_evidence
+
+
+def m3_startup_rollback_fixture():
+    world_id = "00000000-0000-0000-0000-000000000001"
+    epoch = "00000000-0000-0000-0000-000000000002"
+    idempotency_key = "00000000-0000-0000-0000-000000000003"
+    payload = (
+        f"RSFCP|1|{world_id}|{epoch}|{idempotency_key}|41|1|minecraft:overworld|3|64|32|"
+        "minecraft:glass|519|minecraft:gold_block|2091"
+    )
+    digest = hashlib.sha256(payload.encode("ascii")).hexdigest()
+    participant_digest = "e" * 64
+    candidate = {
+        "schema": 4,
+        "position": [3, 64, 32],
+        "block": "minecraft:air",
+        "state_id": 0,
+        "world_identity_sha256": "a" * 64,
+        "region_file": "r.0.1.mca",
+        "region_sha256": "b" * 64,
+        "region_chunk_sha256": "f" * 64,
+        "player_uuid": "00000000-0000-0000-0000-000000000004",
+        "playerdata_file": "00000000-0000-0000-0000-000000000004.dat",
+        "playerdata_sha256": "c" * 64,
+        "commit_sequence": 41,
+        "commit_revision": 1,
+        "commit_digest": digest,
+        "participant_sha256": participant_digest,
+        "commit_world_id": world_id,
+        "commit_dimension": "minecraft:overworld",
+        "commit_before_block": "minecraft:glass",
+        "commit_before_state_id": 519,
+        "commit_after_block": "minecraft:gold_block",
+        "commit_after_state_id": 2091,
+    }
+    source = m3_startup_rollback_candidate_source(candidate)
+    rollback = {
+        "schema": 4,
+        "position": [3, 64, 32],
+        "block": "minecraft:glass",
+        "state_id": 519,
+        "world_identity_sha256": "a" * 64,
+        "region_file": "r.0.1.mca",
+        "region_sha256": "d" * 64,
+        "region_chunk_sha256": "f" * 64,
+        "player_uuid": candidate["player_uuid"],
+        "playerdata_file": candidate["playerdata_file"],
+        "playerdata_sha256": candidate["playerdata_sha256"],
+        "recovery_source": source,
+    }
+    receipt_fields = m3_persisted_receipt_fields(payload + "|" + digest)
+    return candidate, rollback, source, receipt_fields
 
 
 def m3_world_domain_summary_line(server_ticks, dimension_ticks, overrides=None):
@@ -625,64 +681,125 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
 
     def test_startup_rollback_crashes_prove_wal_retention_at_both_save_boundaries(self):
+        candidate, _, source, _ = m3_startup_rollback_fixture()
+        identity = m3_startup_rollback_source_marker_fields(source)
+        recovery_fields = m3_startup_rollback_source_recovery_fields(source)
         memory_lines = [
             "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rollback-save-required revision=1 "
-            "live_matches=air restored=minecraft:glass state_id=519 wal_retained=true chunk_save_required=true",
+            "live_matches=air restored=minecraft:glass state_id=519 wal_retained=true chunk_save_required=true "
+            + recovery_fields,
             "RS_FABRIC_M3_STARTUP_ROLLBACK_MEMORY_CRASH_HALT exit=81 "
-            "live_glass=true region_saved=false wal_gold_retained=true",
+            "live_glass=true region_saved=false wal_gold_retained=true " + identity,
         ]
         self.assertEqual(
             "memory-restored-wal-retained",
             m3_player_action_startup_rollback_crash_evidence(
-                memory_lines, "startup-rollback-memory-crash", 81
+                memory_lines, "startup-rollback-memory-crash", 81, candidate
             ),
         )
-        with self.assertRaisesRegex(AssertionError, "did not halt after memory restore"):
+        with self.assertRaisesRegex(AssertionError, "did not halt after exact memory restore"):
             m3_player_action_startup_rollback_crash_evidence(
-                memory_lines, "startup-rollback-memory-crash", 0
+                memory_lines, "startup-rollback-memory-crash", 0, candidate
+            )
+        with self.assertRaisesRegex(AssertionError, "did not halt after exact memory restore"):
+            m3_player_action_startup_rollback_crash_evidence(
+                memory_lines + [memory_lines[1]], "startup-rollback-memory-crash", 81, candidate
+            )
+        with self.assertRaisesRegex(AssertionError, "did not halt after exact memory restore"):
+            m3_player_action_startup_rollback_crash_evidence(
+                [memory_lines[0], memory_lines[1].replace("revision=1", "revision=2")],
+                "startup-rollback-memory-crash",
+                81,
+                candidate,
             )
 
         region_lines = [
+            memory_lines[0],
             "RS_FABRIC_M3_ROLLBACK_REGION_READBACK position=3,64,32 block=minecraft:glass state_id=519 "
             "region_file=r.0.1.mca exact_chunk_entry=true",
             "RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT exit=82 "
-            "region_file_force=true region_readback=true wal_gold_retained=true",
+            "region_file_force=true region_readback=true wal_gold_retained=true " + identity,
         ]
         self.assertEqual(
             ((3, 64, 32), 519),
             m3_player_action_startup_rollback_crash_evidence(
-                region_lines, "startup-rollback-region-crash", 82
+                region_lines, "startup-rollback-region-crash", 82, candidate
             ),
         )
-        with self.assertRaisesRegex(AssertionError, "lacks exact Glass region-file readback"):
+        with self.assertRaisesRegex(AssertionError, "lacks exact, ordered region readback"):
             m3_player_action_startup_rollback_crash_evidence(
-                [region_lines[1]],
+                [region_lines[0], region_lines[2]],
                 "startup-rollback-region-crash",
                 82,
+                candidate,
+            )
+        with self.assertRaisesRegex(AssertionError, "lacks exact, ordered region readback"):
+            m3_player_action_startup_rollback_crash_evidence(
+                [region_lines[0], region_lines[2], region_lines[1]],
+                "startup-rollback-region-crash",
+                82,
+                candidate,
             )
 
     def test_startup_rollback_reload_requires_durable_glass_discard_without_baseline_acceptance(self):
+        _, rollback, source, _ = m3_startup_rollback_fixture()
+        recovery_fields = m3_startup_rollback_source_recovery_fields(source)
+        resolved_identity = recovery_fields.rsplit(" digest=", 1)[0]
         lines = [
             "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=1 "
-            "live_matches=initial-before",
+            "live_matches=initial-before " + recovery_fields,
             "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded revision=1 "
             "block=minecraft:glass region_file_force=true region_directory_force=true "
             "participant_readback=true participant_file_force=true participant_directory_force=true "
-            "region_file_absent=false digest=" + "a" * 64,
+            "region_file_absent=false digest=" + source["digest"] + " " + resolved_identity,
         ]
-        self.assertEqual("discarded", m3_player_action_startup_rollback_reload_evidence(lines))
-        with self.assertRaisesRegex(AssertionError, "durably resolve"):
+        self.assertEqual("discarded", m3_player_action_startup_rollback_reload_evidence(lines, rollback))
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
             m3_player_action_startup_rollback_reload_evidence(
-                lines + [
-                    "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1"
-                ]
+                lines + ["RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1"], rollback
             )
-        with self.assertRaisesRegex(AssertionError, "did not discard"):
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
             m3_player_action_startup_rollback_reload_evidence(
-                [lines[0].replace("outcome=discarded", "outcome=promoted"), lines[1]]
+                [lines[0].replace("outcome=discarded", "outcome=promoted"), lines[1]], rollback
             )
-        with self.assertRaisesRegex(AssertionError, "durably resolve"):
-            m3_player_action_startup_rollback_reload_evidence(lines[:1])
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
+            m3_player_action_startup_rollback_reload_evidence(lines[:1], rollback)
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
+            m3_player_action_startup_rollback_reload_evidence(
+                [lines[0].replace("sequence=41", "sequence=42"), lines[1]], rollback
+            )
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
+            m3_player_action_startup_rollback_reload_evidence(
+                [lines[0], lines[1].replace(source["digest"], "0" * 64)], rollback
+            )
+        with self.assertRaisesRegex(AssertionError, "durably discard the exact candidate WAL"):
+            m3_player_action_startup_rollback_reload_evidence([lines[1], lines[0]], rollback)
+
+    def test_startup_rollback_wal_receipts_match_full_candidate_identity(self):
+        candidate, _, source, fields = m3_startup_rollback_fixture()
+        self.assertEqual(
+            source,
+            m3_startup_rollback_receipts_match(fields, fields, source["world_id"], candidate),
+        )
+
+        def encode_receipt(changed_fields):
+            payload = "|".join(changed_fields[:15])
+            return m3_persisted_receipt_fields(
+                payload + "|" + hashlib.sha256(payload.encode("ascii")).hexdigest()
+            )
+
+        for index, value in ((5, "42"), (6, "2"), (4, "00000000-0000-0000-0000-000000000009")):
+            changed = list(fields)
+            changed[index] = value
+            changed = encode_receipt(changed)
+            with self.subTest(index=index, value=value), self.assertRaisesRegex(ValueError, "exact Glass-to-Gold"):
+                m3_startup_rollback_receipts_match(changed, changed, source["world_id"], candidate)
+
+        other_rollback_fields = list(fields)
+        other_rollback_fields[5] = "42"
+        other_rollback = encode_receipt(other_rollback_fields)
+        with self.assertRaisesRegex(ValueError, "exact Glass-to-Gold"):
+            m3_startup_rollback_receipts_match(fields, other_rollback, source["world_id"], candidate)
 
     def test_queued_chunk_crash_allows_probe_readiness_after_the_two_tick_minimum(self):
         prefix = [

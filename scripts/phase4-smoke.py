@@ -469,6 +469,9 @@ def m3_missing_region_discard_evidence_matches(text, revision, before_block):
         rf"block={re.escape(before_block)} region_file_force=false region_directory_force=true "
         rf"participant_readback=true participant_file_force=true participant_directory_force=true "
         rf"region_file_absent=true digest=[0-9a-f]{{64}}"
+        rf"(?: world_id=[0-9a-f-]{{36}} sequence=[1-9][0-9]* dimension=minecraft:overworld "
+        rf"position=-?[0-9]+,-?[0-9]+,-?[0-9]+ before=[a-z0-9_.-]+:[a-z0-9_./-]+ "
+        rf"before_state_id=[0-9]+ after=[a-z0-9_.-]+:[a-z0-9_./-]+ after_state_id=[0-9]+)?"
     )
     matches = [line for line in m3_normalize_marker_lines(text.splitlines()) if expected.fullmatch(line)]
     return len(matches) == 1
@@ -1135,26 +1138,41 @@ def read_m3_player_persistence_manifest(path):
 def validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air"):
     if expected_block not in ("minecraft:glass", "minecraft:air", "minecraft:gold_block"):
         raise ValueError("M3 player-action persistence manifest has an unsupported expected block")
+    is_object = isinstance(manifest, dict)
+    durable_rollback = is_object and expected_block == "minecraft:glass" and manifest.get("schema") == 4
     expected_keys = {
         "schema", "position", "block", "state_id", "world_identity_sha256", "region_file",
         "region_sha256", "region_chunk_sha256", "player_uuid", "playerdata_file", "playerdata_sha256",
     }
     durable_commit = expected_block == "minecraft:gold_block" or (
         expected_block == "minecraft:air"
-        and isinstance(manifest, dict)
+        and is_object
         and "commit_sequence" in manifest
     )
+    durable_commit_identity = durable_commit and manifest.get("schema") == 4 if is_object else False
     if durable_commit:
         expected_keys |= {
             "commit_sequence", "commit_revision", "commit_digest", "participant_sha256",
         }
+    if durable_commit_identity:
+        expected_keys |= {
+            "commit_world_id", "commit_dimension", "commit_before_block", "commit_before_state_id",
+            "commit_after_block", "commit_after_state_id",
+        }
+    if durable_rollback:
+        expected_keys.add("recovery_source")
     if not isinstance(manifest, dict) or set(manifest) != expected_keys:
         raise ValueError("M3 player-action persistence manifest has an unexpected schema")
     position = manifest["position"]
+    expected_schema = (
+        4 if durable_rollback or durable_commit_identity
+        else 3 if durable_commit
+        else 2
+    )
     if (
         not isinstance(manifest["schema"], int)
         or isinstance(manifest["schema"], bool)
-        or manifest["schema"] != (3 if durable_commit else 2)
+        or manifest["schema"] != expected_schema
         or not isinstance(manifest["state_id"], int)
         or isinstance(manifest["state_id"], bool)
         or manifest["block"] != expected_block
@@ -1197,6 +1215,63 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         raise ValueError("M3 player-action persistence manifest player UUID is invalid") from error
     if canonical_uuid != manifest["player_uuid"] or manifest["playerdata_file"] != f"{canonical_uuid}.dat":
         raise ValueError("M3 player-action persistence manifest playerdata path does not match its UUID")
+    if durable_commit_identity:
+        try:
+            canonical_commit_world_id = str(uuid.UUID(manifest["commit_world_id"]))
+        except (ValueError, TypeError, AttributeError) as error:
+            raise ValueError("M3 player-action persistence commit world ID is invalid") from error
+        if (
+            canonical_commit_world_id != manifest["commit_world_id"]
+            or manifest["commit_dimension"] != "minecraft:overworld"
+            or manifest["commit_before_block"] != "minecraft:glass"
+            or not isinstance(manifest["commit_before_state_id"], int)
+            or isinstance(manifest["commit_before_state_id"], bool)
+            or manifest["commit_before_state_id"] <= 0
+            or manifest["commit_after_block"] != "minecraft:gold_block"
+            or not isinstance(manifest["commit_after_state_id"], int)
+            or isinstance(manifest["commit_after_state_id"], bool)
+            or manifest["commit_after_state_id"] <= 0
+            or manifest["commit_before_state_id"] > 1_048_575
+            or manifest["commit_after_state_id"] > 1_048_575
+        ):
+            raise ValueError("M3 player-action persistence commit identity contains invalid data")
+    if durable_rollback:
+        source = manifest["recovery_source"]
+        source_keys = {
+            "world_id", "sequence", "revision", "dimension", "position", "before_block",
+            "before_state_id", "after_block", "after_state_id", "digest", "participant_sha256",
+        }
+        try:
+            canonical_source_world_id = str(uuid.UUID(source["world_id"]))
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise ValueError("M3 player-action rollback source world ID is invalid") from error
+        if (
+            not isinstance(source, dict)
+            or set(source) != source_keys
+            or canonical_source_world_id != source["world_id"]
+            or not isinstance(source["sequence"], int)
+            or isinstance(source["sequence"], bool)
+            or source["sequence"] <= 0
+            or not isinstance(source["revision"], int)
+            or isinstance(source["revision"], bool)
+            or source["revision"] <= 0
+            or source["dimension"] != "minecraft:overworld"
+            or source["position"] != position
+            or source["before_block"] != "minecraft:glass"
+            or source["before_state_id"] != manifest["state_id"]
+            or not isinstance(source["before_state_id"], int)
+            or isinstance(source["before_state_id"], bool)
+            or source["after_block"] != "minecraft:gold_block"
+            or not isinstance(source["after_state_id"], int)
+            or isinstance(source["after_state_id"], bool)
+            or source["after_state_id"] <= 0
+            or source["after_state_id"] > 1_048_575
+            or not isinstance(source["digest"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source["digest"])
+            or not isinstance(source["participant_sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source["participant_sha256"])
+        ):
+            raise ValueError("M3 player-action rollback source contains invalid data")
     return manifest
 
 
@@ -2417,74 +2492,197 @@ def m3_player_action_crash_client_evidence_matches(output, returncode, phase, ta
     )
 
 
-def m3_player_action_startup_rollback_crash_evidence(lines, phase, exit_code):
-    """Require each startup rollback crash to occur with its Gold WAL still durable."""
+def m3_startup_rollback_candidate_source(candidate_manifest):
+    """Validate and extract the exact Glass-to-Gold transaction preserved by an Air crash manifest."""
+    validate_m3_player_action_persistence_manifest(candidate_manifest, expected_block="minecraft:air")
+    required = (
+        "commit_world_id", "commit_sequence", "commit_revision", "commit_dimension", "position",
+        "commit_before_block", "commit_before_state_id", "commit_after_block", "commit_after_state_id",
+        "commit_digest", "participant_sha256",
+    )
+    if candidate_manifest["schema"] != 4 or any(key not in candidate_manifest for key in required):
+        raise ValueError("M3 startup rollback candidate manifest lacks its complete receipt identity")
+    return {
+        "world_id": candidate_manifest["commit_world_id"],
+        "sequence": candidate_manifest["commit_sequence"],
+        "revision": candidate_manifest["commit_revision"],
+        "dimension": candidate_manifest["commit_dimension"],
+        "position": list(candidate_manifest["position"]),
+        "before_block": candidate_manifest["commit_before_block"],
+        "before_state_id": candidate_manifest["commit_before_state_id"],
+        "after_block": candidate_manifest["commit_after_block"],
+        "after_state_id": candidate_manifest["commit_after_state_id"],
+        "digest": candidate_manifest["commit_digest"],
+        "participant_sha256": candidate_manifest["participant_sha256"],
+    }
+
+
+def m3_startup_rollback_source_marker_fields(source):
+    x, y, z = source["position"]
+    return (
+        f"world_id={source['world_id']} sequence={source['sequence']} revision={source['revision']} "
+        f"dimension={source['dimension']} position={x},{y},{z} "
+        f"before={source['before_block']} before_state_id={source['before_state_id']} "
+        f"after={source['after_block']} after_state_id={source['after_state_id']} digest={source['digest']}"
+    )
+
+
+def m3_startup_rollback_source_recovery_fields(source):
+    x, y, z = source["position"]
+    return (
+        f"world_id={source['world_id']} sequence={source['sequence']} dimension={source['dimension']} "
+        f"position={x},{y},{z} before={source['before_block']} before_state_id={source['before_state_id']} "
+        f"after={source['after_block']} after_state_id={source['after_state_id']} digest={source['digest']}"
+    )
+
+
+def m3_startup_rollback_receipts_match(pending_fields, rollback_fields, world_id, candidate_manifest):
+    """Bind both persisted WAL copies to the full transaction captured at the Air crash."""
+    try:
+        source = m3_startup_rollback_candidate_source(candidate_manifest)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"M3 startup rollback candidate manifest is invalid: {error}") from error
+    x, y, z = source["position"]
+    expected = [
+        source["world_id"], str(source["sequence"]), str(source["revision"]), source["dimension"],
+        str(x), str(y), str(z), source["before_block"], str(source["before_state_id"]),
+        source["after_block"], str(source["after_state_id"]), source["digest"],
+    ]
+    if (
+        not isinstance(world_id, str)
+        or world_id != source["world_id"]
+        or not isinstance(pending_fields, list)
+        or len(pending_fields) != 16
+        or not isinstance(rollback_fields, list)
+        or len(rollback_fields) != 16
+        or pending_fields != rollback_fields
+        or pending_fields[:2] != ["RSFCP", "1"]
+        or pending_fields[2] != expected[0]
+        or pending_fields[5:15] != expected[1:11]
+        or pending_fields[15] != expected[11]
+    ):
+        raise ValueError("M3 startup rollback WAL does not match the exact Glass-to-Gold candidate receipt")
+    return source
+
+
+def m3_player_action_startup_rollback_crash_evidence(lines, phase, exit_code, candidate_manifest):
+    """Require an exact, ordered crash at a startup rollback boundary with its candidate WAL retained."""
     lines = m3_normalize_marker_lines(lines)
+    try:
+        source = m3_startup_rollback_candidate_source(candidate_manifest)
+    except (KeyError, TypeError, ValueError) as error:
+        raise AssertionError(f"M3 startup rollback lost its exact persisted-Air candidate: {error}") from error
+    identity = m3_startup_rollback_source_marker_fields(source)
+    recovery_fields = m3_startup_rollback_source_recovery_fields(source)
+    recovered_prefix = (
+        "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rollback-save-required "
+        f"revision={source['revision']} live_matches=air restored=minecraft:glass "
+        f"state_id={source['before_state_id']} wal_retained=true chunk_save_required=true "
+    )
+    recovered = [
+        (index, line)
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rollback-save-required ")
+    ]
+    if len(recovered) != 1 or recovered[0][1] != recovered_prefix + recovery_fields:
+        raise AssertionError("M3 startup rollback did not recover the exact candidate WAL before its crash")
+
     if phase == "startup-rollback-memory-crash":
-        if exit_code != 81 or (
+        marker = (
             "RS_FABRIC_M3_STARTUP_ROLLBACK_MEMORY_CRASH_HALT exit=81 "
-            "live_glass=true region_saved=false wal_gold_retained=true"
-        ) not in lines or not any(
-            line.startswith("RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rollback-save-required ")
-            and "wal_retained=true chunk_save_required=true" in line
-            for line in lines
+            "live_glass=true region_saved=false wal_gold_retained=true " + identity
+        )
+        halts = [
+            (index, line)
+            for index, line in enumerate(lines)
+            if line.startswith("RS_FABRIC_M3_STARTUP_ROLLBACK_MEMORY_CRASH_HALT ")
+        ]
+        if (
+            exit_code != 81
+            or len(halts) != 1
+            or halts[0][1] != marker
+            or recovered[0][0] >= halts[0][0]
+            or any(line.startswith("RS_FABRIC_M3_ROLLBACK_REGION_READBACK ") for line in lines)
         ):
-            raise AssertionError("M3 startup rollback did not halt after memory restore with its WAL retained")
-        if any(line.startswith("RS_FABRIC_M3_ROLLBACK_REGION_READBACK ") for line in lines):
-            raise AssertionError("M3 memory-restore crash unexpectedly reached a region readback")
+            raise AssertionError("M3 startup rollback did not halt after exact memory restore with its WAL retained")
         return "memory-restored-wal-retained"
     if phase == "startup-rollback-region-crash":
-        if exit_code != 82 or (
-            "RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT exit=82 "
-            "region_file_force=true region_readback=true wal_gold_retained=true"
-        ) not in lines:
-            raise AssertionError("M3 startup rollback did not halt at the post-force, pre-WAL-clear boundary")
-        readback = [
-            re.fullmatch(
+        x, y, z = source["position"]
+        readbacks = [
+            (index, re.fullmatch(
                 r"RS_FABRIC_M3_ROLLBACK_REGION_READBACK position=(-?\d+),(-?\d+),(-?\d+) "
-                r"block=minecraft:glass state_id=(\d+) region_file=r\.-?\d+\.-?\d+\.mca exact_chunk_entry=true",
+                r"block=minecraft:glass state_id=(\d+) region_file=(r\.-?\d+\.-?\d+\.mca) exact_chunk_entry=true",
                 line,
-            )
-            for line in lines
+            ))
+            for index, line in enumerate(lines)
             if line.startswith("RS_FABRIC_M3_ROLLBACK_REGION_READBACK ")
         ]
-        if len(readback) != 1 or readback[0] is None:
-            raise AssertionError("M3 startup rollback crash lacks exact Glass region-file readback")
-        if any(line.startswith("RS_FABRIC_M3_WORLD_COMMIT_ROLLBACK_CHUNK_SAVED ") for line in lines):
-            raise AssertionError("M3 startup rollback cleared its WAL before the injected crash")
-        return tuple(map(int, readback[0].groups()[:3])), int(readback[0].group(4))
+        marker = (
+            "RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT exit=82 "
+            "region_file_force=true region_readback=true wal_gold_retained=true " + identity
+        )
+        halts = [
+            (index, line)
+            for index, line in enumerate(lines)
+            if line.startswith("RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT ")
+        ]
+        if (
+            exit_code != 82
+            or len(readbacks) != 1
+            or readbacks[0][1] is None
+            or tuple(map(int, readbacks[0][1].groups()[:3])) != (x, y, z)
+            or int(readbacks[0][1].group(4)) != source["before_state_id"]
+            or readbacks[0][1].group(5) != candidate_manifest["region_file"]
+            or len(halts) != 1
+            or halts[0][1] != marker
+            or not recovered[0][0] < readbacks[0][0] < halts[0][0]
+            or any(line.startswith("RS_FABRIC_M3_WORLD_COMMIT_ROLLBACK_CHUNK_SAVED ") for line in lines)
+        ):
+            raise AssertionError("M3 startup rollback lacks exact, ordered region readback before its WAL-retaining crash")
+        return (x, y, z), source["before_state_id"]
     raise ValueError(f"unsupported M3 startup rollback crash phase: {phase}")
 
 
-def m3_player_action_startup_rollback_reload_evidence(lines):
-    """Require startup recovery to durably discard the pending write and retain Glass."""
+def m3_player_action_startup_rollback_reload_evidence(lines, rollback_manifest):
+    """Require exact startup recovery of the candidate WAL to durable Glass and discard."""
     lines = m3_normalize_marker_lines(lines)
+    try:
+        validate_m3_player_action_persistence_manifest(rollback_manifest, expected_block="minecraft:glass")
+        source = rollback_manifest["recovery_source"]
+    except (KeyError, TypeError, ValueError) as error:
+        raise AssertionError(f"M3 startup rollback reload manifest lost its exact source candidate: {error}") from error
+    identity = m3_startup_rollback_source_marker_fields(source)
+    recovery_fields = m3_startup_rollback_source_recovery_fields(source)
     recovered = [
-        line
-        for line in lines
+        (index, line)
+        for index, line in enumerate(lines)
         if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED ")
     ]
     resolved = [
-        line
-        for line in lines
+        (index, line)
+        for index, line in enumerate(lines)
         if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED ")
     ]
+    expected_recovered = (
+        "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded "
+        f"revision={source['revision']} live_matches=initial-before {recovery_fields}"
+    )
+    expected_resolved = (
+        "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded "
+        f"revision={source['revision']} block=minecraft:glass region_file_force=true "
+        "region_directory_force=true participant_readback=true "
+        f"participant_file_force=true participant_directory_force=true region_file_absent=false "
+        f"digest={source['digest']} world_id={source['world_id']} sequence={source['sequence']} "
+        f"dimension={source['dimension']} position={source['position'][0]},{source['position'][1]},{source['position'][2]} "
+        f"before={source['before_block']} before_state_id={source['before_state_id']} "
+        f"after={source['after_block']} after_state_id={source['after_state_id']}"
+    )
     if (
         len(recovered) != 1
-        or recovered[0]
-        != "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=1 "
-        "live_matches=initial-before"
-    ):
-        raise AssertionError("M3 startup rollback reload did not discard the pending intent against Glass")
-    if (
-        len(resolved) != 1
-        or not re.fullmatch(
-            r"RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=discarded revision=1 "
-            r"block=minecraft:glass region_file_force=true region_directory_force=true "
-            r"participant_readback=true participant_file_force=true participant_directory_force=true "
-            r"region_file_absent=false digest=[0-9a-f]{64}",
-            resolved[0] if resolved else "",
-        )
+        or recovered[0][1] != expected_recovered
+        or len(resolved) != 1
+        or resolved[0][1] != expected_resolved
+        or recovered[0][0] >= resolved[0][0]
         or any(
             line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ")
             or line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED ")
@@ -2492,7 +2690,7 @@ def m3_player_action_startup_rollback_reload_evidence(lines):
         )
     ):
         raise AssertionError(
-            "M3 startup rollback reload did not durably resolve the intent to Glass without accepting its candidate"
+            "M3 startup rollback reload did not durably discard the exact candidate WAL to Glass in order"
         )
     return "discarded"
 
@@ -4198,6 +4396,17 @@ def launch_scenario(
                 or sha256_file(participant_file) != action_persistence_manifest_data["participant_sha256"]
             ):
                 raise RuntimeError("M3 durable action participant changed or is missing before restart")
+        if m3_player_action_durable_crash_phase == "startup-rollback-reload":
+            participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+            source = action_persistence_manifest_data["recovery_source"]
+            reject_symlink_path(cache_root, participant_file)
+            if (
+                not participant_file.is_file()
+                or sha256_file(participant_file) != source["participant_sha256"]
+            ):
+                raise RuntimeError(
+                    "M3 startup rollback WAL participant changed after the exact rollback crash manifest"
+                )
         restart_phase = (
             "seed-baseline"
             if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
@@ -6418,7 +6627,7 @@ def launch_scenario(
                     "M3 intermediate-Air crash did not retain the exact Glass-to-Gold WAL over a persisted Air chunk"
                 )
             manifest = {
-                "schema": 3,
+                "schema": 4,
                 "position": list(target),
                 "block": "minecraft:air",
                 "state_id": 0,
@@ -6433,6 +6642,12 @@ def launch_scenario(
                 "commit_revision": revision,
                 "commit_digest": digest,
                 "participant_sha256": sha256_file(participant_file),
+                "commit_world_id": world_id,
+                "commit_dimension": pending_fields[7],
+                "commit_before_block": pending_fields[11],
+                "commit_before_state_id": int(pending_fields[12]),
+                "commit_after_block": pending_fields[13],
+                "commit_after_state_id": int(pending_fields[14]),
             }
             validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air")
             manifest_path = run_directory / M3_PLAYER_ACTION_PERSISTENCE_MANIFEST
@@ -6457,12 +6672,20 @@ def launch_scenario(
         elif m3_player_action_durable_crash_phase in (
             "startup-rollback-memory-crash", "startup-rollback-region-crash"
         ):
-            m3_player_action_startup_rollback_crash_evidence(
-                seen, m3_player_action_durable_crash_phase, process.returncode
-            )
             candidate = action_persistence_manifest_data
             if candidate is None or candidate["block"] != "minecraft:air":
                 raise AssertionError("M3 startup rollback crash lost the exact persisted-Air candidate manifest")
+            m3_player_action_startup_rollback_crash_evidence(
+                seen, m3_player_action_durable_crash_phase, process.returncode, candidate
+            )
+            try:
+                source = m3_startup_rollback_candidate_source(candidate)
+            except (KeyError, TypeError, ValueError) as error:
+                raise AssertionError(f"M3 startup rollback source candidate is invalid: {error}") from error
+            baseline = read_m3_player_action_persistence_manifest(
+                run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
+                expected_block="minecraft:glass",
+            )
             target = tuple(candidate["position"])
             expected_region_block = (
                 "minecraft:air"
@@ -6491,27 +6714,26 @@ def launch_scenario(
                 or not isinstance(participant_data, dict)
                 or participant_data.get("schema") != 3
                 or participant_data.get("committed_receipt") != ""
-                or pending_fields != rollback_fields
-                or pending_fields[2] != identity_data.get("world_id")
-                or tuple(map(int, pending_fields[8:11])) != target
-                or pending_fields[11] != "minecraft:glass"
-                or pending_fields[13] != "minecraft:gold_block"
+                or not m3_startup_rollback_receipts_match(
+                    pending_fields, rollback_fields, identity_data.get("world_id"), candidate
+                )
+                or sha256_file(participant_file) != source["participant_sha256"]
                 or persisted_block != expected_region_block
+                or tuple(baseline["position"]) != target
+                or baseline["state_id"] != source["before_state_id"]
+                or baseline["player_uuid"] != candidate["player_uuid"]
+                or sha256_file(world_identity) != candidate["world_identity_sha256"]
             ):
                 raise AssertionError(
                     "M3 startup rollback crash changed or cleared the Gold WAL before its injected boundary"
                 )
             if m3_player_action_durable_crash_phase == "startup-rollback-region-crash":
-                baseline = read_m3_player_action_persistence_manifest(
-                    run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
-                    expected_block="minecraft:glass",
-                )
                 world_identity_sha = sha256_file(world_identity)
                 if world_identity_sha != candidate["world_identity_sha256"]:
                     raise AssertionError("M3 startup rollback crash changed world identity")
                 playerdata_file = world_root / "playerdata" / candidate["playerdata_file"]
                 manifest = {
-                    "schema": 2,
+                    "schema": 4,
                     "position": list(target),
                     "block": "minecraft:glass",
                     "state_id": baseline["state_id"],
@@ -6522,6 +6744,7 @@ def launch_scenario(
                     "player_uuid": candidate["player_uuid"],
                     "playerdata_file": playerdata_file.name,
                     "playerdata_sha256": sha256_file(playerdata_file),
+                    "recovery_source": source,
                 }
                 validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:glass")
                 manifest_path = run_directory / M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST
@@ -7894,7 +8117,9 @@ def launch_scenario(
                                 "M3 action recovery did not durably promote the forced Air region write from its WAL"
                             )
                     elif m3_player_action_durable_crash_phase == "startup-rollback-reload":
-                        m3_player_action_startup_rollback_reload_evidence(seen)
+                        m3_player_action_startup_rollback_reload_evidence(
+                            seen, action_persistence_manifest_data
+                        )
                     if (
                         action_persistence_manifest_data is None
                         or observed_action_persistence_position != action_persistence_position
@@ -8679,6 +8904,11 @@ def launch_scenario(
                 f"live_state={observed_action_persistence_state_id} manifest={action_persistence_manifest_data}"
             )
         participant_digest = sha256_file(participant_file)
+        if (
+            m3_player_action_durable_crash_phase == "startup-rollback-reload"
+            and participant_digest == action_persistence_manifest_data["recovery_source"]["participant_sha256"]
+        ):
+            raise AssertionError("M3 startup rollback recovery did not durably replace the exact candidate WAL")
         print(
             f"M3_PLAYER_ACTION_DURABLE_RELOAD_STATE_VERIFIED phase={m3_player_action_durable_crash_phase} "
             f"participant_resolution={participant_resolution} persisted_block={persisted_block} "

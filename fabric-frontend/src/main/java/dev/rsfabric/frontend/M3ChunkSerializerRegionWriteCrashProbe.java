@@ -151,7 +151,8 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         requireExactPendingState(server, world, chunk, pending, "minecraft:glass", pending.beforeBlockStateId());
         halt(
                 "RS_FABRIC_M3_STARTUP_ROLLBACK_MEMORY_CRASH_HALT exit=81 "
-                        + "live_glass=true region_saved=false wal_gold_retained=true",
+                        + "live_glass=true region_saved=false wal_gold_retained=true "
+                        + startupRollbackIdentity(pending),
                 81);
     }
 
@@ -163,8 +164,22 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
         requireExactPendingState(server, world, chunk, pending, "minecraft:glass", pending.beforeBlockStateId());
         halt(
                 "RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT exit=82 "
-                        + "region_file_force=true region_readback=true wal_gold_retained=true",
+                        + "region_file_force=true region_readback=true wal_gold_retained=true "
+                        + startupRollbackIdentity(pending),
                 82);
+    }
+
+    private static String startupRollbackIdentity(M3WorldCommitPersistentState.Snapshot pending) {
+        return "world_id=" + pending.worldId()
+                + " sequence=" + pending.sequence()
+                + " revision=" + pending.revision()
+                + " dimension=" + pending.dimension()
+                + " position=" + pending.x() + "," + pending.y() + "," + pending.z()
+                + " before=" + pending.beforeBlockId()
+                + " before_state_id=" + pending.beforeBlockStateId()
+                + " after=" + pending.afterBlockId()
+                + " after_state_id=" + pending.afterBlockStateId()
+                + " digest=" + pending.digest();
     }
 
     private static void requireExactPendingState(
