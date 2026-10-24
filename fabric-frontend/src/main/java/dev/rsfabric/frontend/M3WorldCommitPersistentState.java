@@ -354,6 +354,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 beforeBlockStateId,
                 afterBlockId,
                 afterBlockStateId);
+        requireSameMarkerPosition(previous, snapshot);
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
@@ -520,6 +521,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || snapshot.revision() != expectedRevision) {
             throw new IllegalStateException("M3 applied commit does not extend the persisted world revision");
         }
+        requireSameMarkerPosition(previous, snapshot);
         if (state.committedSnapshot() == null && state.encodedRollbackReceipt.isEmpty()) {
             // Several accepted ticks may coalesce before the first exact chunk save. Preserve
             // the oldest on-disk block state while replacing the latest candidate intent.
@@ -1032,6 +1034,17 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || expectedPosition.getY() != snapshot.y()
                 || expectedPosition.getZ() != snapshot.z()) {
             throw new IllegalStateException("M3 commit snapshot does not identify the fixture marker position");
+        }
+    }
+
+    static void requireSameMarkerPosition(Snapshot previous, Snapshot next) {
+        if (previous != null
+                && (!previous.dimension().equals(next.dimension())
+                        || previous.x() != next.x()
+                        || previous.y() != next.y()
+                        || previous.z() != next.z())) {
+            throw new IllegalStateException(
+                    "M3 single-marker journal cannot stage a different position before durable migration");
         }
     }
 
