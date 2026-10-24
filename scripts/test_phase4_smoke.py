@@ -1261,6 +1261,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 rust_world_time_domain=True,
             ),
         )
+        self.assertEqual(
+            smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+                rust_world_time_unknown_scheduled_event_write=True,
+            ),
+        )
 
         fabric_modes = selected_smoke_modes(m3_rust_player_action_durable_fabric_mod_commit=True)
         self.assertEqual(
@@ -2702,6 +2709,24 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
+        self.assertEqual(
+            ("m3-tick-gate",),
+            selected_smoke_modes(m3_rust_world_time_scheduled_event_write=True),
+        )
+        self.assertEqual(
+            (smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,),
+            selected_smoke_modes(m3_rust_world_time_unknown_scheduled_event_write=True),
+        )
+        with self.assertRaisesRegex(ValueError, "unknown scheduled-event world-time callback write"):
+            selected_smoke_modes(
+                m3_rust_world_time_unknown_scheduled_event_write=True,
+                m3_player_action=True,
+            )
+        with self.assertRaisesRegex(ValueError, "scheduled-event world-time callback write"):
+            selected_smoke_modes(
+                m3_rust_world_time_scheduled_event_write=True,
+                m3_player_action=True,
+            )
         self.assertEqual(
             ("m3-tick-gate",),
             selected_smoke_modes(m3_chunk_serializer_failure=True),

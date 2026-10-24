@@ -3648,3 +3648,37 @@ Independent exact-head review of PR #177 head `064ee4d8529a0f2566e5b1b110e94588b
 
 
 Post-merge workspace cleanup confirmed 15 registered worktrees (13 dirty / 285 status entries, two clean), all under `/home/nico/dev`; the two pre-existing Phase 8 conflict paths and root `PLAN2.md` / `plan.md` remain preserved. `git worktree prune --dry-run --verbose` found no stale metadata. The merged M3 worktree and local/remote feature branch were removed, the task cache was deleted after confirming no build process remained, shared cache size is 4,772,941,824 bytes, and local free space is 54,524,448,768 bytes. No former external volume or large `/tmp` output was used.
+
+
+## PR #179 scheduled-callback reentrancy and world-time denial — 2026-10-25
+
+PR [#179](https://github.com/nico2525nn/rs-fabric/pull/179) remains Draft and unmerged. The earlier independent review found an authorization-window reentrancy bypass: an allowlisted callback retained its `ThreadLocal` callback window across invocation, so callback code that recursively processed scheduled events could cause an unknown nested callback to observe the outer permission and attempt a day-time write. Product commit `25c9b682a0fdadb2669eae478875740c38534109` / tree `195672696f9fcd0be9da6c8d955ecce45801ac09` closes this by rejecting same-owner/server/sequence/thread reentrancy, revoking the outer callback window, and routing the tick through the existing rejection and persistence-quarantine path. The nested callback is deliberately invoked in the failure fixture so the live setter attempt proves the revoked permission cannot authorize the mutation. A focused unit regression covers reentrancy and outer-window revocation. No `PLAN.md` or architecture change was made; this bounded opt-in fixture continues to use Java as the physical writer.
+
+### Exact-source local verification
+
+Every log below was captured after product source commit `25c9b682a0fdadb2669eae478875740c38534109`; each log header records that commit and tree. The Gradle, Rust, and Python suites ran locally with caches on `/home/nico/dev/rs-fabric-cache` and temporary files on local storage. No GitHub Actions workflow was manually dispatched.
+
+| Gate | Result | Raw log and SHA-256 |
+|---|---|---|
+| Gradle `clean test` | Java 25 Gradle runtime with local Java 17 toolchain; 43 actionable tasks, 52 suites, 335 tests, 0 failures/errors/skips | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-exact-25c9b682-20261025.log` — `cbe719cfff89faa673fc5779325ee97484f1b32b910bb28e29ef148fe58d9667` |
+| Rust `jvm-callback` | 312 library passed / 1 ignored; 15 binary passed; 1 doctest passed | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-jvm-callback-exact-25c9b682-20261025.log` — `e6999d0ac53ba32226bf16746eb04126388f1b8487b83fb1f442975c123f40f4` |
+| Rust default | 277 library passed / 1 ignored; 4 binary passed; 1 CLI integration passed; 1 doctest passed | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-default-exact-25c9b682-20261025.log` — `ba54b771eabc14d8002a913f12f057c9edd673fd87a655dc26bac2532c25d48b` |
+| Python Phase 4 | 123 tests passed | `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-exact-25c9b682-20261025.log` — `296f03e180fc2f0e494108a24ad34e2a26e2e31d15093ce653678b3ab9430ee8` |
+| Rust formatting / whitespace | `cargo fmt --all -- --check` and `git diff --check` passed | Exit 0 |
+
+### Real Minecraft 1.20.1 checks
+
+Both live runs used Fabric Loader 0.19.5, Java 17 and Protocol 763.
+
+- **Unknown nested callback denial:** `python3 -B scripts/phase4-smoke.py --m3-rust-world-time-unknown-scheduled-event-write` passed. At sequence 320, the allowlisted callback recursively dispatched the unregistered callback, which attempted `setTimeOfDay(12344)`. The guard logged `RS_FABRIC_M3_WORLD_TIME_SCHEDULED_CALLBACK_REENTRY_REJECTED`, revoked the outer authorization, and quarantined persistence with reason `reentrant-scheduled-event-callback`. The setter probe observed `before=319`, `after=319`, `unchanged=true`; Rust grants were 320, Java ACKs 319, and the tick ended as `Cancelled` with one unacknowledged tick. The harness verified unchanged `level.dat`, world identity, region and player persistence, save quarantine, and Protocol 763 status/login/chunks/compression/keepalive before shutdown. Log `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-reentrancy-smoke-exact-25c9b682-20261025.log` — SHA-256 `a92c487be92eb4b57ad4c544b37aa3501c19a6fdffb364ee5ffc105af45bcc11`.
+- **Authorized callback regression:** `python3 -B scripts/phase4-smoke.py --m3-rust-world-time-scheduled-event-write` passed. An unknown callback grant was denied, then the exact registered callback was accepted at sequence 5 and changed day time `4 -> 12345` under the matching idempotency key. Rust grants and Java ACKs matched at 224; the server completed Protocol 763 status/login/chunks/compression/keepalive and normal save. Log `/home/nico/.cache/rs-fabric-goal-m3/logs/m3-authorized-scheduled-callback-success-exact-25c9b682-20261025.log` — SHA-256 `7ef4cfe4bc7459f54c7bae4a0861b34e0ba5e6904910f030be1fa8e4647f599e`.
+
+### Evidence provenance and workspace cleanup
+
+An earlier evidence JSON was captured at `2026-10-24T19:35:59Z`; source commit `3924e649e10691f3cee5b9274a4de86725fec233` was created at `19:36:11Z`, so that capture predates the source it claimed to verify by 12 seconds. Its tests, logs, and claims are retained only as superseded historical evidence in the JSON; none are used as proof for the current source. The exact-source runs above were recaptured after `25c9b682` and their headers record the tested commit/tree.
+
+The post-move audit found 16 worktrees, all under `/home/nico/dev` on `/dev/nvme0n1p2` ext4: 13 dirty worktrees / 294 status entries and three clean worktrees. `git worktree prune --dry-run` found no stale metadata. No worktree symlinks target the former external volume; no active Cargo, Gradle, Minecraft, or smoke process remained; no generated M3 `target`, `build`, `.gradle`, Python bytecode, or log directory remained in the source worktree. Root `PLAN2.md` / `plan.md` and all pre-existing dirty Phase 8 trees were preserved. Shared cache size was 4.2 GiB; M3 evidence cache was 643 MiB; local filesystem had 50.8 GiB free. All paths were on local storage, with no large output in `/tmp`.
+
+The initial denial-smoke attempt before `25c9b682` proved setter rejection but its harness selected the normal runtime mode, treating the expected cancellation as an unexpected process failure; it is not counted as a pass. An initial full `jvm-callback` run also exposed one intermittent failure in the pre-existing `installed_observer_report_temp_is_kept_until_its_launch_releases_the_reservation` test. On exact source `25c9b682`, the full `jvm-callback` suite passed once standalone and again in each live smoke, and the test was not changed by this PR.
+
+PR #179 remains Draft pending an independent strict review of the final pushed head with zero actionable findings and a score of at least 6/10. This bounded M3 fixture does not establish production Rust world writes, ordinary Hybrid selection, complete M3, or M4–M12 acceptance.

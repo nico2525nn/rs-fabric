@@ -48,6 +48,229 @@ pub struct M3WorldTimeTransaction {
     after: i64,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3WorldTimeField {
+    GameTime,
+    DayTime,
+}
+
+impl M3WorldTimeField {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "game" => Ok(Self::GameTime),
+            "day" => Ok(Self::DayTime),
+            _ => Err("M3 world-time callback transaction has an unknown field".into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::GameTime => "game",
+            Self::DayTime => "day",
+        }
+    }
+}
+
+/// A callback identity that Rust explicitly admits into the M3 time domain.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3WorldTimeCallbackId {
+    ScheduledEventProbe,
+}
+
+impl M3WorldTimeCallbackId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ScheduledEventProbe => "rsfabric:m3-world-time-callback-write",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "rsfabric:m3-world-time-callback-write" => Some(Self::ScheduledEventProbe),
+            _ => None,
+        }
+    }
+}
+
+/// One bounded Java-callback mutation authorized by the Rust world-time owner.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct M3WorldTimeCallbackTransaction {
+    world_id: Uuid,
+    epoch: Uuid,
+    idempotency_key: Uuid,
+    sequence: u64,
+    operation_sequence: u64,
+    dimension: String,
+    callback_id: M3WorldTimeCallbackId,
+    field: M3WorldTimeField,
+    before: i64,
+    after: i64,
+}
+
+impl M3WorldTimeCallbackTransaction {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        world_id: Uuid,
+        epoch: Uuid,
+        idempotency_key: Uuid,
+        sequence: u64,
+        operation_sequence: u64,
+        dimension: String,
+        callback_id: M3WorldTimeCallbackId,
+        field: M3WorldTimeField,
+        before: i64,
+        after: i64,
+    ) -> Result<Self, String> {
+        if world_id.is_nil()
+            || epoch.is_nil()
+            || idempotency_key.is_nil()
+            || sequence == 0
+            || operation_sequence == 0
+        {
+            return Err("M3 world-time callback transaction has an invalid identity".into());
+        }
+        if !valid_resource_id(&dimension) || dimension.len() > MAX_DIMENSION_ID_BYTES {
+            return Err(
+                "M3 world-time callback transaction has an invalid dimension identifier".into(),
+            );
+        }
+        Ok(Self {
+            world_id,
+            epoch,
+            idempotency_key,
+            sequence,
+            operation_sequence,
+            dimension,
+            callback_id,
+            field,
+            before,
+            after,
+        })
+    }
+
+    pub fn world_id(&self) -> Uuid {
+        self.world_id
+    }
+
+    pub fn epoch(&self) -> Uuid {
+        self.epoch
+    }
+
+    pub fn idempotency_key(&self) -> Uuid {
+        self.idempotency_key
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    pub fn operation_sequence(&self) -> u64 {
+        self.operation_sequence
+    }
+
+    pub fn dimension(&self) -> &str {
+        &self.dimension
+    }
+
+    pub fn callback_id(&self) -> M3WorldTimeCallbackId {
+        self.callback_id
+    }
+
+    pub fn field(&self) -> M3WorldTimeField {
+        self.field
+    }
+
+    pub fn before(&self) -> i64 {
+        self.before
+    }
+
+    pub fn after(&self) -> i64 {
+        self.after
+    }
+
+    pub fn encode(&self) -> String {
+        format!(
+            "RSFWC|2|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            self.world_id,
+            self.epoch,
+            self.idempotency_key,
+            self.sequence,
+            self.operation_sequence,
+            self.dimension,
+            self.callback_id.as_str(),
+            self.field.as_str(),
+            self.before,
+            self.after,
+        )
+    }
+
+    pub fn decode(encoded: &str) -> Result<Self, String> {
+        if encoded.len() > MAX_ENCODED_BYTES || !encoded.is_ascii() {
+            return Err(
+                "M3 world-time callback transaction exceeds its bound or is non-ASCII".into(),
+            );
+        }
+        let fields: Vec<_> = encoded.split('|').collect();
+        if fields.len() != 12 || fields[0] != "RSFWC" || fields[1] != "2" {
+            return Err(
+                "M3 world-time callback transaction has an unsupported header or field count"
+                    .into(),
+            );
+        }
+        let parse_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+            let parsed = Uuid::parse_str(value).map_err(|error| {
+                format!("M3 world-time callback transaction {field} is invalid: {error}")
+            })?;
+            if parsed.is_nil() || parsed.to_string() != value {
+                return Err(format!(
+                    "M3 world-time callback transaction {field} is not canonical"
+                ));
+            }
+            Ok(parsed)
+        };
+        let parse_u64 = |value: &str, field: &str| -> Result<u64, String> {
+            let parsed = value.parse::<u64>().map_err(|error| {
+                format!("M3 world-time callback transaction {field} is invalid: {error}")
+            })?;
+            if parsed == 0 || parsed.to_string() != value {
+                return Err(format!(
+                    "M3 world-time callback transaction {field} is not canonical"
+                ));
+            }
+            Ok(parsed)
+        };
+        let parse_i64 = |value: &str, field: &str| -> Result<i64, String> {
+            let parsed = value.parse::<i64>().map_err(|error| {
+                format!("M3 world-time callback transaction {field} is invalid: {error}")
+            })?;
+            if parsed.to_string() != value {
+                return Err(format!(
+                    "M3 world-time callback transaction {field} is not canonical"
+                ));
+            }
+            Ok(parsed)
+        };
+        let transaction = Self::new(
+            parse_uuid(fields[2], "world ID")?,
+            parse_uuid(fields[3], "epoch")?,
+            parse_uuid(fields[4], "idempotency key")?,
+            parse_u64(fields[5], "tick sequence")?,
+            parse_u64(fields[6], "operation sequence")?,
+            fields[7].to_owned(),
+            M3WorldTimeCallbackId::parse(fields[8]).ok_or_else(|| {
+                "M3 world-time callback transaction has an unsupported callback identity".to_owned()
+            })?,
+            M3WorldTimeField::parse(fields[9])?,
+            parse_i64(fields[10], "before value")?,
+            parse_i64(fields[11], "after value")?,
+        )?;
+        if transaction.encode() != encoded {
+            return Err("M3 world-time callback transaction is not canonically encoded".into());
+        }
+        Ok(transaction)
+    }
+}
+
 impl M3WorldTimeTransaction {
     pub fn new(
         world_id: Uuid,
@@ -226,7 +449,74 @@ fn valid_resource_id(value: &str) -> bool {
 mod tests {
     use uuid::Uuid;
 
-    use super::{M3WorldTimePhase, M3WorldTimeTransaction};
+    use super::{
+        M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase,
+        M3WorldTimeTransaction,
+    };
+
+    #[test]
+    fn callback_transaction_round_trips_its_world_epoch_operation_and_exact_values() {
+        let transaction = M3WorldTimeCallbackTransaction::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            4,
+            1,
+            "minecraft:overworld".into(),
+            M3WorldTimeCallbackId::ScheduledEventProbe,
+            M3WorldTimeField::DayTime,
+            7_004,
+            -9_223_372_036_854_775_000,
+        )
+        .unwrap();
+        let encoded = transaction.encode();
+        assert_eq!(
+            M3WorldTimeCallbackTransaction::decode(&encoded).unwrap(),
+            transaction
+        );
+        assert_eq!(transaction.field(), M3WorldTimeField::DayTime);
+        assert_eq!(
+            transaction.callback_id(),
+            M3WorldTimeCallbackId::ScheduledEventProbe
+        );
+        assert_eq!(transaction.before(), 7_004);
+        assert_eq!(transaction.after(), -9_223_372_036_854_775_000);
+    }
+
+    #[test]
+    fn callback_transaction_rejects_noncanonical_identity_or_unbounded_fields() {
+        let valid = M3WorldTimeCallbackTransaction::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            4,
+            1,
+            "minecraft:overworld".into(),
+            M3WorldTimeCallbackId::ScheduledEventProbe,
+            M3WorldTimeField::DayTime,
+            7_004,
+            7_005,
+        )
+        .unwrap()
+        .encode();
+        for invalid in [
+            valid.replace("|1|minecraft:overworld", "|01|minecraft:overworld"),
+            valid.replace(
+                "|rsfabric:m3-world-time-callback-write|",
+                "|rsfabric:unknown|",
+            ),
+            valid.replace("|day|", "|unknown|"),
+            valid.replace("minecraft:overworld", "Minecraft:overworld"),
+            valid.replace("|7004|7005", "|07004|7005"),
+            format!("{valid}|extra"),
+            format!("{valid}{}", "x".repeat(1024)),
+        ] {
+            assert!(
+                M3WorldTimeCallbackTransaction::decode(&invalid).is_err(),
+                "{invalid}"
+            );
+        }
+    }
 
     #[test]
     fn preserves_the_exact_java_world_time_identity_and_signed_values() {
