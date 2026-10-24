@@ -1645,7 +1645,8 @@ fn phase4_m3_player_session_failure(
     runtime: &rs_fabric_runtime::java_bridge::JavaCallbackRuntime,
     message: String,
 ) -> ! {
-    const GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(300);
+    const GRACEFUL_STOP_TIMEOUT: Duration =
+        rs_fabric_runtime::m3_player_transport::M3_SERVER_STOP_TIMEOUT;
     let mut shutdown_detail = None;
 
     let shutdown = if runtime.phase4_server_stopped() {

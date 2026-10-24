@@ -201,6 +201,13 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             with self.subTest(action=action, direction=direction, sequence=sequence), self.assertRaises(ValueError):
                 phase1.player_action_payload(action, (0, 64, 2), direction, sequence)
 
+    def test_selected_hotbar_slot_payload_matches_protocol_763_short(self):
+        self.assertEqual(40, phase1.UPDATE_SELECTED_SLOT_PACKET_ID)
+        self.assertEqual(b"\x00\x01", phase1.selected_hotbar_slot_payload(1))
+        for slot in (-1, 9, True):
+            with self.subTest(slot=slot), self.assertRaises(ValueError):
+                phase1.selected_hotbar_slot_payload(slot)
+
     def test_player_action_target_uses_the_server_authoritative_position_and_rotation(self):
         self.assertEqual(
             (-3, 155, 7),
@@ -250,6 +257,7 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
                 compression_threshold=None,
                 max_response_packet_count=10,
                 initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                select_hotbar_slot=1,
             )
 
         self.assertEqual([2, 3], result["acknowledgedSequences"])
@@ -261,9 +269,15 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([0], [update["stateId"] for update in result["postStopBlockUpdates"]])
         self.assertEqual(0, result["finalStateId"])
         self.assertEqual(3, result["packetsObserved"])
-        self.assertEqual(3, len(sock.sent))
+        self.assertEqual(4, len(sock.sent))
+        slot_frame = sock.sent[0]
+        slot_frame_length, slot_body_offset = phase1.decode_varint(slot_frame)
+        self.assertEqual(len(slot_frame) - slot_body_offset, slot_frame_length)
+        slot_packet_id, slot_payload_offset = phase1.decode_varint(slot_frame, slot_body_offset)
+        self.assertEqual(phase1.UPDATE_SELECTED_SLOT_PACKET_ID, slot_packet_id)
+        self.assertEqual(b"\x00\x01", slot_frame[slot_payload_offset:])
         sent_actions = []
-        for frame in sock.sent:
+        for frame in sock.sent[1:]:
             frame_length, body_offset = phase1.decode_varint(frame)
             self.assertEqual(len(frame) - body_offset, frame_length)
             packet_id, payload_offset = phase1.decode_varint(frame, body_offset)

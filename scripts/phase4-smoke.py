@@ -1321,6 +1321,25 @@ def read_m3_player_action_persistence_manifest(path, expected_block="minecraft:a
     return validate_m3_player_action_persistence_manifest(manifest, expected_block=expected_block)
 
 
+def m3_require_empty_hotbar_slot(playerdata_file, slot):
+    if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot <= 8:
+        raise ValueError("M3 selected hotbar slot must be between 0 and 8")
+    player_data = read_compressed_nbt(playerdata_file)
+    inventory = player_data.get("Inventory")
+    if not isinstance(inventory, list):
+        raise AssertionError("M3 playerdata has no bounded Inventory list for the selected hotbar slot")
+    for stack in inventory:
+        if not isinstance(stack, dict) or not isinstance(stack.get("Slot"), int):
+            raise AssertionError("M3 playerdata contains a malformed Inventory slot")
+        if isinstance(stack["Slot"], bool):
+            raise AssertionError("M3 playerdata contains a boolean Inventory slot")
+        if stack["Slot"] == slot:
+            raise AssertionError(
+                f"M3 durable player-action fixture selected occupied hotbar slot {slot}: {stack}"
+            )
+    return True
+
+
 def m3_player_block_update_state(output, position):
     expected_position = f"position={position} "
     lines = [
@@ -4417,6 +4436,16 @@ def launch_scenario(
             or sha256_file(playerdata_file) != action_persistence_manifest_data["playerdata_sha256"]
         ):
             raise RuntimeError("M3 action-persistence playerdata changed or is missing before restart")
+        uses_empty_hand_break = m3_rust_player_action_durable_commit and (
+            mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+            or m3_player_action_durable_crash_phase in (
+                "queued-crash",
+                "region-write-crash",
+                "intermediate-air-crash",
+            )
+        )
+        if uses_empty_hand_break:
+            m3_require_empty_hotbar_slot(playerdata_file, 1)
         if expected_block == "minecraft:gold_block" or (
             m3_rust_player_action_durable_commit and expected_block == "minecraft:air"
         ):
@@ -4460,7 +4489,8 @@ def launch_scenario(
             f"world_identity_sha256={action_persistence_manifest_data['world_identity_sha256']} "
             f"region_file={region_file.name} region_sha256={action_persistence_manifest_data['region_sha256']} "
             f"region_chunk_entry=true player_uuid={action_persistence_manifest_data['player_uuid']} "
-            f"playerdata_sha256={action_persistence_manifest_data['playerdata_sha256']}",
+            f"playerdata_sha256={action_persistence_manifest_data['playerdata_sha256']} "
+            f"empty_hotbar_slot={1 if uses_empty_hand_break else 'not-required'}",
             flush=True,
         )
     elif m3_world_commit_restart_phase in (
@@ -5474,6 +5504,8 @@ def launch_scenario(
                                     str(expected_final_state_id),
                                 ]
                             )
+                            if m3_rust_player_action_durable_commit:
+                                command.extend(["--m3-select-hotbar-slot", "1"])
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
                             command.extend(
                                 [
@@ -5746,6 +5778,18 @@ def launch_scenario(
                                 raise AssertionError(
                                     "Protocol 763 client did not observe the Java glass update, both action "
                                     f"acknowledgements, and final state {expected_final_state_id}"
+                                )
+                            if (
+                                m3_rust_player_action_durable_commit
+                                and mode in (
+                                    M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                                    *M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES,
+                                )
+                                and "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=1 packet_id=40 exact_protocol=true"
+                                not in client_result.stdout
+                            ):
+                                raise AssertionError(
+                                    "M3 durable empty-hand action did not send the exact selected-slot packet"
                                 )
                             if mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
                                 pass
@@ -8788,6 +8832,18 @@ def launch_scenario(
                 manifest,
                 expected_block=saved_block,
             )
+            persisted_block = m3_region_chunk_block_name(
+                region_file,
+                observed_action_persistence_position,
+            )
+            if persisted_block != saved_block:
+                raise AssertionError(
+                    "M3 action-persistence stopped world does not contain its exact expected block state: "
+                    f"mode={mode} position={observed_action_persistence_position} "
+                    f"expected={saved_block} persisted={persisted_block} "
+                    f"region_sha256={region_digest} "
+                    f"chunk_sha256={region_chunk_digest}"
+                )
             temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
             temporary_manifest.replace(manifest_path)
             evidence_kind = "BASELINE_SAVED" if is_baseline else "SEED_SAVED"
@@ -8797,7 +8853,8 @@ def launch_scenario(
                 f"block={block} state_id={observed_action_persistence_state_id} "
                 f"world_identity_sha256={identity_digest} "
                 f"region_file={region_file.name} region_sha256={region_digest} "
-                f"region_chunk_entry=true player_uuid={m3_player_action_persistence_player_uuid} "
+                f"region_chunk_entry=true persisted_block={persisted_block} "
+                f"player_uuid={m3_player_action_persistence_player_uuid} "
                 f"playerdata_file={playerdata_file_name} playerdata_sha256={playerdata_digest} "
                 f"commit_sequence={commit_sequence} commit_revision={commit_revision} "
                 f"commit_digest={commit_digest} participant_sha256={participant_digest}",
