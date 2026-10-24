@@ -1,0 +1,109 @@
+{
+  "captured_at_utc": "2026-10-24T14:22:21Z",
+  "base_commit": "fea8a68382cbe8490947a6ef5d279768ff307abc",
+  "source_commit": "1486ec08b90d0d3e10c687175aafe95155186d86",
+  "source_tree": "187d3516dc24922981dfa8536c516861ec5c625d",
+  "branch": "goal/m3-production-mutation",
+  "worktree": "/home/nico/dev/rs-fabric-m3-production-mutation",
+  "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+  "plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+  "architecture_changed": false,
+  "environment": {
+    "os": "Linux x86_64",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "fabric_api": "0.92.12+1.20.1",
+    "protocol": 763,
+    "runtime_java": "Temurin 17.0.20.1+1",
+    "build_java": "OpenJDK 25.0.4.1",
+    "gradle": "9.8.1",
+    "cargo_cache_root": "/home/nico/dev/rs-fabric-cache/m3-production-mutation",
+    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/m3-production-mutation/gradle-home",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/m3-production-mutation/tmp",
+    "external_disk_used": false,
+    "github_actions_run": false
+  },
+  "changes": [
+    "Persisted M3 journal schema 4 preserves the first pending rollback receipt while same-target writes coalesce; schema 3 committed-plus-pending records migrate only when their exact target and state chain are valid.",
+    "A new mutation target is admitted only after the exact loaded Overworld region entry is independently forced, decoded, and matched to the mutation's before block and state ID.",
+    "Startup reconciliation distinguishes the prior committed target, the candidate target, and the first saved baseline so discarding a different-target candidate retains the older committed receipt.",
+    "The initial marker baseline is synchronously serialized, forced, and read back before use when no region entry exists.",
+    "Chunk serializer validation relies on the exact callback chunk coordinates instead of a loaded-chunk query that can be false during asynchronous serialization; save-guard errors retain sanitized detail.",
+    "The Python M3 participant validator and fixtures now require schema 4 and reject schema 3 after migration."
+  ],
+  "verification": {
+    "gradle_clean_test_build": {
+      "command": "./gradlew -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+      "result": "BUILD SUCCESSFUL; all 55 actionable tasks executed",
+      "junit_suites": 51,
+      "tests": 329,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-production-mutation-gradle-clean-test-build-final.log",
+      "log_bytes": 6461,
+      "log_sha256": "bbdb844a62a32cdf847f455e3ced921863d0802481e8fd09ed33cb709da234bc"
+    },
+    "python": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "tests": 115,
+      "failures": 0,
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-production-mutation-python-test-final.log",
+      "log_bytes": 707,
+      "log_sha256": "b37062c93b7fb71502681addf489ca2b1993aa1572b2552dcc334190f67c33a4"
+    },
+    "rust_suites_inside_real_minecraft_scenarios": {
+      "jvm_callback_library_passed": 305,
+      "jvm_callback_library_ignored": 1,
+      "jvm_callback_binary_passed": 15,
+      "jvm_callback_doc_passed": 1,
+      "default_library_passed": 272,
+      "default_library_ignored": 1,
+      "default_binary_passed": 4,
+      "default_cli_gate_passed": 1,
+      "default_doc_passed": 1,
+      "failures": 0
+    },
+    "player_action_crash_recovery": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
+      "result": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "coverage": [
+        "Queued action intent was discarded after an abrupt process halt and restart without a region write.",
+        "A completed region write was promoted after restart with the exact candidate block preserved.",
+        "The real Fabric PlayerBlockBreakEvents.AFTER intermediate-Air crash was rolled back to the saved Glass baseline; the WAL remained until the rollback chunk was forced and independently read back.",
+        "Additional abrupt halts during startup rollback memory restoration and region force/readback recovered on later restarts."
+      ],
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-production-mutation-player-action-crash-recovery-r1.log",
+      "log_bytes": 406401,
+      "log_sha256": "0e5ce822a4d0595579cec157131070224a4eef13ba47926738ddf90498fbb1f5"
+    },
+    "chunk_serializer_crash_restart": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-chunk-serializer-crash-restart",
+      "result": "M3_CHUNK_SERIALIZER_CRASH_RESTART_JOURNAL_RECOVERY_OK",
+      "coverage": [
+        "An intent whose queued storage worker was halted before region I/O was discarded after restart while preserving the prior committed state.",
+        "A candidate whose region write completed before the abrupt halt was promoted after restart from the exact saved region state."
+      ],
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-production-mutation-world-commit-crash-recovery-r1.log",
+      "log_bytes": 214185,
+      "log_sha256": "45bc38fd253d3df130efc329fa4e159f47c22deb18b50f0f2cc19d8324fbc5ff"
+    },
+    "region_force_failure_restart": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-force-failure-restart",
+      "result": "M3_REGION_FORCE_FAILURE_CONTAINMENT_AND_RESTART_RECOVERY_OK",
+      "coverage": [
+        "Injected region-directory force failure did not produce a durable receipt and latched the unresolved write for restart reconciliation.",
+        "The same isolated world restarted, reconciled its WAL, and completed a later durable commit with exact participant and region force/readback proof."
+      ],
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-production-mutation-region-force-failure-r1.log",
+      "log_bytes": 137235,
+      "log_sha256": "e09de01bcccaae559372b0ada9871f450e7931c2d3206ac89b01a0d1c5fb68c1"
+    }
+  },
+  "limitations": [
+    "These tests cover the bounded opt-in M3 Java persistence participant and do not establish Rust as the physical Minecraft region writer.",
+    "The real scenarios exercise one controlled Overworld target at a time; the different-target saved-baseline admission and prior-receipt recovery rules have unit and serialized-journal coverage, but no separate live cross-target restart scenario yet.",
+    "This does not establish ordinary Rust Only or Hybrid selection, a production single World Authority across all gameplay domains, general Vanilla or Fabric/Mixin/Create compatibility, host power-loss guarantees, complete M3 acceptance, or M4-M12 acceptance.",
+    "GitHub Actions and hosted checks were not run; the listed Gradle, Rust, Python, Fabric, and Minecraft verification ran locally."
+  ]
+}
