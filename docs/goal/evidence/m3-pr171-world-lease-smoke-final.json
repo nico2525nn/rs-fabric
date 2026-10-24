@@ -33,6 +33,15 @@
         "finding": "The earlier 45-second competing-runtime TimeoutExpired did not preserve child stdout/stderr, so the claim that it had become owner was not directly established."
       }
     ],
+    "previous_ledger_head_review": {
+      "reviewed_head": "2c2a39a693378000e1b659d4287dea19fb7530f1",
+      "reviewed_tree": "defaff822c4d08e80a422fb9610d783867a89225",
+      "score_out_of_10": 8,
+      "actionable_findings": 1,
+      "finding": "P2: VERIFICATION.md recorded an incorrect SHA-256 for the d6 integration log; the evidence JSON matched the raw log.",
+      "fixed_by_current_ledger_follow_up": true,
+      "correct_sha256": "aca1167a10065074752104b0b38e41ed21f593de272e43988593e6bc95ab7998"
+    },
     "current_exact_head_review": "pending"
   },
   "source": {
