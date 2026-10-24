@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-24T20:04:16Z",
+  "purpose": "PR #179 exact-source evidence for rejecting reentrant scheduled callback world-time writes",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pull_request": {
+    "number": 179,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/179",
+    "state_at_capture": "OPEN_DRAFT",
+    "base_branch": "main",
+    "head_branch": "goal/m3-callback-world-time",
+    "product_source_commit": "25c9b682a0fdadb2669eae478875740c38534109",
+    "product_source_tree": "195672696f9fcd0be9da6c8d955ecce45801ac09",
+    "github_actions_manually_dispatched": 0
+  },
+  "review_remediation": {
+    "earlier_review_head": "29015607aaf5806bc32b45df99301f0a3d33c0e8",
+    "earlier_review_score_out_of_10": 6,
+    "resolved_review_findings": [
+      "A real unknown scheduled callback did not attempt the Java time setter.",
+      "A recursively dispatched unknown callback could inherit the allowlisted callback ThreadLocal window while the outer callback was executing."
+    ],
+    "fix_commit": "25c9b682a0fdadb2669eae478875740c38534109",
+    "change": "Rejects same-owner/server/sequence/thread reentrant scheduled callbacks and revokes the outer write window. The nested callback still attempts the real setter in the failure fixture; the attempt is denied, the tick is cancelled, and persistence is quarantined."
+  },
+  "local_verification": {
+    "tested_product_commit": "25c9b682a0fdadb2669eae478875740c38534109",
+    "tested_product_tree": "195672696f9fcd0be9da6c8d955ecce45801ac09",
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
+      "gradle_tasks": "43 actionable tasks executed",
+      "junit_suites": 52,
+      "tests": 335,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-exact-25c9b682-20261025.log",
+      "log_sha256": "cbe719cfff89faa673fc5779325ee97484f1b32b910bb28e29ef148fe58d9667"
+    },
+    "rust_jvm_callback": {
+      "library_tests": "312 passed, 1 ignored",
+      "binary_tests": "15 passed",
+      "doc_tests": "1 passed",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-jvm-callback-exact-25c9b682-20261025.log",
+      "log_sha256": "e6999d0ac53ba32226bf16746eb04126388f1b8487b83fb1f442975c123f40f4"
+    },
+    "rust_default": {
+      "library_tests": "277 passed, 1 ignored",
+      "binary_tests": "4 passed",
+      "cli_integration_tests": "1 passed",
+      "doc_tests": "1 passed",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-default-exact-25c9b682-20261025.log",
+      "log_sha256": "ba54b771eabc14d8002a913f12f057c9edd673fd87a655dc26bac2532c25d48b"
+    },
+    "python_phase4": {
+      "tests": 123,
+      "result": "passed",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-exact-25c9b682-20261025.log",
+      "log_sha256": "296f03e180fc2f0e494108a24ad34e2a26e2e31d15093ce653678b3ab9430ee8"
+    },
+    "format_and_whitespace": {
+      "cargo_fmt_all_check": "passed",
+      "git_diff_check": "passed"
+    },
+    "all_test_logs_embed_exact_product_commit_and_tree": true
+  },
+  "real_minecraft": {
+    "platform": "Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763",
+    "unknown_reentrant_scheduled_callback_denial": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-world-time-unknown-scheduled-event-write",
+      "result": "passed, exit 0",
+      "event": "rsfabric:m3-world-time-unknown-write-probe",
+      "sequence": 320,
+      "reentrancy_marker": "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_CALLBACK_REENTRY_REJECTED",
+      "quarantine_reason": "reentrant-scheduled-event-callback",
+      "setter": {
+        "field": "day_time",
+        "before": 319,
+        "attempted": 12344,
+        "after": 319,
+        "unchanged": true
+      },
+      "rust_grants": 320,
+      "java_acks": 319,
+      "failure": "Cancelled",
+      "unacknowledged_ticks": 1,
+      "checks": [
+        "Nested unknown callback executed its real setter attempt after outer authorization was revoked",
+        "level.dat, world identity, region, and player persistence matched their pre-injection baselines",
+        "server, player, and chunk save paths were quarantined",
+        "No normal all-dimensions-saved marker or tick-gate-complete marker was accepted",
+        "Protocol 763 status, login, chunks, compression, and keepalive completed before shutdown"
+      ],
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-reentrancy-smoke-exact-25c9b682-20261025.log",
+      "log_sha256": "a92c487be92eb4b57ad4c544b37aa3501c19a6fdffb364ee5ffc105af45bcc11"
+    },
+    "authorized_scheduled_callback_regression": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-rust-world-time-scheduled-event-write",
+      "result": "passed, exit 0",
+      "unknown_callback_grant": "denied before the registered callback",
+      "registered_callback": "accepted and committed at sequence 5, day_time 4 to 12345, with matching idempotency key",
+      "rust_grants": 224,
+      "java_acks": 224,
+      "protocol_763": "status, login, chunks, compression, and keepalive passed",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-authorized-scheduled-callback-success-exact-25c9b682-20261025.log",
+      "log_sha256": "7ef4cfe4bc7459f54c7bae4a0861b34e0ba5e6904910f030be1fa8e4647f599e"
+    }
+  },
+  "superseded_precommit_evidence": {
+    "captured_at_utc": "2026-10-24T19:35:59Z",
+    "claimed_source_commit": "3924e649e10691f3cee5b9274a4de86725fec233",
+    "claimed_source_tree": "b0d29631dc40a6165ba726b5971ba4d08c4cedca",
+    "provenance_defect": "The capture time precedes product commit 3924e649e10691f3cee5b9274a4de86725fec233 (created 2026-10-24T19:36:11Z) by 12 seconds; those logs are not accepted as proof for that commit.",
+    "historical_verification": {
+      "local_verification": {
+        "gradle": {
+          "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2,/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test",
+          "gradle_tasks": "43 actionable tasks executed",
+          "junit_suites": 52,
+          "tests": 334,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-gradle-clean-test-final-20261025.log",
+          "log_sha256": "1086dcaf67816334b9387146c84654f70888ebac7cf16f067b6deb455d35e611"
+        },
+        "rust_jvm_callback": {
+          "library_tests": "312 passed, 1 ignored",
+          "binary_tests": "15 passed",
+          "doc_tests": "1 passed",
+          "repeat_runs": 2,
+          "logs": [
+            {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry-20261025.log",
+              "sha256": "97e8a576e359961d4dc9d13ae17f399a1819b8e1a760e56aeaffccbfd094b78c"
+            },
+            {
+              "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-feature-tests-retry2-20261025.log",
+              "sha256": "861399fe7625d6f57fc25392db1a3d950108a3c8ae3665b2cd9e080ec18cc563"
+            }
+          ]
+        },
+        "rust_default": {
+          "library_tests": "277 passed, 1 ignored",
+          "binary_tests": "4 passed",
+          "cli_integration_tests": "1 passed",
+          "doc_tests": "1 passed",
+          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-rust-default-tests-final-20261025.log",
+          "log_sha256": "568fcf4e344f00cab22fa8965f75d88f3bcc24838a41738848f3d8a07fb50d73"
+        },
+        "python": {
+          "tests": 123,
+          "result": "passed",
+          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-phase4-python-tests-final2-20261025.log",
+          "log_sha256": "a31c8bc6e61ab82ecbda7befe0b50172bb5e5411af67a0e3f06b01e1cd92e1b6"
+        },
+        "format_and_whitespace": {
+          "cargo_fmt_all_check": "passed",
+          "git_diff_check": "passed"
+        }
+      },
+      "real_minecraft": {
+        "platform": "Minecraft 1.20.1, Fabric Loader 0.19.5, Java 17, Protocol 763",
+        "unknown_scheduled_callback_denial": {
+          "command": "python3 -B scripts/phase4-smoke.py --m3-rust-world-time-unknown-scheduled-event-write",
+          "result": "passed, exit 0",
+          "event": "rsfabric:m3-world-time-unknown-write-probe",
+          "sequence": 320,
+          "scheduled_time": 320,
+          "field": "day_time",
+          "before": 319,
+          "attempted": 12344,
+          "after": 319,
+          "rust_grants": 320,
+          "java_acks": 319,
+          "failure": "Cancelled",
+          "unacknowledged_ticks": 1,
+          "checks": [
+            "Java setter was blocked before mutation",
+            "level.dat, world identity, region, and player persistence matched their pre-injection baselines",
+            "server, player, and chunk save paths were quarantined",
+            "no normal all-dimensions-saved marker or tick-gate-complete marker was accepted",
+            "Protocol 763 status, login, chunks, compression, and keepalive completed before shutdown"
+          ],
+          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-unknown-scheduled-callback-write-retry-20261025.log",
+          "log_sha256": "e73c4a6f46bdeb7cbf9b5a5e86d1908e80d8368987835808d4ded5305740b8c5"
+        },
+        "authorized_scheduled_callback_regression": {
+          "command": "python3 -B scripts/phase4-smoke.py --m3-rust-world-time-scheduled-event-write",
+          "result": "passed, exit 0",
+          "unknown_callback_grant": "denied before the registered callback",
+          "registered_callback": "accepted and committed at sequence 5, day_time 4 to 12345, with matching idempotency key",
+          "rust_grants": 233,
+          "java_acks": 233,
+          "protocol_763": "status, login, chunks, compression, and keepalive passed",
+          "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-scheduled-callback-authorized-success-final-20261025.log",
+          "log_sha256": "b088b1a3beb793034e47c1d55e374f9223b519f647ce524c35839835ed46451f"
+        }
+      }
+    },
+    "superseded_by_product_commit": "25c9b682a0fdadb2669eae478875740c38534109"
+  },
+  "workspace_cleanup": {
+    "worktrees": 16,
+    "all_worktrees_under": "/home/nico/dev",
+    "dirty_worktrees_at_audit": 13,
+    "status_entries_at_audit": 294,
+    "clean_worktrees_at_audit": 3,
+    "stale_worktree_metadata": 0,
+    "symlinks_into_former_external_volume": 0,
+    "m3_generated_target_build_gradle_python_logs_cleaned": true,
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "former_external_volume_accessed": false,
+    "large_output_in_tmp": false,
+    "shared_cache_bytes": 4498719880,
+    "m3_evidence_cache_bytes": 674683049,
+    "free_bytes": 54514053120
+  }
+}

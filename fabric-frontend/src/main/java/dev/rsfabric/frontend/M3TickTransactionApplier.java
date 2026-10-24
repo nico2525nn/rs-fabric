@@ -36,6 +36,7 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.level.ServerWorldProperties;
+import net.minecraft.world.timer.TimerCallback;
 
 /** Validates M3 tick inputs and enforces their exact live Java world-tick phase. */
 public final class M3TickTransactionApplier {
@@ -58,6 +59,15 @@ public final class M3TickTransactionApplier {
             "rsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir";
     private static final String WORLD_TIME_DISCONNECT_SAVE_SEQUENCE =
             "rsfabric.m3.testInjectWorldTimeDisconnectSaveSequence";
+    private static final String WORLD_TIME_CALLBACK_WRITE_SEQUENCE =
+            "rsfabric.m3.testScheduleWorldTimeCallbackWriteSequence";
+    private static final String WORLD_TIME_UNKNOWN_CALLBACK_WRITE_SEQUENCE =
+            "rsfabric.m3.testScheduleUnknownCallbackWorldTimeWriteSequence";
+    private static final String WORLD_TIME_CALLBACK_WRITE_EVENT = "rsfabric:m3-world-time-callback-write";
+    private static final String WORLD_TIME_UNKNOWN_CALLBACK_EVENT =
+            "rsfabric:m3-world-time-unknown-callback-probe";
+    private static final String WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT =
+            "rsfabric:m3-world-time-unknown-write-probe";
     private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
     private static final String WORLD_TIME_DISCONNECT_SAVE_EVENT = "rsfabric:m3-world-time-disconnect-save";
     private static final BlockPos WORLD_TIME_FINISH_FAILURE_POSITION = new BlockPos(0, 300, 0);
@@ -103,6 +113,93 @@ public final class M3TickTransactionApplier {
         Object owner = WORLD_TIME_WRITE_GUARD.serverFor(properties);
         if (owner instanceof MinecraftServer server) {
             long sequence = WORLD_TIME_WRITE_GUARD.sequence(server);
+            PendingTickInput callbackPending = PENDING_TICK.get();
+            if (callbackPending != null
+                    && callbackPending.server == server
+                    && callbackPending.sequence == sequence
+                    && properties instanceof ServerWorldProperties worldProperties
+                    && server.isOnThread()
+                    && WORLD_TIME_WRITE_GUARD.scheduledEventCallbackActive(
+                            server,
+                            properties,
+                            callbackPending.sequence,
+                            "minecraft:overworld",
+                            Thread.currentThread())) {
+                try {
+                    String callbackId = WORLD_TIME_WRITE_GUARD.scheduledEventCallbackId(
+                            server,
+                            properties,
+                            callbackPending.sequence,
+                            "minecraft:overworld",
+                            Thread.currentThread());
+                    if (callbackId == null) {
+                        throw new IllegalStateException("scheduled-event callback identity was not active");
+                    }
+                    String fieldName = field == WorldTimeField.GAME_TIME ? "game" : "day";
+                    Object grant = invokeWorldTimeCallbackBridge(
+                                    "authorizeM3WorldTimeCallbackWrite",
+                                    new Class<?>[] {
+                                        Object.class,
+                                        String.class,
+                                        String.class,
+                                        long.class,
+                                        long.class,
+                                        String.class,
+                                        String.class,
+                                        String.class,
+                                        long.class,
+                                        long.class,
+                                        long.class
+                                    },
+                                    server,
+                                    callbackPending.worldId.toString(),
+                                    callbackPending.epoch.toString(),
+                                    callbackPending.sequence,
+                                    1L,
+                                    "minecraft:overworld",
+                                    callbackId,
+                                    fieldName,
+                                    worldProperties.getTime(),
+                                    worldProperties.getTimeOfDay(),
+                                    value);
+                    if (!(grant instanceof String encodedGrant)) {
+                        throw new IllegalStateException("Rust returned no scheduled-event world-time grant");
+                    }
+                    M3WorldTimeCallbackTransaction transaction =
+                            M3WorldTimeCallbackTransaction.decode(encodedGrant);
+                    long before = field == WorldTimeField.GAME_TIME
+                            ? worldProperties.getTime()
+                            : worldProperties.getTimeOfDay();
+                    if (!transaction.worldId().equals(callbackPending.worldId)
+                            || !transaction.epoch().equals(callbackPending.epoch)
+                            || transaction.sequence() != callbackPending.sequence
+                            || transaction.operationSequence() != 1
+                            || !transaction.dimension().equals("minecraft:overworld")
+                            || !transaction.callbackId().equals(callbackId)
+                            || transaction.field() != field
+                            || transaction.before() != before
+                            || transaction.after() != value
+                            || !WORLD_TIME_WRITE_GUARD.prepareCallbackWrite(
+                                    server,
+                                    properties,
+                                    transaction,
+                                    guardedField,
+                                    value,
+                                    Thread.currentThread())) {
+                        throw new IllegalStateException("Rust callback write grant did not match the live setter");
+                    }
+                    return WORLD_TIME_WRITE_GUARD.authorize(
+                            properties, guardedField, value, Thread.currentThread());
+                } catch (ReflectiveOperationException | RuntimeException error) {
+                    rejectWorldTimeWriteBoundary(
+                            callbackPending, worldProperties, "world-time-callback-write-rejected");
+                    System.err.printf(
+                            "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_REJECTED sequence=%d reason=%s%n",
+                            callbackPending.sequence,
+                            String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+                    return false;
+                }
+            }
             String rejection = WORLD_TIME_WRITE_GUARD.rejection(server);
             if (sequence > 0) {
                 M3WorldTimeSaveFence.reject(
@@ -125,6 +222,132 @@ public final class M3TickTransactionApplier {
             server.stop(false);
         }
         return false;
+    }
+
+    /** Completes a scheduled-event write after the actual LevelProperties setter returns. */
+    public static void completeWorldTimeCallbackWrite(Object properties, WorldTimeField field, long value) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null || !pending.rustOwnsTime("minecraft:overworld")) {
+            return;
+        }
+        M3WorldTimeWriteGuard.Field guardedField = field == WorldTimeField.GAME_TIME
+                ? M3WorldTimeWriteGuard.Field.GAME_TIME
+                : M3WorldTimeWriteGuard.Field.DAY_TIME;
+        M3WorldTimeCallbackTransaction transaction = WORLD_TIME_WRITE_GUARD.takeCompletedCallbackWrite(
+                properties, guardedField, value, Thread.currentThread());
+        if (transaction == null) {
+            if (WORLD_TIME_WRITE_GUARD.rejected(pending.server, pending.sequence)) {
+                pending.phase.fail();
+                M3WorldTimeSaveFence.reject(
+                        pending.server, pending.sequence, "world-time-callback-write-receipt-rejected");
+                throw new IllegalStateException("scheduled-event world-time write receipt did not match");
+            }
+            return;
+        }
+        if (!(properties instanceof ServerWorldProperties worldProperties)) {
+            WORLD_TIME_WRITE_GUARD.reject(
+                    pending.server, pending.sequence, "world-time-callback-properties-type-rejected");
+            pending.phase.fail();
+            M3WorldTimeSaveFence.reject(
+                    pending.server, pending.sequence, "world-time-callback-properties-type-rejected");
+            pending.server.stop(false);
+            throw new IllegalStateException("scheduled-event world-time properties changed type");
+        }
+        long observed = field == WorldTimeField.GAME_TIME
+                ? worldProperties.getTime()
+                : worldProperties.getTimeOfDay();
+        boolean recorded = false;
+        try {
+            Object result = invokeWorldTimeCallbackBridge(
+                    "recordM3WorldTimeCallbackWrite",
+                    new Class<?>[] {Object.class, String.class, long.class},
+                    pending.server,
+                    transaction.encode(),
+                    observed);
+            recorded = Boolean.TRUE.equals(result)
+                    && WORLD_TIME_WRITE_GUARD.commitCallbackWrite(properties, transaction, observed);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_RECEIPT_FAILED sequence=%d error=%s%n",
+                    pending.sequence,
+                    String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
+        }
+        if (!recorded) {
+            long before = transaction.before();
+            boolean rolledBack = WORLD_TIME_WRITE_GUARD.rollbackCallbackWrite(
+                    properties,
+                    transaction,
+                    () -> {
+                        if (field == WorldTimeField.GAME_TIME) {
+                            worldProperties.setTime(before);
+                        } else {
+                            worldProperties.setTimeOfDay(before);
+                        }
+                    });
+            pending.phase.fail();
+            M3WorldTimeSaveFence.reject(
+                    pending.server, pending.sequence, "world-time-callback-write-receipt-rejected");
+            pending.server.stop(false);
+            throw new IllegalStateException(
+                    "Rust rejected scheduled-event world-time receipt; rollback=" + rolledBack);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_COMMITTED sequence=%d operation=%d dimension=%s "
+                        + "callback_id=%s field=%s before=%d after=%d idempotency_key=%s%n",
+                transaction.sequence(),
+                transaction.operationSequence(),
+                transaction.dimension(),
+                transaction.callbackId(),
+                transaction.field() == WorldTimeField.GAME_TIME ? "game" : "day",
+                transaction.before(),
+                transaction.after(),
+                transaction.idempotencyKey());
+    }
+
+    /** Opens the time-write scope only for the exact registered callback instance and event ID. */
+    public static void runScheduledEventCallback(
+            Object scheduledEvents,
+            String eventId,
+            Object callback,
+            long callbackTime,
+            Runnable invocation) {
+        PendingTickInput pending = PENDING_TICK.get();
+        if (pending == null || !pending.rustOwnsTime("minecraft:overworld")) {
+            invocation.run();
+            return;
+        }
+        boolean opened = WORLD_TIME_WRITE_GUARD.beginScheduledEventCallback(
+                pending.server,
+                scheduledEvents,
+                pending.sequence,
+                "minecraft:overworld",
+                eventId,
+                callback,
+                callbackTime,
+                Thread.currentThread());
+        if (!opened) {
+            if ("reentrant-scheduled-event-callback".equals(
+                    WORLD_TIME_WRITE_GUARD.rejection(pending.server, pending.sequence))) {
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_CALLBACK_REENTRY_REJECTED sequence=%d event=%s "
+                                + "callback_time=%d%n",
+                        pending.sequence,
+                        String.valueOf(eventId).replace('\n', ' ').replace('\r', ' '),
+                        callbackTime);
+            }
+            invocation.run();
+            return;
+        }
+        boolean closed;
+        try {
+            invocation.run();
+        } finally {
+            closed = WORLD_TIME_WRITE_GUARD.endScheduledEventCallback(
+                    pending.server, pending.sequence, Thread.currentThread());
+        }
+        if (!closed) {
+            throw new IllegalStateException("exact scheduled-event callback scope did not close cleanly");
+        }
     }
 
     private static boolean writeRustWorldTime(
@@ -847,6 +1070,8 @@ public final class M3TickTransactionApplier {
             if (!WORLD_TIME_WRITE_GUARD.activate(
                     server,
                     properties,
+                    permit.worldId(),
+                    permit.epoch(),
                     permit.sequence(),
                     properties.getTime(),
                     properties.getTimeOfDay(),
@@ -1277,7 +1502,13 @@ public final class M3TickTransactionApplier {
             }
             scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeCallbackWriteIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, gameTime.after(), false);
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
+            if (!WORLD_TIME_WRITE_GUARD.scheduledEventCallbacksComplete(
+                    server, pending.sequence, Thread.currentThread())) {
+                throw new IllegalStateException("registered scheduled-event callback did not complete exactly once");
+            }
 
             injectWorldTimeFinishFailureIfRequested(pending.sequence);
 
@@ -1355,6 +1586,15 @@ public final class M3TickTransactionApplier {
             throw new IllegalStateException("Rust returned no M3 world-time transaction");
         }
         return encoded;
+    }
+
+    private static Object invokeWorldTimeCallbackBridge(
+            String methodName, Class<?>[] parameterTypes, Object... arguments)
+            throws ReflectiveOperationException {
+        Class<?> bridge = Class.forName(
+                "dev.rsfabric.bridge.Phase4NativeEventBridge", true, ClassLoader.getSystemClassLoader());
+        Method method = bridge.getMethod(methodName, parameterTypes);
+        return method.invoke(null, arguments);
     }
 
     private static boolean recordRustWorldTimeCommit(
@@ -1578,6 +1818,168 @@ public final class M3TickTransactionApplier {
                         player.networkHandler.disconnect(Text.literal("M3 world-time disconnect-save probe"));
                     }
                 });
+    }
+
+    private static void scheduleWorldTimeCallbackWriteIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        if (configuredWorldTimeCallbackWriteSequence() != pending.sequence) {
+            return;
+        }
+        TimerCallback<MinecraftServer> unknownCallback = (server, scheduledEvents, eventTime) -> {
+            try {
+                Object grant = invokeWorldTimeCallbackBridge(
+                        "authorizeM3WorldTimeCallbackWrite",
+                        new Class<?>[] {
+                            Object.class,
+                            String.class,
+                            String.class,
+                            long.class,
+                            long.class,
+                            String.class,
+                            String.class,
+                            String.class,
+                            long.class,
+                            long.class,
+                            long.class
+                        },
+                        server,
+                        pending.worldId.toString(),
+                        pending.epoch.toString(),
+                        pending.sequence,
+                        1L,
+                        "minecraft:overworld",
+                        WORLD_TIME_UNKNOWN_CALLBACK_EVENT,
+                        "day",
+                        worldProperties.getTime(),
+                        worldProperties.getTimeOfDay(),
+                        12_344L);
+                if (!(grant instanceof String encodedGrant) || !encodedGrant.isEmpty()) {
+                    throw new IllegalStateException("Rust granted a time write to an unknown callback");
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_UNKNOWN_DENIED sequence=%d event=%s "
+                                + "callback_id=%s scheduled_time=%d%n",
+                        pending.sequence,
+                        WORLD_TIME_UNKNOWN_CALLBACK_EVENT,
+                        WORLD_TIME_UNKNOWN_CALLBACK_EVENT,
+                        eventTime);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Rust did not deny the unknown scheduled callback", error);
+            }
+        };
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_UNKNOWN_CALLBACK_EVENT, triggerTime, unknownCallback);
+
+        TimerCallback<MinecraftServer> callback = (server, scheduledEvents, eventTime) -> {
+            if (configuredWorldTimeUnknownCallbackWriteSequence() == pending.sequence) {
+                scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, eventTime, true);
+            }
+            long before = worldProperties.getTimeOfDay();
+            long requested = 12_345L;
+            worldProperties.setTimeOfDay(requested);
+            if (worldProperties.getTimeOfDay() != requested) {
+                throw new IllegalStateException("M3 scheduled callback write did not persist in memory");
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_PROBE_APPLIED sequence=%d event=%s "
+                            + "callback_id=%s scheduled_time=%d field=day before=%d after=%d%n",
+                    pending.sequence,
+                    WORLD_TIME_CALLBACK_WRITE_EVENT,
+                    M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                    eventTime,
+                    before,
+                    requested);
+        };
+        if (!WORLD_TIME_WRITE_GUARD.registerScheduledEventCallback(
+                pending.server,
+                worldProperties,
+                worldProperties.getScheduledEvents(),
+                pending.sequence,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                callback,
+                triggerTime,
+                worldProperties.getTime(),
+                worldProperties.getTimeOfDay(),
+                Thread.currentThread())) {
+            throw new IllegalStateException("could not register the exact scheduled-event callback instance");
+        }
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_CALLBACK_WRITE_EVENT,
+                triggerTime,
+                callback);
+    }
+
+    private static long configuredWorldTimeCallbackWriteSequence() {
+        String configured = System.getProperty(WORLD_TIME_CALLBACK_WRITE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid world-time callback-write injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("world-time callback-write injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static void scheduleWorldTimeUnknownCallbackWriteIfRequested(
+            PendingTickInput pending,
+            ServerWorldProperties worldProperties,
+            long triggerTime,
+            boolean processAsNestedCallback) {
+        if (configuredWorldTimeUnknownCallbackWriteSequence() != pending.sequence) {
+            return;
+        }
+        if (!processAsNestedCallback && configuredWorldTimeCallbackWriteSequence() == pending.sequence) {
+            return;
+        }
+        TimerCallback<MinecraftServer> callback = (server, scheduledEvents, eventTime) -> {
+            long before = worldProperties.getTimeOfDay();
+            long attempted = 12_344L;
+            worldProperties.setTimeOfDay(attempted);
+            long after = worldProperties.getTimeOfDay();
+            boolean unchanged = after == before;
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_PROBE_BLOCKED sequence=%d event=%s "
+                            + "scheduled_time=%d field=day before=%d attempted=%d after=%d unchanged=%s%n",
+                    pending.sequence,
+                    WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT,
+                    eventTime,
+                    before,
+                    attempted,
+                    after,
+                    unchanged);
+            if (!unchanged) {
+                throw new IllegalStateException("unknown scheduled callback changed Rust-owned day time");
+            }
+        };
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT, triggerTime, callback);
+        if (processAsNestedCallback) {
+            worldProperties.getScheduledEvents().processEvents(pending.server, triggerTime);
+        }
+    }
+
+    private static long configuredWorldTimeUnknownCallbackWriteSequence() {
+        String configured = System.getProperty(WORLD_TIME_UNKNOWN_CALLBACK_WRITE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid unknown world-time callback-write injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("unknown world-time callback-write injection sequence is not canonical");
+        }
+        return requestedSequence;
     }
 
     private static void scheduleWorldTimeFinishFailureEventIfRequested(

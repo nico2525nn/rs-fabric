@@ -19,6 +19,8 @@ final class FrontendMixinConfigPluginTest {
                 "dev.rsfabric.frontend.mixin.ThreadedAnvilChunkStorageSaveGuardMixin";
         String worldDomainTraceMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickDomainTraceMixin";
         String worldTimeWriteGuardMixin = "dev.rsfabric.frontend.mixin.M3WorldTimeWriteGuardMixin";
+        String scheduledEventCallbackScopeMixin =
+                "dev.rsfabric.frontend.mixin.M3ScheduledEventCallbackScopeMixin";
         String worldPropertiesAccessorMixin = "dev.rsfabric.frontend.mixin.M3ServerWorldPropertiesAccessor";
         String serverWorldDispatchTraceMixin =
                 "dev.rsfabric.frontend.mixin.MinecraftServerWorldDispatchTraceMixin";
@@ -33,6 +35,8 @@ final class FrontendMixinConfigPluginTest {
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
+            assertFalse(plugin.shouldApplyMixin(
+                    "net.minecraft.world.timer.Timer", scheduledEventCallbackScopeMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldPropertiesAccessorMixin));
             assertFalse(plugin.shouldApplyMixin(server, serverWorldDispatchTraceMixin));
             assertTrue(plugin.shouldApplyMixin(server, observerMixin));
@@ -45,6 +49,8 @@ final class FrontendMixinConfigPluginTest {
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.world.timer.Timer", scheduledEventCallbackScopeMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldPropertiesAccessorMixin));
             assertTrue(plugin.shouldApplyMixin(server, serverWorldDispatchTraceMixin));
         } finally {

@@ -25,4 +25,16 @@ public abstract class M3WorldTimeWriteGuardMixin {
             callbackInfo.cancel();
         }
     }
+
+    @Inject(method = "setTime(J)V", at = @At("RETURN"), require = 1, expect = 1)
+    private void rsfabric$completeRustOwnedGameTimeCallback(long value, CallbackInfo callbackInfo) {
+        M3TickTransactionApplier.completeWorldTimeCallbackWrite(
+                this, M3TickTransactionApplier.WorldTimeField.GAME_TIME, value);
+    }
+
+    @Inject(method = "setTimeOfDay(J)V", at = @At("RETURN"), require = 1, expect = 1)
+    private void rsfabric$completeRustOwnedDayTimeCallback(long value, CallbackInfo callbackInfo) {
+        M3TickTransactionApplier.completeWorldTimeCallbackWrite(
+                this, M3TickTransactionApplier.WorldTimeField.DAY_TIME, value);
+    }
 }
