@@ -284,5 +284,97 @@
       }
     ],
     "interpretation": "The eight matches are Rust dependency source/build-script/test-fixture directories inside Cargo registry sources or Git checkouts, not Cargo target output, Gradle output, or Python bytecode. The task-specific Cargo target and __pycache__ are absent after the recorded cleanup."
+  },
+  "post_merge_verification": {
+    "captured_utc": "2026-10-24T12:28:43Z",
+    "pr175": {
+      "number": 175,
+      "state": "MERGED",
+      "merged_at": "2026-10-24T12:26:27Z",
+      "reviewed_head": "ea7e15e8b93ba5ad3b55ee263d2e121761665427",
+      "base": "01190fa125f8ffb39f92ff994a607c6d690ea418",
+      "independent_review_score_10": 9,
+      "actionable_findings": 0,
+      "merge_commit": "fe141c8da9d1eaf67d803b6e2fd50ba9b51d3c38",
+      "reviewed_tree": "27db45f5a9d741c760732ed2cdf84647a898da2c",
+      "merge_tree": "27db45f5a9d741c760732ed2cdf84647a898da2c",
+      "tree_matches_reviewed_head": true,
+      "status_checks": [],
+      "actions_runs_for_branch_or_head": [],
+      "dedicated_worktree_removed": true,
+      "local_branch_removed": true,
+      "remote_branch_removed": true
+    },
+    "git": {
+      "local_main": "fe141c8da9d1eaf67d803b6e2fd50ba9b51d3c38",
+      "origin_main": "fe141c8da9d1eaf67d803b6e2fd50ba9b51d3c38",
+      "equal": true
+    },
+    "worktrees": {
+      "non_documentation_count": 15,
+      "non_documentation_dirty_count": 13,
+      "non_documentation_clean_count": 2,
+      "generated_output_directories": [],
+      "external_volume_symlinks_across_all_registered_worktrees_and_local_caches": [],
+      "prune_candidates": [],
+      "temporary_followup_docs_worktree": {
+        "path": "/home/nico/dev/rs-fabric-workspace-audit-postmerge",
+        "branch": "goal/workspace-audit-postmerge-20261024",
+        "head": "fe141c8da9d1eaf67d803b6e2fd50ba9b51d3c38",
+        "status_entries": 0
+      }
+    },
+    "open_prs": [
+      {
+        "headRefName": "phase8/full-java-readiness-bind-failure-proof",
+        "isDraft": true,
+        "number": 39,
+        "title": "Phase 8: complete FullJava bind readiness proof"
+      },
+      {
+        "headRefName": "phase8/full-java-readiness",
+        "isDraft": true,
+        "number": 37,
+        "title": "Phase 8: attest FullJava readiness from private receipts"
+      },
+      {
+        "headRefName": "phase8/supervisor-full-java-promotion-rebased",
+        "isDraft": true,
+        "number": 35,
+        "title": "Phase 8 F: supervised Hybrid to FullJava promotion"
+      },
+      {
+        "headRefName": "phase-8/runtime-deoptimization",
+        "isDraft": true,
+        "number": 9,
+        "title": "Phase 8: enforce runtime deoptimization boundaries"
+      }
+    ],
+    "storage": {
+      "filesystem": "local NVMe",
+      "root_mount": {
+        "total_bytes": 501809635328,
+        "used_bytes": 421749006336,
+        "available_bytes": 54494826496
+      },
+      "tmpfs": {
+        "total_bytes": 32809381888,
+        "used_bytes": 1841283072,
+        "available_bytes": 30968098816
+      },
+      "cache_allocated_bytes": {
+        "/home/nico/dev/rs-fabric-cache": 4909060096,
+        "/home/nico/.cache/rs-fabric-goal-m3": 719867904
+      }
+    },
+    "root_status": [
+      "?? PLAN2.md",
+      "?? plan.md"
+    ],
+    "plan_hashes": {
+      "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
+    },
+    "products_tests_run": false
   }
 }
