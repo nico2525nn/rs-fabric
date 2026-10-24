@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T20:04:16Z",
+  "captured_at_utc": "2026-10-24T20:10:45Z",
   "purpose": "PR #179 exact-source evidence for rejecting reentrant scheduled callback world-time writes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -9,12 +9,19 @@
   "pull_request": {
     "number": 179,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/179",
-    "state_at_capture": "OPEN_DRAFT",
+    "state_at_capture": "MERGED",
     "base_branch": "main",
     "head_branch": "goal/m3-callback-world-time",
     "product_source_commit": "25c9b682a0fdadb2669eae478875740c38534109",
     "product_source_tree": "195672696f9fcd0be9da6c8d955ecce45801ac09",
-    "github_actions_manually_dispatched": 0
+    "github_actions_manually_dispatched": 0,
+    "reviewed_head_commit": "55200c039ac42b822472c80144a765fdbd881ff4",
+    "reviewed_head_tree": "6acc5626477991d3360ee4db0ffeecf4018c58d0",
+    "merge_commit": "11d077cd62aa9c68481f37edadfb2d20ed02a025",
+    "merge_tree": "6acc5626477991d3360ee4db0ffeecf4018c58d0",
+    "merged_at_utc": "2026-10-24T20:09:41Z",
+    "local_main_after_merge": "11d077cd62aa9c68481f37edadfb2d20ed02a025",
+    "origin_main_after_merge": "11d077cd62aa9c68481f37edadfb2d20ed02a025"
   },
   "review_remediation": {
     "earlier_review_head": "29015607aaf5806bc32b45df99301f0a3d33c0e8",
@@ -216,7 +223,29 @@
     "former_external_volume_accessed": false,
     "large_output_in_tmp": false,
     "shared_cache_bytes": 4498719880,
-    "m3_evidence_cache_bytes": 674683049,
-    "free_bytes": 54514053120
+    "m3_evidence_cache_bytes": 674712970,
+    "free_bytes": 54519275520,
+    "worktrees_after_merge_cleanup": 15,
+    "dirty_worktrees_after_cleanup": 13,
+    "status_entries_after_cleanup": 294,
+    "clean_worktrees_after_cleanup": 2,
+    "m3_source_worktree_removed": true,
+    "local_feature_branch_removed": true,
+    "remote_feature_branch_removed": true,
+    "local_main_fast_forwarded_to_merge": true
+  },
+  "independent_final_review": {
+    "reviewed_head_commit": "55200c039ac42b822472c80144a765fdbd881ff4",
+    "reviewed_head_tree": "6acc5626477991d3360ee4db0ffeecf4018c58d0",
+    "base_commit": "c8b3c1f9d9bb932f65505ba7b98be5a512cebb5f",
+    "score_out_of_10": 8,
+    "actionable_findings": 0,
+    "checks": [
+      "reentrancy authorization fix and fail-closed behavior",
+      "all six current log hashes and exact source headers",
+      "evidence chronology and superseded precommit capture",
+      "PR body consistency and M3 scope limits"
+    ],
+    "review_result": "approved for merge; no actionable findings"
   }
 }
