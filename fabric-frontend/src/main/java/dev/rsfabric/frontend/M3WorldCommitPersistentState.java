@@ -29,6 +29,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtTagSizeTracker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.server.world.ThreadedAnvilChunkStorage;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
@@ -39,7 +40,7 @@ import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.storage.RegionFile;
 import net.minecraft.registry.Registries;
 
-/** Java persistence participant for bounded M3 marker and player-action commits. */
+/** Java persistence participant for bounded M3 world mutation commits. */
 public final class M3WorldCommitPersistentState extends PersistentState {
     static final String DATA_ID = "rsfabric_m3_world_commit";
     private static final String SCHEMA_KEY = "schema";
@@ -48,7 +49,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final String ROLLBACK_RECEIPT_KEY = "rollback_receipt";
     private static final String LEGACY_RECEIPT_KEY = "receipt";
     private static final int LEGACY_SCHEMA_VERSION = 1;
-    private static final int SCHEMA_VERSION = 3;
+    private static final int PREVIOUS_SCHEMA_VERSION = 3;
+    private static final int SCHEMA_VERSION = 4;
     private static final int MAX_ENCODED_RECEIPT_BYTES = 4096;
     private static final long MAX_PARTICIPANT_FILE_BYTES = 64 * 1024;
     private static final long MAX_PARTICIPANT_NBT_BYTES = 1024 * 1024;
@@ -267,6 +269,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             int beforeBlockStateId,
             String afterBlockId,
             int afterBlockStateId) {
+        requireServerThread(server, "stage an M3 applied commit");
         Snapshot snapshot = Snapshot.create(
                 transaction.worldId(),
                 transaction.epoch(),
@@ -281,6 +284,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 beforeBlockStateId,
                 afterBlockId,
                 afterBlockStateId);
+        requireSavedBaselineForNewTarget(server, state(server), snapshot);
         return stageSnapshot(server, snapshot);
     }
 
@@ -354,8 +358,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 beforeBlockStateId,
                 afterBlockId,
                 afterBlockStateId);
-        requireSameMarkerPosition(previous, snapshot);
-        requireCommittedMarkerState(previous, snapshot);
+        requireCommittedMutationState(previous, snapshot);
+        requireSavedBaselineForNewTarget(server, participant, snapshot);
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
@@ -517,16 +521,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 world commits are disabled until the failed region write is reconciled on restart");
         }
         Snapshot previous = state.latestSnapshot();
+        Snapshot pending = state.pendingSnapshot();
+        Snapshot committed = state.committedSnapshot();
         long expectedRevision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
         if ((previous != null && !previous.worldId().equals(snapshot.worldId()))
                 || snapshot.revision() != expectedRevision) {
             throw new IllegalStateException("M3 applied commit does not extend the persisted world revision");
         }
-        requireSameMarkerPosition(previous, snapshot);
-        requireCommittedMarkerState(previous, snapshot);
-        if (state.committedSnapshot() == null && state.encodedRollbackReceipt.isEmpty()) {
+        if (pending != null && !sameMutationTarget(pending, snapshot)) {
+            throw new IllegalStateException("M3 cannot replace an unflushed mutation with a different target");
+        }
+        requireCommittedMutationState(previous, snapshot);
+        if (pending == null) {
             // Several accepted ticks may coalesce before the first exact chunk save. Preserve
-            // the oldest on-disk block state while replacing the latest candidate intent.
+            // the first pending receipt as the exact saved before-state, even when this target
+            // continues the previous committed target.
             state.encodedRollbackReceipt = snapshot.encode();
         }
         state.encodedPendingReceipt = snapshot.encode();
@@ -859,9 +868,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
         }
         if (snapshot == null) {
+            if (state.pendingSnapshot() != null) {
+                throw new IllegalStateException("M3 cannot prepare an initial marker baseline with an unresolved WAL");
+            }
+            persistInitialMarkerBaseline(server, expectedMarkerPosition);
             return;
         }
-        requireLiveWorldMatches(server, expectedMarkerPosition, snapshot);
+        BlockPos committedPosition = new BlockPos(snapshot.x(), snapshot.y(), snapshot.z());
+        ServerWorld committedWorld = server.getOverworld();
+        committedWorld.getChunk(committedPosition.getX() >> 4, committedPosition.getZ() >> 4);
+        if (!committedWorld.isChunkLoaded(committedPosition)) {
+            throw new IllegalStateException("M3 committed mutation chunk failed to load after recovery");
+        }
+        requireLiveWorldMatches(server, committedPosition, snapshot);
         boolean restored = Boolean.TRUE.equals(invokeBridge(
                 "restoreM3WorldCommitBaseline", new Class<?>[] {Object.class, String.class}, server, snapshot.encode()));
         if (!restored) {
@@ -1039,32 +1058,207 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
-    static void requireSameMarkerPosition(Snapshot previous, Snapshot next) {
-        if (previous != null
-                && (!previous.dimension().equals(next.dimension())
-                        || previous.x() != next.x()
-                        || previous.y() != next.y()
-                        || previous.z() != next.z())) {
-            throw new IllegalStateException(
-                    "M3 single-marker journal cannot stage a different position before durable migration");
-        }
+    static boolean sameMutationTarget(Snapshot first, Snapshot second) {
+        return first != null
+                && second != null
+                && first.dimension().equals(second.dimension())
+                && first.x() == second.x()
+                && first.y() == second.y()
+                && first.z() == second.z();
     }
 
-    static void requireCommittedMarkerState(Snapshot previous, Snapshot next) {
+    static boolean requiresPersistedBaseline(Snapshot committed, Snapshot pending, Snapshot next) {
+        return pending == null && (committed == null || !sameMutationTarget(committed, next));
+    }
+
+    /** Keeps the last committed world revision when the newest target reloads at its saved baseline. */
+    static Snapshot recoverySnapshot(
+            Snapshot committed,
+            Snapshot pending,
+            boolean matchesCommitted,
+            boolean matchesPending,
+            boolean matchesSavedBaseline) {
+        if (matchesCommitted || matchesSavedBaseline) {
+            return committed;
+        }
+        return matchesPending ? pending : null;
+    }
+
+    static void requireCommittedMutationState(Snapshot previous, Snapshot next) {
         if (previous != null
+                && sameMutationTarget(previous, next)
                 && (!previous.afterBlockId().equals(next.beforeBlockId())
                         || previous.afterBlockStateId() != next.beforeBlockStateId())) {
             throw new IllegalStateException(
-                    "M3 candidate does not continue the last committed marker block state");
+                    "M3 candidate does not continue the exact committed block state at its target");
         }
+    }
+
+    private static void requireExactPersistedBaseline(
+            MinecraftServer server,
+            ServerWorld world,
+            BlockPos position,
+            String expectedBlockId,
+            int expectedBlockStateId) {
+        requireServerThread(server, "admit a mutation at a different committed-world position");
+        if (world == null
+                || world != server.getOverworld()
+                || position == null
+                || !world.isChunkLoaded(position)
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)) {
+            throw new IllegalStateException("M3 new mutation target has no exact loaded Overworld baseline");
+        }
+        try {
+            if (!regionChunkMatches(
+                    server, world, position, expectedBlockId, expectedBlockStateId)) {
+                throw new IllegalStateException(
+                        "M3 cannot move its durable receipt to a target without an exact saved before-state");
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 could not verify the target's saved before-state", error);
+        }
+    }
+
+    private static void requireSavedBaselineForNewTarget(
+            MinecraftServer server, M3WorldCommitPersistentState participant, Snapshot snapshot) {
+        Snapshot pending = participant.pendingSnapshot();
+        if (pending != null && !sameMutationTarget(pending, snapshot)) {
+            throw new IllegalStateException("M3 cannot replace an unflushed mutation with a different target");
+        }
+        Snapshot committed = participant.committedSnapshot();
+        if (!requiresPersistedBaseline(committed, pending, snapshot)) {
+            return;
+        }
+        BlockPos position = new BlockPos(snapshot.x(), snapshot.y(), snapshot.z());
+        requireExactPersistedBaseline(
+                server,
+                server.getOverworld(),
+                position,
+                snapshot.beforeBlockId(),
+                snapshot.beforeBlockStateId());
+    }
+
+    private static boolean regionChunkMatches(
+            MinecraftServer server,
+            ServerWorld world,
+            BlockPos position,
+            String expectedBlockId,
+            int expectedBlockStateId)
+            throws IOException {
+        BlockState persistedState = persistedRegionBlockState(server, world, position);
+        if (persistedState == null) {
+            return false;
+        }
+        String persistedBlockId = Registries.BLOCK.getId(persistedState.getBlock()).toString();
+        int persistedBlockStateId = Block.STATE_IDS.getRawId(persistedState);
+        boolean matches = expectedBlockId.equals(persistedBlockId)
+                && expectedBlockStateId == persistedBlockStateId;
+        if (matches) {
+            System.out.printf(
+                    "RS_FABRIC_M3_MUTATION_BASELINE_VERIFIED dimension=minecraft:overworld "
+                            + "position=%d,%d,%d block=%s state_id=%d chunk_worker_joined=true "
+                            + "region_file_force=true region_directory_force=true exact_chunk_entry=true%n",
+                    position.getX(),
+                    position.getY(),
+                    position.getZ(),
+                    persistedBlockId,
+                    persistedBlockStateId);
+        }
+        return matches;
+    }
+
+    private static BlockState persistedRegionBlockState(
+            MinecraftServer server, ServerWorld world, BlockPos position) throws IOException {
+        // Reject pre-existing unsafe paths before allowing queued I/O to run, then recheck below
+        // because a valid queued first write may create the region file. The server thread
+        // prevents a new save from being queued between these checks.
+        Path regionPath = markerRegionPath(server, position);
+        if (!Files.isDirectory(regionPath.getParent(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("M3 target region directory is not a regular directory");
+        }
+        if (Files.exists(regionPath, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(regionPath, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("M3 target region is not a regular file");
+        }
+        ((ThreadedAnvilChunkStorage) world.getChunkManager().threadedAnvilChunkStorage).completeAll();
+        if (Files.notExists(regionPath, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        if (!Files.isRegularFile(regionPath, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("M3 target region is not a regular file");
+        }
+        // Force completed bytes before reading the region independently.
+        M3FileSystemDurability.forceFileAndParent(regionPath, M3FileSystemDurability.Artifact.REGION);
+        ChunkPos chunkPos = new ChunkPos(position);
+        try (RegionFile region = new RegionFile(regionPath, regionPath.getParent(), true)) {
+            DataInputStream input = region.getChunkInputStream(chunkPos);
+            if (input == null) {
+                return null;
+            }
+            NbtCompound chunkNbt;
+            try (input) {
+                chunkNbt = NbtIo.read(input, new NbtTagSizeTracker(16L * 1024 * 1024));
+            }
+            ProtoChunk persistedChunk = ChunkSerializer.deserialize(
+                    world, world.getPointOfInterestStorage(), chunkPos, chunkNbt);
+            return persistedChunk.getBlockState(position);
+        }
+    }
+
+    private static void persistInitialMarkerBaseline(MinecraftServer server, BlockPos position) {
+        ServerWorld world = server.getOverworld();
+        if (world == null
+                || !world.isChunkLoaded(position)
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)) {
+            throw new IllegalStateException("M3 initial marker baseline has no exact loaded Overworld target");
+        }
+        BlockState liveState = world.getBlockState(position);
+        String liveBlockId = Registries.BLOCK.getId(liveState.getBlock()).toString();
+        int liveBlockStateId = Block.STATE_IDS.getRawId(liveState);
+        try {
+            BlockState savedState = persistedRegionBlockState(server, world, position);
+            if (savedState != null) {
+                if (!liveState.equals(savedState)) {
+                    throw new IllegalStateException(
+                            "M3 initial marker baseline differs from the saved chunk at " + position);
+                }
+            } else {
+                Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+                M3DeferredChunkUnloadStorage storage =
+                        (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
+                if (!storage.rsfabric$saveChunkSynchronously(chunk)) {
+                    throw new IllegalStateException("M3 initial marker chunk was not synchronously serialized");
+                }
+                if (chunk.needsSaving() || !regionChunkMatches(
+                        server, world, position, liveBlockId, liveBlockStateId)) {
+                    throw new IllegalStateException("M3 initial marker chunk failed exact saved-state verification");
+                }
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 could not verify the initial marker's saved before-state", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_INITIAL_MARKER_BASELINE_PERSISTED position=%d,%d,%d block=%s state_id=%d "
+                        + "region_worker_joined=true exact_chunk_entry=true region_file_force=true "
+                        + "region_directory_force=true live_matches_saved=true%n",
+                position.getX(), position.getY(), position.getZ(), liveBlockId, liveBlockStateId);
     }
 
     private static void requireSnapshotChunk(ServerWorld world, Chunk chunk, Snapshot snapshot) {
         if (!"minecraft:overworld".equals(snapshot.dimension())
                 || (snapshot.x() >> 4) != chunk.getPos().x
-                || (snapshot.z() >> 4) != chunk.getPos().z
-                || !world.isChunkLoaded(new BlockPos(snapshot.x(), snapshot.y(), snapshot.z()))) {
-            throw new IllegalStateException("M3 chunk serializer does not identify the pending marker chunk");
+                || (snapshot.z() >> 4) != chunk.getPos().z) {
+            throw new IllegalStateException(String.format(
+                    Locale.ROOT,
+                    "M3 chunk serializer target mismatch: dimension=%s chunk=%d,%d target=%d,%d,%d",
+                    world.getRegistryKey().getValue(),
+                    chunk.getPos().x,
+                    chunk.getPos().z,
+                    snapshot.x(),
+                    snapshot.y(),
+                    snapshot.z()));
         }
     }
 
@@ -1168,6 +1362,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         return server.getSavePath(WorldSavePath.ROOT)
                 .resolve("region")
                 .resolve("r." + (chunk.getPos().x >> 5) + "." + (chunk.getPos().z >> 5) + ".mca");
+    }
+
+    private static Path markerRegionPath(MinecraftServer server, BlockPos position) {
+        int chunkX = position.getX() >> 4;
+        int chunkZ = position.getZ() >> 4;
+        return server.getSavePath(WorldSavePath.ROOT)
+                .resolve("region")
+                .resolve("r." + (chunkX >> 5) + "." + (chunkZ >> 5) + ".mca");
     }
 
     private static Path markerRegionPath(MinecraftServer server, Snapshot snapshot) {
@@ -1281,6 +1483,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 pending commit marker chunk is not loaded for recovery");
         }
         boolean matchesCommitted = committed != null
+                && sameMutationTarget(committed, pending)
                 && liveBlockMatches(
                         world,
                         expectedMarkerPosition,
@@ -1292,12 +1495,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 pending.afterBlockId(),
                 pending.afterBlockStateId());
         Snapshot rollback = rollbackSnapshot();
-        boolean matchesInitialBefore = committed == null && rollback != null
-                && liveBlockMatches(
-                        world,
-                        expectedMarkerPosition,
-                        rollback.beforeBlockId(),
-                        rollback.beforeBlockStateId());
+        Snapshot savedBaseline = rollback == null ? pending : rollback;
+        boolean matchesSavedBaseline = liveBlockMatches(
+                world,
+                expectedMarkerPosition,
+                savedBaseline.beforeBlockId(),
+                savedBaseline.beforeBlockStateId());
+        Snapshot recoveredSnapshot = recoverySnapshot(
+                committed, pending, matchesCommitted, matchesPending, matchesSavedBaseline);
         boolean matchesFabricMutationIntermediate = "minecraft:glass".equals(pending.beforeBlockId())
                 && "minecraft:gold_block".equals(pending.afterBlockId())
                 && liveBlockMatches(world, expectedMarkerPosition, "minecraft:air", 0);
@@ -1310,29 +1515,31 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=%d "
                             + "live_matches=committed%n",
                     pending.revision());
-            return committed;
+            return recoveredSnapshot;
         }
-        if (matchesPending && !matchesInitialBefore) {
+        if (matchesPending && !matchesSavedBaseline) {
             // The region write completed before the process ended; finish its participant commit.
             encodedCommittedReceipt = encodedPendingReceipt;
             encodedPendingReceipt = "";
             encodedRollbackReceipt = "";
-            Snapshot recovered = committedSnapshot();
+            Snapshot recovered = recoveredSnapshot;
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted revision=%d "
                             + "live_matches=pending%n",
                     recovered.revision());
             return recovered;
         }
-        if (matchesInitialBefore) {
+        if (matchesSavedBaseline) {
             encodedPendingReceipt = "";
             encodedRollbackReceipt = "";
+            String baselineOutcome = committed == null ? "initial-before" : "saved-before";
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=%d "
-                            + "live_matches=initial-before world_id=%s sequence=%d dimension=%s "
+                            + "live_matches=%s world_id=%s sequence=%d dimension=%s "
                             + "position=%d,%d,%d before=%s before_state_id=%d after=%s "
                             + "after_state_id=%d digest=%s%n",
                     pending.revision(),
+                    baselineOutcome,
                     pending.worldId(),
                     pending.sequence(),
                     pending.dimension(),
@@ -1344,7 +1551,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     pending.afterBlockId(),
                     pending.afterBlockStateId(),
                     pending.digest());
-            return null;
+            return recoveredSnapshot;
         }
         if (matchesFabricMutationIntermediate) {
             BlockState rollbackState = Blocks.GLASS.getDefaultState();
@@ -1408,7 +1615,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             // against the live marker on server start rather than trusting its ordering.
             return new M3WorldCommitPersistentState("", legacyReceipt, legacyReceipt);
         }
-        if (schema != SCHEMA_VERSION
+        if ((schema != PREVIOUS_SCHEMA_VERSION && schema != SCHEMA_VERSION)
                 || !nbt.contains(COMMITTED_RECEIPT_KEY, NbtElement.STRING_TYPE)
                 || !nbt.contains(PENDING_RECEIPT_KEY, NbtElement.STRING_TYPE)
                 || !nbt.contains(ROLLBACK_RECEIPT_KEY, NbtElement.STRING_TYPE)) {
@@ -1424,34 +1631,58 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         boolean committedAndPendingShareEpoch = committedSnapshot != null
                 && pendingSnapshot != null
                 && committedSnapshot.epoch().equals(pendingSnapshot.epoch());
-        if (committedSnapshot != null && pendingSnapshot != null
+        boolean committedAndPendingShareTarget = sameMutationTarget(committedSnapshot, pendingSnapshot);
+        boolean legacyCommittedPendingOrderInvalid = schema == PREVIOUS_SCHEMA_VERSION
+                && committedSnapshot != null
+                && pendingSnapshot != null
+                && (!committedAndPendingShareTarget
+                        || !committedSnapshot.afterBlockId().equals(pendingSnapshot.beforeBlockId())
+                        || committedSnapshot.afterBlockStateId() != pendingSnapshot.beforeBlockStateId());
+        boolean currentCommittedPendingOrderInvalid = schema == SCHEMA_VERSION
+                && committedSnapshot != null
+                && pendingSnapshot != null
+                && rollbackSnapshot == null;
+        boolean committedPendingOrderInvalid = committedSnapshot != null
+                && pendingSnapshot != null
                 && (!committedSnapshot.worldId().equals(pendingSnapshot.worldId())
                         || committedSnapshot.revision() >= pendingSnapshot.revision()
                         || (committedAndPendingShareEpoch
                                 && committedSnapshot.sequence() >= pendingSnapshot.sequence())
-                        || committedSnapshot.x() != pendingSnapshot.x()
-                        || committedSnapshot.y() != pendingSnapshot.y()
-                        || committedSnapshot.z() != pendingSnapshot.z()
-                        || !committedSnapshot.dimension().equals(pendingSnapshot.dimension())
-                        || !committedSnapshot.afterBlockId().equals(pendingSnapshot.beforeBlockId())
-                        || committedSnapshot.afterBlockStateId() != pendingSnapshot.beforeBlockStateId())) {
+                        || legacyCommittedPendingOrderInvalid
+                        || currentCommittedPendingOrderInvalid);
+        if (committedPendingOrderInvalid) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid committed/pending order");
         }
+        boolean currentRollbackDoesNotFollowCommit = schema == SCHEMA_VERSION
+                && committedSnapshot != null
+                && rollbackSnapshot != null
+                && (!rollbackSnapshot.worldId().equals(committedSnapshot.worldId())
+                        || rollbackSnapshot.revision() <= committedSnapshot.revision()
+                        || (rollbackSnapshot.epoch().equals(committedSnapshot.epoch())
+                                && rollbackSnapshot.sequence() <= committedSnapshot.sequence())
+                        || (committedAndPendingShareTarget
+                                && (!sameMutationTarget(committedSnapshot, rollbackSnapshot)
+                                        || !committedSnapshot.afterBlockId().equals(rollbackSnapshot.beforeBlockId())
+                                        || committedSnapshot.afterBlockStateId()
+                                                != rollbackSnapshot.beforeBlockStateId())));
         if (rollbackSnapshot != null
-                && (committedSnapshot != null
-                        || pendingSnapshot == null
+                && (pendingSnapshot == null
                         || !rollbackSnapshot.worldId().equals(pendingSnapshot.worldId())
                         || rollbackSnapshot.revision() > pendingSnapshot.revision()
                         || (rollbackSnapshot.epoch().equals(pendingSnapshot.epoch())
                                 && rollbackSnapshot.sequence() > pendingSnapshot.sequence())
-                        || rollbackSnapshot.x() != pendingSnapshot.x()
-                        || rollbackSnapshot.y() != pendingSnapshot.y()
-                        || rollbackSnapshot.z() != pendingSnapshot.z()
-                        || !rollbackSnapshot.dimension().equals(pendingSnapshot.dimension()))) {
+                        || !sameMutationTarget(rollbackSnapshot, pendingSnapshot)
+                        || (schema == PREVIOUS_SCHEMA_VERSION && committedSnapshot != null)
+                        || currentRollbackDoesNotFollowCommit)) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid rollback baseline");
         }
         if (pendingSnapshot != null && committedSnapshot == null && rollbackSnapshot == null) {
             throw new IllegalStateException("M3 initial pending intent is missing its durable rollback baseline");
+        }
+        if (schema == PREVIOUS_SCHEMA_VERSION && committedSnapshot != null && pendingSnapshot != null) {
+            // Schema 3 allowed only an uncoalesced same-target intent. Its before-state is exactly
+            // the committed after-state, so it can safely seed schema 4's rollback receipt.
+            state.encodedRollbackReceipt = pending;
         }
         return state;
     }

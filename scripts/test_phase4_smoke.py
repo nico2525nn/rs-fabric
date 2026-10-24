@@ -346,7 +346,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
             "commit_digest": digest,
         }
         empty_participant = {
-            "schema": 3,
+            "schema": 4,
             "committed_receipt": "",
             "pending_receipt": "",
             "rollback_receipt": "",
@@ -390,7 +390,7 @@ class M3PersistedReceiptTest(unittest.TestCase):
         candidate["commit_digest"] = hashlib.sha256(receipt_payload.encode("ascii")).hexdigest()
         receipt = receipt_payload + "|" + candidate["commit_digest"]
         promoted_participant = {
-            "schema": 3,
+            "schema": 4,
             "committed_receipt": receipt,
             "pending_receipt": "",
             "rollback_receipt": "",
@@ -411,6 +411,14 @@ class M3PersistedReceiptTest(unittest.TestCase):
                 phase="region-write-reload",
                 world_id=world_id,
                 candidate_manifest={**candidate, "commit_digest": "b" * 64},
+                baseline_state_id=519,
+            )
+        with self.assertRaisesRegex(ValueError, "invalid schema"):
+            m3_player_action_durable_recovery_resolution(
+                {**promoted_participant, "schema": 3},
+                phase="region-write-reload",
+                world_id=world_id,
+                candidate_manifest=candidate,
                 baseline_state_id=519,
             )
 

@@ -111,8 +111,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     M3WorldCommitPersistentState.persistPendingBeforeChunkSave(world.getServer(), world, chunk);
                 } catch (RuntimeException error) {
                     System.err.printf(
-                            "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=write-ahead-intent-failed error=%s%n",
-                            error.getClass().getName());
+                            "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=write-ahead-intent-failed error=%s detail=%s%n",
+                            error.getClass().getName(),
+                            String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
                     world.getServer().stop(false);
                     callbackInfo.setReturnValue(false);
                 }

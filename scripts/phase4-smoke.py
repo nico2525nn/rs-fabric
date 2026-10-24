@@ -663,7 +663,7 @@ def m3_player_action_durable_recovery_resolution(
         raise ValueError(f"unsupported M3 durable player-action recovery phase: {phase}")
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") != 3
+        or participant_data.get("schema") != 4
         or not all(
             isinstance(participant_data.get(key), str)
             for key in ("committed_receipt", "pending_receipt", "rollback_receipt")
@@ -6703,7 +6703,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != world_id
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") != 3
+                or participant_data.get("schema") != 4
                 or participant_data.get("committed_receipt") != ""
                 or pending_fields != rollback_fields
                 or pending_fields[2] != world_id
@@ -6804,7 +6804,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != pending_fields[2]
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") != 3
+                or participant_data.get("schema") != 4
                 or participant_data.get("committed_receipt") != ""
                 or not m3_startup_rollback_receipts_match(
                     pending_fields, rollback_fields, identity_data.get("world_id"), candidate
@@ -8889,7 +8889,7 @@ def launch_scenario(
                     ) from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") != 3
+                    or participant_data.get("schema") != 4
                     or not isinstance(participant_data.get("committed_receipt"), str)
                     or not isinstance(participant_data.get("pending_receipt"), str)
                     or not isinstance(participant_data.get("rollback_receipt"), str)
@@ -9084,7 +9084,7 @@ def launch_scenario(
             or pending_receipt[15] != commit_digest
             or rollback_receipt != pending_receipt
             or not isinstance(participant_data, dict)
-            or participant_data.get("schema") != 3
+            or participant_data.get("schema") != 4
             or participant_data.get("committed_receipt") != ""
         ):
             raise AssertionError(
@@ -9223,7 +9223,7 @@ def launch_scenario(
         rollback_world_position = tuple(map(int, rollback_receipt[8:11]))
         if (
             not isinstance(participant_data, dict)
-            or participant_data.get("schema") != 3
+            or participant_data.get("schema") != 4
             or participant_data.get("committed_receipt") != ""
             or pending_receipt[2] != first_receipt.group(1)
             or pending_receipt[5:7] != ["2", "2"]
@@ -9318,7 +9318,7 @@ def launch_scenario(
                     raise AssertionError(f"M3 failed region-force participant has no valid pending WAL: {error}") from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") != 3
+                    or participant_data.get("schema") != 4
                     or pending[2] != world_commit_restart_seed_data["world_id"]
                     or int(pending[5]) != world_commit_restart_seed_data["sequence"]
                     or int(pending[6]) != world_commit_restart_seed_data["revision"]
