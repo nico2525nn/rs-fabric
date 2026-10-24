@@ -1,0 +1,189 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-24T06:00:17Z",
+  "purpose": "Exact-head verification of M3 world-lease smoke ordering and durable crash recovery",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pull_request": {
+    "number": 171,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/171",
+    "state": "open",
+    "draft": true,
+    "base_branch": "main",
+    "base_commit": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
+    "head_branch": "goal/m3-rust-authority-next-ext4",
+    "verified_test_head": "c56b0505cf636280536a61ca6cf1cfd0291f93a3",
+    "verified_test_tree": "6911aa06f2254ba1948a6ab529c0db8e7b160317",
+    "github_actions_runs": 0,
+    "status_checks": 0,
+    "merge_decision": "keep_draft_pending_final_exact_head_review"
+  },
+  "review_history": {
+    "previous_exact_head": "d6a02ae497cab7da80b7325751e3e0e9c7d6794c",
+    "previous_score_out_of_10": 5,
+    "previous_actionable_findings": [
+      {
+        "severity": "P1",
+        "finding": "The primary lease wait consumed a M3 observer-registration marker emitted before serverStarting capture; launch_scenario then waited for that already-consumed marker and timed out."
+      },
+      {
+        "severity": "P2",
+        "finding": "The earlier 45-second competing-runtime TimeoutExpired did not preserve child stdout/stderr, so the claim that it had become owner was not directly established."
+      }
+    ],
+    "current_exact_head_review": "pending"
+  },
+  "source": {
+    "product_commit": "741e0bd21ec4cc243a36d0962deab3167c758526",
+    "product_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+    "java_main_and_test_sources_changed_after_product_commit": false,
+    "architecture_or_PLAN_md_change": false,
+    "phase4_smoke_fix_commit": "c56b0505cf636280536a61ca6cf1cfd0291f93a3",
+    "fix": "Wait for mode-specific server capture before launching a competing runtime, reuse registration markers already consumed during that wait, and log successful competing-world rejection."
+  },
+  "verification": {
+    "python_phase4": {
+      "tests": 112,
+      "result": "passed",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/python-tests-final.log",
+      "bytes": 704,
+      "sha256": "f38fcc172228af6d9255c5321d130ff80f1e7ff5eaf25eda404773a5dfa1db72"
+    },
+    "static_checks": {
+      "python_compile": "passed for scripts/phase4-smoke.py and scripts/test_phase4_smoke.py",
+      "evidence_json_parse": "passed",
+      "git_diff_check": "passed"
+    },
+    "gradle": {
+      "build_and_live_smoke_tasks": "BUILD SUCCESSFUL",
+      "java_test_task": "UP-TO-DATE",
+      "java_product_source_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+      "prior_exact_product_tree_junit": {
+        "tests": 327,
+        "suites": 51,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "reason_not_rerun": "No Java production or test source differs from the exact tree with the saved 327/51 JUnit evidence; Gradle reported the task up-to-date."
+    },
+    "rust": {
+      "jvm_callback": {
+        "library_passed": 305,
+        "library_failed": 0,
+        "library_ignored": 1,
+        "binary_passed": 15,
+        "cli_gate_passed": 0,
+        "doc_tests_passed": 1
+      },
+      "default": {
+        "library_passed": 272,
+        "library_failed": 0,
+        "library_ignored": 1,
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "doc_tests_passed": 1
+      }
+    },
+    "real_minecraft": {
+      "result": "passed",
+      "exit_code": 0,
+      "marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java": "17.0.20.1+1",
+      "protocol": 763,
+      "m3_server_capture_and_competing_runtime_rejection_cases": 11,
+      "ordering": "RS_FABRIC_PHASE2_MIXIN_OK then RS_FABRIC_M3_TICK_OBSERVER_REGISTERED then RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting then RS_FABRIC_PHASE4_COMPETING_WORLD_AUTHORITY_REJECTED exit=1 marker=RS_FABRIC_WORLD_AUTHORITY_BUSY",
+      "crash_recovery": {
+        "queued_crash": {
+          "sequence": 353,
+          "position": [
+            40,
+            65,
+            -62
+          ],
+          "restart_resolution": "discarded",
+          "reloaded_block": "minecraft:glass"
+        },
+        "region_write_crash": {
+          "sequence": 354,
+          "position": [
+            -3,
+            94,
+            7
+          ],
+          "restart_resolution": "promoted",
+          "reloaded_block": "minecraft:air"
+        },
+        "startup_rollback": {
+          "world_id": "93bde2d9-80e0-4c39-81ca-ce8649bfcc17",
+          "sequence": 352,
+          "revision": 1,
+          "position": [
+            24,
+            71,
+            -22
+          ],
+          "before": "minecraft:glass",
+          "after": "minecraft:gold_block",
+          "digest": "adb44f65c3d98318ded2da457fd83fc11d139ea0232bcc5cc6b60d89d5c02788",
+          "intermediate_air_halt_exit": 80,
+          "rollback_memory_halt_exit": 81,
+          "rollback_region_force_readback_halt_exit": 82,
+          "final_restart_resolution": "discarded",
+          "final_reloaded_block": "minecraft:glass",
+          "final_participant_sha256": "c4e0885f81cb34ecbc64d38a37fce86c7ce562c3f8daf529f61952b0140cf443"
+        }
+      }
+    },
+    "integration_log": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-c56b050/logs/integration-final.log",
+      "bytes": 392066,
+      "sha256": "c13b37c10832d8ea1d5b1232c1e090e99a5e8212a824c108b793a5b50227de6f"
+    },
+    "previous_failed_attempts": [
+      {
+        "head": "04c31cb164d683467a46bc02e3c519f97e23b047",
+        "reason": "Seven Rust subprocess-readiness tests timed out while an unrelated Kotlin/Gradle build was actively using CPU.",
+        "log_sha256": "be0883630ec590d82293b8dbc92c3e2505d6cde03f78a7f59e7d6d807e7510b7"
+      },
+      {
+        "head": "d6a02ae497cab7da80b7325751e3e0e9c7d6794c",
+        "reason": "The new capture wait was reached, but a registration marker consumed before capture was awaited a second time; this exposed the P1 fixed in c56b050.",
+        "log_sha256": "aca1167a10065074752104b0b38e41ed21f593de272e43988593e6bc95ab7998"
+      }
+    ]
+  },
+  "cleanup": {
+    "cargo_target": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
+      "command": "cargo clean --target-dir /home/nico/.cache/rs-fabric-goal-m3/exact-head-04c31cb/cache/phase4-cargo-target",
+      "files_removed": 3997,
+      "reported_size": "3.9 GiB"
+    },
+    "gradle": {
+      "command": "./gradlew -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean --no-daemon",
+      "result": "BUILD SUCCESSFUL",
+      "ignored_project_cache_and_python_bytecode": "Removed with git clean -X -fd after its preview listed only fabric-frontend/.gradle and scripts/__pycache__."
+    },
+    "scenario_directories": {
+      "ownership_marker_and_symlink_checked": true,
+      "removed": 15,
+      "cleanup_helper": "remove_successful_scenario_directory"
+    },
+    "storage_snapshot": {
+      "root_available_bytes": 105142214656,
+      "d_volume_available_bytes": 269464547328,
+      "tmp_available_bytes": 32760922112,
+      "task_cache_after_cleanup": "80 MiB",
+      "task_logs_preserved": true,
+      "ambiguous_fabric_frontend_logs_preserved": true
+    },
+    "worktree": "The PR worktree remains active and is retained until merge and post-merge verification."
+  },
+  "acceptance_boundary": "This verifies the M3 smoke ordering and the existing bounded Vanilla durable player-action crash fixture only. It does not prove production Rust physical world writes, normal-startup Rust Only/Hybrid/Full Java selection, sole production World Authority, broad Fabric/Mixin/Create compatibility, complete M3 acceptance, benchmark/soak acceptance, or M0-M12 completion."
+}
