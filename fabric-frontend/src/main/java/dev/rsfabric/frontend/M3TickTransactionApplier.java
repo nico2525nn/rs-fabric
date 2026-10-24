@@ -343,12 +343,18 @@ public final class M3TickTransactionApplier {
                     Block.STATE_IDS.getRawId(Blocks.GLASS.getDefaultState()));
         }
         if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
-            int resultStateId = Block.STATE_IDS.getRawId(Blocks.AIR.getDefaultState());
-            if (resultStateId != 0) {
-                throw new IllegalStateException("M3 durable player-action Air state ID is not canonical");
+            BlockState resultState = Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")
+                    ? Blocks.GOLD_BLOCK.getDefaultState()
+                    : Blocks.AIR.getDefaultState();
+            String resultBlockId = Registries.BLOCK.getId(resultState.getBlock()).toString();
+            int resultStateId = Block.STATE_IDS.getRawId(resultState);
+            if (("minecraft:air".equals(resultBlockId) && resultStateId != 0)
+                    || ("minecraft:gold_block".equals(resultBlockId) && resultStateId <= 0)) {
+                throw new IllegalStateException("M3 durable player-action result state ID is not canonical");
             }
             System.out.printf(
-                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=minecraft:air state_id=%d%n",
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT block=%s state_id=%d%n",
+                    resultBlockId,
                     resultStateId);
         } else if (Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")) {
             int resultStateId = Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState());

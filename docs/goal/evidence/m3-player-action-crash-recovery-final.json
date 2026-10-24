@@ -1,0 +1,269 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-24T01:38:19Z",
+  "purpose": "Final tested M3 durable player-action crash-recovery tree after strict-review P1 fixes",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pull_request": {
+    "number": 172,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/172",
+    "state": "closed",
+    "draft": false,
+    "branch": "goal/m3-durable-action-crash-recovery",
+    "base_branch": "goal/m3-rust-authority-next-ext4",
+    "base_commit": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+    "remote_source_commit": "f737aadd9ed91a2d1793169780d17e950d656575",
+    "remote_source_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+    "github_status_checks": 0,
+    "github_actions_runs": 0,
+    "final_exact_head_independent_review": {
+      "reviewed_head": "2f6af8d68596ae68fda97a0930e5480f3e878d10",
+      "reviewed_tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "recommendation": "merge into stacked PR #171 feature branch only; review combined exact head before main"
+    },
+    "previous_reviewed_head": "bdc43155880bb07e6df136d343fe280ba2c309d5",
+    "previous_reviewed_tree": "40f960a803b29d78a442829836c583b741cf0e47",
+    "post_evidence_update_exact_head_review": {
+      "head": "2f6af8d68596ae68fda97a0930e5480f3e878d10",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    "merged": true,
+    "merged_at": "2026-10-24T01:25:54Z",
+    "merge_commit_sha": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+    "merged_to_main": false,
+    "resulting_feature_head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+    "resulting_feature_tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+    "combined_pr_171_review": {
+      "head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+      "tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+      "base": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
+      "score_out_of_10": 8,
+      "actionable_findings": 1,
+      "finding": "P2: current STATUS did not distinguish the reviewed product head from the current docs-only PR head.",
+      "fixed_by_current_docs_follow_up": true,
+      "post_fix_exact_head_review": "pending",
+      "review_history": [
+        {
+          "head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+          "tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+          "score_out_of_10": 8,
+          "actionable_findings": 1,
+          "finding": "P2: STATUS and BLOCKERS still reported PR #172 as open/pending and PR #171 at old head 2425a870...",
+          "fixed_by_head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296"
+        },
+        {
+          "head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296",
+          "tree": "f09854d14d5c43db6ad36e318d9c1f04dad924ce",
+          "score_out_of_10": 8,
+          "actionable_findings": 1,
+          "finding": "P2: STATUS described the reviewed cbe product head as the current PR head without identifying the docs-only head 8b489...",
+          "fixed_by_current_follow_up": true
+        }
+      ],
+      "latest_reviewed_head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296",
+      "latest_reviewed_tree": "f09854d14d5c43db6ad36e318d9c1f04dad924ce",
+      "next_exact_head_review": "pending"
+    }
+  },
+  "source": {
+    "local_commit": "741e0bd21ec4cc243a36d0962deab3167c758526",
+    "tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+    "latest_commit_product_paths": [
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3WorldCommitPersistentStateTest.java"
+    ],
+    "architecture_changes": false,
+    "plan_md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "code_paths": [
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3WorldCommitPersistentStateTest.java"
+    ]
+  },
+  "prior_review": {
+    "pr_number": 171,
+    "reviewed_head": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+    "score_out_of_10": 4,
+    "recommendation": "do_not_merge",
+    "finding": "P1: interrupted startup rollback could clear its WAL before Glass was synchronously saved and read back from the region; a second crash could leave Air without a recovery record. A previous committed receipt at a different position could also be checked against a later target after WAL clearance."
+  },
+  "remediation": {
+    "retains_wal_until_durable_glass": true,
+    "synchronous_marker_chunk_save_before_wal_clear": true,
+    "region_force_and_exact_glass_readback_before_wal_clear": true,
+    "position_move_rejected_before_participant_or_journal_mutation_when_prior_receipt_exists": true,
+    "persisted_pending_and_committed_position_mismatch_fails_closed": true,
+    "multi_position_journal_migration_implemented": false,
+    "tests": [
+      "differentMarkerPositionIsRejectedByTheJournalInvariant"
+    ],
+    "candidate_requires_exact_committed_after_to_pending_before_state": true,
+    "check_occurs_before_chunk_save_hold_and_participant_or_wal_mutation": true,
+    "stage_snapshot_also_checks_state_continuity": true,
+    "persisted_committed_pending_state_discontinuity_fails_closed": true,
+    "unit_test": "candidateMustContinueTheExactCommittedMarkerState",
+    "live_minecraft_test_had_prior_committed_receipt": false
+  },
+  "verification": {
+    "gradle": {
+      "tests": 327,
+      "suites": 51,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_suite_summary": {
+        "repository_path": "docs/goal/evidence/m3-crash-recovery-gradle-suite-summary.json",
+        "source_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+        "suites": 51,
+        "tests": 327,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "python_phase4": {
+      "tests": 110,
+      "result": "passed"
+    },
+    "rust": {
+      "default": [
+        "272 passed; 0 failed; 1 ignored",
+        "4 passed",
+        "1 CLI gate passed",
+        "1 doc test passed"
+      ],
+      "jvm_callback": [
+        "305 passed; 0 failed; 1 ignored",
+        "15 passed",
+        "0 CLI gate tests",
+        "1 doc test passed"
+      ],
+      "result": "passed"
+    },
+    "real_minecraft": {
+      "result": "passed",
+      "exit_code": 0,
+      "marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java": "17.0.20.1+1",
+      "protocol": 763,
+      "candidate": {
+        "world_id": "9126f1bc-b156-482e-b600-fe7de0447a3f",
+        "sequence": 351,
+        "revision": 1,
+        "dimension": "minecraft:overworld",
+        "position": [
+          7,
+          102,
+          5
+        ],
+        "before": "minecraft:glass",
+        "before_state_id": 519,
+        "after": "minecraft:gold_block",
+        "after_state_id": 2091,
+        "digest": "0c4e2c7439861733e658e79ff80d515d92e7058eff822016f363a432326bc6a4",
+        "participant_sha256": "e3be6eca15d00d17e274b750dfc5a3813f447335f434a038acd36897f88a586e"
+      },
+      "crash_sequence": [
+        {
+          "phase": "Fabric intermediate Air region-write crash",
+          "exit_code": 80,
+          "region_readback": "minecraft:air",
+          "wal_retained": true
+        },
+        {
+          "phase": "startup rollback memory restoration crash",
+          "exit_code": 81,
+          "region_readback": "minecraft:air",
+          "wal_retained": true
+        },
+        {
+          "phase": "startup rollback region-force/readback crash",
+          "exit_code": 82,
+          "region_readback": "minecraft:glass",
+          "wal_retained": true
+        },
+        {
+          "phase": "third startup resolved candidate as discarded",
+          "region_readback": "minecraft:glass",
+          "wal_empty": true,
+          "participant_sha256": "c4e0885f81cb34ecbc64d38a37fce86c7ce562c3f8daf529f61952b0140cf443"
+        }
+      ],
+      "prior_committed_receipt_present": false,
+      "also_passed": [
+        "queued-write discard and reload",
+        "region-write promotion and reload"
+      ],
+      "prior_receipt_discontinuity_covered_by": "Java unit guard and persisted-journal validation; not claimed as a live prior-receipt crash scenario"
+    },
+    "logs": {
+      "integration": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-exact-identity-final-r3.log",
+        "bytes": 400774,
+        "sha256": "c1a315b8b60e53f4dc3c3691ab15ae291468cfe158e0fc396e6c2f23a3f02953"
+      },
+      "gradle": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
+        "bytes": 6863,
+        "sha256": "46e004d6581b02aeff3a021f651008cdbbc1fab8c62de0bf78b31e6a5a2b77fb"
+      },
+      "python": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-r3.log",
+        "bytes": 702,
+        "sha256": "beceffe32c9415b8d29f5f78f3c55f0b2813c609c2fc1cefcb23fe8d20b9c7ab"
+      },
+      "gradle_xml_archive": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
+        "bytes": 37142,
+        "sha256": "268655729e88e9197e8f9afeb67b02aa894a0665309c78957aeb6bc8ae2670ff"
+      },
+      "gradle_clean": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-clean-r7.log",
+        "bytes": 529,
+        "sha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
+      }
+    }
+  },
+  "cleanup": {
+    "cargo_clean_removed_files": 3997,
+    "cargo_clean_reported_size": "3.9 GiB",
+    "gradle_clean_passed": true,
+    "task_project_gradle_cache_removed_bytes": 58330506,
+    "generated_admission_jars_removed": 22,
+    "free_bytes_after_cleanup": 101704577024,
+    "shared_dependency_caches_preserved": true,
+    "large_tmp_artifacts": false,
+    "ambiguous_untracked_directory_preserved": "fabric-frontend/logs/",
+    "python_bytecode_cache_remaining": false,
+    "gradle_project_cache_removed_bytes_latest": 59768832,
+    "free_bytes_after_latest_cleanup": 101695729664
+  },
+  "limits": [
+    "The real Minecraft rollback/crash run began with no prior committed receipt; the prior-receipt discontinuity prevention is covered by the exact Java unit guard and persisted-journal validation, not a live prior-committed-receipt crash run.",
+    "Mismatched persisted committed/pending marker state fails closed; no automatic multi-position or historical-journal migration is implemented.",
+    "This is a bounded opt-in Vanilla player-action crash-recovery fixture.",
+    "It does not prove production Rust physical world writes or sole production World Authority.",
+    "It does not prove arbitrary Fabric, Mixin, or Create compatibility.",
+    "M3 and M4-M12 remain incomplete; the long Goal remains active.",
+    "PR #171 review of docs-only head 8b489806c3ee439dd8c6b4cf906c76096ed9a296 found a P2 current-head label error in STATUS; this follow-up fixes the distinction, and the new exact head must be reviewed before main merge."
+  ],
+  "follow_up_review": {
+    "pr_number": 172,
+    "reviewed_head": "bdc43155880bb07e6df136d343fe280ba2c309d5",
+    "reviewed_tree": "40f960a803b29d78a442829836c583b741cf0e47",
+    "score_out_of_10": 5,
+    "recommendation": "do_not_merge",
+    "finding": "P1: with a prior same-position committed receipt whose after-state differs from the pending candidate before-state, forced Glass rollback cannot be reconciled after restart; the old journal would fail to start on every subsequent attempt. The integration verifier also required an empty committed receipt.",
+    "fixed_in_local_commit": "734a2e5748ed73586e40be8051893225e90280a2",
+    "fixed_in_remote_source_commit": "f737aadd9ed91a2d1793169780d17e950d656575"
+  },
+  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r9.md"
+}

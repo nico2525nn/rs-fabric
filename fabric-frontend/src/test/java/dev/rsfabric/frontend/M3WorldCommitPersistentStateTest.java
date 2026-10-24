@@ -38,10 +38,49 @@ final class M3WorldCommitPersistentStateTest {
                 (int) (600 + sequence));
     }
 
+    private static M3WorldCommitPersistentState.Snapshot linkedSnapshot(
+            UUID epoch,
+            long sequence,
+            long revision,
+            String before,
+            int beforeStateId,
+            String after,
+            int afterStateId) {
+        return M3WorldCommitPersistentState.Snapshot.create(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                epoch,
+                UUID.nameUUIDFromBytes(("m3-linked-idempotency-" + epoch + "-" + sequence)
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                sequence,
+                revision,
+                "minecraft:overworld",
+                -16,
+                72,
+                32,
+                before,
+                beforeStateId,
+                after,
+                afterStateId);
+    }
+
     @Test
     void persistentStateRoundTripsCommittedPendingAndRollbackJournalReceipts() {
-        M3WorldCommitPersistentState.Snapshot committed = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block");
-        M3WorldCommitPersistentState.Snapshot pending = snapshot(6, 21, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                UUID.fromString("00000000-0000-0000-0000-000000000002"),
+                4,
+                19,
+                "minecraft:glass",
+                519,
+                "minecraft:gold_block",
+                2091);
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                committed.epoch(),
+                6,
+                21,
+                "minecraft:gold_block",
+                2091,
+                "minecraft:iron_block",
+                4096);
         M3WorldCommitPersistentState.Snapshot rollback = snapshot(5, 20, "minecraft:air", "minecraft:gold_block");
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV3(
                 committed.encode(), pending.encode(), ""));
@@ -88,13 +127,34 @@ final class M3WorldCommitPersistentStateTest {
 
     @Test
     void persistentStateRejectsInvalidJournalOrderAndMalformedReceipt() {
-        M3WorldCommitPersistentState.Snapshot committed = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block");
-        M3WorldCommitPersistentState.Snapshot repeatedRevision = snapshot(5, 19, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                UUID.fromString("00000000-0000-0000-0000-000000000002"),
+                4,
+                19,
+                "minecraft:glass",
+                519,
+                "minecraft:gold_block",
+                2091);
+        M3WorldCommitPersistentState.Snapshot repeatedRevision = linkedSnapshot(
+                committed.epoch(),
+                5,
+                19,
+                "minecraft:gold_block",
+                2091,
+                "minecraft:iron_block",
+                4096);
         assertThrows(
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.fromNbt(nbtV3(
                         committed.encode(), repeatedRevision.encode(), "")));
-        M3WorldCommitPersistentState.Snapshot pending = snapshot(5, 20, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                committed.epoch(),
+                5,
+                20,
+                "minecraft:gold_block",
+                2091,
+                "minecraft:iron_block",
+                4096);
         M3WorldCommitPersistentState.Snapshot tooNewRollback = snapshot(6, 21, "minecraft:air", "minecraft:gold_block");
         assertThrows(
                 IllegalStateException.class,
@@ -119,13 +179,59 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void differentMarkerPositionIsRejectedByTheJournalInvariant() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000022");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 4, 19, "minecraft:glass", 519, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot moved = M3WorldCommitPersistentState.Snapshot.create(
+                committed.worldId(),
+                epoch,
+                UUID.nameUUIDFromBytes("m3-different-marker-position"
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                5,
+                20,
+                "minecraft:overworld",
+                100,
+                72,
+                32,
+                "minecraft:gold_block",
+                2091,
+                "minecraft:air",
+                0);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireSameMarkerPosition(committed, moved));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3(committed.encode(), moved.encode(), "")));
+    }
+
+    @Test
+    void candidateMustContinueTheExactCommittedMarkerState() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000023");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 4, 19, "minecraft:glass", 519, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot discontinuous = linkedSnapshot(
+                epoch, 5, 20, "minecraft:glass", 519, "minecraft:air", 0);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireCommittedMarkerState(committed, discontinuous));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV3(committed.encode(), discontinuous.encode(), "")));
+    }
+
+    @Test
     void journalAllowsSequenceResetOnlyAcrossEpochsWhileWorldRevisionContinues() {
         UUID priorEpoch = UUID.fromString("00000000-0000-0000-0000-000000000002");
         UUID restartedEpoch = UUID.fromString("00000000-0000-0000-0000-000000000003");
         M3WorldCommitPersistentState.Snapshot committed = snapshot(
                 priorEpoch, 240, 40, "minecraft:iron_block", "minecraft:gold_block");
-        M3WorldCommitPersistentState.Snapshot pending = snapshot(
-                restartedEpoch, 1, 41, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                restartedEpoch, 1, 41, "minecraft:gold_block", 840, "minecraft:iron_block", 601);
 
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
                 nbtV3(committed.encode(), pending.encode(), ""));
@@ -145,8 +251,8 @@ final class M3WorldCommitPersistentStateTest {
         UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000004");
         M3WorldCommitPersistentState.Snapshot committed = snapshot(
                 epoch, 240, 40, "minecraft:iron_block", "minecraft:gold_block");
-        M3WorldCommitPersistentState.Snapshot regressedPending = snapshot(
-                epoch, 1, 41, "minecraft:gold_block", "minecraft:iron_block");
+        M3WorldCommitPersistentState.Snapshot regressedPending = linkedSnapshot(
+                epoch, 1, 41, "minecraft:gold_block", 840, "minecraft:iron_block", 601);
 
         assertThrows(
                 IllegalStateException.class,

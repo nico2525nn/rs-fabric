@@ -14,7 +14,7 @@ final class M3PlayerActionBlockWriteIntentTest {
         Object overworld = new Object();
         Object nether = new Object();
         BlockPos intentPosition = new BlockPos(12, 64, -7);
-        M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(overworld, intentPosition);
+        M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(overworld, intentPosition, false);
         intent.markPrepared();
 
         assertEquals(
@@ -27,16 +27,16 @@ final class M3PlayerActionBlockWriteIntentTest {
                 intent.route(overworld, intentPosition));
         assertFalse(intent.consumed());
 
-        intent.consume();
+        intent.consumeVanillaWrite();
         assertTrue(intent.consumed());
-        assertThrows(IllegalStateException.class, intent::consume);
+        assertThrows(IllegalStateException.class, intent::consumeVanillaWrite);
     }
 
     @Test
     void onlyTheExactOverworldPositionIsGuardedByThePendingIntent() {
         Object overworld = new Object();
         M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(
-                overworld, new BlockPos(12, 64, -7));
+                overworld, new BlockPos(12, 64, -7), false);
 
         assertEquals(
                 M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_TO_VANILLA,
@@ -44,5 +44,39 @@ final class M3PlayerActionBlockWriteIntentTest {
         assertEquals(
                 M3PlayerActionBlockWriteIntent.Route.VALIDATE_PENDING_INTENT,
                 intent.route(overworld, new BlockPos(12, 64, -7)));
+    }
+
+    @Test
+    void fabricCallbackMutationIsArmedOnlyAfterTheVanillaWriteAndCompletesExactlyOnce() {
+        Object overworld = new Object();
+        BlockPos position = new BlockPos(12, 64, -7);
+        M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(overworld, position, true);
+
+        assertThrows(IllegalStateException.class, intent::armFabricCallbackWrite);
+        intent.markPrepared();
+        assertFalse(intent.fabricCallbackWriteArmed());
+        assertThrows(IllegalStateException.class, intent::consumeFabricCallbackWrite);
+
+        intent.consumeVanillaWrite();
+        assertFalse(intent.consumed());
+        assertThrows(IllegalStateException.class, intent::consumeVanillaWrite);
+
+        intent.armFabricCallbackWrite();
+        assertTrue(intent.fabricCallbackWriteArmed());
+        intent.consumeFabricCallbackWrite();
+        assertTrue(intent.consumed());
+        assertThrows(IllegalStateException.class, intent::armFabricCallbackWrite);
+        assertThrows(IllegalStateException.class, intent::consumeFabricCallbackWrite);
+    }
+
+    @Test
+    void vanillaAirIntentCompletesOnTheVanillaWriteAndCannotArmAModWrite() {
+        M3PlayerActionBlockWriteIntent intent = new M3PlayerActionBlockWriteIntent(
+                new Object(), new BlockPos(12, 64, -7), false);
+        intent.markPrepared();
+        intent.consumeVanillaWrite();
+
+        assertTrue(intent.consumed());
+        assertThrows(IllegalStateException.class, intent::armFabricCallbackWrite);
     }
 }
