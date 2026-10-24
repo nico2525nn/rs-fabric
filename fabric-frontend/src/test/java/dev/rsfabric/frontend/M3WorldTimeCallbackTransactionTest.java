@@ -16,6 +16,7 @@ final class M3WorldTimeCallbackTransactionTest {
                 4,
                 1,
                 "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
                 M3TickTransactionApplier.WorldTimeField.DAY_TIME,
                 7_004,
                 -9_223_372_036_854_775_000L);
@@ -32,11 +33,16 @@ final class M3WorldTimeCallbackTransactionTest {
                         4,
                         1,
                         "minecraft:overworld",
+                        M3WorldTimeCallbackTransaction.CALLBACK_ID,
                         M3TickTransactionApplier.WorldTimeField.DAY_TIME,
                         7_004,
                         7_005)
                 .encode();
 
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3WorldTimeCallbackTransaction.decode(
+                        valid.replace(M3WorldTimeCallbackTransaction.CALLBACK_ID, "rsfabric:unknown")));
         assertThrows(IllegalArgumentException.class, () -> M3WorldTimeCallbackTransaction.decode(valid.replace("|day|", "|unknown|")));
         assertThrows(IllegalArgumentException.class, () -> M3WorldTimeCallbackTransaction.decode(valid.replace("|7004|7005", "|07004|7005")));
         assertThrows(IllegalArgumentException.class, () -> M3WorldTimeCallbackTransaction.decode(valid.replace("minecraft:overworld", "Minecraft:overworld")));

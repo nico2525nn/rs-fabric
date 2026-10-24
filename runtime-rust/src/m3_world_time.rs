@@ -71,6 +71,27 @@ impl M3WorldTimeField {
     }
 }
 
+/// A callback identity that Rust explicitly admits into the M3 time domain.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum M3WorldTimeCallbackId {
+    ScheduledEventProbe,
+}
+
+impl M3WorldTimeCallbackId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ScheduledEventProbe => "rsfabric:m3-world-time-callback-write",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "rsfabric:m3-world-time-callback-write" => Some(Self::ScheduledEventProbe),
+            _ => None,
+        }
+    }
+}
+
 /// One bounded Java-callback mutation authorized by the Rust world-time owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct M3WorldTimeCallbackTransaction {
@@ -80,6 +101,7 @@ pub struct M3WorldTimeCallbackTransaction {
     sequence: u64,
     operation_sequence: u64,
     dimension: String,
+    callback_id: M3WorldTimeCallbackId,
     field: M3WorldTimeField,
     before: i64,
     after: i64,
@@ -94,6 +116,7 @@ impl M3WorldTimeCallbackTransaction {
         sequence: u64,
         operation_sequence: u64,
         dimension: String,
+        callback_id: M3WorldTimeCallbackId,
         field: M3WorldTimeField,
         before: i64,
         after: i64,
@@ -118,6 +141,7 @@ impl M3WorldTimeCallbackTransaction {
             sequence,
             operation_sequence,
             dimension,
+            callback_id,
             field,
             before,
             after,
@@ -148,6 +172,10 @@ impl M3WorldTimeCallbackTransaction {
         &self.dimension
     }
 
+    pub fn callback_id(&self) -> M3WorldTimeCallbackId {
+        self.callback_id
+    }
+
     pub fn field(&self) -> M3WorldTimeField {
         self.field
     }
@@ -162,13 +190,14 @@ impl M3WorldTimeCallbackTransaction {
 
     pub fn encode(&self) -> String {
         format!(
-            "RSFWC|1|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "RSFWC|2|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             self.world_id,
             self.epoch,
             self.idempotency_key,
             self.sequence,
             self.operation_sequence,
             self.dimension,
+            self.callback_id.as_str(),
             self.field.as_str(),
             self.before,
             self.after,
@@ -182,7 +211,7 @@ impl M3WorldTimeCallbackTransaction {
             );
         }
         let fields: Vec<_> = encoded.split('|').collect();
-        if fields.len() != 11 || fields[0] != "RSFWC" || fields[1] != "1" {
+        if fields.len() != 12 || fields[0] != "RSFWC" || fields[1] != "2" {
             return Err(
                 "M3 world-time callback transaction has an unsupported header or field count"
                     .into(),
@@ -228,9 +257,12 @@ impl M3WorldTimeCallbackTransaction {
             parse_u64(fields[5], "tick sequence")?,
             parse_u64(fields[6], "operation sequence")?,
             fields[7].to_owned(),
-            M3WorldTimeField::parse(fields[8])?,
-            parse_i64(fields[9], "before value")?,
-            parse_i64(fields[10], "after value")?,
+            M3WorldTimeCallbackId::parse(fields[8]).ok_or_else(|| {
+                "M3 world-time callback transaction has an unsupported callback identity".to_owned()
+            })?,
+            M3WorldTimeField::parse(fields[9])?,
+            parse_i64(fields[10], "before value")?,
+            parse_i64(fields[11], "after value")?,
         )?;
         if transaction.encode() != encoded {
             return Err("M3 world-time callback transaction is not canonically encoded".into());
@@ -418,7 +450,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::{
-        M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase, M3WorldTimeTransaction,
+        M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase,
+        M3WorldTimeTransaction,
     };
 
     #[test]
@@ -430,6 +463,7 @@ mod tests {
             4,
             1,
             "minecraft:overworld".into(),
+            M3WorldTimeCallbackId::ScheduledEventProbe,
             M3WorldTimeField::DayTime,
             7_004,
             -9_223_372_036_854_775_000,
@@ -441,6 +475,10 @@ mod tests {
             transaction
         );
         assert_eq!(transaction.field(), M3WorldTimeField::DayTime);
+        assert_eq!(
+            transaction.callback_id(),
+            M3WorldTimeCallbackId::ScheduledEventProbe
+        );
         assert_eq!(transaction.before(), 7_004);
         assert_eq!(transaction.after(), -9_223_372_036_854_775_000);
     }
@@ -454,6 +492,7 @@ mod tests {
             4,
             1,
             "minecraft:overworld".into(),
+            M3WorldTimeCallbackId::ScheduledEventProbe,
             M3WorldTimeField::DayTime,
             7_004,
             7_005,
@@ -462,6 +501,10 @@ mod tests {
         .encode();
         for invalid in [
             valid.replace("|1|minecraft:overworld", "|01|minecraft:overworld"),
+            valid.replace(
+                "|rsfabric:m3-world-time-callback-write|",
+                "|rsfabric:unknown|",
+            ),
             valid.replace("|day|", "|unknown|"),
             valid.replace("minecraft:overworld", "Minecraft:overworld"),
             valid.replace("|7004|7005", "|07004|7005"),

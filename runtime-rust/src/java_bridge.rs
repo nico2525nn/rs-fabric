@@ -3384,7 +3384,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeAuthorizeM3WorldTimeCallbackWrite"),
-                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;JJJ)Ljava/lang/String;"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJ)Ljava/lang/String;"),
                             m3_authorize_world_time_callback_write as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -4534,6 +4534,7 @@ extern "system" fn m3_authorize_world_time_callback_write<'local>(
     sequence: jlong,
     operation_sequence: jlong,
     dimension: JString<'local>,
+    callback_id: JString<'local>,
     field: JString<'local>,
     current_game_time: jlong,
     current_day_time: jlong,
@@ -4571,6 +4572,8 @@ extern "system" fn m3_authorize_world_time_callback_write<'local>(
                 let epoch = Uuid::parse_str(&epoch)
                     .map_err(|error| format!("M3 callback epoch is invalid: {error}"))?;
                 let dimension = jstring_to_rust(environment, &dimension, "M3 callback dimension")?;
+                let callback_id =
+                    jstring_to_rust(environment, &callback_id, "M3 callback identifier")?;
                 let field = jstring_to_rust(environment, &field, "M3 callback field")?;
                 let field = M3WorldTimeField::parse(&field)?;
                 gate.authorize_world_time_callback_write(
@@ -4579,6 +4582,7 @@ extern "system" fn m3_authorize_world_time_callback_write<'local>(
                     sequence as u64,
                     operation_sequence as u64,
                     dimension,
+                    callback_id,
                     field,
                     current_game_time,
                     current_day_time,
@@ -4589,7 +4593,8 @@ extern "system" fn m3_authorize_world_time_callback_write<'local>(
                 })
             })();
             match transaction {
-                Ok(transaction) => environment.new_string(transaction.encode()),
+                Ok(Some(transaction)) => environment.new_string(transaction.encode()),
+                Ok(None) => environment.new_string(""),
                 Err(error) => {
                     callbacks.fail(error);
                     environment.new_string("")
@@ -4637,10 +4642,11 @@ extern "system" fn m3_record_world_time_callback_write<'local>(
             match receipt {
                 Ok(transaction) => {
                     println!(
-                        "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED sequence={} operation={} dimension={} field={:?} before={} after={} idempotency_key={}",
+                        "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED sequence={} operation={} dimension={} callback_id={} field={:?} before={} after={} idempotency_key={}",
                         transaction.sequence(),
                         transaction.operation_sequence(),
                         transaction.dimension(),
+                        transaction.callback_id().as_str(),
                         transaction.field(),
                         transaction.before(),
                         transaction.after(),

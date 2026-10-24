@@ -15,6 +15,7 @@
     "ServerWorldTimeAuthorityMixin",
     "M3ServerWorldPropertiesAccessor",
     "M3WorldTimeWriteGuardMixin",
+    "M3ScheduledEventCallbackScopeMixin",
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "M3PlayerActionWorldWriteIntentMixin",

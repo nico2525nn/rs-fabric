@@ -11,7 +11,8 @@ use crate::{
     m3_world_owner::{M3LoadedWorldSet, M3WorldOwnerMap, M3_WORLD_TIME_DOMAIN_MASK},
     m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot},
     m3_world_time::{
-        M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase, M3WorldTimeTransaction,
+        M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase,
+        M3WorldTimeTransaction,
     },
     tick_authority::{
         block_marker_batch_for_tick_gate, java_world_empty_batch_for_tick_gate,
@@ -687,11 +688,15 @@ impl<'world> M3TickGate<'world> {
         sequence: u64,
         operation_sequence: u64,
         dimension: String,
+        callback_id: String,
         field: M3WorldTimeField,
         current_game_time: i64,
         current_day_time: i64,
         requested_value: i64,
-    ) -> Result<M3WorldTimeCallbackTransaction, TickGateFault> {
+    ) -> Result<Option<M3WorldTimeCallbackTransaction>, TickGateFault> {
+        let Some(callback_id) = M3WorldTimeCallbackId::parse(&callback_id) else {
+            return Ok(None);
+        };
         let mut state = lock_state(&self.state);
         let result = (|| {
             if self.input_mode != M3TickInputMode::RustWorldTime
@@ -754,6 +759,7 @@ impl<'world> M3TickGate<'world> {
                 sequence,
                 operation_sequence,
                 dimension,
+                callback_id,
                 field,
                 before,
                 requested_value,
@@ -767,7 +773,8 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(fault);
         }
-        result
+        self.wake.notify_all();
+        result.map(Some)
     }
 
     /// Records the exact live setter result before Java can continue to the next world-time phase.
@@ -1653,8 +1660,8 @@ mod tests {
         m3_world_commit::M3WorldCommitReceipt,
         m3_world_snapshot::M3PlayerActionWorldReceipt,
         m3_world_time::{
-            M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase,
-            M3WorldTimeTransaction,
+            M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField,
+            M3WorldTimePhase, M3WorldTimeTransaction,
         },
         test_support::TestDirectory,
         tick_authority::TickGateFault,
@@ -2768,6 +2775,22 @@ mod tests {
         )
         .unwrap();
 
+        assert_eq!(
+            gate.authorize_world_time_callback_write(
+                gate.world_id(),
+                gate.epoch().unwrap(),
+                sequence,
+                1,
+                "minecraft:overworld".into(),
+                "rsfabric:m3-world-time-unknown-callback-probe".into(),
+                M3WorldTimeField::DayTime,
+                game_time.after(),
+                6_000,
+                12_345,
+            ),
+            Ok(None)
+        );
+        assert_eq!(gate.failure(), None);
         let callback = gate
             .authorize_world_time_callback_write(
                 gate.world_id(),
@@ -2775,11 +2798,13 @@ mod tests {
                 sequence,
                 1,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 game_time.after(),
                 6_000,
                 12_345,
             )
+            .unwrap()
             .unwrap();
         assert_eq!(callback.sequence(), sequence);
         assert_eq!(callback.operation_sequence(), 1);
@@ -2847,6 +2872,7 @@ mod tests {
                 sequence,
                 1,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 game_time.after(),
                 8_000,
@@ -2893,11 +2919,13 @@ mod tests {
                 sequence,
                 1,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 game_time.after(),
                 10_000,
                 20_000,
             )
+            .unwrap()
             .unwrap();
         assert_eq!(callback.sequence(), sequence);
         assert_eq!(
@@ -2907,6 +2935,7 @@ mod tests {
                 sequence,
                 2,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 game_time.after(),
                 10_000,
@@ -2943,11 +2972,13 @@ mod tests {
                 sequence,
                 1,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 game_time.after(),
                 11_000,
                 21_000,
             )
+            .unwrap()
             .unwrap();
         assert_eq!(
             gate.record_world_time_callback_write(callback, 21_001),
@@ -3106,11 +3137,13 @@ mod tests {
                 first_sequence,
                 1,
                 "minecraft:overworld".into(),
+                M3WorldTimeCallbackId::ScheduledEventProbe.as_str().into(),
                 M3WorldTimeField::DayTime,
                 101,
                 6_000,
                 7_000,
             )
+            .unwrap()
             .unwrap();
         gate.record_world_time_callback_write(callback, 7_000)
             .unwrap();

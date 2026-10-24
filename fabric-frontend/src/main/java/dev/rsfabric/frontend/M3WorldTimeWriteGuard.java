@@ -23,6 +23,10 @@ final class M3WorldTimeWriteGuard {
         private final Thread serverThread;
         private final java.util.concurrent.atomic.AtomicReference<String> rejection =
                 new java.util.concurrent.atomic.AtomicReference<>();
+        private Object scheduledEvents;
+        private String expectedCallbackId;
+        private Object expectedCallback;
+        private long expectedCallbackTime;
         private volatile long sequence;
         private volatile long expectedGameTime;
         private volatile long expectedDayTime;
@@ -51,11 +55,13 @@ final class M3WorldTimeWriteGuard {
     private static final class CallbackWindow {
         private final Ownership ownership;
         private final String dimension;
+        private final String callbackId;
         private M3WorldTimeCallbackTransaction pendingTransaction;
 
-        private CallbackWindow(Ownership ownership, String dimension) {
+        private CallbackWindow(Ownership ownership, String dimension, String callbackId) {
             this.ownership = ownership;
             this.dimension = dimension;
+            this.callbackId = callbackId;
         }
     }
 
@@ -186,11 +192,15 @@ final class M3WorldTimeWriteGuard {
         return true;
     }
 
-    synchronized boolean beginScheduledEventCallback(
+    synchronized boolean registerScheduledEventCallback(
             Object server,
             Object properties,
+            Object scheduledEvents,
             long sequence,
             String dimension,
+            String callbackId,
+            Object callback,
+            long callbackTime,
             long gameTime,
             long dayTime,
             Thread callingThread) {
@@ -203,13 +213,55 @@ final class M3WorldTimeWriteGuard {
                 || current.rejection.get() != null
                 || current.expectedGameTime != gameTime
                 || current.expectedDayTime != dayTime
+                || callbackTime != gameTime
+                || scheduledEvents == null
                 || dimension == null
                 || dimension.isEmpty()
+                || !M3WorldTimeCallbackTransaction.CALLBACK_ID.equals(callbackId)
+                || callback == null
+                || current.expectedCallback != null
                 || currentPermit.get() != null
                 || callbackWindow.get() != null) {
             return false;
         }
-        callbackWindow.set(new CallbackWindow(current, dimension));
+        current.scheduledEvents = scheduledEvents;
+        current.expectedCallbackId = callbackId;
+        current.expectedCallback = callback;
+        current.expectedCallbackTime = callbackTime;
+        return true;
+    }
+
+    synchronized boolean beginScheduledEventCallback(
+            Object server,
+            Object scheduledEvents,
+            long sequence,
+            String dimension,
+            String callbackId,
+            Object callback,
+            long callbackTime,
+            Thread callingThread) {
+        Ownership current = ownership;
+        if (current == null
+                || current.server != server
+                || current.scheduledEvents != scheduledEvents
+                || current.sequence != sequence
+                || current.serverThread != callingThread
+                || current.rejection.get() != null
+                || dimension == null
+                || !dimension.equals("minecraft:overworld")
+                || current.expectedCallbackId == null
+                || current.expectedCallback == null
+                || currentPermit.get() != null
+                || callbackWindow.get() != null
+                || !java.util.Objects.equals(current.expectedCallbackId, callbackId)
+                || current.expectedCallback != callback
+                || current.expectedCallbackTime != callbackTime) {
+            return false;
+        }
+        current.expectedCallbackId = null;
+        current.expectedCallback = null;
+        current.expectedCallbackTime = 0;
+        callbackWindow.set(new CallbackWindow(current, dimension, callbackId));
         return true;
     }
 
@@ -226,6 +278,39 @@ final class M3WorldTimeWriteGuard {
                 && current.serverThread == callingThread
                 && window.dimension.equals(dimension)
                 && current.rejection.get() == null;
+    }
+
+    String scheduledEventCallbackId(
+            Object server, Object properties, long sequence, String dimension, Thread callingThread) {
+        Ownership current = ownership;
+        CallbackWindow window = callbackWindow.get();
+        return current != null
+                        && window != null
+                        && window.ownership == current
+                        && current.server == server
+                        && current.properties == properties
+                        && current.sequence == sequence
+                        && current.serverThread == callingThread
+                        && window.dimension.equals(dimension)
+                        && current.rejection.get() == null
+                ? window.callbackId
+                : null;
+    }
+
+    boolean scheduledEventCallbacksComplete(Object server, long sequence, Thread callingThread) {
+        Ownership current = ownership;
+        boolean complete = current != null
+                && current.server == server
+                && current.sequence == sequence
+                && current.serverThread == callingThread
+                && current.expectedCallback == null
+                && callbackWindow.get() == null
+                && currentPermit.get() == null
+                && current.rejection.get() == null;
+        if (complete) {
+            current.scheduledEvents = null;
+        }
+        return complete;
     }
 
     boolean prepareCallbackWrite(
@@ -253,6 +338,7 @@ final class M3WorldTimeWriteGuard {
                 || transaction.sequence() != current.sequence
                 || transaction.operationSequence() != 1
                 || !transaction.dimension().equals(window.dimension)
+                || !transaction.callbackId().equals(window.callbackId)
                 || transaction.field() != javaField(field)
                 || transaction.after() != requestedValue
                 || transaction.before() != expectedValue(current, field)) {

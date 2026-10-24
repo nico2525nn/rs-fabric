@@ -7479,28 +7479,43 @@ def launch_scenario(
                         f"dispatch_evidence={world_dispatch_evidence_matches}"
                     )
                 if rust_world_time_scheduled_event_write:
+                    unknown_denied = re.search(
+                        r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_UNKNOWN_DENIED sequence=5 "
+                        r"event=rsfabric:m3-world-time-unknown-callback-probe "
+                        r"callback_id=rsfabric:m3-world-time-unknown-callback-probe scheduled_time=(\d+)",
+                        combined,
+                    )
                     applied = re.search(
                         r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_PROBE_APPLIED sequence=5 "
-                        r"event=rsfabric:m3-world-time-callback-write scheduled_time=(\d+) "
+                        r"event=rsfabric:m3-world-time-callback-write "
+                        r"callback_id=rsfabric:m3-world-time-callback-write scheduled_time=(\d+) "
                         r"field=day before=(-?\d+) after=12345",
                         combined,
                     )
                     committed = re.search(
                         r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_COMMITTED sequence=5 operation=1 "
-                        r"dimension=minecraft:overworld field=day before=(-?\d+) after=12345 "
+                        r"dimension=minecraft:overworld callback_id=rsfabric:m3-world-time-callback-write "
+                        r"field=day before=(-?\d+) after=12345 "
                         r"idempotency_key=([0-9a-f-]{36})",
                         combined,
                     )
                     accepted = re.search(
                         r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED sequence=5 operation=1 "
-                        r"dimension=minecraft:overworld field=DayTime before=(-?\d+) after=12345 "
+                        r"dimension=minecraft:overworld callback_id=rsfabric:m3-world-time-callback-write "
+                        r"field=DayTime before=(-?\d+) after=12345 "
                         r"idempotency_key=([0-9a-f-]{36})",
                         combined,
                     )
                     if (
-                        not applied
+                        not unknown_denied
+                        or not applied
                         or not committed
                         or not accepted
+                        or int(unknown_denied.group(1)) != int(applied.group(1))
+                        or unknown_denied.start() >= applied.start()
+                        or len(re.findall(
+                            r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_UNKNOWN_DENIED ", combined
+                        )) != 1
                         or int(applied.group(2)) != int(committed.group(1))
                         or int(committed.group(1)) != int(accepted.group(1))
                         or committed.group(2) != accepted.group(2)
@@ -7510,13 +7525,16 @@ def launch_scenario(
                         or "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_RECEIPT_FAILED" in combined
                     ):
                         raise AssertionError(
-                            "the scheduled-event world-time write did not pass its exact Rust grant and live "
+                            "an unknown scheduled callback received a Rust grant, or the exact registered "
+                            "scheduled-event callback did not pass its Rust grant and live "
                             f"receipt: applied={applied and applied.groups()} "
+                            f"unknown_denied={unknown_denied and unknown_denied.groups()} "
                             f"committed={committed and committed.groups()} accepted={accepted and accepted.groups()}"
                         )
                     print(
                         "M3_WORLD_TIME_SCHEDULED_CALLBACK_TRANSACTION_VERIFIED "
-                        f"sequence=5 scheduled_time={applied.group(1)} before={committed.group(1)} "
+                        f"sequence=5 scheduled_time={applied.group(1)} "
+                        f"unknown_callback_denied={unknown_denied.group(1)} before={committed.group(1)} "
                         f"after=12345 idempotency_key={committed.group(2)} "
                         f"rust_grants={rust_grants} java_acks={java_acks}",
                         flush=True,

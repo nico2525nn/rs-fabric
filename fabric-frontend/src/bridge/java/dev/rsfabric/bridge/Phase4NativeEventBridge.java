@@ -130,6 +130,7 @@ public final class Phase4NativeEventBridge {
             long sequence,
             long operationSequence,
             String dimension,
+            String callbackId,
             String field,
             long currentGameTime,
             long currentDayTime,
@@ -163,6 +164,7 @@ public final class Phase4NativeEventBridge {
             long sequence,
             long operationSequence,
             String dimension,
+            String callbackId,
             String field,
             long currentGameTime,
             long currentDayTime,
@@ -173,6 +175,7 @@ public final class Phase4NativeEventBridge {
                 || sequence <= 0
                 || operationSequence <= 0
                 || !canonicalResourceIdentifier(dimension)
+                || !canonicalResourceIdentifier(callbackId)
                 || !("game".equals(field) || "day".equals(field))
                 || requireLiveServerThread() != server) {
             return "";
@@ -184,6 +187,7 @@ public final class Phase4NativeEventBridge {
                 sequence,
                 operationSequence,
                 dimension,
+                callbackId,
                 field,
                 currentGameTime,
                 currentDayTime,

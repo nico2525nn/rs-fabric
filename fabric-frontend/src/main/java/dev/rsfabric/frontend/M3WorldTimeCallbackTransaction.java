@@ -11,10 +11,12 @@ record M3WorldTimeCallbackTransaction(
         long sequence,
         long operationSequence,
         String dimension,
+        String callbackId,
         M3TickTransactionApplier.WorldTimeField field,
         long before,
         long after) {
     private static final int MAX_ENCODED_BYTES = 1024;
+    static final String CALLBACK_ID = "rsfabric:m3-world-time-callback-write";
 
     M3WorldTimeCallbackTransaction {
         if (worldId == null
@@ -28,6 +30,7 @@ record M3WorldTimeCallbackTransaction(
                 || dimension == null
                 || dimension.getBytes(StandardCharsets.US_ASCII).length > 256
                 || !dimension.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                || !CALLBACK_ID.equals(callbackId)
                 || field == null) {
             throw new IllegalArgumentException("M3 world-time callback transaction has invalid fields");
         }
@@ -40,7 +43,7 @@ record M3WorldTimeCallbackTransaction(
             throw new IllegalArgumentException("M3 world-time callback transaction exceeds its bound or is non-ASCII");
         }
         String[] fields = encoded.split("\\|", -1);
-        if (fields.length != 11 || !"RSFWC".equals(fields[0]) || !"1".equals(fields[1])) {
+        if (fields.length != 12 || !"RSFWC".equals(fields[0]) || !"2".equals(fields[1])) {
             throw new IllegalArgumentException("M3 world-time callback transaction has an unsupported header");
         }
         M3WorldTimeCallbackTransaction transaction = new M3WorldTimeCallbackTransaction(
@@ -50,9 +53,10 @@ record M3WorldTimeCallbackTransaction(
                 canonicalPositiveLong(fields[5], "tick sequence"),
                 canonicalPositiveLong(fields[6], "operation sequence"),
                 fields[7],
-                parseField(fields[8]),
-                canonicalLong(fields[9], "before value"),
-                canonicalLong(fields[10], "after value"));
+                fields[8],
+                parseField(fields[9]),
+                canonicalLong(fields[10], "before value"),
+                canonicalLong(fields[11], "after value"));
         if (!transaction.encode().equals(encoded)) {
             throw new IllegalArgumentException("M3 world-time callback transaction is not canonical");
         }
@@ -60,13 +64,14 @@ record M3WorldTimeCallbackTransaction(
     }
 
     String encode() {
-        return "RSFWC|1|%s|%s|%s|%d|%d|%s|%s|%d|%d".formatted(
+        return "RSFWC|2|%s|%s|%s|%d|%d|%s|%s|%s|%d|%d".formatted(
                 worldId,
                 epoch,
                 idempotencyKey,
                 sequence,
                 operationSequence,
                 dimension,
+                callbackId,
                 field == M3TickTransactionApplier.WorldTimeField.GAME_TIME ? "game" : "day",
                 before,
                 after);

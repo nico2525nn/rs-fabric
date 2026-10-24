@@ -121,8 +121,47 @@ final class M3WorldTimeWriteGuardTest {
                 102,
                 () -> assertTrue(guard.authorize(
                         properties, M3WorldTimeWriteGuard.Field.GAME_TIME, 102, serverThread))));
+        Object scheduledEvents = new Object();
+        Object callback = new Object();
+        assertTrue(guard.registerScheduledEventCallback(
+                server,
+                properties,
+                scheduledEvents,
+                14,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                callback,
+                102,
+                102,
+                6_000,
+                serverThread));
+        assertFalse(guard.beginScheduledEventCallback(
+                server,
+                scheduledEvents,
+                14,
+                "minecraft:overworld",
+                "rsfabric:m3-world-time-unknown-callback-probe",
+                new Object(),
+                102,
+                serverThread));
+        assertFalse(guard.beginScheduledEventCallback(
+                server,
+                scheduledEvents,
+                14,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                new Object(),
+                102,
+                serverThread));
         assertTrue(guard.beginScheduledEventCallback(
-                server, properties, 14, "minecraft:overworld", 102, 6_000, serverThread));
+                server,
+                scheduledEvents,
+                14,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                callback,
+                102,
+                serverThread));
 
         assertFalse(guard.authorize(properties, M3WorldTimeWriteGuard.Field.DAY_TIME, 12_345, serverThread));
         assertFalse(guard.rejected(server, 14));
@@ -133,6 +172,7 @@ final class M3WorldTimeWriteGuardTest {
                 14,
                 1,
                 "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
                 M3TickTransactionApplier.WorldTimeField.DAY_TIME,
                 6_000,
                 12_345);
@@ -168,13 +208,44 @@ final class M3WorldTimeWriteGuardTest {
                 15,
                 1,
                 "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
                 M3TickTransactionApplier.WorldTimeField.DAY_TIME,
                 400,
                 401);
         assertFalse(guard.prepareCallbackWrite(
                 server, properties, transaction, M3WorldTimeWriteGuard.Field.DAY_TIME, 401, serverThread));
+        Object scheduledEvents = new Object();
+        Object callback = new Object();
+        assertTrue(guard.registerScheduledEventCallback(
+                server,
+                properties,
+                scheduledEvents,
+                15,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                callback,
+                200,
+                200,
+                400,
+                serverThread));
+        assertFalse(guard.beginScheduledEventCallback(
+                server,
+                scheduledEvents,
+                15,
+                "minecraft:overworld",
+                "rsfabric:m3-world-time-unknown-callback-probe",
+                callback,
+                200,
+                serverThread));
         assertTrue(guard.beginScheduledEventCallback(
-                server, properties, 15, "minecraft:overworld", 200, 400, serverThread));
+                server,
+                scheduledEvents,
+                15,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                callback,
+                200,
+                serverThread));
         assertFalse(guard.prepareCallbackWrite(
                 server, properties, transaction, M3WorldTimeWriteGuard.Field.DAY_TIME, 402, serverThread));
         assertTrue(guard.endScheduledEventCallback(server, 15, serverThread));
