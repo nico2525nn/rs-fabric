@@ -30,14 +30,34 @@
     "executable_product_files_unchanged_from_tested_source": true
   },
   "review_remediation": {
-    "earlier_review_head": "29015607aaf5806bc32b45df99301f0a3d33c0e8",
-    "earlier_review_score_out_of_10": 6,
-    "resolved_review_findings": [
-      "A real unknown scheduled callback did not attempt the Java time setter.",
-      "A recursively dispatched unknown callback could inherit the allowlisted callback ThreadLocal window while the outer callback was executing."
+    "review_iterations": [
+      {
+        "reviewed_head": "d345564d104690f88892ded96626ea1127cbfc47",
+        "actionable_finding": "The permission wrapped the full ScheduledEvents.processEvents call, allowing an unrelated scheduled callback to enter the Rust grant path.",
+        "source_fix_commit": "29015607aaf5806bc32b45df99301f0a3d33c0e8",
+        "resolution": "Scoped the permit to the exact scheduled-event name, callback object, trigger time, scheduler, and server thread; Rust transaction carries an allowlisted callback ID."
+      },
+      {
+        "reviewed_head": "29015607aaf5806bc32b45df99301f0a3d33c0e8",
+        "score_out_of_10": 6,
+        "actionable_findings": [
+          "The live unknown scheduled callback path did not attempt the actual day-time setter."
+        ],
+        "source_fix_commit": "3924e649e10691f3cee5b9274a4de86725fec233",
+        "resolution": "Added a separate unregistered callback at sequence 320 that attempted setTimeOfDay(12344), with setter, cancellation, and save-quarantine assertions."
+      },
+      {
+        "reviewed_head": "6fd58229643ef861b3c1f0d9e0733f342c5f1e85",
+        "actionable_findings": [
+          "An allowlisted callback retained its ThreadLocal authorization window while invoking callback code; a recursively dispatched unknown callback could inherit that window."
+        ],
+        "score_status": "No final score issued; review was paused while the P1 finding was remediated.",
+        "source_fix_commit": "25c9b682a0fdadb2669eae478875740c38534109",
+        "resolution": "Rejects same-owner/server/sequence/thread reentrant scheduled callbacks and revokes the outer write window before the nested setter attempt."
+      }
     ],
-    "fix_commit": "25c9b682a0fdadb2669eae478875740c38534109",
-    "change": "Rejects same-owner/server/sequence/thread reentrant scheduled callbacks and revokes the outer write window. The nested callback still attempts the real setter in the failure fixture; the attempt is denied, the tick is cancelled, and persistence is quarantined."
+    "final_product_fix_commit": "25c9b682a0fdadb2669eae478875740c38534109",
+    "final_pr_head_review_is_recorded_separately": "independent_final_review"
   },
   "local_verification": {
     "tested_product_commit": "25c9b682a0fdadb2669eae478875740c38534109",
@@ -273,5 +293,5 @@
     ],
     "review_result": "approved for merge; no actionable findings"
   },
-  "ledger_updated_at_utc": "2026-10-24T20:15:22Z"
+  "ledger_updated_at_utc": "2026-10-24T20:16:47Z"
 }
