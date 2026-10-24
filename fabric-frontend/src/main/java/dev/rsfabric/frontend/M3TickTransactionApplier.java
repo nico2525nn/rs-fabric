@@ -61,9 +61,13 @@ public final class M3TickTransactionApplier {
             "rsfabric.m3.testInjectWorldTimeDisconnectSaveSequence";
     private static final String WORLD_TIME_CALLBACK_WRITE_SEQUENCE =
             "rsfabric.m3.testScheduleWorldTimeCallbackWriteSequence";
+    private static final String WORLD_TIME_UNKNOWN_CALLBACK_WRITE_SEQUENCE =
+            "rsfabric.m3.testScheduleUnknownCallbackWorldTimeWriteSequence";
     private static final String WORLD_TIME_CALLBACK_WRITE_EVENT = "rsfabric:m3-world-time-callback-write";
     private static final String WORLD_TIME_UNKNOWN_CALLBACK_EVENT =
             "rsfabric:m3-world-time-unknown-callback-probe";
+    private static final String WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT =
+            "rsfabric:m3-world-time-unknown-write-probe";
     private static final String WORLD_TIME_FINISH_FAILURE_EVENT = "rsfabric:m3-world-time-failure";
     private static final String WORLD_TIME_DISCONNECT_SAVE_EVENT = "rsfabric:m3-world-time-disconnect-save";
     private static final BlockPos WORLD_TIME_FINISH_FAILURE_POSITION = new BlockPos(0, 300, 0);
@@ -1490,6 +1494,7 @@ public final class M3TickTransactionApplier {
             scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeCallbackWriteIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, gameTime.after());
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
             if (!WORLD_TIME_WRITE_GUARD.scheduledEventCallbacksComplete(
                     server, pending.sequence, Thread.currentThread())) {
@@ -1906,6 +1911,52 @@ public final class M3TickTransactionApplier {
         }
         if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
             throw new IllegalStateException("world-time callback-write injection sequence is not canonical");
+        }
+        return requestedSequence;
+    }
+
+    private static void scheduleWorldTimeUnknownCallbackWriteIfRequested(
+            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+        if (configuredWorldTimeUnknownCallbackWriteSequence() != pending.sequence) {
+            return;
+        }
+        TimerCallback<MinecraftServer> callback = (server, scheduledEvents, eventTime) -> {
+            long before = worldProperties.getTimeOfDay();
+            long attempted = 12_344L;
+            worldProperties.setTimeOfDay(attempted);
+            long after = worldProperties.getTimeOfDay();
+            boolean unchanged = after == before;
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_PROBE_BLOCKED sequence=%d event=%s "
+                            + "scheduled_time=%d field=day before=%d attempted=%d after=%d unchanged=%s%n",
+                    pending.sequence,
+                    WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT,
+                    eventTime,
+                    before,
+                    attempted,
+                    after,
+                    unchanged);
+            if (!unchanged) {
+                throw new IllegalStateException("unknown scheduled callback changed Rust-owned day time");
+            }
+        };
+        worldProperties.getScheduledEvents().setEvent(
+                WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT, triggerTime, callback);
+    }
+
+    private static long configuredWorldTimeUnknownCallbackWriteSequence() {
+        String configured = System.getProperty(WORLD_TIME_UNKNOWN_CALLBACK_WRITE_SEQUENCE);
+        if (configured == null) {
+            return 0;
+        }
+        final long requestedSequence;
+        try {
+            requestedSequence = Long.parseLong(configured);
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("invalid unknown world-time callback-write injection sequence", error);
+        }
+        if (requestedSequence <= 0 || !Long.toString(requestedSequence).equals(configured)) {
+            throw new IllegalStateException("unknown world-time callback-write injection sequence is not canonical");
         }
         return requestedSequence;
     }

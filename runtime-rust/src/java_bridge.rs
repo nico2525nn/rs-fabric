@@ -70,6 +70,8 @@ const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
 const M3_WORLD_TIME_CALLBACK_WRITE_ENV: &str =
     "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE";
+const M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV: &str =
+    "RS_FABRIC_M3_TEST_SCHEDULE_UNKNOWN_CALLBACK_WORLD_TIME_WRITE_SEQUENCE";
 const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
 
 fn m3_world_time_test_injection_jvm_options(
@@ -227,6 +229,29 @@ fn m3_world_time_callback_write_jvm_options(
     }
     Ok(vec![format!(
         "-Drsfabric.m3.testScheduleWorldTimeCallbackWriteSequence={parsed}"
+    )])
+}
+
+fn m3_world_time_unknown_callback_write_jvm_options(
+    m3_rust_world_time_probe: bool,
+    scheduled_callback_write_sequence: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let Some(sequence) = scheduled_callback_write_sequence else {
+        return Ok(Vec::new());
+    };
+    if !m3_rust_world_time_probe {
+        return Err(format!(
+            "{M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV} requires the Rust-world-time probe"
+        ));
+    }
+    let parsed = sequence.parse::<u64>().map_err(|error| {
+        format!("unknown scheduled world-time callback-write sequence is invalid: {error}")
+    })?;
+    if parsed == 0 || parsed.to_string() != sequence {
+        return Err("unknown scheduled world-time callback-write sequence is not canonical".into());
+    }
+    Ok(vec![format!(
+        "-Drsfabric.m3.testScheduleUnknownCallbackWorldTimeWriteSequence={parsed}"
     )])
 }
 
@@ -2256,6 +2281,12 @@ impl JavaCallbackRuntime {
             jvm_options.extend(m3_world_time_callback_write_jvm_options(
                 m3_rust_world_time_probe,
                 std::env::var(M3_WORLD_TIME_CALLBACK_WRITE_ENV)
+                    .ok()
+                    .as_deref(),
+            )?);
+            jvm_options.extend(m3_world_time_unknown_callback_write_jvm_options(
+                m3_rust_world_time_probe,
+                std::env::var(M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV)
                     .ok()
                     .as_deref(),
             )?);
@@ -5938,6 +5969,7 @@ mod m3_chunk_serializer_failure_probe_tests {
 mod m3_world_time_test_injection_tests {
     use super::{
         m3_world_time_callback_write_jvm_options, m3_world_time_test_injection_jvm_options,
+        m3_world_time_unknown_callback_write_jvm_options,
     };
 
     #[test]
@@ -5951,6 +5983,22 @@ mod m3_world_time_test_injection_tests {
         assert!(m3_world_time_callback_write_jvm_options(true, Some("05")).is_err());
         assert_eq!(
             m3_world_time_callback_write_jvm_options(true, None).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn unknown_scheduled_callback_write_probe_requires_a_canonical_tick_sequence_and_rust_authority(
+    ) {
+        assert_eq!(
+            m3_world_time_unknown_callback_write_jvm_options(true, Some("320")).unwrap(),
+            ["-Drsfabric.m3.testScheduleUnknownCallbackWorldTimeWriteSequence=320"]
+        );
+        assert!(m3_world_time_unknown_callback_write_jvm_options(false, Some("320")).is_err());
+        assert!(m3_world_time_unknown_callback_write_jvm_options(true, Some("0")).is_err());
+        assert!(m3_world_time_unknown_callback_write_jvm_options(true, Some("0320")).is_err());
+        assert_eq!(
+            m3_world_time_unknown_callback_write_jvm_options(true, None).unwrap(),
             Vec::<String>::new()
         );
     }
