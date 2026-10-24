@@ -834,13 +834,24 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=%s revision=%d block=%s "
                             + "region_file_force=%s region_directory_force=true participant_readback=true "
                             + "participant_file_force=true participant_directory_force=true region_file_absent=%s "
-                            + "digest=%s%n",
+                            + "digest=%s world_id=%s sequence=%d dimension=%s position=%d,%d,%d "
+                            + "before=%s before_state_id=%d after=%s after_state_id=%d%n",
                     outcome,
                     pendingBeforeRecovery.revision(),
                     block,
                     regionFileForced,
                     !regionFileForced,
-                    pendingBeforeRecovery.digest());
+                    pendingBeforeRecovery.digest(),
+                    pendingBeforeRecovery.worldId(),
+                    pendingBeforeRecovery.sequence(),
+                    pendingBeforeRecovery.dimension(),
+                    pendingBeforeRecovery.x(),
+                    pendingBeforeRecovery.y(),
+                    pendingBeforeRecovery.z(),
+                    pendingBeforeRecovery.beforeBlockId(),
+                    pendingBeforeRecovery.beforeBlockStateId(),
+                    pendingBeforeRecovery.afterBlockId(),
+                    pendingBeforeRecovery.afterBlockStateId());
             }
         }
         if (snapshot == null) {
@@ -1294,8 +1305,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             encodedRollbackReceipt = "";
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=discarded revision=%d "
-                            + "live_matches=initial-before%n",
-                    pending.revision());
+                            + "live_matches=initial-before world_id=%s sequence=%d dimension=%s "
+                            + "position=%d,%d,%d before=%s before_state_id=%d after=%s "
+                            + "after_state_id=%d digest=%s%n",
+                    pending.revision(),
+                    pending.worldId(),
+                    pending.sequence(),
+                    pending.dimension(),
+                    pending.x(),
+                    pending.y(),
+                    pending.z(),
+                    pending.beforeBlockId(),
+                    pending.beforeBlockStateId(),
+                    pending.afterBlockId(),
+                    pending.afterBlockStateId(),
+                    pending.digest());
             return null;
         }
         if (matchesFabricMutationIntermediate) {
@@ -1317,9 +1341,22 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=rollback-save-required "
                             + "revision=%d live_matches=air restored=minecraft:glass state_id=%d "
-                            + "wal_retained=true chunk_save_required=true%n",
+                            + "wal_retained=true chunk_save_required=true world_id=%s sequence=%d "
+                            + "dimension=%s position=%d,%d,%d before=%s before_state_id=%d "
+                            + "after=%s after_state_id=%d digest=%s%n",
                     pending.revision(),
-                    pending.beforeBlockStateId());
+                    pending.beforeBlockStateId(),
+                    pending.worldId(),
+                    pending.sequence(),
+                    pending.dimension(),
+                    pending.x(),
+                    pending.y(),
+                    pending.z(),
+                    pending.beforeBlockId(),
+                    pending.beforeBlockStateId(),
+                    pending.afterBlockId(),
+                    pending.afterBlockStateId(),
+                    pending.digest());
             return committed;
         }
         throw new IllegalStateException(
