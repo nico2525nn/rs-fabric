@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::{
     m3_player_action::M3PlayerActionWorldExpectation,
     m3_world_commit::M3WorldCommitReceipt,
+    m3_world_mutation::{M3PlayerActionStartObservation, M3WorldBlockAuthority},
     m3_world_owner::{M3LoadedWorldSet, M3WorldOwnerMap, M3_WORLD_TIME_DOMAIN_MASK},
     m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot},
     m3_world_time::{
@@ -51,6 +52,7 @@ struct GateState<'world> {
     initial_world_revision: u64,
     last_durable_world_commit_receipt: Option<M3WorldCommitReceipt>,
     last_durable_world_revision: u64,
+    world_block_authority: M3WorldBlockAuthority,
     registered_player_action: Option<M3PlayerActionWorldExpectation>,
     registered_player_action_after_tick_sequence: Option<u64>,
     active_player_action: Option<ActivePlayerActionWorldExpectation>,
@@ -60,6 +62,15 @@ struct ActivePlayerActionWorldExpectation {
     tick_sequence: u64,
     expectation: M3PlayerActionWorldExpectation,
     receipt_recorded: bool,
+    rust_world_mutation: bool,
+}
+
+struct RustPlayerActionWorldMutationInput {
+    before_block_id: String,
+    before_block_state_id: i32,
+    main_hand_empty: bool,
+    off_hand_empty: bool,
+    survival_mode: bool,
 }
 
 /// Cross-thread mailbox for the opt-in M3 world-authority integration.
@@ -73,6 +84,7 @@ struct ActivePlayerActionWorldExpectation {
 pub struct M3TickGate<'world> {
     input_mode: M3TickInputMode,
     require_player_action_world_commit: bool,
+    require_rust_player_action_world_mutation: bool,
     state: Mutex<GateState<'world>>,
     wake: Condvar,
 }
@@ -132,6 +144,16 @@ impl<'world> M3TickGate<'world> {
         Ok(gate)
     }
 
+    /// Enables the bounded Rust block-authority path for eligible empty-hand Survival Glass
+    /// breaks. Other actions retain the existing Java-owned adapter path.
+    pub fn new_rust_world_time_player_mutation_authority(
+        world_authority: &'world WorldAuthorityLease,
+    ) -> Result<Self, TickCoordinatorError> {
+        let mut gate = Self::new_rust_world_time_player_commit_authority(world_authority)?;
+        gate.require_rust_player_action_world_mutation = true;
+        Ok(gate)
+    }
+
     fn new_with_input_mode(
         world_authority: &'world WorldAuthorityLease,
         input_mode: M3TickInputMode,
@@ -139,6 +161,7 @@ impl<'world> M3TickGate<'world> {
         Ok(Self {
             input_mode,
             require_player_action_world_commit: false,
+            require_rust_player_action_world_mutation: false,
             state: Mutex::new(GateState {
                 coordinator: TickPermitCoordinator::new(
                     world_authority,
@@ -166,6 +189,7 @@ impl<'world> M3TickGate<'world> {
                 initial_world_revision: 0,
                 last_durable_world_commit_receipt: None,
                 last_durable_world_revision: 0,
+                world_block_authority: M3WorldBlockAuthority::default(),
                 registered_player_action: None,
                 registered_player_action_after_tick_sequence: None,
                 active_player_action: None,
@@ -376,6 +400,102 @@ impl<'world> M3TickGate<'world> {
         true
     }
 
+    /// Registers the exact Rust-issued START block observation before Java invokes Vanilla.
+    #[cfg(any(test, feature = "jvm-callback"))]
+    pub(crate) fn observe_player_action_start(
+        &self,
+        tick_sequence: u64,
+        observation: M3PlayerActionStartObservation,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let active_tick = state.coordinator.is_admitted()
+            && state.tick_started
+            && state.transaction_taken
+            && state
+                .permit
+                .as_ref()
+                .is_some_and(|permit| permit.sequence() == tick_sequence);
+        let valid_identity = observation.world_id == state.coordinator.world_id()
+            && state.coordinator.epoch() == Some(observation.epoch)
+            && observation.result_block_id == "minecraft:air";
+        if !self.require_rust_player_action_world_mutation || !active_tick || !valid_identity {
+            fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldSnapshot);
+        }
+        let durable_revision = state.last_world_revision;
+        if state
+            .world_block_authority
+            .observe_player_action_start(observation.clone(), durable_revision)
+            .is_err()
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldSnapshot);
+        }
+        println!(
+            concat!(
+                "RS_FABRIC_M3_RUST_WORLD_BLOCK_BASELINE_ACCEPTED sequence={} operation_sequence={} ",
+                "idempotency_key={} generation={} player_uuid={} dimension={} position={},{},{} ",
+                "block={} state_id={} revision={}"
+            ),
+            tick_sequence,
+            observation.operation_sequence,
+            observation.idempotency_key,
+            observation.session_generation,
+            observation.player_uuid,
+            observation.dimension,
+            observation.position.0,
+            observation.position.1,
+            observation.position.2,
+            observation.block_id,
+            observation.block_state_id,
+            state.last_world_revision,
+        );
+        Ok(())
+    }
+
+    /// Clears only the matching uncommitted START observation after Rust admits ABORT.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cancel_player_action_start(
+        &self,
+        tick_sequence: u64,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let valid_tick = state.coordinator.is_admitted()
+            && state.tick_started
+            && state.transaction_taken
+            && state
+                .permit
+                .as_ref()
+                .is_some_and(|permit| permit.sequence() == tick_sequence);
+        if !self.require_rust_player_action_world_mutation
+            || !valid_tick
+            || state
+                .world_block_authority
+                .cancel_player_action_start(
+                    operation_sequence,
+                    idempotency_key,
+                    session_generation,
+                    player_uuid,
+                    position,
+                    start_packet_sequence,
+                )
+                .is_err()
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldSnapshot);
+        }
+        Ok(())
+    }
+
     /// Registers the exact Rust-issued STOP operation before its packet is handed to Java.
     pub fn register_player_action_world_expectation(
         &self,
@@ -416,6 +536,70 @@ impl<'world> M3TickGate<'world> {
         start_packet_sequence: u32,
         completion_packet_sequence: u32,
     ) -> Result<u64, TickGateFault> {
+        self.begin_player_action_world_commit_inner(
+            tick_sequence,
+            operation_sequence,
+            idempotency_key,
+            session_generation,
+            player_uuid,
+            position,
+            start_packet_sequence,
+            completion_packet_sequence,
+            None,
+        )
+    }
+
+    /// Binds STOP and asks Rust to derive the bounded Glass-to-Air transition from the exact
+    /// observed START baseline and the live Survival/hand facts collected before Vanilla runs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_rust_player_action_world_mutation(
+        &self,
+        tick_sequence: u64,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        before_block_id: String,
+        before_block_state_id: i32,
+        main_hand_empty: bool,
+        off_hand_empty: bool,
+        survival_mode: bool,
+    ) -> Result<u64, TickGateFault> {
+        self.begin_player_action_world_commit_inner(
+            tick_sequence,
+            operation_sequence,
+            idempotency_key,
+            session_generation,
+            player_uuid,
+            position,
+            start_packet_sequence,
+            completion_packet_sequence,
+            Some(RustPlayerActionWorldMutationInput {
+                before_block_id,
+                before_block_state_id,
+                main_hand_empty,
+                off_hand_empty,
+                survival_mode,
+            }),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_player_action_world_commit_inner(
+        &self,
+        tick_sequence: u64,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        mutation_input: Option<RustPlayerActionWorldMutationInput>,
+    ) -> Result<u64, TickGateFault> {
         let mut state = lock_state(&self.state);
         let valid_tick = state.coordinator.is_admitted()
             && state.tick_started
@@ -446,6 +630,14 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
+        if mutation_input.is_some()
+            && (!self.require_rust_player_action_world_mutation
+                || expectation.result_block_id() != "minecraft:air")
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldSnapshot);
+        }
         let commit_revision = if self.require_player_action_world_commit {
             if state.pending_world_commit_revision.is_some()
                 || state.pending_world_commit_receipt.is_some()
@@ -467,6 +659,36 @@ impl<'world> M3TickGate<'world> {
         } else {
             0
         };
+        if let Some(input) = mutation_input.as_ref() {
+            let tick_idempotency_key = state
+                .permit
+                .as_ref()
+                .expect("valid active tick has a permit")
+                .idempotency_key();
+            let prepared = state.world_block_authority.prepare_vanilla_glass_break(
+                tick_sequence,
+                tick_idempotency_key,
+                operation_sequence,
+                idempotency_key,
+                session_generation,
+                player_uuid,
+                position,
+                start_packet_sequence,
+                completion_packet_sequence,
+                &input.before_block_id,
+                input.before_block_state_id,
+                input.main_hand_empty,
+                input.off_hand_empty,
+                input.survival_mode,
+                expectation.result_block_id(),
+                commit_revision,
+            );
+            if prepared.is_err() {
+                fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
+                self.wake.notify_all();
+                return Err(TickGateFault::InvalidWorldSnapshot);
+            }
+        }
         state
             .registered_player_action
             .take()
@@ -476,9 +698,72 @@ impl<'world> M3TickGate<'world> {
             tick_sequence,
             expectation,
             receipt_recorded: false,
+            rust_world_mutation: mutation_input.is_some(),
         });
         state.pending_world_commit_revision = (commit_revision != 0).then_some(commit_revision);
         Ok(commit_revision)
+    }
+
+    /// Authorizes the one Vanilla-requested Java setter that exactly matches Rust's pending
+    /// mutation. Java then applies that request through the normal Minecraft write path so
+    /// Vanilla and installed Mixin callbacks retain their established ordering.
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_rust_player_action_world_write(
+        &self,
+        tick_sequence: u64,
+        world_id: Uuid,
+        epoch: Uuid,
+        dimension: &str,
+        position: (i32, i32, i32),
+        before_block_id: &str,
+        before_block_state_id: i32,
+        after_block_id: &str,
+        after_block_state_id: i32,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let result = (|| {
+            let permit = state
+                .permit
+                .as_ref()
+                .ok_or(TickGateFault::WorldCommitReceiptOutsideActiveTick)?;
+            let active = state
+                .active_player_action
+                .as_ref()
+                .filter(|active| {
+                    active.tick_sequence == tick_sequence && active.rust_world_mutation
+                })
+                .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+            if !state.tick_started
+                || !state.transaction_taken
+                || permit.sequence() != tick_sequence
+                || permit.world_id() != world_id
+                || permit.epoch() != epoch
+                || active.expectation.world_id() != world_id
+                || active.expectation.epoch() != epoch
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+            state
+                .world_block_authority
+                .authorize_pending_write(
+                    tick_sequence,
+                    world_id,
+                    epoch,
+                    dimension,
+                    position,
+                    before_block_id,
+                    before_block_state_id,
+                    after_block_id,
+                    after_block_state_id,
+                )
+                .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)
+        })();
+        if let Err(fault) = result {
+            fail_gate(&mut state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+        Ok(())
     }
 
     /// Transfers the one granted transaction to the live Java tick exactly
@@ -1289,6 +1574,21 @@ impl<'world> M3TickGate<'world> {
 
         match result {
             Ok(receipt) => {
+                let rust_mutation = state.active_player_action.as_ref().is_some_and(|active| {
+                    active.tick_sequence == sequence && active.rust_world_mutation
+                });
+                if rust_mutation {
+                    if let Err(error) = state.world_block_authority.record_applied_receipt(&receipt)
+                    {
+                        eprintln!(
+                            "RS_FABRIC_M3_RUST_WORLD_BLOCK_RECEIPT_REJECTED sequence={} reason={error:?}",
+                            sequence
+                        );
+                        fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                        self.wake.notify_all();
+                        return Err(TickGateFault::InvalidWorldCommitReceipt);
+                    }
+                }
                 state.pending_world_commit_receipt = Some(receipt);
                 Ok(())
             }
@@ -1332,6 +1632,16 @@ impl<'world> M3TickGate<'world> {
             && state.last_world_revision == 0
             && state.last_world_commit_receipt.is_none();
         if !valid {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        if self.require_rust_player_action_world_mutation
+            && state
+                .world_block_authority
+                .restore_durable_baseline(&receipt)
+                .is_err()
+        {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
@@ -1714,6 +2024,7 @@ mod tests {
             M3PlayerActionResult, M3PlayerActionTracker, M3PlayerActionWorldExpectation,
         },
         m3_world_commit::M3WorldCommitReceipt,
+        m3_world_mutation::M3PlayerActionStartObservation,
         m3_world_snapshot::M3PlayerActionWorldReceipt,
         m3_world_time::{
             M3WorldTimeCallbackId, M3WorldTimeCallbackTransaction, M3WorldTimeField,
@@ -2083,6 +2394,102 @@ mod tests {
         assert_eq!(applied.after_block(), ("minecraft:gold_block", 2091));
         gate.record_world_durable_receipt(applied).unwrap();
         assert_eq!(gate.durable_world_revision(), 7);
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn rust_world_time_player_mutation_requires_exact_start_write_and_durable_receipts() {
+        let directory = TestDirectory::new("m3-rust-time-player-block-mutation");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-time-player-block-mutation").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let (expectation, player_uuid, position) = player_action_expectation(&gate);
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        gate.observe_player_action_start(
+            sequence,
+            M3PlayerActionStartObservation {
+                world_id: gate.world_id(),
+                epoch: gate.epoch().unwrap(),
+                operation_sequence: expectation.operation_sequence(),
+                idempotency_key: expectation.idempotency_key(),
+                session_generation: 7,
+                player_uuid,
+                dimension: "minecraft:overworld".into(),
+                position,
+                start_packet_sequence: expectation.start_packet_sequence(),
+                result_block_id: "minecraft:air".into(),
+                block_id: "minecraft:glass".into(),
+                block_state_id: 21,
+            },
+        )
+        .unwrap();
+        let revision = gate
+            .begin_rust_player_action_world_mutation(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+                "minecraft:glass".into(),
+                21,
+                true,
+                true,
+                true,
+            )
+            .unwrap();
+        assert_eq!(revision, 1);
+        gate.authorize_rust_player_action_world_write(
+            sequence,
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            "minecraft:overworld",
+            position,
+            "minecraft:glass",
+            21,
+            "minecraft:air",
+            0,
+        )
+        .unwrap();
+        record_player_action_snapshot_at(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+        )
+        .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(&gate, sequence);
+
+        assert!(gate.acknowledge_tick(sequence, 1));
+        let applied = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(applied.epoch(), expectation.epoch());
+        assert_eq!(applied.revision(), 1);
+        assert_eq!(applied.before_block(), ("minecraft:glass", 21));
+        assert_eq!(applied.after_block(), ("minecraft:air", 0));
+        gate.record_world_durable_receipt(applied).unwrap();
+        assert_eq!(gate.world_revision(), 1);
+        assert_eq!(gate.durable_world_revision(), 1);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
     }

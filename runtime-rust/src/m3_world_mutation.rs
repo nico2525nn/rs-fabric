@@ -1,0 +1,710 @@
+use uuid::Uuid;
+
+use crate::m3_world_commit::M3WorldCommitReceipt;
+
+const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
+const MAX_RESOURCE_KEY_BYTES: usize = 256;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct M3PlayerActionStartObservation {
+    pub(crate) world_id: Uuid,
+    pub(crate) epoch: Uuid,
+    pub(crate) operation_sequence: u64,
+    pub(crate) idempotency_key: Uuid,
+    pub(crate) session_generation: u64,
+    pub(crate) player_uuid: Uuid,
+    pub(crate) dimension: String,
+    pub(crate) position: (i32, i32, i32),
+    pub(crate) start_packet_sequence: u32,
+    pub(crate) result_block_id: String,
+    pub(crate) block_id: String,
+    pub(crate) block_state_id: i32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct M3WorldBlockState {
+    pub(crate) world_id: Uuid,
+    pub(crate) dimension: String,
+    pub(crate) position: (i32, i32, i32),
+    pub(crate) block_id: String,
+    pub(crate) block_state_id: i32,
+    pub(crate) revision: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct M3WorldBlockMutation {
+    pub(crate) tick_sequence: u64,
+    pub(crate) epoch: Uuid,
+    pub(crate) tick_idempotency_key: Uuid,
+    pub(crate) operation_sequence: u64,
+    pub(crate) idempotency_key: Uuid,
+    pub(crate) before: M3WorldBlockState,
+    pub(crate) after: M3WorldBlockState,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum M3WorldMutationError {
+    InvalidIdentity,
+    InvalidPosition,
+    InvalidBlockState,
+    UnsupportedTransition,
+    StartObservationMismatch,
+    ExistingStateMismatch,
+    MutationAlreadyPending,
+    RevisionMismatch,
+    ReceiptMismatch,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct M3WorldBlockAuthority {
+    current: Option<M3WorldBlockState>,
+    start: Option<M3PlayerActionStartObservation>,
+    pending: Option<M3WorldBlockMutation>,
+    write_authorized: bool,
+}
+
+impl M3WorldBlockAuthority {
+    #[cfg(any(test, feature = "jvm-callback"))]
+    pub(crate) fn observe_player_action_start(
+        &mut self,
+        observation: M3PlayerActionStartObservation,
+        durable_revision: u64,
+    ) -> Result<(), M3WorldMutationError> {
+        validate_identity(
+            observation.world_id,
+            observation.epoch,
+            observation.operation_sequence,
+            observation.idempotency_key,
+            observation.session_generation,
+            observation.player_uuid,
+        )?;
+        validate_position(observation.position)?;
+        validate_block_state(&observation.block_id, observation.block_state_id)?;
+        if observation.dimension != "minecraft:overworld"
+            || observation.start_packet_sequence == u32::MAX
+            || observation.result_block_id != "minecraft:air"
+        {
+            return Err(M3WorldMutationError::UnsupportedTransition);
+        }
+        if self.start.is_some() || self.pending.is_some() {
+            return Err(M3WorldMutationError::MutationAlreadyPending);
+        }
+
+        let observed_state = M3WorldBlockState {
+            world_id: observation.world_id,
+            dimension: observation.dimension.clone(),
+            position: observation.position,
+            block_id: observation.block_id.clone(),
+            block_state_id: observation.block_state_id,
+            revision: durable_revision,
+        };
+        match self.current.as_ref() {
+            Some(current) if current == &observed_state => {}
+            Some(_) => return Err(M3WorldMutationError::ExistingStateMismatch),
+            None => {
+                self.current = Some(observed_state);
+            }
+        }
+        self.start = Some(observation);
+        Ok(())
+    }
+
+    /// Computes the only mutation this bounded owner currently supports: a verified,
+    /// empty-hand Survival break of the exact observed Overworld glass block.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare_vanilla_glass_break(
+        &mut self,
+        tick_sequence: u64,
+        tick_idempotency_key: Uuid,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        before_block_id: &str,
+        before_block_state_id: i32,
+        main_hand_empty: bool,
+        off_hand_empty: bool,
+        survival_mode: bool,
+        result_block_id: &str,
+        revision: u64,
+    ) -> Result<M3WorldBlockMutation, M3WorldMutationError> {
+        if self.pending.is_some() {
+            return Err(M3WorldMutationError::MutationAlreadyPending);
+        }
+        let start = self
+            .start
+            .as_ref()
+            .ok_or(M3WorldMutationError::StartObservationMismatch)?;
+        let before = self
+            .current
+            .as_ref()
+            .ok_or(M3WorldMutationError::ExistingStateMismatch)?;
+        let valid = tick_sequence > 0
+            && start.operation_sequence == operation_sequence
+            && start.idempotency_key == idempotency_key
+            && start.session_generation == session_generation
+            && start.player_uuid == player_uuid
+            && start.position == position
+            && start.start_packet_sequence == start_packet_sequence
+            && completion_packet_sequence > start_packet_sequence
+            && before.world_id == start.world_id
+            && before.dimension == start.dimension
+            && before.position == position
+            && before.block_id == before_block_id
+            && before.block_state_id == before_block_state_id
+            && before.block_id == "minecraft:glass"
+            && before.block_state_id > 0
+            && main_hand_empty
+            && off_hand_empty
+            && survival_mode
+            && result_block_id == "minecraft:air"
+            && revision
+                == before
+                    .revision
+                    .checked_add(1)
+                    .ok_or(M3WorldMutationError::RevisionMismatch)?;
+        if !valid {
+            return Err(M3WorldMutationError::UnsupportedTransition);
+        }
+
+        let mutation = M3WorldBlockMutation {
+            tick_sequence,
+            epoch: start.epoch,
+            tick_idempotency_key,
+            operation_sequence,
+            idempotency_key,
+            before: before.clone(),
+            after: M3WorldBlockState {
+                world_id: before.world_id,
+                dimension: before.dimension.clone(),
+                position: before.position,
+                block_id: "minecraft:air".into(),
+                block_state_id: 0,
+                revision,
+            },
+        };
+        self.pending = Some(mutation.clone());
+        self.write_authorized = false;
+        Ok(mutation)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn authorize_pending_write(
+        &mut self,
+        tick_sequence: u64,
+        world_id: Uuid,
+        epoch: Uuid,
+        dimension: &str,
+        position: (i32, i32, i32),
+        before_block_id: &str,
+        before_block_state_id: i32,
+        after_block_id: &str,
+        after_block_state_id: i32,
+    ) -> Result<(), M3WorldMutationError> {
+        let pending = self
+            .pending
+            .as_ref()
+            .ok_or(M3WorldMutationError::ReceiptMismatch)?;
+        if self.write_authorized
+            || pending.tick_sequence != tick_sequence
+            || pending.before.world_id != world_id
+            || pending.epoch != epoch
+            || pending.before.dimension != dimension
+            || pending.before.position != position
+            || pending.before.block_id != before_block_id
+            || pending.before.block_state_id != before_block_state_id
+            || pending.after.block_id != after_block_id
+            || pending.after.block_state_id != after_block_state_id
+            || self.current.as_ref() != Some(&pending.before)
+        {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
+        self.write_authorized = true;
+        Ok(())
+    }
+
+    pub(crate) fn record_applied_receipt(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        if !self.write_authorized {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
+        let pending = self
+            .pending
+            .as_ref()
+            .ok_or(M3WorldMutationError::ReceiptMismatch)?;
+        let matches = receipt.world_id() == pending.before.world_id
+            && receipt.epoch() == pending.epoch
+            && receipt.sequence() == pending.tick_sequence
+            && receipt.revision() == pending.after.revision
+            && receipt.idempotency_key() == pending.tick_idempotency_key
+            && receipt.dimension() == pending.before.dimension
+            && receipt.position() == pending.before.position
+            && receipt.before_block()
+                == (
+                    pending.before.block_id.as_str(),
+                    pending.before.block_state_id,
+                )
+            && receipt.after_block()
+                == (
+                    pending.after.block_id.as_str(),
+                    pending.after.block_state_id,
+                );
+        if !matches {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
+        self.current = Some(pending.after.clone());
+        self.pending = None;
+        self.start = None;
+        self.write_authorized = false;
+        Ok(())
+    }
+
+    pub(crate) fn cancel_player_action_start(
+        &mut self,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        session_generation: u64,
+        player_uuid: Uuid,
+        position: (i32, i32, i32),
+        start_packet_sequence: u32,
+    ) -> Result<(), M3WorldMutationError> {
+        let start = self
+            .start
+            .as_ref()
+            .ok_or(M3WorldMutationError::StartObservationMismatch)?;
+        if self.pending.is_some()
+            || start.operation_sequence != operation_sequence
+            || start.idempotency_key != idempotency_key
+            || start.session_generation != session_generation
+            || start.player_uuid != player_uuid
+            || start.position != position
+            || start.start_packet_sequence != start_packet_sequence
+        {
+            return Err(M3WorldMutationError::StartObservationMismatch);
+        }
+        self.start = None;
+        self.write_authorized = false;
+        Ok(())
+    }
+
+    pub(crate) fn restore_durable_baseline(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        if receipt.world_id().is_nil()
+            || receipt.epoch().is_nil()
+            || receipt.sequence() == 0
+            || receipt.revision() == 0
+            || receipt.idempotency_key().is_nil()
+        {
+            return Err(M3WorldMutationError::InvalidIdentity);
+        }
+        validate_position(receipt.position())?;
+        let (block_id, block_state_id) = receipt.after_block();
+        validate_block_state(block_id, block_state_id)?;
+        if receipt.dimension() != "minecraft:overworld" || self.pending.is_some() {
+            return Err(M3WorldMutationError::UnsupportedTransition);
+        }
+        self.current = Some(M3WorldBlockState {
+            world_id: receipt.world_id(),
+            dimension: receipt.dimension().to_owned(),
+            position: receipt.position(),
+            block_id: block_id.to_owned(),
+            block_state_id,
+            revision: receipt.revision(),
+        });
+        self.start = None;
+        self.pending = None;
+        self.write_authorized = false;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn current(&self) -> Option<&M3WorldBlockState> {
+        self.current.as_ref()
+    }
+}
+
+#[cfg(any(test, feature = "jvm-callback"))]
+fn validate_identity(
+    world_id: Uuid,
+    epoch: Uuid,
+    operation_sequence: u64,
+    idempotency_key: Uuid,
+    session_generation: u64,
+    player_uuid: Uuid,
+) -> Result<(), M3WorldMutationError> {
+    if world_id.is_nil()
+        || epoch.is_nil()
+        || operation_sequence == 0
+        || idempotency_key.is_nil()
+        || session_generation == 0
+        || player_uuid.is_nil()
+    {
+        return Err(M3WorldMutationError::InvalidIdentity);
+    }
+    Ok(())
+}
+
+fn validate_position(position: (i32, i32, i32)) -> Result<(), M3WorldMutationError> {
+    if !(-MAX_HORIZONTAL_COORDINATE..=MAX_HORIZONTAL_COORDINATE).contains(&position.0)
+        || !(-64..=319).contains(&position.1)
+        || !(-MAX_HORIZONTAL_COORDINATE..=MAX_HORIZONTAL_COORDINATE).contains(&position.2)
+    {
+        return Err(M3WorldMutationError::InvalidPosition);
+    }
+    Ok(())
+}
+
+fn validate_block_state(block_id: &str, state_id: i32) -> Result<(), M3WorldMutationError> {
+    let valid_id = block_id.len() <= MAX_RESOURCE_KEY_BYTES
+        && block_id.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && !path.is_empty()
+                && namespace.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
+                })
+                && path.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_./-".contains(&byte)
+                })
+        });
+    if !valid_id || !(0..=1_048_575).contains(&state_id) {
+        return Err(M3WorldMutationError::InvalidBlockState);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{M3PlayerActionStartObservation, M3WorldBlockAuthority, M3WorldMutationError};
+    use crate::m3_world_commit::M3WorldCommitReceipt;
+    use uuid::Uuid;
+
+    const POSITION: (i32, i32, i32) = (7, 70, -11);
+    const GLASS_STATE_ID: i32 = 21;
+
+    fn observation() -> M3PlayerActionStartObservation {
+        M3PlayerActionStartObservation {
+            world_id: Uuid::from_u128(1),
+            epoch: Uuid::from_u128(2),
+            operation_sequence: 1,
+            idempotency_key: Uuid::from_u128(3),
+            session_generation: 4,
+            player_uuid: Uuid::from_u128(5),
+            dimension: "minecraft:overworld".into(),
+            position: POSITION,
+            start_packet_sequence: 6,
+            result_block_id: "minecraft:air".into(),
+            block_id: "minecraft:glass".into(),
+            block_state_id: GLASS_STATE_ID,
+        }
+    }
+
+    fn prepare(authority: &mut M3WorldBlockAuthority) -> super::M3WorldBlockMutation {
+        authority
+            .observe_player_action_start(observation(), 0)
+            .unwrap();
+        authority
+            .prepare_vanilla_glass_break(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                7,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                1,
+            )
+            .unwrap()
+    }
+
+    fn receipt(mutation: &super::M3WorldBlockMutation) -> M3WorldCommitReceipt {
+        M3WorldCommitReceipt::new(
+            mutation.before.world_id,
+            mutation.epoch,
+            mutation.tick_idempotency_key,
+            mutation.tick_sequence,
+            mutation.after.revision,
+            mutation.before.dimension.clone(),
+            POSITION.0,
+            POSITION.1,
+            POSITION.2,
+            mutation.before.block_id.clone(),
+            mutation.before.block_state_id,
+            mutation.after.block_id.clone(),
+            mutation.after.block_state_id,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn exact_glass_break_becomes_the_authoritative_air_state_only_after_matching_receipt() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut authority);
+
+        assert_eq!(mutation.before.block_id, "minecraft:glass");
+        assert_eq!(mutation.after.block_id, "minecraft:air");
+        assert_eq!(mutation.after.block_state_id, 0);
+        assert_eq!(mutation.after.revision, 1);
+        assert_eq!(authority.current(), Some(&mutation.before));
+
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            )
+            .unwrap();
+        authority
+            .record_applied_receipt(&receipt(&mutation))
+            .unwrap();
+        assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn rejects_wrong_live_state_inventory_mode_result_and_revision_before_mutation() {
+        let mut authority = M3WorldBlockAuthority::default();
+        authority
+            .observe_player_action_start(observation(), 0)
+            .unwrap();
+        let reject = |authority: &mut M3WorldBlockAuthority,
+                      before: &str,
+                      state_id: i32,
+                      main_empty: bool,
+                      off_empty: bool,
+                      survival: bool,
+                      after: &str,
+                      revision: u64| {
+            authority.prepare_vanilla_glass_break(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                7,
+                before,
+                state_id,
+                main_empty,
+                off_empty,
+                survival,
+                after,
+                revision,
+            )
+        };
+
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:glass",
+                GLASS_STATE_ID + 1,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                1
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:stone",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                1
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                false,
+                true,
+                true,
+                "minecraft:air",
+                1
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                false,
+                "minecraft:air",
+                1
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:gold_block",
+                1
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(
+            reject(
+                &mut authority,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                2
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
+        assert_eq!(authority.current().unwrap().block_id, "minecraft:glass");
+    }
+
+    #[test]
+    fn receipt_mismatch_keeps_the_pending_mutation_unapplied() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut authority);
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            )
+            .unwrap();
+        let wrong = M3WorldCommitReceipt::new(
+            mutation.before.world_id,
+            mutation.epoch,
+            mutation.tick_idempotency_key,
+            mutation.tick_sequence,
+            mutation.after.revision,
+            mutation.before.dimension.clone(),
+            POSITION.0,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:gold_block".into(),
+            2_091,
+        )
+        .unwrap();
+
+        assert_eq!(
+            authority.record_applied_receipt(&wrong),
+            Err(M3WorldMutationError::ReceiptMismatch)
+        );
+        assert_eq!(authority.current(), Some(&mutation.before));
+        assert!(authority
+            .record_applied_receipt(&receipt(&mutation))
+            .is_ok());
+    }
+
+    #[test]
+    fn requires_one_exact_world_setter_authorization_before_accepting_a_receipt() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut authority);
+
+        assert_eq!(
+            authority.record_applied_receipt(&receipt(&mutation)),
+            Err(M3WorldMutationError::ReceiptMismatch)
+        );
+        assert_eq!(
+            authority.authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                "minecraft:gold_block",
+                2_091,
+            ),
+            Err(M3WorldMutationError::ReceiptMismatch)
+        );
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            )
+            .unwrap();
+        assert_eq!(
+            authority.authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            ),
+            Err(M3WorldMutationError::ReceiptMismatch)
+        );
+        authority
+            .record_applied_receipt(&receipt(&mutation))
+            .unwrap();
+    }
+
+    #[test]
+    fn durable_baseline_restores_the_applied_state_and_revision() {
+        let mut source = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut source);
+        let receipt = receipt(&mutation);
+        let mut authority = M3WorldBlockAuthority::default();
+        authority.restore_durable_baseline(&receipt).unwrap();
+
+        let current = authority.current().unwrap();
+        assert_eq!(current.block_id, "minecraft:air");
+        assert_eq!(current.block_state_id, 0);
+        assert_eq!(current.revision, 1);
+    }
+}

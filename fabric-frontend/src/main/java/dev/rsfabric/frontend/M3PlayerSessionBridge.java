@@ -25,6 +25,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
@@ -41,6 +42,8 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
+            "rsfabric.m3.rustPlayerActionMutation";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
@@ -90,6 +93,68 @@ public final class M3PlayerSessionBridge {
             int.class,
             int.class,
             int.class);
+    private static final Method OBSERVE_RUST_PLAYER_ACTION_START = bridgeMethod(
+            "observeM3PlayerActionStart",
+            Object.class,
+            long.class,
+            String.class,
+            String.class,
+            long.class,
+            String.class,
+            long.class,
+            String.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
+            String.class,
+            int.class);
+    private static final Method CANCEL_RUST_PLAYER_ACTION_START = bridgeMethod(
+            "cancelM3PlayerActionStart",
+            Object.class,
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class);
+    private static final Method BEGIN_RUST_PLAYER_ACTION_WORLD_MUTATION = bridgeMethod(
+            "beginM3RustPlayerActionWorldMutation",
+            Object.class,
+            long.class,
+            long.class,
+            String.class,
+            long.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
+            int.class,
+            boolean.class,
+            boolean.class,
+            boolean.class);
+    private static final Method AUTHORIZE_RUST_PLAYER_ACTION_WORLD_WRITE = bridgeMethod(
+            "authorizeM3RustPlayerActionWorldWrite",
+            Object.class,
+            long.class,
+            String.class,
+            String.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
+            int.class,
+            String.class,
+            int.class);
 
     private static MinecraftServer boundServer;
     private static long boundGeneration;
@@ -110,6 +175,8 @@ public final class M3PlayerSessionBridge {
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
+    private static boolean pendingRustPlayerActionMutationBaseline;
+    private static boolean pendingRustPlayerActionMutationActive;
     private static volatile M3PlayerActionTransaction pendingActionWriteIntent;
     private static volatile M3PlayerActionBlockWriteIntent pendingActionBlockWriteIntent;
     private static MinecraftServer actionReceiptPendingServer;
@@ -258,6 +325,8 @@ public final class M3PlayerSessionBridge {
         injectedWorldSnapshotSequenceMismatch = false;
         pendingActionStart = null;
         pendingActionCommit = null;
+        pendingRustPlayerActionMutationBaseline = false;
+        pendingRustPlayerActionMutationActive = false;
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
         pendingActionDeadlineNanos = 0;
@@ -422,6 +491,10 @@ public final class M3PlayerSessionBridge {
                 throw new IllegalStateException("M3 Rust player-action permit could not be consumed", error);
             }
             if (abort && encoded == null) {
+                if (pendingRustPlayerActionMutationBaseline && pendingActionStart != null) {
+                    cancelRustPlayerActionStart(server, pendingActionStart);
+                    pendingRustPlayerActionMutationBaseline = false;
+                }
                 return true;
             }
             transaction = M3PlayerActionTransaction.decode(
@@ -480,6 +553,14 @@ public final class M3PlayerSessionBridge {
             observedTargetStateId = targetStateId;
             observedTargetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
             if (transactionProbe) {
+                pendingRustPlayerActionMutationBaseline = false;
+                if (isEligibleRustPlayerActionMutation(player, transaction)) {
+                    if (!observeRustPlayerActionStart(server, player, transaction)) {
+                        rejectPlayerActionWriteIntent(server, "rust-rejected-player-action-start-baseline");
+                        throw new IllegalStateException("Rust rejected the exact M3 player-action START baseline");
+                    }
+                    pendingRustPlayerActionMutationBaseline = true;
+                }
                 pendingActionStart = transaction;
                 actionReceiptPendingServer = server;
                 pendingActionDeadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
@@ -495,9 +576,19 @@ public final class M3PlayerSessionBridge {
                                 + observedTargetStateId + " stop=" + targetStateId);
             }
             if (transactionProbe) {
+                boolean rustMutation = pendingRustPlayerActionMutationBaseline
+                        && isEligibleRustPlayerActionMutation(player, transaction);
+                if (pendingRustPlayerActionMutationBaseline && !rustMutation) {
+                    cancelRustPlayerActionStart(server, transaction);
+                    pendingRustPlayerActionMutationBaseline = false;
+                }
                 pendingActionCommit = transaction;
                 pendingActionStart = null;
-                long reservedWorldRevision = beginRustPlayerActionWorldCommit(server, player, transaction);
+                long reservedWorldRevision = rustMutation
+                        ? beginRustPlayerActionWorldMutation(server, player, transaction)
+                        : beginRustPlayerActionWorldCommit(server, player, transaction);
+                pendingRustPlayerActionMutationBaseline = false;
+                pendingRustPlayerActionMutationActive = rustMutation;
                 if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
                     if (reservedWorldRevision <= 0) {
                         rejectPlayerActionWriteIntent(server, "rust-did-not-reserve-world-revision");
@@ -535,8 +626,13 @@ public final class M3PlayerSessionBridge {
             }
         } else if (abort) {
             if (transactionProbe) {
+                if (pendingRustPlayerActionMutationBaseline) {
+                    cancelRustPlayerActionStart(server, transaction);
+                    pendingRustPlayerActionMutationBaseline = false;
+                }
                 pendingActionStart = null;
                 pendingActionCommit = null;
+                pendingRustPlayerActionMutationActive = false;
                 pendingActionWriteIntent = null;
                 pendingActionBlockWriteIntent = null;
                 if (actionReceiptPendingServer == server) {
@@ -647,6 +743,36 @@ public final class M3PlayerSessionBridge {
                     nextStateId);
             return false;
         }
+        if (!fabricCallbackWrite && pendingRustPlayerActionMutationActive) {
+            long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+            String dimension = server.getOverworld().getRegistryKey().getValue().toString();
+            String beforeBlockId = Registries.BLOCK.getId(currentState.getBlock()).toString();
+            String afterBlockId = Registries.BLOCK.getId(nextState.getBlock()).toString();
+            boolean authorized;
+            try {
+                authorized = Boolean.TRUE.equals(invoke(
+                        AUTHORIZE_RUST_PLAYER_ACTION_WORLD_WRITE,
+                        server,
+                        tickSequence,
+                        transaction.worldId().toString(),
+                        transaction.epoch().toString(),
+                        dimension,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ(),
+                        beforeBlockId,
+                        currentStateId,
+                        afterBlockId,
+                        nextStateId));
+            } catch (ReflectiveOperationException error) {
+                rejectPlayerActionWriteIntent(server, "rust-world-write-authorization-bridge-failed");
+                throw new IllegalStateException("M3 Rust world write authorization could not reach native authority", error);
+            }
+            if (!authorized) {
+                rejectPlayerActionWriteIntent(server, "rust-world-write-authorization-rejected");
+                return false;
+            }
+        }
         if (fabricCallbackWrite) {
             writeIntent.consumeFabricCallbackWrite();
             System.out.printf(
@@ -741,6 +867,74 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    private static boolean isEligibleRustPlayerActionMutation(
+            ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        return Boolean.getBoolean(RUST_PLAYER_ACTION_MUTATION_PROPERTY)
+                && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                && player != null
+                && transaction != null
+                && "minecraft:air".equals(transaction.resultBlock())
+                && player.getMainHandStack().isEmpty()
+                && player.getOffHandStack().isEmpty()
+                && player.interactionManager.getGameMode() == GameMode.SURVIVAL;
+    }
+
+    private static boolean observeRustPlayerActionStart(
+            MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (tickSequence <= 0) {
+            throw new IllegalStateException("M3 Rust block baseline has no active staged tick permit");
+        }
+        try {
+            return Boolean.TRUE.equals(invoke(
+                    OBSERVE_RUST_PLAYER_ACTION_START,
+                    server,
+                    tickSequence,
+                    transaction.worldId().toString(),
+                    transaction.epoch().toString(),
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey().toString(),
+                    transaction.sessionGeneration(),
+                    transaction.playerUuid().toString(),
+                    transaction.dimension(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    transaction.startPacketSequence(),
+                    transaction.resultBlock(),
+                    observedTargetBlockId,
+                    observedTargetStateId));
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("M3 Rust block baseline could not reach the native authority", error);
+        }
+    }
+
+    private static void cancelRustPlayerActionStart(
+            MinecraftServer server, M3PlayerActionTransaction transaction) {
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (tickSequence <= 0) {
+            throw new IllegalStateException("M3 Rust block baseline cancellation has no active tick permit");
+        }
+        try {
+            if (!Boolean.TRUE.equals(invoke(
+                    CANCEL_RUST_PLAYER_ACTION_START,
+                    server,
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey().toString(),
+                    transaction.sessionGeneration(),
+                    transaction.playerUuid().toString(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    transaction.startPacketSequence()))) {
+                throw new IllegalStateException("Rust rejected the exact uncommitted START cancellation");
+            }
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("M3 Rust block baseline cancellation could not reach native authority", error);
+        }
+    }
+
     private static long beginRustPlayerActionWorldCommit(
             MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
@@ -772,6 +966,45 @@ public final class M3PlayerSessionBridge {
         } catch (ReflectiveOperationException error) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-bridge-failed");
             throw new IllegalStateException("M3 player-action commit could not reach Rust", error);
+        }
+    }
+
+    private static long beginRustPlayerActionWorldMutation(
+            MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        if (tickSequence <= 0) {
+            throw new IllegalStateException("M3 Rust player-action mutation has no active staged tick permit");
+        }
+        if (!M3WorldTimeSaveFence.begin(server, tickSequence)) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-save-fence-unavailable");
+            throw new IllegalStateException("M3 Rust player-action mutation has no active tick save fence");
+        }
+        try {
+            Object revision = invoke(
+                    BEGIN_RUST_PLAYER_ACTION_WORLD_MUTATION,
+                    server,
+                    tickSequence,
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey().toString(),
+                    transaction.sessionGeneration(),
+                    player.getUuid().toString(),
+                    transaction.x(),
+                    transaction.y(),
+                    transaction.z(),
+                    transaction.startPacketSequence(),
+                    transaction.packetSequence(),
+                    observedTargetBlockId,
+                    observedTargetStateId,
+                    player.getMainHandStack().isEmpty(),
+                    player.getOffHandStack().isEmpty(),
+                    player.interactionManager.getGameMode() == GameMode.SURVIVAL);
+            return requireM3PlayerActionWorldCommitRevision(revision);
+        } catch (IllegalStateException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-mutation-dispatch-rejected");
+            throw error;
+        } catch (ReflectiveOperationException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-mutation-bridge-failed");
+            throw new IllegalStateException("M3 player-action mutation could not reach Rust", error);
         }
     }
 
@@ -954,6 +1187,7 @@ public final class M3PlayerSessionBridge {
             if (snapshotTransaction != null && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
                 pendingActionWriteIntent = null;
                 pendingActionBlockWriteIntent = null;
+                pendingRustPlayerActionMutationActive = false;
             }
         } catch (ReflectiveOperationException error) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-bridge-failed");
@@ -1227,6 +1461,8 @@ public final class M3PlayerSessionBridge {
         }
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
+        pendingRustPlayerActionMutationBaseline = false;
+        pendingRustPlayerActionMutationActive = false;
         boundServer = null;
         boundGeneration = 0;
         boundPlayer = null;
