@@ -241,6 +241,16 @@ final class M3WorldTimeWriteGuard {
             long callbackTime,
             Thread callingThread) {
         Ownership current = ownership;
+        CallbackWindow activeWindow = callbackWindow.get();
+        if (current != null
+                && activeWindow != null
+                && activeWindow.ownership == current
+                && current.server == server
+                && current.sequence == sequence
+                && current.serverThread == callingThread) {
+            current.rejection.compareAndSet(null, "reentrant-scheduled-event-callback");
+            return false;
+        }
         if (current == null
                 || current.server != server
                 || current.scheduledEvents != scheduledEvents
@@ -252,7 +262,7 @@ final class M3WorldTimeWriteGuard {
                 || current.expectedCallbackId == null
                 || current.expectedCallback == null
                 || currentPermit.get() != null
-                || callbackWindow.get() != null
+                || activeWindow != null
                 || !java.util.Objects.equals(current.expectedCallbackId, callbackId)
                 || current.expectedCallback != callback
                 || current.expectedCallbackTime != callbackTime) {

@@ -326,6 +326,15 @@ public final class M3TickTransactionApplier {
                 callbackTime,
                 Thread.currentThread());
         if (!opened) {
+            if ("reentrant-scheduled-event-callback".equals(
+                    WORLD_TIME_WRITE_GUARD.rejection(pending.server, pending.sequence))) {
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_SCHEDULED_CALLBACK_REENTRY_REJECTED sequence=%d event=%s "
+                                + "callback_time=%d%n",
+                        pending.sequence,
+                        String.valueOf(eventId).replace('\n', ' ').replace('\r', ' '),
+                        callbackTime);
+            }
             invocation.run();
             return;
         }
@@ -1494,7 +1503,7 @@ public final class M3TickTransactionApplier {
             scheduleWorldTimeFinishFailureEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeDisconnectSaveEventIfRequested(pending, worldProperties, gameTime.after());
             scheduleWorldTimeCallbackWriteIfRequested(pending, worldProperties, gameTime.after());
-            scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, gameTime.after());
+            scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, gameTime.after(), false);
             worldProperties.getScheduledEvents().processEvents(server, gameTime.after());
             if (!WORLD_TIME_WRITE_GUARD.scheduledEventCallbacksComplete(
                     server, pending.sequence, Thread.currentThread())) {
@@ -1862,6 +1871,9 @@ public final class M3TickTransactionApplier {
                 WORLD_TIME_UNKNOWN_CALLBACK_EVENT, triggerTime, unknownCallback);
 
         TimerCallback<MinecraftServer> callback = (server, scheduledEvents, eventTime) -> {
+            if (configuredWorldTimeUnknownCallbackWriteSequence() == pending.sequence) {
+                scheduleWorldTimeUnknownCallbackWriteIfRequested(pending, worldProperties, eventTime, true);
+            }
             long before = worldProperties.getTimeOfDay();
             long requested = 12_345L;
             worldProperties.setTimeOfDay(requested);
@@ -1916,8 +1928,14 @@ public final class M3TickTransactionApplier {
     }
 
     private static void scheduleWorldTimeUnknownCallbackWriteIfRequested(
-            PendingTickInput pending, ServerWorldProperties worldProperties, long triggerTime) {
+            PendingTickInput pending,
+            ServerWorldProperties worldProperties,
+            long triggerTime,
+            boolean processAsNestedCallback) {
         if (configuredWorldTimeUnknownCallbackWriteSequence() != pending.sequence) {
+            return;
+        }
+        if (!processAsNestedCallback && configuredWorldTimeCallbackWriteSequence() == pending.sequence) {
             return;
         }
         TimerCallback<MinecraftServer> callback = (server, scheduledEvents, eventTime) -> {
@@ -1942,6 +1960,9 @@ public final class M3TickTransactionApplier {
         };
         worldProperties.getScheduledEvents().setEvent(
                 WORLD_TIME_UNKNOWN_CALLBACK_WRITE_EVENT, triggerTime, callback);
+        if (processAsNestedCallback) {
+            worldProperties.getScheduledEvents().processEvents(pending.server, triggerTime);
+        }
     }
 
     private static long configuredWorldTimeUnknownCallbackWriteSequence() {

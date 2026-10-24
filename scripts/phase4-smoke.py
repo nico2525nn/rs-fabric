@@ -5174,6 +5174,7 @@ def launch_scenario(
     if rust_world_time_scheduled_event_write and mode == "m3-tick-gate":
         environment["RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE"] = "5"
     if rust_world_time_unknown_scheduled_event_write and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE:
+        environment["RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE"] = "320"
         environment["RS_FABRIC_M3_TEST_SCHEDULE_UNKNOWN_CALLBACK_WORLD_TIME_WRITE_SEQUENCE"] = "320"
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
@@ -6751,7 +6752,16 @@ def launch_scenario(
             )
             quarantined = re.search(
                 r"RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED sequence=(\d+) "
-                r"reason=unauthorized-day_time",
+                + (
+                    r"reason=reentrant-scheduled-event-callback"
+                    if unknown_scheduled_callback
+                    else r"reason=unauthorized-day_time"
+                ),
+                combined,
+            )
+            reentrant_callback_rejected = re.search(
+                r"RS_FABRIC_M3_WORLD_TIME_SCHEDULED_CALLBACK_REENTRY_REJECTED sequence=(\d+) "
+                r"event=rsfabric:m3-world-time-unknown-write-probe callback_time=(\d+)",
                 combined,
             )
             server_save_quarantined = re.search(
@@ -6778,7 +6788,13 @@ def launch_scenario(
                 or not setter_blocked
                 or int(setter_blocked.group(1)) != M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE
                 or not callback_probe
+                or (unknown_scheduled_callback and not reentrant_callback_rejected)
                 or callback_probe.group(1) != setter_blocked.group(1)
+                or (
+                    unknown_scheduled_callback
+                    and reentrant_callback_rejected
+                    and reentrant_callback_rejected.group(1) != setter_blocked.group(1)
+                )
                 or (
                     unknown_scheduled_callback
                     and callback_probe
@@ -11504,8 +11520,9 @@ if __name__ == "__main__":
         "--m3-rust-world-time-unknown-scheduled-event-write",
         action="store_true",
         help=(
-            "at Rust tick 320 run an unregistered vanilla scheduled callback that attempts to change day time; "
-            "prove the setter is blocked, the tick is not ACKed, and all Java saves are quarantined"
+            "at Rust tick 320 re-enter ScheduledEvents.processEvents from the exact registered callback so an "
+            "unregistered nested callback attempts to change day time; prove it cannot borrow the outer "
+            "authorization, the tick is not ACKed, and all Java saves are quarantined"
         ),
     )
     parser.add_argument(

@@ -2,6 +2,7 @@ package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
@@ -249,5 +250,66 @@ final class M3WorldTimeWriteGuardTest {
         assertFalse(guard.prepareCallbackWrite(
                 server, properties, transaction, M3WorldTimeWriteGuard.Field.DAY_TIME, 402, serverThread));
         assertTrue(guard.endScheduledEventCallback(server, 15, serverThread));
+    }
+
+    @Test
+    void rejectsReentrantScheduledCallbacksAndRevokesTheOuterWriteWindow() {
+        M3WorldTimeWriteGuard guard = new M3WorldTimeWriteGuard();
+        Object server = new Object();
+        Object properties = new Object();
+        Object scheduledEvents = new Object();
+        Object registeredCallback = new Object();
+        Thread serverThread = Thread.currentThread();
+
+        assertTrue(guard.activate(server, properties, WORLD_ID, EPOCH, 16, 200, 600, serverThread));
+        assertTrue(guard.writeFromRust(
+                server,
+                properties,
+                M3WorldTimeWriteGuard.Field.GAME_TIME,
+                201,
+                () -> assertTrue(guard.authorize(
+                        properties, M3WorldTimeWriteGuard.Field.GAME_TIME, 201, serverThread))));
+        assertTrue(guard.registerScheduledEventCallback(
+                server,
+                properties,
+                scheduledEvents,
+                16,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                registeredCallback,
+                201,
+                201,
+                600,
+                serverThread));
+        assertTrue(guard.beginScheduledEventCallback(
+                server,
+                scheduledEvents,
+                16,
+                "minecraft:overworld",
+                M3WorldTimeCallbackTransaction.CALLBACK_ID,
+                registeredCallback,
+                201,
+                serverThread));
+        assertTrue(guard.scheduledEventCallbackActive(
+                server, properties, 16, "minecraft:overworld", serverThread));
+
+        assertFalse(guard.beginScheduledEventCallback(
+                server,
+                new Object(),
+                16,
+                "minecraft:overworld",
+                "rsfabric:m3-world-time-unknown-write-probe",
+                new Object(),
+                201,
+                serverThread));
+
+        assertEquals("reentrant-scheduled-event-callback", guard.rejection(server, 16));
+        assertFalse(guard.scheduledEventCallbackActive(
+                server, properties, 16, "minecraft:overworld", serverThread));
+        assertNull(guard.scheduledEventCallbackId(
+                server, properties, 16, "minecraft:overworld", serverThread));
+        assertFalse(guard.authorize(properties, M3WorldTimeWriteGuard.Field.DAY_TIME, 601, serverThread));
+        assertFalse(guard.scheduledEventCallbacksComplete(server, 16, serverThread));
+        assertTrue(guard.endScheduledEventCallback(server, 16, serverThread));
     }
 }
