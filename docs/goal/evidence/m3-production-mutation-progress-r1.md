@@ -12,7 +12,7 @@
 - Python phase-4: 115 passed.
 - Real Minecraft/Fabric: player-action rollback crash recovery, queued serializer-write discard, completed-region-write promotion, and region-directory force-failure/restart recovery all reached their expected completion markers.
 - Test commands, environment, raw-log byte counts and SHA-256 values are in `docs/goal/evidence/m3-production-mutation-final.json` and `docs/goal/VERIFICATION.md`.
-- No Actions run was used. All caches, logs and `TMPDIR` are on local storage under `/home/nico/dev` or `/home/nico/.cache`; the old external volume was not used.
+- No Actions workflow was manually dispatched. The repository automatically started `phase4-smoke-selection` twice for the PR path filter; both runs failed with zero steps and no retrievable diagnostic, so no hosted test ran. All actual verification is local. Caches, logs and `TMPDIR` are on local storage under `/home/nico/dev` or `/home/nico/.cache`; the old external volume was not used.
 
 ## Scope limit
 

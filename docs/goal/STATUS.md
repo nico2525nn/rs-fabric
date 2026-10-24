@@ -1,13 +1,13 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-24T14:23:41Z
+Updated: 2026-10-24T14:25:37Z
 
 ## Current checkpoint — M3 persistence follow-up PR #177
 
 - Private Draft PR [#177](https://github.com/nico2525nn/rs-fabric/pull/177) is based on `main` `fea8a68382cbe8490947a6ef5d279768ff307abc`. Product commit `1486ec08b90d0d3e10c687175aafe95155186d86` / tree `187d3516dc24922981dfa8536c516861ec5c625d` is on dedicated branch `goal/m3-production-mutation` at `/home/nico/dev/rs-fabric-m3-production-mutation`.
 - The participant journal now preserves the first pending rollback receipt across coalesced commits, requires an exact forced/read-back saved baseline before moving to a different Overworld mutation target, migrates valid schema-3 journals to schema 4, and retains the previous committed receipt when a different-target intent is discarded. `PLAN.md` remains unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); `PLAN2.md` and `docs/goal/MASTER_PLAN.md` are byte-identical (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`).
 - Local verification on the exact product tree passed: Gradle clean/test/build, 329 JUnit tests in 51 suites with zero failures/errors/skips; Python phase-4, 115 tests; real Fabric/Minecraft player-action crash recovery; queued-write discard and completed-region-write promotion; injected region-directory force failure and restart recovery. Evidence and raw-log hashes are in `docs/goal/evidence/m3-production-mutation-final.json` and `VERIFICATION.md`.
-- Independent exact-head review of PR #177 is pending. Keep the PR Draft and do not merge before review, any finding correction, and rerunning applicable local gates. No GitHub Actions were run.
+- Independent exact-head review of PR #177 is pending. Keep the PR Draft and do not merge before review, any finding correction, and rerunning applicable local gates. No manual Actions dispatch was made. The `phase4-smoke-selection` path-filtered workflow ran automatically on heads `1486ec08` and `1523e2a4`; both failed before their first step with no diagnostic or hosted test result. The local test logs remain the verification evidence.
 - This is still a bounded opt-in M3 persistence participant. Java remains the physical Minecraft region writer; normal startup still does not select Rust Only or Hybrid. A live cross-target restart, production Rust writer, broad Fabric/Mixin/Create compatibility, full M3, and M4–M12 remain unproven.
 
 ## Workspace and local storage checkpoint
