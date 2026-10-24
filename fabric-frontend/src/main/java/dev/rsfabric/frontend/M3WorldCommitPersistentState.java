@@ -355,6 +355,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 afterBlockId,
                 afterBlockStateId);
         requireSameMarkerPosition(previous, snapshot);
+        requireCommittedMarkerState(previous, snapshot);
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
@@ -522,6 +523,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 applied commit does not extend the persisted world revision");
         }
         requireSameMarkerPosition(previous, snapshot);
+        requireCommittedMarkerState(previous, snapshot);
         if (state.committedSnapshot() == null && state.encodedRollbackReceipt.isEmpty()) {
             // Several accepted ticks may coalesce before the first exact chunk save. Preserve
             // the oldest on-disk block state while replacing the latest candidate intent.
@@ -1048,6 +1050,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
+    static void requireCommittedMarkerState(Snapshot previous, Snapshot next) {
+        if (previous != null
+                && (!previous.afterBlockId().equals(next.beforeBlockId())
+                        || previous.afterBlockStateId() != next.beforeBlockStateId())) {
+            throw new IllegalStateException(
+                    "M3 candidate does not continue the last committed marker block state");
+        }
+    }
+
     private static void requireSnapshotChunk(ServerWorld world, Chunk chunk, Snapshot snapshot) {
         if (!"minecraft:overworld".equals(snapshot.dimension())
                 || (snapshot.x() >> 4) != chunk.getPos().x
@@ -1421,7 +1432,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         || committedSnapshot.x() != pendingSnapshot.x()
                         || committedSnapshot.y() != pendingSnapshot.y()
                         || committedSnapshot.z() != pendingSnapshot.z()
-                        || !committedSnapshot.dimension().equals(pendingSnapshot.dimension()))) {
+                        || !committedSnapshot.dimension().equals(pendingSnapshot.dimension())
+                        || !committedSnapshot.afterBlockId().equals(pendingSnapshot.beforeBlockId())
+                        || committedSnapshot.afterBlockStateId() != pendingSnapshot.beforeBlockStateId())) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid committed/pending order");
         }
         if (rollbackSnapshot != null
