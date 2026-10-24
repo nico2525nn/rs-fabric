@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T20:10:45Z",
+  "captured_at_utc": "2026-10-24T20:13:10Z",
   "purpose": "PR #179 exact-source evidence for rejecting reentrant scheduled callback world-time writes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -21,7 +21,13 @@
     "merge_tree": "6acc5626477991d3360ee4db0ffeecf4018c58d0",
     "merged_at_utc": "2026-10-24T20:09:41Z",
     "local_main_after_merge": "11d077cd62aa9c68481f37edadfb2d20ed02a025",
-    "origin_main_after_merge": "11d077cd62aa9c68481f37edadfb2d20ed02a025"
+    "origin_main_after_merge": "11d077cd62aa9c68481f37edadfb2d20ed02a025",
+    "post_test_changes_from_product_source": [
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-pr179-unknown-scheduled-callback.json"
+    ],
+    "executable_product_files_unchanged_from_tested_source": true
   },
   "review_remediation": {
     "earlier_review_head": "29015607aaf5806bc32b45df99301f0a3d33c0e8",

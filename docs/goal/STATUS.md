@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-24T20:10:45Z
+Updated: 2026-10-24T20:13:10Z
 
 ## Current checkpoint — M3 persistence follow-up PR #177
 
@@ -219,7 +219,7 @@ Updated: 2026-10-24T20:10:45Z
 
 ## Current M3 checkpoint — PR #179 merged — 2026-10-25
 
-- Private PR [#179](https://github.com/nico2525nn/rs-fabric/pull/179) was squash-merged at `2026-10-24T20:09:41Z` as `11d077cd62aa9c68481f37edadfb2d20ed02a025`. The merge tree `6acc5626477991d3360ee4db0ffeecf4018c58d0` exactly matches final reviewed PR head `55200c039ac42b822472c80144a765fdbd881ff4` and local product source tree `195672696f9fcd0be9da6c8d955ecce45801ac09` remains tested at `25c9b682a0fdadb2669eae478875740c38534109`. Local `main` and `origin/main` both point to the merge.
+- Private PR [#179](https://github.com/nico2525nn/rs-fabric/pull/179) was squash-merged at `2026-10-24T20:09:41Z` as `11d077cd62aa9c68481f37edadfb2d20ed02a025`. The merge tree `6acc5626477991d3360ee4db0ffeecf4018c58d0` exactly matches final reviewed PR head `55200c039ac42b822472c80144a765fdbd881ff4`. Tested product source `25c9b682a0fdadb2669eae478875740c38534109` / tree `195672696f9fcd0be9da6c8d955ecce45801ac09` is the code baseline; the only changes from it to the reviewed/merged head were the three documentation/evidence files, leaving executable/product files unchanged. Local `main` and `origin/main` both point to the merge.
 - Independent exact-head strict review of PR head `55200c039ac42b822472c80144a765fdbd881ff4` against base `c8b3c1f9d9bb932f65505ba7b98be5a512cebb5f` scored **8/10 with zero actionable findings**. The reviewer verified the reentrancy fix, all six current log hashes and source headers, evidence chronology, description, and declared M3 scope limits.
 - Exact-source local verification passed: Gradle clean test 335 JUnit tests / 52 suites, zero failures/errors/skips; Rust `jvm-callback` 312 library passed / one ignored, 15 binary, one doctest; Rust default 277 library passed / one ignored, four binary, one CLI integration, one doctest; Python Phase 4 123 tests. Formatting checks passed. Two real Minecraft 1.20.1 / Fabric Loader 0.19.5 / Java 17 / Protocol 763 runs proved the nested unknown-callback setter denial with save quarantine and the authorized callback success regression. Exact commands, log hashes and raw paths are in `VERIFICATION.md` and `evidence/m3-pr179-unknown-scheduled-callback.json`.
 - The original evidence capture predated source commit `3924e649` by 12 seconds and is explicitly retained as superseded only. Current claims use six logs captured after exact source `25c9b682` / tree `19567269`.
