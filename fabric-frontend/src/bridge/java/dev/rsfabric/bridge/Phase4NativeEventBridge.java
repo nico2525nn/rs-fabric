@@ -20,6 +20,8 @@ public final class Phase4NativeEventBridge {
     private static final int MAX_RUNTIME_REQUIREMENT_KIND_CHARS = 64;
     private static final int MAX_RUNTIME_REQUIREMENT_SUBJECT_CHARS = 1024;
     private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
+    /** JNI returns 0 for a valid non-durable commit path and a negative value for rejection. */
+    private static final long M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED = -1L;
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
@@ -85,7 +87,7 @@ public final class Phase4NativeEventBridge {
             String blockId,
             int blockStateId);
 
-    private static native boolean nativeBeginM3PlayerActionWorldCommit(
+    private static native long nativeBeginM3PlayerActionWorldCommit(
             Object server,
             long tickSequence,
             long operationSequence,
@@ -450,7 +452,7 @@ public final class Phase4NativeEventBridge {
     }
 
     /** Binds one exact Rust-issued STOP operation to the active world tick before vanilla mutates it. */
-    public static boolean beginM3PlayerActionWorldCommit(
+    public static long beginM3PlayerActionWorldCommit(
             Object server,
             long tickSequence,
             long operationSequence,
@@ -475,7 +477,7 @@ public final class Phase4NativeEventBridge {
                 || Math.abs((long) z) > 29_999_984L
                 || startPacketSequence < 0
                 || completionPacketSequence <= startPacketSequence) {
-            return false;
+            return M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED;
         }
         return nativeBeginM3PlayerActionWorldCommit(
                 server,
