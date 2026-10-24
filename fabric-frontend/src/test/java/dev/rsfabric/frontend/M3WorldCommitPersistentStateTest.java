@@ -119,6 +119,35 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void differentMarkerPositionIsRejectedByTheJournalInvariant() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000022");
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(
+                epoch, 4, 19, "minecraft:glass", "minecraft:gold_block");
+        M3WorldCommitPersistentState.Snapshot moved = M3WorldCommitPersistentState.Snapshot.create(
+                committed.worldId(),
+                epoch,
+                UUID.nameUUIDFromBytes("m3-different-marker-position"
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                5,
+                20,
+                "minecraft:overworld",
+                100,
+                72,
+                32,
+                "minecraft:glass",
+                519,
+                "minecraft:gold_block",
+                2091);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireSameMarkerPosition(committed, moved));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV3(committed.encode(), moved.encode(), "")));
+    }
+
+    @Test
     void journalAllowsSequenceResetOnlyAcrossEpochsWhileWorldRevisionContinues() {
         UUID priorEpoch = UUID.fromString("00000000-0000-0000-0000-000000000002");
         UUID restartedEpoch = UUID.fromString("00000000-0000-0000-0000-000000000003");
