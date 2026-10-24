@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T01:12:34Z",
+  "captured_at_utc": "2026-10-24T01:19:55Z",
   "purpose": "Final tested M3 durable player-action crash-recovery tree after strict-review P1 fixes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -18,9 +18,16 @@
     "remote_source_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
     "github_status_checks": 0,
     "github_actions_runs": 0,
-    "final_exact_head_independent_review": "pending",
+    "final_exact_head_independent_review": {
+      "reviewed_head": "41d7b85d4436705bf782a2ced0183b7df584f6f9",
+      "reviewed_tree": "19fac37cf782be03c0cbdf0f220def85c798fa19",
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "recommendation": "merge-ready for narrow PR scope; do not merge while stacked PR #171 awaits combined-head review"
+    },
     "previous_reviewed_head": "bdc43155880bb07e6df136d343fe280ba2c309d5",
-    "previous_reviewed_tree": "40f960a803b29d78a442829836c583b741cf0e47"
+    "previous_reviewed_tree": "40f960a803b29d78a442829836c583b741cf0e47",
+    "post_evidence_update_exact_head_review": "pending"
   },
   "source": {
     "local_commit": "741e0bd21ec4cc243a36d0962deab3167c758526",
@@ -67,7 +74,16 @@
       "suites": 51,
       "failures": 0,
       "errors": 0,
-      "skipped": 0
+      "skipped": 0,
+      "xml_suite_summary": {
+        "repository_path": "docs/goal/evidence/m3-crash-recovery-gradle-suite-summary.json",
+        "source_tree": "2b3739e02b89f927629a59c3fbd7d1768e35118c",
+        "suites": 51,
+        "tests": 327,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
     },
     "python_phase4": {
       "tests": 110,
@@ -154,14 +170,24 @@
         "sha256": "c1a315b8b60e53f4dc3c3691ab15ae291468cfe158e0fc396e6c2f23a3f02953"
       },
       "gradle": {
-        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r6.log",
-        "bytes": 6690,
-        "sha256": "2f7ac9c03c5ef3b87286aede2219e674dbc0a88de597bc55632a5743475b7499"
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r7.log",
+        "bytes": 6863,
+        "sha256": "46e004d6581b02aeff3a021f651008cdbbc1fab8c62de0bf78b31e6a5a2b77fb"
       },
       "python": {
         "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-r3.log",
         "bytes": 702,
         "sha256": "beceffe32c9415b8d29f5f78f3c55f0b2813c609c2fc1cefcb23fe8d20b9c7ab"
+      },
+      "gradle_xml_archive": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip",
+        "bytes": 37142,
+        "sha256": "268655729e88e9197e8f9afeb67b02aa894a0665309c78957aeb6bc8ae2670ff"
+      },
+      "gradle_clean": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-clean-r7.log",
+        "bytes": 529,
+        "sha256": "06c8861c68322a3662c39737e6f64ec63cd27448e44e2478210da990972fba48"
       }
     }
   },
@@ -175,7 +201,9 @@
     "shared_dependency_caches_preserved": true,
     "large_tmp_artifacts": false,
     "ambiguous_untracked_directory_preserved": "fabric-frontend/logs/",
-    "python_bytecode_cache_remaining": false
+    "python_bytecode_cache_remaining": false,
+    "gradle_project_cache_removed_bytes_latest": 59768832,
+    "free_bytes_after_latest_cleanup": 101695729664
   },
   "limits": [
     "The real Minecraft rollback/crash run began with no prior committed receipt; the prior-receipt discontinuity prevention is covered by the exact Java unit guard and persisted-journal validation, not a live prior-committed-receipt crash run.",
@@ -183,8 +211,8 @@
     "This is a bounded opt-in Vanilla player-action crash-recovery fixture.",
     "It does not prove production Rust physical world writes or sole production World Authority.",
     "It does not prove arbitrary Fabric, Mixin, or Create compatibility.",
-    "PR #172 final exact-head review and the subsequent combined PR #171 exact-head review are still required.",
-    "M3 and M4-M12 remain incomplete; the long Goal remains active."
+    "M3 and M4-M12 remain incomplete; the long Goal remains active.",
+    "The 9/10 zero-finding independent review applies to PR #172 head 41d7b85d4436705bf782a2ced0183b7df584f6f9; the docs/evidence follow-up commit still needs exact-head review, and the combined PR #171 head must be reviewed before integration to main."
   ],
   "follow_up_review": {
     "pr_number": 172,
@@ -195,5 +223,6 @@
     "finding": "P1: with a prior same-position committed receipt whose after-state differs from the pending candidate before-state, forced Glass rollback cannot be reconciled after restart; the old journal would fail to start on every subsequent attempt. The integration verifier also required an empty committed receipt.",
     "fixed_in_local_commit": "734a2e5748ed73586e40be8051893225e90280a2",
     "fixed_in_remote_source_commit": "f737aadd9ed91a2d1793169780d17e950d656575"
-  }
+  },
+  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r7.md"
 }
