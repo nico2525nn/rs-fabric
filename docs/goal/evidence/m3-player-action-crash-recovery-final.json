@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-24T00:52:05Z",
+  "purpose": "Final tested product tree for M3 durable player-action crash-recovery PR #172 after PR #171 strict-review P1 remediation",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true
+  },
+  "pull_request": {
+    "number": 172,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/172",
+    "state": "open",
+    "draft": true,
+    "branch": "goal/m3-durable-action-crash-recovery",
+    "base_branch": "goal/m3-rust-authority-next-ext4",
+    "base_commit": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+    "remote_source_commit": "cf4ba521e4c21c119d3626aa2fc03e8de7e5ac9a",
+    "remote_source_tree": "14a9b96180edde71849966172f81641332e73970",
+    "github_status_checks": 0,
+    "github_actions_runs": 0,
+    "final_exact_head_independent_review": "pending"
+  },
+  "source": {
+    "local_commit": "e3f31a6b72d5111a094c0b6f36cb19ce1d98c690",
+    "tree": "14a9b96180edde71849966172f81641332e73970",
+    "latest_commit_product_paths": [
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3WorldCommitPersistentStateTest.java"
+    ],
+    "architecture_changes": false,
+    "plan_md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "prior_review": {
+    "pr_number": 171,
+    "reviewed_head": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+    "score_out_of_10": 4,
+    "recommendation": "do_not_merge",
+    "finding": "P1: interrupted startup rollback could clear its WAL before Glass was synchronously saved and read back from the region; a second crash could leave Air without a recovery record. A previous committed receipt at a different position could also be checked against a later target after WAL clearance."
+  },
+  "remediation": {
+    "retains_wal_until_durable_glass": true,
+    "synchronous_marker_chunk_save_before_wal_clear": true,
+    "region_force_and_exact_glass_readback_before_wal_clear": true,
+    "position_move_rejected_before_participant_or_journal_mutation_when_prior_receipt_exists": true,
+    "persisted_pending_and_committed_position_mismatch_fails_closed": true,
+    "multi_position_journal_migration_implemented": false,
+    "tests": [
+      "differentMarkerPositionIsRejectedByTheJournalInvariant"
+    ]
+  },
+  "verification": {
+    "gradle": {
+      "tests": 326,
+      "suites": 51,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "python_phase4": {
+      "tests": 110,
+      "result": "passed"
+    },
+    "rust": {
+      "default": [
+        "272 passed, 0 failed, 1 ignored",
+        "4 passed",
+        "1 passed CLI gate",
+        "1 passed doc test"
+      ],
+      "jvm_callback": [
+        "305 passed, 0 failed, 1 ignored",
+        "15 passed",
+        "1 passed CLI gate",
+        "0 doc tests"
+      ]
+    },
+    "real_minecraft": {
+      "result": "passed",
+      "exit_code": 0,
+      "marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java": "17.0.20.1+1",
+      "protocol": 763,
+      "candidate": {
+        "world_id": "318407db-3ecd-4980-b6a1-9f79713285ad",
+        "sequence": 350,
+        "revision": 1,
+        "dimension": "minecraft:overworld",
+        "position": [
+          20,
+          71,
+          -11
+        ],
+        "before": "minecraft:glass",
+        "before_state_id": 519,
+        "after": "minecraft:gold_block",
+        "after_state_id": 2091,
+        "digest": "b0148f3a7e55275eda097284baa659aa122acf3f3f92b8b9cf29ba44df645933",
+        "participant_sha256": "140ae2be84c1da35d47c441a1f885682c985f0cd3e002e4ddb30e1ddcee3fcdc"
+      },
+      "crash_sequence": [
+        {
+          "phase": "startup rollback memory restored Glass in memory",
+          "exit_code": 81,
+          "region_readback": "minecraft:air",
+          "wal_retained": true
+        },
+        {
+          "phase": "synchronous chunk save, region force and exact readback before halt",
+          "exit_code": 82,
+          "region_readback": "minecraft:glass",
+          "wal_retained": true
+        },
+        {
+          "phase": "third startup resolved candidate as discarded",
+          "region_readback": "minecraft:glass",
+          "wal_empty": true,
+          "participant_sha256": "c4e0885f81cb34ecbc64d38a37fce86c7ce562c3f8daf529f61952b0140cf443"
+        }
+      ],
+      "also_passed": [
+        "queued-write discard and reload",
+        "region-write promotion and reload"
+      ]
+    },
+    "logs": {
+      "integration": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-exact-identity-final-r2.log",
+        "bytes": 400806,
+        "sha256": "16a0840b3dcf21b0ddccfde45bb945ef03f96aad0a37ec4b34725325ec088c24"
+      },
+      "gradle": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-r3.log",
+        "bytes": 6709,
+        "sha256": "6d63b7c36a6e8cab90cb8537966412ef0da0f7b311cf3af36cb42565f5eec050"
+      },
+      "python": {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-r2.log",
+        "bytes": 702,
+        "sha256": "26a3faa9a79fce48610246dc1ac2fa419b59f0c7bfbf2960ec8f9d065b1f1d91"
+      }
+    }
+  },
+  "cleanup": {
+    "cargo_clean_removed_files": 3997,
+    "cargo_clean_reported_size": "3.9 GiB",
+    "gradle_clean_passed": true,
+    "task_project_gradle_cache_removed_bytes": 58330506,
+    "generated_admission_jars_removed": 22,
+    "free_bytes_after_cleanup": 101726203904,
+    "shared_dependency_caches_preserved": true,
+    "large_tmp_artifacts": false,
+    "ambiguous_untracked_directory_preserved": "fabric-frontend/logs/"
+  },
+  "limits": [
+    "This is a bounded opt-in Vanilla player-action crash-recovery fixture.",
+    "It does not prove production Rust physical world writes or sole production World Authority.",
+    "It does not prove arbitrary Fabric, Mixin, or Create compatibility.",
+    "PR #172 final exact-head review and the subsequent combined PR #171 exact-head review are still required.",
+    "M3 and M4-M12 remain incomplete; the long Goal remains active."
+  ]
+}
