@@ -1,5 +1,5 @@
 {
-  "captured_at_utc": "2026-10-24T11:53:43Z",
+  "captured_at_utc": "2026-10-24T11:58:30Z",
   "repository_visibility": "private",
   "branch": "goal/m3-rust-world-authority-production",
   "base_commit": "2998e7e171217082e18a201b34a5eda86004035c",
@@ -537,7 +537,7 @@
     "repository_path": "/home/nico/dev/rs-fabric",
     "candidate_worktree": "/home/nico/dev/rs-fabric-goal-m3-worktrees/m3-durable-action-recovery",
     "filesystem": "local NVMe ext4",
-    "root_main_commit": "4689543ef3aa071122a5ad4f6c95196b1c17e937",
+    "root_main_commit": "2998e7e171217082e18a201b34a5eda86004035c",
     "registered_worktree_count": 17,
     "worktree_git_links_to_old_mount": 0,
     "stale_local_git_pointer_files_repaired": 2,
@@ -591,7 +591,11 @@
     "root_free_bytes_recovered": 8408211456,
     "rs_fabric_shared_cache_bytes_after_cleanup": 4677577348,
     "unregistered_pr84_fixture_directory_bytes_preserved": 14014040,
-    "old_mount_references_in_historical_docs": "Historical evidence only; not used for commands"
+    "old_mount_references_in_historical_docs": "Historical evidence only; not used for commands",
+    "origin_main_commit_after_PR173_merge": "4689543ef3aa071122a5ad4f6c95196b1c17e937",
+    "origin_main_tree_after_PR173_merge": "b5a5c1e35842f38b2bbe4d73bd9cb84c3ba6ddea",
+    "root_main_checkout_commit_at_merge_capture": "2998e7e171217082e18a201b34a5eda86004035c",
+    "root_main_checkout_fast_forwarded_after_merge": false
   },
   "pull_request": {
     "number": 173,
@@ -605,7 +609,6 @@
     "initial_pushed_head": "14931472c60980b6a26e6e18b33304b8606af9d4",
     "initial_pushed_tree": "83ba98780a36337fb41439abcd0b067185dddc81",
     "product_source_commit": "b973f4ab32fbc18f0282b15254dae63dcdbc8e04",
-    "mergeable_at_capture": true,
     "review_status": "independent strict review passed: 8/10, zero actionable findings",
     "hosted_checks_reported": 0,
     "branch_actions_runs_reported": 0,
@@ -621,6 +624,8 @@
     "main_after_merge": "4689543ef3aa071122a5ad4f6c95196b1c17e937",
     "main_tree_after_merge": "b5a5c1e35842f38b2bbe4d73bd9cb84c3ba6ddea",
     "merge_parent": "2998e7e171217082e18a201b34a5eda86004035c",
-    "merge_commit_actions_runs_reported": 0
+    "merge_commit_actions_runs_reported": 0,
+    "initial_snapshot_at_utc": "2026-10-24T11:42:52Z",
+    "mergeable_at_initial_snapshot": true
   }
 }
