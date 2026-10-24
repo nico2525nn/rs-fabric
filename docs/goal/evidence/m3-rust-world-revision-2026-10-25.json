@@ -202,6 +202,16 @@
         ],
         "product_code_findings": [],
         "resolution": "This documentation update changes the completed work to past tense and records the reviewed head/tree. A fresh independent review of the resulting pushed head is required before merge."
+      },
+      {
+        "head": "7d9626f5e3b20928a42020c4b7e2d1661ec64a58",
+        "tree": "2e64cb581c7f2a4e80435a6395a851306f3af3df",
+        "score_out_of_10": 7,
+        "findings": [
+          "P2: The PR description named bd9c4939b57de6ff3c6aef934769f37d53067484 as the current head although the actual head was 7d9626f5e3b20928a42020c4b7e2d1661ec64a58."
+        ],
+        "product_code_findings": [],
+        "resolution": "The PR description was updated to remove the dynamic current-head claim, and this ledger update records the finding. A fresh exact-head review of the next pushed docs-only commit is required before merge."
       }
     ]
   }
