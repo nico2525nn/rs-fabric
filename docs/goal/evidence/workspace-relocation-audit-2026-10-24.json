@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "captured_utc": "2026-10-24T12:19:37Z",
-  "scope": "Post-relocation audit. The former external volume was not accessed; all inspected/deleted paths were under /home/nico/dev or /home/nico/.cache. The 15-worktree baseline excludes the dedicated documentation audit worktree created afterward.",
+  "scope": "Post-relocation audit. All inspected/deleted paths were under /home/nico/dev, /home/nico/.cache, or /tmp; the former external volume was not accessed. At the evidence capture, the 15 non-documentation worktrees and the dedicated documentation PR worktree were recorded separately. The 15-entry count is an accounting view, not a separately timestamped earlier snapshot.",
   "repository": {
     "path": "/home/nico/dev/rs-fabric",
     "branch": "main",
@@ -116,7 +116,8 @@
       "branch": "goal/workspace-relocation-audit-20261024",
       "head": "01190fa125f8ffb39f92ff994a607c6d690ea418",
       "status_entries": 3
-    }
+    },
+    "baseline_definition": "The 15 entries exclude the separately listed documentation PR worktree. All 16 registered worktrees were present at captured_utc; no earlier time is asserted for the 15-entry accounting view."
   },
   "open_private_draft_prs": [
     {
@@ -230,8 +231,58 @@
       "generated-directory scan in baseline worktrees",
       "symlink scan of worktrees and local RS-Fabric caches",
       "local disk/TMPDIR/cache-size scan",
-      "root plan SHA-256 verification"
+      "root plan SHA-256 verification",
+      "local cache scan of target/build/.gradle/__pycache__ directory names, with dependency-source matches classified separately"
     ]
   },
-  "actions_runs_created": 0
+  "actions_runs_created": 0,
+  "local_cache_scan": {
+    "captured_utc": "2026-10-24T12:23:38Z",
+    "roots": [
+      "/home/nico/dev/rs-fabric-cache",
+      "/home/nico/.cache/rs-fabric-goal-m3"
+    ],
+    "directory_names_scanned": [
+      "target",
+      "build",
+      ".gradle",
+      "__pycache__"
+    ],
+    "generated_output_directories_remaining": [],
+    "retained_source_directories_named_like_outputs": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/git/checkouts/valence-c9e0a67ab67a2d0a/c4177ca/crates/valence_generated/build",
+        "classification": "cached dependency source tree"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/cc-1.6.0/src/target",
+        "classification": "cached dependency source/test fixture"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-1.0.69/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/git/checkouts/valence-c9e0a67ab67a2d0a/c4177ca/crates/valence_generated/build",
+        "classification": "cached dependency source tree"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/cc-1.6.0/src/target",
+        "classification": "cached dependency source/test fixture"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-1.0.69/build",
+        "classification": "cached dependency build-script source"
+      },
+      {
+        "path": "/home/nico/.cache/rs-fabric-goal-m3/internal-cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/build",
+        "classification": "cached dependency build-script source"
+      }
+    ],
+    "interpretation": "The eight matches are Rust dependency source/build-script/test-fixture directories inside Cargo registry sources or Git checkouts, not Cargo target output, Gradle output, or Python bytecode. The task-specific Cargo target and __pycache__ are absent after the recorded cleanup."
+  }
 }
