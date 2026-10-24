@@ -33,7 +33,7 @@
       "result": "278 library passed, 1 existing ignored; 4 binary passed; 1 CLI gate passed; 1 doctest passed",
       "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-rust-default-20261025.log",
       "bytes": 36924,
-      "sha256": "047a827ddfd99f62c7f58ceb95b879ea9f1b46f1b451b5152f5a80e11fb3afaba"
+      "sha256": "47a827ddfd99f62c7f58ceb95b879ea9f1b46f1b451b5152f5a80e11fb3afaba"
     },
     {
       "gate": "rust-jvm-callback",
@@ -46,10 +46,15 @@
     {
       "gate": "gradle-clean-test-build",
       "command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
-      "result": "BUILD SUCCESSFUL; 337 JUnit tests in 53 suites, 0 failures/errors/skips, 55 actionable tasks",
-      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-final-gradle-clean-test-build-20261025.log",
-      "bytes": 6743,
-      "sha256": "f0bd9adf3650294ae374e5ffbbf52e63c944da26124bb4628f2b913446bae96a"
+      "result": "BUILD SUCCESSFUL; 337 JUnit tests in 53 suites, 0 failures/errors/skips, 55 actionable tasks; counts verified from retained per-suite JUnit XML hashes",
+      "log": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-pr181-gradle-clean-test-build-junit-summary-20261025.log",
+      "bytes": 7391,
+      "sha256": "07b4501af44c7fb0f280198bbe510ad89c9fcad1f04f6f4022efc497a2d3f6a4",
+      "junit_summary": {
+        "path": "docs/goal/evidence/m3-rust-world-revision-gradle-summary-2026-10-25.json",
+        "bytes": 20305,
+        "sha256": "4f3b847a0608a8097754b5bf1cbf3174b8ac072f545b8173de69c63d08065330"
+      }
     },
     {
       "gate": "rust-format-and-diff-check",
@@ -74,10 +79,25 @@
     }
   ],
   "independent_review": {
-    "scope": "implementation diff before inclusion of the new M3PlayerSessionBridgeTest.java",
-    "score": "8/10",
-    "actionable_findings": 0,
-    "exact_pushed_pr_head_review_required": true
+    "pre_pr_implementation_review": {
+      "scope": "implementation diff before inclusion of M3PlayerSessionBridgeTest.java",
+      "score": "8/10",
+      "actionable_findings": 0
+    },
+    "initial_exact_pr_head_review": {
+      "pull_request": 181,
+      "head": "94169686d77f578b67fea899ddd8171f6078fbc4",
+      "tree": "01d05de5e035e42d4a1d379d55d2c342f7fb1180",
+      "score": "6/10",
+      "actionable_findings": 3,
+      "severity": "P2 for all three; product-code findings: 0",
+      "findings": [
+        "mistyped Rust default log SHA-256",
+        "STATUS and VERIFICATION stale after PR creation",
+        "Gradle aggregate JUnit counts lacked retained report summary"
+      ],
+      "corrected_exact_head_review_required": true
+    }
   },
   "workspace_audit": {
     "project_root": "/home/nico/dev/rs-fabric",
@@ -87,7 +107,10 @@
     "status_entries": 294,
     "clean_worktrees": 3,
     "prune_candidates": 0,
-    "root_untracked_plan_files_preserved": ["PLAN2.md", "plan.md"],
+    "root_untracked_plan_files_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
     "generated_m3_worktree_outputs": [],
     "shared_cache_approx": "4.4 GiB",
     "m3_evidence_cache_approx": "695 MiB",
@@ -99,7 +122,10 @@
       "/sbin/mount.ntfs-3g /dev/sdb2 /run/media/nico/d"
     ],
     "large_tmp_output": false,
-    "duplicate_task_cache_cleanup": "execution safety guard rejected recursive removal; caches retained"
+    "duplicate_task_cache_cleanup": "execution safety guard rejected recursive removal; caches retained",
+    "captured_at_utc": "2026-10-24T21:40:02Z",
+    "build_test_results_cleaned_after_summary_capture": true,
+    "task_project_gradle_cache_removed_after_preview": true
   },
   "scope_limits": [
     "Java remains the physical world-region writer.",
@@ -107,5 +133,53 @@
     "This candidate does not complete M3 or any M4-M12 acceptance condition.",
     "Unknown Mod behavior and broad Fabric, Mixin, and Create compatibility remain unproven."
   ],
-  "hosted_actions_manually_dispatched": false
+  "hosted_actions_manually_dispatched": false,
+  "subsequent_events": {
+    "pull_request": {
+      "number": 181,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/181",
+      "repository_private": true,
+      "state": "open",
+      "draft": true,
+      "created_at_utc": "2026-10-24T21:30:44Z",
+      "first_head": "94169686d77f578b67fea899ddd8171f6078fbc4",
+      "first_tree": "01d05de5e035e42d4a1d379d55d2c342f7fb1180"
+    },
+    "automatic_actions": {
+      "event": "pull_request",
+      "started_at_utc": "2026-10-24T21:30:44Z",
+      "completed_at_utc": "2026-10-24T21:30:47Z",
+      "all_jobs_had_zero_steps": true,
+      "failure_annotation": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+      "hosted_tests_executed": false,
+      "runs": [
+        {
+          "workflow": "phase4-smoke-selection",
+          "job": "smoke-mode-selection",
+          "run_id": 40134538481,
+          "check_id": 120993147811
+        },
+        {
+          "workflow": "world-authority-platform",
+          "job": "path-backend (ubuntu-latest)",
+          "run_id": 40134538510,
+          "check_id": 120993147858
+        },
+        {
+          "workflow": "world-authority-platform",
+          "job": "path-backend (windows-latest)",
+          "run_id": 40134538510,
+          "check_id": 120993147867
+        },
+        {
+          "workflow": "world-authority-platform",
+          "job": "path-backend (macos-latest)",
+          "run_id": 40134538510,
+          "check_id": 120993147782
+        }
+      ],
+      "manually_dispatched_or_rerun": false
+    },
+    "review_corrections_at_capture": "Corrected evidence/ledger files are updated in the local worktree; the corrected PR head still requires a fresh independent review."
+  }
 }
