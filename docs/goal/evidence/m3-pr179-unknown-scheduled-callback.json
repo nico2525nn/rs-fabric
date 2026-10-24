@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T20:13:10Z",
+  "captured_at_utc": "2026-10-24T20:14:17Z",
   "purpose": "PR #179 exact-source evidence for rejecting reentrant scheduled callback world-time writes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -217,28 +217,47 @@
     "superseded_by_product_commit": "25c9b682a0fdadb2669eae478875740c38534109"
   },
   "workspace_cleanup": {
-    "worktrees": 16,
-    "all_worktrees_under": "/home/nico/dev",
-    "dirty_worktrees_at_audit": 13,
-    "status_entries_at_audit": 294,
-    "clean_worktrees_at_audit": 3,
-    "stale_worktree_metadata": 0,
-    "symlinks_into_former_external_volume": 0,
-    "m3_generated_target_build_gradle_python_logs_cleaned": true,
-    "filesystem": "/dev/nvme0n1p2 ext4",
-    "former_external_volume_accessed": false,
-    "large_output_in_tmp": false,
-    "shared_cache_bytes": 4498719880,
-    "m3_evidence_cache_bytes": 674712970,
-    "free_bytes": 54519275520,
-    "worktrees_after_merge_cleanup": 15,
-    "dirty_worktrees_after_cleanup": 13,
-    "status_entries_after_cleanup": 294,
-    "clean_worktrees_after_cleanup": 2,
-    "m3_source_worktree_removed": true,
-    "local_feature_branch_removed": true,
-    "remote_feature_branch_removed": true,
-    "local_main_fast_forwarded_to_merge": true
+    "post_merge_cleanup_before_ledger_worktree": {
+      "scope": "Immediately after PR #179 merge cleanup and before creating the PR #180 ledger worktree",
+      "worktrees": 15,
+      "dirty_worktrees": 13,
+      "status_entries": 294,
+      "clean_worktrees": 2,
+      "all_worktrees_under": "/home/nico/dev",
+      "filesystem": "/dev/nvme0n1p2 ext4",
+      "stale_worktree_metadata": 0,
+      "symlinks_into_former_external_volume": 0,
+      "m3_source_worktree_removed": true,
+      "local_feature_branch_removed": true,
+      "remote_feature_branch_removed": true,
+      "shared_cache_bytes": 4498719880,
+      "m3_evidence_cache_bytes": 674712970,
+      "free_bytes": 54519275520,
+      "former_external_volume_accessed": false,
+      "large_output_in_tmp": false,
+      "worktree_local_generated_outputs_cleaned": true,
+      "retained_raw_evidence_log_directory": "/home/nico/.cache/rs-fabric-goal-m3/logs",
+      "retained_m3_evidence_cache": true
+    },
+    "current_with_pr180_ledger_worktree": {
+      "captured_at_utc": "2026-10-24T20:14:17Z",
+      "worktrees": 16,
+      "dirty_worktrees": 13,
+      "status_entries": 294,
+      "clean_worktrees": 3,
+      "all_worktrees_under": "/home/nico/dev",
+      "filesystem": "/dev/nvme0n1p2 ext4",
+      "stale_worktree_metadata": 0,
+      "symlinks_into_former_external_volume": 0,
+      "shared_cache_bytes": 4498719880,
+      "m3_evidence_cache_bytes": 674715157,
+      "free_bytes": 54505451520,
+      "former_external_volume_accessed": false,
+      "large_output_in_tmp": false,
+      "worktree_local_generated_outputs_cleaned": true,
+      "retained_raw_evidence_log_directory": "/home/nico/.cache/rs-fabric-goal-m3/logs",
+      "retained_m3_evidence_cache": true
+    }
   },
   "independent_final_review": {
     "reviewed_head_commit": "55200c039ac42b822472c80144a765fdbd881ff4",
@@ -253,5 +272,6 @@
       "PR body consistency and M3 scope limits"
     ],
     "review_result": "approved for merge; no actionable findings"
-  }
+  },
+  "ledger_updated_at_utc": "2026-10-24T20:15:22Z"
 }
