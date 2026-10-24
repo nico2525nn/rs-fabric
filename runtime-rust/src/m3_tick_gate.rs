@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     m3_player_action::M3PlayerActionWorldExpectation,
     m3_world_commit::M3WorldCommitReceipt,
-    m3_world_mutation::{M3PlayerActionStartObservation, M3WorldBlockAuthority},
+    m3_world_mutation::M3WorldBlockAuthority,
     m3_world_owner::{M3LoadedWorldSet, M3WorldOwnerMap, M3_WORLD_TIME_DOMAIN_MASK},
     m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot},
     m3_world_time::{
@@ -22,6 +22,9 @@ use crate::{
     },
     world_authority::WorldAuthorityLease,
 };
+
+#[cfg(any(test, feature = "jvm-callback"))]
+use crate::m3_world_mutation::M3PlayerActionStartObservation;
 
 pub const M3_TICK_GATE_PROTOCOL_VERSION: u32 = 763;
 const MAX_TRACKED_RUST_WORLD_TIME_DOMAINS: usize = 256;
