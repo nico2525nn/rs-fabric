@@ -2704,6 +2704,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(("m3-tick-gate",), selected_smoke_modes(m3_tick_gate=True))
         self.assertEqual(
             ("m3-tick-gate",),
+            selected_smoke_modes(m3_rust_world_time_scheduled_event_write=True),
+        )
+        with self.assertRaisesRegex(ValueError, "scheduled-event world-time callback write"):
+            selected_smoke_modes(
+                m3_rust_world_time_scheduled_event_write=True,
+                m3_player_action=True,
+            )
+        self.assertEqual(
+            ("m3-tick-gate",),
             selected_smoke_modes(m3_chunk_serializer_failure=True),
         )
         self.assertEqual(

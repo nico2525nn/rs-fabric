@@ -123,6 +123,21 @@ public final class Phase4NativeEventBridge {
             long currentDayTime,
             boolean shouldTickTime);
 
+    private static native String nativeAuthorizeM3WorldTimeCallbackWrite(
+            Object server,
+            String worldId,
+            String epoch,
+            long sequence,
+            long operationSequence,
+            String dimension,
+            String field,
+            long currentGameTime,
+            long currentDayTime,
+            long requestedValue);
+
+    private static native boolean nativeRecordM3WorldTimeCallbackWrite(
+            Object server, String encodedTransaction, long observedValue);
+
     private static native String nativeFinishM3WorldTimeTick(
             Object server,
             long sequence,
@@ -139,6 +154,49 @@ public final class Phase4NativeEventBridge {
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    public static String authorizeM3WorldTimeCallbackWrite(
+            Object server,
+            String worldId,
+            String epoch,
+            long sequence,
+            long operationSequence,
+            String dimension,
+            String field,
+            long currentGameTime,
+            long currentDayTime,
+            long requestedValue) {
+        if (!m3TickGateEnabled()
+                || !canonicalUuid(worldId)
+                || !canonicalUuid(epoch)
+                || sequence <= 0
+                || operationSequence <= 0
+                || !canonicalResourceIdentifier(dimension)
+                || !("game".equals(field) || "day".equals(field))
+                || requireLiveServerThread() != server) {
+            return "";
+        }
+        return nativeAuthorizeM3WorldTimeCallbackWrite(
+                server,
+                worldId,
+                epoch,
+                sequence,
+                operationSequence,
+                dimension,
+                field,
+                currentGameTime,
+                currentDayTime,
+                requestedValue);
+    }
+
+    public static boolean recordM3WorldTimeCallbackWrite(
+            Object server, String encodedTransaction, long observedValue) {
+        return m3TickGateEnabled()
+                && encodedTransaction != null
+                && encodedTransaction.length() <= 1024
+                && requireLiveServerThread() == server
+                && nativeRecordM3WorldTimeCallbackWrite(server, encodedTransaction, observedValue);
     }
 
     /** Opens the one generation-scoped Rust transport session admitted to the M3 Java player. */

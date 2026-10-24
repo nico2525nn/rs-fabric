@@ -4308,6 +4308,7 @@ def launch_scenario(
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
+    rust_world_time_scheduled_event_write=False,
 ):
     persistence_manifest = None
     persistence_manifest_data = None
@@ -5141,6 +5142,7 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE", None)
+    environment.pop("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR", None)
     if rust_world_time_failure_reload:
         environment["RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR"] = "1"
@@ -5164,6 +5166,8 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE"] = str(
             M3_RUST_WORLD_TIME_DISCONNECT_FAILURE_SEQUENCE
         )
+    if rust_world_time_scheduled_event_write and mode == "m3-tick-gate":
+        environment["RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE"] = "5"
     force_preexisting_glass = (
         mode == M3_PLAYER_ACTION_MODE
         and os.environ.get("RS_FABRIC_M3_PLAYER_ACTION_PREEXISTING_GLASS") == "1"
@@ -7473,6 +7477,49 @@ def launch_scenario(
                         f"{completion} / {observer_line} / owner_map_evidence={owner_map_evidence_matches} "
                         f"domain_evidence={world_domain_evidence_matches} "
                         f"dispatch_evidence={world_dispatch_evidence_matches}"
+                    )
+                if rust_world_time_scheduled_event_write:
+                    applied = re.search(
+                        r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_PROBE_APPLIED sequence=5 "
+                        r"event=rsfabric:m3-world-time-callback-write scheduled_time=(\d+) "
+                        r"field=day before=(-?\d+) after=12345",
+                        combined,
+                    )
+                    committed = re.search(
+                        r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_COMMITTED sequence=5 operation=1 "
+                        r"dimension=minecraft:overworld field=day before=(-?\d+) after=12345 "
+                        r"idempotency_key=([0-9a-f-]{36})",
+                        combined,
+                    )
+                    accepted = re.search(
+                        r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED sequence=5 operation=1 "
+                        r"dimension=minecraft:overworld field=DayTime before=(-?\d+) after=12345 "
+                        r"idempotency_key=([0-9a-f-]{36})",
+                        combined,
+                    )
+                    if (
+                        not applied
+                        or not committed
+                        or not accepted
+                        or int(applied.group(2)) != int(committed.group(1))
+                        or int(committed.group(1)) != int(accepted.group(1))
+                        or committed.group(2) != accepted.group(2)
+                        or len(re.findall(r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_COMMITTED ", combined)) != 1
+                        or len(re.findall(r"RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED ", combined)) != 1
+                        or "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_REJECTED" in combined
+                        or "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_RECEIPT_FAILED" in combined
+                    ):
+                        raise AssertionError(
+                            "the scheduled-event world-time write did not pass its exact Rust grant and live "
+                            f"receipt: applied={applied and applied.groups()} "
+                            f"committed={committed and committed.groups()} accepted={accepted and accepted.groups()}"
+                        )
+                    print(
+                        "M3_WORLD_TIME_SCHEDULED_CALLBACK_TRANSACTION_VERIFIED "
+                        f"sequence=5 scheduled_time={applied.group(1)} before={committed.group(1)} "
+                        f"after=12345 idempotency_key={committed.group(2)} "
+                        f"rust_grants={rust_grants} java_acks={java_acks}",
+                        flush=True,
                     )
                 if m3_rust_world_time_disconnect_save:
                     disconnected = re.search(
@@ -10281,6 +10328,7 @@ def selected_smoke_modes(
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
+    m3_rust_world_time_scheduled_event_write=False,
 ):
     if m3_world_commit_cross_target_crash_recovery:
         conflicts = sorted(
@@ -10302,6 +10350,20 @@ def selected_smoke_modes(
         )) or conflicts:
             raise ValueError(
                 "M3 cross-target crash recovery is an isolated scenario; conflicting options: "
+                + ", ".join(conflicts or ("Phase 5–11 selection",))
+            )
+    if m3_rust_world_time_scheduled_event_write:
+        conflicts = sorted(
+            name
+            for name, enabled in locals().items()
+            if name.startswith("m3_")
+            and enabled
+            and name not in ("m3_tick_gate", "m3_rust_world_time_scheduled_event_write")
+        )
+        if any((include_phase5, include_phase6, include_phase7, include_phase10, include_phase11,
+                include_phase8_runtime_guard, phase10_only, phase11_only)) or conflicts:
+            raise ValueError(
+                "scheduled-event world-time callback write is an isolated M3 scenario; conflicting options: "
                 + ", ".join(conflicts or ("Phase 5–11 selection",))
             )
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
@@ -10377,6 +10439,7 @@ def selected_smoke_modes(
         or m3_prestart_transport_failure
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
+        or m3_rust_world_time_scheduled_event_write
         or m3_rust_world_time_callback_write
         or m3_rust_world_time_finish_failure
         or m3_rust_world_time_state_divergence
@@ -10412,6 +10475,8 @@ def selected_smoke_modes(
             modes.extend((M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE))
         elif m3_rust_world_time_callback_write:
             modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
+        elif m3_rust_world_time_scheduled_event_write:
+            modes.append("m3-tick-gate")
         elif m3_rust_world_time_finish_failure or m3_rust_world_time_disconnect_failure:
             modes.append(M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
         elif m3_rust_world_time_disconnect_save:
@@ -10613,6 +10678,7 @@ def run_smoke(
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
+    m3_rust_world_time_scheduled_event_write=False,
 ):
     if (
         m3_rust_player_action_durable_commit
@@ -10621,6 +10687,9 @@ def run_smoke(
     ):
         m3_rust_world_time_domain = True
         m3_java_world_authority_ticks = True
+    if m3_rust_world_time_scheduled_event_write:
+        m3_tick_gate = True
+        m3_rust_world_time_domain = True
     modes = selected_smoke_modes(
         include_phase5,
         include_phase6,
@@ -10664,6 +10733,7 @@ def run_smoke(
         m3_rust_player_action_durable_commit,
         m3_rust_player_action_durable_crash_recovery,
         m3_rust_player_action_durable_fabric_mod_commit,
+        m3_rust_world_time_scheduled_event_write,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -10679,6 +10749,7 @@ def run_smoke(
         or m3_rust_world_time_disconnect_save
         or m3_rust_world_time_disconnect_failure
         or m3_rust_world_time_callback_write
+        or m3_rust_world_time_scheduled_event_write
         or m3_rust_world_time_failure_reload
         or m3_rust_world_time_persistence
     ) and not m3_rust_world_time_domain:
@@ -11073,6 +11144,9 @@ def run_smoke(
                 mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
                 and (m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence)
             ),
+            rust_world_time_scheduled_event_write=(
+                m3_rust_world_time_scheduled_event_write and mode == "m3-tick-gate"
+            ),
             m3_rust_world_time_persistence_phase=(
                 "seed" if mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE
                 else "reload" if mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE
@@ -11330,6 +11404,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-scheduled-event-write",
+        action="store_true",
+        help=(
+            "schedule one real vanilla Overworld time setter inside ScheduledEvents.processEvents and prove "
+            "Rust authorization, exact live receipt, and continued tick acknowledgements"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-world-time-finish-failure",
         action="store_true",
         help=(
@@ -11489,6 +11571,7 @@ if __name__ == "__main__":
             arguments.m3_tick_gate
             or (arguments.m3_rust_world_time_domain and not arguments.m3_player_fabric_mod)
             or arguments.m3_rust_world_time_callback_write
+            or arguments.m3_rust_world_time_scheduled_event_write
             or arguments.m3_rust_world_time_finish_failure
             or arguments.m3_rust_world_time_state_divergence
             or arguments.m3_rust_world_time_disconnect_save
@@ -11518,6 +11601,7 @@ if __name__ == "__main__":
             or arguments.m3_rust_player_action_durable_crash_recovery
             or arguments.m3_rust_player_action_durable_fabric_mod_commit
             or arguments.m3_rust_world_time_callback_write
+            or arguments.m3_rust_world_time_scheduled_event_write
             or arguments.m3_rust_world_time_finish_failure
             or arguments.m3_rust_world_time_state_divergence
             or arguments.m3_rust_world_time_disconnect_save
@@ -11526,6 +11610,9 @@ if __name__ == "__main__":
             or arguments.m3_rust_world_time_persistence
         ),
         m3_rust_world_time_callback_write=arguments.m3_rust_world_time_callback_write,
+        m3_rust_world_time_scheduled_event_write=(
+            arguments.m3_rust_world_time_scheduled_event_write
+        ),
         m3_rust_world_time_finish_failure=arguments.m3_rust_world_time_finish_failure,
         m3_rust_world_time_state_divergence=arguments.m3_rust_world_time_state_divergence,
         m3_rust_world_time_disconnect_save=arguments.m3_rust_world_time_disconnect_save,

@@ -25,7 +25,7 @@ use crate::{
         JAVA_BLOCK_ENTITY_MASK,
     },
     m3_tick_gate::M3TickGate,
-    m3_world_time::M3WorldTimePhase,
+    m3_world_time::{M3WorldTimeCallbackTransaction, M3WorldTimeField, M3WorldTimePhase},
     runtime_guard::{RuntimeGuard, RuntimeRequirement, RuntimeRequirementKind},
     tick_authority::TickGateFault,
     type_ownership::OwnershipDecision,
@@ -68,6 +68,8 @@ const M3_WORLD_TIME_STATE_DIVERGENCE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE";
 const M3_WORLD_TIME_DISCONNECT_SAVE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_DISCONNECT_SAVE_SEQUENCE";
+const M3_WORLD_TIME_CALLBACK_WRITE_ENV: &str =
+    "RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_CALLBACK_WRITE_SEQUENCE";
 const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
 
 fn m3_world_time_test_injection_jvm_options(
@@ -203,6 +205,29 @@ fn m3_world_time_test_injection_jvm_options(
         options.push("-Drsfabric.m3.testVerifyWorldTimeFailureReloadBlockAir=true".into());
     }
     Ok(options)
+}
+
+fn m3_world_time_callback_write_jvm_options(
+    m3_rust_world_time_probe: bool,
+    scheduled_callback_write_sequence: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let Some(sequence) = scheduled_callback_write_sequence else {
+        return Ok(Vec::new());
+    };
+    if !m3_rust_world_time_probe {
+        return Err(format!(
+            "{M3_WORLD_TIME_CALLBACK_WRITE_ENV} requires the Rust-world-time probe"
+        ));
+    }
+    let parsed = sequence.parse::<u64>().map_err(|error| {
+        format!("scheduled world-time callback-write sequence is invalid: {error}")
+    })?;
+    if parsed == 0 || parsed.to_string() != sequence {
+        return Err("scheduled world-time callback-write sequence is not canonical".into());
+    }
+    Ok(vec![format!(
+        "-Drsfabric.m3.testScheduleWorldTimeCallbackWriteSequence={parsed}"
+    )])
 }
 
 fn m3_chunk_serializer_failure_jvm_options(
@@ -2228,6 +2253,12 @@ impl JavaCallbackRuntime {
                     .ok()
                     .as_deref(),
             )?);
+            jvm_options.extend(m3_world_time_callback_write_jvm_options(
+                m3_rust_world_time_probe,
+                std::env::var(M3_WORLD_TIME_CALLBACK_WRITE_ENV)
+                    .ok()
+                    .as_deref(),
+            )?);
             if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_PROBE").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 if std::env::var("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE").as_deref()
@@ -3350,6 +3381,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeBeginM3WorldTimeTick"),
                             jni_str!("(Ljava/lang/Object;JLjava/lang/String;JJZ)Ljava/lang/String;"),
                             m3_begin_world_time_tick as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeAuthorizeM3WorldTimeCallbackWrite"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;JJJ)Ljava/lang/String;"),
+                            m3_authorize_world_time_callback_write as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRecordM3WorldTimeCallbackWrite"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;J)Z"),
+                            m3_record_world_time_callback_write as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeFinishM3WorldTimeTick"),
@@ -4478,6 +4519,138 @@ extern "system" fn m3_begin_world_time_tick<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_authorize_world_time_callback_write<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    world_id: JString<'local>,
+    epoch: JString<'local>,
+    sequence: jlong,
+    operation_sequence: jlong,
+    dimension: JString<'local>,
+    field: JString<'local>,
+    current_game_time: jlong,
+    current_day_time: jlong,
+    requested_value: jlong,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 world-time callback authorization arrived with no configured coordinator"
+                        .into(),
+                );
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || sequence <= 0
+                || operation_sequence <= 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world-time callback authorization arrived outside the live server lifecycle"
+                        .into(),
+                );
+                return environment.new_string("");
+            }
+            let transaction = (|| {
+                let world_id = jstring_to_rust(environment, &world_id, "M3 callback world ID")?;
+                let world_id = Uuid::parse_str(&world_id)
+                    .map_err(|error| format!("M3 callback world ID is invalid: {error}"))?;
+                let epoch = jstring_to_rust(environment, &epoch, "M3 callback epoch")?;
+                let epoch = Uuid::parse_str(&epoch)
+                    .map_err(|error| format!("M3 callback epoch is invalid: {error}"))?;
+                let dimension = jstring_to_rust(environment, &dimension, "M3 callback dimension")?;
+                let field = jstring_to_rust(environment, &field, "M3 callback field")?;
+                let field = M3WorldTimeField::parse(&field)?;
+                gate.authorize_world_time_callback_write(
+                    world_id,
+                    epoch,
+                    sequence as u64,
+                    operation_sequence as u64,
+                    dimension,
+                    field,
+                    current_game_time,
+                    current_day_time,
+                    requested_value,
+                )
+                .map_err(|fault| {
+                    format!("M3 world-time callback authorization rejected: {fault:?}")
+                })
+            })();
+            match transaction {
+                Ok(transaction) => environment.new_string(transaction.encode()),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_record_world_time_callback_write<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_transaction: JString<'local>,
+    observed_value: jlong,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(JNI_FALSE);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 world-time callback receipt arrived with no configured coordinator".into(),
+                );
+                return Ok(JNI_FALSE);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world-time callback receipt arrived outside the live server lifecycle"
+                        .into(),
+                );
+                return Ok(JNI_FALSE);
+            }
+            let receipt = (|| {
+                let encoded = jstring_to_rust(environment, &encoded_transaction, "M3 callback receipt")?;
+                let transaction = M3WorldTimeCallbackTransaction::decode(&encoded)?;
+                gate.record_world_time_callback_write(transaction.clone(), observed_value)
+                    .map_err(|fault| format!("M3 world-time callback receipt rejected: {fault:?}"))?;
+                Ok(transaction)
+            })();
+            match receipt {
+                Ok(transaction) => {
+                    println!(
+                        "RS_FABRIC_M3_WORLD_TIME_CALLBACK_WRITE_ACCEPTED sequence={} operation={} dimension={} field={:?} before={} after={} idempotency_key={}",
+                        transaction.sequence(),
+                        transaction.operation_sequence(),
+                        transaction.dimension(),
+                        transaction.field(),
+                        transaction.before(),
+                        transaction.after(),
+                        transaction.idempotency_key()
+                    );
+                    Ok(JNI_TRUE)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(JNI_FALSE)
                 }
             }
         })
@@ -5757,7 +5930,24 @@ mod m3_chunk_serializer_failure_probe_tests {
 
 #[cfg(test)]
 mod m3_world_time_test_injection_tests {
-    use super::m3_world_time_test_injection_jvm_options;
+    use super::{
+        m3_world_time_callback_write_jvm_options, m3_world_time_test_injection_jvm_options,
+    };
+
+    #[test]
+    fn scheduled_callback_write_probe_requires_a_canonical_tick_sequence_and_rust_authority() {
+        assert_eq!(
+            m3_world_time_callback_write_jvm_options(true, Some("5")).unwrap(),
+            ["-Drsfabric.m3.testScheduleWorldTimeCallbackWriteSequence=5"]
+        );
+        assert!(m3_world_time_callback_write_jvm_options(false, Some("5")).is_err());
+        assert!(m3_world_time_callback_write_jvm_options(true, Some("0")).is_err());
+        assert!(m3_world_time_callback_write_jvm_options(true, Some("05")).is_err());
+        assert_eq!(
+            m3_world_time_callback_write_jvm_options(true, None).unwrap(),
+            Vec::<String>::new()
+        );
+    }
 
     #[test]
     fn disconnect_and_finish_failure_can_share_one_exact_tick() {
