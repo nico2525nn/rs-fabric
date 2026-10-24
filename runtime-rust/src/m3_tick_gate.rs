@@ -1516,13 +1516,12 @@ impl<'world> M3TickGate<'world> {
                 let marker_position = state
                     .marker_position
                     .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
-                let (expected_revision, expected_dimension, expected_position, expected_block_id) =
-                    decode_marker_transaction(permit, state.last_world_revision)?;
-                if revision != expected_revision
-                    || marker_position != expected_position
-                    || dimension != expected_dimension
-                    || (x, y, z) != expected_position
-                    || after_block_id != expected_block_id
+                let expected = decode_marker_transaction(permit, state.last_world_revision)?;
+                if revision != expected.revision
+                    || marker_position != expected.position
+                    || dimension != expected.dimension
+                    || (x, y, z) != expected.position
+                    || after_block_id != expected.after_block_id
                 {
                     return Err(TickGateFault::InvalidWorldCommitReceipt);
                 }
@@ -1750,9 +1749,7 @@ impl<'world> M3TickGate<'world> {
         let undispatched_player_action_expired = state.registered_player_action.is_some()
             && state
                 .registered_player_action_after_tick_sequence
-                .map_or(true, |registered_after_sequence| {
-                    sequence > registered_after_sequence
-                });
+                .is_none_or(|registered_after_sequence| sequence > registered_after_sequence);
         let player_action_deadline_expired = state
             .registered_player_action
             .as_ref()
@@ -1781,7 +1778,7 @@ impl<'world> M3TickGate<'world> {
             && state
                 .pending_world_commit_receipt
                 .as_ref()
-                .map_or(true, |receipt| receipt.sequence() != sequence)
+                .is_none_or(|receipt| receipt.sequence() != sequence)
         {
             fail_gate(&mut state, TickGateFault::MissingWorldCommitReceipt);
             state.permit = None;
@@ -1937,10 +1934,17 @@ fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
     }
 }
 
+struct DecodedMarkerTransaction {
+    revision: u64,
+    dimension: String,
+    position: (i32, i32, i32),
+    after_block_id: String,
+}
+
 fn decode_marker_transaction(
     permit: &TickPermit<'_>,
     last_world_revision: u64,
-) -> Result<(u64, String, (i32, i32, i32), String), TickGateFault> {
+) -> Result<DecodedMarkerTransaction, TickGateFault> {
     let encoded = std::str::from_utf8(permit.input_batch())
         .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)?;
     if encoded.len() > crate::tick_authority::MAX_TICK_INPUT_BYTES || !encoded.is_ascii() {
@@ -1989,12 +1993,12 @@ fn decode_marker_transaction(
     if revision != expected_revision || revision.to_string() != fields[15] {
         return Err(TickGateFault::WorldCommitRevisionMismatch);
     }
-    Ok((
+    Ok(DecodedMarkerTransaction {
         revision,
-        fields[10].to_owned(),
-        (x, y, z),
-        fields[14].to_owned(),
-    ))
+        dimension: fields[10].to_owned(),
+        position: (x, y, z),
+        after_block_id: fields[14].to_owned(),
+    })
 }
 
 fn coordinator_fault(error: TickCoordinatorError) -> TickGateFault {
