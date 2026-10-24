@@ -74,6 +74,10 @@ M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
 M3_WORLD_COMMIT_QUEUED_CRASH_RELOAD_MODE = "m3-world-commit-queued-crash-reload"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE = "m3-world-commit-region-write-crash"
 M3_WORLD_COMMIT_REGION_WRITE_CRASH_RELOAD_MODE = "m3-world-commit-region-write-crash-reload"
+M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE = "m3-world-commit-cross-target-queued-crash"
+M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_RELOAD_MODE = "m3-world-commit-cross-target-queued-reload"
+M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE = "m3-world-commit-cross-target-region-write-crash"
+M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_RELOAD_MODE = "m3-world-commit-cross-target-region-write-reload"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE = "m3-rust-world-time-finish-failure"
 M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE = "m3-rust-world-time-disconnect-reload"
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE = "m3-rust-world-time-failure-reload"
@@ -344,8 +348,10 @@ def m3_disconnect_root_vehicle_restore_matches(text, manifest):
     )
 
 
-def m3_region_write_crash_evidence_matches(text, exit_code):
+def m3_region_write_crash_evidence_matches(text, exit_code, required_ticks=2):
     """Require the exact WAL and region file to be forced before the injected crash."""
+    if type(required_ticks) is not int or required_ticks <= 0:
+        return False
     halt = re.search(
         r"RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
         r"region_file_force=true region_directory_force=true participant_commit_recorded=false "
@@ -354,41 +360,74 @@ def m3_region_write_crash_evidence_matches(text, exit_code):
     )
     if exit_code != 76 or halt is None:
         return False
-    waiting = text.find(
-        "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2"
+    lines = m3_normalize_marker_lines(text.splitlines())
+    ready_matches = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=(\d+) required_ticks=(\d+)",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY ")
+    ]
+    waiting_marker = (
+        "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING "
+        f"acknowledged_ticks={required_ticks - 1} required_ticks={required_ticks}"
     )
-    ready = text.find(
-        "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks=2 required_ticks=2"
+    waiting_is_valid = (
+        lines.count(waiting_marker) == 1
+        if required_ticks > 1
+        else not any(line.startswith("RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING ") for line in lines)
     )
-    intent = text.find(
-        "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=2 "
-        "chunk_x=" + halt.group(1) + " chunk_z=" + halt.group(2) + " "
-        "file_force=true directory_force=true",
-        0,
-        halt.start(),
+    intents = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision=(\d+) chunk_x=(-?\d+) chunk_z=(-?\d+) "
+            r"file_force=true directory_force=true digest=([0-9a-f]{64})",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED ")
+    ]
+    if (
+        not waiting_is_valid
+        or len(ready_matches) != 1
+        or ready_matches[0] is None
+        or int(ready_matches[0].group(1)) < required_ticks
+        or int(ready_matches[0].group(2)) != required_ticks
+        or len(intents) != 1
+        or intents[0] is None
+        or intents[0].group(2) != halt.group(1)
+        or intents[0].group(3) != halt.group(2)
+    ):
+        return False
+    revision = intents[0].group(1)
+    intent_marker = intents[0].group(0)
+    ready_marker = ready_matches[0].group(0)
+    intent = text.find(intent_marker, 0, halt.start())
+    forced_marker = (
+        f"RS_FABRIC_M3_REGION_WRITE_FORCED revision={revision} "
+        f"chunk_x={halt.group(1)} chunk_z={halt.group(2)} file_force=true directory_force=true "
+        f"digest={intents[0].group(4)}"
     )
-    forced_region = text.find(
-        "RS_FABRIC_M3_REGION_WRITE_FORCED revision=2 "
-        "chunk_x=" + halt.group(1) + " chunk_z=" + halt.group(2) + " "
-        "file_force=true directory_force=true",
-        0,
-        halt.start(),
-    )
+    forced_region = text.find(forced_marker, 0, halt.start())
     completed = text.rfind(
         f"RS_FABRIC_M3_REGION_WRITE_COMPLETED chunk_x={halt.group(1)} chunk_z={halt.group(2)}",
         0,
         halt.start(),
     )
-    if not (0 <= waiting < ready < intent < forced_region < completed < halt.start()):
-        return False
-    if re.search(
-        r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT(?:_ACCEPTED)?[^\n]* sequence=2 revision=2\b",
-        text,
+    ready = text.find(ready_marker, 0, halt.start())
+    waiting = text.find(waiting_marker) if required_ticks > 1 else -1
+    if not (
+        (waiting < ready if required_ticks > 1 else ready >= 0)
+        and ready < intent < forced_region < completed < halt.start()
     ):
         return False
     return (
         "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED" not in text
         and "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED" not in text
+        and not re.search(
+            rf"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT [^\n]* revision={revision}\b",
+            text,
+        )
         and "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_FAILED" not in text
     )
 
@@ -403,13 +442,18 @@ def m3_normalize_marker_lines(lines):
     return normalized
 
 
-def m3_queued_crash_evidence_matches(text, exit_code):
+def m3_queued_crash_evidence_matches(text, exit_code, required_ticks=2):
     """Accept a queued-write halt after the probe's minimum tick delay and exact worker boundary."""
+    if type(required_ticks) is not int or required_ticks <= 0:
+        return False
     lines = m3_normalize_marker_lines(text.splitlines())
-    waiting = "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_WAITING acknowledged_ticks=1 required_ticks=2"
+    waiting = (
+        "RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_WAITING "
+        f"acknowledged_ticks={required_ticks - 1} required_ticks={required_ticks}"
+    )
     ready = [
         re.fullmatch(
-            r"RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=(\d+) required_ticks=2",
+            rf"RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_READY acknowledged_ticks=(\d+) required_ticks={required_ticks}",
             line,
         )
         for line in lines
@@ -443,10 +487,14 @@ def m3_queued_crash_evidence_matches(text, exit_code):
     ]
     return bool(
         exit_code == 74
-        and lines.count(waiting) == 1
+        and (
+            lines.count(waiting) == 1
+            if required_ticks > 1
+            else not any(line.startswith("RS_FABRIC_M3_CHUNK_QUEUED_CRASH_PROBE_WAITING ") for line in lines)
+        )
         and len(ready) == 1
         and ready[0] is not None
-        and int(ready[0].group(1)) >= 2
+        and int(ready[0].group(1)) >= required_ticks
         and len(intents) == 1
         and intents[0] is not None
         and len(queued) == 1
@@ -456,7 +504,14 @@ def m3_queued_crash_evidence_matches(text, exit_code):
         and len(halts) == 1
         and markers_are_ordered(
             "\n".join(lines),
-            (waiting, ready[0].group(0), intents[0].group(0), queued[0].group(0), blocked, halts[0]),
+            (
+                *((waiting,) if required_ticks > 1 else ()),
+                ready[0].group(0),
+                intents[0].group(0),
+                queued[0].group(0),
+                blocked,
+                halts[0],
+            ),
         )
         and not any(line.startswith("RS_FABRIC_M3_REGION_WRITE_COMPLETED ") for line in lines)
         and not any(line.startswith("RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED ") for line in lines)
@@ -650,6 +705,154 @@ def m3_persisted_receipt_fields(encoded):
     return fields
 
 
+def m3_persisted_commit_matches(participant_data, expected_receipt):
+    """Match the exact durable receipt and require the candidate WAL to be empty."""
+    if (
+        not isinstance(participant_data, dict)
+        or participant_data.get("schema") != 4
+        or participant_data.get("pending_receipt") != ""
+        or participant_data.get("rollback_receipt") != ""
+        or not isinstance(expected_receipt, dict)
+        or not isinstance(expected_receipt.get("position"), (tuple, list))
+        or len(expected_receipt["position"]) != 3
+        or any(type(value) is not int for value in expected_receipt["position"])
+        or any(
+            type(expected_receipt.get(key)) is not int or expected_receipt[key] <= 0
+            for key in ("sequence", "revision", "after_state_id")
+        )
+        or type(expected_receipt.get("before_state_id")) is not int
+        or expected_receipt["before_state_id"] < 0
+    ):
+        return False
+    try:
+        fields = m3_persisted_receipt_fields(participant_data.get("committed_receipt"))
+        actual_sequence = int(fields[5])
+        actual_revision = int(fields[6])
+        actual_position = tuple(map(int, fields[8:11]))
+        actual_before_state_id = int(fields[12])
+        actual_after_state_id = int(fields[14])
+    except ValueError:
+        return False
+    return (
+        fields[2] == expected_receipt.get("world_id")
+        and actual_sequence == expected_receipt["sequence"]
+        and actual_revision == expected_receipt["revision"]
+        and fields[7] == expected_receipt.get("dimension")
+        and actual_position == tuple(expected_receipt["position"])
+        and fields[11] == expected_receipt.get("before_block_id")
+        and actual_before_state_id == expected_receipt["before_state_id"]
+        and fields[13] == expected_receipt.get("after_block_id")
+        and actual_after_state_id == expected_receipt["after_state_id"]
+    )
+
+
+def validate_m3_cross_target_crash_receipts(participant_data, prior_manifest, target_position):
+    """Require a crash journal to retain the old committed target and one exact new target WAL."""
+    if (
+        not isinstance(participant_data, dict)
+        or participant_data.get("schema") != 4
+        or not all(
+            isinstance(participant_data.get(key), str)
+            for key in ("committed_receipt", "pending_receipt", "rollback_receipt")
+        )
+        or not isinstance(prior_manifest, dict)
+        or not isinstance(target_position, tuple)
+        or len(target_position) != 3
+        or any(type(value) is not int for value in target_position)
+    ):
+        raise ValueError("M3 cross-target crash participant or baseline has an invalid shape")
+    try:
+        committed = m3_persisted_receipt_fields(participant_data["committed_receipt"])
+    except ValueError as error:
+        raise ValueError("M3 cross-target prior committed receipt is invalid") from error
+    pending = m3_persisted_receipt_fields(participant_data["pending_receipt"])
+    rollback = m3_persisted_receipt_fields(participant_data["rollback_receipt"])
+    prior_position = tuple(prior_manifest.get("position", ()))
+    if (
+        committed[2] != prior_manifest.get("world_id")
+        or int(committed[5]) != prior_manifest.get("sequence")
+        or int(committed[6]) != prior_manifest.get("revision")
+        or committed[7] != prior_manifest.get("dimension")
+        or tuple(map(int, committed[8:11])) != prior_position
+        or committed[13] != prior_manifest.get("after_block_id")
+        or int(committed[14]) != prior_manifest.get("after_state_id")
+    ):
+        raise ValueError("M3 cross-target crash did not preserve the exact prior committed receipt")
+    if (
+        pending != rollback
+        or pending[2] != committed[2]
+        or pending[3] != rollback[3]
+        or int(pending[5]) != 1
+        or int(pending[6]) != int(committed[6]) + 1
+        or pending[7] != "minecraft:overworld"
+        or tuple(map(int, pending[8:11])) != target_position
+        or pending[11] != "minecraft:glass"
+        or int(pending[12]) <= 0
+        or pending[13] != "minecraft:gold_block"
+        or int(pending[14]) <= 0
+    ):
+        raise ValueError("M3 cross-target crash did not retain one exact Glass-to-Gold target WAL")
+    return {
+        "world_id": pending[2],
+        "sequence": int(pending[5]),
+        "revision": int(pending[6]),
+        "position": target_position,
+        "before_block_id": pending[11],
+        "before_state_id": int(pending[12]),
+        "after_block_id": pending[13],
+        "after_state_id": int(pending[14]),
+    }
+
+
+def m3_cross_target_candidate_revision_matches_prior(prior_revision, candidate_revision):
+    """A cross-target WAL advances the durable revision exactly once from its committed A receipt."""
+    return (
+        type(prior_revision) is int
+        and prior_revision > 0
+        and type(candidate_revision) is int
+        and candidate_revision == prior_revision + 1
+    )
+
+
+def m3_cross_target_first_receipt_matches(combined, pending, target_position):
+    """Match the first live B transaction against its checksummed participant WAL using named fields."""
+    if not isinstance(pending, dict) or not isinstance(target_position, tuple) or len(target_position) != 3:
+        return False
+    receipt = re.search(
+        r"RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=(?P<world_id>\S+) epoch=\S+ idempotency_key=\S+ "
+        r"sequence=1 revision=(?P<revision>\d+) dimension=minecraft:overworld "
+        r"position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) "
+        r"before=(?P<before>\S+) before_state_id=(?P<before_state_id>\d+) "
+        r"after=(?P<after>\S+) after_state_id=(?P<after_state_id>\d+) "
+        r"live_applied=true physical_writer=java durable=false",
+        combined,
+    )
+    if receipt is None:
+        return False
+    fields = receipt.groupdict()
+    try:
+        actual_position = tuple(int(fields[axis]) for axis in ("x", "y", "z"))
+        revision = int(fields["revision"])
+        before_state_id = int(fields["before_state_id"])
+        after_state_id = int(fields["after_state_id"])
+    except ValueError:
+        return False
+    return (
+        fields["world_id"] == pending.get("world_id")
+        and revision == pending.get("revision")
+        and actual_position == target_position == pending.get("position")
+        and fields["before"] == pending.get("before_block_id")
+        and before_state_id == pending.get("before_state_id")
+        and fields["after"] == pending.get("after_block_id")
+        and after_state_id == pending.get("after_state_id")
+    )
+
+
+def m3_cross_target_marker_is_remote(restart_phase):
+    """Cross-target crash fixtures deliberately mutate a different, out-of-view MCA region."""
+    return isinstance(restart_phase, str) and restart_phase.startswith("cross-target-")
+
+
 def m3_player_action_durable_recovery_resolution(
     participant_data,
     *,
@@ -663,7 +866,7 @@ def m3_player_action_durable_recovery_resolution(
         raise ValueError(f"unsupported M3 durable player-action recovery phase: {phase}")
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") != 3
+        or participant_data.get("schema") != 4
         or not all(
             isinstance(participant_data.get(key), str)
             for key in ("committed_receipt", "pending_receipt", "rollback_receipt")
@@ -1730,6 +1933,24 @@ def m3_region_chunk_payload_sha256(region_file, position):
     return hashlib.sha256(m3_region_chunk_record(region_file, position)).hexdigest()
 
 
+def validate_m3_cross_target_prior_chunk(prior_region, target_region, prior_manifest):
+    """Verify A's exact saved block after startup while allowing Vanilla metadata rewrites."""
+    prior_region = Path(prior_region)
+    target_region = Path(target_region)
+    if prior_region == target_region:
+        raise ValueError("M3 cross-target prior and pending targets must occupy separate MCA regions")
+    position = tuple(prior_manifest.get("position", ())) if isinstance(prior_manifest, dict) else ()
+    expected_block = prior_manifest.get("after_block_id") if isinstance(prior_manifest, dict) else None
+    if len(position) != 3 or any(type(value) is not int for value in position):
+        raise ValueError("M3 cross-target prior chunk has no exact committed position")
+    if not isinstance(expected_block, str) or m3_region_chunk_block_name(prior_region, position) != expected_block:
+        raise ValueError("M3 cross-target prior chunk no longer has its exact committed block state")
+    # The server may update unrelated NBT fields (for example, chunk time metadata) while loading A.
+    # Capture its crash-time record hash for the pre-restart boundary check; the committed receipt
+    # and exact saved block state prove A itself remains intact across the B transaction.
+    return m3_region_chunk_payload_sha256(prior_region, position)
+
+
 def m3_region_chunk_nbt(region_file, position):
     """Read one bounded MCA chunk NBT compound, supporting vanilla compression types 1 to 3."""
     record = m3_region_chunk_record(region_file, position)
@@ -2194,7 +2415,9 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     chunk_saved = [
         re.fullmatch(
             rf"RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} "
-            rf"region_worker_complete=true region_file_force=true region_directory_force=true digest={commit_digest}",
+            rf"region_worker_complete=true region_file_force=true region_directory_force=true "
+            rf"participant_file_force=true participant_directory_force=true participant_readback=true "
+            rf"pending_wal_cleared=true digest={commit_digest}",
             line,
         )
         for line in lines
@@ -4094,6 +4317,8 @@ def launch_scenario(
     action_persistence_manifest_data = None
     action_persistence_position = None
     world_commit_restart_manifest_data = None
+    world_commit_cross_target_prior_manifest_data = None
+    world_commit_cross_target_prior_chunk_sha256 = None
     world_time_disconnect_manifest_data = None
     world_time_failure_manifest_data = None
     world_time_persistence_manifest_data = None
@@ -4497,6 +4722,8 @@ def launch_scenario(
         "reload",
         "region-force-failure-reload",
         "region-worker-failure-reload",
+        "cross-target-queued-crash",
+        "cross-target-region-write-crash",
     ):
         if mode != "m3-tick-gate" or existing_run_directory is None:
             raise RuntimeError("M3 world-commit reload requires its original marker-fixture scenario")
@@ -4555,6 +4782,16 @@ def launch_scenario(
             or sha256_file(region_file) != world_commit_restart_manifest_data["region_sha256"]
         ):
             raise RuntimeError("M3 world-commit scenario changed between process runs")
+        if m3_world_commit_restart_phase.startswith("cross-target-"):
+            prior_position = tuple(world_commit_restart_manifest_data["position"])
+            if m3_region_chunk_block_name(region_file, prior_position) != world_commit_restart_manifest_data[
+                "after_block_id"
+            ]:
+                raise RuntimeError("M3 cross-target prior committed block differs from its exact saved region chunk")
+            world_commit_cross_target_prior_chunk_sha256 = m3_region_chunk_payload_sha256(
+                region_file, prior_position
+            )
+            world_commit_cross_target_prior_manifest_data = world_commit_restart_manifest_data
         print(
             f"M3_WORLD_COMMIT_SCENARIO_REUSED world_id={world_commit_restart_manifest_data['world_id']} "
             f"revision={world_commit_restart_manifest_data['revision']} position={position} "
@@ -4563,7 +4800,8 @@ def launch_scenario(
             flush=True,
         )
     elif m3_world_commit_restart_phase in (
-        "crash-reload", "queued-crash-reload", "region-write-crash-reload"
+        "crash-reload", "queued-crash-reload", "region-write-crash-reload",
+        "cross-target-queued-crash-reload", "cross-target-region-write-crash-reload",
     ):
         if mode != "m3-tick-gate" or existing_run_directory is None:
             raise RuntimeError("M3 crash-recovery reload requires its original marker-fixture scenario")
@@ -4575,9 +4813,13 @@ def launch_scenario(
             raise RuntimeError(f"refusing to reuse an unowned M3 crash-recovery directory: {run_directory}")
         manifest_name = (
             ".rs-fabric-m3-world-commit-queued-crash.json"
-            if m3_world_commit_restart_phase == "queued-crash-reload"
+            if m3_world_commit_restart_phase in (
+                "queued-crash-reload", "cross-target-queued-crash-reload"
+            )
             else ".rs-fabric-m3-world-commit-region-write-crash.json"
-            if m3_world_commit_restart_phase == "region-write-crash-reload"
+            if m3_world_commit_restart_phase in (
+                "region-write-crash-reload", "cross-target-region-write-crash-reload"
+            )
             else ".rs-fabric-m3-world-commit-crash.json"
         )
         manifest_path = run_directory / manifest_name
@@ -4590,9 +4832,17 @@ def launch_scenario(
             "schema", "world_id", "position", "before_block_id", "before_state_id", "after_block_id",
             "after_state_id", "world_identity_sha256", "participant_sha256", "region_file", "region_sha256",
         }
+        cross_target_reload = m3_world_commit_restart_phase.startswith("cross-target-")
+        cross_target_fields = {
+            "sequence", "revision", "crash_boundary", "prior_position", "prior_sequence", "prior_revision", "prior_dimension",
+            "prior_after_block_id", "prior_after_state_id", "prior_region_file",
+            "prior_region_chunk_sha256", "target_region_chunk_sha256", "target_saved_block_id",
+        }
+        if cross_target_reload:
+            required_fields |= cross_target_fields
         if (
             set(world_commit_restart_manifest_data) != required_fields
-            or world_commit_restart_manifest_data["schema"] != 1
+            or world_commit_restart_manifest_data["schema"] != (2 if cross_target_reload else 1)
             or not re.fullmatch(
                 r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
                 world_commit_restart_manifest_data["world_id"],
@@ -4613,6 +4863,47 @@ def launch_scenario(
                 and not re.fullmatch(r"[0-9a-f]{64}", world_commit_restart_manifest_data["region_sha256"])
             )
             or not isinstance(world_commit_restart_manifest_data["region_file"], str)
+            or (
+                cross_target_reload
+                and (
+                    world_commit_restart_manifest_data["crash_boundary"]
+                    != ("queued" if "queued" in m3_world_commit_restart_phase else "region-write")
+                    or any(
+                        type(world_commit_restart_manifest_data[key]) is not int
+                        or world_commit_restart_manifest_data[key] <= 0
+                        for key in ("sequence", "revision")
+                    )
+                    or not isinstance(world_commit_restart_manifest_data["prior_position"], list)
+                    or len(world_commit_restart_manifest_data["prior_position"]) != 3
+                    or any(type(value) is not int for value in world_commit_restart_manifest_data["prior_position"])
+                    or any(
+                        type(world_commit_restart_manifest_data[key]) is not int
+                        or world_commit_restart_manifest_data[key] <= 0
+                        for key in ("prior_sequence", "prior_revision", "prior_after_state_id")
+                    )
+                    or not m3_cross_target_candidate_revision_matches_prior(
+                        world_commit_restart_manifest_data["prior_revision"],
+                        world_commit_restart_manifest_data["revision"],
+                    )
+                    or world_commit_restart_manifest_data["prior_dimension"] != "minecraft:overworld"
+                    or world_commit_restart_manifest_data["prior_after_block_id"]
+                    not in ("minecraft:gold_block", "minecraft:iron_block")
+                    or not isinstance(world_commit_restart_manifest_data["prior_region_file"], str)
+                    or world_commit_restart_manifest_data["prior_region_file"] == world_commit_restart_manifest_data[
+                        "region_file"
+                    ]
+                    or any(
+                        not re.fullmatch(r"[0-9a-f]{64}", world_commit_restart_manifest_data[key])
+                        for key in ("prior_region_chunk_sha256", "target_region_chunk_sha256")
+                    )
+                    or world_commit_restart_manifest_data["target_saved_block_id"]
+                    != (
+                        "minecraft:glass"
+                        if world_commit_restart_manifest_data["crash_boundary"] == "queued"
+                        else "minecraft:gold_block"
+                    )
+                )
+            )
         ):
             raise RuntimeError(f"M3 crash-recovery manifest has invalid fields: {manifest_path}")
         properties_path = run_directory / "server.properties"
@@ -4643,6 +4934,49 @@ def launch_scenario(
             )
         ):
             raise RuntimeError("M3 crash-recovery world changed between forced exit and restart")
+        if cross_target_reload:
+            prior_manifest_path = run_directory / ".rs-fabric-m3-world-commit-restart.json"
+            reject_symlink_path(cache_root, prior_manifest_path)
+            try:
+                prior_manifest = json.loads(prior_manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as error:
+                raise RuntimeError(f"M3 cross-target prior commit manifest is missing or invalid: {prior_manifest_path}") from error
+            prior_position = tuple(world_commit_restart_manifest_data["prior_position"])
+            prior_region = m3_persistence_region_file(run_directory, prior_position)
+            reject_symlink_path(cache_root, prior_region)
+            if (
+                not isinstance(prior_manifest, dict)
+                or set(prior_manifest) != {
+                    "schema", "world_id", "sequence", "revision", "dimension", "position", "after_block_id",
+                    "after_state_id", "world_identity_sha256", "participant_sha256", "region_file", "region_sha256",
+                }
+                or prior_manifest["schema"] != 1
+                or prior_manifest["world_id"] != world_commit_restart_manifest_data["world_id"]
+                or prior_manifest["sequence"] != world_commit_restart_manifest_data["prior_sequence"]
+                or prior_manifest["revision"] != world_commit_restart_manifest_data["prior_revision"]
+                or prior_manifest["dimension"] != world_commit_restart_manifest_data["prior_dimension"]
+                or tuple(prior_manifest["position"]) != prior_position
+                or prior_manifest["after_block_id"] != world_commit_restart_manifest_data["prior_after_block_id"]
+                or prior_manifest["after_state_id"] != world_commit_restart_manifest_data["prior_after_state_id"]
+                or prior_manifest["region_file"] != prior_region.name
+                or world_identity.is_file() is False
+                or sha256_file(world_identity) != prior_manifest["world_identity_sha256"]
+                or prior_region.name != world_commit_restart_manifest_data["prior_region_file"]
+                or not prior_region.is_file()
+                or m3_region_chunk_payload_sha256(prior_region, prior_position)
+                != world_commit_restart_manifest_data["prior_region_chunk_sha256"]
+                or m3_region_chunk_block_name(prior_region, prior_position) != prior_manifest["after_block_id"]
+                or prior_region == region_file
+                or m3_region_chunk_payload_sha256(region_file, position)
+                != world_commit_restart_manifest_data["target_region_chunk_sha256"]
+                or m3_region_chunk_block_name(region_file, position)
+                != world_commit_restart_manifest_data["target_saved_block_id"]
+            ):
+                raise RuntimeError("M3 cross-target crash/restart manifests do not identify the exact saved A/B chunks")
+            world_commit_cross_target_prior_manifest_data = prior_manifest
+            world_commit_cross_target_prior_chunk_sha256 = world_commit_restart_manifest_data[
+                "prior_region_chunk_sha256"
+            ]
         print(
             f"M3_WORLD_COMMIT_CRASH_SCENARIO_REUSED position={position} "
             f"participant_sha256={world_commit_restart_manifest_data['participant_sha256']} "
@@ -4724,6 +5058,46 @@ def launch_scenario(
         java_tool_options = environment.get("JAVA_TOOL_OPTIONS", "").strip()
         if crash_option not in java_tool_options.split():
             environment["JAVA_TOOL_OPTIONS"] = f"{java_tool_options} {crash_option}".strip()
+    java_tool_options = environment.get("JAVA_TOOL_OPTIONS", "").split()
+    cross_target_property_names = (
+        "rsfabric.m3.crossTargetMarkerProbe",
+        "rsfabric.m3.crossTargetMarkerPosition",
+        "rsfabric.m3.crossTargetSeedBaseline",
+        "rsfabric.m3.testSerializerChunkUnloadedMap",
+    )
+    java_tool_options = [
+        option
+        for option in java_tool_options
+        if not any(option.startswith(f"-D{name}=") for name in cross_target_property_names)
+    ]
+    if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
+        if m3_world_commit_restart_phase in (
+            "cross-target-queued-crash",
+            "cross-target-region-write-crash",
+        ):
+            if world_commit_restart_manifest_data is None:
+                raise RuntimeError("M3 cross-target crash has no exact prior committed receipt manifest")
+            prior_position = tuple(world_commit_restart_manifest_data["position"])
+            marker_position = (prior_position[0] + 512, prior_position[1], prior_position[2])
+            seed_baseline = True
+        else:
+            if world_commit_restart_manifest_data is None:
+                raise RuntimeError("M3 cross-target reload has no exact pending target manifest")
+            marker_position = tuple(world_commit_restart_manifest_data["position"])
+            seed_baseline = False
+        java_tool_options.extend(
+            (
+                "-Drsfabric.m3.crossTargetMarkerProbe=true",
+                "-Drsfabric.m3.crossTargetMarkerPosition=" + ",".join(map(str, marker_position)),
+                f"-Drsfabric.m3.crossTargetSeedBaseline={'true' if seed_baseline else 'false'}",
+            )
+        )
+        if m3_world_commit_restart_phase == "cross-target-region-write-crash":
+            java_tool_options.append("-Drsfabric.m3.testSerializerChunkUnloadedMap=true")
+    if java_tool_options:
+        environment["JAVA_TOOL_OPTIONS"] = " ".join(java_tool_options)
+    else:
+        environment.pop("JAVA_TOOL_OPTIONS", None)
     environment.pop("RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE", None)
     if m3_rust_world_time_persistence_phase is not None:
         environment["RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_PROBE"] = "1"
@@ -5446,9 +5820,13 @@ def launch_scenario(
                                     "--fabric-server-budget",
                                 ]
                             )
-                            command.extend(
-                                ["--expect-block-update", ",".join(map(str, marker_position))]
+                            remote_cross_target = m3_cross_target_marker_is_remote(
+                                m3_world_commit_restart_phase
                             )
+                            if not remote_cross_target:
+                                command.extend(
+                                    ["--expect-block-update", ",".join(map(str, marker_position))]
+                                )
                         elif (
                             mode in ("m3-tick-gate", M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                             and (
@@ -6307,7 +6685,12 @@ def launch_scenario(
             m3_chunk_serializer_queued_crash
             and m3_player_action_durable_crash_phase != "queued-crash"
         ):
-            if not m3_queued_crash_evidence_matches(combined, process.returncode):
+            required_ticks = (
+                1 if m3_world_commit_restart_phase is not None
+                and m3_world_commit_restart_phase.startswith("cross-target-")
+                else 2
+            )
+            if not m3_queued_crash_evidence_matches(combined, process.returncode, required_ticks):
                 raise AssertionError(
                     "M3 queued marker write did not halt inside StorageIoWorker before its region write: "
                     f"exit={process.returncode} output={combined[-6000:]}"
@@ -6316,7 +6699,12 @@ def launch_scenario(
             m3_chunk_region_write_crash
             and m3_player_action_durable_crash_phase != "region-write-crash"
         ):
-            if not m3_region_write_crash_evidence_matches(combined, process.returncode):
+            required_ticks = (
+                1 if m3_world_commit_restart_phase is not None
+                and m3_world_commit_restart_phase.startswith("cross-target-")
+                else 2
+            )
+            if not m3_region_write_crash_evidence_matches(combined, process.returncode, required_ticks):
                 raise AssertionError(
                     "M3 region-write crash did not halt after worker completion and before participant promotion: "
                     f"exit={process.returncode} output={combined[-6000:]}"
@@ -6703,7 +7091,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != world_id
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") != 3
+                or participant_data.get("schema") != 4
                 or participant_data.get("committed_receipt") != ""
                 or pending_fields != rollback_fields
                 or pending_fields[2] != world_id
@@ -6804,7 +7192,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != pending_fields[2]
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") != 3
+                or participant_data.get("schema") != 4
                 or participant_data.get("committed_receipt") != ""
                 or not m3_startup_rollback_receipts_match(
                     pending_fields, rollback_fields, identity_data.get("world_id"), candidate
@@ -7644,6 +8032,166 @@ def launch_scenario(
                                 "M3 failed region-force restart did not promote the exact pending candidate "
                                 f"revision={manifest['revision']} evidence={promotion and promotion.group(0)}"
                             )
+                elif m3_world_commit_restart_phase in (
+                    "cross-target-queued-crash-reload",
+                    "cross-target-region-write-crash-reload",
+                ):
+                    manifest = world_commit_restart_manifest_data
+                    prior = world_commit_cross_target_prior_manifest_data
+                    if manifest is None or prior is None:
+                        raise AssertionError("M3 cross-target restart lost one of its exact A/B manifests")
+                    queued_discard = m3_world_commit_restart_phase == "cross-target-queued-crash-reload"
+                    expected_outcome = "discarded" if queued_discard else "promoted"
+                    expected_baseline = prior if queued_discard else {
+                        "world_id": manifest["world_id"],
+                        "sequence": manifest["sequence"],
+                        "revision": manifest["revision"],
+                        "dimension": "minecraft:overworld",
+                        "position": manifest["position"],
+                        "after_block_id": manifest["after_block_id"],
+                        "after_state_id": manifest["after_state_id"],
+                    }
+                    recovery = re.findall(
+                        r"RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=(discarded|promoted) "
+                        r"revision=(\d+) block=(\S+) region_file_force=true region_directory_force=true "
+                        r"participant_readback=true participant_file_force=true participant_directory_force=true "
+                        r"region_file_absent=false digest=([0-9a-f]{64}) world_id=(\S+) sequence=(\d+) "
+                        r"dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) before=(\S+) "
+                        r"before_state_id=(\d+) after=(\S+) after_state_id=(\d+)",
+                        combined,
+                    )
+                    recovery_line = recovery[0] if len(recovery) == 1 else None
+                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
+                    shutdown_unload_retries = [
+                        re.fullmatch(
+                            r"RS_FABRIC_M3_SHUTDOWN_CHUNK_UNLOADS_COMPLETED "
+                            r"dimension=(\S+) count=([1-9]\d*) remaining=0",
+                            line,
+                        )
+                        for line in m3_normalize_marker_lines(combined.splitlines())
+                    ]
+                    shutdown_unload_retry_completed = any(
+                        match is not None and match.group(1) == "minecraft:overworld"
+                        for match in shutdown_unload_retries
+                    )
+                    final_revision = int(final_commit.group("revision")) if final_commit else -1
+                    final_baseline_revision = (
+                        int(final_commit.group("baseline_revision")) if final_commit else -1
+                    )
+                    first_receipt_revision = int(first_receipt[3]) if first_receipt else -1
+                    expected_first_revision = manifest["revision"] + (0 if queued_discard else 1)
+                    target_region = m3_persistence_region_file(run_directory, tuple(manifest["position"]))
+                    prior_region = m3_persistence_region_file(run_directory, tuple(prior["position"]))
+                    try:
+                        final_participant_data = read_compressed_nbt(participant_file).get("data")
+                    except (OSError, ValueError, EOFError, json.JSONDecodeError):
+                        final_participant_data = None
+                    persisted_receipt_matches = durable_receipt is not None and m3_persisted_commit_matches(
+                        final_participant_data,
+                        {
+                            "world_id": manifest["world_id"],
+                            "sequence": int(durable_receipt[1]),
+                            "revision": final_revision,
+                            "dimension": "minecraft:overworld",
+                            "position": manifest["position"],
+                            "before_block_id": final_commit.group("before"),
+                            "before_state_id": int(final_commit.group("before_state_id")),
+                            "after_block_id": final_commit.group("after"),
+                            "after_state_id": int(final_commit.group("after_state_id")),
+                        },
+                    )
+                    # Recovery reports the committed receipt's block: A after discard, B after promotion.
+                    if (
+                        len(recovery) != 1
+                        or recovery_line is None
+                        or recovery_line[0] != expected_outcome
+                        or int(recovery_line[1]) != manifest["revision"]
+                        or recovery_line[2] != expected_baseline["after_block_id"]
+                        or recovery_line[4] != manifest["world_id"]
+                        or int(recovery_line[5]) != manifest["sequence"]
+                        or recovery_line[6] != "minecraft:overworld"
+                        or tuple(map(int, recovery_line[7:10])) != tuple(manifest["position"])
+                        or recovery_line[10] != manifest["before_block_id"]
+                        or int(recovery_line[11]) != manifest["before_state_id"]
+                        or recovery_line[12] != manifest["after_block_id"]
+                        or int(recovery_line[13]) != manifest["after_state_id"]
+                        or len(baseline_restored) != 1
+                        or len(baseline_accepted) != 1
+                        or int(baseline_accepted[0]) != expected_baseline["revision"]
+                        or restored is None
+                        or restored[0] != expected_baseline["world_id"]
+                        or int(restored[1]) != expected_baseline["sequence"]
+                        or int(restored[2]) != expected_baseline["revision"]
+                        or restored[3] != expected_baseline["dimension"]
+                        or tuple(map(int, restored[4:7])) != tuple(expected_baseline["position"])
+                        or restored[7] != expected_baseline["after_block_id"]
+                        or int(restored[8]) != expected_baseline["after_state_id"]
+                        or first_receipt is None
+                        or first_receipt[0] != manifest["world_id"]
+                        or first_receipt_revision != expected_first_revision
+                        or first_receipt[4] != "minecraft:overworld"
+                        or tuple(map(int, first_receipt[5:8])) != tuple(manifest["position"])
+                        or first_receipt[8]
+                        != ("minecraft:glass" if queued_discard else "minecraft:gold_block")
+                        or first_receipt[10] != "minecraft:gold_block"
+                        or final_commit is None
+                        or int(final_commit.group("sequence")) != java_acks
+                        or final_baseline_revision != expected_baseline["revision"]
+                        or final_revision != expected_baseline["revision"] + java_acks
+                        or final_commit.group("durable") != "true"
+                        or int(final_commit.group("durable_revision")) != final_revision
+                        or not shutdown_unload_retry_completed
+                        or len(durable_receipts) != 1
+                        or durable_receipt is None
+                        or durable_receipt[0] != manifest["world_id"]
+                        or int(durable_receipt[2]) != final_revision
+                        or tuple(map(int, durable_receipt[4:7])) != tuple(manifest["position"])
+                        or durable_receipt[7] != final_commit.group("after")
+                        or int(durable_receipt[8]) != int(final_commit.group("after_state_id"))
+                        or not persisted_receipt_matches
+                        or not target_region.is_file()
+                        or m3_region_chunk_block_name(target_region, tuple(manifest["position"]))
+                        != final_commit.group("after")
+                        or not prior_region.is_file()
+                        or m3_region_chunk_block_name(prior_region, tuple(prior["position"]))
+                        != prior["after_block_id"]
+                        or not markers_are_ordered(
+                            combined,
+                            (
+                                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome="
+                                + expected_outcome,
+                                "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome="
+                                + expected_outcome,
+                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=",
+                                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+                                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
+                            ),
+                        )
+                    ):
+                        raise AssertionError(
+                            "M3 cross-target restart did not reconcile B against its exact saved region while "
+                            "preserving or promoting A's committed baseline and draining its final guarded "
+                            "unload during shutdown: "
+                            f"outcome={expected_outcome} recovery={recovery} baseline={restored} "
+                            f"first_receipt={first_receipt} shutdown_unload="
+                            f"{[match.group(0) for match in shutdown_unload_retries if match]} "
+                            f"persisted_receipt_matches={persisted_receipt_matches} "
+                            f"final={final_commit and final_commit.groupdict()}"
+                        )
+                    participant_digest_after = sha256_file(participant_file)
+                    region_digest_after = sha256_file(target_region)
+                    print(
+                        f"M3_WORLD_COMMIT_CROSS_TARGET_RESTART_VERIFIED boundary="
+                        f"{manifest['crash_boundary']} outcome={expected_outcome} "
+                        f"prior_revision={prior['revision']} recovered_revision={manifest['revision']} "
+                        f"baseline_revision={expected_baseline['revision']} prior_position={prior['position']} "
+                        f"target_position={manifest['position']} target_recovery_block={recovery_line[2]} "
+                        f"final_revision={final_revision} final_block={final_commit.group('after')} "
+                        f"participant_sha256_before={manifest['participant_sha256']} "
+                        f"participant_sha256_after={participant_digest_after} region_sha256={region_digest_after}",
+                        flush=True,
+                    )
                 elif m3_world_commit_restart_phase == "region-write-crash-reload":
                     manifest = world_commit_restart_manifest_data
                     recovered_promotion = re.search(
@@ -8612,7 +9160,10 @@ def launch_scenario(
     # scenarios cannot produce the orderly post-Mixin report. Their restart
     # phases still run the normal observer validation.
     if (
-        m3_world_commit_restart_phase not in ("crash", "queued-crash", "region-write-crash")
+        m3_world_commit_restart_phase not in (
+            "crash", "queued-crash", "region-write-crash",
+            "cross-target-queued-crash", "cross-target-region-write-crash",
+        )
         and m3_player_action_durable_crash_phase not in (
             "queued-crash", "region-write-crash", "intermediate-air-crash",
             "startup-rollback-memory-crash", "startup-rollback-region-crash",
@@ -8889,7 +9440,7 @@ def launch_scenario(
                     ) from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") != 3
+                    or participant_data.get("schema") != 4
                     or not isinstance(participant_data.get("committed_receipt"), str)
                     or not isinstance(participant_data.get("pending_receipt"), str)
                     or not isinstance(participant_data.get("rollback_receipt"), str)
@@ -9084,7 +9635,7 @@ def launch_scenario(
             or pending_receipt[15] != commit_digest
             or rollback_receipt != pending_receipt
             or not isinstance(participant_data, dict)
-            or participant_data.get("schema") != 3
+            or participant_data.get("schema") != 4
             or participant_data.get("committed_receipt") != ""
         ):
             raise AssertionError(
@@ -9163,7 +9714,129 @@ def launch_scenario(
             f"playerdata_sha256={playerdata_digest} abrupt_halt=true",
             flush=True,
         )
-    if m3_world_commit_restart_phase in ("crash", "queued-crash", "region-write-crash"):
+    if m3_world_commit_restart_phase in (
+        "cross-target-queued-crash", "cross-target-region-write-crash"
+    ):
+        prior = world_commit_cross_target_prior_manifest_data
+        if prior is None or world_commit_cross_target_prior_chunk_sha256 is None:
+            raise AssertionError("M3 cross-target crash lost its exact prior committed chunk baseline")
+        boundary = "queued" if m3_world_commit_restart_phase == "cross-target-queued-crash" else "region-write"
+        if any(marker in combined for marker in (
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED",
+            "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED",
+        )):
+            raise AssertionError("M3 cross-target crash JVM performed an orderly save after its injected boundary")
+        position = m3_marker_position(seen)
+        expected_position = (prior["position"][0] + 512, prior["position"][1], prior["position"][2])
+        if position != expected_position:
+            raise AssertionError(
+                f"M3 cross-target marker did not advance by one MCA region: prior={prior['position']} "
+                f"actual={position} expected={expected_position}"
+            )
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        prior_position = tuple(prior["position"])
+        prior_region = m3_persistence_region_file(run_directory, prior_position)
+        target_region = m3_persistence_region_file(run_directory, position)
+        for path in (world_identity, participant_file, prior_region, target_region):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise AssertionError(f"M3 cross-target crash artifact is missing: {path}")
+        try:
+            prior_chunk_sha256_at_crash = validate_m3_cross_target_prior_chunk(
+                prior_region, target_region, prior
+            )
+        except ValueError as error:
+            raise AssertionError(
+                "M3 cross-target crash did not preserve the prior committed MCA block state"
+            ) from error
+        saved_target_block = m3_region_chunk_block_name(target_region, position)
+        expected_saved_target_block = "minecraft:glass" if boundary == "queued" else "minecraft:gold_block"
+        if saved_target_block != expected_saved_target_block:
+            raise AssertionError(
+                f"M3 {boundary} crash persisted the wrong B region state: "
+                f"block={saved_target_block} expected={expected_saved_target_block}"
+            )
+        if boundary == "region-write":
+            unloaded_probe = re.search(
+                r"RS_FABRIC_M3_UNLOADED_SERIALIZER_CALLBACK_PROBE position=(-?\d+),(-?\d+),(-?\d+) "
+                r"loaded_map_before=true loaded_map_during=false callback_chunk_retained=true",
+                combined,
+            )
+            if not unloaded_probe or tuple(map(int, unloaded_probe.groups())) != position:
+                raise AssertionError(
+                    "M3 region callback did not survive the exact chunk being hidden from the loaded-position map"
+                )
+        elif "RS_FABRIC_M3_UNLOADED_SERIALIZER_CALLBACK_PROBE" in combined:
+            raise AssertionError("M3 queued crash unexpectedly entered the serializer region-write callback")
+        try:
+            identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+            participant_data = read_compressed_nbt(participant_file).get("data")
+            pending = validate_m3_cross_target_crash_receipts(participant_data, prior, position)
+        except (OSError, ValueError, EOFError, json.JSONDecodeError) as error:
+            raise AssertionError(f"M3 cross-target crash participant has an invalid exact A/B WAL: {error}") from error
+        first_receipt_matches = m3_cross_target_first_receipt_matches(combined, pending, position)
+        if (
+            not isinstance(identity_data, dict)
+            or identity_data.get("world_id") != prior["world_id"]
+            or sha256_file(world_identity) != prior["world_identity_sha256"]
+            or not first_receipt_matches
+        ):
+            raise AssertionError(
+                "M3 cross-target crash receipt does not extend the committed A receipt at target B: "
+                f"prior={prior} pending={pending} receipt_matches={first_receipt_matches}"
+            )
+        manifest = {
+            "schema": 2,
+            "world_id": pending["world_id"],
+            "sequence": pending["sequence"],
+            "revision": pending["revision"],
+            "position": list(position),
+            "before_block_id": pending["before_block_id"],
+            "before_state_id": pending["before_state_id"],
+            "after_block_id": pending["after_block_id"],
+            "after_state_id": pending["after_state_id"],
+            "world_identity_sha256": sha256_file(world_identity),
+            "participant_sha256": sha256_file(participant_file),
+            "region_file": target_region.name,
+            "region_sha256": sha256_file(target_region),
+            "crash_boundary": boundary,
+            "prior_position": list(prior_position),
+            "prior_sequence": prior["sequence"],
+            "prior_revision": prior["revision"],
+            "prior_dimension": prior["dimension"],
+            "prior_after_block_id": prior["after_block_id"],
+            "prior_after_state_id": prior["after_state_id"],
+            "prior_region_file": prior_region.name,
+            "prior_region_chunk_sha256": prior_chunk_sha256_at_crash,
+            "target_region_chunk_sha256": m3_region_chunk_payload_sha256(target_region, position),
+            "target_saved_block_id": saved_target_block,
+        }
+        manifest_name = (
+            ".rs-fabric-m3-world-commit-queued-crash.json"
+            if boundary == "queued"
+            else ".rs-fabric-m3-world-commit-region-write-crash.json"
+        )
+        manifest_path = run_directory / manifest_name
+        temporary_manifest = manifest_path.with_suffix(".json.tmp")
+        for path in (manifest_path, temporary_manifest):
+            reject_symlink_path(cache_root, path)
+        if manifest_path.exists() or temporary_manifest.exists():
+            raise RuntimeError(f"refusing to overwrite M3 cross-target crash evidence: {manifest_path}")
+        temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+        temporary_manifest.replace(manifest_path)
+        print(
+            f"M3_WORLD_COMMIT_CROSS_TARGET_CRASH_VALIDATED boundary={boundary} "
+            f"prior_revision={prior['revision']} pending_revision={pending['revision']} "
+            f"prior_position={prior_position} prior_block={prior['after_block_id']} "
+            f"target_position={position} target_saved_block={saved_target_block} "
+            f"participant_sha256={manifest['participant_sha256']} "
+            f"prior_region_chunk_sha256={manifest['prior_region_chunk_sha256']} "
+            f"target_region_chunk_sha256={manifest['target_region_chunk_sha256']}",
+            flush=True,
+        )
+    elif m3_world_commit_restart_phase in ("crash", "queued-crash", "region-write-crash"):
         if m3_world_commit_restart_phase == "crash" and (
             "RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE_CRASH_RESTART_HALT exit=73 retry_attempted=false"
             not in combined
@@ -9223,7 +9896,7 @@ def launch_scenario(
         rollback_world_position = tuple(map(int, rollback_receipt[8:11]))
         if (
             not isinstance(participant_data, dict)
-            or participant_data.get("schema") != 3
+            or participant_data.get("schema") != 4
             or participant_data.get("committed_receipt") != ""
             or pending_receipt[2] != first_receipt.group(1)
             or pending_receipt[5:7] != ["2", "2"]
@@ -9318,7 +9991,7 @@ def launch_scenario(
                     raise AssertionError(f"M3 failed region-force participant has no valid pending WAL: {error}") from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") != 3
+                    or participant_data.get("schema") != 4
                     or pending[2] != world_commit_restart_seed_data["world_id"]
                     or int(pending[5]) != world_commit_restart_seed_data["sequence"]
                     or int(pending[6]) != world_commit_restart_seed_data["revision"]
@@ -9593,6 +10266,7 @@ def selected_smoke_modes(
     m3_player_queue_byte_overflow=False,
     m3_chunk_serializer_failure=False,
     m3_world_commit_restart=False,
+    m3_world_commit_cross_target_crash_recovery=False,
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
@@ -9608,6 +10282,28 @@ def selected_smoke_modes(
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
 ):
+    if m3_world_commit_cross_target_crash_recovery:
+        conflicts = sorted(
+            name
+            for name, enabled in locals().items()
+            if name.startswith("m3_")
+            and enabled
+            and name not in ("m3_tick_gate", "m3_world_commit_cross_target_crash_recovery")
+        )
+        if any((
+            include_phase5,
+            include_phase6,
+            include_phase7,
+            include_phase10,
+            include_phase11,
+            include_phase8_runtime_guard,
+            phase10_only,
+            phase11_only,
+        )) or conflicts:
+            raise ValueError(
+                "M3 cross-target crash recovery is an isolated scenario; conflicting options: "
+                + ", ".join(conflicts or ("Phase 5–11 selection",))
+            )
     if m3_rust_world_time_finish_failure and m3_rust_world_time_disconnect_save:
         raise ValueError("world-time finish-failure and disconnect-save probes are mutually exclusive")
     if m3_rust_world_time_state_divergence and (
@@ -9669,6 +10365,7 @@ def selected_smoke_modes(
         or m3_rust_player_action_durable_crash_recovery
         or m3_rust_player_action_durable_fabric_mod_commit
         or m3_world_commit_restart
+        or m3_world_commit_cross_target_crash_recovery
         or m3_chunk_serializer_crash_restart
         or m3_region_force_failure_restart
         or m3_region_worker_failure_restart
@@ -9700,7 +10397,16 @@ def selected_smoke_modes(
         ):
             raise ValueError("M3 tick-gate modes run as isolated scenarios")
         modes = []
-        if m3_rust_world_time_persistence:
+        if m3_world_commit_cross_target_crash_recovery:
+            modes.extend((
+                M3_WORLD_COMMIT_RESTART_SEED_MODE,
+                M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
+                M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_RELOAD_MODE,
+                M3_WORLD_COMMIT_RESTART_SEED_MODE,
+                M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
+                M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_RELOAD_MODE,
+            ))
+        elif m3_rust_world_time_persistence:
             modes.extend((M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE, M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE))
         elif m3_rust_world_time_failure_reload or m3_rust_world_time_state_divergence:
             modes.extend((M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE, M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE))
@@ -9820,6 +10526,15 @@ def selected_smoke_modes(
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
         ):
             raise ValueError("Rust durable player-action crash recovery runs as an isolated M3 scenario")
+        if m3_world_commit_cross_target_crash_recovery and tuple(modes) != (
+            M3_WORLD_COMMIT_RESTART_SEED_MODE,
+            M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
+            M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_RELOAD_MODE,
+            M3_WORLD_COMMIT_RESTART_SEED_MODE,
+            M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
+            M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_RELOAD_MODE,
+        ):
+            raise ValueError("M3 cross-target crash recovery runs as an isolated M3 scenario")
         return tuple(modes)
     if phase11_only:
         if not include_phase11:
@@ -9882,6 +10597,7 @@ def run_smoke(
     m3_java_world_authority_ticks=False,
     m3_chunk_serializer_failure=False,
     m3_world_commit_restart=False,
+    m3_world_commit_cross_target_crash_recovery=False,
     m3_chunk_serializer_crash_restart=False,
     m3_region_force_failure_restart=False,
     m3_region_worker_failure_restart=False,
@@ -9933,6 +10649,7 @@ def run_smoke(
         m3_player_queue_byte_overflow,
         m3_chunk_serializer_failure,
         m3_world_commit_restart,
+        m3_world_commit_cross_target_crash_recovery,
         m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart,
         m3_region_worker_failure_restart,
@@ -10167,6 +10884,12 @@ def run_smoke(
         m3_world_commit_restart_phase = (
             "seed" if mode == M3_WORLD_COMMIT_RESTART_SEED_MODE
             else "reload" if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
+            else "cross-target-queued-crash" if mode == M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE
+            else "cross-target-queued-crash-reload" if mode == M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_RELOAD_MODE
+            else "cross-target-region-write-crash"
+            if mode == M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE
+            else "cross-target-region-write-crash-reload"
+            if mode == M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_RELOAD_MODE
             else "crash" if mode == M3_WORLD_COMMIT_CRASH_MODE
             else "crash-reload" if mode == M3_WORLD_COMMIT_CRASH_RELOAD_MODE
             else "queued-crash" if mode == M3_WORLD_COMMIT_QUEUED_CRASH_MODE
@@ -10238,6 +10961,8 @@ def run_smoke(
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
                     M3_WORLD_COMMIT_RESTART_SEED_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
                     M3_WORLD_COMMIT_CRASH_MODE,
                     M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
                     M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
@@ -10271,7 +10996,13 @@ def run_smoke(
                 else m3_rust_world_time_persistence_run_directory
                 if mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE
                 else m3_world_commit_restart_run_directory
-                if mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
+                if mode in (
+                    M3_WORLD_COMMIT_RESTART_RELOAD_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_RELOAD_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_RELOAD_MODE,
+                )
                 else m3_world_commit_crash_run_directory
                 if mode == M3_WORLD_COMMIT_CRASH_RELOAD_MODE
                 else m3_world_commit_queued_crash_run_directory
@@ -10320,10 +11051,18 @@ def run_smoke(
             m3_chunk_serializer_failure=(m3_chunk_serializer_failure and mode == "m3-tick-gate"),
             m3_chunk_serializer_crash=(mode == M3_WORLD_COMMIT_CRASH_MODE),
             m3_chunk_serializer_queued_crash=(
-                mode in (M3_WORLD_COMMIT_QUEUED_CRASH_MODE, M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE)
+                mode in (
+                    M3_WORLD_COMMIT_QUEUED_CRASH_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_QUEUED_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE,
+                )
             ),
             m3_chunk_region_write_crash=(
-                mode in (M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE, M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE)
+                mode in (
+                    M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
+                    M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
+                )
             ),
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
             m3_region_worker_failure=(mode == M3_WORLD_COMMIT_WORKER_FAILURE_MODE),
@@ -10444,6 +11183,8 @@ def run_smoke(
         print("M3_PLAYER_PERSISTENCE_SAVE_RESTART_RELOAD_PROTOCOL_OK")
     elif m3_rust_world_time_persistence:
         print("M3_RUST_WORLD_TIME_PERSISTENCE_SAVE_JAVA_RESTART_RELOAD_PROTOCOL_OK")
+    elif m3_world_commit_cross_target_crash_recovery:
+        print("M3_WORLD_COMMIT_CROSS_TARGET_CRASH_RECOVERY_REAL_MINECRAFT_OK")
     elif m3_rust_player_action_durable_crash_recovery:
         print("M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
@@ -10533,6 +11274,14 @@ if __name__ == "__main__":
         "--m3-world-commit-restart",
         action="store_true",
         help="save an applied Rust marker receipt, restart the same Minecraft world, restore its checksummed revision, and continue from it",
+    )
+    parser.add_argument(
+        "--m3-world-commit-cross-target-crash-recovery",
+        action="store_true",
+        help=(
+            "preserve a committed marker at A, inject crashes at B before and after its region write, "
+            "then restart the same real Minecraft world and prove A preservation plus B discard/promotion"
+        ),
     )
     parser.add_argument(
         "--m3-region-force-failure-restart",
@@ -10746,6 +11495,7 @@ if __name__ == "__main__":
             or arguments.m3_rust_world_time_disconnect_failure
             or arguments.m3_rust_world_time_failure_reload
             or arguments.m3_rust_world_time_persistence
+            or arguments.m3_world_commit_cross_target_crash_recovery
         ),
         m3_tick_gate_deny=arguments.m3_tick_gate_deny,
         m3_rust_player_session=arguments.m3_rust_player_session,
@@ -10797,6 +11547,7 @@ if __name__ == "__main__":
         m3_prestart_transport_failure=arguments.m3_prestart_transport_failure,
         m3_chunk_serializer_failure=arguments.m3_chunk_serializer_failure,
         m3_world_commit_restart=arguments.m3_world_commit_restart,
+        m3_world_commit_cross_target_crash_recovery=arguments.m3_world_commit_cross_target_crash_recovery,
         m3_chunk_serializer_crash_restart=arguments.m3_chunk_serializer_crash_restart,
         m3_region_force_failure_restart=arguments.m3_region_force_failure_restart,
         m3_region_worker_failure_restart=arguments.m3_region_worker_failure_retry_restart,

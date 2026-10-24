@@ -76,7 +76,13 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                 || !world.isChunkLoaded(chunk.getPos().x, chunk.getPos().z)) {
             throw new IllegalStateException("M3 exact chunk save must run on the server thread for a loaded chunk");
         }
-        return rsfabric$saveChunk(chunk);
+        boolean saved = rsfabric$saveChunk(chunk);
+        if (saved) {
+            // Vanilla's save method only enqueues setNbt on StorageIoWorker and discards
+            // its future. This API promises a completed write, so join that worker here.
+            ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
+        }
+        return saved;
     }
 
     @Inject(
@@ -111,8 +117,9 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                     M3WorldCommitPersistentState.persistPendingBeforeChunkSave(world.getServer(), world, chunk);
                 } catch (RuntimeException error) {
                     System.err.printf(
-                            "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=write-ahead-intent-failed error=%s%n",
-                            error.getClass().getName());
+                            "RS_FABRIC_M3_CHUNK_SAVE_BLOCKED reason=write-ahead-intent-failed error=%s detail=%s%n",
+                            error.getClass().getName(),
+                            String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '));
                     world.getServer().stop(false);
                     callbackInfo.setReturnValue(false);
                 }
@@ -244,40 +251,44 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             require = 1,
             expect = 1)
     private void rsfabric$recordGuardedChunkSaveResult(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
-        boolean saved = callbackInfo.getReturnValueZ();
-        // Vanilla converts serializer failures to a false result; record that exact result here.
-        boolean guarded = M3GuardedChunkSaveResult.complete(
-                world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
-        if (!saved) {
-            if (guarded
-                    && M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(
-                            world.getServer(), world, chunk)) {
+        try {
+            boolean saved = callbackInfo.getReturnValueZ();
+            // Vanilla converts serializer failures to a false result; record that exact result here.
+            boolean guarded = M3GuardedChunkSaveResult.complete(
+                    world.getServer(), world, chunk.getPos().toLong(), saved, chunk::setNeedsSaving);
+            if (!saved) {
+                if (guarded
+                        && M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(
+                                world.getServer(), world, chunk)) {
+                    System.err.printf(
+                            "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RETAINED chunk_x=%d chunk_z=%d "
+                                    + "vanilla_save_completed=false dirty=true retry_protected=true%n",
+                            chunk.getPos().x,
+                            chunk.getPos().z);
+                }
+                return;
+            }
+            if (!guarded) {
+                return;
+            }
+            if (M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(world.getServer(), world, chunk)) {
                 System.err.printf(
-                        "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RETAINED chunk_x=%d chunk_z=%d "
-                                + "vanilla_save_completed=false dirty=true retry_protected=true%n",
+                        "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED chunk_x=%d chunk_z=%d "
+                                + "vanilla_save_completed=true durable_receipt=false restart_reconciliation_required=true%n",
                         chunk.getPos().x,
                         chunk.getPos().z);
+                return;
             }
-            return;
-        }
-        if (!guarded) {
-            return;
-        }
-        if (M3WorldCommitPersistentState.hasLatchedRegionWriteFailure(world.getServer(), world, chunk)) {
-            System.err.printf(
-                    "RS_FABRIC_M3_REGION_WRITE_FAILURE_SAVE_RELEASED chunk_x=%d chunk_z=%d "
-                            + "vanilla_save_completed=true durable_receipt=false restart_reconciliation_required=true%n",
-                    chunk.getPos().x,
-                    chunk.getPos().z);
-            return;
-        }
-        try {
-            M3WorldCommitPersistentState.recordSuccessfulChunkSave(world.getServer(), world, chunk);
-        } catch (RuntimeException error) {
-            System.err.printf(
-                    "RS_FABRIC_M3_CHUNK_SAVE_PARTICIPANT_FAILED error=%s%n",
-                    error.getClass().getName());
-            world.getServer().stop(false);
+            try {
+                M3WorldCommitPersistentState.recordSuccessfulChunkSave(world.getServer(), world, chunk);
+            } catch (RuntimeException error) {
+                System.err.printf(
+                        "RS_FABRIC_M3_CHUNK_SAVE_PARTICIPANT_FAILED error=%s%n",
+                        error.getClass().getName());
+                world.getServer().stop(false);
+            }
+        } finally {
+            M3WorldCommitPersistentState.endTestSerializerChunkUnloadedMapProbe();
         }
     }
 
@@ -319,6 +330,35 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
                         world.getServer(), world, guardedChunkPos));
         if (deferred) {
             callbackInfo.cancel();
+        }
+    }
+
+    @Inject(
+            method = "tick(Ljava/util/function/BooleanSupplier;)V",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$retryDeferredChunkUnloadsDuringShutdown(
+            java.util.function.BooleanSupplier shouldKeepTicking, CallbackInfo callbackInfo) {
+        if (world.getServer().isSaving()) {
+            // Vanilla shutdown drains chunk tickets with storage ticks after the final M3 ACK.
+            // An unload deferred during that pass cannot wait for another ACK, so retry the exact
+            // guarded save and callback at the same safe boundary while shutdown owns the server.
+            M3DeferredChunkUnloadQueue<M3PendingChunkUnload> pending = rsfabric$deferredChunkUnloads;
+            int before = pending == null ? 0 : pending.size();
+            if (before == 0) {
+                return;
+            }
+            rsfabric$retryDeferredChunkUnloads();
+            pending = rsfabric$deferredChunkUnloads;
+            int remaining = pending == null ? 0 : pending.size();
+            if (remaining < before) {
+                System.out.printf(
+                        "RS_FABRIC_M3_SHUTDOWN_CHUNK_UNLOADS_COMPLETED dimension=%s count=%d remaining=%d%n",
+                        world.getRegistryKey().getValue(),
+                        before - remaining,
+                        remaining);
+            }
         }
     }
 

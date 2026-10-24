@@ -43,6 +43,9 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
+    private static final String CROSS_TARGET_MARKER_PROBE = "rsfabric.m3.crossTargetMarkerProbe";
+    private static final String CROSS_TARGET_MARKER_POSITION = "rsfabric.m3.crossTargetMarkerPosition";
+    private static final String CROSS_TARGET_SEED_BASELINE = "rsfabric.m3.crossTargetSeedBaseline";
     private static final String JAVA_WORLD_AUTHORITY = "rsfabric.m3.javaWorldAuthority";
     private static final String RUST_WORLD_TIME = "rsfabric.m3.rustWorldTime";
     private static final String WORLD_TIME_FINISH_FAILURE_SEQUENCE =
@@ -255,14 +258,30 @@ public final class M3TickTransactionApplier {
         if (world == null) {
             throw new IllegalStateException("M3 marker fixture has no overworld");
         }
-        BlockPos spawn = world.getSpawnPos();
-        BlockPos position = new BlockPos(spawn.getX(), 80, spawn.getZ());
-        if (position.getX() == 0 && position.getZ() == 0) {
-            position = position.add(1, 0, 0);
+        BlockPos position;
+        if (Boolean.getBoolean(CROSS_TARGET_MARKER_PROBE)) {
+            position = parseCrossTargetMarkerPosition(System.getProperty(CROSS_TARGET_MARKER_POSITION));
+        } else {
+            BlockPos spawn = world.getSpawnPos();
+            position = new BlockPos(spawn.getX(), 80, spawn.getZ());
+            if (position.getX() == 0 && position.getZ() == 0) {
+                position = position.add(1, 0, 0);
+            }
         }
         persistencePosition = null;
         if (!world.isInBuildLimit(position) || !world.getWorldBorder().contains(position)) {
             throw new IllegalStateException("M3 marker fixture position is outside the overworld build bounds");
+        }
+        if (Boolean.getBoolean(CROSS_TARGET_MARKER_PROBE)) {
+            // This storage-only fixture deliberately writes to a distant MCA region. Keep its
+            // chunk ticket stable across the crash/restart boundary instead of letting spawn
+            // view-distance churn an unrelated target chunk during the tick-gate shutdown.
+            ChunkPos crossTargetChunk = new ChunkPos(position);
+            world.getChunkManager().setChunkForced(crossTargetChunk, true);
+            System.out.printf(
+                    "RS_FABRIC_M3_CROSS_TARGET_MARKER_FORCED chunk_x=%d chunk_z=%d%n",
+                    crossTargetChunk.x,
+                    crossTargetChunk.z);
         }
         world.getChunk(position.getX() >> 4, position.getZ() >> 4);
         if (!world.isChunkLoaded(position)) {
@@ -332,6 +351,24 @@ public final class M3TickTransactionApplier {
         interactionPosition = null;
         reportPlayerInteractionExpectedBlockStates();
         return position;
+    }
+
+    private static BlockPos parseCrossTargetMarkerPosition(String value) {
+        if (value == null) {
+            throw new IllegalStateException("M3 cross-target marker probe has no exact x,y,z position");
+        }
+        String[] coordinates = value.split(",", -1);
+        if (coordinates.length != 3) {
+            throw new IllegalStateException("M3 cross-target marker position must be an x,y,z triplet");
+        }
+        try {
+            return new BlockPos(
+                    Integer.parseInt(coordinates[0]),
+                    Integer.parseInt(coordinates[1]),
+                    Integer.parseInt(coordinates[2]));
+        } catch (NumberFormatException error) {
+            throw new IllegalStateException("M3 cross-target marker contains a non-integer coordinate", error);
+        }
     }
 
     /** Reports registry IDs needed before a Rust-bound player can be opened by the smoke client. */
