@@ -1,0 +1,9 @@
+# M3 durable player-action recovery progress — 2026-10-24
+
+PR #172 head `41d7b85d4436705bf782a2ced0183b7df584f6f9` / tree `19fac37cf782be03c0cbdf0f220def85c798fa19` received an independent strict review: **9/10, zero actionable findings**. The reviewer considered the narrow change merge-ready and recommended reviewing the combined PR #171 head before stack integration. The evidence-only follow-up changes PR #172's head and requires a fresh exact-head review.
+
+The unchanged tested product tree is `2b3739e02b89f927629a59c3fbd7d1768e35118c`. A fresh Gradle run completed **327 tests / 51 suites / zero failures, errors, or skips**. Suite-by-suite counts and durations are in [`m3-crash-recovery-gradle-suite-summary.json`](m3-crash-recovery-gradle-suite-summary.json). Raw XML is stored outside the worktree at `/home/nico/.cache/rs-fabric-goal-m3/evidence/m3-crash-recovery-gradle-results-r7.zip` (SHA-256 `268655729e88e9197e8f9afeb67b02aa894a0665309c78957aeb6bc8ae2670ff`). The Gradle log SHA-256 is `46e004d6581b02aeff3a021f651008cdbbc1fab8c62de0bf78b31e6a5a2b77fb`; Python and Rust feature-path evidence and real Minecraft crash/restart results remain recorded in [`m3-player-action-crash-recovery-final.json`](m3-player-action-crash-recovery-final.json).
+
+Gradle clean passed after archiving the XML; generated `build` and the 57 MiB project `.gradle` cache were removed. The earlier 3.9 GiB Cargo target had been cleaned. The ambiguous untracked `fabric-frontend/logs/` directory was preserved. No large output was placed in `/tmp`.
+
+PR #172 remains stacked on PR #171; the docs/evidence head must be independently reviewed, then the combined PR #171 exact head must be strictly reviewed before merge to `main`. This fixture does not close M3 acceptance. Production Rust physical writes, sole production World Authority, general Fabric/Mixin/Create compatibility, and M4–M12 remain open. The long Goal remains active.
