@@ -1,5 +1,5 @@
 {
-  "captured_at_utc": "2026-10-24T11:40:36Z",
+  "captured_at_utc": "2026-10-24T11:42:52Z",
   "repository_visibility": "private",
   "branch": "goal/m3-rust-world-authority-production",
   "base_commit": "2998e7e171217082e18a201b34a5eda86004035c",
@@ -592,5 +592,22 @@
     "rs_fabric_shared_cache_bytes_after_cleanup": 4677577348,
     "unregistered_pr84_fixture_directory_bytes_preserved": 14014040,
     "old_mount_references_in_historical_docs": "Historical evidence only; not used for commands"
+  },
+  "pull_request": {
+    "number": 173,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/173",
+    "repository_visibility": "PRIVATE",
+    "state": "OPEN",
+    "draft": true,
+    "base_branch": "main",
+    "base_commit": "2998e7e171217082e18a201b34a5eda86004035c",
+    "branch": "goal/m3-rust-world-authority-production",
+    "initial_pushed_head": "14931472c60980b6a26e6e18b33304b8606af9d4",
+    "initial_pushed_tree": "83ba98780a36337fb41439abcd0b067185dddc81",
+    "product_source_commit": "b973f4ab32fbc18f0282b15254dae63dcdbc8e04",
+    "mergeable_at_capture": true,
+    "review_status": "independent strict review pending for final pushed head",
+    "hosted_checks_reported": 0,
+    "branch_actions_runs_reported": 0
   }
 }
