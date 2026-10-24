@@ -180,6 +180,29 @@
       ],
       "manually_dispatched_or_rerun": false
     },
-    "review_corrections_at_capture": "Corrected evidence/ledger files are updated in the local worktree; the corrected PR head still requires a fresh independent review."
+    "independent_reviews": [
+      {
+        "head": "94169686d77f578b67fea899ddd8171f6078fbc4",
+        "tree": "01d05de5e035e42d4a1d379d55d2c342f7fb1180",
+        "score_out_of_10": 6,
+        "findings": [
+          "P2: Rust default-test log SHA-256 was mistyped.",
+          "P2: PR/workspace state was stale after PR creation.",
+          "P2: Gradle aggregate counts lacked retained JUnit evidence."
+        ],
+        "product_code_findings": [],
+        "resolution": "The digest and PR/workspace state were corrected; Gradle XML was recaptured and per-suite hashes were retained."
+      },
+      {
+        "head": "bd9c4939b57de6ff3c6aef934769f37d53067484",
+        "tree": "91c73b40420e126703af79ac2bb08f13a9f29e4b",
+        "score_out_of_10": 7,
+        "findings": [
+          "P2: The ledger described the already-completed evidence/head update in future tense."
+        ],
+        "product_code_findings": [],
+        "resolution": "This documentation update changes the completed work to past tense and records the reviewed head/tree. A fresh independent review of the resulting pushed head is required before merge."
+      }
+    ]
   }
 }
