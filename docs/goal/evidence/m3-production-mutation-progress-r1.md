@@ -1,4 +1,5 @@
-# M3 mutation persistence progress — 2026-10-24
+# M3 mutation persistence progress r1 — 2026-10-24 (historical initial checkpoint)
+> Historical checkpoint for source commit `1486ec08b90d0d3e10c687175aafe95155186d86`; superseded by `m3-production-mutation-progress-r2.md` and the current exact-head evidence in `VERIFICATION.md`. Its test totals and “no live cross-target restart yet” statements describe only that earlier checkpoint.
 
 - Private Draft PR: [#177](https://github.com/nico2525nn/rs-fabric/pull/177)
 - Base `main`: `fea8a68382cbe8490947a6ef5d279768ff307abc`
