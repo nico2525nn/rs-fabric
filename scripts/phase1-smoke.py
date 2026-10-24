@@ -23,6 +23,7 @@ PLAYER_INVENTORY_WINDOW_ID = 0
 PLAYER_INVENTORY_SCREEN_SLOT_ZERO = 36
 PLAYER_INVENTORY_SCREEN_SLOT_COUNT = 46
 PLAYER_ACTION_PACKET_ID = 29  # Minecraft 1.20.1 / Protocol 763 serverbound Play packet.
+UPDATE_SELECTED_SLOT_PACKET_ID = 40  # Pinned NetworkState.PLAY serverbound registry.
 PLAYER_ACTION_RESPONSE_PACKET_ID = 6  # Minecraft 1.20.1 / Protocol 763 clientbound Play packet.
 MAX_RESPONSE_CHUNK_COUNT = 512
 MAX_TOTAL_RESPONSE_BODY_BYTES = 64 * 1024 * 1024
@@ -319,6 +320,12 @@ def player_action_payload(action, position, direction, sequence):
     )
 
 
+def selected_hotbar_slot_payload(slot):
+    if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot <= 8:
+        raise ValueError("Protocol 763 selected hotbar slot must be between 0 and 8")
+    return struct.pack(">h", slot)
+
+
 def player_action_target_from_view(position, rotation):
     if len(position) != 3 or len(rotation) != 2:
         raise ValueError("M3 player view requires a position triple and yaw/pitch pair")
@@ -348,6 +355,7 @@ def perform_m3_player_block_break(
     initial_block_updates=None,
     expected_final_state_id=0,
     allow_abrupt_disconnect=False,
+    select_hotbar_slot=None,
 ):
     if len(position) != 3 or not all(isinstance(value, int) for value in position):
         raise ValueError("M3 player break target must be an x,y,z integer triple")
@@ -371,6 +379,21 @@ def perform_m3_player_block_break(
     if distance_squared > 36.0:
         raise ValueError(
             f"M3 player break target {position} is outside the six-block server reach from {spawn_position}"
+        )
+
+    if select_hotbar_slot is not None:
+        selected_slot_payload = selected_hotbar_slot_payload(select_hotbar_slot)
+        send_play_packet(
+            sock,
+            UPDATE_SELECTED_SLOT_PACKET_ID,
+            selected_slot_payload,
+            compression_enabled,
+            compression_threshold,
+        )
+        print(
+            f"M3_CLIENT_HOTBAR_SLOT_SELECTED slot={select_hotbar_slot} "
+            f"packet_id={UPDATE_SELECTED_SLOT_PACKET_ID} exact_protocol=true",
+            flush=True,
         )
 
     send_play_packet(
@@ -685,6 +708,7 @@ def verify_login_and_chunks(
     break_block_position=None,
     break_block_state_id=None,
     break_block_final_state_id=0,
+    break_block_select_hotbar_slot=None,
     allow_abrupt_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
@@ -956,6 +980,7 @@ def verify_login_and_chunks(
                 player_action_block_updates,
                 expected_final_state_id=break_block_final_state_id,
                 allow_abrupt_disconnect=allow_abrupt_disconnect,
+                select_hotbar_slot=break_block_select_hotbar_slot,
             )
         if m3_queue_overflow_packet_count is not None:
             burst = m3_player_action_overflow_burst(
@@ -1126,6 +1151,11 @@ def main():
         help="exact final protocol block-state ID expected after a Fabric callback handles the M3 break",
     )
     parser.add_argument(
+        "--m3-select-hotbar-slot",
+        type=int,
+        help="send an exact Protocol 763 selected-slot update before the M3 block break",
+    )
+    parser.add_argument(
         "--m3-break-allow-abrupt-disconnect",
         action="store_true",
         help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
@@ -1229,6 +1259,10 @@ def main():
         break_block_position is None or not 0 <= args.m3_break_final_state_id <= 1_048_575
     ):
         raise SystemExit("--m3-break-final-state-id requires --m3-break-block and a bounded state ID")
+    if args.m3_select_hotbar_slot is not None and (
+        break_block_position is None or not 0 <= args.m3_select_hotbar_slot <= 8
+    ):
+        raise SystemExit("--m3-select-hotbar-slot requires --m3-break-block and a slot between 0 and 8")
     if args.m3_break_allow_abrupt_disconnect and break_block_position is None:
         raise SystemExit("--m3-break-allow-abrupt-disconnect requires --m3-break-block")
     if len({
@@ -1272,6 +1306,7 @@ def main():
             break_block_final_state_id=(
                 0 if args.m3_break_final_state_id is None else args.m3_break_final_state_id
             ),
+            break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
