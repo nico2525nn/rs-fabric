@@ -20,6 +20,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
 
@@ -154,7 +155,17 @@ public final class Phase4EventProbeMod implements ModInitializer {
             } else {
                 BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
                 if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
-                    M3WorldCommitPersistentState.restoreBaseline(server, markerPosition);
+                    BlockPos pendingPosition = M3WorldCommitPersistentState.pendingCommitPosition(server);
+                    M3WorldCommitPersistentState.restoreBaseline(
+                            server, pendingPosition == null ? markerPosition : pendingPosition);
+                    if (Boolean.getBoolean("rsfabric.m3.crossTargetSeedBaseline")) {
+                        ServerWorld world = server.getOverworld();
+                        M3WorldCommitPersistentState.persistCrossTargetMarkerBaselineForTest(
+                                server,
+                                world,
+                                markerPosition,
+                                world.getChunk(markerPosition.getX() >> 4, markerPosition.getZ() >> 4));
+                    }
                     Object registered = invokeBridge(
                             "registerM3MarkerPosition",
                             new Class<?>[] {Object.class, int.class, int.class, int.class},

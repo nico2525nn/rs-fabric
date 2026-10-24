@@ -133,6 +133,25 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void durableReadbackRejectsAStalePendingReceiptEvenWhenItMatchesTheExpectedSnapshot() {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000034");
+        M3WorldCommitPersistentState.Snapshot oldCommitted = linkedSnapshot(
+                epoch, 53, 53, "minecraft:iron_block", 2092, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot rollback = linkedSnapshot(
+                epoch, 54, 54, "minecraft:gold_block", 2091, "minecraft:iron_block", 2092);
+        M3WorldCommitPersistentState.Snapshot expected = linkedSnapshot(
+                epoch, 235, 235, "minecraft:iron_block", 2092, "minecraft:gold_block", 2091);
+
+        M3WorldCommitPersistentState staleWal = M3WorldCommitPersistentState.fromNbt(
+                nbtV4(oldCommitted.encode(), expected.encode(), rollback.encode()));
+        assertFalse(M3WorldCommitPersistentState.hasExactCommittedReceipt(staleWal, expected));
+
+        M3WorldCommitPersistentState committed = M3WorldCommitPersistentState.fromNbt(
+                nbtV4(expected.encode(), "", ""));
+        assertTrue(M3WorldCommitPersistentState.hasExactCommittedReceipt(committed, expected));
+    }
+
+    @Test
     void legacyReceiptLoadsAsUncommittedIntentForLiveChunkReconciliation() {
         String legacyReceipt = snapshot(4, 19, "minecraft:glass", "minecraft:gold_block").encode();
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV1(legacyReceipt));
