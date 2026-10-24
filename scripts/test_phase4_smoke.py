@@ -50,6 +50,7 @@ m3_player_action_durable_transport_ready = smoke_module.m3_player_action_durable
 m3_minecraft_stop_cleanup_required = smoke_module.m3_minecraft_stop_cleanup_required
 phase4_runtime_mode = smoke_module.phase4_runtime_mode
 primary_world_authority_capture_marker = smoke_module.primary_world_authority_capture_marker
+read_until_or_previously_seen = smoke_module.read_until_or_previously_seen
 m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
@@ -459,6 +460,27 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class=",
             primary_world_authority_capture_marker("noop"),
         )
+
+    def test_world_authority_wait_preserves_registration_marker_seen_before_capture(self):
+        for marker in (
+            "RS_FABRIC_M3_TICK_OBSERVER_REGISTERED",
+            "RS_FABRIC_PHASE4_EVENT_INTEREST_ZERO",
+            "RS_FABRIC_PHASE4_TICK_LISTENER_REGISTERED",
+        ):
+            with self.subTest(marker=marker):
+                seen_marker = f"[Server thread/INFO]: {marker}\n"
+                self.assertEqual(
+                    seen_marker.rstrip(),
+                    read_until_or_previously_seen(
+                        None,
+                        None,
+                        None,
+                        ["RS_FABRIC_PHASE2_MIXIN_OK\n", seen_marker],
+                        lambda line: marker in line,
+                        0,
+                        f"registration marker {marker}",
+                    ),
+                )
 
     def test_only_the_exact_injected_world_time_divergence_failure_is_tolerated(self):
         expected = (
