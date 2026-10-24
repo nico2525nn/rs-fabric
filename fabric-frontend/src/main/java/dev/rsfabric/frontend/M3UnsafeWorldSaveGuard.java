@@ -86,6 +86,12 @@ public final class M3UnsafeWorldSaveGuard {
                 .add(sequence);
     }
 
+    /** Requires one exact recovered chunk to reach durable storage before its unload can complete. */
+    public static synchronized void requireChunkPersistence(Object server, Object world, long chunkPos) {
+        requireIdentity(server, world);
+        findOrCreate(server, world).awaitingPersistenceChunks.add(chunkPos);
+    }
+
     /** Releases only the matching pending commit after the exact chunk rollback was verified. */
     public static synchronized void releaseChunkSaveAfterVerifiedRollback(
             Object server, Object world, long sequence) {
@@ -169,9 +175,19 @@ public final class M3UnsafeWorldSaveGuard {
 
     /** Returns true only when serialization is unsafe because of an unacknowledged or tainted mutation. */
     public static synchronized boolean shouldSkipChunkSave(Object server, Object world, long chunkPos) {
+        return shouldSkipChunkSave(server, world, chunkPos, false);
+    }
+
+    /**
+     * Lets the one exact M3 crash-probe save cross an in-flight tick hold without ever bypassing
+     * permanent chunk quarantine. The caller must already have consumed the matching scoped permit.
+     */
+    public static synchronized boolean shouldSkipChunkSave(
+            Object server, Object world, long chunkPos, boolean exactIntermediateAirCrashProbeSave) {
         discardCollectedWorlds();
         GuardedWorld guarded = find(server, world);
-        return guarded != null && guarded.isChunkSaveBlocked(chunkPos);
+        return guarded != null && (guarded.permanentlyBlockedChunks.contains(chunkPos)
+                || guarded.pendingSequencesByChunk.containsKey(chunkPos) && !exactIntermediateAirCrashProbeSave);
     }
 
     /** Returns true while unload of this exact chunk must wait for its save to become safe. */

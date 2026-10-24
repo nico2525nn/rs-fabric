@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "captured_at_utc": "2026-10-24T00:30:52.331262Z",
+  "purpose": "M3 exact durable player-action startup rollback identity and crash recovery",
+  "branch": "goal/m3-durable-action-crash-recovery",
+  "base_branch": "goal/m3-rust-authority-next-ext4",
+  "base_commit": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+  "source_commit": "31c3cf948f6a1b75d3b344561ede405338adce32",
+  "source_tree": "c70ba7dab48e00645f9ad550d15a1129b1b7f76d",
+  "source_diff_sha256": "e66fddc742d9d13c54c910127856c0288da88e80b39981651839c880af0c573f",
+  "private_repository": "nico2525nn/rs-fabric",
+  "checks": {
+    "gradle": {
+      "command": "env RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/.cache/rs-fabric-goal-m3/ext4-smoke-cache TMPDIR=/home/nico/.cache/rs-fabric-goal-m3/tmp GRADLE_USER_HOME=/home/nico/.gradle ./gradlew --no-daemon -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 test --console=plain",
+      "suites": 51,
+      "tests": 325,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "python": {
+      "command": "python3 -B -m unittest discover -s scripts -p 'test_phase4_smoke.py'",
+      "tests": 110,
+      "result": "passed"
+    },
+    "rust": {
+      "result": "passed",
+      "cargo_test_result_lines": [
+        "test result: ok. 305 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 7.57s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 272 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 9.10s",
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s"
+      ]
+    },
+    "real_minecraft": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
+      "exit_code": 0,
+      "result_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "version": {
+        "minecraft": "1.20.1",
+        "fabric_loader": "0.19.5",
+        "fabric_api": "0.92.12+1.20.1",
+        "java": "17.0.20.1+1",
+        "protocol": 763
+      },
+      "startup_rollback_crashes": [
+        {
+          "phase": "memory",
+          "expected_exit": 81,
+          "world_id": "13e11697-7aef-4fa2-847e-e908a21ff9bc",
+          "sequence": 351,
+          "revision": 1,
+          "dimension": "minecraft:overworld",
+          "position": "4,69,9",
+          "before": "minecraft:glass",
+          "before_state_id": 519,
+          "after": "minecraft:gold_block",
+          "after_state_id": 2091,
+          "digest": "319bba60b056325cab99cdde9d8c37a487fc2fef161d8672989b57488107d915",
+          "participant_sha256": "181325fb9cdd71d3745c2e5fd1fdafebd26a053c512f549d9f36027351ef8c87"
+        },
+        {
+          "phase": "region_force",
+          "expected_exit": 82,
+          "world_id": "13e11697-7aef-4fa2-847e-e908a21ff9bc",
+          "sequence": 351,
+          "revision": 1,
+          "dimension": "minecraft:overworld",
+          "position": "4,69,9",
+          "before": "minecraft:glass",
+          "before_state_id": 519,
+          "after": "minecraft:gold_block",
+          "after_state_id": 2091,
+          "digest": "319bba60b056325cab99cdde9d8c37a487fc2fef161d8672989b57488107d915",
+          "participant_sha256": "181325fb9cdd71d3745c2e5fd1fdafebd26a053c512f549d9f36027351ef8c87"
+        }
+      ],
+      "reload": {
+        "resolution": "discarded",
+        "persisted_block": "minecraft:glass",
+        "pending_committed_rollback_wal_fields_empty": true,
+        "participant_sha256": "c4e0885f81cb34ecbc64d38a37fce86c7ce562c3f8daf529f61952b0140cf443"
+      },
+      "environment": {
+        "RS_FABRIC_JDK17_HOME": "/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2",
+        "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+        "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+        "RS_FABRIC_CACHE_ROOT": "/home/nico/.cache/rs-fabric-goal-m3/ext4-smoke-cache",
+        "TMPDIR": "/home/nico/.cache/rs-fabric-goal-m3/tmp",
+        "GRADLE_USER_HOME": "/home/nico/.gradle"
+      }
+    }
+  },
+  "independent_review": {
+    "actionable_findings": 0,
+    "score_out_of_10": 10,
+    "recommendation": "merge-ready",
+    "reviewed_source_tree": "c70ba7dab48e00645f9ad550d15a1129b1b7f76d",
+    "reviewed_remote_head": "561e9ec88daf72ba0211303f2dadb493507c0d47",
+    "reviewed_tree": "c70ba7dab48e00645f9ad550d15a1129b1b7f76d"
+  },
+  "logs": {
+    "real_minecraft_integration": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-exact-identity-final.log",
+      "bytes": 401047,
+      "sha256": "33067595fe7f9fa562ba38b942fd7c124e286cf2fdfebbb69c00089e12b20f9d"
+    },
+    "gradle_tests": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-gradle-test-final.log",
+      "bytes": 6690,
+      "sha256": "e69b3fa8c66642f1c774f4ce5978272236b9722bcefa10bd44d972f7c149b31c"
+    },
+    "python_tests": {
+      "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-crash-recovery-python-test-final.log",
+      "bytes": 702,
+      "sha256": "abf4c6078faf5f786a08914d53e3881a9ea49ce87a3a499540fb3ed3a08bbf58"
+    }
+  },
+  "cleanup": {
+    "cargo_target": "cargo clean removed 3,997 files / 3.9 GiB",
+    "gradle_project_cache_removed_bytes": 59451438,
+    "python_bytecode_removed_bytes": 4802,
+    "generated_admission_test_jars_removed": 22,
+    "generated_admission_test_jar_bytes_removed": 24200,
+    "large_temporary_output_directory": "persistent /home/nico/.cache; no /tmp output",
+    "available_bytes_after_cleanup": 101749862400
+  },
+  "published_pr": {
+    "number": 172,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/172",
+    "state": "open",
+    "draft": true,
+    "private_repository": true,
+    "base_branch": "goal/m3-rust-authority-next-ext4",
+    "base_commit": "2425a87026d5da6113f61e47cc3a0d6df45a0d98",
+    "head_branch": "goal/m3-durable-action-crash-recovery",
+    "commits": [
+      "3b045143937642d65aebebca208fffb66e644eff",
+      "561e9ec88daf72ba0211303f2dadb493507c0d47"
+    ],
+    "status_checks": 0,
+    "actions_workflow_runs": 0,
+    "source_head_at_draft_open": "561e9ec88daf72ba0211303f2dadb493507c0d47",
+    "source_tree_at_draft_open": "c70ba7dab48e00645f9ad550d15a1129b1b7f76d"
+  }
+}
