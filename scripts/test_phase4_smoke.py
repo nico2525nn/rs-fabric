@@ -49,6 +49,7 @@ m3_rust_world_time_mode_sequence_supported = smoke_module.m3_rust_world_time_mod
 m3_player_action_durable_transport_ready = smoke_module.m3_player_action_durable_transport_ready
 m3_minecraft_stop_cleanup_required = smoke_module.m3_minecraft_stop_cleanup_required
 phase4_runtime_mode = smoke_module.phase4_runtime_mode
+primary_world_authority_capture_marker = smoke_module.primary_world_authority_capture_marker
 m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
@@ -449,6 +450,16 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_world_authority_probe_waits_for_mode_specific_server_capture(self):
+        self.assertEqual(
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting",
+            primary_world_authority_capture_marker("m3-player-action-persistence-prepare"),
+        )
+        self.assertEqual(
+            "RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class=",
+            primary_world_authority_capture_marker("noop"),
+        )
+
     def test_only_the_exact_injected_world_time_divergence_failure_is_tolerated(self):
         expected = (
             "PHASE4_SMOKE_FAILED M3 JNI callback failed: "

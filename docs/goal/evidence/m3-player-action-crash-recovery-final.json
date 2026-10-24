@@ -140,8 +140,8 @@
       "jvm_callback": [
         "305 passed; 0 failed; 1 ignored",
         "15 passed",
-        "1 CLI gate passed",
-        "0 doc tests"
+        "0 CLI gate tests",
+        "1 doc test passed"
       ],
       "result": "passed"
     },
