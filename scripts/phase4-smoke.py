@@ -237,6 +237,12 @@ def phase4_runtime_mode(
     return mode
 
 
+def primary_world_authority_capture_marker(mode):
+    if mode.startswith("m3-"):
+        return "RS_FABRIC_PHASE4_SERVER_CAPTURE stage=starting"
+    return "RS_FABRIC_PHASE4_SERVER_CAPTURE bridge_class="
+
+
 M3_WORLD_TICK_DOMAIN_IDS = (
     "world_border",
     "weather",
@@ -4907,6 +4913,19 @@ def launch_scenario(
             lambda line: "RS_FABRIC_PHASE2_MIXIN_OK" in line,
             900,
             "post-Mixin startup",
+        )
+        # The Mixin probe can finish while the embedded JVM is still being
+        # created, before Rust resolves and retains the world's authority
+        # lease. Wait for the serverStarting capture, which happens only after
+        # that lease has been retained, before launching a competing runtime.
+        read_until(
+            process,
+            reader,
+            lines,
+            seen,
+            lambda line: primary_world_authority_capture_marker(mode) in line,
+            900,
+            "primary Minecraft world-authority claim",
         )
         custom_world_identity = run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json"
         default_world_identity = run_directory / "world" / ".rs-fabric-world-identity.json"
