@@ -24,6 +24,8 @@ use crate::{
 
 pub const M3_TICK_GATE_PROTOCOL_VERSION: u32 = 763;
 const MAX_TRACKED_RUST_WORLD_TIME_DOMAINS: usize = 256;
+// Durable M3 revisions cross JNI as Java `long` and are persisted as signed Java longs.
+const MAX_JAVA_WORLD_COMMIT_REVISION: u64 = i64::MAX as u64;
 
 struct GateState<'world> {
     coordinator: TickPermitCoordinator<'world>,
@@ -38,6 +40,7 @@ struct GateState<'world> {
     acknowledged_ticks: u64,
     last_world_snapshot: Option<M3WorldSnapshot>,
     pending_world_commit_receipt: Option<M3WorldCommitReceipt>,
+    pending_world_commit_revision: Option<u64>,
     active_world_owners: Option<M3WorldOwnerMap>,
     world_time_progress: HashMap<String, WorldTimeProgress>,
     world_time_authority: HashMap<String, WorldTimeAuthorityState>,
@@ -152,6 +155,7 @@ impl<'world> M3TickGate<'world> {
                 acknowledged_ticks: 0,
                 last_world_snapshot: None,
                 pending_world_commit_receipt: None,
+                pending_world_commit_revision: None,
                 active_world_owners: None,
                 world_time_progress: HashMap::new(),
                 world_time_authority: HashMap::new(),
@@ -411,7 +415,7 @@ impl<'world> M3TickGate<'world> {
         position: (i32, i32, i32),
         start_packet_sequence: u32,
         completion_packet_sequence: u32,
-    ) -> Result<(), TickGateFault> {
+    ) -> Result<u64, TickGateFault> {
         let mut state = lock_state(&self.state);
         let valid_tick = state.coordinator.is_admitted()
             && state.tick_started
@@ -442,6 +446,27 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldSnapshot);
         }
+        let commit_revision = if self.require_player_action_world_commit {
+            if state.pending_world_commit_revision.is_some()
+                || state.pending_world_commit_receipt.is_some()
+            {
+                fail_gate(&mut state, TickGateFault::DuplicateWorldCommitReceipt);
+                self.wake.notify_all();
+                return Err(TickGateFault::DuplicateWorldCommitReceipt);
+            }
+            match state.last_world_revision.checked_add(1) {
+                Some(revision) if revision > 0 && revision <= MAX_JAVA_WORLD_COMMIT_REVISION => {
+                    revision
+                }
+                _ => {
+                    fail_gate(&mut state, TickGateFault::WorldCommitRevisionMismatch);
+                    self.wake.notify_all();
+                    return Err(TickGateFault::WorldCommitRevisionMismatch);
+                }
+            }
+        } else {
+            0
+        };
         state
             .registered_player_action
             .take()
@@ -452,7 +477,8 @@ impl<'world> M3TickGate<'world> {
             expectation,
             receipt_recorded: false,
         });
-        Ok(())
+        state.pending_world_commit_revision = (commit_revision != 0).then_some(commit_revision);
+        Ok(commit_revision)
     }
 
     /// Transfers the one granted transaction to the live Java tick exactly
@@ -1196,6 +1222,9 @@ impl<'world> M3TickGate<'world> {
                 return Err(TickGateFault::WorldCommitRevisionMismatch);
             }
             if marker_fixture {
+                if state.pending_world_commit_revision.is_some() {
+                    return Err(TickGateFault::InvalidWorldCommitReceipt);
+                }
                 let marker_position = state
                     .marker_position
                     .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
@@ -1210,6 +1239,9 @@ impl<'world> M3TickGate<'world> {
                     return Err(TickGateFault::InvalidWorldCommitReceipt);
                 }
             } else {
+                if state.pending_world_commit_revision != Some(revision) {
+                    return Err(TickGateFault::WorldCommitRevisionMismatch);
+                }
                 let active = state
                     .active_player_action
                     .as_ref()
@@ -1296,6 +1328,7 @@ impl<'world> M3TickGate<'world> {
             && state.acknowledged_ticks == 0
             && state.pending_request.is_none()
             && state.permit.is_none()
+            && state.pending_world_commit_revision.is_none()
             && state.last_world_revision == 0
             && state.last_world_commit_receipt.is_none();
         if !valid {
@@ -1444,6 +1477,20 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return false;
         }
+        if player_action_commit_required
+            && state.pending_world_commit_revision
+                != state
+                    .pending_world_commit_receipt
+                    .as_ref()
+                    .map(M3WorldCommitReceipt::revision)
+        {
+            fail_gate(&mut state, TickGateFault::WorldCommitRevisionMismatch);
+            state.permit = None;
+            state.tick_started = false;
+            state.transaction_taken = false;
+            self.wake.notify_all();
+            return false;
+        }
         if self.input_mode == M3TickInputMode::RustWorldTime {
             let all_owned_time_domains_completed =
                 state.active_world_owners.as_ref().is_some_and(|owners| {
@@ -1505,6 +1552,7 @@ impl<'world> M3TickGate<'world> {
             state.last_world_revision = receipt.revision();
             state.last_world_commit_receipt = Some(receipt);
         }
+        state.pending_world_commit_revision = None;
         state.active_player_action = None;
         state.acknowledged_ticks = state.acknowledged_ticks.saturating_add(1);
         true
@@ -1527,6 +1575,7 @@ impl<'world> M3TickGate<'world> {
             state.world_time_progress.clear();
             state.pending_world_time_callback_write = None;
             state.world_time_callback_write_used = false;
+            state.pending_world_commit_revision = None;
             state.registered_player_action = None;
             state.active_player_action = None;
             self.wake.notify_all();
@@ -1534,6 +1583,7 @@ impl<'world> M3TickGate<'world> {
         if clean {
             state.pending_world_time_callback_write = None;
             state.world_time_callback_write_used = false;
+            state.pending_world_commit_revision = None;
         }
         clean
     }
@@ -1553,12 +1603,18 @@ impl<'world> M3TickGate<'world> {
     pub fn has_pending_request(&self) -> bool {
         lock_state(&self.state).pending_request.is_some()
     }
+
+    #[cfg(test)]
+    fn pending_world_commit_revision(&self) -> Option<u64> {
+        lock_state(&self.state).pending_world_commit_revision
+    }
 }
 
 fn fail_gate(state: &mut GateState<'_>, fault: TickGateFault) {
     let had_pending_request = state.pending_request.take().is_some();
     state.pending_loaded_worlds = None;
     state.coordinator.fail_with(fault);
+    state.pending_world_commit_revision = None;
     if had_pending_request {
         state.response = Some(None);
     }
@@ -1867,22 +1923,23 @@ mod tests {
         expectation: &M3PlayerActionWorldExpectation,
         player_uuid: Uuid,
         position: (i32, i32, i32),
-    ) -> u64 {
+    ) -> (u64, u64) {
         gate.register_player_action_world_expectation(expectation.clone())
             .unwrap();
         let sequence = begin_rust_world_time_tick_with_counter(gate, 0);
-        gate.begin_player_action_world_commit(
-            sequence,
-            expectation.operation_sequence(),
-            expectation.idempotency_key(),
-            7,
-            player_uuid,
-            position,
-            expectation.start_packet_sequence(),
-            expectation.completion_packet_sequence(),
-        )
-        .unwrap();
-        sequence
+        let revision = gate
+            .begin_player_action_world_commit(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+            )
+            .unwrap();
+        (sequence, revision)
     }
 
     fn complete_test_rust_world_time_tick(gate: &M3TickGate<'_>, sequence: u64) {
@@ -1930,7 +1987,7 @@ mod tests {
         let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
         let (expectation, player_uuid, position) =
             player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
-        let sequence =
+        let (sequence, _) =
             begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
         record_player_action_snapshot_at_result(
             &gate,
@@ -1983,8 +2040,13 @@ mod tests {
 
         let (expectation, player_uuid, position) =
             player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
-        let sequence =
+        let (sequence, reserved_revision) =
             begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+        assert_eq!(reserved_revision, 7);
+        assert_eq!(
+            gate.pending_world_commit_revision(),
+            Some(reserved_revision)
+        );
         record_player_action_snapshot_at_result(
             &gate,
             sequence,
@@ -2012,6 +2074,7 @@ mod tests {
 
         assert!(gate.acknowledge_tick(sequence, 1));
         assert_eq!(gate.world_revision(), 7);
+        assert_eq!(gate.pending_world_commit_revision(), None);
         assert_eq!(gate.durable_world_revision(), 6);
         let applied = gate.last_world_commit_receipt().unwrap();
         assert_eq!(applied.sequence(), sequence);
@@ -2022,6 +2085,60 @@ mod tests {
         assert_eq!(gate.durable_world_revision(), 7);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn rust_world_time_player_action_revision_must_fit_jni_signed_long() {
+        let directory = TestDirectory::new("m3-rust-time-player-commit-jni-revision-limit");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-time-player-commit-jni-revision-limit")
+                .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+        let baseline = M3WorldCommitReceipt::new(
+            authority.world_id(),
+            Uuid::from_u128(30),
+            Uuid::from_u128(31),
+            240,
+            i64::MAX as u64,
+            "minecraft:overworld".into(),
+            -16,
+            70,
+            32,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        gate.restore_world_commit_baseline(
+            M3WorldCommitReceipt::decode_persisted(&baseline.encode_persisted()).unwrap(),
+        )
+        .unwrap();
+
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        assert_eq!(
+            gate.begin_player_action_world_commit(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+            ),
+            Err(TickGateFault::WorldCommitRevisionMismatch)
+        );
+        assert_eq!(gate.pending_world_commit_revision(), None);
+        assert_eq!(
+            gate.failure(),
+            Some(TickGateFault::WorldCommitRevisionMismatch)
+        );
     }
 
     #[test]
@@ -2131,7 +2248,7 @@ mod tests {
             let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
             let (expectation, player_uuid, position) =
                 player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
-            let sequence =
+            let (sequence, _) =
                 begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
             record_player_action_snapshot_at_result(
                 &gate,

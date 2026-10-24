@@ -2109,8 +2109,10 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     lines = [line.rstrip("\r\n") for line in lines]
     staged_prefix = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "
     intent_prefix = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "
+    begun_prefix = "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN "
     staged = [line for line in lines if line.startswith(staged_prefix)]
     intents = [line for line in lines if line.startswith(intent_prefix)]
+    begun = [line for line in lines if line.startswith(begun_prefix)]
     vanilla = [
         line for line in lines
         if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
@@ -2125,6 +2127,8 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
         line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
     ]
     receipts = [line for line in lines if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")]
+    if len(begun) != 1:
+        raise AssertionError("durable Fabric mutation needs one exact Rust revision reservation")
     if len(staged) != 1 or len(intents) != 1 or len(vanilla) != 1 or len(callback) != 1 or len(committed) != 1:
         raise AssertionError("durable Fabric mutation needs exactly one intent, both writes, and one action commit")
     if require_durable and len(receipts) != 1:
@@ -2132,6 +2136,14 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     if not require_durable and receipts:
         raise AssertionError("crash-injected Fabric mutation unexpectedly completed a durable flush")
 
+    begun_match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(?P<seq>\d+) "
+        r"revision=(?P<rev>\d+) operation_sequence=(?P<op>\d+) "
+        r"idempotency_key=(?P<action>[0-9a-f-]{36}) generation=(?P<generation>\d+) "
+        r"player_uuid=(?P<player>[0-9a-f-]{36}) position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) "
+        r"start_packet_sequence=(?P<start>\d+) completion_packet_sequence=(?P<completion>\d+)",
+        begun[0],
+    )
     staged_match = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=(?P<seq>\d+) revision=(?P<rev>\d+) "
         r"operation_sequence=(?P<op>\d+) action_idempotency_key=(?P<action>[0-9a-f-]{36}) "
@@ -2148,13 +2160,28 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
         r"tick_idempotency_key=(?P<tick>[0-9a-f-]{36}) dimension=minecraft:overworld "
         r"position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) before=minecraft:glass "
         r"before_state_id=(?P<before>\d+) after=minecraft:gold_block after_state_id=(?P<after>[1-9]\d*) "
-        r"participant_readback=true file_force=true directory_force=true chunk_save_held_until_ack=true "
+        r"revision_authority=rust participant_readback=true file_force=true directory_force=true "
+        r"chunk_save_held_until_ack=true "
         r"before_vanilla_write=true digest=(?P<digest>[0-9a-f]{64})",
         intents[0],
     )
-    if staged_match is None or intent_match is None:
+    if begun_match is None or staged_match is None or intent_match is None:
         raise AssertionError("durable Fabric mutation has a malformed or noncanonical forced record")
     identity = staged_match.groupdict()
+    begun_identity = begun_match.groupdict()
+    if any(
+        begun_identity[field] != identity[target]
+        for field, target in (
+            ("seq", "seq"),
+            ("rev", "rev"),
+            ("op", "op"),
+            ("action", "action"),
+            ("x", "x"),
+            ("y", "y"),
+            ("z", "z"),
+        )
+    ):
+        raise AssertionError("Rust revision reservation does not match the durable Fabric intent")
     if intent_match.groupdict() != identity:
         raise AssertionError("durable Fabric mutation changed identity or result after forcing its intent")
 
@@ -2181,7 +2208,7 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     committed_match = re.fullmatch(
         r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=[0-9a-f-]{36} "
         r"epoch=[0-9a-f-]{36} operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) "
-        r"generation=\d+ uuid=[0-9a-f-]{36} dimension=minecraft:overworld "
+        r"generation=(?P<generation>\d+) uuid=(?P<player>[0-9a-f-]{36}) dimension=minecraft:overworld "
         rf"position=BlockPos\{{x={identity['x']}, y={identity['y']}, z={identity['z']}\}} "
         rf"expected=minecraft:glass result=minecraft:gold_block state_id={identity['after']} "
         r"vanilla_handler=true server_thread=true durable=false",
@@ -2192,6 +2219,9 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     if (
         int(committed_match.group(1)) != int(identity["op"])
         or committed_match.group(2) != identity["action"]
+        or committed_match.group("generation") != begun_identity["generation"]
+        or committed_match.group("player") != begun_identity["player"]
+        or vanilla_match.group("generation") != begun_identity["generation"]
         or vanilla_match.group("generation") != callback_match.group("generation")
     ):
         raise AssertionError("durable Fabric callback write is detached from the exact player action")
@@ -2200,7 +2230,8 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     vanilla_index = lines.index(vanilla[0])
     callback_index = lines.index(callback[0])
     staged_index = lines.index(staged[0])
-    if not intent_index < vanilla_index < callback_index < staged_index:
+    begun_index = lines.index(begun[0])
+    if not begun_index < intent_index < vanilla_index < callback_index < staged_index:
         raise AssertionError("durable Fabric writes did not follow the forced intent in Vanilla/event order")
 
     if require_durable:
@@ -2244,6 +2275,19 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     if expected_result_block != "minecraft:air":
         raise ValueError(f"unsupported M3 durable player-action result: {expected_result_block}")
     lines = [line.rstrip("\r\n") for line in lines]
+    begun = [
+        re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(\d+) revision=(\d+) "
+            r"operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) generation=(\d+) "
+            r"player_uuid=([0-9a-f-]{36}) position=(-?\d+),(-?\d+),(-?\d+) "
+            r"start_packet_sequence=(\d+) completion_packet_sequence=(\d+)",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
+    ]
+    if len(begun) != 1 or begun[0] is None:
+        raise AssertionError("M3 durable player-action needs one exact Rust revision reservation")
     staged = [
         re.fullmatch(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=(\d+) revision=(\d+) "
@@ -2269,7 +2313,8 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
             r"operation_sequence=(\d+) action_idempotency_key=([0-9a-f-]{36}) "
             r"tick_idempotency_key=([0-9a-f-]{36}) dimension=minecraft:overworld "
             r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass before_state_id=(\d+) "
-            r"after=minecraft:air after_state_id=0 participant_readback=true file_force=true "
+            r"after=minecraft:air after_state_id=0 revision_authority=rust "
+            r"participant_readback=true file_force=true "
             r"directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true "
             r"digest=([0-9a-f]{64})",
             line,
@@ -2296,9 +2341,15 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
         raise AssertionError("M3 durable player-action needs one exact, single-use Vanilla write authorization")
     intent = forced_intents[0]
     write = authorized_writes[0]
+    reservation = begun[0]
     staged_position = tuple(map(int, staged[0].groups()[5:8]))
+    reservation_position = tuple(map(int, reservation.groups()[6:9]))
     if (
-        tuple(map(int, intent.groups()[:3])) != (sequence, revision, operation_sequence)
+        (int(reservation.group(1)), int(reservation.group(2)), int(reservation.group(3)))
+        != (sequence, revision, operation_sequence)
+        or reservation.group(4) != staged[0].group(4)
+        or reservation_position != staged_position
+        or tuple(map(int, intent.groups()[:3])) != (sequence, revision, operation_sequence)
         or intent.group(4) != staged[0].group(4)
         or intent.group(5) != staged[0].group(5)
         or tuple(map(int, intent.groups()[5:8])) != staged_position
@@ -2306,21 +2357,16 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
         or intent.group(10) != staged[0].group(11)
         or int(write.group(2)) != operation_sequence
         or write.group(3) != staged[0].group(4)
+        or write.group(1) != reservation.group(5)
         or tuple(map(int, write.groups()[3:6])) != staged_position
         or int(write.group(7)) != int(staged[0].group(9))
-        or not (lines.index(next(line for line in lines if line.startswith(
-            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED "))) <
-                lines.index(next(line for line in lines if line.startswith(
-                    "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED "))) <
-                lines.index(next(line for line in lines if line.startswith(
-                    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED "))))
     ):
         raise AssertionError("M3 durable player-action write is detached from or precedes its exact forced intent")
     committed_actions = [
         re.fullmatch(
             r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=[0-9a-f-]{36} "
             r"epoch=[0-9a-f-]{36} operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) "
-            r"generation=\d+ uuid=[0-9a-f-]{36} dimension=minecraft:overworld "
+            r"generation=(?P<generation>\d+) uuid=(?P<player>[0-9a-f-]{36}) dimension=minecraft:overworld "
             r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} expected=minecraft:glass "
             r"result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
             line,
@@ -2330,13 +2376,34 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     ]
     if len(committed_actions) != 1 or committed_actions[0] is None:
         raise AssertionError("M3 durable player-action seed needs one exact committed Air action")
-    committed_position = tuple(map(int, committed_actions[0].groups()[2:5]))
+    committed_position = tuple(map(int, committed_actions[0].groups()[4:7]))
     if (
         int(committed_actions[0].group(1)) != operation_sequence
         or committed_actions[0].group(2) != staged[0].group(4)
+        or committed_actions[0].group("generation") != reservation.group(5)
+        or committed_actions[0].group("player") != reservation.group(6)
         or committed_position != staged_position
     ):
         raise AssertionError("M3 durable commit is detached from the exact Rust-authorized player operation")
+    begun_index = lines.index(next(
+        line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
+    ))
+    intent_index = lines.index(next(
+        line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ")
+    ))
+    write_index = lines.index(next(
+        line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+    ))
+    committed_index = lines.index(next(
+        line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    ))
+    staged_index = lines.index(next(
+        line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+    ))
+    if not begun_index < intent_index < write_index < committed_index < staged_index:
+        raise AssertionError(
+            "M3 Rust reservation, forced intent, Vanilla write and action commit are out of order"
+        )
     sequence, revision = int(staged[0].group(1)), int(staged[0].group(2))
     action_state_id = int(staged[0].group(10))
     commit_digest = staged[0].group(11)
@@ -2596,7 +2663,7 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
     uuid = r"[0-9a-f-]{36}"
     begun = exact_one(
         "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ",
-        rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(\d+) "
+        rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=(\d+) revision=(\d+) "
         rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) "
         rf"player_uuid=({uuid}) position=(-?\d+),(-?\d+),(-?\d+) "
         r"start_packet_sequence=(\d+) completion_packet_sequence=(\d+)",
@@ -2608,7 +2675,8 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
         rf"operation_sequence=(\d+) action_idempotency_key=({uuid}) tick_idempotency_key=({uuid}) "
         r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
         r"before=minecraft:glass before_state_id=(\d+) after=minecraft:gold_block "
-        r"after_state_id=([1-9]\d*) participant_readback=true file_force=true directory_force=true "
+        r"after_state_id=([1-9]\d*) revision_authority=rust "
+        r"participant_readback=true file_force=true directory_force=true "
         r"chunk_save_held_until_ack=true before_vanilla_write=true digest=([0-9a-f]{64})",
         "forced Glass-to-Gold write-ahead intent",
     )
@@ -2645,12 +2713,13 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
     action_id = durable_intent.group(4)
     if (
         int(begun.group(1)) != sequence
-        or int(begun.group(2)) != operation_sequence
-        or begun.group(3) != action_id
-        or int(begun.group(4)) != int(vanilla_write.group(1))
+        or int(begun.group(2)) != revision
+        or int(begun.group(3)) != operation_sequence
+        or begun.group(4) != action_id
+        or int(begun.group(5)) != int(vanilla_write.group(1))
         or int(vanilla_write.group(2)) != operation_sequence
         or vanilla_write.group(3) != action_id
-        or tuple(map(int, begun.groups()[5:8])) != (x, y, z)
+        or tuple(map(int, begun.groups()[6:9])) != (x, y, z)
         or tuple(map(int, vanilla_write.groups()[3:6])) != (x, y, z)
         or tuple(map(int, durable_intent.groups()[5:8])) != (x, y, z)
         or int(durable_intent.group(1)) != sequence
@@ -2861,7 +2930,10 @@ def m3_player_action_startup_rollback_crash_evidence(lines, phase, exit_code, ca
         readbacks = [
             (index, re.fullmatch(
                 r"RS_FABRIC_M3_ROLLBACK_REGION_READBACK position=(-?\d+),(-?\d+),(-?\d+) "
-                r"block=minecraft:glass state_id=(\d+) region_file=(r\.-?\d+\.-?\d+\.mca) exact_chunk_entry=true",
+                r"block=minecraft:glass state_id=(\d+) region_file=(r\.-?\d+\.-?\d+\.mca) "
+                r"exact_chunk_entry=true purpose=startup-rollback",
+                # The production marker names the durability boundary explicitly.
+                # Requiring it prevents unrelated readbacks from satisfying this crash proof.
                 line,
             ))
             for index, line in enumerate(lines)
