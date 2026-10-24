@@ -1,18 +1,29 @@
 {
   "schema_version": 2,
-  "captured_at_utc": "2026-10-24T17:54:36Z",
+  "captured_at_utc": "2026-10-24T17:59:52Z",
   "base_commit": "fea8a68382cbe8490947a6ef5d279768ff307abc",
   "tested_source_commit": "65aa9c07df524a1d99d383badc730ad3b73f5a3a",
   "tested_source_tree": "da12764ab1519f618e285de2467658192f8dde06",
-  "branch": "goal/m3-production-mutation",
-  "worktree": "/home/nico/dev/rs-fabric-m3-production-mutation",
+  "branch": "goal/m3-production-mutation (deleted after merge)",
+  "worktree": "/home/nico/dev/rs-fabric-m3-production-mutation (removed after merge)",
   "pull_request": {
     "number": 177,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/177",
-    "state": "open",
-    "draft": true,
+    "state": "closed",
+    "draft": false,
     "repository_visibility": "private",
-    "source_head_reviewed": "65aa9c07df524a1d99d383badc730ad3b73f5a3a"
+    "source_head_reviewed": "65aa9c07df524a1d99d383badc730ad3b73f5a3a",
+    "merged": true,
+    "merged_at_utc": "2026-10-24T17:56:39Z",
+    "merge_commit": "9ba87a9319bde23283c655c583a371730cfb0da1",
+    "reviewed_head": "064ee4d8529a0f2566e5b1b110e94588b2a76364",
+    "reviewed_tree": "c2fd4c6d7c6095c8a9f4b8cec79e471c5bcefe8e",
+    "merge_tree": "c2fd4c6d7c6095c8a9f4b8cec79e471c5bcefe8e",
+    "merge_tree_equals_reviewed_tree": true,
+    "final_review_score_out_of_10": 8,
+    "final_actionable_findings": 0,
+    "local_main_fast_forwarded": true,
+    "local_remote_feature_branch_removed": true
   },
   "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
   "plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
@@ -287,7 +298,7 @@
       }
     ],
     "implementation_findings": "The reviewer reported no additional actionable implementation defect.",
-    "resolution": "The original evidence-ledger P2 was corrected in docs-only commit fdcbd82f. Review of that exact head found a second P2: the PR body overstated rollback safety. This follow-up explicitly discloses the unsupported schema-4 downgrade boundary and full-backup requirement; fresh independent review of the corrected exact PR head is pending.",
+    "resolution": "The original evidence-ledger P2 was corrected in fdcbd82f; the rollback-safety P2 was resolved by explicitly disclosing the unsupported schema-4 downgrade boundary and complete-backup requirement. Final exact-head review of 064ee4d8529a0f2566e5b1b110e94588b2a76364 scored 8/10 with zero actionable findings. PR #177 was squash-merged as 9ba87a9319bde23283c655c583a371730cfb0da1; merge tree equals the reviewed tree.",
     "followup_review": {
       "head": "fdcbd82f554222d1f56aa315a83eb4e7326ee883",
       "tree": "e89c82a5b88342cca2ddf603d290e2c0b9e0c114",
@@ -300,6 +311,15 @@
       ],
       "implementation_findings": "No source defect was reported in this follow-up review; exact code and evidence totals were consistent.",
       "resolution": "The PR body and evidence now disclose that downgrade is unsupported after schema 4 is saved and requires restoring a complete pre-schema-4 world backup. No downgrade converter is claimed. Fresh exact-head review pending."
+    },
+    "final_review": {
+      "head": "064ee4d8529a0f2566e5b1b110e94588b2a76364",
+      "tree": "c2fd4c6d7c6095c8a9f4b8cec79e471c5bcefe8e",
+      "base": "fea8a68382cbe8490947a6ef5d279768ff307abc",
+      "score_out_of_10": 8,
+      "actionable_findings": [],
+      "tests_run_by_reviewer": false,
+      "result": "Zero actionable findings; rollback disclosure and evidence were consistent."
     }
   },
   "workspace_and_cleanup": {
@@ -332,8 +352,8 @@
       "zero-byte fabric-frontend/logs/latest.log"
     ],
     "stopped_processes": "One idle task-scoped Gradle daemon and its four worker daemons; confirmed absent after --stop.",
-    "rs_fabric_cache_root_bytes_after": 5320871936,
-    "m3_task_cache_bytes_after": 547930112,
+    "rs_fabric_cache_root_bytes_after": 4772941824,
+    "m3_task_cache_bytes_after": 0,
     "local_root_free_bytes_at_capture": 53983698944,
     "former_external_volume_used": false,
     "large_tmp_output_used": false,
@@ -651,7 +671,162 @@
           "under_home_dev": true
         }
       ]
-    }
+    },
+    "post_merge_current_worktrees": 16,
+    "post_merge_dirty_worktrees": 14,
+    "post_merge_dirty_status_entries": 288,
+    "post_merge_clean_worktrees": 2,
+    "post_merge_unmerged_paths": 2,
+    "post_merge_cache_root_bytes": 4772941824,
+    "local_root_free_bytes_after_cleanup": 54514532352,
+    "m3_task_cache_removed_after_merge_bytes": 547926016,
+    "m3_source_worktree_removed_after_merge": true,
+    "m3_local_branch_removed_after_merge": true,
+    "m3_remote_branch_removed_after_merge": true,
+    "main_after_merge": "9ba87a9319bde23283c655c583a371730cfb0da1",
+    "main_tree_after_merge": "c2fd4c6d7c6095c8a9f4b8cec79e471c5bcefe8e",
+    "post_merge_workspace_snapshot": {
+      "captured_at_utc": "2026-10-24T17:59:09Z",
+      "registered_worktrees": 16,
+      "dirty_worktrees": 14,
+      "dirty_status_entries": 288,
+      "clean_worktrees": 2,
+      "unmerged_paths": 2,
+      "entries": [
+        {
+          "path": "/home/nico/dev/rs-fabric",
+          "branch": "main",
+          "head": "9ba87a9319bde23283c655c583a371730cfb0da1",
+          "dirty_status_entries": 2,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+          "branch": "detached",
+          "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
+          "dirty_status_entries": 0,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-m3-merge-ledger",
+          "branch": "goal/m3-pr177-merge-ledger",
+          "head": "9ba87a9319bde23283c655c583a371730cfb0da1",
+          "dirty_status_entries": 3,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8",
+          "branch": "phase-8/runtime-deoptimization",
+          "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+          "dirty_status_entries": 0,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+          "branch": "phase-8/06-class-origin-containment",
+          "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+          "dirty_status_entries": 84,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+          "branch": "phase8/definition-admission-integration",
+          "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
+          "dirty_status_entries": 17,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+          "branch": "phase8/f-promotion-v1",
+          "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
+          "dirty_status_entries": 20,
+          "unmerged_paths": 2,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+          "branch": "phase8/f-fulljava-promotion-refresh",
+          "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
+          "dirty_status_entries": 18,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+          "branch": "phase8/f-supervisor-v4",
+          "head": "932afa296abc55b366a085c1a281e1f389cd4157",
+          "dirty_status_entries": 22,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+          "branch": "phase8/full-java-readiness",
+          "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
+          "dirty_status_entries": 25,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+          "branch": "phase8/02-runtime-definition-admission",
+          "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
+          "dirty_status_entries": 21,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+          "branch": "phase-8/07-class-origin-snapshot",
+          "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+          "dirty_status_entries": 11,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+          "branch": "phase8/full-java-readiness-bind-failure-proof",
+          "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+          "dirty_status_entries": 2,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+          "branch": "wip/phase8-integrated-split",
+          "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
+          "dirty_status_entries": 48,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+          "branch": "phase8/supervisor-full-java-promotion-rebased",
+          "head": "f543065ccc1c97a939b573338109581051569309",
+          "dirty_status_entries": 1,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-poc-full-java",
+          "branch": "poc/phase8-full-java-selection",
+          "head": "b4653bc540155dd5898a5217689fecf8780f096d",
+          "dirty_status_entries": 14,
+          "unmerged_paths": 0,
+          "under_home_dev": true
+        }
+      ]
+    },
+    "m3_task_cache_bytes_after_initial_cargo_cleanup": 547930112,
+    "m3_task_cache_bytes_after_merge_cleanup": 0,
+    "rs_fabric_cache_root_bytes_after_initial_cleanup": 5320871936,
+    "local_root_free_bytes_after_merge_cleanup": 54514532352
   },
   "github_actions": {
     "manual_dispatch": false,
@@ -676,7 +851,10 @@
         "details": "The path-filtered pull_request workflow failed before its first step. GitHub exposed no diagnostic in the run log; no hosted test result was produced."
       }
     ],
-    "no_hosted_test_result": true
+    "no_hosted_test_result": true,
+    "merge_commit_check_runs": 0,
+    "merge_commit_statuses": 0,
+    "merge_commit": "9ba87a9319bde23283c655c583a371730cfb0da1"
   },
   "limitations": [
     "This proves one opt-in Java-writer M3 journal/callback path for controlled Overworld targets, not player-driven cross-target mutation in the live cross-target scenarios.",
