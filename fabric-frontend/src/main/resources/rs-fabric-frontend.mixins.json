@@ -18,6 +18,7 @@
     "MinecraftServerWorldDispatchTraceMixin",
     "M3PlayerActionProbeMixin",
     "M3PlayerActionWorldWriteIntentMixin",
+    "M3UnloadedChunkMapProbeMixin",
     "BlockEntityOwnershipProbeMixin",
     "WorldChunkContaminationMixin",
     "ServerPropertiesEvidenceMapAccessor",
