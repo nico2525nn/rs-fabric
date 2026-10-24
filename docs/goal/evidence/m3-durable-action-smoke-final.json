@@ -15,7 +15,7 @@
   },
   "changes": [
     "Protocol 763 durable-action fixture selects a saved-playerdata-verified empty hotbar slot before breaking Glass.",
-    "Rust M3 graceful-stop timeout now shares the existing 300-second Minecraft stop bound."
+    "Raise the M3 Rust player-transport server-stop observation threshold to 300 seconds; main.rs separately emits recurring wait notices on a 300-second interval."
   ],
   "local_checks": {
     "gradle_junit": {
@@ -518,8 +518,8 @@
   },
   "initial_timeout_failure": {
     "result": "reproduced",
-    "root_cause": "Rust player-transport shutdown deadline was 30 seconds while Minecraft graceful world save was still in progress; Rust main failure shutdown already allowed 300 seconds.",
-    "corrective_change": "One M3_SERVER_STOP_TIMEOUT constant of 300 seconds is shared by the transport completion loop and Rust failure shutdown.",
+    "root_cause": "The initial log shows Rust requested stop after disconnect at 20:06:46, then its 30-second server-stop observation wait expired while Minecraft was saving chunks. Minecraft finished all-dimension saves and its stop callback at 20:07:50. Rust main failure recovery waited for that completion, but the smoke still failed because the transport had already returned the timeout. main.rs wait_notice_deadline is only a recurring log interval, not a hard stop bound.",
+    "corrective_change": "The Rust player-transport server-stop observation threshold is now 300 seconds, which covers the observed save lasting longer than 30 seconds while preserving failure if the stop callback remains unobserved beyond the threshold. The separate main.rs wait-notice interval is not represented as a shutdown bound.",
     "evidence": {
       "path": "/home/nico/.cache/rs-fabric-goal-m3/logs/m3-durable-smoke-crash-recovery-r1.log",
       "bytes": 217659,
