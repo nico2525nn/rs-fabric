@@ -299,13 +299,15 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             MinecraftServer server,
             long tickSequence,
             M3PlayerActionTransaction transaction,
-            int beforeBlockStateId) {
+            int beforeBlockStateId,
+            long reservedRevision) {
         requireServerThread(server, "prepare an M3 player-action write intent");
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || !Boolean.getBoolean("rsfabric.m3.rustWorldTime")
                 || !Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
                 || !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")
                 || tickSequence <= 0
+                || reservedRevision <= 0
                 || transaction == null
                 || !"minecraft:overworld".equals(transaction.dimension())
                 || !"minecraft:glass".equals(transaction.expectedBlock())
@@ -349,13 +351,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (previous != null && !previous.worldId().equals(transaction.worldId())) {
             throw new IllegalStateException("M3 player-action write intent changed the persisted world identity");
         }
-        long revision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
+        requireReservedRevisionFollowsBaseline(previous, reservedRevision);
         Snapshot snapshot = Snapshot.create(
                 transaction.worldId(),
                 transaction.epoch(),
                 tickKey,
                 tickSequence,
-                revision,
+                reservedRevision,
                 transaction.dimension(),
                 transaction.x(),
                 transaction.y(),
@@ -384,7 +386,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         + "operation_sequence=%d action_idempotency_key=%s tick_idempotency_key=%s "
                         + "dimension=minecraft:overworld position=%d,%d,%d before=minecraft:glass "
                         + "before_state_id=%d after=%s after_state_id=%d "
-                        + "participant_readback=true file_force=true directory_force=true "
+                        + "revision_authority=rust participant_readback=true file_force=true directory_force=true "
                         + "chunk_save_held_until_ack=true before_vanilla_write=true digest=%s%n",
                 staged.sequence(),
                 staged.revision(),
@@ -399,6 +401,18 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 staged.afterBlockStateId(),
                 staged.digest());
         return staged;
+    }
+
+    static long requireReservedRevisionFollowsBaseline(Snapshot previous, long reservedRevision) {
+        if (reservedRevision <= 0) {
+            throw new IllegalStateException("M3 Rust world revision reservation must be positive");
+        }
+        long expectedNextRevision = previous == null ? 1 : Math.addExact(previous.revision(), 1);
+        if (reservedRevision != expectedNextRevision) {
+            throw new IllegalStateException(
+                    "M3 Rust-reserved world revision does not follow the durable Java participant baseline");
+        }
+        return reservedRevision;
     }
 
     /** Confirms Rust's applied receipt against the exact pre-forced intent and live block result. */

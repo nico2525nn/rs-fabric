@@ -133,6 +133,24 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void playerActionIntentAcceptsOnlyRustReservedNextRevision() {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(9, 40, "minecraft:glass", "minecraft:gold_block");
+
+        assertEquals(
+                41,
+                M3WorldCommitPersistentState.requireReservedRevisionFollowsBaseline(committed, 41));
+        assertEquals(
+                1,
+                M3WorldCommitPersistentState.requireReservedRevisionFollowsBaseline(null, 1));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireReservedRevisionFollowsBaseline(committed, 40));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireReservedRevisionFollowsBaseline(null, 0));
+    }
+
+    @Test
     void durableReadbackRejectsAStalePendingReceiptEvenWhenItMatchesTheExpectedSnapshot() {
         UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000034");
         M3WorldCommitPersistentState.Snapshot oldCommitted = linkedSnapshot(

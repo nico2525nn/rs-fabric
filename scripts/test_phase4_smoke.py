@@ -650,13 +650,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
         tick_id = "00000000-0000-0000-0000-000000000005"
         digest = "a" * 64
         lines = [
-            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=2 operation_sequence=7 "
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=2 revision=1 operation_sequence=7 "
             f"idempotency_key={action_id} generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
             "position=3,64,32 start_packet_sequence=10 completion_packet_sequence=11",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=2 revision=1 "
             f"operation_sequence=7 action_idempotency_key={action_id} tick_idempotency_key={tick_id} "
             "dimension=minecraft:overworld position=3,64,32 before=minecraft:glass before_state_id=519 "
-            "after=minecraft:gold_block after_state_id=2091 participant_readback=true file_force=true "
+            "after=minecraft:gold_block after_state_id=2091 revision_authority=rust "
+            "participant_readback=true file_force=true "
             f"directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true digest={digest}",
             "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
             f"idempotency_key={action_id} dimension=minecraft:overworld "
@@ -689,6 +690,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
         mismatched_intent[1] = mismatched_intent[1].replace("after_state_id=2091", "after_state_id=2092")
         with self.assertRaisesRegex(AssertionError, "changed its exact forced player-action identity"):
             m3_player_action_intermediate_air_crash_evidence(mismatched_intent, 80)
+        mismatched_reservation = list(lines)
+        mismatched_reservation[0] = mismatched_reservation[0].replace("revision=1", "revision=2")
+        with self.assertRaisesRegex(AssertionError, "changed its exact forced player-action identity"):
+            m3_player_action_intermediate_air_crash_evidence(mismatched_reservation, 80)
 
     def test_intermediate_air_crash_accepts_only_exact_client_boundary_outcomes(self):
         target = (8, 67, -9)
@@ -804,7 +809,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
         region_lines = [
             memory_lines[0],
             "RS_FABRIC_M3_ROLLBACK_REGION_READBACK position=3,64,32 block=minecraft:glass state_id=519 "
-            "region_file=r.0.1.mca exact_chunk_entry=true",
+            "region_file=r.0.1.mca exact_chunk_entry=true purpose=startup-rollback",
             "RS_FABRIC_M3_STARTUP_ROLLBACK_REGION_CRASH_HALT exit=82 "
             "region_file_force=true region_readback=true wal_gold_retained=true " + identity,
         ]
@@ -824,6 +829,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "lacks exact, ordered region readback"):
             m3_player_action_startup_rollback_crash_evidence(
                 [region_lines[0], region_lines[2], region_lines[1]],
+                "startup-rollback-region-crash",
+                82,
+                candidate,
+            )
+        with self.assertRaisesRegex(AssertionError, "lacks exact, ordered region readback"):
+            m3_player_action_startup_rollback_crash_evidence(
+                [region_lines[0], region_lines[1].replace("purpose=startup-rollback", "purpose=other"), region_lines[2]],
                 "startup-rollback-region-crash",
                 82,
                 candidate,
@@ -1147,13 +1159,23 @@ class SmokeModeSelectionTest(unittest.TestCase):
         x, y, z = -206, 80, 388
         chunk_x, chunk_z = x >> 4, z >> 4
         common = [
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=41 revision=1 "
+            "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
+            "position=-206,80,388 start_packet_sequence=10 completion_packet_sequence=11",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "before_state_id=95 after=minecraft:air after_state_id=0 participant_readback=true "
+            "before_state_id=95 after=minecraft:air after_state_id=0 revision_authority=rust "
+            "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             f"before_vanilla_write=true digest={digest}",
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
+            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
+            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
@@ -1161,11 +1183,6 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
             "result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
-            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
-            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
-            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
-            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
-            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
@@ -1487,13 +1504,23 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
     def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
         lines = [
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=41 revision=1 "
+            "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
+            "position=-206,80,388 start_packet_sequence=10 completion_packet_sequence=11",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "before_state_id=95 after=minecraft:air after_state_id=0 participant_readback=true "
+            "before_state_id=95 after=minecraft:air after_state_id=0 revision_authority=rust "
+            "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             "before_vanilla_write=true digest=" + "a" * 64,
+            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
+            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
+            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
@@ -1501,11 +1528,6 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} expected=minecraft:glass "
             "result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
-            "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
-            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
-            "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
-            "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
-            "wal_forced_before_write=true",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
@@ -1542,9 +1564,37 @@ class SmokeModeSelectionTest(unittest.TestCase):
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence(minecraft_stdout_lines),
         )
-        duplicate = lines + [lines[6]]
+        duplicate_receipt = next(
+            line for line in lines if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+        )
+        duplicate = lines + [duplicate_receipt]
         with self.assertRaisesRegex(AssertionError, "exact post-flush"):
             m3_player_action_durable_commit_evidence(duplicate)
+
+        without_reservation = [
+            line
+            for line in lines
+            if not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
+        ]
+        with self.assertRaisesRegex(AssertionError, "one exact Rust revision reservation"):
+            m3_player_action_durable_commit_evidence(without_reservation)
+        for old, new in (
+            ("revision=1", "revision=2"),
+            ("operation_sequence=7", "operation_sequence=8"),
+            ("generation=1", "generation=2"),
+            ("player_uuid=00000000-0000-0000-0000-000000000004",
+             "player_uuid=00000000-0000-0000-0000-000000000006"),
+            ("position=-206,80,388", "position=-205,80,388"),
+        ):
+            mismatched_reservation = list(lines)
+            mismatched_reservation[0] = mismatched_reservation[0].replace(old, new, 1)
+            with self.subTest(reservation_field=old), self.assertRaisesRegex(
+                AssertionError, "detached from"
+            ):
+                m3_player_action_durable_commit_evidence(mismatched_reservation)
+        reservation_out_of_order = list(lines[1:]) + [lines[0]]
+        with self.assertRaisesRegex(AssertionError, "out of order"):
+            m3_player_action_durable_commit_evidence(reservation_out_of_order)
 
         gold_lines = []
         for line in lines:
@@ -1576,7 +1626,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "callback=PlayerBlockBreakEvents.AFTER physical_writer=vanilla-server-world "
             "wal_forced_before_write=true"
         )
-        gold_lines.insert(3, callback_write)
+        staged_index = next(
+            index
+            for index, line in enumerate(gold_lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+        )
+        gold_lines.insert(staged_index, callback_write)
         self.assertEqual(
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence(
@@ -1584,6 +1639,21 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 expected_result_block="minecraft:gold_block",
             ),
         )
+        mismatched_reservation = list(gold_lines)
+        mismatched_reservation[0] = mismatched_reservation[0].replace("revision=1", "revision=2")
+        with self.assertRaisesRegex(AssertionError, "Rust revision reservation"):
+            m3_player_action_durable_commit_evidence(
+                mismatched_reservation,
+                expected_result_block="minecraft:gold_block",
+            )
+        without_reservation = [
+            line for line in gold_lines if not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
+        ]
+        with self.assertRaisesRegex(AssertionError, "one exact Rust revision reservation"):
+            m3_player_action_durable_commit_evidence(
+                without_reservation,
+                expected_result_block="minecraft:gold_block",
+            )
         with self.assertRaisesRegex(AssertionError, "both writes"):
             m3_player_action_durable_commit_evidence(
                 [line for line in gold_lines if line != callback_write],

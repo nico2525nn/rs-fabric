@@ -497,8 +497,12 @@ public final class M3PlayerSessionBridge {
             if (transactionProbe) {
                 pendingActionCommit = transaction;
                 pendingActionStart = null;
-                beginRustPlayerActionWorldCommit(server, player, transaction);
+                long reservedWorldRevision = beginRustPlayerActionWorldCommit(server, player, transaction);
                 if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+                    if (reservedWorldRevision <= 0) {
+                        rejectPlayerActionWriteIntent(server, "rust-did-not-reserve-world-revision");
+                        throw new IllegalStateException("Rust did not reserve the M3 player-action world revision");
+                    }
                     pendingActionWriteIntent = transaction;
                     pendingActionBlockWriteIntent = null;
                     boolean fabricCallbackResult = "minecraft:gold_block".equals(transaction.resultBlock());
@@ -515,7 +519,7 @@ public final class M3PlayerSessionBridge {
                         pendingActionBlockWriteIntent = writeIntent;
                         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
                         M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
-                                server, tickSequence, transaction, targetStateId);
+                                server, tickSequence, transaction, targetStateId, reservedWorldRevision);
                         writeIntent.markPrepared();
                     } catch (RuntimeException error) {
                         rejectPlayerActionWriteIntent(
@@ -737,7 +741,7 @@ public final class M3PlayerSessionBridge {
         }
     }
 
-    private static void beginRustPlayerActionWorldCommit(
+    private static long beginRustPlayerActionWorldCommit(
             MinecraftServer server, ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
         if (tickSequence <= 0) {
@@ -748,7 +752,7 @@ public final class M3PlayerSessionBridge {
             throw new IllegalStateException("M3 Rust player-action mutation has no active tick save fence");
         }
         try {
-            if (!Boolean.TRUE.equals(invoke(
+            Object revision = invoke(
                     BEGIN_PLAYER_ACTION_WORLD_COMMIT,
                     server,
                     tickSequence,
@@ -760,14 +764,22 @@ public final class M3PlayerSessionBridge {
                     transaction.y(),
                     transaction.z(),
                     transaction.startPacketSequence(),
-                    transaction.packetSequence()))) {
-                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-dispatch-rejected");
-                throw new IllegalStateException("Rust rejected the exact M3 player-action commit dispatch");
-            }
+                    transaction.packetSequence());
+            return requireM3PlayerActionWorldCommitRevision(revision);
+        } catch (IllegalStateException error) {
+            M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-dispatch-rejected");
+            throw error;
         } catch (ReflectiveOperationException error) {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-commit-bridge-failed");
             throw new IllegalStateException("M3 player-action commit could not reach Rust", error);
         }
+    }
+
+    static long requireM3PlayerActionWorldCommitRevision(Object result) {
+        if (!(result instanceof Long revision) || revision < 0) {
+            throw new IllegalStateException("Rust rejected the exact M3 player-action commit dispatch");
+        }
+        return revision;
     }
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */

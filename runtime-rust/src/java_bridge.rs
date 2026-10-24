@@ -52,6 +52,8 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+// 0 means a valid non-durable action; positive values are reserved revisions.
+const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
 const M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV: &str =
     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION";
@@ -3390,7 +3392,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeBeginM3PlayerActionWorldCommit"),
-                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIII)Z"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIII)J"),
                             m3_begin_player_action_world_commit as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -4250,15 +4252,15 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
     z: jint,
     start_packet_sequence: jint,
     completion_packet_sequence: jint,
-) -> jboolean {
+) -> jlong {
     unowned_env
-        .with_env(|environment| -> jni::errors::Result<jboolean> {
+        .with_env(|environment| -> jni::errors::Result<jlong> {
             let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
-                return Ok(false);
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
             };
             let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
                 callbacks.fail("M3 player-action commit arrived with no tick gate".into());
-                return Ok(false);
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
             };
             if server.is_null()
                 || tick_sequence <= 0
@@ -4270,7 +4272,7 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail("M3 player-action commit arrived outside its valid server boundary".into());
-                return Ok(false);
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
             }
             let identity = (|| {
                 let idempotency_key = jstring_to_rust(
@@ -4297,7 +4299,7 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
                 Ok(identity) => identity,
                 Err(error) => {
                     callbacks.fail(error);
-                    return Ok(false);
+                    return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
                 }
             };
             match gate.begin_player_action_world_commit(
@@ -4310,10 +4312,11 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
                 start_packet_sequence as u32,
                 completion_packet_sequence as u32,
             ) {
-                Ok(()) => {
+                Ok(revision) => {
                     println!(
-                        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} start_packet_sequence={} completion_packet_sequence={}",
+                        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} start_packet_sequence={} completion_packet_sequence={}",
                         tick_sequence,
+                        revision,
                         operation_sequence,
                         idempotency_key,
                         generation,
@@ -4321,11 +4324,12 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
                         start_packet_sequence,
                         completion_packet_sequence,
                     );
-                    Ok(true)
+                    // M3TickGate bounds durable revisions to the positive Java-long range.
+                    Ok(revision as jlong)
                 }
                 Err(fault) => {
                     callbacks.fail(format!("M3 player-action commit dispatch rejected: {fault:?}"));
-                    Ok(false)
+                    Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR)
                 }
             }
         })
