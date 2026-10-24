@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "captured_at_utc": "2026-10-24T01:35:01Z",
+  "captured_at_utc": "2026-10-24T01:38:19Z",
   "purpose": "Final tested M3 durable player-action crash-recovery tree after strict-review P1 fixes",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -44,9 +44,30 @@
       "base": "110b23cdb73db1b5084f0fb8dc4994dbf0f2348a",
       "score_out_of_10": 8,
       "actionable_findings": 1,
-      "finding": "P2: STATUS.md and BLOCKERS.md reported PR #172 open/pending and PR #171 at the prior head after the stacked merge.",
+      "finding": "P2: current STATUS did not distinguish the reviewed product head from the current docs-only PR head.",
       "fixed_by_current_docs_follow_up": true,
-      "post_fix_exact_head_review": "pending"
+      "post_fix_exact_head_review": "pending",
+      "review_history": [
+        {
+          "head": "cbe50719b328503a3e1bba49e96ee040139b7c94",
+          "tree": "c14deb3137e2a9edc06d276bcdf92c9c574323ab",
+          "score_out_of_10": 8,
+          "actionable_findings": 1,
+          "finding": "P2: STATUS and BLOCKERS still reported PR #172 as open/pending and PR #171 at old head 2425a870...",
+          "fixed_by_head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296"
+        },
+        {
+          "head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296",
+          "tree": "f09854d14d5c43db6ad36e318d9c1f04dad924ce",
+          "score_out_of_10": 8,
+          "actionable_findings": 1,
+          "finding": "P2: STATUS described the reviewed cbe product head as the current PR head without identifying the docs-only head 8b489...",
+          "fixed_by_current_follow_up": true
+        }
+      ],
+      "latest_reviewed_head": "8b489806c3ee439dd8c6b4cf906c76096ed9a296",
+      "latest_reviewed_tree": "f09854d14d5c43db6ad36e318d9c1f04dad924ce",
+      "next_exact_head_review": "pending"
     }
   },
   "source": {
@@ -232,7 +253,7 @@
     "It does not prove production Rust physical world writes or sole production World Authority.",
     "It does not prove arbitrary Fabric, Mixin, or Create compatibility.",
     "M3 and M4-M12 remain incomplete; the long Goal remains active.",
-    "The combined PR #171 head cbe50719b328503a3e1bba49e96ee040139b7c94 received an 8/10 review with one P2 stale-ledger finding; this follow-up corrects STATUS/BLOCKERS, and the new exact head must be reviewed before any main merge."
+    "PR #171 review of docs-only head 8b489806c3ee439dd8c6b4cf906c76096ed9a296 found a P2 current-head label error in STATUS; this follow-up fixes the distinction, and the new exact head must be reviewed before main merge."
   ],
   "follow_up_review": {
     "pr_number": 172,
@@ -244,5 +265,5 @@
     "fixed_in_local_commit": "734a2e5748ed73586e40be8051893225e90280a2",
     "fixed_in_remote_source_commit": "f737aadd9ed91a2d1793169780d17e950d656575"
   },
-  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r8.md"
+  "progress_record": "docs/goal/evidence/m3-crash-recovery-progress-r9.md"
 }
