@@ -14,7 +14,7 @@
     "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
     "root_plan2_content_matches_master_plan": true,
-    "root_plan2_git_mode": "100755",
+    "root_plan2_git_tracked": false,
     "root_plan2_filesystem_mode": "777; preserved without modification",
     "architecture_changed": false
   },
