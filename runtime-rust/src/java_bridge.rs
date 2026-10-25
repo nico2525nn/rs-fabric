@@ -3423,13 +3423,18 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeBeginM3RustPlayerActionWorldMutation"),
-                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIIILjava/lang/String;IZZZ)J"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIIILjava/lang/String;IIZZZ)J"),
                             m3_begin_rust_player_action_world_mutation as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeAuthorizeM3RustPlayerActionWorldWrite"),
                             jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;ILjava/lang/String;I)Z"),
                             m3_authorize_rust_player_action_world_write as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeAuthorizeM3RustPlayerActionCallbackWorldWrite"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;Ljava/lang/String;ILjava/lang/String;I)Z"),
+                            m3_authorize_rust_player_action_callback_world_write as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldCommitReceipt"),
@@ -4570,6 +4575,7 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
     completion_packet_sequence: jint,
     before_block_id: JString<'local>,
     before_block_state_id: jint,
+    result_block_state_id: jint,
     main_hand_empty: jboolean,
     off_hand_empty: jboolean,
     survival_mode: jboolean,
@@ -4590,6 +4596,7 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                 || start_packet_sequence < 0
                 || completion_packet_sequence <= start_packet_sequence
                 || before_block_state_id < 0
+                || !(0..=1_048_575).contains(&result_block_state_id)
                 || !callbacks.server_started.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
@@ -4646,6 +4653,7 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                 main_hand_empty,
                 off_hand_empty,
                 survival_mode,
+                result_block_state_id as i32,
             ) {
                 Ok(revision) => {
                     println!(
@@ -4659,14 +4667,25 @@ extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
                         start_packet_sequence,
                         completion_packet_sequence,
                     );
+                    let (result_block_id, writer) = if result_block_state_id == 0 {
+                        ("minecraft:air", "vanilla-setter-adapter")
+                    } else {
+                        (
+                            "minecraft:gold_block",
+                            "vanilla-setter-plus-fabric-callback",
+                        )
+                    };
                     println!(
-                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass after=minecraft:air writer=vanilla-setter-adapter",
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass intermediate_after=minecraft:air intermediate_state_id=0 after={} after_state_id={} writer={}",
                         tick_sequence,
                         revision,
                         operation_sequence,
                         idempotency_key,
                         generation,
                         player_uuid,
+                        result_block_id,
+                        result_block_state_id,
+                        writer,
                     );
                     Ok(revision as jlong)
                 }
@@ -4772,6 +4791,132 @@ extern "system" fn m3_authorize_rust_player_action_world_write<'local>(
                 }
                 Err(fault) => {
                     callbacks.fail(format!("M3 Rust world write rejected: {fault:?}"));
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_authorize_rust_player_action_callback_world_write<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    world_id: JString<'local>,
+    epoch: JString<'local>,
+    dimension: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    callback_id: JString<'local>,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+    after_block_id: JString<'local>,
+    after_block_state_id: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 Rust callback world write arrived with no tick gate".into(),
+                );
+                return Ok(false);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || before_block_state_id < 0
+                || after_block_state_id <= 0
+                || after_block_state_id > 1_048_575
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 Rust callback world write arrived outside its valid server boundary".into(),
+                );
+                return Ok(false);
+            }
+            let identity = (|| {
+                let world_id = jstring_to_rust(environment, &world_id, "M3 callback write world ID")?;
+                let epoch = jstring_to_rust(environment, &epoch, "M3 callback write epoch")?;
+                let dimension =
+                    jstring_to_rust(environment, &dimension, "M3 callback write dimension")?;
+                let callback_id =
+                    jstring_to_rust(environment, &callback_id, "M3 callback write identity")?;
+                let before_block_id = jstring_to_rust(
+                    environment,
+                    &before_block_id,
+                    "M3 callback write before block ID",
+                )?;
+                let after_block_id = jstring_to_rust(
+                    environment,
+                    &after_block_id,
+                    "M3 callback write after block ID",
+                )?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 callback write {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 callback write {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&world_id, "world ID")?,
+                    parse_canonical_uuid(&epoch, "epoch")?,
+                    dimension,
+                    callback_id,
+                    before_block_id,
+                    after_block_id,
+                ))
+            })();
+            let (world_id, epoch, dimension, callback_id, before_block_id, after_block_id) =
+                match identity {
+                    Ok(identity) => identity,
+                    Err(error) => {
+                        callbacks.fail(error);
+                        return Ok(false);
+                    }
+                };
+            match gate.authorize_rust_player_action_callback_world_write(
+                tick_sequence as u64,
+                world_id,
+                epoch,
+                &dimension,
+                (x, y, z),
+                &callback_id,
+                &before_block_id,
+                before_block_state_id,
+                &after_block_id,
+                after_block_state_id,
+            ) {
+                Ok(()) => {
+                    println!(
+                        concat!(
+                            "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence={} world_id={} epoch={} ",
+                            "dimension={} position={},{},{} callback={} before={} state_id={} ",
+                            "after={} state_id={} one_shot=true"
+                        ),
+                        tick_sequence,
+                        world_id,
+                        epoch,
+                        dimension,
+                        x,
+                        y,
+                        z,
+                        callback_id,
+                        before_block_id,
+                        before_block_state_id,
+                        after_block_id,
+                        after_block_state_id,
+                    );
+                    Ok(true)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust callback world write rejected: {fault:?}"));
                     Ok(false)
                 }
             }

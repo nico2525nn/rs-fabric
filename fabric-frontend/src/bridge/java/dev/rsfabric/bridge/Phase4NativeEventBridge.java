@@ -144,6 +144,7 @@ public final class Phase4NativeEventBridge {
             int completionPacketSequence,
             String beforeBlockId,
             int beforeBlockStateId,
+            int resultBlockStateId,
             boolean mainHandEmpty,
             boolean offHandEmpty,
             boolean survivalMode);
@@ -157,6 +158,21 @@ public final class Phase4NativeEventBridge {
             int x,
             int y,
             int z,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId);
+
+    private static native boolean nativeAuthorizeM3RustPlayerActionCallbackWorldWrite(
+            Object server,
+            long tickSequence,
+            String worldId,
+            String epoch,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String callbackId,
             String beforeBlockId,
             int beforeBlockStateId,
             String afterBlockId,
@@ -667,6 +683,7 @@ public final class Phase4NativeEventBridge {
             int completionPacketSequence,
             String beforeBlockId,
             int beforeBlockStateId,
+            int resultBlockStateId,
             boolean mainHandEmpty,
             boolean offHandEmpty,
             boolean survivalMode) {
@@ -685,7 +702,9 @@ public final class Phase4NativeEventBridge {
                 || startPacketSequence < 0
                 || completionPacketSequence <= startPacketSequence
                 || beforeBlockStateId < 0
-                || beforeBlockStateId > 1_048_575) {
+                || beforeBlockStateId > 1_048_575
+                || resultBlockStateId < 0
+                || resultBlockStateId > 1_048_575) {
             return M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED;
         }
         return nativeBeginM3RustPlayerActionWorldMutation(
@@ -702,6 +721,7 @@ public final class Phase4NativeEventBridge {
                 completionPacketSequence,
                 beforeBlockId,
                 beforeBlockStateId,
+                resultBlockStateId,
                 mainHandEmpty,
                 offHandEmpty,
                 survivalMode);
@@ -748,6 +768,56 @@ public final class Phase4NativeEventBridge {
                 x,
                 y,
                 z,
+                beforeBlockId,
+                beforeBlockStateId,
+                afterBlockId,
+                afterBlockStateId);
+    }
+
+    /** Authorizes the exact pinned Fabric callback's second write before the physical Java write. */
+    public static boolean authorizeM3RustPlayerActionCallbackWorldWrite(
+            Object server,
+            long tickSequence,
+            String worldId,
+            String epoch,
+            String dimension,
+            int x,
+            int y,
+            int z,
+            String callbackId,
+            String beforeBlockId,
+            int beforeBlockStateId,
+            String afterBlockId,
+            int afterBlockStateId) {
+        if (!m3TickGateEnabled()
+                || tickSequence <= 0
+                || requireLiveServerThread() != server
+                || !canonicalUuid(worldId)
+                || !canonicalUuid(epoch)
+                || !canonicalResourceIdentifier(dimension)
+                || !"rsfabric:player-block-break-after".equals(callbackId)
+                || !canonicalResourceIdentifier(beforeBlockId)
+                || !canonicalResourceIdentifier(afterBlockId)
+                || Math.abs((long) x) > 29_999_984L
+                || y < -64
+                || y > 319
+                || Math.abs((long) z) > 29_999_984L
+                || beforeBlockStateId < 0
+                || beforeBlockStateId > 1_048_575
+                || afterBlockStateId <= 0
+                || afterBlockStateId > 1_048_575) {
+            return false;
+        }
+        return nativeAuthorizeM3RustPlayerActionCallbackWorldWrite(
+                server,
+                tickSequence,
+                worldId,
+                epoch,
+                dimension,
+                x,
+                y,
+                z,
+                callbackId,
                 beforeBlockId,
                 beforeBlockStateId,
                 afterBlockId,
