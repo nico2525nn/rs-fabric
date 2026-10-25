@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "captured_at_utc": "2026-10-25T08:15:03+00:00",
+  "goal": "RS-Fabric M0-M12; bounded M3 deferred chunk-unload replay fix",
+  "status": "candidate evidence; PR/review/merge pending",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "workspace": "/home/nico/dev/rs-fabric-m3-unload-queue-reentrancy",
+    "branch": "goal/m3-unload-queue-reentrancy",
+    "base": "91e3d817bb5edb9728cccaa7731348c8d6f92b24",
+    "commit": "8999d8b66c41e838f2de73d228ee05140cca9dfa",
+    "tree": "d8ffa32004e5803e499c64620495d35b92d90ddc"
+  },
+  "architecture": {
+    "PLAN.md": "unchanged",
+    "major_design_change": false
+  },
+  "change": {
+    "root_cause": "Retrying a deferred unload callback may synchronously re-enter the Mixin and enqueue another unload. ArrayList live iteration can throw ConcurrentModificationException and failure replay can lose FIFO order.",
+    "fix": "Use an ArrayDeque attempt snapshot, suppress nested replay boundaries, and prepend retained/current entries before work deferred reentrantly. Allocate snapshot state before setting the retry guard.",
+    "tests": [
+      "replayCanDeferAnotherUnloadWithoutInvalidatingTheActiveIteration",
+      "failedReplayRetainsTheCurrentAndUnprocessedCallbacksBeforeNestedUnloads"
+    ]
+  },
+  "gradle": {
+    "command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
+    "jdk": "OpenJDK 25",
+    "result": "BUILD SUCCESSFUL",
+    "tasks": "55 actionable tasks: 55 executed",
+    "junit": {
+      "suites": 53,
+      "tests": 349,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "junit_xml_manifest": {
+      "path": "m3-unload-queue-reentrancy-junit-xml-2026-10-25.tsv",
+      "reports": 53,
+      "sha256": "b1935eb3d6f2318985dbb332f1c9c86f2f14dd61e0124fa2ccfa1300fc126f08"
+    }
+  },
+  "rust_and_live_minecraft": {
+    "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
+    "result": "success marker emitted after same-world restart/reload checks",
+    "success_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+    "success_marker_count": 1,
+    "expected_fault_injection_failure_lines": [
+      "PHASE4_SMOKE_FAILED M3 Java server callback failed: M3 Java tick acknowledgement failed: sequence=350, tick_after=350, coordinator_failure=Some(InvalidWorldSnapshot); M3 server shutdown=saved-and-stopped, acknowledged_ticks=Some(349), stop_error=None, observation_error=None"
+    ],
+    "rust_test_summaries": [
+      {
+        "passed": 323,
+        "failed": 0,
+        "ignored": 1,
+        "raw": "test result: ok. 323 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 14.89s"
+      },
+      {
+        "passed": 15,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      },
+      {
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+      },
+      {
+        "passed": 288,
+        "failed": 0,
+        "ignored": 1,
+        "raw": "test result: ok. 288 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 17.06s"
+      },
+      {
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "raw": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s"
+      }
+    ],
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "protocol": 763,
+    "java_runtime": "17"
+  },
+  "source_sha256": {
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3DeferredChunkUnloadQueue.java": "963808decaefdee78d55bc0b3b4cda63c9fe420c224c203369354128b632774e",
+    "fabric-frontend/src/test/java/dev/rsfabric/frontend/mixin/M3UnsafeWorldSaveGuardMixinTest.java": "9442012940fe0e0fb01be034dc1bd79b1249c87ebd368f35e8992c6c377f228c"
+  },
+  "logs": {
+    "gradle_precommit_exact_tree": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-unload-queue-reentrancy/gradle-final.log",
+      "bytes": 6751,
+      "sha256": "9b5c8d8096ed8b028438dd80d8349301d8fd97df4793af8e651b292138ca001d"
+    },
+    "gradle_committed_source": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-unload-queue-reentrancy/gradle-committed.log",
+      "bytes": 6751,
+      "sha256": "3ee1b5d7afc2620611e80969fe3aedf914674598df97362a2fa8d8c5647a00b1"
+    },
+    "minecraft_crash_recovery": {
+      "path": "/home/nico/dev/rs-fabric-cache/logs/m3-unload-queue-reentrancy/minecraft-final.log",
+      "bytes": 498862,
+      "sha256": "c1063693037afda4b7fa0a3ad617124e97f08405bedcc77abd823c2038615f13"
+    }
+  },
+  "workspace_audit": {
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "registered_worktrees": 16,
+    "all_under_internal_dev": true,
+    "worktrees": [
+      {
+        "path": "/home/nico/dev/rs-fabric",
+        "branch_status": "## main...origin/main",
+        "dirty_entries": 2
+      },
+      {
+        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "branch_status": "## HEAD (no branch)",
+        "dirty_entries": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-unload-queue-reentrancy",
+        "branch_status": "## goal/m3-unload-queue-reentrancy",
+        "dirty_entries": 3
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8",
+        "branch_status": "## phase-8/runtime-deoptimization...origin/phase-8/runtime-deoptimization",
+        "dirty_entries": 0
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "branch_status": "## phase-8/06-class-origin-containment...origin/main [behind 296]",
+        "dirty_entries": 84
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "branch_status": "## phase8/definition-admission-integration...origin/main [behind 262]",
+        "dirty_entries": 17
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "branch_status": "## phase8/f-promotion-v1...origin/main [behind 222]",
+        "dirty_entries": 20
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "branch_status": "## phase8/f-fulljava-promotion-refresh",
+        "dirty_entries": 18
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "branch_status": "## phase8/f-supervisor-v4...origin/main [behind 224]",
+        "dirty_entries": 22
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "branch_status": "## phase8/full-java-readiness...origin/phase8/full-java-readiness [behind 1]",
+        "dirty_entries": 25
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "branch_status": "## phase8/02-runtime-definition-admission...origin/main [ahead 1, behind 256]",
+        "dirty_entries": 21
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "branch_status": "## phase-8/07-class-origin-snapshot...origin/main [behind 296]",
+        "dirty_entries": 11
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "branch_status": "## phase8/full-java-readiness-bind-failure-proof...origin/phase8/full-java-readiness-bind-failure-proof",
+        "dirty_entries": 2
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "branch_status": "## wip/phase8-integrated-split",
+        "dirty_entries": 48
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+        "branch_status": "## phase8/supervisor-full-java-promotion-rebased...origin/phase8/supervisor-full-java-promotion-rebased",
+        "dirty_entries": 1
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "branch_status": "## poc/phase8-full-java-selection...origin/main [behind 283]",
+        "dirty_entries": 14
+      }
+    ],
+    "root_untracked_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "stale_worktree_records": 0,
+    "all_feature_outputs_cleaned": true,
+    "deleted_generated_outputs": [
+      {
+        "path": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+        "approx_size": "3.5 GiB"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-unload-queue-reentrancy/fabric-frontend/build",
+        "approx_size": "8.7 MiB"
+      },
+      {
+        "path": "/home/nico/dev/rs-fabric-m3-unload-queue-reentrancy/fabric-frontend/logs/latest.log",
+        "size_bytes": 0
+      }
+    ],
+    "available_bytes": 50540965888,
+    "available_gib": 47.07,
+    "temporary_directory": "/home/nico/dev/rs-fabric-cache/task-tmp",
+    "temporary_directory_bytes": 0,
+    "captured_at_utc": "2026-10-25T08:15:03+00:00",
+    "dirty_worktree_count": 14,
+    "dirty_status_entries_total": 288
+  },
+  "limits": [
+    "This closes only a bounded deferred-unload queue defect, not M3 exit criteria.",
+    "M4-M12 remain open.",
+    "Real Minecraft smoke verifies adjacent M3 crash/recovery integration; queue-specific reentrancy is covered by direct regression tests.",
+    "Hosted GitHub Actions were not run; tests were local."
+  ]
+}
