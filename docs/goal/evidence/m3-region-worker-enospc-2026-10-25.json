@@ -1,6 +1,6 @@
 {
-  "captured_at_utc": "2026-10-25T13:53:21Z",
-  "status": "source and test fixes on 4a68fb4 locally verified; PR 7d091 exact-head reviews rejected the prior ledger; all four findings are corrected locally and awaiting push and a fresh review",
+  "captured_at_utc": "2026-10-25T13:58:14Z",
+  "status": "product source 4a68fb4 and exact-source verification recorded; review corrections/evidence pushed in deffdd45; fresh independent exact-head reviews pending",
   "repository": "nico2525nn/rs-fabric (private)",
   "branch": "goal/m3-os-region-write-failure",
   "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
@@ -113,7 +113,7 @@
         "actionable_findings": 4
       }
     ],
-    "status": "all findings corrected locally; a fresh exact-head independent review is required after push",
+    "status": "the 7d091 exact head was rejected; findings are corrected in the pushed source/evidence/ledger; fresh independent exact-head review is required before merge",
     "merge": "blocked until zero actionable findings"
   },
   "cleanup_at_capture": {
@@ -135,10 +135,14 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
     "visibility": "private",
     "state": "draft",
-    "independent_exact_head_review": "rejected at 7d091; new review pending after correction push",
+    "independent_exact_head_review": "prior 7d091 head rejected; corrected PR head pushed; two fresh exact-head reviews pending",
     "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
     "last_reviewed_remote_head": "7d091cefc2c981fa9b42ccd5085ea73ebeddae7b",
     "last_reviewed_tree": "286e95d5792f5532058967f2352703e38cd94094",
-    "status_checks": "none reported at the last GitHub API check"
+    "status_checks": "zero check runs and zero workflow runs on current head at capture",
+    "current_remote_head_at_capture": "deffdd45d3e225fcf7eef0a4d1c897585377d0f0",
+    "current_remote_tree_at_capture": "f713bd3e4034a3c5bbdba12f1db5d8f4f1bf4731",
+    "current_remote_head_verified_at_utc": "2026-10-25T13:58:14Z",
+    "description_refreshed_at_utc": "2026-10-25T13:58:14Z"
   }
 }
