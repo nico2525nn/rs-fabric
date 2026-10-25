@@ -1,0 +1,129 @@
+{
+  "captured_at_utc": "2026-10-25T03:11:46Z",
+  "purpose": "Exact-head local verification, independent review, merge, and cleanup evidence for M3 sequential adjacent durable player actions.",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "plan": {
+    "architecture_source": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "architecture_changed": false,
+    "root_plan2_unchanged": true,
+    "root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "pull_request": {
+    "number": 186,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/186",
+    "state": "MERGED",
+    "draft": false,
+    "merged_at": "2026-10-25T03:09:08Z",
+    "base_branch": "main",
+    "base_commit": "0cd1c6ae0d2fd7cb160f6345bc7e333f600a016d",
+    "head_branch": "goal/m3-live-cross-target-actions",
+    "head_commit": "d879e12c5d0f974aeb336e23f1ad6062a6722ddc",
+    "head_tree": "eb5943de95c5bf7c8a85291bdfe0de665614c4fd",
+    "merge_commit": "c80ad7dd533aa0e9d83bf9b7fe59cbc5fd9bda25",
+    "merge_tree": "eb5943de95c5bf7c8a85291bdfe0de665614c4fd",
+    "reviewed_tree_matches_merge_tree": true,
+    "feature_worktree_removed": true,
+    "local_feature_branch_removed": true,
+    "remote_feature_branch_removed": true
+  },
+  "implementation": {
+    "root_cause": "The bounded player-action authority used its last target receipt as if it were a complete world snapshot, so it rejected a later target despite the previous revision already being durable.",
+    "changes": [
+      "Track the active action's exact target separately from the last durable world/revision anchor.",
+      "Admit an adjacent target only after matching world/dimension identity and the previous durable revision are confirmed.",
+      "Make the log verifier require the previous target's durable receipt before a later target START, with a reordered-log negative fixture.",
+      "Select a safe standable player corridor only among already-loaded chunks in a bounded radius; fail closed when none is suitable."
+    ],
+    "scope": "Opt-in Survival Glass-to-Air player actions; no unrelated blocks are modified."
+  },
+  "verification": [
+    {
+      "gate": "integrated_exact_head_build_and_real_minecraft_restart",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit",
+      "source_commit": "d879e12c5d0f974aeb336e23f1ad6062a6722ddc",
+      "result": "passed; Gradle build/test and standalone Fabric/Loom/Mixin launch succeeded; real Protocol 763 client completed two sequential durable actions and restart/reload verification",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/retry10.log",
+      "bytes": 209459,
+      "sha256": "9936034958d4bae8d57361d58f8023a00fad75721fc31ad7d412a6c7756f27d6"
+    },
+    {
+      "gate": "python_phase4_post_merge",
+      "command": "python3 -B -u scripts/test_phase4_smoke.py",
+      "result": "127 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/postmerge-python-phase4.log",
+      "bytes": 719,
+      "sha256": "3332e9f5cda5fbeb3ff765c19dd899404112c8872c2257b89eb26c3c6b372349"
+    },
+    {
+      "gate": "python_phase1_post_merge",
+      "command": "python3 -B -u scripts/test_phase1_smoke.py",
+      "result": "42 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/postmerge-python-phase1.log",
+      "bytes": 1050,
+      "sha256": "78d56c433acf2f988c012c29406899618a07c30ea7366f369fbc5e09f793bf83"
+    }
+  ],
+  "live_minecraft": {
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "java_runtime": "17",
+    "protocol": 763,
+    "identity": "one offline test player",
+    "actions": [
+      {
+        "tick_sequence": 351,
+        "revision": 1,
+        "position": [-42, 69, 311],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "durable_receipt_log_line": 1909
+      },
+      {
+        "tick_sequence": 361,
+        "revision": 2,
+        "position": [-42, 69, 312],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "durable_receipt_log_line": 1947
+      }
+    ],
+    "ordering_assertion": "Revision 1 durable receipt appears before revision 2 START.",
+    "restart_result": "Both positions reload as minecraft:air; durable baseline returns at revision 2.",
+    "success_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
+  },
+  "independent_review": {
+    "head": "d879e12c5d0f974aeb336e23f1ad6062a6722ddc",
+    "tree": "eb5943de95c5bf7c8a85291bdfe0de665614c4fd",
+    "base": "0cd1c6ae0d2fd7cb160f6345bc7e333f600a016d",
+    "score_out_of_10": 8,
+    "actionable_findings": 0
+  },
+  "hosted_ci": {
+    "workflow_runs_for_exact_head": [],
+    "workflow_manually_dispatched": false
+  },
+  "cleanup": {
+    "workspace_root": "/home/nico/dev/rs-fabric",
+    "cache_root": "/home/nico/dev/rs-fabric-cache",
+    "external_disk_used": false,
+    "source_worktree_and_feature_refs_removed": true,
+    "phase4_cargo_target_removed": true,
+    "phase4_cargo_target_size_before_removal": "about 3.5 GiB",
+    "failed_marked_test_worlds_removed": 7,
+    "successful_and_older_retained_worlds_preserved": true,
+    "task_logs_and_reusable_caches_preserved": true,
+    "free_space_after_cleanup": "51 GiB",
+    "large_artifacts_written_under_tmp": false
+  },
+  "scope_limits": [
+    "Java remains the physical region writer.",
+    "This opt-in two-action case does not prove production Rust MCA writes or power-loss recovery.",
+    "Normal Rust Only/Hybrid/Full Java startup selection and broad Fabric, Mixin, and Create compatibility remain unproven.",
+    "Complete M3 acceptance and M4 through M12 remain open."
+  ]
+}
