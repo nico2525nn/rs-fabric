@@ -1,0 +1,146 @@
+{
+  "captured_at_utc": "2026-10-25T00:53:53Z",
+  "purpose": "Exact-source local verification for the M3 bounded Rust-authorized sequential durable player-action target fix.",
+  "source": {
+    "commit": "a8ad253e74d4ec2646e5f1b365128374b5e263c2",
+    "tree": "16b77ecf8266613fb35e4b717fcfd7bdee060071",
+    "base_main": "3f1776665b00cfe651897166126ab5156dcec380",
+    "branch": "goal/m3-cross-target-player-action",
+    "worktree": "/home/nico/dev/rs-fabric-m3-cross-target-player-action",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "root_plan2_content_matches_master_plan": true,
+    "root_plan2_permission_mode": "100755; preserved without modification",
+    "architecture_changed": false
+  },
+  "implementation": {
+    "root_cause": "The bounded authority treated its most recent block receipt as a full world snapshot, so a later player action at another block position was rejected even when the prior world revision was durable.",
+    "change": [
+      "Separate the exact target observed for the active player action from the most recently applied block receipt used as the world/revision anchor.",
+      "Admit another target only when world identity and dimension match and the anchor revision equals the last durable world revision.",
+      "Reject the next action while an applied revision has not yet been acknowledged durable.",
+      "Keep the mutation restricted to the existing exact, empty-hand Survival Glass-to-Air transition and matching commit receipt."
+    ],
+    "files": [
+      "runtime-rust/src/m3_tick_gate.rs",
+      "runtime-rust/src/m3_world_mutation.rs"
+    ]
+  },
+  "verification": [
+    {
+      "gate": "rust-format-check",
+      "command": "cargo fmt --all --manifest-path runtime-rust/Cargo.toml -- --check",
+      "result": "passed, exit 0",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-format-check.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "gate": "committed-source-check",
+      "command": "git show --check --oneline HEAD",
+      "result": "passed, exit 0",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/source-commit-check.log",
+      "bytes": 56,
+      "sha256": "ac973bb36421830e0889919df2b86ba7cf5ec5fe1d18bc7b73a789ec80744460"
+    },
+    {
+      "gate": "focused-rust-m3-tests",
+      "command": "cargo test --workspace --features jvm-callback m3_ -- --nocapture",
+      "result": "100 passed, zero failed; includes durable sequential cross-target acceptance and fail-closed rejection before durability",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-m3-targeted.log",
+      "bytes": 13866,
+      "sha256": "6396d6ccfbf01d7a1a70e9a2bc54f9e01bf6136d567313691f624d5e4c8fd2cf"
+    },
+    {
+      "gate": "rust-default-workspace-tests",
+      "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace -q",
+      "result": "288 library passed, one existing ignored; 4 binary, 1 CLI gate, and 1 doctest passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-default.log",
+      "bytes": 7983,
+      "sha256": "62013c31bb52855c6d80072d640cf8e1e151b7d17b7b0f1f895f62af9d1e944c"
+    },
+    {
+      "gate": "rust-jvm-callback-workspace-tests",
+      "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback -q",
+      "result": "323 library passed, one existing ignored; 15 binary and 1 doctest passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-jvm-callback.log",
+      "bytes": 1602,
+      "sha256": "2281f49be6e758bc38dcfa73a5aae430391579bd677bebb498bb32a62490f4d6"
+    },
+    {
+      "gate": "rust-clippy",
+      "command": "cargo clippy --locked --manifest-path runtime-rust/Cargo.toml --workspace --all-targets --features jvm-callback",
+      "result": "passed, exit 0; existing warnings remain in unchanged workspace files and none occur in changed M3 files",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/rust-clippy.log",
+      "bytes": 25519,
+      "sha256": "bc9dc4c2dd4d66e617b721427692d7b04b620a899c20731d69cc028da52aa774"
+    },
+    {
+      "gate": "python-phase4-tests",
+      "command": "python3 -B -u scripts/test_phase4_smoke.py",
+      "result": "123 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/python-phase4.log",
+      "bytes": 715,
+      "sha256": "b1a17a9181b58acbb8512e105705c354d5bde946f066f261b215976510ce37c8"
+    },
+    {
+      "gate": "gradle-clean-test-build",
+      "command": "./gradlew clean test build from fabric-frontend/ with Java 25 and the persistent local Gradle home",
+      "result": "BUILD SUCCESSFUL; 337 tests across 53 reports; zero failures, errors, or skips; 55 actionable tasks",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/gradle-clean-test-build.log",
+      "bytes": 7746,
+      "sha256": "8741fed2b376b0052ee96b5dd4660e8fa83cf79158cf749144f9386054cb0db8",
+      "junit_summary_repository_path": "docs/goal/evidence/m3-cross-target-player-action-gradle-summary-2026-10-25.json",
+      "junit_summary_bytes": 16083,
+      "junit_summary_sha256": "27e7ab08f9869488be830d82d17a7e4d965314f7a6cda5dbc9f2e3ea5955bdfe"
+    },
+    {
+      "gate": "real-minecraft-durable-player-action",
+      "command": "scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
+      "result": "passed; real Fabric/Minecraft 1.20.1 Protocol 763 player completed a durable Glass-to-Air action, observed Air, and read the persisted Air state after restart; M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs/minecraft-fabric-rust-durable-player-action.log",
+      "bytes": 209367,
+      "sha256": "dc798298d7454622ec54a0177af73dbe6951445771a533317ddcc9b1b8208ead"
+    }
+  ],
+  "live_integration_scope": {
+    "single_target_live_action_and_restart": "passed",
+    "two_target_live_minecraft_sequence": "not exercised",
+    "cross_target_and_pre_durability_gate_cases": "covered by the 100 focused Rust M3 tests"
+  },
+  "scope_limits": [
+    "This is a bounded opt-in Vanilla player action mutation, not M3 Exit.",
+    "Java remains the physical world/region writer.",
+    "Ordinary Rust Only/Hybrid selection and broad Fabric, Mixin, or Create compatibility remain unproven.",
+    "M4 through M12, including release acceptance, remain open."
+  ],
+  "review": {
+    "independent_exact_head_review": "pending private PR creation",
+    "manual_github_actions_dispatch": false
+  },
+  "workspace_audit": {
+    "captured_at_utc": "2026-10-25T00:51:32Z",
+    "project_root": "/home/nico/dev/rs-fabric",
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "registered_worktrees": 16,
+    "dirty_worktrees": 14,
+    "status_entries": 286,
+    "clean_worktrees": 2,
+    "unresolved_conflict_paths_in_preserved_phase8_worktree": 2,
+    "prune_candidates": 0,
+    "all_registered_worktrees_under_local_dev": true,
+    "root_plan_files_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "task_rust_target": "4.0 GiB removed with cargo clean after tests",
+    "task_gradle_outputs": "fabric-frontend/build and fabric-frontend/.gradle removed after test evidence capture",
+    "task_temporary_test_files": "two generated jars and the task-specific TMP subdirectory removed",
+    "external_disk_used": false,
+    "large_tmp_output": false,
+    "shared_cache_approx": "4.4 GiB",
+    "local_available_space_approx": "51 GiB",
+    "feature_worktree_after_cleanup_approx": "8.3 MiB"
+  }
+}
