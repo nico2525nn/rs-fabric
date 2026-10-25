@@ -167,6 +167,8 @@
       "base_commit": "3f1776665b00cfe651897166126ab5156dcec380",
       "automatic_checks_reported": 0,
       "branch_actions_runs_reported": 0,
+      "commit_count": 9,
+      "all_commits_include_skip_ci": true,
       "final_reviewed_head": "c212ca89d13b303faaf4445d0a758923ced9a852",
       "final_reviewed_tree": "e11c2ebce6b19d3ad573ffbfd94a0be13de2affa",
       "final_review_score_out_of_10": 8,
