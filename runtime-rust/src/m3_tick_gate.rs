@@ -2327,6 +2327,7 @@ mod tests {
 
     fn apply_test_rust_player_mutation(
         gate: &M3TickGate<'_>,
+        tracker: &mut M3PlayerActionTracker,
         expectation: &M3PlayerActionWorldExpectation,
         player_uuid: Uuid,
         position: (i32, i32, i32),
@@ -2391,6 +2392,9 @@ mod tests {
             Instant::now(),
         )
         .unwrap();
+        tracker
+            .confirm_world_snapshot(&gate.last_world_snapshot().unwrap())
+            .unwrap();
         gate.record_world_commit_receipt(
             sequence,
             revision,
@@ -2627,17 +2631,32 @@ mod tests {
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
         let player_uuid = Uuid::from_u128(5);
-        let mut tracker = M3PlayerActionTracker::new(
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
             gate.world_id(),
             gate.epoch().unwrap(),
             M3PlayerActionResult::Air,
+            true,
         )
         .unwrap();
         let first_position = (-16, 70, 32);
         let first_expectation =
             observe_player_action_pair(&mut tracker, player_uuid, first_position, 33, 34);
+        assert!(tracker
+            .observe(
+                7,
+                player_uuid,
+                PlayerActionC2s {
+                    action: PlayerAction::StartDestroyBlock,
+                    position: BlockPos::new(31, 70, -12),
+                    direction: Direction::Up,
+                    sequence: VarInt(35),
+                },
+                Instant::now(),
+            )
+            .is_err());
         let first_receipt = apply_test_rust_player_mutation(
             &gate,
+            &mut tracker,
             &first_expectation,
             player_uuid,
             first_position,
@@ -2652,6 +2671,7 @@ mod tests {
             observe_player_action_pair(&mut tracker, player_uuid, second_position, 35, 36);
         let second_receipt = apply_test_rust_player_mutation(
             &gate,
+            &mut tracker,
             &second_expectation,
             player_uuid,
             second_position,
@@ -2676,16 +2696,24 @@ mod tests {
         let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
         let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
         let player_uuid = Uuid::from_u128(5);
-        let mut tracker = M3PlayerActionTracker::new(
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
             gate.world_id(),
             gate.epoch().unwrap(),
             M3PlayerActionResult::Air,
+            true,
         )
         .unwrap();
         let first_position = (-16, 70, 32);
         let first_expectation =
             observe_player_action_pair(&mut tracker, player_uuid, first_position, 33, 34);
-        apply_test_rust_player_mutation(&gate, &first_expectation, player_uuid, first_position, 0);
+        apply_test_rust_player_mutation(
+            &gate,
+            &mut tracker,
+            &first_expectation,
+            player_uuid,
+            first_position,
+            0,
+        );
         assert_eq!(gate.world_revision(), 1);
         assert_eq!(gate.durable_world_revision(), 0);
 
