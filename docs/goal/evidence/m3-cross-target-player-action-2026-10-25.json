@@ -140,7 +140,7 @@
           "P2: root PLAN2 filesystem mode 777 was described as Git mode 100755",
           "P3: status and PR body said both commits although three commits existed"
         ],
-        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e; the mode and uncounted [skip ci] wording are corrected in docs commit 417b6540, and the PR body is updated. This superseded head is not approved for merge."
+        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e. Docs commit 417b6540 removed the stale commit-count wording and attempted to distinguish the modes, but still claimed a Git mode for the untracked root file; docs commit 088b5122 removes that invalid claim and records the file as untracked with filesystem mode 777. The PR body was updated. This superseded head is not approved for merge."
       }
     ],
     "manual_github_actions_dispatch": false,
