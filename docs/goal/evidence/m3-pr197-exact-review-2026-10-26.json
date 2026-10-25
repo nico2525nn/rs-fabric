@@ -48,10 +48,19 @@
     "result": "both passed on the reviewed head; both reviewers independently confirmed"
   },
   "hosted_actions_dispatched": false,
-  "next_gate": "Commit this review record and obtain both reviewers' exact-head confirmation on the resulting ledger-only PR head before merge.",
+  "next_gate": "The record-time commit/push step was completed by the ledger follow-up. During review of that first ledger head, two reviewers independently identified a P3 stale next-action statement. That statement and this historical gate are corrected in the current follow-up; obtain exact-head confirmation on the pushed result before merge.",
   "scope": {
     "B_M3_complete": false,
     "M4_to_M12_complete": false,
     "goal_remains_active": true
+  },
+  "ledger_followup_review": {
+    "reviewed_head": "87c70d08374b32370805eddfabd0eb8ff7fa6298",
+    "severity": "P3",
+    "finding": "STATUS.md and this evidence record still instructed committing/pushing the review ledger after that work was already complete.",
+    "independently_found_by_two_reviewers": true,
+    "correction": "STATUS.md now lists only outstanding exact-head review, merge, and post-merge evidence steps. The JSON next_gate now describes the completed commit/push historically and names the current final-head review gate.",
+    "corrected_in_this_ledger_followup": true,
+    "final_head_confirmation_pending": true
   }
 }
