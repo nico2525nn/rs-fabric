@@ -121,8 +121,8 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
-    void m3KernelRegionWriteFailureProbeIsAbsentOutsideItsDedicatedIntegrationMode() {
-        String property = "rsfabric.m3.kernelRegionWriteFailure";
+    void m3RegionWriteFaultProbeIsAbsentOutsideItsDedicatedIntegrationMode() {
+        String property = "rsfabric.m3.regionWriteFaultProbe";
         String previousValue = System.getProperty(property);
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String target = "net.minecraft.world.storage.RegionFile";

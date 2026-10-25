@@ -27,7 +27,7 @@ static int read_exact_path(int fd, char *path, size_t path_capacity) {
 }
 
 static int read_active_region(char *path, size_t path_capacity) {
-    const char *active_file = getenv("RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE_ACTIVE_FILE");
+    const char *active_file = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE");
     if (active_file == NULL || active_file[0] == '\0') {
         return 0;
     }
@@ -48,7 +48,7 @@ static int inject_enospc_for_region(int fd, const char *api) {
     if (__atomic_load_n(&injected, __ATOMIC_ACQUIRE) != 0) {
         return 0;
     }
-    const char *failure_mode = getenv("RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE");
+    const char *failure_mode = getenv("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT");
     if (failure_mode == NULL || strcmp(failure_mode, "once") != 0) {
         return 0;
     }
@@ -65,7 +65,7 @@ static int inject_enospc_for_region(int fd, const char *api) {
     int message_length = snprintf(
             message,
             sizeof(message),
-            "RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_INJECTED errno=ENOSPC api=%s target=%s\n",
+            "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=%s errno=ENOSPC target=%s\n",
             api,
             actual_path);
     if (message_length > 0) {
@@ -104,18 +104,4 @@ ssize_t writev(int fd, const struct iovec *vectors, int vector_count) {
         return -1;
     }
     return (ssize_t)syscall(SYS_writev, fd, vectors, vector_count);
-}
-
-ssize_t pwritev(int fd, const struct iovec *vectors, int vector_count, off_t offset) {
-    if (inject_enospc_for_region(fd, "pwritev")) {
-        return -1;
-    }
-    return (ssize_t)syscall(SYS_pwritev, fd, vectors, vector_count, offset);
-}
-
-ssize_t pwritev64(int fd, const struct iovec *vectors, int vector_count, off64_t offset) {
-    if (inject_enospc_for_region(fd, "pwritev64")) {
-        return -1;
-    }
-    return (ssize_t)syscall(SYS_pwritev, fd, vectors, vector_count, offset);
 }

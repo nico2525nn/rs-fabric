@@ -7,7 +7,7 @@ import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
-import dev.rsfabric.frontend.M3KernelRegionWriteFailureProbe;
+import dev.rsfabric.frontend.M3RegionWriteFaultProbe;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
@@ -322,7 +322,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$armQueuedWriteCrashProbe(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         if (M3WorldCommitPersistentState.hasPendingChunkSave(world.getServer(), world, chunk)) {
-            M3KernelRegionWriteFailureProbe.armBeforePendingRegionWrite(world.getServer(), world, chunk);
+            M3RegionWriteFaultProbe.armBeforePendingRegionWrite(world.getServer(), world, chunk);
             M3ChunkSerializerQueuedCrashProbe.armIfEnabled(
                     ((ThreadedAnvilChunkStorage) (Object) this).getWorker(), chunk);
         }
