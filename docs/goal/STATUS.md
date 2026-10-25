@@ -1,10 +1,10 @@
 # RS-Fabric Goal Status
 
-Current implementation snapshot: `2026-10-25T16:16:15Z`.
+Current implementation snapshot: `2026-10-25T16:18:14Z`.
 
 ## M3 Rust commit before exact Java projection — local verification complete, review pending
 
-- Dedicated worktree `/home/nico/dev/rs-fabric-m3-rust-authority-state`, branch `goal/m3-rust-authority-state`, is based directly on fetched `origin/main` `639fbe2e470d86e426e0be5b3ad1e80c4d132888`. Product/test commit `ca2b2445465847bf5ef77246e287cc948dcb57eb` has tree `22fc4c12f98635d52f4d1a5ff12aaf7d592aace8`. The repository is confirmed private. An exact-source local verification run passed; the feature commit uses `[skip ci]`. The PR and independent exact-head reviews are pending; do not merge until both requested existing reviewers have returned zero-actionable-finding reviews on the final PR head.
+- Dedicated worktree `/home/nico/dev/rs-fabric-m3-rust-authority-state`, branch `goal/m3-rust-authority-state`, is based directly on fetched `origin/main` `639fbe2e470d86e426e0be5b3ad1e80c4d132888`. Product/test commit `ca2b2445465847bf5ef77246e287cc948dcb57eb` has tree `22fc4c12f98635d52f4d1a5ff12aaf7d592aace8`. The repository is confirmed private. Exact-source local verification passed. Private Draft PR [#197](https://github.com/nico2525nn/rs-fabric/pull/197) was opened at `2026-10-25T16:17:27Z`; its opening head was `d7c29ec98dfc4beb4539f6e0d5b47d130a0f0b4a`. This ledger refresh changes the branch head, so reviews will start only after the push and target the resulting exact head. Both product commits use `[skip ci]`; the branch currently has no Actions runs. Do not merge until both requested existing reviewers return zero-actionable-finding reviews on the final PR head.
 - For the bounded single-cell player action, Rust advances its canonical state before Java projects it. The intercepted `World#setBlockState` request is cancelled and re-entered through a one-use adapter bound to world object, position, state identity, flags, and update depth. Its setter body must be entered exactly once. Java remains the physical world/region writer, the opt-in probe remains gated, and all unrelated Java-owned mutations retain the ordinary setter path. No architecture decision or plan file changed.
 - Local gates passed: Gradle/JUnit **355 tests in 54 suites; zero failures, errors, or skips**; Python Phase 4 **136 passed**; Rust default **291 library passed** (one existing ignored), 4 binary, 1 CLI gate, 1 doctest; Rust `jvm-callback` **326 library passed** (one existing ignored), 15 binary, 1 doctest; `cargo fmt --check` and patch checks. The integrated runner exited 0 at `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`.
 - Runtime evidence used Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API `0.92.12+1.20.1`, Java 17, and a Protocol 763 Valence test-client harness. The normal transaction observed Rust commit before the Air and Gold Java projections, one setter-body entry per projection, the Fabric AFTER callback's Gold result, and a client Gold update. A same-world process restart promoted the forced region write and reloaded Gold. Separate injected callback-write rejection and hard halts after setter return / after forced region write exercised discard and promotion recovery. This does not use the official Mojang client and is not broad Mod compatibility evidence.
@@ -13,8 +13,8 @@ Current implementation snapshot: `2026-10-25T16:16:15Z`.
 
 **Next actions**
 
-1. Push the verified branch and open a private Draft PR with `[skip ci]` retained; do not spend hosted Actions time.
-2. Resume the requested `/root/m3_pr191_strict_review` and `/root/pr193_strict_review` agents on this exact final PR head. Fix every actionable finding and rerun the affected local gates until both reviewers find zero actionable issues.
+1. Push the current ledger refresh to private Draft PR #197; keep hosted Actions skipped.
+2. Resume the requested `/root/m3_pr191_strict_review` and `/root/pr193_strict_review` agents on the pushed final PR head. Fix every actionable finding and rerun the affected local gates until both reviewers find zero actionable issues.
 3. Merge only after those exact-head reviews pass, then select the next M3 dependency slice and keep the full M0–M12 Goal active.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
