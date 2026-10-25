@@ -1,6 +1,14 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-25T08:22:03Z
+Updated: 2026-10-25T09:12:15Z
+
+## M3 Rust-authorized Fabric callback write — private Draft PR #193
+
+- Private PR [#193](https://github.com/nico2525nn/rs-fabric/pull/193) is open as Draft against main. Product commit `f8ea2ebd045664dee519a6a0c5b3851a392a233a`, tree `9da676dcc182a19741e4ecae1163f578ab36b022`, is based on `94cb6eb1deeb0de2bc4e8f77df88bf7b506dffe2`. A separate second commit in this PR records the verification ledger and evidence; the final pushed head awaits exact-head review.
+- The Rust authority now issues a distinct one-shot grant for the exact Fabric player-break-after write, bound to the active tick, world ID, epoch, dimension, position, Air input, Gold output, and raw state ID. The actual setter remains in Java. The full real Minecraft action received the Vanilla Glass-to-Air grant and the callback Air-to-Gold state-2091 grant, then verified the Gold block after same-world restart and through the client. Default startup selection and `PLAN.md` are unchanged.
+- Exact-source local checks passed: Rust default 291 library tests (one existing ignored), 4 binary tests, one CLI gate and one doctest; `jvm-callback` 326 library tests (one existing ignored), 15 binary tests and one doctest; Python Phase 4 131 tests; Gradle/JUnit 349 tests in 53 suites with no failures, errors, or skips; standalone Fabric/Loom/Mixin and real Minecraft 1.20.1 / Protocol 763 integration. Evidence, per-suite XML hashes, world and region hashes, and the internal-disk audit are in [the evidence record](evidence/m3-rust-fabric-callback-write-2026-10-25.json).
+- The exact pushed product head has zero GitHub check-runs and status contexts; no Actions workflow was manually dispatched. The independent strict review is pending. Keep the PR Draft and unmerged until the final pushed head receives that review with zero actionable findings.
+- B-M3 remains open. This opt-in callback transaction does not establish a production Rust physical world writer, ordinary Rust Only or Hybrid selection, broad Fabric/Mixin/Create compatibility, or M3 acceptance. M4–M12 remain open.
 
 ## M3 reentrant deferred chunk unload replay — private PR #191 merged
 
