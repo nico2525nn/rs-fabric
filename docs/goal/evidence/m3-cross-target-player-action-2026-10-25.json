@@ -214,7 +214,11 @@
     "clean_worktrees": 3,
     "all_registered_worktrees_under_local_dev": true,
     "pr184_worktree_removed": true,
-    "pr184_local_and_remote_branches_removed": true,
+    "pr184_local_branch_removed": true,
+    "pr184_github_branch_removed": true,
+    "pr184_stale_remote_tracking_ref_at_audit": "origin/goal/m3-cross-target-player-action -> c212ca89d13b303faaf4445d0a758923ced9a852",
+    "pr184_stale_remote_tracking_ref_pruned_at_utc": "2026-10-25T01:26:35Z",
+    "pr184_remote_prune_followup_dry_run_clean": true,
     "current_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr184-postmerge-evidence",
     "root_plan_files_preserved_untracked": [
       "PLAN2.md",
