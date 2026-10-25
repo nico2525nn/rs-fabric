@@ -1,5 +1,5 @@
 {
-  "captured_at_utc": "2026-10-25T00:10:00Z",
+  "captured_at_utc": "2026-10-25T00:16:35Z",
   "purpose": "Exact-source local verification for the bounded M3 Rust-authorized player mutation and post-run local-NVMe workspace/cache audit.",
   "source": {
     "commit": "f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b",
@@ -20,7 +20,13 @@
       "base_branch": "main",
       "base_commit": "94839018cc72c0122383e555693c68b051cf211f",
       "remote_head_before_this_evidence_update": "ecaaf419770670c597df7b610c1b96f7dc5a1f13",
-      "remote_tree_before_this_evidence_update": "08e14055fa60f686d04c637db886b671ccd67ef6"
+      "remote_tree_before_this_evidence_update": "08e14055fa60f686d04c637db886b671ccd67ef6",
+      "snapshot_at_utc": "2026-10-25T00:16:35Z",
+      "remote_head_at_snapshot": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+      "remote_tree_at_snapshot": "6cf1eab57a830e1c0a3f3a1da24a2495f0921b50",
+      "remote_base_at_snapshot": "94839018cc72c0122383e555693c68b051cf211f",
+      "state_at_snapshot": "open",
+      "draft_at_snapshot": true
     }
   },
   "implementation": [
@@ -163,7 +169,7 @@
       "Exact-source Gradle clean/test/build was rerun and the 53-suite summary with each XML count and hash was retained.",
       "Commit f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b replaces the unnecessary map_or calls with is_none_or and names the decoded transaction fields; exact-source Clippy and the Rust suites passed, with no remaining warning in m3_tick_gate.rs."
     ],
-    "final_exact_pr_head_review": "pending after the final evidence commit is pushed; PR remains Draft"
+    "final_exact_pr_head_review": "Exact head 0b825b89fae3f77a1b1453896849eafa0e0d89d1 / tree 6cf1eab57a830e1c0a3f3a1da24a2495f0921b50 against base 94839018cc72c0122383e555693c68b051cf211f: score 7/10, one actionable P2 stale head/check-run ledger issue; all 12 retained byte counts and hashes matched, no other actionable finding. This update records the current snapshot; an exact review of its pushed head is pending."
   },
   "pull_request_automatic_checks": {
     "runs": [
@@ -234,10 +240,52 @@
             "conclusion": "failed before first step"
           }
         ]
+      },
+      {
+        "workflow": "world-authority-platform",
+        "run_id": 40145693006,
+        "head_sha": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          }
+        ]
+      },
+      {
+        "workflow": "phase4-smoke-selection",
+        "run_id": 40145693008,
+        "head_sha": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+        "jobs": [
+          {
+            "name": "smoke-mode-selection",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          }
+        ]
       }
     ],
     "failure_annotation_available": false,
-    "cause": "unconfirmed from retrieved GitHub check-run data",
+    "cause": "unconfirmed; latest exact-head jobs had no executed steps, annotations, or failed-job logs",
     "hosted_tests_executed": false,
     "manually_dispatched_or_rerun": false
   },
@@ -246,7 +294,7 @@
     "filesystem": "/dev/nvme0n1p2 ext4",
     "registered_worktrees": 16,
     "dirty_worktrees": 14,
-    "status_entries": 289,
+    "status_entries": 288,
     "clean_worktrees": 2,
     "unresolved_conflict_entries": 2,
     "prune_candidates": 0,
@@ -257,13 +305,13 @@
     ],
     "external_disk_used": false,
     "large_tmp_output": false,
-    "cache_approx": "8.7 GiB after task target cleanup",
+    "cache_approx": "8.7 GiB",
     "shared_phase4_cargo_target_approx": "4.4 GiB; retained",
     "task_owned_rust_target": "3.6 GiB removed by cargo clean after exact-source tests",
     "task_gradle_outputs_and_project_cache": "task worktree fabric-frontend/build (11 MiB) and .gradle (58 MiB) removed after JUnit summary capture",
     "task_tmp_files_and_zero_byte_generated_log": "task-specific tmp/m3-production-mutation directory and zero-byte fabric-frontend/logs/latest.log removed; shared TMPDIR retained",
     "available_space_approx": "47 GiB",
-    "captured_at_utc": "2026-10-25T00:10:00Z"
+    "captured_at_utc": "2026-10-25T00:16:35Z"
   },
   "scope_limits": [
     "Java remains the physical world and region writer.",
