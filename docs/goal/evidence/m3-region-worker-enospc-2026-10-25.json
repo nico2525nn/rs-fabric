@@ -1,11 +1,11 @@
 {
-  "captured_at_utc": "2026-10-25T13:35:29Z",
-  "status": "review-fix product source locally verified; private Draft PR update and a fresh exact-head independent review remain pending",
+  "captured_at_utc": "2026-10-25T13:53:21Z",
+  "status": "source and test fixes on 4a68fb4 locally verified; PR 7d091 exact-head reviews rejected the prior ledger; all four findings are corrected locally and awaiting push and a fresh review",
   "repository": "nico2525nn/rs-fabric (private)",
   "branch": "goal/m3-os-region-write-failure",
   "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
-  "product_source_commit": "f760b518d561fc0a21192cb0b7aa5229c37e2502",
-  "product_source_tree": "2a9efe44107e25ee377e9888b5c52841e5fdf213",
+  "product_source_commit": "4a68fb418834a4837e70ebf7f731c70c969647e3",
+  "product_source_tree": "158a4905562ff9f022a3856e3efb8d7b9d767052",
   "architecture": {
     "canonical_plan": "PLAN.md",
     "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
@@ -18,30 +18,31 @@
       "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
       "result": "BUILD SUCCESSFUL; 55 actionable tasks; 351 JUnit tests across 53 XML suites; 0 failures, errors, or skips; no Mixin target-resolution warning.",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-reviewfix.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
         "bytes": 6751,
-        "sha256": "c10e460ebf7ade53c084bbd01355d7439b5ffe039e53532f4ca8c44f7baf861a"
+        "sha256": "672a096cadf08c2f649e0718f5ef93eafb92459c6bd69250905f7ee2c8ce07fe"
       },
       "junit_summary": {
         "path": "/home/nico/dev/rs-fabric-m3-os-region-write-failure/docs/goal/evidence/m3-region-worker-enospc-gradle-2026-10-25.json",
-        "bytes": 20604,
-        "sha256": "c5f927849d36505d428fa79dfc3cf1183e88ea6ae5a3985e596145b356b782d9"
+        "bytes": 20610,
+        "sha256": "ec567da055fa226948e568ab41391e1b15b5586ce701c7307e1724a9f0db7ef4"
       }
     },
     "python_phase4": {
       "command": "python3 -B scripts/test_phase4_smoke.py",
-      "result": "135 passed",
+      "result": "136 passed",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/python-phase4-reviewfix.log",
-        "bytes": 727,
-        "sha256": "f33b03d0b33cc71ddda09b5841c46d033efba75777d47d565d3e8d184710d036"
-      }
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/python-phase4-final-reviewfix.log",
+        "bytes": 728,
+        "sha256": "5b2731d4040f33fd347296543fc36d08e60b946f201601da5ab59d7db9e50dfd"
+      },
+      "cleanup_regression": "All cleanup operations run when an earlier step fails; marker and shutdown errors are both preserved, and a single cleanup error keeps its original type and identity."
     },
     "rust": {
       "command": "scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart (runner invokes both locked Rust runtime suites)",
       "jvm_callback": "326 library tests passed, 1 existing ignored; 15 binary tests; 1 doctest.",
       "default": "291 library tests passed, 1 existing ignored; 4 binary tests; 1 CLI gate; 1 doctest.",
-      "included_in_log": "minecraft-region-write-fault-reviewfix.log"
+      "included_in_log": "minecraft-region-write-fault-final-reviewfix.log"
     },
     "real_minecraft": {
       "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart",
@@ -49,36 +50,41 @@
       "runtime": "Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API 0.92.12+1.20.1, Java 17.0.20.1, Protocol 763 client",
       "result": "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK",
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/minecraft-region-write-fault-reviewfix.log",
-        "bytes": 158149,
-        "sha256": "a687d3fa9606f963c39443f2e00d6e621b9cbd0a0573cedd8ad6a26e6bbb6f77"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/minecraft-region-write-fault-final-reviewfix.log",
+        "bytes": 158227,
+        "sha256": "ccfe343f3beaa9bfbefb6024a2f1d7684d33ac5fca4d9439f18acdf37bd2fe39"
       },
       "observations": {
-        "world_id": "d730e96e-1234-404d-9cbf-bd8bd4363c3f",
+        "world_id": "766549cd-d152-4154-aee2-a4dd10c2f6f4",
         "fault_source": "LD_PRELOAD user-space simulation at the Linux libc write API boundary on 64-bit x86_64 Linux",
         "intercepted_interface": "pwrite64",
         "injected_errno": "ENOSPC",
         "targeted_kernel_write_attempted": false,
-        "failed_revision": 233,
+        "failed_revision": 243,
         "failed_chunk": [
-          0,
-          0
+          -8,
+          14
         ],
-        "target_region_path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-tick-gate-caf5e76c94324802a468f890dc4b7659/phase8-custom-world/region/r.0.0.mca",
-        "region_file": "r.0.0.mca",
-        "worker_log": "Failed to store chunk [0, 0]; java.io.IOException: No space left on device",
+        "target_region_path": "/home/nico/dev/rs-fabric-cache/phase4-runs/m3-tick-gate-611d997eedca4c8d8f59ad5b03162151/phase8-custom-world/region/r.-1.0.mca",
+        "region_file": "r.-1.0.mca",
+        "world_position": [
+          -128,
+          80,
+          224
+        ],
+        "worker_log": "Failed to store chunk [-128, 224]; java.io.IOException: No space left on device",
         "bounded_retry": "attempt=1 reserialized=true",
         "durable_receipt_at_failure": false,
-        "restart_recovery": "same-world startup promoted pending revision 233 after region and participant readback/force checks",
+        "restart_recovery": "same-world startup promoted pending revision 243 after region and participant readback/force checks",
         "recovered_block": "minecraft:gold_block",
-        "final_revision": 472,
+        "final_revision": 484,
         "final_block": "minecraft:gold_block",
-        "final_participant_sha256": "bae23111ae4262f75de69faa5737b49b804dd8189cc9457854b2ba0e85569087",
-        "final_region_sha256": "bbabdcf5273b14586b90755abc6a82569fadce5892c2b2070367d143cbc0ec12"
+        "final_participant_sha256": "2ab2f01b98d74b3cde6e7ed4d3a4fdff1a208abcaab26f5ee892ba49febc37cb",
+        "final_region_sha256": "aad0b3406d07ae0568a41d3e8497a12242ee5e5de05a3cf2db82b220f6dbf183"
       }
     },
     "runner_help": {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/phase4-help-reviewfix.txt",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/phase4-help-final-reviewfix.txt",
       "bytes": 13309,
       "sha256": "b3c7d2ab9760a8580a4fac92925afe04dcdf0119d4252b834d928116f50c6e64"
     },
@@ -96,28 +102,43 @@
     }
   },
   "review": {
-    "independent_exact_head_review": "pending on the newly pushed corrected PR head",
-    "merge": "pending"
+    "previous_exact_head": "7d091cefc2c981fa9b42ccd5085ea73ebeddae7b",
+    "previous_reviews": [
+      {
+        "score": "5/10",
+        "actionable_findings": 4
+      },
+      {
+        "score": "4/10",
+        "actionable_findings": 4
+      }
+    ],
+    "status": "all findings corrected locally; a fresh exact-head independent review is required after push",
+    "merge": "blocked until zero actionable findings"
   },
   "cleanup_at_capture": {
     "all_project_worktrees_root": "/home/nico/dev",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "task_cargo_target": "The exact-source integration target was cleaned after success; cargo clean removed 3,997 files / 4.0 GiB. No task Cargo target remains.",
     "successful_minecraft_scenario": "runner removed the exact successful scenario after exit 0",
-    "empty_frontend_log": "generated zero-byte fabric-frontend/logs/latest.log removed after Gradle verification",
-    "frontend_build_and_gradle_cache": "8.4 MiB test/build output with all 53 JUnit XML reports and the 59 MiB Gradle project cache retained for independent review; cleanup follows merge",
+    "empty_frontend_log": "generated zero-byte fabric-frontend/logs/latest.log removed after final Gradle verification",
+    "frontend_build_and_gradle_cache": "8.4 MiB build output with all 53 JUnit XML reports and the 59 MiB Gradle project cache retained for independent review; cleanup follows merge",
     "tmpdir": "/home/nico/dev/rs-fabric-cache/tmp/m3-os-region-write-failure",
     "external_disk_used": false,
     "large_tmp_output_used": false,
     "worktree_audit": "Timestamped audit at 2026-10-25T13:24:25Z: 16 registered worktrees (13 dirty / 294 individual porcelain entries; 3 clean), all under /home/nico/dev on /dev/nvme0n1p2 ext4; prune dry-run empty. See evidence/workspace-audit-m3-pr195-2026-10-25.json. The root checkout retains its two user-owned plan files; unrelated Phase 8/POC dirt was preserved.",
-    "task_evidence_cache": "compact live, Gradle, Python, C shim, and help evidence under /home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure",
-    "free_internal_disk_after_cleanup": "48 GiB at the current exact-source cleanup check"
+    "task_evidence_cache": "compact logs and artifacts under /home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure",
+    "free_internal_disk_after_cleanup": "46 GiB at the current exact-source cleanup check"
   },
   "pr": {
     "number": 195,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
     "visibility": "private",
     "state": "draft",
-    "independent_exact_head_review": "pending on the updated pushed PR head"
+    "independent_exact_head_review": "rejected at 7d091; new review pending after correction push",
+    "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
+    "last_reviewed_remote_head": "7d091cefc2c981fa9b42ccd5085ea73ebeddae7b",
+    "last_reviewed_tree": "286e95d5792f5532058967f2352703e38cd94094",
+    "status_checks": "none reported at the last GitHub API check"
   }
 }
