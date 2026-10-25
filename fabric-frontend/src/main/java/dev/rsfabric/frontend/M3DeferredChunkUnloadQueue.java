@@ -1,8 +1,7 @@
 package dev.rsfabric.frontend;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.function.BiPredicate;
 import java.util.function.LongPredicate;
 
@@ -10,7 +9,8 @@ import java.util.function.LongPredicate;
 public final class M3DeferredChunkUnloadQueue<T> {
     private record Entry<T>(long chunkPos, T callback) {}
 
-    private final List<Entry<T>> entries = new ArrayList<>();
+    private final Deque<Entry<T>> entries = new ArrayDeque<>();
+    private boolean retrying;
 
     public boolean deferIfProtected(long chunkPos, T callback, LongPredicate isProtected) {
         if (!isProtected.test(chunkPos)) {
@@ -22,13 +22,39 @@ public final class M3DeferredChunkUnloadQueue<T> {
 
     /** Removes an entry only when retry returns true; false and thrown failures retain the callback. */
     public void retryReady(LongPredicate isProtected, BiPredicate<Long, T> retry) {
-        for (Iterator<Entry<T>> iterator = entries.iterator(); iterator.hasNext(); ) {
-            Entry<T> entry = iterator.next();
-            if (!isProtected.test(entry.chunkPos())) {
-                if (retry.test(entry.chunkPos(), entry.callback())) {
-                    iterator.remove();
+        if (retrying) {
+            return;
+        }
+
+        int attempts = entries.size();
+        Deque<Entry<T>> retained = new ArrayDeque<>(attempts);
+        retrying = true;
+        try {
+            for (int i = 0; i < attempts; i++) {
+                Entry<T> entry = entries.removeFirst();
+                try {
+                    if (isProtected.test(entry.chunkPos())
+                            || !retry.test(entry.chunkPos(), entry.callback())) {
+                        retained.addLast(entry);
+                    }
+                } catch (RuntimeException | Error failure) {
+                    retained.addLast(entry);
+                    throw failure;
                 }
             }
+        } catch (RuntimeException | Error failure) {
+            prepend(retained);
+            throw failure;
+        } finally {
+            retrying = false;
+        }
+
+        prepend(retained);
+    }
+
+    private void prepend(Deque<Entry<T>> retained) {
+        while (!retained.isEmpty()) {
+            entries.addFirst(retained.removeLast());
         }
     }
 
