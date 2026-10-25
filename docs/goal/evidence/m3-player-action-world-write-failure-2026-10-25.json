@@ -37,7 +37,8 @@
   "verification": {
     "gradle_clean_test_build": {
       "command": "./gradlew clean test build (from fabric-frontend/)",
-      "result": "passed; 55 actionable tasks; 341 JUnit tests in 53 XML suites; zero failures, errors, or skips",
+      "result": "passed; 55 actionable tasks. The previously reported 341-test / 53-suite total is withdrawn because the exact XML reports and per-suite hashes were not retained. The final entity-fence source supersedes it with 347 tests across 53 hashed XML suites; see m3-player-action-world-write-failure-entity-fence-2026-10-25.json and m3-player-action-world-write-failure-gradle-summary-2026-10-25.json.",
+      "historical_test_count_status": "unverified and withdrawn",
       "source_commit": "1700f7f77329be990945f977af0c633147896e0c",
       "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-close-batch-dynamic.log",
       "bytes": 6556,
