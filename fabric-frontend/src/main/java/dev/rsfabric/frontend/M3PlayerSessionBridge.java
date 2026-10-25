@@ -171,6 +171,9 @@ public final class M3PlayerSessionBridge {
     private static int observedTargetStateId = -1;
     private static String observedTargetBlockId;
     private static boolean interactionWorldChangeObserved;
+    private static BlockPos activeCrossTargetActionPosition;
+    private static boolean activeCrossTargetActionStarted;
+    private static boolean activeCrossTargetActionStopped;
     private static int observedFabricModMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static M3PlayerActionTransaction pendingActionStart;
@@ -321,6 +324,9 @@ public final class M3PlayerSessionBridge {
         observedTargetStateId = -1;
         observedTargetBlockId = null;
         interactionWorldChangeObserved = false;
+        activeCrossTargetActionPosition = null;
+        activeCrossTargetActionStarted = false;
+        activeCrossTargetActionStopped = false;
         observedFabricModMutations = 0;
         injectedWorldSnapshotSequenceMismatch = false;
         pendingActionStart = null;
@@ -506,7 +512,8 @@ public final class M3PlayerSessionBridge {
                     packet);
             validatePlayerActionTransaction(transaction, start, stop, abort);
         }
-        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+        BlockPos target = M3TickTransactionApplier.selectPlayerActionTarget(packet.getPos());
         if (target == null || !target.equals(packet.getPos())) {
             throw new IllegalStateException(
                     "M3 player action targeted an unexpected block: " + packet.getPos());
@@ -533,7 +540,18 @@ public final class M3PlayerSessionBridge {
                     target);
         }
         if (start) {
-            if (observedStartDestroyPackets != 0 || observedStopDestroyPackets != 0) {
+            if (crossTargetProbe) {
+                if (activeCrossTargetActionPosition != null
+                        || activeCrossTargetActionStarted
+                        || activeCrossTargetActionStopped
+                        || pendingActionStart != null
+                        || pendingActionCommit != null) {
+                    throw new IllegalStateException(
+                            "M3 sequential player-action received START before the prior target committed");
+                }
+                activeCrossTargetActionPosition = target;
+                activeCrossTargetActionStarted = true;
+            } else if (observedStartDestroyPackets != 0 || observedStopDestroyPackets != 0) {
                 throw new IllegalStateException("M3 player action probe received duplicate or reordered START packet");
             }
             Vec3d eye = player.getEyePos();
@@ -567,7 +585,15 @@ public final class M3PlayerSessionBridge {
                         transaction.maxAgeMillis());
             }
         } else if (stop) {
-            if (observedStartDestroyPackets != 1 || observedStopDestroyPackets != 0) {
+            if (crossTargetProbe) {
+                if (!activeCrossTargetActionStarted
+                        || activeCrossTargetActionStopped
+                        || !target.equals(activeCrossTargetActionPosition)) {
+                    throw new IllegalStateException(
+                            "M3 sequential player-action received STOP without its exact preceding START");
+                }
+                activeCrossTargetActionStopped = true;
+            } else if (observedStartDestroyPackets != 1 || observedStopDestroyPackets != 0) {
                 throw new IllegalStateException("M3 player action probe received STOP without one preceding START");
             }
             if (observedTargetStateId != targetStateId) {
@@ -1017,15 +1043,23 @@ public final class M3PlayerSessionBridge {
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
     public static void afterServerTick(MinecraftServer server, long tickSequence) {
-        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe") || interactionWorldChangeObserved) {
+        boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+        if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")
+                || (interactionWorldChangeObserved && !crossTargetProbe)) {
             return;
         }
         if (server == null || !server.isOnThread() || tickSequence <= 0) {
             throw new IllegalStateException("M3 player-interaction verification must run on the server thread");
         }
         ServerPlayerEntity player = boundPlayer;
-        BlockPos target = M3TickTransactionApplier.interactionPosition();
+        BlockPos target = crossTargetProbe
+                ? activeCrossTargetActionPosition
+                : M3TickTransactionApplier.interactionPosition();
         if (player == null || target == null) {
+            return;
+        }
+        if (crossTargetProbe
+                && (!activeCrossTargetActionStarted || !activeCrossTargetActionStopped)) {
             return;
         }
         if (Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY)
@@ -1200,6 +1234,12 @@ public final class M3PlayerSessionBridge {
                     error.getClass().getSimpleName());
             server.stop(false);
             return;
+        }
+        if (crossTargetProbe) {
+            M3TickTransactionApplier.completePlayerActionTarget(target);
+            activeCrossTargetActionPosition = null;
+            activeCrossTargetActionStarted = false;
+            activeCrossTargetActionStopped = false;
         }
     }
 
@@ -1463,6 +1503,9 @@ public final class M3PlayerSessionBridge {
         pendingActionBlockWriteIntent = null;
         pendingRustPlayerActionMutationBaseline = false;
         pendingRustPlayerActionMutationActive = false;
+        activeCrossTargetActionPosition = null;
+        activeCrossTargetActionStarted = false;
+        activeCrossTargetActionStopped = false;
         boundServer = null;
         boundGeneration = 0;
         boundPlayer = null;
