@@ -1,5 +1,22 @@
 # RS-Fabric Goal Status
 
+Current implementation snapshot: `2026-10-25T16:16:15Z`.
+
+## M3 Rust commit before exact Java projection — local verification complete, review pending
+
+- Dedicated worktree `/home/nico/dev/rs-fabric-m3-rust-authority-state`, branch `goal/m3-rust-authority-state`, is based directly on fetched `origin/main` `639fbe2e470d86e426e0be5b3ad1e80c4d132888`. Product/test commit `ca2b2445465847bf5ef77246e287cc948dcb57eb` has tree `22fc4c12f98635d52f4d1a5ff12aaf7d592aace8`. The repository is confirmed private. An exact-source local verification run passed; the feature commit uses `[skip ci]`. The PR and independent exact-head reviews are pending; do not merge until both requested existing reviewers have returned zero-actionable-finding reviews on the final PR head.
+- For the bounded single-cell player action, Rust advances its canonical state before Java projects it. The intercepted `World#setBlockState` request is cancelled and re-entered through a one-use adapter bound to world object, position, state identity, flags, and update depth. Its setter body must be entered exactly once. Java remains the physical world/region writer, the opt-in probe remains gated, and all unrelated Java-owned mutations retain the ordinary setter path. No architecture decision or plan file changed.
+- Local gates passed: Gradle/JUnit **355 tests in 54 suites; zero failures, errors, or skips**; Python Phase 4 **136 passed**; Rust default **291 library passed** (one existing ignored), 4 binary, 1 CLI gate, 1 doctest; Rust `jvm-callback` **326 library passed** (one existing ignored), 15 binary, 1 doctest; `cargo fmt --check` and patch checks. The integrated runner exited 0 at `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`.
+- Runtime evidence used Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API `0.92.12+1.20.1`, Java 17, and a Protocol 763 Valence test-client harness. The normal transaction observed Rust commit before the Air and Gold Java projections, one setter-body entry per projection, the Fabric AFTER callback's Gold result, and a client Gold update. A same-world process restart promoted the forced region write and reloaded Gold. Separate injected callback-write rejection and hard halts after setter return / after forced region write exercised discard and promotion recovery. This does not use the official Mojang client and is not broad Mod compatibility evidence.
+- Durable evidence: [verification ledger](VERIFICATION.md), [source-bound JUnit summary](evidence/m3-rust-authority-state-gradle-summary-2026-10-26.json), and [scenario record](evidence/m3-rust-authority-state-2026-10-26.json). The integrated log remains in local internal cache at `/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-rust-world-authority-smoke.log` (488,340 bytes, SHA-256 `037c9db47d7ee254bb639d43cd6cf3a80491ab20965782a961859515755082fb`); the Python log is beside it (728 bytes, SHA-256 `37b81ccb59efc386cf80eebea26f0b2a3b07e30fc6a841021a772081a553e04b`).
+- **B-M3 remains open.** This proves one opt-in player-action projection boundary only. It does not establish a general Rust world snapshot, all-domain or ordinary Rust Only/Hybrid ownership, Rust physical region writes, arbitrary callback rollback, official-client compatibility, broad Fabric/Mixin/Create compatibility, or M3 Exit. M4–M12 remain open. `PLAN.md` and the user-owned root `PLAN2.md` / `plan.md` are untouched.
+
+**Next actions**
+
+1. Push the verified branch and open a private Draft PR with `[skip ci]` retained; do not spend hosted Actions time.
+2. Resume the requested `/root/m3_pr191_strict_review` and `/root/pr193_strict_review` agents on this exact final PR head. Fix every actionable finding and rerun the affected local gates until both reviewers find zero actionable issues.
+3. Merge only after those exact-head reviews pass, then select the next M3 dependency slice and keep the full M0–M12 Goal active.
+
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
 ## M3 libc write-API ENOSPC simulation and same-world recovery — private PR #195 merged

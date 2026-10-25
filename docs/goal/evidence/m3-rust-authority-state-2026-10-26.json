@@ -1,0 +1,139 @@
+{
+  "recorded_at_utc": "2026-10-25T16:15:40Z",
+  "record_type": "exact-source local verification checkpoint; pull request and independent review pending",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private",
+    "default_branch": "main",
+    "verified_with": "gh repo view nico2525nn/rs-fabric --json url,isPrivate,defaultBranchRef"
+  },
+  "source": {
+    "branch": "goal/m3-rust-authority-state",
+    "worktree": "/home/nico/dev/rs-fabric-m3-rust-authority-state",
+    "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "product_test_commit": "ca2b2445465847bf5ef77246e287cc948dcb57eb",
+    "product_test_tree": "22fc4c12f98635d52f4d1a5ff12aaf7d592aace8",
+    "verification_source_matches_commit_tree": true,
+    "pull_request": "not created at this checkpoint",
+    "commit_ci_directive": "[skip ci]",
+    "hosted_actions_dispatched": false
+  },
+  "architecture": {
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "execution_plan": "docs/goal/MASTER_PLAN.md",
+    "execution_plan_matches_user_owned_root_PLAN2_md": true,
+    "execution_plan_and_PLAN2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false
+  },
+  "verification": {
+    "captured_at_utc": "2026-10-25T16:15:40Z",
+    "host": "Linux x86_64",
+    "rust_cargo": "1.98.1",
+    "build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
+    "minecraft_runtime_jdk": "Java 17 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/tmp",
+    "python_phase4": {
+      "command": "PYTHONPATH=scripts TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest scripts.test_phase4_smoke",
+      "result": "136 tests passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-tests.log",
+      "log_bytes": 728,
+      "log_sha256": "37b81ccb59efc386cf80eebea26f0b2a3b07e30fc6a841021a772081a553e04b"
+    },
+    "integrated_runner": {
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/tmp RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home PYTHONPATH=scripts python3 scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "exit_code": 0,
+      "terminal_marker": "M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-rust-world-authority-smoke.log",
+      "log_bytes": 488340,
+      "log_sha256": "037c9db47d7ee254bb639d43cd6cf3a80491ab20965782a961859515755082fb",
+      "gradle_junit": {
+        "tests": 355,
+        "xml_suites": 54,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "report_manifest": "m3-rust-authority-state-gradle-summary-2026-10-26.json"
+      },
+      "rust_default": {
+        "library_passed": 291,
+        "library_ignored_existing": 1,
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "doctest_passed": 1
+      },
+      "rust_jvm_callback": {
+        "library_passed": 326,
+        "library_ignored_existing": 1,
+        "binary_passed": 15,
+        "doctest_passed": 1
+      },
+      "runtime": {
+        "minecraft": "1.20.1",
+        "fabric_loader": "0.19.5",
+        "fabric_api": "0.92.12+1.20.1",
+        "client_harness": "Protocol 763 Valence test-client harness; not the official Mojang client",
+        "normal_transaction": {
+          "sequence": 349,
+          "operation_sequence": 1,
+          "position": [7, 95, -41],
+          "initial_block": "minecraft:glass",
+          "rust_committed_block": "minecraft:gold_block",
+          "rust_committed_state_id": 2091,
+          "projected_phases": ["vanilla_break: minecraft:air/state 0", "fabric_callback: minecraft:gold_block/state 2091"],
+          "setter_body_count_per_projection": 1,
+          "fabric_after_callback_exact_world_player_and_server_thread": true,
+          "client_received_gold_block_update": true
+        },
+        "failure_cases": [
+          {
+            "case": "injected callback setter cancellation after Rust commit",
+            "expected_terminal_failure": "InvalidWorldSnapshot",
+            "same_world_restart": "pending transaction discarded; Glass/state 519 reloaded"
+          },
+          {
+            "case": "abrupt halt exit 84 after successful callback setter return, before region force and receipt",
+            "same_world_restart": "pending transaction discarded; Glass/state 519 reloaded"
+          },
+          {
+            "case": "abrupt halt exit 76 after region file and directory force, before participant promotion",
+            "same_world_restart": "pending transaction promoted; Gold/state 2091 reloaded and sent to client"
+          }
+        ],
+        "runner_exit_code": 0
+      }
+    },
+    "static_checks": {
+      "cargo_fmt_check": "passed",
+      "git_diff_check": "passed",
+      "git_show_check": "to be recorded against final PR head"
+    }
+  },
+  "scope_and_limits": {
+    "proven": "one opt-in Overworld player-action cell mutation is committed in Rust before exact Vanilla/Fabric setter projection; bounded failure/restart scenarios resolve to the expected baseline or promoted state",
+    "java_remains_physical_world_and_region_writer": true,
+    "ordinary_startup_remains_full_java": true,
+    "not_proven": [
+      "a complete Rust World snapshot or all-domain Single World Authority",
+      "ordinary Rust Only or Hybrid selection",
+      "Rust physical region writes",
+      "arbitrary Fabric/Mod callback side-effect rollback",
+      "official Mojang client compatibility",
+      "broad Fabric/Mixin/Create compatibility",
+      "complete M3 exit criteria",
+      "M4-M12 acceptance"
+    ],
+    "goal_remains_active": true
+  },
+  "workspace": {
+    "root_main_and_origin_main": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "root_user_owned_untracked_plans_preserved": ["PLAN2.md", "plan.md"],
+    "worktree_storage_root": "/home/nico/dev",
+    "external_disk_used": false,
+    "large_task_output_in_tmp": false,
+    "generated_zero_byte_frontend_latest_log_removed": true,
+    "unrelated_dirty_worktrees_preserved": true
+  }
+}
