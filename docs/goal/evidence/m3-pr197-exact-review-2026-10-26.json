@@ -1,0 +1,57 @@
+{
+  "recorded_at_utc": "2026-10-25T17:31:52Z",
+  "record_type": "independent exact-head review outcome; ledger-only final-head confirmation pending",
+  "pull_request": {
+    "number": 197,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/197",
+    "repository_visibility": "private",
+    "state": "open",
+    "draft": true,
+    "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "reviewed_head": "240dada2c46fcaefa0fbfde16b9cecbd6f73630e",
+    "reviewed_tree": "ec34c795b690a550169c08ebd7eead83b339316d",
+    "local_pushed_github_heads_matched": true
+  },
+  "independent_reviews": [
+    {
+      "reviewer": "m3_pr191_strict_review",
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "merge_recommendation": "Eligible after the other requested reviewer reports zero findings on this same head.",
+      "verified": [
+        "prior projection-guard findings fixed",
+        "stale-tick validator and mismatched-context cases",
+        "BLOCKERS historical timestamp correction",
+        "evidence hashes and current-head patch hygiene"
+      ],
+      "edits_tests_actions_or_pr_changes": false
+    },
+    {
+      "reviewer": "pr193_strict_review",
+      "score_out_of_10": 8,
+      "actionable_findings": 0,
+      "merge_recommendation": "No blocker from this review; wait for the second exact-head review.",
+      "verified": [
+        "stale tick, operation, world, epoch, and position rejected by validator cases",
+        "historical BLOCKERS timestamp and verification chronology",
+        "54 JUnit suites / 356 tests and recorded log hashes",
+        "runtime toggle fail-closed and same-world recovery limits"
+      ],
+      "edits_tests_actions_or_pr_changes": false
+    }
+  ],
+  "patch_hygiene": {
+    "commands": [
+      "git diff --check origin/main...HEAD",
+      "git show --check HEAD"
+    ],
+    "result": "both passed on the reviewed head; both reviewers independently confirmed"
+  },
+  "hosted_actions_dispatched": false,
+  "next_gate": "Commit this review record and obtain both reviewers' exact-head confirmation on the resulting ledger-only PR head before merge.",
+  "scope": {
+    "B_M3_complete": false,
+    "M4_to_M12_complete": false,
+    "goal_remains_active": true
+  }
+}
