@@ -56,6 +56,8 @@ M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST = ".rs-fabric-m3-player-action-pe
 M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MANIFEST = ".rs-fabric-m3-player-action-queued-crash-baseline.json"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MANIFEST = ".rs-fabric-m3-player-action-world-write-failure.json"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_WAL = ".rs-fabric-m3-player-action-world-write-failure-wal.json"
+M3_ENTITY_SAVE_QUARANTINE_MANIFEST = ".rs-fabric-m3-entity-save-quarantine.json"
+M3_ENTITY_SAVE_QUARANTINE_BASELINE_NAME = "RS_FABRIC_M3_ENTITY_BASELINE"
 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST = ".rs-fabric-m3-player-action-rollback.json"
 M3_PLAYER_ACTION_PERSISTENCE_MANIFEST = ".rs-fabric-m3-player-action-persistence.json"
 M3_PLAYER_ACTION_DURABLE_COMMIT_ENV = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT"
@@ -1871,6 +1873,89 @@ def m3_player_persistence_snapshot(cache_root, world_root):
 def m3_persistence_region_file(run_directory, position):
     region_x, region_z = position[0] // 512, position[2] // 512
     return Path(run_directory) / "phase8-custom-world" / "region" / f"r.{region_x}.{region_z}.mca"
+
+
+def m3_entity_region_file(run_directory, position):
+    region_x, region_z = position[0] // 512, position[2] // 512
+    return Path(run_directory) / "phase8-custom-world" / "entities" / f"r.{region_x}.{region_z}.mca"
+
+
+def validate_m3_entity_save_quarantine_manifest(manifest):
+    expected_keys = {
+        "schema", "position", "chunk", "entity_uuid", "custom_name", "region_file", "chunk_sha256",
+    }
+    if not isinstance(manifest, dict) or set(manifest) != expected_keys:
+        raise ValueError("M3 entity-save quarantine manifest has an unexpected schema")
+    position = manifest["position"]
+    chunk = manifest["chunk"]
+    if (
+        type(manifest["schema"]) is not int
+        or manifest["schema"] != 1
+        or not isinstance(position, list)
+        or len(position) != 3
+        or any(type(value) is not int for value in position)
+        or abs(position[0]) > 30_000_000
+        or not -64 <= position[1] <= 319
+        or abs(position[2]) > 30_000_000
+        or not isinstance(chunk, list)
+        or len(chunk) != 2
+        or any(type(value) is not int for value in chunk)
+        or not isinstance(manifest["entity_uuid"], str)
+        or not isinstance(manifest["custom_name"], str)
+        or manifest["custom_name"] != M3_ENTITY_SAVE_QUARANTINE_BASELINE_NAME
+        or not isinstance(manifest["region_file"], str)
+        or not re.fullmatch(r"r\.-?\d+\.-?\d+\.mca", manifest["region_file"])
+        or not isinstance(manifest["chunk_sha256"], str)
+        or not re.fullmatch(r"[0-9a-f]{64}", manifest["chunk_sha256"])
+    ):
+        raise ValueError("M3 entity-save quarantine manifest contains invalid values")
+    if chunk != [position[0] >> 4, position[2] >> 4]:
+        raise ValueError("M3 entity chunk does not match the target chunk")
+    try:
+        canonical_uuid = str(uuid.UUID(manifest["entity_uuid"]))
+    except ValueError as error:
+        raise ValueError("M3 entity-save quarantine UUID is invalid") from error
+    if canonical_uuid != manifest["entity_uuid"]:
+        raise ValueError("M3 entity-save quarantine UUID is not canonical")
+    expected_region_file = f"r.{position[0] // 512}.{position[2] // 512}.mca"
+    if manifest["region_file"] != expected_region_file:
+        raise ValueError("M3 entity-save quarantine region path does not match the target chunk")
+    return manifest
+
+
+def read_m3_entity_save_quarantine_manifest(path):
+    path = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 4096:
+            raise ValueError("M3 entity-save quarantine manifest is not a bounded regular file")
+        contents = os.read(descriptor, 4097)
+        after = os.fstat(descriptor)
+        if (
+            len(contents) != before.st_size
+            or len(contents) > 4096
+            or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+        ):
+            raise ValueError("M3 entity-save quarantine manifest changed or exceeded its bound")
+    finally:
+        os.close(descriptor)
+
+    def reject_duplicate_keys(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError(f"M3 entity-save quarantine manifest repeats {key!r}")
+            value[key] = item
+        return value
+
+    try:
+        parsed = json.loads(contents.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("M3 entity-save quarantine manifest is invalid UTF-8 JSON") from error
+    return validate_m3_entity_save_quarantine_manifest(parsed)
 
 
 def m3_region_file_contains_chunk(region_file, position):
@@ -4789,6 +4874,7 @@ def launch_scenario(
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
+    m3_entity_save_quarantine_probe=False,
     rust_world_time_scheduled_event_write=False,
     rust_world_time_unknown_scheduled_event_write=False,
 ):
@@ -4810,6 +4896,7 @@ def launch_scenario(
     world_time_disconnect_manifest_data = None
     world_time_failure_manifest_data = None
     world_time_persistence_manifest_data = None
+    m3_entity_quarantine_manifest_data = None
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -5107,6 +5194,30 @@ def launch_scenario(
                 f"{action_persistence_manifest}"
             ) from error
         action_persistence_position = tuple(action_persistence_manifest_data["position"])
+        if m3_entity_save_quarantine_probe and m3_player_action_durable_crash_phase in (
+            "world-write-failure", "world-write-failure-reload"
+        ):
+            entity_manifest_path = run_directory / M3_ENTITY_SAVE_QUARANTINE_MANIFEST
+            reject_symlink_path(cache_root, entity_manifest_path)
+            try:
+                m3_entity_quarantine_manifest_data = read_m3_entity_save_quarantine_manifest(
+                    entity_manifest_path
+                )
+            except (OSError, ValueError) as error:
+                raise RuntimeError(
+                    f"M3 entity-save quarantine baseline is missing or invalid: {entity_manifest_path}"
+                ) from error
+            if tuple(m3_entity_quarantine_manifest_data["position"]) != action_persistence_position:
+                raise RuntimeError("M3 entity-save quarantine baseline does not share the exact player target chunk")
+            entity_region_file = m3_entity_region_file(run_directory, action_persistence_position)
+            reject_symlink_path(cache_root, entity_region_file)
+            if (
+                not entity_region_file.is_file()
+                or not m3_region_file_contains_chunk(entity_region_file, action_persistence_position)
+                or m3_region_chunk_payload_sha256(entity_region_file, action_persistence_position)
+                != m3_entity_quarantine_manifest_data["chunk_sha256"]
+            ):
+                raise RuntimeError("M3 entity-region baseline changed before the quarantined restart")
         world_root = run_directory / "phase8-custom-world"
         world_identity = world_root / ".rs-fabric-world-identity.json"
         reject_symlink_path(cache_root, world_identity)
@@ -5604,6 +5715,11 @@ def launch_scenario(
         java_tool_options = environment.get("JAVA_TOOL_OPTIONS", "").strip()
         if crash_option not in java_tool_options.split():
             environment["JAVA_TOOL_OPTIONS"] = f"{java_tool_options} {crash_option}".strip()
+    if m3_entity_save_quarantine_probe:
+        java_tool_options = environment.get("JAVA_TOOL_OPTIONS", "").strip()
+        entity_probe_option = "-Drsfabric.m3.entitySaveQuarantineProbe=true"
+        if entity_probe_option not in java_tool_options.split():
+            environment["JAVA_TOOL_OPTIONS"] = f"{java_tool_options} {entity_probe_option}".strip()
     java_tool_options = environment.get("JAVA_TOOL_OPTIONS", "").split()
     cross_target_property_names = (
         "rsfabric.m3.crossTargetMarkerProbe",
@@ -10452,6 +10568,73 @@ def launch_scenario(
                     )
             temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
             temporary_manifest.replace(manifest_path)
+            if is_baseline and m3_entity_save_quarantine_probe:
+                entity_markers = [
+                    line for line in combined.splitlines()
+                    if line.startswith("RS_FABRIC_M3_ENTITY_QUARANTINE_BASELINE_SPAWNED ")
+                ]
+                entity_match = re.fullmatch(
+                    r"RS_FABRIC_M3_ENTITY_QUARANTINE_BASELINE_SPAWNED "
+                    r"entity_uuid=([0-9a-f-]{36}) target_position=(-?\d+),(-?\d+),(-?\d+) "
+                    r"chunk=(-?\d+),(-?\d+) custom_name=RS_FABRIC_M3_ENTITY_BASELINE\s*",
+                    entity_markers[0],
+                ) if len(entity_markers) == 1 else None
+                if entity_match is None:
+                    raise AssertionError(
+                        "M3 entity quarantine prepare did not create exactly one logged persistent marker entity"
+                    )
+                entity_uuid = str(uuid.UUID(entity_match.group(1)))
+                entity_position = tuple(int(entity_match.group(index)) for index in (2, 3, 4))
+                entity_chunk = [int(entity_match.group(5)), int(entity_match.group(6))]
+                if (
+                    entity_uuid != entity_match.group(1)
+                    or entity_position != tuple(observed_action_persistence_position)
+                    or entity_chunk != [entity_position[0] >> 4, entity_position[2] >> 4]
+                ):
+                    raise AssertionError(
+                        "M3 entity quarantine marker does not occupy the exact persisted player target chunk: "
+                        f"position={entity_position} chunk={entity_chunk} target={observed_action_persistence_position}"
+                    )
+                entity_region_file = m3_entity_region_file(run_directory, entity_position)
+                reject_symlink_path(cache_root, entity_region_file)
+                if (
+                    not entity_region_file.is_file()
+                    or not m3_region_file_contains_chunk(entity_region_file, entity_position)
+                ):
+                    raise AssertionError(
+                        "M3 entity quarantine prepare closed without persisting its marker entity chunk: "
+                        f"{entity_region_file}"
+                    )
+                entity_manifest = {
+                    "schema": 1,
+                    "position": list(entity_position),
+                    "chunk": entity_chunk,
+                    "entity_uuid": entity_uuid,
+                    "custom_name": M3_ENTITY_SAVE_QUARANTINE_BASELINE_NAME,
+                    "region_file": entity_region_file.name,
+                    "chunk_sha256": m3_region_chunk_payload_sha256(entity_region_file, entity_position),
+                }
+                validate_m3_entity_save_quarantine_manifest(entity_manifest)
+                entity_manifest_path = run_directory / M3_ENTITY_SAVE_QUARANTINE_MANIFEST
+                entity_manifest_temporary = entity_manifest_path.with_suffix(".json.tmp")
+                reject_symlink_path(cache_root, entity_manifest_path)
+                reject_symlink_path(cache_root, entity_manifest_temporary)
+                if entity_manifest_path.exists() or entity_manifest_temporary.exists():
+                    raise RuntimeError(
+                        f"refusing to overwrite M3 entity quarantine baseline evidence: {entity_manifest_path}"
+                    )
+                entity_manifest_temporary.write_text(
+                    json.dumps(entity_manifest, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+                entity_manifest_temporary.replace(entity_manifest_path)
+                print(
+                    "M3_ENTITY_QUARANTINE_BASELINE_SAVED "
+                    f"entity_uuid={entity_uuid} position={entity_position} region_file={entity_region_file.name} "
+                    f"chunk_sha256={entity_manifest['chunk_sha256']} custom_name="
+                    f"{M3_ENTITY_SAVE_QUARANTINE_BASELINE_NAME}",
+                    flush=True,
+                )
             evidence_kind = "BASELINE_SAVED" if is_baseline else "SEED_SAVED"
             block = saved_block
             print(
@@ -10633,6 +10816,40 @@ def launch_scenario(
             f"participant_sha256={participant_digest} position={observed_action_persistence_position}",
             flush=True,
         )
+        if (
+            m3_entity_save_quarantine_probe
+            and m3_player_action_durable_crash_phase == "world-write-failure-reload"
+        ):
+            entity_manifest = m3_entity_quarantine_manifest_data
+            entity_reload_lines = [
+                line for line in combined.splitlines()
+                if line.startswith("RS_FABRIC_M3_ENTITY_QUARANTINE_RELOAD_VERIFIED ")
+            ]
+            entity_reload_match = re.fullmatch(
+                r"RS_FABRIC_M3_ENTITY_QUARANTINE_RELOAD_VERIFIED entity_uuid=([0-9a-f-]{36}) "
+                r"target_position=(-?\d+),(-?\d+),(-?\d+) chunk=(-?\d+),(-?\d+) "
+                r"custom_name=RS_FABRIC_M3_ENTITY_BASELINE restored=true\s*",
+                entity_reload_lines[0],
+            ) if len(entity_reload_lines) == 1 else None
+            if (
+                entity_manifest is None
+                or entity_reload_match is None
+                or entity_reload_match.group(1) != entity_manifest["entity_uuid"]
+                or tuple(int(entity_reload_match.group(index)) for index in (2, 3, 4))
+                != tuple(entity_manifest["position"])
+                or [int(entity_reload_match.group(5)), int(entity_reload_match.group(6))]
+                != entity_manifest["chunk"]
+            ):
+                raise AssertionError(
+                    "M3 same-world restart did not restore the exact baseline entity state after quarantine: "
+                    f"expected={entity_manifest} observed={entity_reload_lines}"
+                )
+            print(
+                "M3_ENTITY_QUARANTINE_RELOAD_STATE_VERIFIED "
+                f"entity_uuid={entity_manifest['entity_uuid']} custom_name={entity_manifest['custom_name']} "
+                f"same_world=true uncommitted_state_discarded=true",
+                flush=True,
+            )
     if (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
         and m3_player_action_durable_crash_phase == "world-write-failure"
@@ -10692,6 +10909,91 @@ def launch_scenario(
                 raise AssertionError(
                     f"M3 physical writer failure did not quarantine and cleanly stop the world: {marker}"
                 )
+        if m3_entity_save_quarantine_probe:
+            entity_manifest = m3_entity_quarantine_manifest_data
+            mutation_lines = [
+                line for line in combined.splitlines()
+                if line.startswith("RS_FABRIC_M3_ENTITY_QUARANTINE_UNCOMMITTED_MUTATION ")
+            ]
+            mutation_match = re.fullmatch(
+                r"RS_FABRIC_M3_ENTITY_QUARANTINE_UNCOMMITTED_MUTATION sequence=(\d+) "
+                r"entity_uuid=([0-9a-f-]{36}) target_position=(-?\d+),(-?\d+),(-?\d+) "
+                r"before=RS_FABRIC_M3_ENTITY_BASELINE after=RS_FABRIC_M3_ENTITY_UNCOMMITTED_(\d+)\s*",
+                mutation_lines[0],
+            ) if len(mutation_lines) == 1 else None
+            expected_dimensions = {
+                "minecraft:overworld", "minecraft:the_end", "minecraft:the_nether",
+            }
+            entity_flush_lines = [
+                line for line in combined.splitlines()
+                if line.startswith("RS_FABRIC_M3_ENTITY_MANAGER_FLUSH_SKIPPED ")
+            ]
+            entity_flush_dimensions = [
+                match.group(1)
+                for line in entity_flush_lines
+                if (match := re.search(r"\bdimension=(\S+)", line))
+            ]
+            entity_worker_close_lines = [
+                line for line in combined.splitlines()
+                if line.startswith("RS_FABRIC_M3_ENTITY_DATA_WORKER_CLOSE_COMPLETE ")
+            ]
+            entity_worker_close_dimensions = [
+                match.group(1)
+                for line in entity_worker_close_lines
+                if (match := re.search(r"\bdimension=(\S+)", line))
+            ]
+            if (
+                entity_manifest is None
+                or injected_sequence is None
+                or mutation_match is None
+                or mutation_match.group(1) != injected_sequence.group(1)
+                or mutation_match.group(2) != entity_manifest["entity_uuid"]
+                or tuple(int(mutation_match.group(index)) for index in (3, 4, 5))
+                != tuple(entity_manifest["position"])
+                or mutation_match.group(6) != injected_sequence.group(1)
+                or len(entity_flush_lines) != 3
+                or set(entity_flush_dimensions) != expected_dimensions
+                or any(
+                    f"sequence={injected_sequence.group(1)} " not in line
+                    or "reason=quarantined worker_close=allowed entity_serialization=blocked" not in line
+                    for line in entity_flush_lines
+                )
+                or len(entity_worker_close_lines) != 3
+                or set(entity_worker_close_dimensions) != expected_dimensions
+                or any(
+                    f"sequence={injected_sequence.group(1)} " not in line
+                    or "quarantined=true" not in line
+                    for line in entity_worker_close_lines
+                )
+            ):
+                raise AssertionError(
+                    "M3 quarantine did not block all three entity-manager flushes while closing each I/O worker: "
+                    f"mutation={mutation_lines} flushes={entity_flush_lines} worker_closes={entity_worker_close_lines}"
+                )
+            entity_position = tuple(entity_manifest["position"])
+            entity_region_file = m3_entity_region_file(run_directory, entity_position)
+            reject_symlink_path(cache_root, entity_region_file)
+            if (
+                not entity_region_file.is_file()
+                or not m3_region_file_contains_chunk(entity_region_file, entity_position)
+                or m3_region_chunk_payload_sha256(entity_region_file, entity_position)
+                != entity_manifest["chunk_sha256"]
+            ):
+                raise AssertionError(
+                    "M3 quarantined shutdown persisted the uncommitted entity state to its entity region: "
+                    f"entity_uuid={entity_manifest['entity_uuid']} region={entity_region_file} "
+                    f"expected_chunk_sha256={entity_manifest['chunk_sha256']} "
+                    f"actual_chunk_sha256="
+                    f"{m3_region_chunk_payload_sha256(entity_region_file, entity_position) if entity_region_file.is_file() else 'missing'}"
+                )
+            print(
+                "M3_ENTITY_QUARANTINE_DISK_STATE_VERIFIED "
+                f"sequence={injected_sequence.group(1)} entity_uuid={entity_manifest['entity_uuid']} "
+                f"entity_region_file={entity_region_file.name} "
+                f"chunk_sha256={entity_manifest['chunk_sha256']} uncommitted_state_persisted=false "
+                "worker_close=complete",
+                flush=True,
+            )
         world_root = run_directory / "phase8-custom-world"
         world_identity = world_root / ".rs-fabric-world-identity.json"
         participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
@@ -12458,6 +12760,11 @@ def run_smoke(
                     m3_rust_player_action_durable_fabric_mod_commit,
                     m3_player_action_durable_crash_phase,
                 )
+            ),
+            m3_entity_save_quarantine_probe=mode in (
+                M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_PREPARE_MODE,
+                M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE,
+                M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE,
             ),
         )
         if mode == "phase10":

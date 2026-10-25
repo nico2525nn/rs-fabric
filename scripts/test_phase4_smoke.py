@@ -80,6 +80,8 @@ m3_player_persistence_player = smoke_module.m3_player_persistence_player
 m3_player_persistence_client_inventory = smoke_module.m3_player_persistence_client_inventory
 m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
+m3_entity_region_file = smoke_module.m3_entity_region_file
+validate_m3_entity_save_quarantine_manifest = smoke_module.validate_m3_entity_save_quarantine_manifest
 validate_m3_world_time_failure_reload_manifest = smoke_module.validate_m3_world_time_failure_reload_manifest
 read_m3_world_time_failure_reload_manifest = smoke_module.read_m3_world_time_failure_reload_manifest
 validate_m3_rust_world_time_persistence_manifest = smoke_module.validate_m3_rust_world_time_persistence_manifest
@@ -481,6 +483,42 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "symbolic link"):
                 m3_player_persistence_snapshot(root, world)
+
+
+class M3EntitySaveQuarantineManifestTest(unittest.TestCase):
+    def test_baseline_manifest_binds_entity_region_to_the_exact_marker_chunk(self):
+        position = [-206, 80, 388]
+        manifest = {
+            "schema": 1,
+            "position": position,
+            "chunk": [-13, 24],
+            "entity_uuid": "00000000-0000-0000-0000-000000000001",
+            "custom_name": "RS_FABRIC_M3_ENTITY_BASELINE",
+            "region_file": "r.-1.0.mca",
+            "chunk_sha256": "a" * 64,
+        }
+
+        self.assertEqual(manifest, validate_m3_entity_save_quarantine_manifest(manifest))
+        self.assertEqual(
+            Path("run/phase8-custom-world/entities/r.-1.0.mca"),
+            m3_entity_region_file("run", position),
+        )
+
+    def test_baseline_manifest_rejects_other_chunks_and_regions(self):
+        manifest = {
+            "schema": 1,
+            "position": [-206, 80, 388],
+            "chunk": [-13, 24],
+            "entity_uuid": "00000000-0000-0000-0000-000000000001",
+            "custom_name": "RS_FABRIC_M3_ENTITY_BASELINE",
+            "region_file": "r.-1.0.mca",
+            "chunk_sha256": "a" * 64,
+        }
+
+        with self.assertRaisesRegex(ValueError, "chunk"):
+            validate_m3_entity_save_quarantine_manifest({**manifest, "chunk": [0, 0]})
+        with self.assertRaisesRegex(ValueError, "region path"):
+            validate_m3_entity_save_quarantine_manifest({**manifest, "region_file": "r.0.0.mca"})
 
 
 class M3DurableHotbarSelectionTest(unittest.TestCase):

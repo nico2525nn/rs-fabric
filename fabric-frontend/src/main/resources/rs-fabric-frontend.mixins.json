@@ -12,6 +12,8 @@
     "StorageIoWorkerCrashProbeMixin",
     "ServerWorldTickGateMixin",
     "ThreadedAnvilChunkStorageSaveGuardMixin",
+    "EntityChunkDataAccessSaveFenceMixin",
+    "ServerEntityManagerSaveFenceMixin",
     "ServerWorldTickDomainTraceMixin",
     "ServerWorldTimeAuthorityMixin",
     "M3ServerWorldPropertiesAccessor",
