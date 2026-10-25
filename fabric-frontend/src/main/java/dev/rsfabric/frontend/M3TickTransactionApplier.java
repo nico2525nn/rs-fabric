@@ -31,10 +31,12 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.stat.Stats;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameRules;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.level.ServerWorldProperties;
 import net.minecraft.world.timer.TimerCallback;
 
@@ -1028,39 +1030,86 @@ public final class M3TickTransactionApplier {
     }
 
     private static void prepareAirCrossTargetView(ServerWorld world, ServerPlayerEntity player) {
-        float originalYaw = player.getYaw();
-        float originalPitch = player.getPitch();
+        BlockPos originalPosition = player.getBlockPos();
+        double eyeHeight = player.getStandingEyeHeight();
         float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
-        for (float yaw : candidateYaws) {
-            player.setYaw(yaw);
-            player.setPitch(0.0F);
-            Vec3d eye = player.getEyePos();
-            Vec3d look = player.getRotationVec(1.0F);
-            BlockPos primary = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
-            BlockPos secondary = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
-            if (!isImmediatelyAdjacent(primary, secondary)
-                    || !isWithinSameRegion(primary, secondary)
-                    || !isAirViewCorridor(world, eye, look, primary, secondary)) {
-                continue;
+        for (int radius = 0; radius <= 64; radius++) {
+            for (int offsetX = -radius; offsetX <= radius; offsetX++) {
+                for (int offsetZ = -radius; offsetZ <= radius; offsetZ++) {
+                    if (Math.max(Math.abs(offsetX), Math.abs(offsetZ)) != radius) {
+                        continue;
+                    }
+                    int x = originalPosition.getX() + offsetX;
+                    int z = originalPosition.getZ() + offsetZ;
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                        continue;
+                    }
+                    int surfaceY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
+                    for (int verticalOffset = 0; verticalOffset <= 3; verticalOffset++) {
+                        int feetY = surfaceY + verticalOffset;
+                        BlockPos feet = new BlockPos(x, feetY, z);
+                        BlockPos floor = feet.down();
+                        BlockPos head = feet.up();
+                        if (!world.isInBuildLimit(floor)
+                                || !isSafeLoadedAir(world, feet)
+                                || !isSafeLoadedAir(world, head)
+                                || !world.getFluidState(feet).isEmpty()
+                                || !world.getFluidState(head).isEmpty()
+                                || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()) {
+                            continue;
+                        }
+                        double playerX = x + 0.5;
+                        double playerZ = z + 0.5;
+                        Box destinationBox = player.getBoundingBox().offset(
+                                playerX - player.getX(),
+                                feetY - player.getY(),
+                                playerZ - player.getZ());
+                        if (!world.isSpaceEmpty(player, destinationBox)) {
+                            continue;
+                        }
+                        Vec3d eye = new Vec3d(playerX, feetY + eyeHeight, playerZ);
+                        for (float yaw : candidateYaws) {
+                            Vec3d look = cardinalLook(yaw);
+                            BlockPos primary = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
+                            BlockPos secondary = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
+                            if (!isImmediatelyAdjacent(primary, secondary)
+                                    || !isWithinSameRegion(primary, secondary)
+                                    || !isAirViewCorridor(world, eye, look, primary)) {
+                                continue;
+                            }
+                            player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
+                            System.out.printf(
+                                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_VIEW_SELECTED yaw=%.1f pitch=0.0 "
+                                            + "player_position=%.1f,%.1f,%.1f primary=%s secondary=%s "
+                                            + "loaded_air_corridor=true exact_player=true%n",
+                                    yaw,
+                                    playerX,
+                                    (double) feetY,
+                                    playerZ,
+                                    primary,
+                                    secondary);
+                            return;
+                        }
+                    }
+                }
             }
-            player.networkHandler.requestTeleport(
-                    player.getX(), player.getY(), player.getZ(), yaw, 0.0F);
-            System.out.printf(
-                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_VIEW_SELECTED yaw=%.1f pitch=0.0 "
-                            + "primary=%s secondary=%s loaded_air_corridor=true exact_player=true%n",
-                    yaw,
-                    primary,
-                    secondary);
-            return;
         }
-        player.setYaw(originalYaw);
-        player.setPitch(originalPitch);
         throw new IllegalStateException(
-                "M3 cross-target fixture found no loaded, in-bounds Air view corridor among the four cardinal directions");
+                "M3 cross-target fixture found no safe standing position with a loaded, in-bounds Air view corridor "
+                        + "within 64 blocks of the Rust-bound player; no world blocks were changed");
     }
 
-    private static boolean isAirViewCorridor(
-            ServerWorld world, Vec3d eye, Vec3d look, BlockPos primary, BlockPos secondary) {
+    private static Vec3d cardinalLook(float yaw) {
+        return switch ((int) yaw) {
+            case 0 -> new Vec3d(0.0, 0.0, 1.0);
+            case 90 -> new Vec3d(-1.0, 0.0, 0.0);
+            case 180 -> new Vec3d(0.0, 0.0, -1.0);
+            case -90 -> new Vec3d(1.0, 0.0, 0.0);
+            default -> throw new IllegalArgumentException("M3 Air corridor yaw is not cardinal: " + yaw);
+        };
+    }
+
+    private static boolean isAirViewCorridor(ServerWorld world, Vec3d eye, Vec3d look, BlockPos primary) {
         for (int step = 1; step <= 17; step++) {
             BlockPos position = BlockPos.ofFloored(eye.add(look.multiply(step / 10.0)));
             if (!isSafeLoadedAir(world, position) || !isWithinSameRegion(primary, position)) {
