@@ -3139,6 +3139,64 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
     return tuple(evidence)
 
 
+def m3_player_action_world_authority_checkpoint_evidence(
+    lines,
+    phase,
+    expected_revision,
+    expected_cell_counts=(1, 2),
+):
+    """Prove sequential cell-map checkpoints and the exact multi-cell restart restore."""
+    normalized = m3_normalize_marker_lines(lines)
+    if phase == "seed":
+        pattern = re.compile(
+            r"RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED "
+            r"revision=(\d+) cells=(\d+) bytes=(\d+)"
+        )
+        checkpoints = [
+            match
+            for line in normalized
+            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED ")
+            and (match := pattern.fullmatch(line)) is not None
+        ]
+        observed = tuple((int(match.group(1)), int(match.group(2))) for match in checkpoints)
+        if (
+            tuple(cells for _, cells in observed) != tuple(expected_cell_counts)
+            or observed[-1][0] != expected_revision
+            or any(later[0] <= earlier[0] for earlier, later in zip(observed, observed[1:]))
+            or any(int(match.group(3)) <= 0 for match in checkpoints)
+        ):
+            raise AssertionError(
+                "M3 sequential player-action checkpoints did not retain each Rust-owned cell: "
+                f"expected_cells={tuple(expected_cell_counts)} expected_latest_revision={expected_revision} "
+                f"observed={observed}"
+            )
+        return observed
+    if phase == "reload":
+        pattern = re.compile(
+            r"RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+            r"revision=(\d+) cells=(\d+) bytes=(\d+) complete=true"
+        )
+        checkpoints = [
+            match
+            for line in normalized
+            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ")
+            and (match := pattern.fullmatch(line)) is not None
+        ]
+        if (
+            len(checkpoints) != 1
+            or int(checkpoints[0].group(1)) != expected_revision
+            or int(checkpoints[0].group(2)) != expected_cell_counts[-1]
+            or int(checkpoints[0].group(3)) <= 0
+        ):
+            raise AssertionError(
+                "M3 restart did not restore the exact complete multi-cell Rust authority checkpoint: "
+                f"expected_revision={expected_revision} expected_cells={expected_cell_counts[-1]} "
+                f"found={[match.groups() for match in checkpoints]}"
+            )
+        return (int(checkpoints[0].group(1)), int(checkpoints[0].group(2)))
+    raise ValueError(f"unsupported M3 Rust world authority checkpoint phase: {phase}")
+
+
 def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutation_required=True):
     """Require an action-specific crash on one exact side of the region-write boundary."""
     if phase not in ("queued-crash", "region-write-crash", "callback-region-write-crash"):
@@ -4223,7 +4281,7 @@ def m3_player_action_durable_baseline_evidence(lines, manifest):
             r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=[0-9a-f-]{36} "
             r"sequence=(\d+) revision=(\d+) dimension=minecraft:overworld "
             rf"position=(-?\d+),(-?\d+),(-?\d+) after={re.escape(expected_block)} "
-            r"after_state_id=(\d+) digest=([0-9a-f]{64})",
+            r"after_state_id=(\d+) checkpoint_present=(true|false) digest=([0-9a-f]{64})",
             line,
         )
         for line in lines
@@ -4244,7 +4302,8 @@ def m3_player_action_durable_baseline_evidence(lines, manifest):
         or (x, y, z) != committed_position
         or state_id != manifest["state_id"]
         or int(accepted[0].group(1)) != revision
-        or restored[0].group(7) != manifest["commit_digest"]
+        or restored[0].group(7) != "true"
+        or restored[0].group(8) != manifest["commit_digest"]
     ):
         raise AssertionError(
             "M3 durable reload baseline differs from the saved receipt manifest: "
@@ -11736,6 +11795,11 @@ def launch_scenario(
                 "seed" if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE else "reload",
             )
             if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+                m3_player_action_world_authority_checkpoint_evidence(
+                    seen,
+                    "reload",
+                    action_persistence_manifest_data["commit_revision"],
+                )
                 expected_cross_target = tuple(action_persistence_manifest_data["cross_target_position"])
                 expected_cross_state_id = 0
             else:
@@ -11813,6 +11877,11 @@ def launch_scenario(
                         rust_mutation_required=True,
                     )
                     commit_sequence, commit_revision, commit_digest, _ = commits[-1]
+                    m3_player_action_world_authority_checkpoint_evidence(
+                        seen,
+                        "seed",
+                        commit_revision,
+                    )
                 else:
                     commit_sequence, commit_revision, commit_digest = m3_player_action_durable_commit_evidence(
                         seen,

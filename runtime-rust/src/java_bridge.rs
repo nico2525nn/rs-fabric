@@ -3447,6 +3447,16 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_restore_world_commit_baseline as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeRestoreM3WorldAuthorityCheckpoint"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            m3_restore_world_authority_checkpoint as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeEncodeM3WorldAuthorityCheckpoint"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
+                            m3_encode_world_authority_checkpoint as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
@@ -5043,6 +5053,123 @@ extern "system" fn m3_restore_world_commit_baseline<'local>(
                 Err(error) => {
                     callbacks.fail(error);
                     Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_restore_world_authority_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_checkpoint: JString<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 world authority checkpoint arrived with no configured coordinator".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world authority checkpoint arrived outside the live server lifecycle".into(),
+                );
+                return Ok(false);
+            }
+            let restored = (|| {
+                let encoded = jstring_to_rust(
+                    environment,
+                    &encoded_checkpoint,
+                    "M3 world authority checkpoint",
+                )?;
+                let checkpoint =
+                    crate::m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint::decode_persisted(
+                        &encoded,
+                    )?;
+                let checkpoint_revision = checkpoint.world_revision();
+                let cell_count = checkpoint.cells().len();
+                let byte_len = encoded.len();
+                gate.restore_world_authority_checkpoint(&encoded)
+                    .map_err(|fault| format!("M3 world authority checkpoint rejected: {fault:?}"))?;
+                Ok((checkpoint_revision, cell_count, byte_len))
+            })();
+            match restored {
+                Ok((revision, cell_count, byte_len)) => {
+                    println!(
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED revision={revision} cells={cell_count} bytes={byte_len} complete=true"
+                    );
+                    Ok(true)
+                }
+                Err(error) => {
+                    callbacks.fail(error);
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_encode_world_authority_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_receipt: JString<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 world authority checkpoint requested with no configured coordinator".into(),
+                );
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world authority checkpoint requested outside the live server lifecycle"
+                        .into(),
+                );
+                return environment.new_string("");
+            }
+            let encoded = (|| {
+                let encoded =
+                    jstring_to_rust(environment, &encoded_receipt, "M3 checkpoint receipt")?;
+                let receipt =
+                    crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                let checkpoint = gate
+                    .encode_world_authority_checkpoint(&receipt)
+                    .map_err(|fault| {
+                        format!("M3 world authority checkpoint encode rejected: {fault:?}")
+                    })?;
+                let decoded =
+                    crate::m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint::decode_persisted(
+                        &checkpoint,
+                    )?;
+                println!(
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED revision={} cells={} bytes={}",
+                    decoded.world_revision(),
+                    decoded.cells().len(),
+                    checkpoint.len()
+                );
+                Ok(checkpoint)
+            })();
+            match encoded {
+                Ok(checkpoint) => environment.new_string(checkpoint),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
                 }
             }
         })

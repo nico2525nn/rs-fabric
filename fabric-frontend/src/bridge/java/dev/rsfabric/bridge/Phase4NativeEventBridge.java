@@ -193,6 +193,10 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeRestoreM3WorldCommitBaseline(Object server, String encodedReceipt);
 
+    private static native boolean nativeRestoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint);
+
+    private static native String nativeEncodeM3WorldAuthorityCheckpoint(Object server, String encodedReceipt);
+
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
@@ -903,6 +907,29 @@ public final class Phase4NativeEventBridge {
                 && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt);
     }
 
+    /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */
+    public static boolean restoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)
+                && nativeRestoreM3WorldAuthorityCheckpoint(server, encodedCheckpoint);
+    }
+
+    /** Encodes Rust's checkpoint for the exact applied receipt before Java persists that receipt. */
+    public static String encodeM3WorldAuthorityCheckpoint(Object server, String encodedReceipt) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return "";
+        }
+        String encoded = nativeEncodeM3WorldAuthorityCheckpoint(server, encodedReceipt);
+        return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
+    }
+
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
     public static boolean recordM3WorldDurableReceipt(Object server, String encodedReceipt) {
         return m3TickGateEnabled()
@@ -927,6 +954,21 @@ public final class Phase4NativeEventBridge {
             }
         }
         return encodedReceipt.startsWith("RSFCP|1|");
+    }
+
+    private static boolean canonicalM3WorldAuthorityCheckpoint(String encodedCheckpoint) {
+        if (encodedCheckpoint == null
+                || encodedCheckpoint.isEmpty()
+                || encodedCheckpoint.length() > 44 * 1024
+                || !encodedCheckpoint.startsWith("RSFWA|1|")) {
+            return false;
+        }
+        for (int index = 0; index < encodedCheckpoint.length(); index++) {
+            if (encodedCheckpoint.charAt(index) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean canonicalUuid(String value) {

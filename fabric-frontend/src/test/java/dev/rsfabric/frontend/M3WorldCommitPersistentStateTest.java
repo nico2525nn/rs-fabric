@@ -89,7 +89,7 @@ final class M3WorldCommitPersistentStateTest {
                 committed.encode(), pending.encode(), ""));
         NbtCompound serialized = loaded.writeNbt(new NbtCompound());
 
-        assertEquals(4, serialized.getInt("schema"));
+        assertEquals(5, serialized.getInt("schema"));
         assertEquals(committed.encode(), serialized.getString("committed_receipt"));
         assertEquals(pending.encode(), serialized.getString("pending_receipt"));
         assertEquals(pending.encode(), serialized.getString("rollback_receipt"));
@@ -130,6 +130,32 @@ final class M3WorldCommitPersistentStateTest {
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.fromNbt(
                         nbtV4(committed.encode(), coalescedPending.encode(), discontinuousBaseline.encode())));
+    }
+
+    @Test
+    void schemaFivePersistsBoundedWorldAuthorityCheckpointAndRequiresItsField() {
+        M3WorldCommitPersistentState.Snapshot committed =
+                snapshot(8, 31, "minecraft:glass", "minecraft:air");
+        String checkpoint = "RSFWA|1|" + committed.worldId() + "|31|1|0||" + "0".repeat(64);
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
+                nbtV5(committed.encode(), "", "", checkpoint));
+        NbtCompound serialized = loaded.writeNbt(new NbtCompound());
+
+        assertEquals(5, serialized.getInt("schema"));
+        assertEquals(checkpoint, serialized.getString("world_authority_checkpoint"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV5(committed.encode(), "", "", "not-a-checkpoint")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV5(committed.encode(), "", "", "x".repeat(45 * 1024))));
+
+        NbtCompound missingCheckpoint = nbtV4(committed.encode(), "", "");
+        missingCheckpoint.putInt("schema", 5);
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(missingCheckpoint));
     }
 
     @Test
@@ -175,7 +201,7 @@ final class M3WorldCommitPersistentStateTest {
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV1(legacyReceipt));
         NbtCompound migrated = loaded.writeNbt(new NbtCompound());
 
-        assertEquals(4, migrated.getInt("schema"));
+        assertEquals(5, migrated.getInt("schema"));
         assertEquals("", migrated.getString("committed_receipt"));
         assertEquals(legacyReceipt, migrated.getString("pending_receipt"));
         assertEquals(legacyReceipt, migrated.getString("rollback_receipt"));
@@ -192,7 +218,7 @@ final class M3WorldCommitPersistentStateTest {
                 () -> M3WorldCommitPersistentState.decodeSnapshot(encoded + "|extra"));
 
         NbtCompound unknownSchema = nbtV3("", "", "");
-        unknownSchema.putInt("schema", 5);
+        unknownSchema.putInt("schema", 6);
         assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.fromNbt(unknownSchema));
     }
 
@@ -293,7 +319,7 @@ final class M3WorldCommitPersistentStateTest {
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
                 nbtV4(committed.encode(), moved.encode(), moved.encode()));
         NbtCompound migrated = loaded.writeNbt(new NbtCompound());
-        assertEquals(4, migrated.getInt("schema"));
+        assertEquals(5, migrated.getInt("schema"));
         assertEquals(committed.encode(), migrated.getString("committed_receipt"));
         assertEquals(moved.encode(), migrated.getString("pending_receipt"));
         assertEquals(moved.encode(), migrated.getString("rollback_receipt"));
@@ -462,6 +488,17 @@ final class M3WorldCommitPersistentStateTest {
     private static NbtCompound nbtV4(String committedReceipt, String pendingReceipt, String rollbackReceipt) {
         NbtCompound nbt = nbtV3(committedReceipt, pendingReceipt, rollbackReceipt);
         nbt.putInt("schema", 4);
+        return nbt;
+    }
+
+    private static NbtCompound nbtV5(
+            String committedReceipt,
+            String pendingReceipt,
+            String rollbackReceipt,
+            String worldAuthorityCheckpoint) {
+        NbtCompound nbt = nbtV4(committedReceipt, pendingReceipt, rollbackReceipt);
+        nbt.putInt("schema", 5);
+        nbt.putString("world_authority_checkpoint", worldAuthorityCheckpoint);
         return nbt;
     }
 }

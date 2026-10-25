@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     m3_player_action::M3PlayerActionWorldExpectation,
+    m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint,
     m3_world_commit::M3WorldCommitReceipt,
     m3_world_mutation::M3WorldBlockAuthority,
     m3_world_owner::{M3LoadedWorldSet, M3WorldOwnerMap, M3_WORLD_TIME_DOMAIN_MASK},
@@ -1773,6 +1774,79 @@ impl<'world> M3TickGate<'world> {
         Ok(())
     }
 
+    /// Restores the bounded Rust-owned cell map after Java has reconciled its latest durable
+    /// receipt and verified the matching live region state.
+    pub fn restore_world_authority_checkpoint(
+        &self,
+        encoded_checkpoint: &str,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let checkpoint = match M3WorldAuthorityCheckpoint::decode_persisted(encoded_checkpoint) {
+            Ok(checkpoint) if checkpoint.is_complete() => checkpoint,
+            _ => {
+                fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                self.wake.notify_all();
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+        };
+        let receipt = state.last_durable_world_commit_receipt.clone();
+        let valid = self.require_rust_player_action_world_mutation
+            && self.supports_durable_world_commits()
+            && state.coordinator.is_admitted()
+            && state.granted_ticks == 0
+            && state.acknowledged_ticks == 0
+            && state.pending_request.is_none()
+            && state.permit.is_none()
+            && state.last_world_revision > 0
+            && receipt.is_some();
+        if !valid {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        let receipt = receipt.expect("receipt presence was checked above");
+        if state
+            .world_block_authority
+            .restore_checkpoint(&checkpoint, &receipt)
+            .is_err()
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        Ok(())
+    }
+
+    /// Encodes a checkpoint for the exact applied player-action receipt. Java calls this only
+    /// after the region worker and exact region readback completed, before persisting the receipt.
+    pub fn encode_world_authority_checkpoint(
+        &self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<String, TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let valid = self.require_rust_player_action_world_mutation
+            && state.coordinator.is_admitted()
+            && state.last_world_revision == receipt.revision()
+            && state.last_world_commit_receipt.as_ref() == Some(receipt)
+            && receipt.revision() > state.last_durable_world_revision;
+        if !valid {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        match state
+            .world_block_authority
+            .encode_checkpoint_for_receipt(receipt)
+        {
+            Ok(encoded) => Ok(encoded),
+            Err(_) => {
+                fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                self.wake.notify_all();
+                Err(TickGateFault::InvalidWorldCommitReceipt)
+            }
+        }
+    }
+
     /// Accepts durability only for the latest applied receipt after Java has flushed and
     /// independently read back the same namespaced persistent-state record and chunk state.
     pub fn record_world_durable_receipt(
@@ -1797,6 +1871,14 @@ impl<'world> M3TickGate<'world> {
                 || receipt.revision() <= state.last_durable_world_revision
             {
                 return Err(TickGateFault::WorldCommitRevisionMismatch);
+            }
+            if self.require_rust_player_action_world_mutation
+                && state
+                    .world_block_authority
+                    .record_durable_receipt(&receipt)
+                    .is_err()
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
             }
             Ok(())
         })();

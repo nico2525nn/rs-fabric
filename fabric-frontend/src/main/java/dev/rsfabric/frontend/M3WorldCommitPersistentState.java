@@ -46,11 +46,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final String COMMITTED_RECEIPT_KEY = "committed_receipt";
     private static final String PENDING_RECEIPT_KEY = "pending_receipt";
     private static final String ROLLBACK_RECEIPT_KEY = "rollback_receipt";
+    private static final String WORLD_AUTHORITY_CHECKPOINT_KEY = "world_authority_checkpoint";
     private static final String LEGACY_RECEIPT_KEY = "receipt";
     private static final int LEGACY_SCHEMA_VERSION = 1;
-    private static final int PREVIOUS_SCHEMA_VERSION = 3;
-    private static final int SCHEMA_VERSION = 4;
+    private static final int SCHEMA_3_VERSION = 3;
+    private static final int PREVIOUS_SCHEMA_VERSION = 4;
+    private static final int SCHEMA_VERSION = 5;
     private static final int MAX_ENCODED_RECEIPT_BYTES = 4096;
+    private static final int MAX_WORLD_AUTHORITY_CHECKPOINT_BYTES = 44 * 1024;
     private static final long MAX_PARTICIPANT_FILE_BYTES = 64 * 1024;
     private static final long MAX_PARTICIPANT_NBT_BYTES = 1024 * 1024;
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
@@ -232,6 +235,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private String encodedPendingReceipt = "";
     /** First uncommitted intent, retaining the last known disk state across coalesced ticks. */
     private String encodedRollbackReceipt = "";
+    /** Rust-owned cells at encodedCommittedReceipt's world revision; empty means incomplete. */
+    private String encodedWorldAuthorityCheckpoint = "";
     /** In-memory proof that the current pending intent file and directory were forced before chunk I/O. */
     private String forcedIntentReceipt = "";
     /** In-memory proof that the current pending marker region file and directory were forced after chunk I/O. */
@@ -848,6 +853,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         state.encodedCommittedReceipt = state.encodedPendingReceipt;
         state.encodedPendingReceipt = "";
         state.encodedRollbackReceipt = "";
+        if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            Object checkpoint = invokeBridge(
+                    "encodeM3WorldAuthorityCheckpoint",
+                    new Class<?>[] {Object.class, String.class},
+                    server,
+                    pending.encode());
+            if (!(checkpoint instanceof String encodedCheckpoint)
+                    || !validWorldAuthorityCheckpoint(encodedCheckpoint)) {
+                throw new IllegalStateException(
+                        "Rust did not return a bounded checkpoint for the durable player-action receipt");
+            }
+            state.encodedWorldAuthorityCheckpoint = encodedCheckpoint;
+        } else {
+            // Any non-player-action commit makes the previous Rust cell map stale for the latest
+            // world revision. A later Rust mutation must not inherit that older snapshot.
+            state.encodedWorldAuthorityCheckpoint = "";
+        }
         persistAndVerify(
                 server,
                 state,
@@ -958,9 +980,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!restored) {
             throw new IllegalStateException("Rust rejected the checksummed M3 world commit baseline");
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && !state.encodedWorldAuthorityCheckpoint.isEmpty()) {
+            boolean checkpointRestored = Boolean.TRUE.equals(invokeBridge(
+                    "restoreM3WorldAuthorityCheckpoint",
+                    new Class<?>[] {Object.class, String.class},
+                    server,
+                    state.encodedWorldAuthorityCheckpoint));
+            if (!checkpointRestored) {
+                throw new IllegalStateException(
+                        "Rust rejected the persisted M3 world authority checkpoint");
+            }
+        }
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=%s sequence=%d revision=%d "
-                        + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d digest=%s%n",
+                        + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d checkpoint_present=%s digest=%s%n",
                 snapshot.worldId(),
                 snapshot.sequence(),
                 snapshot.revision(),
@@ -970,6 +1004,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 snapshot.z(),
                 snapshot.afterBlockId(),
                 snapshot.afterBlockStateId(),
+                !state.encodedWorldAuthorityCheckpoint.isEmpty(),
                 snapshot.digest());
     }
 
@@ -1065,9 +1100,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 participant and region lack matching post-flush force proofs");
         }
         M3WorldCommitPersistentState persisted = readPersistedState(server);
-        if (!hasExactCommittedReceipt(persisted, expected)) {
+        if (!hasExactCommittedReceipt(persisted, expected)
+                || !participant.encodedWorldAuthorityCheckpoint.equals(
+                        persisted.encodedWorldAuthorityCheckpoint)) {
             throw new IllegalStateException(
-                    "M3 persisted participant does not contain the exact committed receipt with a cleared WAL");
+                    "M3 persisted participant does not contain the exact receipt/checkpoint with a cleared WAL");
         }
         boolean acknowledged = Boolean.TRUE.equals(invokeBridge(
                 "recordM3WorldDurableReceipt", new Class<?>[] {Object.class, String.class}, server, expected.encode()));
@@ -1478,7 +1515,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         M3WorldCommitPersistentState persisted = readPersistedState(server);
         if (!expectedCommitted.equals(persisted.encodedCommittedReceipt)
                 || !expectedPending.equals(persisted.encodedPendingReceipt)
-                || !state.encodedRollbackReceipt.equals(persisted.encodedRollbackReceipt)) {
+                || !state.encodedRollbackReceipt.equals(persisted.encodedRollbackReceipt)
+                || !state.encodedWorldAuthorityCheckpoint.equals(
+                        persisted.encodedWorldAuthorityCheckpoint)) {
             state.markDirty();
             throw new IllegalStateException(operation + " failed exact compressed-NBT readback");
         }
@@ -1801,12 +1840,19 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             // Version 1 wrote a candidate before the chunk. Treat it as an intent and reconcile
             // against the live marker on server start rather than trusting its ordering.
-            return new M3WorldCommitPersistentState("", legacyReceipt, legacyReceipt);
+            M3WorldCommitPersistentState state =
+                    new M3WorldCommitPersistentState("", legacyReceipt, legacyReceipt);
+            state.markDirty();
+            return state;
         }
-        if ((schema != PREVIOUS_SCHEMA_VERSION && schema != SCHEMA_VERSION)
+        if ((schema != SCHEMA_3_VERSION
+                        && schema != PREVIOUS_SCHEMA_VERSION
+                        && schema != SCHEMA_VERSION)
                 || !nbt.contains(COMMITTED_RECEIPT_KEY, NbtElement.STRING_TYPE)
                 || !nbt.contains(PENDING_RECEIPT_KEY, NbtElement.STRING_TYPE)
-                || !nbt.contains(ROLLBACK_RECEIPT_KEY, NbtElement.STRING_TYPE)) {
+                || !nbt.contains(ROLLBACK_RECEIPT_KEY, NbtElement.STRING_TYPE)
+                || (schema == SCHEMA_VERSION
+                        && !nbt.contains(WORLD_AUTHORITY_CHECKPOINT_KEY, NbtElement.STRING_TYPE))) {
             throw new IllegalStateException("M3 persisted commit state has an unsupported or incomplete schema");
         }
         String committed = nbt.getString(COMMITTED_RECEIPT_KEY);
@@ -1820,13 +1866,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && pendingSnapshot != null
                 && committedSnapshot.epoch().equals(pendingSnapshot.epoch());
         boolean committedAndPendingShareTarget = sameMutationTarget(committedSnapshot, pendingSnapshot);
-        boolean legacyCommittedPendingOrderInvalid = schema == PREVIOUS_SCHEMA_VERSION
+        boolean legacyCommittedPendingOrderInvalid = schema == SCHEMA_3_VERSION
                 && committedSnapshot != null
                 && pendingSnapshot != null
                 && (!committedAndPendingShareTarget
                         || !committedSnapshot.afterBlockId().equals(pendingSnapshot.beforeBlockId())
                         || committedSnapshot.afterBlockStateId() != pendingSnapshot.beforeBlockStateId());
-        boolean currentCommittedPendingOrderInvalid = schema == SCHEMA_VERSION
+        boolean currentCommittedPendingOrderInvalid = schema >= PREVIOUS_SCHEMA_VERSION
                 && committedSnapshot != null
                 && pendingSnapshot != null
                 && rollbackSnapshot == null;
@@ -1841,7 +1887,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (committedPendingOrderInvalid) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid committed/pending order");
         }
-        boolean currentRollbackDoesNotFollowCommit = schema == SCHEMA_VERSION
+        boolean currentRollbackDoesNotFollowCommit = schema >= PREVIOUS_SCHEMA_VERSION
                 && committedSnapshot != null
                 && rollbackSnapshot != null
                 && (!rollbackSnapshot.worldId().equals(committedSnapshot.worldId())
@@ -1860,17 +1906,30 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         || (rollbackSnapshot.epoch().equals(pendingSnapshot.epoch())
                                 && rollbackSnapshot.sequence() > pendingSnapshot.sequence())
                         || !sameMutationTarget(rollbackSnapshot, pendingSnapshot)
-                        || (schema == PREVIOUS_SCHEMA_VERSION && committedSnapshot != null)
+                        || (schema == SCHEMA_3_VERSION && committedSnapshot != null)
                         || currentRollbackDoesNotFollowCommit)) {
             throw new IllegalStateException("M3 persisted commit journal has an invalid rollback baseline");
         }
         if (pendingSnapshot != null && committedSnapshot == null && rollbackSnapshot == null) {
             throw new IllegalStateException("M3 initial pending intent is missing its durable rollback baseline");
         }
-        if (schema == PREVIOUS_SCHEMA_VERSION && committedSnapshot != null && pendingSnapshot != null) {
+        if (schema == SCHEMA_3_VERSION && committedSnapshot != null && pendingSnapshot != null) {
             // Schema 3 allowed only an uncoalesced same-target intent. Its before-state is exactly
             // the committed after-state, so it can safely seed schema 4's rollback receipt.
             state.encodedRollbackReceipt = pending;
+        }
+        if (schema == SCHEMA_VERSION) {
+            state.encodedWorldAuthorityCheckpoint = nbt.getString(WORLD_AUTHORITY_CHECKPOINT_KEY);
+            if (!state.encodedWorldAuthorityCheckpoint.isEmpty()
+                    && (!validWorldAuthorityCheckpoint(state.encodedWorldAuthorityCheckpoint)
+                            || committedSnapshot == null)) {
+                throw new IllegalStateException(
+                        "M3 persisted world authority checkpoint is invalid or has no committed receipt");
+            }
+        } else {
+            // Receipt-only historical saves cannot prove the full set of Rust-owned cells.
+            state.encodedWorldAuthorityCheckpoint = "";
+            state.markDirty();
         }
         return state;
     }
@@ -1881,7 +1940,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         nbt.putString(COMMITTED_RECEIPT_KEY, encodedCommittedReceipt);
         nbt.putString(PENDING_RECEIPT_KEY, encodedPendingReceipt);
         nbt.putString(ROLLBACK_RECEIPT_KEY, encodedRollbackReceipt);
+        nbt.putString(WORLD_AUTHORITY_CHECKPOINT_KEY, encodedWorldAuthorityCheckpoint);
         return nbt;
+    }
+
+    private static boolean validWorldAuthorityCheckpoint(String encoded) {
+        if (encoded == null
+                || encoded.isEmpty()
+                || encoded.length() > MAX_WORLD_AUTHORITY_CHECKPOINT_BYTES
+                || !encoded.startsWith("RSFWA|1|")) {
+            return false;
+        }
+        for (int index = 0; index < encoded.length(); index++) {
+            if (encoded.charAt(index) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Object invokeBridge(String name, Class<?>[] parameterTypes, Object... arguments) {

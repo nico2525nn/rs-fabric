@@ -108,6 +108,9 @@ m3_rust_world_projection_evidence = smoke_module.m3_rust_world_projection_eviden
 m3_player_action_durable_commit_sequence_evidence = (
     smoke_module.m3_player_action_durable_commit_sequence_evidence
 )
+m3_player_action_world_authority_checkpoint_evidence = (
+    smoke_module.m3_player_action_world_authority_checkpoint_evidence
+)
 m3_player_action_durable_baseline_evidence = smoke_module.m3_player_action_durable_baseline_evidence
 m3_player_action_cross_target_evidence = smoke_module.m3_player_action_cross_target_evidence
 m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
@@ -2063,11 +2066,39 @@ class SmokeModeSelectionTest(unittest.TestCase):
         lines = [
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=00000000-0000-0000-0000-000000000002 "
             "sequence=361 revision=2 dimension=minecraft:overworld position=-2,69,9 "
-            "after=minecraft:air after_state_id=0 digest=" + "e" * 64,
+            "after=minecraft:air after_state_id=0 checkpoint_present=true digest=" + "e" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=2",
         ]
 
         self.assertEqual((361, 2), m3_player_action_durable_baseline_evidence(lines, manifest))
+
+    def test_world_authority_checkpoint_evidence_requires_both_cells_and_exact_restart_restore(self):
+        seed = [
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED revision=1 cells=1 bytes=132",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_ENCODED revision=2 cells=2 bytes=201",
+        ]
+        self.assertEqual(
+            ((1, 1), (2, 2)),
+            m3_player_action_world_authority_checkpoint_evidence(seed, "seed", 2),
+        )
+        restored = [
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+            "revision=2 cells=2 bytes=201 complete=true"
+        ]
+        self.assertEqual(
+            (2, 2),
+            m3_player_action_world_authority_checkpoint_evidence(restored, "reload", 2),
+        )
+        with self.assertRaisesRegex(AssertionError, "did not retain each Rust-owned cell"):
+            m3_player_action_world_authority_checkpoint_evidence(
+                [seed[0], seed[1].replace("cells=2", "cells=1")], "seed", 2
+            )
+        with self.assertRaisesRegex(AssertionError, "exact complete multi-cell"):
+            m3_player_action_world_authority_checkpoint_evidence(
+                [restored[0].replace("cells=2", "cells=1")], "reload", 2
+            )
+        with self.assertRaisesRegex(AssertionError, "exact complete multi-cell"):
+            m3_player_action_world_authority_checkpoint_evidence([], "reload", 2)
 
     def test_cross_target_java_evidence_binds_fixture_and_read_only_reload(self):
         player_uuid = "00000000-0000-0000-0000-000000000001"
@@ -2692,7 +2723,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
             "world_id=00000000-0000-0000-0000-000000000001 sequence=41 revision=1 "
             "dimension=minecraft:overworld position=-206,80,388 after=minecraft:air "
-            "after_state_id=0 digest=" + "a" * 64,
+            "after_state_id=0 checkpoint_present=true digest=" + "a" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
         ]
         self.assertEqual((41, 1), m3_player_action_durable_baseline_evidence(lines, manifest))
@@ -2724,7 +2755,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED "
             "world_id=00000000-0000-0000-0000-000000000001 sequence=41 revision=1 "
             "dimension=minecraft:overworld position=-206,80,388 after=minecraft:gold_block "
-            "after_state_id=2091 digest=" + "a" * 64,
+            "after_state_id=2091 checkpoint_present=true digest=" + "a" * 64,
             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
         ]
         self.assertEqual((41, 1), m3_player_action_durable_baseline_evidence(lines, manifest))
