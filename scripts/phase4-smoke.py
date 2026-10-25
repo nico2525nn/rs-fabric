@@ -3748,6 +3748,7 @@ def m3_durable_commit_property_toggle_rejection_matches(
 
 
 def m3_rust_fabric_callback_write_authorizations_match(lines, *, operation_sequence, position, after_state_id):
+    """Require the Rust/Java callback grants to match the exact rejected projection tick and world."""
     uuid = r"[0-9a-f-]{36}"
     rust_lines = [
         line.rstrip("\r\n") for line in lines
@@ -3757,7 +3758,11 @@ def m3_rust_fabric_callback_write_authorizations_match(lines, *, operation_seque
         line.rstrip("\r\n") for line in lines
         if line.startswith("RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ")
     ]
-    if len(rust_lines) != 1 or len(java_lines) != 1:
+    projection_rejections = [
+        line.rstrip("\r\n") for line in lines
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_PROJECTION_REJECTED ")
+    ]
+    if len(rust_lines) != 1 or len(java_lines) != 1 or len(projection_rejections) != 1:
         return False
     rust = re.fullmatch(
         rf"RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=(\d+) world_id=({uuid}) "
@@ -3774,18 +3779,29 @@ def m3_rust_fabric_callback_write_authorizations_match(lines, *, operation_seque
         rf"after=minecraft:gold_block state_id=({after_state_id}) one_shot=true",
         java_lines[0],
     )
-    if rust is None or java is None:
+    projection_rejection = re.fullmatch(
+        rf"RS_FABRIC_M3_RUST_WORLD_PROJECTION_REJECTED world_id=({uuid}) epoch=({uuid}) "
+        rf"sequence=(\d+) operation_sequence=(\d+) phase=fabric_callback "
+        r"durable_property_enabled=false guard_installed=true setter_body_count=0 "
+        r"reason=durable-guard-unavailable",
+        projection_rejections[0],
+    )
+    if rust is None or java is None or projection_rejection is None:
         return False
     return (
         int(rust.group(1)) == int(java.group(1))
+        and int(rust.group(1)) == int(projection_rejection.group(3))
         and int(rust.group(1)) > 0
         and int(java.group(1)) > 0
         and rust.group(2) == java.group(2)
+        and rust.group(2) == projection_rejection.group(1)
         and rust.group(3) == java.group(3)
+        and rust.group(3) == projection_rejection.group(2)
         and tuple(map(int, rust.groups()[3:6])) == tuple(position)
         and tuple(map(int, java.groups()[3:6])) == tuple(position)
         and int(rust.group(7)) == after_state_id
         and int(java.group(7)) == after_state_id
+        and int(projection_rejection.group(4)) == operation_sequence
         and operation_sequence > 0
     )
 

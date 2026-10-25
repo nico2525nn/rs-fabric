@@ -1720,18 +1720,47 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "position=BlockPos{x=-206, y=80, z=388} callback=rsfabric:player-block-break-after "
             "before=minecraft:air state_id=0 after=minecraft:gold_block state_id=2091 one_shot=true"
         )
+        callback_authorization_evidence = [rust_grant, java_grant, projection_rejected]
         self.assertTrue(m3_rust_fabric_callback_write_authorizations_match(
-            [rust_grant, java_grant],
+            callback_authorization_evidence,
             operation_sequence=7,
             position=(-206, 80, 388),
             after_state_id=2091,
         ))
-        self.assertFalse(m3_rust_fabric_callback_write_authorizations_match(
-            [rust_grant, java_grant.replace("z=388", "z=389")],
-            operation_sequence=7,
-            position=(-206, 80, 388),
-            after_state_id=2091,
-        ))
+        invalid_callback_evidence = (
+            [
+                rust_grant.replace("sequence=54", "sequence=53"),
+                java_grant.replace("sequence=54", "sequence=53"),
+                projection_rejected,
+            ],
+            [rust_grant, java_grant, projection_rejected.replace("sequence=54", "sequence=53")],
+            [rust_grant, java_grant.replace("z=388", "z=389"), projection_rejected],
+            [rust_grant, java_grant, projection_rejected.replace("operation_sequence=7", "operation_sequence=8")],
+            [
+                rust_grant,
+                java_grant.replace(
+                    "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "world_id=cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                ),
+                projection_rejected,
+            ],
+            [
+                rust_grant,
+                java_grant.replace(
+                    "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "epoch=dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                ),
+                projection_rejected,
+            ],
+        )
+        for invalid in invalid_callback_evidence:
+            with self.subTest(invalid=invalid):
+                self.assertFalse(m3_rust_fabric_callback_write_authorizations_match(
+                    invalid,
+                    operation_sequence=7,
+                    position=(-206, 80, 388),
+                    after_state_id=2091,
+                ))
 
     def test_forced_crashes_require_report_absence_and_graceful_failures_require_the_report(self):
         self.assertTrue(phase4_orderly_observation_report_required(None, None))
