@@ -1,0 +1,85 @@
+{
+  "recorded_at_utc": "2026-10-25T14:26:19Z",
+  "record_type": "post-merge review and integration record",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "default_branch": "main"
+  },
+  "pull_request": {
+    "number": 195,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
+    "state": "MERGED",
+    "was_draft_until_reviews_complete": true,
+    "merged_at_utc": "2026-10-25T14:23:02Z",
+    "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
+    "reviewed_head": "806226f94ac7ab5bf6b139b2ea0451de14992b38",
+    "reviewed_tree": "5ae2e2448d808bab9869cf4fcfdb9d20b570017e",
+    "merge_commit": "4f5c39b02430d808b974198729e5ff3212a2103b",
+    "merge_tree": "5ae2e2448d808bab9869cf4fcfdb9d20b570017e",
+    "reviewed_tree_equals_merge_tree": true,
+    "independent_exact_head_reviews": [
+      {
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      },
+      {
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      }
+    ],
+    "check_runs": 0,
+    "workflow_runs": 0,
+    "ci_policy": "All PR commits used [skip ci]; equivalent product verification was run locally."
+  },
+  "product_source": {
+    "commit": "4a68fb418834a4837e70ebf7f731c70c969647e3",
+    "tree": "158a4905562ff9f022a3856e3efb8d7b9d767052",
+    "verification_record": "m3-region-worker-enospc-2026-10-25.json",
+    "verification_summary": {
+      "gradle": "55 actionable tasks; 351 tests across 53 suites; zero failures, errors, or skips",
+      "python_phase4": "136 passed",
+      "rust_jvm_callback": "326 library tests (1 existing ignored), 15 binary tests, 1 doctest",
+      "rust_default": "291 library tests (1 existing ignored), 4 binary tests, 1 CLI gate, 1 doctest",
+      "c_shim": "Compiled with -Wall -Wextra -Werror",
+      "real_minecraft": "Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API 0.92.12+1.20.1 / Java 17 / Protocol 763; live scenario exited 0"
+    }
+  },
+  "scope_and_limits": {
+    "fault": "One opt-in ENOSPC return at the Linux x86_64 libc pwrite64 boundary for an exact armed .mca path",
+    "recovery": "Same-world recovery promoted revision 243; the run finished at revision 484 with Gold readback",
+    "not_proven": [
+      "kernel or filesystem ENOSPC",
+      "full-volume failure",
+      "quota/device failure",
+      "power-loss behavior",
+      "Rust physical .mca writes",
+      "ordinary Rust Only or Hybrid startup",
+      "full B-M3 acceptance",
+      "M4-M12 acceptance"
+    ],
+    "java_remains_physical_region_writer": true,
+    "ordinary_startup_remains_full_java": true
+  },
+  "architecture": {
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d",
+    "execution_plan": "docs/goal/MASTER_PLAN.md is byte-identical to preserved root PLAN2.md",
+    "execution_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false
+  },
+  "workspace_cleanup": {
+    "root_main_fast_forwarded_to": "4f5c39b02430d808b974198729e5ff3212a2103b",
+    "implementation_worktree_and_local_branch_removed": true,
+    "remote_feature_branch_removed": true,
+    "two_root_user_owned_untracked_plan_files_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "all_worktrees_on_internal_storage_under": "/home/nico/dev",
+    "stale_worktree_records": 0,
+    "retained_goal_cache": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure (828 KiB at capture)",
+    "large_task_output_in_tmp": false,
+    "external_disk_used": false
+  }
+}
