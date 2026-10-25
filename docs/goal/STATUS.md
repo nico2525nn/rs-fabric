@@ -1,21 +1,49 @@
 # RS-Fabric Goal Status
 
-Current implementation snapshot: `2026-10-25T17:42:48Z`.
+Updated: `2026-10-25T17:59:55Z`.
+Base main SHA: `7fef4d767f6e60db98ed31c8ed64c774f84e4575`.
+Working branch / worktree: `goal/m3-block-authority-map` / `/home/nico/dev/rs-fabric-m3-block-authority-map`.
+Current milestone: M3.
+Last verified merge: PR #197 @ `7fef4d767f6e60db98ed31c8ed64c774f84e4575`.
 
-## M3 Rust commit before exact Java projection — implementation and last ledger head reviewed; current head is gated by exact review
+## What is proved (exact scope / environment)
 
-- Dedicated worktree `/home/nico/dev/rs-fabric-m3-rust-authority-state`, branch `goal/m3-rust-authority-state`, is based directly on fetched `origin/main` `639fbe2e470d86e426e0be5b3ad1e80c4d132888`. Product/test commit `4f6d50874428ba39cefce720120f20c0eb790421` has tree `ca5f4b031e865e9edd84db6350c046e285346159`; validator correction `675a4499f6867d952e81661bb6a396d8c8666302` has tree `9fb363b29a7c45ff68726d4faa0f4874272d086a`. Private Draft PR [#197](https://github.com/nico2525nn/rs-fabric/pull/197) implementation head `240dada2c46fcaefa0fbfde16b9cecbd6f73630e`, tree `ec34c795b690a550169c08ebd7eead83b339316d`, received independent reviews **9/10 and 8/10, zero actionable findings**. The subsequent ledger head `bb2faa433b80f11ceee52d6d124495b32d033830`, tree `4ca5abb8f67f7f1293ca58be04b07f441eaa2b7a`, also received two independent reviews: **9/10 and 9/10, zero actionable findings**. Those reviews found and drove corrections for a stale commit/push next action and ambiguous update timestamps. This commit records that result, so the live PR's exact-head review gate applies to the resulting head before merge.
-- The projection regression now performs every wrong-world/position/state/flags/depth check while the exact permit is active, confirms one exact entry succeeds, rejects a repeated entry, and counts one setter body. The Mixin plugin latches durable-guard installation at startup. Active Rust projection now fails closed if the runtime property is cleared, including a second guard check at setter entry. Startup false→true and true→false property changes are covered.
-- Local gates passed on the byte-identical product source tree: Gradle/JUnit **356 tests in 54 suites; zero failures, errors, or skips**; Python Phase 4 **137 passed**, including stale-tick negatives; Rust default **291 library passed** (one existing ignored), 4 binary, 1 CLI gate, 1 doctest; Rust `jvm-callback` **326 library passed** (one existing ignored), 15 binary, 1 doctest; `cargo fmt --check` and Python compile. The updated authorization validator also replayed against the actual property-toggle markers from the integrated Minecraft log and matched operation 1/tick 350/world/position. The integrated runner exited 0 at `M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK`.
-- Runtime verification used Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API `0.92.12+1.20.1`, Java 17, and a Protocol 763 Valence test-client harness. In the injected toggle case, Rust committed Gold, the Fabric callback cleared the durable property, the startup guard remained installed, projection was rejected with `setter_body_count=0`, and the save was quarantined. Same-world restart discarded that unprojected transaction and restored Glass/state 519. The success case recovered forced Gold after restart; other callback and crash/recovery scenarios passed. The client harness is not the official Mojang client.
-- Durable evidence: [verification ledger](VERIFICATION.md), [source-bound JUnit summary](evidence/m3-rust-authority-state-guard-gradle-summary-2026-10-26.json), [property-guard scenario record](evidence/m3-rust-authority-state-property-guard-2026-10-26.json), [validator follow-up record](evidence/m3-pr197-validator-reviewfix-2026-10-26.json), and [exact-head review record](evidence/m3-pr197-exact-review-2026-10-26.json). The full integrated log is on internal storage at `/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log` (586,382 bytes, SHA-256 `5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520`); the latest Python log is beside it (729 bytes, SHA-256 `5f9238bdd0a328ad1dca718ed496682e350e24aa5c89f2b68d6b3ab3efcac435`).
-- **B-M3 remains open.** This proves one opt-in player-action projection boundary only. It does not establish a general Rust world snapshot, all-domain or ordinary Rust Only/Hybrid ownership, Rust physical region writes, arbitrary callback rollback, official-client compatibility, broad Fabric/Mixin/Create compatibility, or M3 Exit. M4–M12 remain open. `PLAN.md` and the user-owned root `PLAN2.md` / `plan.md` are untouched.
+- Private PR [#197](https://github.com/nico2525nn/rs-fabric/pull/197) merged at `2026-10-25T17:45:27Z`. Final reviewed head `dea228ca4cdad56c35fe9ae35e04c726e181acea` / tree `46eb447fc95e1982bc9365d4e4b9b71491f1b9b9` and squash merge `7fef4d767f6e60db98ed31c8ed64c774f84e4575` have the same tree. Two independent exact-head reviews scored 9/10 each with zero actionable findings. The local main and remote main match the merge commit. GitHub confirms the repository is private; Actions were not run.
+- On the same product/test source represented by the merge, local verification passed: Gradle/JUnit 356 tests in 54 suites; Python Phase 4 137; Rust default 291 library tests (one existing ignored), 4 binary, 1 CLI gate, 1 doctest; Rust `jvm-callback` 326 library tests (one existing ignored), 15 binary, 1 doctest; formatting and Python compile checks. A local Minecraft 1.20.1 / Fabric 0.19.5 / Fabric API `0.92.12+1.20.1` server run passed the bounded player-action guard and restart scenarios using a Protocol 763 Valence test client, not the official Mojang client. These product checks ran before merge against byte-identical source; this status-only follow-up did not rerun them.
+- `PLAN.md`, root `PLAN2.md`, and root `plan.md` are unchanged and user-owned plan files remain untouched.
 
-**Next actions**
+## What is NOT proved
 
-1. Check the live private PR #197 head and review record; fix any finding before integration.
-2. Merge only when two independent reviews of that same exact head report zero actionable findings. Keep hosted Actions skipped and use local gates.
-3. After merge, record its identity and same-tree verification, then continue the next M3 dependency slice with the full M0–M12 Goal active.
+- PR #197 proves one opt-in Overworld player-action projection path. Java remains the physical world/region writer and ordinary startup remains Full Java.
+- It does not prove a multi-cell Rust authority snapshot, general Rust Only/Hybrid world ownership, Rust physical region writes, arbitrary callback rollback, official-client compatibility, broad Fabric/Mixin/Create compatibility, M3 Exit, or any M4–M12 acceptance.
+
+## In progress
+
+- Private Draft PR #198 records the PR #197 merge and the next M3 gap. Its first exact-head review found one P3 wording issue about squash-merge ancestry; this correction records that result and requires fresh reviews of the corrected head.
+- The next M3 slice is a bounded per-cell Rust authority with a global durable world revision and a versioned, bounded checkpoint that can be restored before ticks. The current `M3WorldBlockAuthority` retains one cell; when actions move between cells it can replace that remembered cell with a fresh Java observation. The persistence participant also stores one latest mutation receipt. A multi-cell change must preserve and validate previously Rust-committed cell state across target switches and restart; a Rust-only in-memory map would not solve that defect.
+- Work is isolated on this dedicated branch/worktree. No product changes have been made yet.
+
+## Blockers / risks
+
+- B-M3 remains critical and open; do not enable ordinary Hybrid or describe the current fixture as world-wide authority.
+- The persistence checkpoint must stay bounded and checksummed, recover consistently with the existing write-ahead intent and region-force/readback sequence, and reject divergence or capacity overflow safely.
+- M4–M12 remain open. The release-license decision remains with the repository owner.
+
+## Tests on current head
+
+- PR #197's product/test-source commands and persistent log hashes are in `VERIFICATION.md`; its source was byte-identical to the merged PR tree. This docs-only update passed JSON parsing and `git diff --check`; it has not yet received exact-head review.
+- Hosted Actions remain skipped to conserve the repository's Actions quota; local equivalents are required for product changes.
+
+## Next three executable actions
+
+1. Specify and implement the bounded per-cell authority/checkpoint contract without changing `PLAN.md` or the M0–M12 architecture.
+2. Add regression coverage for alternating cells, revisiting a prior Rust-committed cell, restart restoration, stale/divergent Java observations, corrupt checkpoint rejection, and capacity exhaustion; run local Rust, Gradle, integration, and real-server checks against the resulting product head.
+3. Record the exact source/test evidence, open a private `[skip ci]` PR, and require independent zero-finding review of the exact pushed head before merge.
+
+## Recovery notes
+
+- Root main is `7fef4d767f6e60db98ed31c8ed64c774f84e4575`; this branch is based on that merge and contains only the post-merge ledger changes so far. Root untracked `PLAN2.md` and `plan.md` are user-owned and must remain untouched.
+- Build output, Cargo target, Gradle caches, and `TMPDIR` belong under `/home/nico/dev/rs-fabric-cache`; never use external storage or put large task output under `/tmp`.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
