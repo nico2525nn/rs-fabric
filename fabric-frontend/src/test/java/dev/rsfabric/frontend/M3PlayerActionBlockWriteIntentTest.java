@@ -18,12 +18,12 @@ final class M3PlayerActionBlockWriteIntentTest {
         intent.markPrepared();
 
         assertEquals(
-                M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_TO_VANILLA,
+                M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED,
                 intent.route(nether, intentPosition));
         assertFalse(intent.consumed());
 
         assertEquals(
-                M3PlayerActionBlockWriteIntent.Route.VALIDATE_PENDING_INTENT,
+                M3PlayerActionBlockWriteIntent.Route.VALIDATE_RUST_PROJECTION,
                 intent.route(overworld, intentPosition));
         assertFalse(intent.consumed());
 
@@ -39,10 +39,10 @@ final class M3PlayerActionBlockWriteIntentTest {
                 overworld, new BlockPos(12, 64, -7), false);
 
         assertEquals(
-                M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_TO_VANILLA,
+                M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED,
                 intent.route(overworld, new BlockPos(12, 64, -6)));
         assertEquals(
-                M3PlayerActionBlockWriteIntent.Route.VALIDATE_PENDING_INTENT,
+                M3PlayerActionBlockWriteIntent.Route.VALIDATE_RUST_PROJECTION,
                 intent.route(overworld, new BlockPos(12, 64, -7)));
     }
 

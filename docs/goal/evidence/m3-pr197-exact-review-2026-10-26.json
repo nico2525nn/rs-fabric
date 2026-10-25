@@ -1,0 +1,126 @@
+{
+  "recorded_at_utc": "2026-10-25T17:31:52Z",
+  "record_type": "independent implementation-head review result with timestamped ledger follow-ups",
+  "pull_request": {
+    "number": 197,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/197",
+    "repository_visibility": "private",
+    "state": "open",
+    "draft": true,
+    "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "reviewed_head": "240dada2c46fcaefa0fbfde16b9cecbd6f73630e",
+    "reviewed_tree": "ec34c795b690a550169c08ebd7eead83b339316d",
+    "local_pushed_github_heads_matched": true
+  },
+  "independent_reviews": [
+    {
+      "reviewer": "m3_pr191_strict_review",
+      "score_out_of_10": 9,
+      "actionable_findings": 0,
+      "merge_recommendation": "Eligible after the other requested reviewer reports zero findings on this same head.",
+      "verified": [
+        "prior projection-guard findings fixed",
+        "stale-tick validator and mismatched-context cases",
+        "BLOCKERS historical timestamp correction",
+        "evidence hashes and current-head patch hygiene"
+      ],
+      "edits_tests_actions_or_pr_changes": false
+    },
+    {
+      "reviewer": "pr193_strict_review",
+      "score_out_of_10": 8,
+      "actionable_findings": 0,
+      "merge_recommendation": "No blocker from this review; wait for the second exact-head review.",
+      "verified": [
+        "stale tick, operation, world, epoch, and position rejected by validator cases",
+        "historical BLOCKERS timestamp and verification chronology",
+        "54 JUnit suites / 356 tests and recorded log hashes",
+        "runtime toggle fail-closed and same-world recovery limits"
+      ],
+      "edits_tests_actions_or_pr_changes": false
+    }
+  ],
+  "patch_hygiene": {
+    "commands": [
+      "git diff --check origin/main...HEAD",
+      "git show --check HEAD"
+    ],
+    "result": "both passed on the reviewed head; both reviewers independently confirmed"
+  },
+  "hosted_actions_dispatched": false,
+  "next_gate": "At last_updated_at_utc, two independent reviewers had passed ledger head bb2faa433b80f11ceee52d6d124495b32d033830 with zero findings. This update records those results; exact-head review applies to the resulting current PR head before merge.",
+  "scope": {
+    "B_M3_complete": false,
+    "M4_to_M12_complete": false,
+    "goal_remains_active": true
+  },
+  "ledger_followup_review": {
+    "reviewed_head": "87c70d08374b32370805eddfabd0eb8ff7fa6298",
+    "severity": "P3",
+    "finding": "STATUS.md and this evidence record still instructed committing/pushing the review ledger after that work was already complete.",
+    "independently_found_by_two_reviewers": true,
+    "correction": "STATUS.md now lists only outstanding exact-head review, merge, and post-merge evidence steps. The JSON next_gate now describes the completed commit/push historically and names the current final-head review gate.",
+    "corrected_in_this_ledger_followup": true,
+    "corrected_in_commit": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+    "final_head_confirmation_pending_at_correction": true
+  },
+  "last_updated_at_utc": "2026-10-25T17:42:48Z",
+  "timestamp_semantics": "recorded_at_utc is the initial creation time. last_updated_at_utc and updates[].at_utc record subsequent additions so later review corrections are not attributed to initial creation.",
+  "updates": [
+    {
+      "at_utc": "2026-10-25T17:35:36Z",
+      "head": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+      "description": "Corrected the P3 stale next-action wording found on ledger head 87c70d08."
+    },
+    {
+      "at_utc": "2026-10-25T17:38:26Z",
+      "head": "worktree follow-up after review of da5cc7ff",
+      "description": "Recorded that the initial timestamp also covered later edits; preserved the original creation time and added explicit follow-up timestamps."
+    },
+    {
+      "at_utc": "2026-10-25T17:42:48Z",
+      "head": "bb2faa433b80f11ceee52d6d124495b32d033830",
+      "description": "Recorded two final exact-head re-reviews with zero findings (9/10 each) and applied the same zero-finding gate to the resulting PR head."
+    }
+  ],
+  "timestamp_followup_review": {
+    "reviewed_head": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+    "reviews": [
+      {
+        "reviewer": "m3_pr191_strict_review",
+        "score_out_of_10": 8,
+        "severity": "P3",
+        "finding": "The original recorded_at_utc predates the later evidence correction, leaving file chronology ambiguous."
+      },
+      {
+        "reviewer": "pr193_strict_review",
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      }
+    ],
+    "correction": "Preserve recorded_at_utc as creation time, add last_updated_at_utc, timestamp_semantics, and a dated updates list.",
+    "corrected_in_this_followup": true,
+    "exact_head_confirmation_pending_at_last_update": true
+  },
+  "final_exact_head_review": {
+    "head": "bb2faa433b80f11ceee52d6d124495b32d033830",
+    "tree": "4ca5abb8f67f7f1293ca58be04b07f441eaa2b7a",
+    "base": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "reviews": [
+      {
+        "reviewer": "m3_pr191_strict_review",
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      },
+      {
+        "reviewer": "pr193_strict_review",
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      }
+    ],
+    "both_confirmed_exact_github_local_pushed_identity": true,
+    "product_test_source_changed_since_reviewed_head_240dada2": false,
+    "patch_hygiene": "passed",
+    "merge_recommendation": "Eligible only while this same exact head remains current."
+  }
+}

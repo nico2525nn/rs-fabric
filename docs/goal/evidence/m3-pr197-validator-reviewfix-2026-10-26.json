@@ -1,0 +1,87 @@
+{
+  "recorded_at_utc": "2026-10-25T17:24:51Z",
+  "record_type": "validator and evidence correction; exact PR-head review pending",
+  "pull_request": {
+    "number": 197,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/197",
+    "repository_visibility": "private",
+    "draft": true,
+    "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "product_source_commit": "4f6d50874428ba39cefce720120f20c0eb790421",
+    "product_source_tree": "ca5f4b031e865e9edd84db6350c046e285346159",
+    "latest_reviewed_head_before_this_followup": "3b4dafcef848a495dec1e3d4d00194b3d6c90990",
+    "latest_reviewed_tree_before_this_followup": "f28ced5e629e66848a155226f001a4a7cb61e395",
+    "hosted_actions_dispatched": false
+  },
+  "previous_independent_reviews": {
+    "head": "3b4dafcef848a495dec1e3d4d00194b3d6c90990",
+    "scores_out_of_10": [7, 5],
+    "findings": [
+      {
+        "severity": "P2",
+        "finding": "Callback authorization validation matched Rust and Java grant sequences to each other but did not bind that tick to the rejected projection sequence."
+      },
+      {
+        "severity": "P3",
+        "finding": "BLOCKERS.md described the whole file as a GitHub snapshot from before the PR #197 row was added."
+      },
+      {
+        "severity": "P3",
+        "finding": "VERIFICATION.md did not record the exact pushed head and the successful diff/show patch checks."
+      }
+    ]
+  },
+  "corrections": {
+    "authorization_validator": {
+      "checks_rejected_projection_context": true,
+      "requires_rust_and_java_grants_to_match_rejected_tick": true,
+      "requires_grants_and_rejection_to_match_world_and_epoch": true,
+      "requires_rejection_to_match_expected_operation_sequence": true,
+      "stale_tick_negative_test": true,
+      "wrong_world_or_epoch_negative_test": true
+    },
+    "blockers_snapshot": "The old timestamp is explicitly labeled as a historical snapshot for the merged PR #195 record."
+  },
+  "verification": {
+    "python_phase4": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/tmp PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "result": "137 tests passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
+      "log_bytes": 729,
+      "log_sha256": "5f9238bdd0a328ad1dca718ed496682e350e24aa5c89f2b68d6b3ab3efcac435"
+    },
+    "captured_live_log_replay": {
+      "command": "Run m3_durable_commit_property_toggle_rejection_matches and m3_rust_fabric_callback_write_authorizations_match on the matching runtime-property markers extracted from the captured integrated log.",
+      "result": "passed",
+      "operation_sequence": 1,
+      "tick_sequence": 350,
+      "world_id": "983c9808-632f-4352-93c7-e88575c7d8ad",
+      "epoch": "ecf8a296-7cf9-4531-a16e-05c1e936fd63",
+      "position": [-4, 68, 24],
+      "callback_grants_matched": 2,
+      "replay_log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
+      "replay_log_bytes": 117,
+      "replay_log_sha256": "525cbfd59e831bd72d8e5e515c79495cbc6e004737cfb130d99bd5623148be40",
+      "integrated_log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
+      "integrated_log_bytes": 586382,
+      "integrated_log_sha256": "5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520"
+    },
+    "previous_exact_pr_head_patch_checks": {
+      "head": "3b4dafcef848a495dec1e3d4d00194b3d6c90990",
+      "tree": "f28ced5e629e66848a155226f001a4a7cb61e395",
+      "commands": [
+        "git diff --check origin/main...HEAD",
+        "git show --check HEAD"
+      ],
+      "result": "both passed; local branch, origin branch, and GitHub PR head matched"
+    },
+    "product_source_changed_in_this_validator_followup": false,
+    "hosted_actions_used": false
+  },
+  "scope": {
+    "what_this_closes": "The log validator can no longer accept a pair of matching callback grants from a different tick, world, epoch, or operation as evidence for the current rejected projection.",
+    "M3_complete": false,
+    "M4_to_M12_complete": false,
+    "goal_remains_active": true
+  }
+}

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Restricts the opt-in durable action to its forced Vanilla and Fabric callback writes. */
+/** Projects only Rust-committed player-action writes through the pinned Vanilla setter body. */
 @Mixin(World.class)
 public abstract class M3PlayerActionWorldWriteIntentMixin {
     @Inject(
@@ -25,10 +25,19 @@ public abstract class M3PlayerActionWorldWriteIntentMixin {
             int maxUpdateDepth,
             CallbackInfoReturnable<Boolean> callbackInfo) {
         World world = (World) (Object) this;
-        if (!M3PlayerSessionBridge.allowDurablePlayerActionBlockWrite(world, position, nextState)
-                || M3PlayerSessionBridge.injectDurablePlayerActionWorldWriteFailureBeforeMutation(
-                        world, position, nextState)) {
+        if (M3PlayerSessionBridge.consumeRustWorldProjectionBodyEntry(
+                world, position, nextState, flags, maxUpdateDepth)) {
+            return;
+        }
+        if (!M3PlayerSessionBridge.allowDurablePlayerActionBlockWrite(
+                world, position, nextState, flags, maxUpdateDepth)) {
             callbackInfo.setReturnValue(false);
+            return;
+        }
+        Boolean projected = M3PlayerSessionBridge.projectAuthorizedRustPlayerActionBlockWrite(
+                world, position, nextState, flags, maxUpdateDepth);
+        if (projected != null) {
+            callbackInfo.setReturnValue(projected);
         }
     }
 

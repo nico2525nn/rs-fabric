@@ -723,9 +723,9 @@ impl<'world> M3TickGate<'world> {
         Ok(commit_revision)
     }
 
-    /// Authorizes the one Vanilla-requested Java setter that exactly matches Rust's pending
-    /// mutation. Java then applies that request through the normal Minecraft write path so
-    /// Vanilla and installed Mixin callbacks retain their established ordering.
+    /// Commits one exact Rust mutation, then authorizes its one-shot projection through the
+    /// Minecraft setter. The Java receipt acknowledges materialization; it does not choose
+    /// or commit the resulting state.
     #[allow(clippy::too_many_arguments)]
     pub fn authorize_rust_player_action_world_write(
         &self,
@@ -782,6 +782,45 @@ impl<'world> M3TickGate<'world> {
             self.wake.notify_all();
             return Err(fault);
         }
+        let Some(committed_state) = state.world_block_authority.current() else {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        };
+        let Some(active_action) = state
+            .active_player_action
+            .as_ref()
+            .filter(|active| active.tick_sequence == tick_sequence)
+        else {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        };
+        println!(
+            concat!(
+                "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence={} operation_sequence={} ",
+                "idempotency_key={} world_id={} epoch={} ",
+                "dimension={} position={},{},{} before={} before_state_id={} ",
+                "vanilla_write_after={} vanilla_write_state_id={} rust_committed_after={} ",
+                "rust_committed_state_id={} revision={} projection_pending=true authority=rust"
+            ),
+            tick_sequence,
+            active_action.expectation.operation_sequence(),
+            active_action.expectation.idempotency_key(),
+            world_id,
+            epoch,
+            dimension,
+            position.0,
+            position.1,
+            position.2,
+            before_block_id,
+            before_block_state_id,
+            after_block_id,
+            after_block_state_id,
+            committed_state.block_id,
+            committed_state.block_state_id,
+            committed_state.revision
+        );
         Ok(())
     }
 
