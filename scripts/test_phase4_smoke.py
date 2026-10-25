@@ -33,6 +33,7 @@ validate_m3_cross_target_prior_chunk = smoke_module.validate_m3_cross_target_pri
 m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
+run_cleanup_actions = smoke_module.run_cleanup_actions
 m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
@@ -249,6 +250,29 @@ def valid_world_state_nbt():
         )
     )
     return b"\x0a" + nbt_string(b"") + nbt_named(10, b"data", data) + b"\x00"
+
+
+class Phase4CleanupTest(unittest.TestCase):
+    def test_all_cleanup_actions_run_and_first_error_is_preserved(self):
+        calls = []
+        marker_error = RuntimeError("fault marker changed during cleanup")
+        shutdown_error = RuntimeError("child shutdown failed")
+
+        def cleanup_markers():
+            calls.append("cleanup-markers")
+            raise marker_error
+
+        def shutdown_child():
+            calls.append("shutdown-child")
+            raise shutdown_error
+
+        def close_reader():
+            calls.append("close-reader")
+
+        cleanup_error = run_cleanup_actions(cleanup_markers, shutdown_child, close_reader)
+
+        self.assertIs(cleanup_error, marker_error)
+        self.assertEqual(["cleanup-markers", "shutdown-child", "close-reader"], calls)
 
 
 class CompressedNbtReaderTest(unittest.TestCase):

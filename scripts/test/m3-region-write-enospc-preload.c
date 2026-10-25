@@ -10,6 +10,12 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
+#if !defined(__linux__) || !defined(__x86_64__)
+#error "The M3 write-fault shim supports the verified 64-bit x86_64 Linux syscall ABI only."
+#endif
+
+_Static_assert(sizeof(void *) == 8, "The M3 write-fault shim requires a 64-bit process ABI.");
+
 static int injected;
 
 static int read_exact_path(int fd, char *path, size_t path_capacity) {

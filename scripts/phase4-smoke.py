@@ -5522,6 +5522,8 @@ def remove_successful_scenario_directory(directory, cache_root):
 def build_m3_region_write_fault_preload(repository, cache_root):
     if not sys.platform.startswith("linux"):
         raise RuntimeError("M3 region-write fault simulation verification requires Linux")
+    if sys.maxsize <= 2**32 or os.uname().machine.lower() not in ("x86_64", "amd64"):
+        raise RuntimeError("M3 region-write fault simulation requires the verified 64-bit x86_64 Linux syscall ABI")
     compiler = shutil.which(os.environ.get("CC", "cc"))
     if compiler is None:
         raise RuntimeError("M3 region-write fault simulation verification requires a C compiler")
@@ -5565,6 +5567,17 @@ def build_m3_region_write_fault_preload(repository, cache_root):
     temporary_output.replace(output)
     reject_symlink_path(cache_root, output)
     return output
+
+
+def run_cleanup_actions(*actions):
+    cleanup_error = None
+    for action in actions:
+        try:
+            action()
+        except BaseException as error:
+            if cleanup_error is None:
+                cleanup_error = error
+    return cleanup_error
 
 
 def launch_scenario(
@@ -11224,66 +11237,84 @@ def launch_scenario(
             f"rust_port={rust_port} ready={ready} completion={completion}"
         )
     finally:
-        if region_fault_arm_file is not None and region_fault_arm_file.exists():
-            reject_symlink_path(cache_root, region_fault_arm_file)
-            if not region_fault_arm_file.is_file() or region_fault_arm_file.is_symlink():
-                raise RuntimeError(f"M3 region-write fault arm path changed during the run: {region_fault_arm_file}")
-            region_fault_arm_file.unlink()
-        if region_fault_arm_file is not None:
-            region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
-            if region_fault_active_file.exists():
-                reject_symlink_path(cache_root, region_fault_active_file)
-                if not region_fault_active_file.is_file() or region_fault_active_file.is_symlink():
+        def cleanup_region_write_fault_markers():
+            if region_fault_arm_file is not None and region_fault_arm_file.exists():
+                reject_symlink_path(cache_root, region_fault_arm_file)
+                if not region_fault_arm_file.is_file() or region_fault_arm_file.is_symlink():
                     raise RuntimeError(
-                        f"M3 region-write fault active path changed during the run: {region_fault_active_file}"
+                        f"M3 region-write fault arm path changed during the run: {region_fault_arm_file}"
                     )
-                region_fault_active_file.unlink()
-        if process.poll() is None:
-            if os.name == "nt":
-                process.send_signal(signal.CTRL_BREAK_EVENT)
-            else:
-                os.killpg(process.pid, signal.SIGINT)
-            try:
-                status = process.wait(timeout=60)
-            except subprocess.TimeoutExpired:
+                region_fault_arm_file.unlink()
+            if region_fault_arm_file is not None:
+                region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+                if region_fault_active_file.exists():
+                    reject_symlink_path(cache_root, region_fault_active_file)
+                    if not region_fault_active_file.is_file() or region_fault_active_file.is_symlink():
+                        raise RuntimeError(
+                            f"M3 region-write fault active path changed during the run: {region_fault_active_file}"
+                        )
+                    region_fault_active_file.unlink()
+
+        def shutdown_scenario_process():
+            if process.poll() is None:
                 if os.name == "nt":
-                    process.terminate()
+                    process.send_signal(signal.CTRL_BREAK_EVENT)
                 else:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, signal.SIGINT)
                 try:
-                    process.wait(timeout=10)
+                    status = process.wait(timeout=60)
                 except subprocess.TimeoutExpired:
                     if os.name == "nt":
-                        process.kill()
+                        process.terminate()
                     else:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                    process.wait(timeout=10)
-                raise TimeoutError(f"{mode} Rust runtime required forced cleanup after SIGINT")
-            # POSIX shells report the intentional SIGINT as exit status 130.
-            expected_world_writer_failure_mode = (
-                mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                and m3_player_action_durable_crash_phase in (
-                    "world-write-failure", "callback-world-write-failure"
+                        os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        if os.name == "nt":
+                            process.kill()
+                        else:
+                            try:
+                                os.killpg(process.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                        process.wait(timeout=10)
+                    raise TimeoutError(f"{mode} Rust runtime required forced cleanup after SIGINT")
+                # POSIX shells report the intentional SIGINT as exit status 130.
+                expected_world_writer_failure_mode = (
+                    mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    and m3_player_action_durable_crash_phase in (
+                        "world-write-failure", "callback-world-write-failure"
+                    )
                 )
-            )
-            allowed_statuses = (
-                (1,) if mode in M3_FAILURE_MODES or expected_world_writer_failure_mode else (0, 130)
-            )
-            if status not in allowed_statuses:
-                raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
-        elif expected_player_action_writer_failure_mode and process.returncode != 1:
-            raise RuntimeError(
-                f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
-                f"got {process.returncode}"
-            )
-        reader.join(timeout=10)
-        if reader.is_alive():
-            raise RuntimeError(f"{mode} Rust/JVM output reader did not finish")
-        if process.stdin is not None:
-            process.stdin.close()
+                allowed_statuses = (
+                    (1,) if mode in M3_FAILURE_MODES or expected_world_writer_failure_mode else (0, 130)
+                )
+                if status not in allowed_statuses:
+                    raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
+            elif expected_player_action_writer_failure_mode and process.returncode != 1:
+                raise RuntimeError(
+                    f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
+                    f"got {process.returncode}"
+                )
+
+        def join_scenario_reader():
+            reader.join(timeout=10)
+            if reader.is_alive():
+                raise RuntimeError(f"{mode} Rust/JVM output reader did not finish")
+
+        def close_scenario_stdin():
+            if process.stdin is not None:
+                process.stdin.close()
+
+        cleanup_error = run_cleanup_actions(
+            cleanup_region_write_fault_markers,
+            shutdown_scenario_process,
+            join_scenario_reader,
+            close_scenario_stdin,
+        )
+        if cleanup_error is not None:
+            raise cleanup_error
 
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so forced-crash
     # scenarios cannot produce the orderly post-Mixin report. Their restart
