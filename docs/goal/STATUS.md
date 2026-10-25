@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-25T18:43:40Z`.
+Updated: `2026-10-25T22:30:03Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -13,37 +13,38 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 - Private documentation PR [#198](https://github.com/nico2525nn/rs-fabric/pull/198) merged at `2026-10-25T18:03:26Z` as `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; it records PR #197's merge and the M3 gap without product changes.
 - `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; the root's user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 
-## What is NOT proved
+## Evidence scope and remaining gaps
 
-- Private Draft PR #199 proves only a bounded, opt-in Overworld player-action checkpoint path. Rust keeps up to 512 cells in a canonical, checksummed checkpoint capped at 44 KiB; Java persists it with the exact receipt. Java remains the physical world/region writer and ordinary startup remains Full Java.
-- The real restart run restored the two-cell checkpoint and reloaded both saved Air states. It does not prove the full M3 Exit matrix, general Rust Only/Hybrid world ownership, Rust physical region writes, official-client compatibility, broad Fabric/Mixin/Create compatibility, or any M4–M12 acceptance.
+- Private Draft PR #199 currently proves only a bounded, opt-in Overworld player-action path. Product source commit `b36077736538b2cdb5358127ee65a3a3e3b94189` reconstructs the initial one-cell authority after a region-force crash, commits a second cell in a different chunk in the same MCA region, and persists a 2-cell/213-byte checkpoint. A tracked-cell Java write durably clears that checkpoint before mutation; the next restart reloads Stone with Rust authority unavailable.
+- Java remains the physical `.mca` writer and ordinary startup remains Full Java. The Protocol 763 Valence fixture is not the official Mojang client. This slice does not prove the full M3 Exit matrix, general Rust Only/Hybrid world ownership, broad Fabric/Mixin/Create compatibility, or any M4–M12 acceptance.
 
 ## In progress
 
-- Private Draft PR #199 is open at product commit `5282d5688f6f858757c8d0e19c9f17001e998ada`, tree `a49ecfe560abebd50b479de0d85a96ecfc769a3c`, based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. It replaces the one-cell map and receipt-only persistence gap with a bounded per-cell authority and schema-5 checkpoint integrated with the existing WAL, region force/readback, and durable-receipt sequence.
-- Two independent strict exact-head reviews of PR #199 are still pending. The PR remains Draft until the final pushed head has zero actionable findings from both reviewers.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. Product source commit `b36077736538b2cdb5358127ee65a3a3e3b94189`, tree `fee621bc03e485923c60eeea77566537f83e9dec`, fixes the stale-checkpoint and checkpoint-cap review findings plus the receipt-only first-crash recovery gap; it also corrects the tracked-cell Java ownership handoff. This ledger update records the local evidence in `VERIFICATION.md` and `evidence/m3-initial-crash-recovery-fallback-2026-10-25.json`.
+- Two fresh independent strict reviews of the final pushed PR #199 head are required. Keep the PR Draft and do not merge until both exact-head reviews return zero actionable findings.
 
 ## Blockers / risks
 
 - B-M3 remains critical and open; do not enable ordinary Hybrid or describe this fixture as world-wide authority.
-- The new checkpoint is bounded and checksummed; historical receipt-only saves fail closed. The remaining M3 Exit matrix and broader ownership, compatibility, recovery, and durability guarantees still require separate evidence.
+- The checkpoint remains bounded and checksummed; historical receipt-only saves fail closed. The remaining M3 Exit matrix and broader ownership, compatibility, recovery, and durability guarantees still require separate evidence.
 - M4–M12 remain open. The release-license decision remains with the repository owner.
 
 ## Tests on current head
 
-- Product commit `5282d5688f6f858757c8d0e19c9f17001e998ada` passed local Rust formatting, Rust default/JNI suites, Gradle/JUnit 357/54, Python 138, and real Minecraft/Fabric two-cell restart verification. Commands, report hashes, logs, and exact scope are in `VERIFICATION.md` and [the structured evidence](evidence/m3-multicell-authority-2026-10-25.json).
-- These checks apply to the product source commit; later changes in this PR are ledger and evidence files. The current docs patch still needs JSON parsing and `git diff --check`, followed by exact-final-head reviews. Hosted Actions were skipped; the pushed commits use `[skip ci]`.
+- Product commit `b36077736538b2cdb5358127ee65a3a3e3b94189` passed Rust formatting, Rust default/`jvm-callback` suites, Gradle/JUnit 357 tests across 54 suites, Python 146, and live Minecraft first-crash recovery → cross-chunk revision-2 commit → Java fallback → restart verification. Exact commands, report hashes, logs, and scope are in `VERIFICATION.md` and [the structured evidence](evidence/m3-initial-crash-recovery-fallback-2026-10-25.json).
+- Hosted Actions were skipped; every PR commit uses `[skip ci]`. The exact pushed docs-inclusive head still needs both independent reviews.
 
 ## Next three executable actions
 
-1. Finish and validate the PR #199 evidence/ledger update without changing `PLAN.md` or the M0–M12 architecture.
-2. Obtain two independent strict reviews of the exact pushed PR #199 head; fix every finding, rerun affected local gates, and repeat reviews on the corrected head.
-3. Merge only after both exact-head reviews find zero actionable defects, then continue the remaining M3 Exit criteria and M4–M12 in dependency order.
+1. Push the evidence/ledger update with `[skip ci]` and verify GitHub's base/head, Draft state, and workflow list against the local record.
+2. Obtain two independent strict reviews of the resulting exact pushed head; fix every finding, rerun affected local gates, and repeat both reviews on the corrected head.
+3. Merge only after both exact-head reviews find zero actionable defects, then continue every remaining M3 Exit criterion and M4–M12 in dependency order.
 
 ## Recovery notes
 
 - Local and remote main are `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; this worktree is dedicated to PR #199. The root's untracked `PLAN2.md` and `plan.md` are user-owned and must remain untouched.
-- The workspace audit found 16 registered worktrees under `/home/nico/dev`, 13 dirty and 3 clean, with no stale prune candidates. Dirty Phase 8/POC worktrees and the root plan files were preserved. No external disk was used.
+- The 22:27 UTC worktree audit found 16 registered worktrees under `/home/nico/dev`, 14 dirty across 289 status entries and 2 clean; `git worktree prune --dry-run --verbose` reported no stale entries. The root main tree had exactly its two untracked user-owned plan files; unrelated dirty Phase 8/POC worktrees were preserved. The PR worktree and all caches stayed on the internal filesystem.
+- After copying all 54 JUnit XML reports into the persistent evidence cache, `cargo clean` removed 4,669 files / 4.3 GiB from the task Cargo target. Gradle `clean` removed the task build; scoped cleanup removed its 61 MB project `.gradle`, 351 MB phase4 run worlds, temp/pycache, failed retry logs, and generated zero-byte frontend log. The 518 MB task Gradle user cache remains under `/home/nico/dev/rs-fabric-cache` for subsequent local verification. Internal free space rose to 44 GiB. No external disk or large `/tmp` output was used.
 - Build output, Cargo targets, Gradle caches, logs, and `TMPDIR` belong under `/home/nico/dev/rs-fabric-cache`; never put large task output under `/tmp`.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
