@@ -14,8 +14,9 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 
 - **Status:** accepted
 - **Decision:** Use `672c5d30c30a9efa5a41c5a5832b41658cca9a84` as the baseline reference and do not publish a new baseline tag in M0.
-- **Reason:** The repository is public. Existing tags are `canary`, `nightly`, and versioned releases; no baseline-tag naming or retention policy exists. A documentation-only pointer is sufficient and avoids adding an unrequested public ref.
-- **Impact:** The baseline can still be reproduced by checking out the recorded full SHA.
+- **Reason:** At the initial M0 inventory on 2026-10-19, the repository was public. Existing tags were `canary`, `nightly`, and versioned releases; no baseline-tag naming or retention policy existed. A documentation-only pointer was sufficient and avoided adding an unrequested public ref.
+- **Evidence chronology:** `672c5d30c30a9efa5a41c5a5832b41658cca9a84` is the historical M0 starting SHA recorded in `MASTER_PLAN.md` section 10. The current remote `main` and PR #195 base are `a8623e47c6e04744626be8468a5e1bb4408e7567`, confirmed through the GitHub API at `2026-10-25T13:28:12Z`. Repository visibility changed to private on 2026-10-20. Keep the user-provided execution plan byte-for-byte; current progress and SHAs belong in `STATUS.md`.
+- **Impact:** The initial baseline can still be reproduced by checking out the recorded full SHA; the current implementation base is separately identified by its current PR base SHA.
 - **Reversal:** Add a baseline tag only after a repository tag policy is established.
 
 ## ADR-0003 — Keep M0 Actions usage manual and minimal
@@ -67,7 +68,7 @@ This file records decisions made for the ultra-long Goal. `PLAN.md` remains the 
 
 - **Status:** accepted
 - **Decision:** Do not select or add a project license on the owner's behalf. Record the absence as a blocker for distribution/release.
-- **Evidence:** GitHub reports public visibility and `licenseInfo: null`; the main tree contains no top-level `LICENSE` or `COPYING` file.
+- **Evidence (historical baseline, 2026-10-19):** GitHub reported public visibility and `licenseInfo: null`; the main tree contained no top-level `LICENSE` or `COPYING` file. Repository visibility changed to private on 2026-10-20 (recorded in `BLOCKERS.md` and `COMPATIBILITY.md`); GitHub API rechecked it as private on 2026-10-25. No license decision or license file has been added. The source-visibility snapshot does not alter the owner-approval blocker.
 - **Impact:** Source visibility does not establish permission to redistribute the project or bundle third-party artifacts. M11 cannot complete until the project owner chooses and approves the applicable licensing terms.
 - **Reversal:** The repository owner supplies an explicit license decision and any required attribution/third-party notices are verified.
 

@@ -117,6 +117,8 @@ M3_WORLD_COMMIT_FORCE_FAILURE_MODE = "m3-world-commit-region-force-failure"
 M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE = "m3-world-commit-region-force-failure-reload"
 M3_WORLD_COMMIT_WORKER_FAILURE_MODE = "m3-world-commit-region-worker-failure"
 M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE = "m3-world-commit-region-worker-failure-reload"
+M3_REGION_WRITE_FAULT_ARM_FILE = ".rs-fabric-m3-region-write-fault-arm"
+M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe"
 M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
@@ -5517,6 +5519,82 @@ def remove_successful_scenario_directory(directory, cache_root):
     shutil.rmtree(directory)
 
 
+def build_m3_region_write_fault_preload(repository, cache_root):
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("M3 region-write fault simulation verification requires Linux")
+    if sys.maxsize <= 2**32 or os.uname().machine.lower() not in ("x86_64", "amd64"):
+        raise RuntimeError("M3 region-write fault simulation requires the verified 64-bit x86_64 Linux syscall ABI")
+    compiler = shutil.which(os.environ.get("CC", "cc"))
+    if compiler is None:
+        raise RuntimeError("M3 region-write fault simulation verification requires a C compiler")
+    source = repository / "scripts" / "test" / "m3-region-write-enospc-preload.c"
+    if not source.is_file() or source.is_symlink():
+        raise RuntimeError(f"M3 region-write LD_PRELOAD fault simulator is missing or unsafe: {source}")
+
+    output_directory = cache_root / "goal-m3-os-region-write-failure"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    reject_symlink_path(cache_root, output_directory)
+    output = output_directory / "m3-region-write-enospc-preload.so"
+    temporary_output = output.with_suffix(".so.tmp")
+    reject_symlink_path(cache_root, temporary_output)
+    completed = subprocess.run(
+        [
+            compiler,
+            "-std=gnu11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            str(source),
+            "-o",
+            str(temporary_output),
+        ],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if completed.returncode != 0:
+        temporary_output.unlink(missing_ok=True)
+        raise RuntimeError(
+            "M3 region-write LD_PRELOAD fault simulator did not compile: "
+            f"exit={completed.returncode} output={completed.stdout.strip()}"
+        )
+    temporary_output.replace(output)
+    reject_symlink_path(cache_root, output)
+    return output
+
+
+def run_cleanup_actions(*actions):
+    cleanup_errors = []
+    for action in actions:
+        try:
+            action()
+        except BaseException as error:
+            cleanup_errors.append(error)
+    return cleanup_errors
+
+
+class MultipleCleanupActionsFailed(RuntimeError):
+    def __init__(self, errors):
+        self.errors = tuple(errors)
+        self.primary_error = self.errors[0]
+        self.additional_errors = self.errors[1:]
+        details = "; ".join(f"{type(error).__name__}: {error}" for error in self.errors)
+        super().__init__(f"multiple cleanup actions failed; first error is primary: {details}")
+
+
+def raise_cleanup_errors(errors):
+    if len(errors) == 1:
+        raise errors[0]
+    if errors:
+        raise MultipleCleanupActionsFailed(errors) from errors[0]
+
+
 def launch_scenario(
     mode,
     repository,
@@ -5564,6 +5642,7 @@ def launch_scenario(
             "world-write-failure", "callback-world-write-failure"
         )
     )
+    region_fault_arm_file = None
     persistence_manifest = None
     persistence_manifest_data = None
     persistence_position = None
@@ -6441,6 +6520,8 @@ def launch_scenario(
         for option in java_tool_options
         if not any(option.startswith(f"-D{name}=") for name in cross_target_property_names)
     ]
+    if m3_region_worker_failure:
+        java_tool_options.append(f"-D{M3_REGION_WRITE_FAULT_PROPERTY}=true")
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
             "cross-target-queued-crash",
@@ -6532,7 +6613,9 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH", None)
     environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
-    environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT", None)
+    environment.pop("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE", None)
+    environment.pop("RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE", None)
@@ -6652,11 +6735,27 @@ def launch_scenario(
     if mode == "m3-tick-gate" and m3_region_force_failure:
         environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "region-directory"
     if mode == "m3-tick-gate" and m3_region_worker_failure:
-        environment["RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE"] = "once"
+        if m3_world_commit_restart_phase != "region-worker-failure":
+            raise RuntimeError("M3 region-write fault simulation is only valid in its first failure scenario")
+        preload = build_m3_region_write_fault_preload(repository, cache_root)
+        region_fault_arm_file = run_directory / M3_REGION_WRITE_FAULT_ARM_FILE
+        reject_symlink_path(cache_root, region_fault_arm_file)
+        if region_fault_arm_file.exists() or region_fault_arm_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write fault arm file: {region_fault_arm_file}")
+        region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, region_fault_active_file)
+        if region_fault_active_file.exists() or region_fault_active_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 region-write fault active file: {region_fault_active_file}")
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT"] = "once"
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
-    for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+    for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
+        if variable == "LD_PRELOAD" and m3_region_worker_failure:
+            continue
         environment.pop(variable, None)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
 
@@ -9632,9 +9731,28 @@ def launch_scenario(
                         )
                         failure_description = "directory-force failure"
                     else:
+                        injected_write = re.search(
+                            r"RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface="
+                            r"(?:write|pwrite|pwrite64|writev) errno=ENOSPC target=(\S+)",
+                            combined,
+                        )
+                        expected_region = run_directory / "phase8-custom-world" / "region" / (
+                            f"r.{expected_marker_position[0] >> 9}.{expected_marker_position[2] >> 9}.mca"
+                        )
+                        failed_region_chunk = re.search(
+                            r"Failed to store chunk \[(-?\d+), (-?\d+)\]", combined
+                        )
                         failure_evidence = (
-                            combined.count("RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ") == 1
+                            combined.count("RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED ") == 1
+                            and combined.count("RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE ") == 1
+                            and combined.count("RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=") == 1
+                            and injected_write is not None
+                            and injected_write.group(1) == str(expected_region)
+                            and failed_region_chunk is not None
+                            and tuple(map(int, failed_region_chunk.groups()))
+                            == (expected_marker_position[0] >> 4, expected_marker_position[2] >> 4)
                             and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED " in combined
+                            and "No space left on device" in combined
                             and "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED " in combined
                             and re.search(
                                 rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ", combined
@@ -9644,7 +9762,9 @@ def launch_scenario(
                                 combined,
                                 (
                                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
-                                    "RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ",
+                                    "RS_FABRIC_M3_REGION_WRITE_FAULT_ARMED ",
+                                    "RS_FABRIC_M3_REGION_WRITE_FAULT_TARGET_CHUNK_ACTIVE ",
+                                    "RS_FABRIC_M3_REGION_WRITE_FAULT_INJECTED source=LD_PRELOAD interface=",
                                     f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
                                     "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED ",
                                     "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED ",
@@ -9653,7 +9773,7 @@ def launch_scenario(
                                 ),
                             )
                         )
-                        failure_description = "worker-join failure and retry"
+                        failure_description = "LD_PRELOAD write-interface ENOSPC fault and retry"
                     if common_failure or not failure_evidence:
                         raise AssertionError(
                             f"M3 region {failure_description} did not retain the pending receipt and block durable ACKs: "
@@ -11132,52 +11252,83 @@ def launch_scenario(
             f"rust_port={rust_port} ready={ready} completion={completion}"
         )
     finally:
-        if process.poll() is None:
-            if os.name == "nt":
-                process.send_signal(signal.CTRL_BREAK_EVENT)
-            else:
-                os.killpg(process.pid, signal.SIGINT)
-            try:
-                status = process.wait(timeout=60)
-            except subprocess.TimeoutExpired:
+        def cleanup_region_write_fault_markers():
+            if region_fault_arm_file is not None and region_fault_arm_file.exists():
+                reject_symlink_path(cache_root, region_fault_arm_file)
+                if not region_fault_arm_file.is_file() or region_fault_arm_file.is_symlink():
+                    raise RuntimeError(
+                        f"M3 region-write fault arm path changed during the run: {region_fault_arm_file}"
+                    )
+                region_fault_arm_file.unlink()
+            if region_fault_arm_file is not None:
+                region_fault_active_file = Path(str(region_fault_arm_file) + ".active")
+                if region_fault_active_file.exists():
+                    reject_symlink_path(cache_root, region_fault_active_file)
+                    if not region_fault_active_file.is_file() or region_fault_active_file.is_symlink():
+                        raise RuntimeError(
+                            f"M3 region-write fault active path changed during the run: {region_fault_active_file}"
+                        )
+                    region_fault_active_file.unlink()
+
+        def shutdown_scenario_process():
+            if process.poll() is None:
                 if os.name == "nt":
-                    process.terminate()
+                    process.send_signal(signal.CTRL_BREAK_EVENT)
                 else:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, signal.SIGINT)
                 try:
-                    process.wait(timeout=10)
+                    status = process.wait(timeout=60)
                 except subprocess.TimeoutExpired:
                     if os.name == "nt":
-                        process.kill()
+                        process.terminate()
                     else:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                    process.wait(timeout=10)
-                raise TimeoutError(f"{mode} Rust runtime required forced cleanup after SIGINT")
-            # POSIX shells report the intentional SIGINT as exit status 130.
-            expected_world_writer_failure_mode = (
-                mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                and m3_player_action_durable_crash_phase in (
-                    "world-write-failure", "callback-world-write-failure"
+                        os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        if os.name == "nt":
+                            process.kill()
+                        else:
+                            try:
+                                os.killpg(process.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                        process.wait(timeout=10)
+                    raise TimeoutError(f"{mode} Rust runtime required forced cleanup after SIGINT")
+                # POSIX shells report the intentional SIGINT as exit status 130.
+                expected_world_writer_failure_mode = (
+                    mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    and m3_player_action_durable_crash_phase in (
+                        "world-write-failure", "callback-world-write-failure"
+                    )
                 )
-            )
-            allowed_statuses = (
-                (1,) if mode in M3_FAILURE_MODES or expected_world_writer_failure_mode else (0, 130)
-            )
-            if status not in allowed_statuses:
-                raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
-        elif expected_player_action_writer_failure_mode and process.returncode != 1:
-            raise RuntimeError(
-                f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
-                f"got {process.returncode}"
-            )
-        reader.join(timeout=10)
-        if reader.is_alive():
-            raise RuntimeError(f"{mode} Rust/JVM output reader did not finish")
-        if process.stdin is not None:
-            process.stdin.close()
+                allowed_statuses = (
+                    (1,) if mode in M3_FAILURE_MODES or expected_world_writer_failure_mode else (0, 130)
+                )
+                if status not in allowed_statuses:
+                    raise RuntimeError(f"{mode} Rust runtime exited with status {status}")
+            elif expected_player_action_writer_failure_mode and process.returncode != 1:
+                raise RuntimeError(
+                    f"{mode} expected the Rust runtime to exit 1 after the terminal world-writer failure, "
+                    f"got {process.returncode}"
+                )
+
+        def join_scenario_reader():
+            reader.join(timeout=10)
+            if reader.is_alive():
+                raise RuntimeError(f"{mode} Rust/JVM output reader did not finish")
+
+        def close_scenario_stdin():
+            if process.stdin is not None:
+                process.stdin.close()
+
+        cleanup_errors = run_cleanup_actions(
+            cleanup_region_write_fault_markers,
+            shutdown_scenario_process,
+            join_scenario_reader,
+            close_scenario_stdin,
+        )
+        raise_cleanup_errors(cleanup_errors)
 
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so forced-crash
     # scenarios cannot produce the orderly post-Mixin report. Their restart
@@ -13952,7 +14103,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--m3-region-worker-failure-retry-restart",
         action="store_true",
-        help="inject one marker region worker-join failure, verify the bounded reserialization retry and pending-WAL recovery on same-world restart",
+        help="simulate one ENOSPC at the exact marker-region libc write API boundary with an LD_PRELOAD shim, verify bounded reserialization retry and pending-WAL recovery after same-world restart",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",
