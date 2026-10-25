@@ -1,0 +1,110 @@
+{
+  "captured_at_utc": "2026-10-25T12:48:01Z",
+  "status": "verified exact source; private Draft PR independent review pending",
+  "repository": "nico2525nn/rs-fabric (private)",
+  "branch": "goal/m3-os-region-write-failure",
+  "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
+  "product_source_commit": "5563998c62a89615a2c6901178c8d42f429d7ed2",
+  "product_source_tree": "c0925e55df087ece3be7563da2b9c9ff9ea5d0d3",
+  "architecture": {
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "design_changed": false,
+    "scope_limit": "Opt-in M3 failure fixture only. Java remains the physical .mca writer; ordinary Rust Only/Hybrid selection, the complete M3 exit matrix, and M4-M12 are not proven."
+  },
+  "verification": {
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
+      "result": "BUILD SUCCESSFUL; 55 actionable tasks; 351 JUnit tests across 53 XML suites; 0 failures, errors, or skips; no Mixin target-resolution warning.",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final.log",
+        "bytes": 7784,
+        "sha256": "0cb1c62a6c83fd75bc4f45a4085de7f90ff2d46f628e8c96909c5f9bb47a2a32"
+      },
+      "junit_summary": {
+        "path": "docs/goal/evidence/m3-region-worker-enospc-gradle-2026-10-25.json",
+        "bytes": 20438,
+        "sha256": "73852b0fe8298b3c2f0178c4df230e1aff4d814edfa2cd38d992d52178321f3c"
+      }
+    },
+    "python_phase4": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "result": "134 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/python-phase4-final.log",
+        "bytes": 726,
+        "sha256": "402fe6629b2540759038d8ceaa4021bac0fa7b52a941ec63d0dd0f6803787e10"
+      }
+    },
+    "rust": {
+      "command": "scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart (runner invokes both locked Rust runtime suites)",
+      "jvm_callback": "326 library tests passed, 1 existing ignored; 15 binary tests; 1 doctest.",
+      "default": "291 library tests passed, 1 existing ignored; 4 binary tests; 1 CLI gate; 1 doctest.",
+      "included_in_log": "minecraft-region-write-enospc-final.log"
+    },
+    "linux_syscall_interposer": {
+      "compile_command": "cc -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared -o <cache>/m3-region-write-enospc-preload-final.so scripts/test/m3-region-write-enospc-preload.c",
+      "result": "compiled with -Werror and no diagnostics",
+      "standalone_probe": "First Java FileChannel write received ENOSPC; a subsequent write on the same channel succeeded.",
+      "probe_log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/filechannel-probe-final.log",
+        "bytes": 246,
+        "sha256": "968cd95f2c240c91509a83b629b55a94ed4a05c6996509cd7f3d41bb8a7b1bd0"
+      }
+    },
+    "real_minecraft": {
+      "command": "python3 -B scripts/phase4-smoke.py --m3-region-worker-failure-retry-restart",
+      "exit_code": 0,
+      "runtime": "Minecraft 1.20.1, Fabric Loader 0.19.5, Fabric API 0.92.12+1.20.1, Java 17.0.20.1, Protocol 763 client",
+      "result": "M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/minecraft-region-write-enospc-final.log",
+        "bytes": 148632,
+        "sha256": "c3fe88a65a76bd98cbc319ff8acdcabf5c3542370b7f3efdb6f19a857c35c3d6"
+      },
+      "observations": {
+        "world_id": "550d4b81-02f3-4cee-9152-43ee56c307ac",
+        "failed_revision": 243,
+        "failed_chunk": [
+          0,
+          0
+        ],
+        "kernel_api": "pwrite64",
+        "kernel_errno": "ENOSPC",
+        "region_file": "r.0.0.mca",
+        "worker_log": "Failed to store chunk [0, 0]; java.io.IOException: No space left on device",
+        "bounded_retry": "attempt=1 reserialized=true",
+        "durable_receipt_at_failure": "false",
+        "restart_recovery": "same-world startup promoted the pending revision 243 after exact live/region recovery checks",
+        "final_revision": 484,
+        "block_after_recovery": "minecraft:gold_block"
+      }
+    },
+    "runner_help": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/phase4-help-final.txt"
+    }
+  },
+  "review": {
+    "independent_exact_head_review": "pending",
+    "merge": "pending"
+  },
+  "cleanup_at_capture": {
+    "all_project_worktrees_root": "/home/nico/dev",
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "task_cargo_target": "cleaned after the exact-source Rust suites; empty task target cache retained",
+    "successful_minecraft_scenario": "runner removed its exact successful scenario after exit 0",
+    "exploratory_partial_scenario": "empty crash-only directory removed after exact retained-log path association and symlink scan; failed attempt is not success evidence",
+    "frontend_build_and_gradle_cache": "retained until independent exact-head review concludes; targeted cleanup follows review",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/tmp/m3-os-region-write-failure",
+    "external_disk_used": false,
+    "large_tmp_output_used": false
+  },
+  "pr": {
+    "number": 195,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
+    "visibility": "private",
+    "state": "draft",
+    "independent_exact_head_review": "pending"
+  }
+}

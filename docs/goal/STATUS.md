@@ -1,6 +1,14 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-25T12:06:49Z
+Updated: 2026-10-25T12:53:12Z
+
+## M3 kernel-level region worker failure — private Draft PR #195
+
+- Private Draft PR [#195](https://github.com/nico2525nn/rs-fabric/pull/195) is open on `goal/m3-os-region-write-failure`. Product source commit `5563998c62a89615a2c6901178c8d42f429d7ed2` / tree `c0925e55df087ece3be7563da2b9c9ff9ea5d0d3` is based on `a8623e47c6e04744626be8468a5e1bb4408e7567`. The final PR head includes this evidence-ledger commit and is awaiting independent exact-head review; keep the PR Draft until that review has zero actionable findings.
+- The previous Java exception failpoint at `completeAll()` is removed. The Linux test injector now returns one real `ENOSPC` from `pwrite64` for the exact pending `[0,0]` chunk in `r.0.0.mca`; the test-only Mixin targets Minecraft 1.20.1's `RegionFile.writeChunk(ChunkPos, ByteBuffer)` and is disabled on ordinary launches. The smoke observes the worker's `IOException`, its bounded reserialization retry with no durable receipt at failure time, and same-world restart recovery that promotes revision 243. Java remains the physical `.mca` writer.
+- Final exact-source local checks passed: Gradle `clean test build` (55 tasks; 351 tests / 53 suites; zero failures/errors/skips), Python Phase 4 (134), Rust `jvm-callback` and default runtime suites, strict `-Werror` C compilation, and a Java `FileChannel` ENOSPC/retry probe. The real Minecraft/Fabric/Protocol 763 run exited 0 with `M3_REGION_WORKER_FAILURE_RETRY_AND_RESTART_RECOVERY_OK`. Logs, per-suite JUnit hashes, revision details, and plan hashes are in [the evidence record](evidence/m3-region-worker-enospc-2026-10-25.json) and [Gradle summary](evidence/m3-region-worker-enospc-gradle-2026-10-25.json).
+- Runtime testing found and corrected two candidate defects before this final run: the pinned Mixin target accepts `ByteBuffer`, not `NbtCompound`, and world-generation writes must remain unaffected before the exact pending intent arms the probe. The clean build has no missing-target warning; the final live run confirms the exact chunk and syscall.
+- This is one opt-in M3 failure/recovery slice only. `PLAN.md` is unchanged, normal startup remains Full Java, production Rust physical writes, ordinary Rust Only/Hybrid selection, the complete M3 fault matrix, broad Fabric/Mixin/Create compatibility, and M4–M12 remain open. The strict review is pending; do not merge until it passes.
 
 ## M3 Rust-authorized Fabric callback write — private PR #193 merged; B-M3 remains open
 
