@@ -371,6 +371,12 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
         M3UnsafeWorldSaveGuard.holdChunkSaveUntilAcknowledgement(
                 server, world, tickSequence, new ChunkPos(position).toLong());
+        if (Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe")) {
+            // A later action may only start after Rust has accepted this exact revision as
+            // durable. Request the ordinary post-ACK save replay so the next target cannot
+            // race ahead of the region and participant force/readback proof.
+            M3UnsafeWorldSaveGuard.deferWorldSaveUntilAcknowledgement(server, world);
+        }
         Snapshot staged = stageSnapshot(server, snapshot);
         persistAndVerify(
                 server,
@@ -1082,6 +1088,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (!acknowledged) {
             throw new IllegalStateException("Rust rejected the flushed M3 world commit receipt");
         }
+        // Rust has durably accepted this exact revision. Consume its process-local force
+        // proofs so later ordinary Minecraft saves do not replay the same durable receipt;
+        // staging a subsequent revision installs a fresh set of proofs.
+        participant.forcedIntentReceipt = "";
+        participant.forcedRegionReceipt = "";
+        participant.forcedRegionReadbackReceipt = "";
+        participant.forcedFlushParticipantReceipt = "";
+        participant.forcedFlushRegionReceipt = "";
         System.out.printf(
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=%s sequence=%d revision=%d "
                         + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d "

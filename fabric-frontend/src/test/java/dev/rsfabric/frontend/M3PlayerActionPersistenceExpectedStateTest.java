@@ -1,8 +1,11 @@
 package dev.rsfabric.frontend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class M3PlayerActionPersistenceExpectedStateTest {
@@ -22,5 +25,38 @@ final class M3PlayerActionPersistenceExpectedStateTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> M3TickTransactionApplier.playerActionPersistenceExpectedBlockId("reload-stale"));
+    }
+
+    @Test
+    void crossTargetIsTheImmediatelyAdjacentCellAlongTheBoundPlayerViewRay() {
+        assertEquals(
+                new BlockPos(-100, 70, 260),
+                M3TickTransactionApplier.playerActionForwardTarget(
+                        new BlockPos(-100, 70, 259),
+                        new Vec3d(-99.5, 70.62, 258.5),
+                        new Vec3d(0.0, 0.0, 1.0)));
+    }
+
+    @Test
+    void crossTargetMayCrossAChunkBoundaryInsideTheSameRegionFile() {
+        BlockPos primary = new BlockPos(-12, 68, 79);
+        BlockPos secondary = M3TickTransactionApplier.playerActionForwardTarget(
+                primary,
+                new Vec3d(-11.5, 68.62, 78.5),
+                new Vec3d(0.0, 0.0, 1.0));
+
+        assertEquals(new BlockPos(-12, 68, 80), secondary);
+        assertNotEquals(primary.getZ() >> 4, secondary.getZ() >> 4);
+        assertEquals(primary.getZ() >> 9, secondary.getZ() >> 9);
+    }
+
+    @Test
+    void crossTargetRejectsAViewRayThatSkipsTheNextCell() {
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3TickTransactionApplier.playerActionForwardTarget(
+                        new BlockPos(0, 65, 2),
+                        new Vec3d(0.5, 65.62, 0.5),
+                        new Vec3d(1.0, 0.0, 0.0)));
     }
 }

@@ -149,6 +149,67 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         self.assertEqual([{"packetId": 10, "stateId": 95}], result["blockUpdates"])
         self.assertIn("BLOCK_UPDATE_RECEIVED position=(0, 65, 1) packet_id=10 state_id=95", output.getvalue())
 
+    def test_automatic_block_update_target_tracks_the_latest_server_position_and_rotation(self):
+        def compressed_packet(packet_id, payload=b""):
+            body = phase1.encode_varint(packet_id) + payload
+            return phase1.packet(phase1.encode_varint(len(body)) + zlib.compress(body))
+
+        def position_packet(position, yaw, teleport_id):
+            payload = struct.pack(">dddffB", *position, yaw, 0.0, 0)
+            return compressed_packet(60, payload + phase1.encode_varint(teleport_id))
+
+        def block_update(position, state_id):
+            return compressed_packet(
+                phase1.BLOCK_UPDATE_PACKET_ID,
+                phase1.encoded_block_position(position) + phase1.encode_varint(state_id),
+            )
+
+        first_position = (0.5, 64.0, 0.5)
+        first_target = phase1.player_action_target_from_view(first_position, (0.0, 0.0))
+        latest_target = phase1.player_action_target_from_view(first_position, (90.0, 0.0))
+        frames = valid_login_response_frames()
+        frames = frames[:-2] + [
+            position_packet(first_position, 0.0, 1),
+            block_update(first_target, 95),
+            position_packet(first_position, 90.0, 2),
+            block_update(latest_target, 95),
+            frames[-1],
+        ]
+        output = io.StringIO()
+        fake_socket = mock.Mock()
+        fake_socket.__enter__ = mock.Mock(return_value=fake_socket)
+        fake_socket.__exit__ = mock.Mock(return_value=False)
+        fake_socket.incoming = bytearray(b"".join(frames))
+        fake_socket.sent = []
+
+        def recv(count):
+            data = bytes(fake_socket.incoming[:count])
+            del fake_socket.incoming[:count]
+            return data
+
+        fake_socket.recv.side_effect = recv
+        fake_socket.settimeout = mock.Mock()
+        fake_socket.sendall.side_effect = lambda data: fake_socket.sent.append(data)
+
+        with (
+            mock.patch.object(phase1.socket, "create_connection", return_value=fake_socket),
+            redirect_stdout(output),
+        ):
+            result = phase1.verify_login_and_chunks(
+                "127.0.0.1",
+                25565,
+                5,
+                require_fixed_spawn=False,
+                expect_block_update="auto",
+            )
+
+        self.assertEqual(tuple(latest_target), tuple(result["expectedBlockUpdate"]))
+        self.assertEqual(
+            [{"packetId": 10, "position": tuple(latest_target), "stateId": 95}],
+            result["blockUpdates"],
+        )
+        self.assertIn(f"BLOCK_UPDATE_RECEIVED position={latest_target} packet_id=10 state_id=95", output.getvalue())
+
     def test_inventory_decoder_requires_exact_persisted_item_and_player_screen_slot(self):
         item_id = 731
         body = inventory_contents_body(item_id, 3)
@@ -215,6 +276,14 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "non-finite"):
             phase1.player_action_target_from_view((-2.5, 154.0, 6.5), (float("nan"), 0.0))
+
+    def test_player_action_target_can_select_the_next_block_on_the_same_view_ray(self):
+        self.assertEqual(
+            (0, 65, 2),
+            phase1.player_action_target_from_view((0.5, 64.0, 0.5), (0.0, 0.0), distance=1.7),
+        )
+        with self.assertRaisesRegex(ValueError, "distance"):
+            phase1.player_action_target_from_view((0.5, 64.0, 0.5), (0.0, 0.0), distance=0.0)
 
     def test_player_block_break_requires_start_stop_acks_and_air_update(self):
         position = (0, 65, 2)
@@ -285,6 +354,67 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             action, _ = phase1.decode_varint(frame, payload_offset)
             sent_actions.append(action)
         self.assertEqual([1, 0, 2], sent_actions)
+
+    def test_sequential_player_block_break_uses_a_distinct_protocol_sequence_range(self):
+        position = (0, 65, 2)
+        response_frames = b"".join(
+            phase1.packet(body)
+            for body in (
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(5),
+                phase1.encode_varint(phase1.PLAYER_ACTION_RESPONSE_PACKET_ID) + phase1.encode_varint(6),
+                phase1.encode_varint(phase1.BLOCK_UPDATE_PACKET_ID)
+                + phase1.encoded_block_position(position)
+                + phase1.encode_varint(0),
+            )
+        )
+
+        class ScriptedSocket:
+            def __init__(self):
+                self.incoming = bytearray(response_frames)
+                self.sent = []
+
+            def recv(self, count):
+                data = bytes(self.incoming[:count])
+                del self.incoming[:count]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def settimeout(self, _timeout):
+                pass
+
+        sock = ScriptedSocket()
+        with mock.patch.object(phase1.time, "monotonic", side_effect=[0.0] + [0.8] * 20):
+            result = phase1.perform_m3_player_block_break(
+                sock,
+                position,
+                spawn_position=(0.5, 64.0, 0.5),
+                expected_initial_state_id=95,
+                timeout=5,
+                compression_enabled=False,
+                compression_threshold=None,
+                max_response_packet_count=10,
+                initial_block_updates=[{"packetId": phase1.BLOCK_UPDATE_PACKET_ID, "stateId": 95}],
+                action_sequence_start=4,
+            )
+
+        self.assertEqual([5, 6], result["acknowledgedSequences"])
+        self.assertEqual(5, result["startSequence"])
+        self.assertEqual(6, result["stopSequence"])
+
+        sent_sequences = []
+        for frame in sock.sent:
+            frame_length, body_offset = phase1.decode_varint(frame)
+            self.assertEqual(len(frame) - body_offset, frame_length)
+            packet_id, payload_offset = phase1.decode_varint(frame, body_offset)
+            self.assertEqual(phase1.PLAYER_ACTION_PACKET_ID, packet_id)
+            _, payload_offset = phase1.decode_varint(frame, payload_offset)
+            payload_offset += 8 + 1
+            sequence, end = phase1.decode_varint(frame, payload_offset)
+            self.assertEqual(len(frame), end)
+            sent_sequences.append(sequence)
+        self.assertEqual([4, 5, 6], sent_sequences)
 
     def test_player_block_break_accepts_exact_fabric_callback_result_state(self):
         position = (0, 65, 2)

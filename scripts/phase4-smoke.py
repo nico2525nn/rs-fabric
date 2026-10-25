@@ -1362,6 +1362,9 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         and "commit_sequence" in manifest
     )
     durable_commit_identity = durable_commit and manifest.get("schema") == 4 if is_object else False
+    cross_target = is_object and "cross_target_position" in manifest
+    if cross_target:
+        expected_keys.add("cross_target_position")
     if durable_commit:
         expected_keys |= {
             "commit_sequence", "commit_revision", "commit_digest", "participant_sha256",
@@ -1407,6 +1410,7 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         or not isinstance(manifest["playerdata_file"], str)
         or not isinstance(manifest["playerdata_sha256"], str)
         or not re.fullmatch(r"[0-9a-f]{64}", manifest["playerdata_sha256"])
+        or (cross_target and not durable_commit)
         or (durable_commit and (
             not isinstance(manifest["commit_sequence"], int)
             or isinstance(manifest["commit_sequence"], bool)
@@ -1421,6 +1425,21 @@ def validate_m3_player_action_persistence_manifest(manifest, expected_block="min
         ))
     ):
         raise ValueError("M3 player-action persistence manifest contains invalid data")
+    if cross_target:
+        cross_position = manifest["cross_target_position"]
+        if (
+            not isinstance(cross_position, list)
+            or len(cross_position) != 3
+            or any(not isinstance(value, int) or isinstance(value, bool) for value in cross_position)
+            or abs(cross_position[0]) > 30_000_000
+            or not -64 <= cross_position[1] <= 319
+            or abs(cross_position[2]) > 30_000_000
+            or tuple(cross_position) == tuple(position)
+            or sum(abs(cross_position[index] - position[index]) for index in range(3)) != 1
+            or (cross_position[0] >> 9) != (position[0] >> 9)
+            or (cross_position[2] >> 9) != (position[2] >> 9)
+        ):
+            raise ValueError("M3 player-action persistence cross-target position is outside its adjacent region")
     try:
         canonical_uuid = str(uuid.UUID(manifest["player_uuid"]))
     except ValueError as error:
@@ -2105,6 +2124,40 @@ def m3_player_action_persistence_java_evidence(lines, phase, expected_result_blo
     return (x, y, z), state_id, player_uuid
 
 
+def m3_player_action_cross_target_evidence(lines, phase):
+    if phase not in ("seed", "reload"):
+        raise ValueError(f"unsupported M3 cross-target player-action phase: {phase}")
+    block, state_id = ("minecraft:glass", None) if phase == "seed" else ("minecraft:air", 0)
+    marker = (
+        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
+        if phase == "seed"
+        else "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+    )
+    matches = [line for line in lines if line.startswith(marker)]
+    if len(matches) != 1:
+        raise AssertionError(
+            f"M3 cross-target {phase} requires one exact Java fixture observation; found {len(matches)}"
+        )
+    expected_state = r"(\d+)" if state_id is None else r"(0)"
+    match = re.fullmatch(
+        rf"{re.escape(marker)}position=BlockPos\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        rf"block={re.escape(block)} state_id={expected_state} loaded=true write={'true' if phase == 'seed' else 'false'} "
+        rf"(?:view_match=true )?exact_player=true player_uuid=([0-9a-f-]{{36}})\s*",
+        matches[0].rstrip("\r\n"),
+    )
+    if match is None:
+        raise AssertionError(f"M3 cross-target {phase} evidence is malformed: {matches[0].rstrip()}")
+    position = tuple(map(int, match.groups()[:3]))
+    observed_state_id = 0 if state_id == 0 else int(match.group(4))
+    player_uuid = match.group(5)
+    try:
+        if str(uuid.UUID(player_uuid)) != player_uuid:
+            raise ValueError("UUID is not canonical lowercase form")
+    except ValueError as error:
+        raise AssertionError(f"M3 cross-target player UUID is malformed: {player_uuid}") from error
+    return position, observed_state_id, player_uuid
+
+
 def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=True):
     """Require one forced Glass→Air→Gold sequence from the exact Rust action and Fabric callback."""
     lines = [line.rstrip("\r\n") for line in lines]
@@ -2570,6 +2623,84 @@ def m3_player_action_durable_commit_evidence(
     if len(chunk_saved) != 1 or chunk_saved[0] is None or len(region_forced) != 1 or region_forced[0] is None:
         raise AssertionError("M3 durable receipt lacks its exact chunk-save and forced-region boundaries")
     return sequence, revision, commit_digest
+
+
+def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions, rust_mutation_required=True):
+    """Require ordered, independently forced Rust receipts for every exact target in one live session."""
+    positions = tuple(tuple(position) for position in expected_positions)
+    if len(positions) < 2 or len(set(positions)) != len(positions):
+        raise ValueError("M3 sequential durable player-actions need at least two distinct target positions")
+    normalized = m3_normalize_marker_lines(lines)
+    staged_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=(\d+) revision=(\d+) "
+        r"operation_sequence=(\d+) action_idempotency_key=([0-9a-f-]{36}) "
+        r"tick_idempotency_key=([0-9a-f-]{36}) dimension=minecraft:overworld "
+        r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass before_state_id=(\d+) "
+        r"after=minecraft:air after_state_id=(0) .+ digest=([0-9a-f]{64})"
+    )
+    staged = []
+    evidence = []
+    for position in positions:
+        matches = [
+            match
+            for line in normalized
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+            and (match := staged_pattern.fullmatch(line)) is not None
+            and tuple(map(int, match.groups()[5:8])) == position
+        ]
+        if len(matches) != 1:
+            raise AssertionError(
+                "M3 sequential durable action needs one exact staged receipt per target: "
+                f"position={position} found={len(matches)}"
+            )
+        receipt = matches[0]
+        sequence, revision = int(receipt.group(1)), int(receipt.group(2))
+        chunk_x, chunk_z = position[0] >> 4, position[2] >> 4
+        coordinate = re.escape(",".join(map(str, position)))
+        block_position = re.escape(
+            f"BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}}"
+        )
+        target_lines = []
+        for line in normalized:
+            has_position = (
+                re.search(rf"position={coordinate}(?:\s|$)", line) is not None
+                or re.search(rf"position={block_position}(?:\s|$)", line) is not None
+            )
+            has_receipt_identity = (
+                line.startswith((
+                    "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED ",
+                    "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
+                ))
+                and f"sequence={sequence} revision={revision} " in line
+            )
+            has_chunk_force = (
+                line.startswith((
+                    "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ",
+                    "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                ))
+                and f"revision={revision} chunk_x={chunk_x} chunk_z={chunk_z} " in line
+            )
+            if has_position or has_receipt_identity or has_chunk_force:
+                target_lines.append(line)
+        parsed_sequence, parsed_revision, digest = m3_player_action_durable_commit_evidence(
+            target_lines,
+            rust_mutation_required=rust_mutation_required,
+        )
+        if (parsed_sequence, parsed_revision) != (sequence, revision) or digest != receipt.group(11):
+            raise AssertionError("M3 sequential durable receipt changed while binding it to its exact target")
+        staged.append((sequence, revision, int(receipt.group(3)), digest))
+        evidence.append((sequence, revision, digest, position))
+    if any(
+        later[0] <= earlier[0]
+        or later[1] <= earlier[1]
+        or later[2] <= earlier[2]
+        or later[3] == earlier[3]
+        for earlier, later in zip(staged, staged[1:])
+    ):
+        raise AssertionError(
+            f"M3 sequential durable player-action receipts are not strictly ordered and distinct: {staged}"
+        )
+    return tuple(evidence)
 
 
 def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutation_required=True):
@@ -3128,10 +3259,11 @@ def m3_player_action_durable_baseline_evidence(lines, manifest):
     if len(restored) != 1 or restored[0] is None or len(accepted) != 1 or accepted[0] is None:
         raise AssertionError("M3 durable reload must restore one exact saved result baseline into Rust before ticking")
     sequence, revision, x, y, z, state_id = map(int, restored[0].groups()[:6])
+    committed_position = tuple(manifest.get("cross_target_position", manifest["position"]))
     if (
         sequence != manifest["commit_sequence"]
         or revision != manifest["commit_revision"]
-        or (x, y, z) != tuple(manifest["position"])
+        or (x, y, z) != committed_position
         or state_id != manifest["state_id"]
         or int(accepted[0].group(1)) != revision
         or restored[0].group(7) != manifest["commit_digest"]
@@ -3231,6 +3363,134 @@ def m3_player_action_identity_matches(
     )
 
 
+def m3_player_action_cross_target_session_evidence(
+    lines,
+    client_output,
+    expected_initial_state_id,
+    expected_final_state_id,
+    primary_target,
+    secondary_target,
+    world_identity,
+):
+    if (
+        len(primary_target) != 3
+        or len(secondary_target) != 3
+        or tuple(primary_target) == tuple(secondary_target)
+        or sum(abs(primary_target[index] - secondary_target[index]) for index in range(3)) != 1
+    ):
+        raise AssertionError("M3 sequential player-action targets are not distinct adjacent blocks")
+    primary_text = f"BlockPos{{x={primary_target[0]}, y={primary_target[1]}, z={primary_target[2]}}}"
+    secondary_text = (
+        f"BlockPos{{x={secondary_target[0]}, y={secondary_target[1]}, z={secondary_target[2]}}}"
+    )
+    summary = [line for line in lines if "RS_FABRIC_M3_PLAYER_ACTION_SUMMARY " in line]
+    summary_match = re.search(
+        r"generation=(\d+) start_packets=2 stop_packets=2 world_change=true "
+        r"action_transaction_committed=true\s*$",
+        summary[0],
+    ) if len(summary) == 1 else None
+    if summary_match is None:
+        raise AssertionError(f"M3 sequential player-action summary is not exactly two committed actions: {summary}")
+    action_lines = [line for line in lines if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line]
+    world_changes = [line for line in lines if "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " in line]
+    java_snapshots = [line for line in lines if "RS_FABRIC_M3_WORLD_SNAPSHOT " in line]
+    rust_snapshots = [line for line in lines if "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED " in line]
+    observed_positions = (tuple(primary_target), tuple(secondary_target))
+    expected_sequences = ((2, 3), (5, 6))
+    for position, block_position, sequences in zip(
+        observed_positions,
+        (primary_text, secondary_text),
+        expected_sequences,
+    ):
+        target_actions = [line for line in action_lines if f"position={block_position} " in line]
+        starts = [line for line in target_actions if "action=START_DESTROY_BLOCK" in line]
+        stops = [line for line in target_actions if "action=STOP_DESTROY_BLOCK" in line]
+        target_changes = [line for line in world_changes if f"position={block_position} " in line]
+        coordinate = ",".join(map(str, position))
+        target_java_snapshots = [
+            line for line in java_snapshots if f"position={coordinate} " in line
+        ]
+        target_rust_snapshots = [
+            line for line in rust_snapshots if f"position={coordinate} " in line
+        ]
+        if not (
+            len(starts) == 1
+            and len(stops) == 1
+            and len(target_changes) == 1
+            and len(target_java_snapshots) == 1
+            and len(target_rust_snapshots) == 1
+        ):
+            raise AssertionError(
+                "M3 sequential player-action did not produce one Java start, stop, world change and matching "
+                f"Java/Rust snapshot for {position}: starts={starts} stops={stops} changes={target_changes} "
+                f"java={target_java_snapshots} rust={target_rust_snapshots}"
+            )
+        start, stop, world_change = starts[0], stops[0], target_changes[0]
+        start_sequence = re.search(r"\bsequence=(\d+)\b", start)
+        stop_sequence = re.search(r"\bsequence=(\d+)\b", stop)
+        target_lines = [
+            line
+            for line in lines
+            if re.search(rf"position={re.escape(coordinate)}(?:\s|$)", line)
+            or f"position={block_position} " in line
+        ]
+        if (
+            start_sequence is None
+            or stop_sequence is None
+            or tuple(map(int, (start_sequence.group(1), stop_sequence.group(1)))) != sequences
+            or "exact_handler=true" not in start
+            or "exact_handler=true" not in stop
+            or "players=1" not in start
+            or "players=1" not in stop
+            or re.search(r"generation=(\d+)\b", start) is None
+            or re.search(r"generation=(\d+)\b", start).group(1) != summary_match.group(1)
+            or f"block=minecraft:glass state_id={expected_initial_state_id}" not in start
+            or f"block=minecraft:glass state_id={expected_initial_state_id}" not in stop
+            or f"from=minecraft:glass from_state_id={expected_initial_state_id} "
+            f"to=minecraft:air to_state_id={expected_final_state_id} same_world=true players=1" not in world_change
+            or not m3_player_action_identity_matches(start, stop, world_change, None, require_summary=False)
+            or not m3_player_action_transaction_matches(
+                target_lines, target_java_snapshots[0], "minecraft:air", position
+            )
+            or not m3_world_snapshot_matches(
+                target_java_snapshots[0],
+                target_rust_snapshots[0],
+                world_change,
+                position,
+                world_identity,
+                expected_block="minecraft:air",
+                expected_state_id=expected_final_state_id,
+            )
+        ):
+            raise AssertionError(
+                "M3 sequential action lost its exact target, Protocol sequence, Java/Rust identity or Air result: "
+                f"position={position} start={start} stop={stop} world_change={world_change} "
+                f"java_snapshot={target_java_snapshots[0]} rust_snapshot={target_rust_snapshots[0]}"
+            )
+    client_actions = [
+        line for line in client_output.splitlines() if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+    ]
+    client_primary_position = str(tuple(primary_target))
+    client_secondary_position = str(tuple(secondary_target))
+    if (
+        len(client_actions) != 2
+        or f"position={client_primary_position} " not in client_actions[0]
+        or f"position={client_secondary_position} " not in client_actions[1]
+        or "sequence_start=1 sequence_end=3 ack_sequences=2,3" not in client_actions[0]
+        or "sequence_start=4 sequence_end=6 ack_sequences=5,6" not in client_actions[1]
+        or f"final_state_id={expected_final_state_id}" not in client_actions[0]
+        or f"final_state_id={expected_final_state_id}" not in client_actions[1]
+        or (
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
+            f"first={tuple(primary_target)} second={tuple(secondary_target)} "
+            f"final_state_ids={expected_final_state_id},{expected_final_state_id} "
+            "same_connection=true sequence_ranges=1-3,4-6"
+        ) not in client_output
+    ):
+        raise AssertionError(
+            "M3 Protocol 763 client did not perform both distinct target actions in sequence on one connection: "
+            f"client={client_output[-3000:]}"
+        )
 def m3_player_action_transaction_matches(lines, java_snapshot, expected_result, target):
     uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     intent_pattern = re.compile(
@@ -4450,6 +4710,7 @@ def launch_scenario(
     m3_rust_world_time_persistence_phase=None,
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
+    m3_rust_player_action_durable_cross_target_commit=False,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
     rust_world_time_scheduled_event_write=False,
@@ -5211,6 +5472,9 @@ def launch_scenario(
         "rsfabric.m3.crossTargetMarkerPosition",
         "rsfabric.m3.crossTargetSeedBaseline",
         "rsfabric.m3.testSerializerChunkUnloadedMap",
+        "rsfabric.m3.playerActionCrossTargetProbe",
+        "rsfabric.m3.playerActionCrossTargetPosition",
+        "rsfabric.m3.playerActionCrossTargetFixtureProbe",
     )
     java_tool_options = [
         option
@@ -5241,6 +5505,27 @@ def launch_scenario(
         )
         if m3_world_commit_restart_phase == "cross-target-region-write-crash":
             java_tool_options.append("-Drsfabric.m3.testSerializerChunkUnloadedMap=true")
+    if m3_rust_player_action_durable_cross_target_commit and mode in (
+        M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ):
+        java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true")
+    if (
+        m3_rust_player_action_durable_cross_target_commit
+        and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
+    ):
+        java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetProbe=true")
+        if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+            if (
+                action_persistence_manifest_data is None
+                or "cross_target_position" not in action_persistence_manifest_data
+            ):
+                raise RuntimeError("M3 cross-target reload has no exact seeded secondary position")
+            java_tool_options.append(
+                "-Drsfabric.m3.playerActionCrossTargetPosition="
+                + ",".join(map(str, action_persistence_manifest_data["cross_target_position"]))
+            )
     if java_tool_options:
         environment["JAVA_TOOL_OPTIONS"] = " ".join(java_tool_options)
     else:
@@ -6042,6 +6327,11 @@ def launch_scenario(
                             )
                             if m3_rust_player_action_durable_commit:
                                 command.extend(["--m3-select-hotbar-slot", "1"])
+                            if (
+                                m3_rust_player_action_durable_cross_target_commit
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                            ):
+                                command.append("--m3-break-second-block-forward")
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
                             command.extend(
                                 [
@@ -6064,6 +6354,25 @@ def launch_scenario(
                                     ",".join(str(value) for value in action_persistence_position),
                                 ]
                             )
+                            if m3_rust_player_action_durable_cross_target_commit:
+                                if (
+                                    action_persistence_manifest_data is None
+                                    or "cross_target_position" not in action_persistence_manifest_data
+                                ):
+                                    raise RuntimeError(
+                                        "M3 cross-target reload client has no exact secondary position"
+                                    )
+                                command.extend(
+                                    [
+                                        "--expect-second-block-update",
+                                        ",".join(
+                                            str(value)
+                                            for value in action_persistence_manifest_data[
+                                                "cross_target_position"
+                                            ]
+                                        ),
+                                    ]
+                                )
                         elif mode in M3_PLAYER_PERSISTENCE_MODES:
                             command.extend(
                                 [
@@ -6316,6 +6625,14 @@ def launch_scenario(
                                     f"acknowledgements, and final state {expected_final_state_id}"
                                 )
                             if (
+                                m3_rust_player_action_durable_cross_target_commit
+                                and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                                and client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ") != 2
+                            ):
+                                raise AssertionError(
+                                    "M3 cross-target seed did not complete exactly two Protocol 763 block actions"
+                                )
+                            if (
                                 m3_rust_player_action_durable_commit
                                 and mode in (
                                     M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
@@ -6370,6 +6687,19 @@ def launch_scenario(
                                         "Rust Protocol 763 client did not receive the exact durable "
                                         f"action-persistence state: expected={expected_state_id} actual={actual_state_id}"
                                     )
+                                if m3_rust_player_action_durable_cross_target_commit:
+                                    cross_target = tuple(
+                                        action_persistence_manifest_data["cross_target_position"]
+                                    )
+                                    cross_state_id = m3_player_block_update_state(
+                                        client_result.stdout,
+                                        cross_target,
+                                    )
+                                    if cross_state_id != 0:
+                                        raise AssertionError(
+                                            "M3 Protocol 763 reload client did not receive persisted Air at "
+                                            f"the second target: expected=0 actual={cross_state_id}"
+                                        )
                                 m3_player_action_persistence_client_state_id = actual_state_id
                                 m3_player_action_persistence_client_output = client_result.stdout
                             else:
@@ -8747,6 +9077,33 @@ def launch_scenario(
                             "M3 player target state changed after session bind: "
                             f"expected={expected_initial_state_id} actual={actual_initial_state_id}"
                         )
+                    cross_target_session = (
+                        m3_rust_player_action_durable_cross_target_commit
+                        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                    )
+                    if cross_target_session:
+                        secondary_target, secondary_state_id, secondary_player_uuid = (
+                            m3_player_action_cross_target_evidence(seen, "seed")
+                        )
+                        if (
+                            secondary_state_id != expected_initial_state_id
+                            or secondary_player_uuid != bound.group(2)
+                            or secondary_target[0] >> 9 != target[0] >> 9
+                            or secondary_target[2] >> 9 != target[2] >> 9
+                        ):
+                            raise AssertionError(
+                                "M3 cross-target fixture is not exact Glass for the bound player in the primary MCA region: "
+                                f"primary={target} secondary={(secondary_target, secondary_state_id, secondary_player_uuid)}"
+                            )
+                        m3_player_action_cross_target_session_evidence(
+                            seen,
+                            m3_player_action_client_output or "",
+                            expected_initial_state_id,
+                            expected_final_state_id,
+                            target,
+                            secondary_target,
+                            run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json",
+                        )
                     action_lines = [
                         line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line
                     ]
@@ -8784,7 +9141,7 @@ def launch_scenario(
                         expected_block=expected_final_block,
                         expected_state_id=expected_final_state_id,
                     )
-                    if (
+                    if not cross_target_session and (
                         not start_action
                         or not stop_action
                         or not world_change
@@ -9570,6 +9927,51 @@ def launch_scenario(
                 "M3 action-persistence region file lacks the exact post-action chunk entry: "
                 f"position={observed_action_persistence_position} file={region_file}"
             )
+        cross_target_position = None
+        if (
+            m3_rust_player_action_durable_cross_target_commit
+            and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
+        ):
+            cross_target_position, cross_state_id, cross_player_uuid = m3_player_action_cross_target_evidence(
+                seen,
+                "seed" if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE else "reload",
+            )
+            if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+                expected_cross_target = tuple(action_persistence_manifest_data["cross_target_position"])
+                expected_cross_state_id = 0
+            else:
+                expected_cross_target = cross_target_position
+                expected_cross_state_id = expected_initial_state_id
+            if (
+                tuple(cross_target_position) != expected_cross_target
+                or cross_state_id != expected_cross_state_id
+                or cross_player_uuid != m3_player_action_persistence_player_uuid
+                or sum(
+                    abs(cross_target_position[index] - observed_action_persistence_position[index])
+                    for index in range(3)
+                ) != 1
+                or (cross_target_position[0] >> 9) != (observed_action_persistence_position[0] >> 9)
+                or (cross_target_position[2] >> 9) != (observed_action_persistence_position[2] >> 9)
+                or not m3_region_file_contains_chunk(region_file, cross_target_position)
+            ):
+                raise AssertionError(
+                    "M3 cross-target save/reload did not preserve the exact adjacent player target in its MCA region: "
+                    f"primary={observed_action_persistence_position} "
+                    f"cross={(cross_target_position, cross_state_id, cross_player_uuid)} "
+                    f"expected={(expected_cross_target, expected_cross_state_id)}"
+                )
+            expected_cross_block = (
+                "minecraft:glass"
+                if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
+                else "minecraft:air"
+            )
+            persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
+            if persisted_cross_block != expected_cross_block:
+                raise AssertionError(
+                    "M3 cross-target persisted MCA state differs from the exact expected secondary block: "
+                    f"mode={mode} position={cross_target_position} expected={expected_cross_block} "
+                    f"persisted={persisted_cross_block}"
+                )
         identity_digest = sha256_file(world_identity)
         region_digest = sha256_file(region_file)
         region_chunk_digest = m3_region_chunk_payload_sha256(
@@ -9591,16 +9993,37 @@ def launch_scenario(
             commit_revision = None
             commit_digest = None
             participant_digest = None
+            cross_target_position = None
             if (m3_rust_player_action_durable_commit or m3_rust_player_action_durable_fabric_mod_commit) and not is_baseline:
-                commit_sequence, commit_revision, commit_digest = m3_player_action_durable_commit_evidence(
-                    seen,
-                    expected_result_block=(
-                        "minecraft:gold_block"
-                        if m3_rust_player_action_durable_fabric_mod_commit
-                        else "minecraft:air"
-                    ),
-                    rust_mutation_required=not m3_rust_player_action_durable_fabric_mod_commit,
-                )
+                if m3_rust_player_action_durable_cross_target_commit:
+                    cross_target_position, cross_state_id, cross_player_uuid = (
+                        m3_player_action_cross_target_evidence(seen, "seed")
+                    )
+                    primary_position = tuple(observed_action_persistence_position)
+                    if (
+                        cross_state_id != expected_initial_state_id
+                        or cross_player_uuid != m3_player_action_persistence_player_uuid
+                        or tuple(action_persistence_manifest_data["position"]) != primary_position
+                    ):
+                        raise AssertionError(
+                            "M3 cross-target durable commit lost its exact seeded player or primary baseline"
+                        )
+                    commits = m3_player_action_durable_commit_sequence_evidence(
+                        seen,
+                        (primary_position, cross_target_position),
+                        rust_mutation_required=True,
+                    )
+                    commit_sequence, commit_revision, commit_digest, _ = commits[-1]
+                else:
+                    commit_sequence, commit_revision, commit_digest = m3_player_action_durable_commit_evidence(
+                        seen,
+                        expected_result_block=(
+                            "minecraft:gold_block"
+                            if m3_rust_player_action_durable_fabric_mod_commit
+                            else "minecraft:air"
+                        ),
+                        rust_mutation_required=not m3_rust_player_action_durable_fabric_mod_commit,
+                    )
                 participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
                 reject_symlink_path(cache_root, participant_file)
                 if not participant_file.is_file():
@@ -9640,6 +10063,8 @@ def launch_scenario(
                 "playerdata_file": playerdata_file_name,
                 "playerdata_sha256": playerdata_digest,
             }
+            if cross_target_position is not None:
+                manifest["cross_target_position"] = list(cross_target_position)
             if (m3_rust_player_action_durable_commit or m3_rust_player_action_durable_fabric_mod_commit) and not is_baseline:
                 manifest.update({
                     "commit_sequence": commit_sequence,
@@ -9664,6 +10089,14 @@ def launch_scenario(
                     f"region_sha256={region_digest} "
                     f"chunk_sha256={region_chunk_digest}"
                 )
+            if cross_target_position is not None:
+                persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
+                if persisted_cross_block != saved_block:
+                    raise AssertionError(
+                        "M3 cross-target stopped world does not contain its exact expected secondary state: "
+                        f"position={cross_target_position} expected={saved_block} "
+                        f"persisted={persisted_cross_block} region_sha256={region_digest}"
+                    )
             temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
             temporary_manifest.replace(manifest_path)
             evidence_kind = "BASELINE_SAVED" if is_baseline else "SEED_SAVED"
@@ -9677,7 +10110,10 @@ def launch_scenario(
                 f"player_uuid={m3_player_action_persistence_player_uuid} "
                 f"playerdata_file={playerdata_file_name} playerdata_sha256={playerdata_digest} "
                 f"commit_sequence={commit_sequence} commit_revision={commit_revision} "
-                f"commit_digest={commit_digest} participant_sha256={participant_digest}",
+                f"commit_digest={commit_digest} participant_sha256={participant_digest} "
+                f"cross_target_position={cross_target_position} "
+                f"cross_target_persisted_block="
+                f"{m3_region_chunk_block_name(region_file, cross_target_position) if cross_target_position is not None else 'not-applicable'}",
                 flush=True,
             )
         else:
@@ -10548,11 +10984,16 @@ def selected_smoke_modes(
     m3_rust_world_time_failure_reload=False,
     m3_rust_world_time_persistence=False,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_rust_world_time_scheduled_event_write=False,
     m3_rust_world_time_unknown_scheduled_event_write=False,
 ):
+    if m3_rust_player_action_durable_cross_target_commit:
+        if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
+            raise ValueError("cross-target durable player-action commit is isolated from crash and Fabric callback probes")
+        m3_rust_player_action_durable_commit = True
     if m3_world_commit_cross_target_crash_recovery:
         conflicts = sorted(
             name
@@ -10916,11 +11357,16 @@ def run_smoke(
     m3_rust_world_time_failure_reload=False,
     m3_rust_world_time_persistence=False,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_rust_world_time_scheduled_event_write=False,
     m3_rust_world_time_unknown_scheduled_event_write=False,
 ):
+    if m3_rust_player_action_durable_cross_target_commit:
+        if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
+            raise ValueError("cross-target durable player-action commit is isolated from crash and Fabric callback probes")
+        m3_rust_player_action_durable_commit = True
     if (
         m3_rust_player_action_durable_commit
         or m3_rust_player_action_durable_crash_recovery
@@ -10975,6 +11421,7 @@ def run_smoke(
         m3_rust_world_time_failure_reload,
         m3_rust_world_time_persistence,
         m3_rust_player_action_durable_commit,
+        m3_rust_player_action_durable_cross_target_commit,
         m3_rust_player_action_durable_crash_recovery,
         m3_rust_player_action_durable_fabric_mod_commit,
         m3_rust_world_time_scheduled_event_write,
@@ -11412,6 +11859,9 @@ def run_smoke(
                 or (m3_rust_player_action_durable_crash_recovery
                     and mode in M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES)
             ),
+            m3_rust_player_action_durable_cross_target_commit=(
+                m3_rust_player_action_durable_cross_target_commit
+            ),
             m3_rust_player_action_durable_fabric_mod_commit=(
                 m3_rust_player_action_durable_fabric_mod_commit
                 and mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
@@ -11516,6 +11966,8 @@ def run_smoke(
         print("M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
         print("M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK")
+    elif m3_rust_player_action_durable_cross_target_commit:
+        print("M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_commit:
         print("M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK")
     elif m3_rust_world_time_state_divergence:
@@ -11747,6 +12199,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-durable-cross-target-commit",
+        action="store_true",
+        help=(
+            "break two adjacent Glass targets sequentially in one live Protocol 763 session, require a separate "
+            "forced Rust receipt for each, and verify both Air states in the saved/reloaded Minecraft region"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-durable-crash-recovery",
         action="store_true",
         help=(
@@ -11889,6 +12349,9 @@ if __name__ == "__main__":
         m3_player_persistence=arguments.m3_player_persistence,
         m3_player_action_persistence=arguments.m3_player_action_persistence,
         m3_rust_player_action_durable_commit=arguments.m3_rust_player_action_durable_commit,
+        m3_rust_player_action_durable_cross_target_commit=(
+            arguments.m3_rust_player_action_durable_cross_target_commit
+        ),
         m3_rust_player_action_durable_crash_recovery=arguments.m3_rust_player_action_durable_crash_recovery,
         m3_rust_player_action_durable_fabric_mod_commit=(
             arguments.m3_rust_player_action_durable_fabric_mod_commit

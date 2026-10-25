@@ -190,9 +190,12 @@ public abstract class MinecraftServerTickGateMixin {
                                 vehicleId);
                     }
                     playerManager.saveAllPlayerData();
-                    if (!server.saveAll(true, false, false)) {
+                    boolean durableSequentialPlayerAction = Boolean.getBoolean(
+                            "rsfabric.m3.playerActionCrossTargetProbe");
+                    if (!server.saveAll(true, durableSequentialPlayerAction, false)) {
                         System.err.println(
-                                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false");
+                                "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "
+                                        + "flush=" + durableSequentialPlayerAction);
                     }
                 },
                 () -> M3DeferredChunkUnloads.retryAll(server));
