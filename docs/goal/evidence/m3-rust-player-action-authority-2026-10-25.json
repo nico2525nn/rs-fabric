@@ -1,9 +1,9 @@
 {
-  "captured_at_utc": "2026-10-24T23:36:37Z",
-  "purpose": "Exact-source local verification and local-NVMe workspace audit for the bounded M3 Rust-authorized player mutation",
+  "captured_at_utc": "2026-10-25T00:10:00Z",
+  "purpose": "Exact-source local verification for the bounded M3 Rust-authorized player mutation and post-run local-NVMe workspace/cache audit.",
   "source": {
-    "commit": "62b876362eee0f574370602dbe7231bdb248615a",
-    "tree": "816aeca50a7de8a8b2cc6ec78d904e0fec3a649f",
+    "commit": "f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b",
+    "tree": "0f1f9df0f7328db7681d6b5daa74f3d07552c742",
     "base_main": "94839018cc72c0122383e555693c68b051cf211f",
     "branch": "goal/m3-production-rust-mutation",
     "worktree": "/home/nico/dev/rs-fabric-m3-production-rust-mutation",
@@ -27,8 +27,9 @@
     "Rust derives and revision-binds only the opted-in empty-hand Survival Overworld Glass-to-Air transition.",
     "Rust issues a one-shot authorization for the exact setter request; Java applies it through the normal World.setBlockState path and preserves Vanilla/Mixin callback order.",
     "Applied and durable receipts bind to the same world/action/player identity and revision through the existing durable commit path.",
-    "Default-feature compilation now imports M3PlayerActionStartObservation only for test or jvm-callback configurations; runtime behavior is unchanged by this warning fix.",
-    "Unknown/ineligible actions keep the existing Java path; startup selection and physical region writer are unchanged."
+    "Default-feature compilation imports M3PlayerActionStartObservation only for test or jvm-callback configurations; runtime behavior is unchanged by this warning fix.",
+    "Unknown/ineligible actions keep the existing Java path; startup selection and physical region writer are unchanged.",
+    "The three Clippy findings in m3_tick_gate.rs are resolved with is_none_or checks and a named decoded-transaction struct; the final lint output has no warning in that module."
   ],
   "environment": {
     "os": "Linux x86_64",
@@ -41,10 +42,10 @@
     "fabric_api": "0.92.12+1.20.1",
     "protocol": 763,
     "persistent_cache_root": "/home/nico/dev/rs-fabric-cache",
-    "cargo_test_target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-target (cleaned after tests)",
+    "cargo_test_target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-target (removed after exact-source tests; cargo clean reported 3.6 GiB removed)",
     "phase4_runner_cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target (shared, retained)",
     "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home",
-    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-tmp (cleaned after tests)"
+    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/tmp (shared TMPDIR; only this task’s m3-production-mutation subdirectory was removed)"
   },
   "verification": [
     {
@@ -58,64 +59,65 @@
     {
       "gate": "rust-clippy-jvm-callback",
       "command": "cargo clippy --locked --manifest-path runtime-rust/Cargo.toml --workspace --all-targets --features jvm-callback",
-      "result": "passed, exit 0; pre-existing warnings remain in older functions; no warning in the new m3_world_mutation.rs module",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-clippy-corrected.log",
-      "bytes": 28952,
-      "sha256": "fe17e41fb50aad020b02cce64e15c44946542a6da46e922ee146a89f614f08c4"
+      "result": "passed, exit 0; 26 library / 31 test warnings remain elsewhere in the workspace; none in m3_tick_gate.rs or the new m3_world_mutation.rs module",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-clippy-lintfix.log",
+      "bytes": 16253,
+      "sha256": "fb420f20a25761d3090eacac564a4cfb3caa6c07157a887b62165f8673126242"
     },
     {
       "gate": "rust-default-tests",
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace -q",
-      "result": "284 library passed, 1 existing ignored; 4 binary passed; 1 CLI gate passed; 1 doctest passed; the prior unused-import warning is absent",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-default-corrected.log",
+      "result": "284 library passed, 1 existing ignored; 4 binary passed; 1 CLI gate passed; 1 doctest passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-default-lintfix.log",
       "bytes": 7979,
-      "sha256": "c5e5a1dbc7774ab7899e045919c044b2f6c885832c2940b1198bb5f1cfe6eb00"
+      "sha256": "99365c134b121df35d0e5be48c060c9628e83495d847d2912ec1ccc1b2abaddf"
     },
     {
       "gate": "rust-jvm-callback-tests",
       "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback -q",
       "result": "319 library passed, 1 existing ignored; 15 binary passed; 1 doctest passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-jvm-callback-corrected.log",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-jvm-callback-lintfix.log",
       "bytes": 1598,
-      "sha256": "bcbdb4772f20f20eb138430b015498c479d2ac88575cbfc12461c10673246169"
+      "sha256": "bc171868df1460d996118e905f993b8e90fcaf250717aeb54ed5a5bc9d7e1d87"
     },
     {
       "gate": "python-phase4",
       "command": "python3 -B -u scripts/test_phase4_smoke.py",
       "result": "123 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-phase4-corrected.log",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-phase4-lintfix.log",
       "bytes": 715,
-      "sha256": "1c9f717d7b7ef6869add2e3a5738048a9abf7a3902c3bc2b2876fc541874d288"
+      "sha256": "ab8ad0fb02c8d81a447ccdd0e999cc190867d76d22c0a435b669c1df07838def"
     },
     {
       "gate": "python-smoke-script-syntax",
       "command": "compile() all scripts/**/*.py without writing bytecode",
       "result": "23 scripts syntax-checked",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-syntax-corrected.log",
-      "bytes": 33,
-      "sha256": "300dbd585e4930dc6b0db1b0fac9e1ed00c456afaecc8fca118a600f69b2f39f"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-syntax-lintfix.log",
+      "bytes": 26,
+      "sha256": "fe45af20404c9069d87c41a01de223b6fc085725a550f6806da2e2925b19e9f9"
     },
     {
       "gate": "gradle-clean-test-build",
       "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build",
-      "result": "BUILD SUCCESSFUL; 337 JUnit tests / 53 suites; zero failures/errors/skips; 55 actionable tasks; counts recomputed from generated JUnit XML",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/gradle-corrected-clean-test-build.log",
+      "result": "BUILD SUCCESSFUL; 337 JUnit tests / 53 suites; zero failures/errors/skips; 55 actionable tasks",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/gradle-lintfix-clean-test-build.log",
       "bytes": 6774,
-      "sha256": "f9be8f681d252483ec39601fe7c6029128c9a8a8a42289daff6817222044131d"
+      "sha256": "fcdb6f6e5e5183a8eeb2c12fd3f57df64d49fd79031e8c61500b599c8c8e95e0"
     },
     {
       "gate": "gradle-junit-per-suite-summary",
       "command": "Parse fabric-frontend/build/test-results/test/TEST-*.xml before cleanup",
       "result": "53 suite reports, 337 tests, 0 failures, 0 errors, 0 skipped; each report records bytes and SHA-256",
       "repository_path": "docs/goal/evidence/m3-rust-player-action-gradle-summary-2026-10-25.json",
-      "bytes": 21322,
-      "sha256": "45bfc3355d4084bbec1fd2d380090c9b7e42a1ff0aed7f9dae357040332d7341"
+      "bytes": 21321,
+      "sha256": "8be68d409a52235b1c4cd782212b5f5e4029d5ce2b203eddd0bf14bff885f57b",
+      "log": "/home/nico/dev/rs-fabric-m3-production-rust-mutation/docs/goal/evidence/m3-rust-player-action-gradle-summary-2026-10-25.json"
     },
     {
       "gate": "git-diff-check",
       "command": "git diff --check (staged final PR source/docs diff)",
-      "result": "passed, exit 0",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/diff-check-final-corrected.log",
+      "result": "passed, exit 0; final documentation/evidence diff will be checked again before commit",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/diff-check-final-lintfix.log",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -123,25 +125,25 @@
       "gate": "real-minecraft-durable-commit",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
       "result": "passed; forced durable Glass-to-Air commit survived restart; M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-durable-commit-corrected.log",
-      "bytes": 207669,
-      "sha256": "47397383763c9b56251aa49cbd79084dc7debadda31256f84465797501e6e594"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-durable-commit-lintfix.log",
+      "bytes": 207882,
+      "sha256": "07ad4f4b43658da8cdb55d6ae961ca19bd71ebdb9a608bbe143f2387b21ea717"
     },
     {
       "gate": "real-minecraft-crash-recovery",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
       "result": "passed; discarded unforced intent, promoted forced region write, and startup rollback failures recovered to Glass; M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-crash-recovery-corrected.log",
-      "bytes": 398548,
-      "sha256": "8ee26aaab18c3922e16450c39014354b491c2b1c595a3ca3de3431842fb44823"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-crash-recovery-lintfix.log",
+      "bytes": 400353,
+      "sha256": "1e02c5949d8b7ab24036e8537072b87d07a62b9ca3f9a35456ff97e10d909aa5"
     },
     {
       "gate": "real-minecraft-fabric-mod-durable-commit",
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
       "result": "passed; pinned Fabric AFTER callback changed Air to Gold and exact saved region/chunk reloaded Gold; M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-fabric-mod-durable-commit-corrected.log",
-      "bytes": 195434,
-      "sha256": "ab941176ce5d702f8eb1bbfec2c9db488d91d0aeac64ee89120e1abae735da48"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-fabric-mod-durable-commit-lintfix.log",
+      "bytes": 195632,
+      "sha256": "453be83189f7e4ec38d12f6e469e4fb36614e064593436cd7a2bc220035b045b"
     }
   ],
   "review_history": {
@@ -153,13 +155,15 @@
     },
     "interim_head_findings": [
       "The 337/53 Gradle aggregate had no retained per-suite summary or XML hashes.",
-      "The default-feature Rust build/test warned that M3PlayerActionStartObservation was imported outside its test/JNI cfg."
+      "The default-feature Rust build/test warned that M3PlayerActionStartObservation was imported outside its test/JNI cfg.",
+      "Clippy found three warnings in the new m3_tick_gate.rs module: two map_or simplifications and one complex decoded-transaction tuple."
     ],
     "resolutions": [
       "Commit 62b876362eee0f574370602dbe7231bdb248615a gates the observation import to test or jvm-callback builds; exact-source Rust default, jvm-callback, and Clippy were rerun.",
-      "Exact-source Gradle clean/test/build was rerun and the 53-suite summary with each XML count and hash is committed."
+      "Exact-source Gradle clean/test/build was rerun and the 53-suite summary with each XML count and hash was retained.",
+      "Commit f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b replaces the unnecessary map_or calls with is_none_or and names the decoded transaction fields; exact-source Clippy and the Rust suites passed, with no remaining warning in m3_tick_gate.rs."
     ],
-    "final_exact_pr_head_review": "pending"
+    "final_exact_pr_head_review": "pending after the final evidence commit is pushed; PR remains Draft"
   },
   "pull_request_automatic_checks": {
     "runs": [
@@ -242,7 +246,7 @@
     "filesystem": "/dev/nvme0n1p2 ext4",
     "registered_worktrees": 16,
     "dirty_worktrees": 14,
-    "status_entries": 295,
+    "status_entries": 289,
     "clean_worktrees": 2,
     "unresolved_conflict_entries": 2,
     "prune_candidates": 0,
@@ -253,13 +257,13 @@
     ],
     "external_disk_used": false,
     "large_tmp_output": false,
-    "cache_approx": "8.7 GiB",
+    "cache_approx": "8.7 GiB after task target cleanup",
     "shared_phase4_cargo_target_approx": "4.4 GiB; retained",
-    "task_owned_rust_target": "4.3 GiB removed with cargo clean after exact-source tests",
-    "task_gradle_outputs_and_project_cache": "removed after exact-source JUnit summary capture",
-    "task_tmp_files_and_zero_byte_generated_log": "removed after test completion",
+    "task_owned_rust_target": "3.6 GiB removed by cargo clean after exact-source tests",
+    "task_gradle_outputs_and_project_cache": "task worktree fabric-frontend/build (11 MiB) and .gradle (58 MiB) removed after JUnit summary capture",
+    "task_tmp_files_and_zero_byte_generated_log": "task-specific tmp/m3-production-mutation directory and zero-byte fabric-frontend/logs/latest.log removed; shared TMPDIR retained",
     "available_space_approx": "47 GiB",
-    "captured_at_utc": "2026-10-24T23:36:37Z"
+    "captured_at_utc": "2026-10-25T00:10:00Z"
   },
   "scope_limits": [
     "Java remains the physical world and region writer.",
