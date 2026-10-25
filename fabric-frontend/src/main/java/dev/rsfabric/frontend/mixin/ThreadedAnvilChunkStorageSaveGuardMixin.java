@@ -7,6 +7,7 @@ import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
 import dev.rsfabric.frontend.M3GuardedChunkSaveResult;
 import dev.rsfabric.frontend.M3GuardedChunkUnloadRetry;
+import dev.rsfabric.frontend.M3KernelRegionWriteFailureProbe;
 import dev.rsfabric.frontend.M3PendingChunkUnload;
 import dev.rsfabric.frontend.M3UnsafeWorldSaveGuard;
 import dev.rsfabric.frontend.M3WorldCommitPersistentState;
@@ -166,7 +167,6 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
         // VersionedChunkStorage.setNbt discards StorageIoWorker's future. Vanilla's completeAll
         // joins that worker; do it for the guarded marker before advancing its durable receipt.
         try {
-            M3WorldCommitPersistentState.injectRegionWorkerJoinFailureOnceForTest();
             ((ThreadedAnvilChunkStorage) (Object) this).completeAll();
         } catch (RuntimeException error) {
             try {
@@ -176,10 +176,17 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             }
             System.err.printf(
                     "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED chunk_x=%d chunk_z=%d error=%s "
-                            + "retry=bounded-reserialize restart_reconciliation_required=true%n",
+                            + "message=%s cause=%s retry=bounded-reserialize restart_reconciliation_required=true%n",
                     chunk.getPos().x,
                     chunk.getPos().z,
-                    error.getClass().getName());
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' ').replace('\r', ' '),
+                    error.getCause() == null
+                            ? "none"
+                            : error.getCause().getClass().getName() + ":"
+                                    + String.valueOf(error.getCause().getMessage())
+                                            .replace('\n', ' ')
+                                            .replace('\r', ' '));
             server.stop(false);
             try {
                 // setNbt discards its worker future. Re-serialize and enqueue a fresh write so a
@@ -315,6 +322,7 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$armQueuedWriteCrashProbe(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         if (M3WorldCommitPersistentState.hasPendingChunkSave(world.getServer(), world, chunk)) {
+            M3KernelRegionWriteFailureProbe.armBeforePendingRegionWrite(world.getServer(), world, chunk);
             M3ChunkSerializerQueuedCrashProbe.armIfEnabled(
                     ((ThreadedAnvilChunkStorage) (Object) this).getWorker(), chunk);
         }

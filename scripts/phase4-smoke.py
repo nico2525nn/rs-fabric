@@ -117,6 +117,8 @@ M3_WORLD_COMMIT_FORCE_FAILURE_MODE = "m3-world-commit-region-force-failure"
 M3_WORLD_COMMIT_FORCE_FAILURE_RELOAD_MODE = "m3-world-commit-region-force-failure-reload"
 M3_WORLD_COMMIT_WORKER_FAILURE_MODE = "m3-world-commit-region-worker-failure"
 M3_WORLD_COMMIT_WORKER_FAILURE_RELOAD_MODE = "m3-world-commit-region-worker-failure-reload"
+M3_KERNEL_REGION_WRITE_FAILURE_ARM_FILE = ".rs-fabric-m3-kernel-region-write-failure-arm"
+M3_KERNEL_REGION_WRITE_FAILURE_PROPERTY = "rsfabric.m3.kernelRegionWriteFailure"
 M3_WORLD_COMMIT_CRASH_MODE = "m3-world-commit-crash"
 M3_WORLD_COMMIT_CRASH_RELOAD_MODE = "m3-world-commit-crash-reload"
 M3_WORLD_COMMIT_QUEUED_CRASH_MODE = "m3-world-commit-queued-crash"
@@ -5517,6 +5519,54 @@ def remove_successful_scenario_directory(directory, cache_root):
     shutil.rmtree(directory)
 
 
+def build_m3_kernel_region_write_failure_preload(repository, cache_root):
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("M3 kernel region-write failure verification requires Linux")
+    compiler = shutil.which(os.environ.get("CC", "cc"))
+    if compiler is None:
+        raise RuntimeError("M3 kernel region-write failure verification requires a C compiler")
+    source = repository / "scripts" / "test" / "m3-region-write-enospc-preload.c"
+    if not source.is_file() or source.is_symlink():
+        raise RuntimeError(f"M3 kernel region-write syscall injector is missing or unsafe: {source}")
+
+    output_directory = cache_root / "goal-m3-os-region-write-failure"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    reject_symlink_path(cache_root, output_directory)
+    output = output_directory / "m3-region-write-enospc-preload.so"
+    temporary_output = output.with_suffix(".so.tmp")
+    reject_symlink_path(cache_root, temporary_output)
+    completed = subprocess.run(
+        [
+            compiler,
+            "-std=gnu11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fPIC",
+            "-shared",
+            str(source),
+            "-o",
+            str(temporary_output),
+        ],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if completed.returncode != 0:
+        temporary_output.unlink(missing_ok=True)
+        raise RuntimeError(
+            "M3 kernel region-write syscall injector did not compile: "
+            f"exit={completed.returncode} output={completed.stdout.strip()}"
+        )
+    temporary_output.replace(output)
+    reject_symlink_path(cache_root, output)
+    return output
+
+
 def launch_scenario(
     mode,
     repository,
@@ -5564,6 +5614,7 @@ def launch_scenario(
             "world-write-failure", "callback-world-write-failure"
         )
     )
+    kernel_fault_arm_file = None
     persistence_manifest = None
     persistence_manifest_data = None
     persistence_position = None
@@ -6441,6 +6492,8 @@ def launch_scenario(
         for option in java_tool_options
         if not any(option.startswith(f"-D{name}=") for name in cross_target_property_names)
     ]
+    if m3_region_worker_failure:
+        java_tool_options.append(f"-D{M3_KERNEL_REGION_WRITE_FAILURE_PROPERTY}=true")
     if m3_world_commit_restart_phase is not None and m3_world_commit_restart_phase.startswith("cross-target-"):
         if m3_world_commit_restart_phase in (
             "cross-target-queued-crash",
@@ -6532,7 +6585,9 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH", None)
     environment.pop("RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE", None)
-    environment.pop("RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE", None)
+    environment.pop("RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE_ARM_FILE", None)
+    environment.pop("RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE_ACTIVE_FILE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_FINISH_FAILURE_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_SCHEDULE_WORLD_TIME_FAILURE_EVENT_SEQUENCE", None)
     environment.pop("RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE", None)
@@ -6652,11 +6707,27 @@ def launch_scenario(
     if mode == "m3-tick-gate" and m3_region_force_failure:
         environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "region-directory"
     if mode == "m3-tick-gate" and m3_region_worker_failure:
-        environment["RS_FABRIC_M3_TEST_INJECT_REGION_WORKER_JOIN_FAILURE"] = "once"
+        if m3_world_commit_restart_phase != "region-worker-failure":
+            raise RuntimeError("M3 kernel region-write fault is only valid in its first failure scenario")
+        preload = build_m3_kernel_region_write_failure_preload(repository, cache_root)
+        kernel_fault_arm_file = run_directory / M3_KERNEL_REGION_WRITE_FAILURE_ARM_FILE
+        reject_symlink_path(cache_root, kernel_fault_arm_file)
+        if kernel_fault_arm_file.exists() or kernel_fault_arm_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 kernel region-write arm file: {kernel_fault_arm_file}")
+        kernel_fault_active_file = Path(str(kernel_fault_arm_file) + ".active")
+        reject_symlink_path(cache_root, kernel_fault_active_file)
+        if kernel_fault_active_file.exists() or kernel_fault_active_file.is_symlink():
+            raise RuntimeError(f"refusing to reuse an M3 kernel region-write active file: {kernel_fault_active_file}")
+        environment["LD_PRELOAD"] = str(preload)
+        environment["RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE"] = "once"
+        environment["RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE_ARM_FILE"] = str(kernel_fault_arm_file)
+        environment["RS_FABRIC_M3_TEST_KERNEL_REGION_WRITE_FAILURE_ACTIVE_FILE"] = str(kernel_fault_active_file)
 
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
-    for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+    for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
+        if variable == "LD_PRELOAD" and m3_region_worker_failure:
+            continue
         environment.pop(variable, None)
     environment["PATH"] = str(gradle_jdk / "bin") + os.pathsep + environment.get("PATH", "")
 
@@ -9632,9 +9703,28 @@ def launch_scenario(
                         )
                         failure_description = "directory-force failure"
                     else:
+                        kernel_injection = re.search(
+                            r"RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_INJECTED errno=ENOSPC "
+                            r"api=(?:write|pwrite|pwrite64|writev|pwritev|pwritev64) target=(\S+)",
+                            combined,
+                        )
+                        expected_region = run_directory / "phase8-custom-world" / "region" / (
+                            f"r.{expected_marker_position[0] >> 9}.{expected_marker_position[2] >> 9}.mca"
+                        )
+                        failed_region_chunk = re.search(
+                            r"Failed to store chunk \[(-?\d+), (-?\d+)\]", combined
+                        )
                         failure_evidence = (
-                            combined.count("RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ") == 1
+                            combined.count("RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_ARMED ") == 1
+                            and combined.count("RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_TARGET_CHUNK_ACTIVE ") == 1
+                            and combined.count("RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_INJECTED errno=ENOSPC ") == 1
+                            and kernel_injection is not None
+                            and kernel_injection.group(1) == str(expected_region)
+                            and failed_region_chunk is not None
+                            and tuple(map(int, failed_region_chunk.groups()))
+                            == (expected_marker_position[0] >> 4, expected_marker_position[2] >> 4)
                             and "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED " in combined
+                            and "No space left on device" in combined
                             and "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED " in combined
                             and re.search(
                                 rf"RS_FABRIC_M3_REGION_WRITE_FORCED revision={failed_revision} ", combined
@@ -9644,7 +9734,9 @@ def launch_scenario(
                                 combined,
                                 (
                                     f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={failed_revision}",
-                                    "RS_FABRIC_M3_REGION_WORKER_JOIN_FAILURE_INJECTED ",
+                                    "RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_ARMED ",
+                                    "RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_TARGET_CHUNK_ACTIVE ",
+                                    "RS_FABRIC_M3_KERNEL_REGION_WRITE_FAILURE_INJECTED errno=ENOSPC ",
                                     f"RS_FABRIC_M3_REGION_WRITE_FAILURE_LATCHED revision={failed_revision}",
                                     "RS_FABRIC_M3_REGION_WRITE_WORKER_FAILED ",
                                     "RS_FABRIC_M3_REGION_WRITE_WORKER_RETRY_COMPLETED ",
@@ -9653,7 +9745,7 @@ def launch_scenario(
                                 ),
                             )
                         )
-                        failure_description = "worker-join failure and retry"
+                        failure_description = "kernel ENOSPC write failure and retry"
                     if common_failure or not failure_evidence:
                         raise AssertionError(
                             f"M3 region {failure_description} did not retain the pending receipt and block durable ACKs: "
@@ -11132,6 +11224,20 @@ def launch_scenario(
             f"rust_port={rust_port} ready={ready} completion={completion}"
         )
     finally:
+        if kernel_fault_arm_file is not None and kernel_fault_arm_file.exists():
+            reject_symlink_path(cache_root, kernel_fault_arm_file)
+            if not kernel_fault_arm_file.is_file() or kernel_fault_arm_file.is_symlink():
+                raise RuntimeError(f"M3 kernel region-write arm path changed during the run: {kernel_fault_arm_file}")
+            kernel_fault_arm_file.unlink()
+        if kernel_fault_arm_file is not None:
+            kernel_fault_active_file = Path(str(kernel_fault_arm_file) + ".active")
+            if kernel_fault_active_file.exists():
+                reject_symlink_path(cache_root, kernel_fault_active_file)
+                if not kernel_fault_active_file.is_file() or kernel_fault_active_file.is_symlink():
+                    raise RuntimeError(
+                        f"M3 kernel region-write active path changed during the run: {kernel_fault_active_file}"
+                    )
+                kernel_fault_active_file.unlink()
         if process.poll() is None:
             if os.name == "nt":
                 process.send_signal(signal.CTRL_BREAK_EVENT)
@@ -13952,7 +14058,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--m3-region-worker-failure-retry-restart",
         action="store_true",
-        help="inject one marker region worker-join failure, verify the bounded reserialization retry and pending-WAL recovery on same-world restart",
+        help="inject one Linux ENOSPC error into the exact marker-region write syscall, verify bounded reserialization retry and pending-WAL recovery after same-world restart",
     )
     parser.add_argument(
         "--m3-tick-gate-deny",

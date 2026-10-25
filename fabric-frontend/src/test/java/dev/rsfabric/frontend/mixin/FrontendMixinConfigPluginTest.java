@@ -119,4 +119,27 @@ final class FrontendMixinConfigPluginTest {
             }
         }
     }
+
+    @Test
+    void m3KernelRegionWriteFailureProbeIsAbsentOutsideItsDedicatedIntegrationMode() {
+        String property = "rsfabric.m3.kernelRegionWriteFailure";
+        String previousValue = System.getProperty(property);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.world.storage.RegionFile";
+        String failureMixin = "dev.rsfabric.frontend.mixin.M3RegionFileWriteFailureMixin";
+
+        try {
+            System.clearProperty(property);
+            assertFalse(plugin.shouldApplyMixin(target, failureMixin));
+
+            System.setProperty(property, "true");
+            assertTrue(plugin.shouldApplyMixin(target, failureMixin));
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousValue);
+            }
+        }
+    }
 }

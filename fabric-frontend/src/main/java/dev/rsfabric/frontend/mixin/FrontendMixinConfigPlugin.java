@@ -30,6 +30,8 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_ACTION_MIXIN = "M3PlayerActionProbeMixin";
     private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
+    private static final String M3_KERNEL_REGION_WRITE_FAILURE_PROPERTY = "rsfabric.m3.kernelRegionWriteFailure";
+    private static final String M3_KERNEL_REGION_WRITE_FAILURE_MIXIN = "M3RegionFileWriteFailureMixin";
 
     @Override
     public void onLoad(String mixinPackage) {}
@@ -64,6 +66,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.endsWith(M3_PLAYER_ACTION_WORLD_WRITE_MIXIN)) {
             return Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+        }
+        if (mixinClassName.endsWith(M3_KERNEL_REGION_WRITE_FAILURE_MIXIN)) {
+            return Boolean.getBoolean(M3_KERNEL_REGION_WRITE_FAILURE_PROPERTY);
         }
         return true;
     }
