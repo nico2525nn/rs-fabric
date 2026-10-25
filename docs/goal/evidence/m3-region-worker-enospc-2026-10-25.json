@@ -1,6 +1,6 @@
 {
-  "captured_at_utc": "2026-10-25T13:11:18Z",
-  "status": "verified corrected source; private Draft PR exact-head independent review pending",
+  "captured_at_utc": "2026-10-25T13:16:41Z",
+  "status": "verified corrected source; private Draft PR pushed; exact-head independent review pending",
   "repository": "nico2525nn/rs-fabric (private)",
   "branch": "goal/m3-os-region-write-failure",
   "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",

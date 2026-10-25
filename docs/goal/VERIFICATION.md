@@ -3931,7 +3931,7 @@ GitHub deleted the remote feature branch; the local implementation worktree and 
 
 ## M3 libc write-API ENOSPC fault simulation and same-world recovery — private PR #195 candidate — 2026-10-25
 
-Private Draft PR [#195](https://github.com/nico2525nn/rs-fabric/pull/195) is based on `a8623e47c6e04744626be8468a5e1bb4408e7567`. Corrected product source commit `f10ea31ff2fca71944173db11021e8b19429e6b3` has tree `418abd6cf7dfd4a393eb99b1ada8def5c6c96375`. The evidence ledger is being finalized for the next pushed review head. Keep the PR Draft until its final exact head receives a zero-actionable-finding independent strict review. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d`); `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No design decision changed.
+Private Draft PR [#195](https://github.com/nico2525nn/rs-fabric/pull/195) is based on `a8623e47c6e04744626be8468a5e1bb4408e7567`. Corrected product source commit `f10ea31ff2fca71944173db11021e8b19429e6b3` has tree `418abd6cf7dfd4a393eb99b1ada8def5c6c96375`. The corrected source and evidence ledger are pushed to private Draft PR #195; the final strict review of its current exact head is pending. Keep the PR Draft until its final exact head receives a zero-actionable-finding independent strict review. `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d`); `docs/goal/MASTER_PLAN.md` remains SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`. No design decision changed.
 
 ### Root cause and implementation
 
