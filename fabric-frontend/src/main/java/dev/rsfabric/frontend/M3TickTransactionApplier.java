@@ -31,10 +31,12 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.stat.Stats;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameRules;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.level.ServerWorldProperties;
 import net.minecraft.world.timer.TimerCallback;
 
@@ -44,6 +46,10 @@ public final class M3TickTransactionApplier {
     private static final String PLAYER_PERSISTENCE_POSITION = "rsfabric.m3.playerPersistencePosition";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE = "rsfabric.m3.playerActionPersistenceProbe";
     private static final String PLAYER_ACTION_PERSISTENCE_POSITION = "rsfabric.m3.playerActionPersistencePosition";
+    private static final String PLAYER_ACTION_CROSS_TARGET_PROBE = "rsfabric.m3.playerActionCrossTargetProbe";
+    private static final String PLAYER_ACTION_CROSS_TARGET_POSITION = "rsfabric.m3.playerActionCrossTargetPosition";
+    private static final String PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE =
+            "rsfabric.m3.playerActionCrossTargetFixtureProbe";
     private static final String CROSS_TARGET_MARKER_PROBE = "rsfabric.m3.crossTargetMarkerProbe";
     private static final String CROSS_TARGET_MARKER_POSITION = "rsfabric.m3.crossTargetMarkerPosition";
     private static final String CROSS_TARGET_SEED_BASELINE = "rsfabric.m3.crossTargetSeedBaseline";
@@ -75,6 +81,9 @@ public final class M3TickTransactionApplier {
     private static volatile BlockPos markerPosition;
     private static volatile BlockPos persistencePosition;
     private static volatile BlockPos interactionPosition;
+    private static volatile BlockPos interactionPrimaryPosition;
+    private static volatile BlockPos interactionCrossTargetPosition;
+    private static volatile int interactionCrossTargetStep;
     private static final AtomicLong APPLIED_TRANSACTIONS = new AtomicLong();
     private static final AtomicLong COMPLETED_WORLD_PHASES = new AtomicLong();
     private static final AtomicLong JAVA_WORLD_NOOP_TICKS = new AtomicLong();
@@ -572,6 +581,9 @@ public final class M3TickTransactionApplier {
         }
 
         interactionPosition = null;
+        interactionPrimaryPosition = null;
+        interactionCrossTargetPosition = null;
+        interactionCrossTargetStep = 0;
         reportPlayerInteractionExpectedBlockStates();
         return position;
     }
@@ -743,6 +755,8 @@ public final class M3TickTransactionApplier {
     /** Places the opt-in interaction fixture relative to the exact Java player's actual view. */
     public static void preparePlayerInteractionTarget(MinecraftServer server, ServerPlayerEntity player) {
         String persistenceMode = System.getProperty(PLAYER_ACTION_PERSISTENCE_PROBE, "");
+        boolean crossTargetProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE);
+        boolean crossTargetFixtureProbe = Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_FIXTURE_PROBE);
         boolean interactionProbe = Boolean.getBoolean("rsfabric.m3.playerInteractionProbe");
         if (!interactionProbe && persistenceMode.isEmpty()) {
             return;
@@ -761,6 +775,33 @@ public final class M3TickTransactionApplier {
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
         }
+        if (crossTargetProbe
+                && !persistenceMode.equals("seed")
+                && !persistenceMode.equals("reload")) {
+            throw new IllegalStateException(
+                    "M3 cross-target player-action probe is valid only for durable seed and reload modes");
+        }
+        if (crossTargetProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            throw new IllegalStateException(
+                    "M3 cross-target player-action probe requires durable receipts");
+        }
+        if (crossTargetProbe
+                && persistenceMode.equals("seed")
+                && !Boolean.getBoolean("rsfabric.m3.playerActionTransactionProbe")) {
+            throw new IllegalStateException(
+                    "M3 cross-target seed requires the Rust player-action transaction probe");
+        }
+        if (crossTargetFixtureProbe
+                && !persistenceMode.equals("prepare")
+                && !persistenceMode.equals("seed")
+                && !persistenceMode.equals("reload")) {
+            throw new IllegalStateException(
+                    "M3 cross-target fixture probe is valid only for prepare, seed, and reload modes");
+        }
+        if (crossTargetFixtureProbe && !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            throw new IllegalStateException(
+                    "M3 cross-target fixture probe requires the durable player-action persistence probe");
+        }
         if (server == null
                 || player == null
                 || !server.isOnThread()
@@ -771,6 +812,19 @@ public final class M3TickTransactionApplier {
                     "M3 player-interaction target requires the exact live Rust-bound overworld player");
         }
         ServerWorld world = server.getOverworld();
+        interactionPrimaryPosition = null;
+        interactionCrossTargetPosition = null;
+        interactionCrossTargetStep = 0;
+        if (crossTargetFixtureProbe) {
+            if (persistenceMode.equals("prepare")) {
+                prepareAirCrossTargetView(world, player);
+            } else {
+                // Re-publish the saved authoritative orientation so the protocol client can
+                // derive the same exact target after the player's normal persistence reload.
+                player.networkHandler.requestTeleport(
+                        player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
+            }
+        }
         Vec3d eye = player.getEyePos();
         Vec3d look = player.getRotationVec(1.0F);
         // Keep the test fixture in the first block cell entered by the view ray. A farther
@@ -806,7 +860,33 @@ public final class M3TickTransactionApplier {
                                 + target + " expected=" + expected + " actual=" + loaded);
             }
             interactionPosition = target;
+            interactionPrimaryPosition = target;
+            interactionCrossTargetPosition = null;
+            interactionCrossTargetStep = 0;
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
+            if (crossTargetProbe) {
+                BlockPos crossTarget = playerActionForwardTarget(player, target);
+                BlockPos expectedCrossTarget = parsePlayerActionPersistencePosition(
+                        System.getProperty(PLAYER_ACTION_CROSS_TARGET_POSITION));
+                if (!crossTarget.equals(expectedCrossTarget)) {
+                    throw new IllegalStateException(
+                            "M3 cross-target reload position changed from its seed: saved="
+                                    + expectedCrossTarget + " view=" + crossTarget);
+                }
+                BlockState crossLoaded = world.getBlockState(crossTarget);
+                if (!crossLoaded.isAir()) {
+                    throw new IllegalStateException(
+                            "M3 cross-target persistence reload did not load the exact saved Air state: position="
+                                    + crossTarget + " actual=" + crossLoaded);
+                }
+                interactionCrossTargetPosition = crossTarget;
+                player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossLoaded));
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED position=%s block=minecraft:air "
+                                + "state_id=0 loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
+                        crossTarget,
+                        player.getUuid());
+            }
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=%s block=%s state_id=%d "
                             + "loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
@@ -825,6 +905,9 @@ public final class M3TickTransactionApplier {
             }
             int loadedStateId = Block.STATE_IDS.getRawId(loaded);
             interactionPosition = target;
+            interactionPrimaryPosition = target;
+            interactionCrossTargetPosition = null;
+            interactionCrossTargetStep = 0;
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
@@ -848,6 +931,31 @@ public final class M3TickTransactionApplier {
                             + "position=%s state_id=%d exact_player=true%n",
                     target,
                     loadedStateId);
+            if (crossTargetProbe) {
+                BlockPos crossTarget = playerActionForwardTarget(player, target);
+                BlockState previousCrossState = world.getBlockState(crossTarget);
+                if (!previousCrossState.isAir()) {
+                    throw new IllegalStateException(
+                            "M3 cross-target seed refuses to overwrite a non-Air adjacent block: position="
+                                    + crossTarget + " actual=" + previousCrossState);
+                }
+                world.setBlockState(crossTarget, Blocks.GLASS.getDefaultState(), 0);
+                BlockState crossGlass = world.getBlockState(crossTarget);
+                if (!crossGlass.isOf(Blocks.GLASS)) {
+                    throw new IllegalStateException(
+                            "M3 cross-target seed failed to install its adjacent Glass fixture: position="
+                                    + crossTarget + " actual=" + crossGlass);
+                }
+                int crossStateId = Block.STATE_IDS.getRawId(crossGlass);
+                interactionCrossTargetPosition = crossTarget;
+                player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossGlass));
+                System.out.printf(
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED position=%s block=minecraft:glass "
+                                + "state_id=%d loaded=true write=true exact_player=true player_uuid=%s%n",
+                        crossTarget,
+                        crossStateId,
+                        player.getUuid());
+            }
             return;
         }
         if (Boolean.getBoolean("rsfabric.m3.playerInteractionPreexistingGlass")) {
@@ -919,6 +1027,148 @@ public final class M3TickTransactionApplier {
             case "reload" -> "minecraft:air";
             default -> throw new IllegalStateException("unknown M3 player-action reload phase");
         };
+    }
+
+    private static void prepareAirCrossTargetView(ServerWorld world, ServerPlayerEntity player) {
+        BlockPos originalPosition = player.getBlockPos();
+        double eyeHeight = player.getStandingEyeHeight();
+        float[] candidateYaws = {0.0F, 90.0F, 180.0F, -90.0F};
+        for (int radius = 0; radius <= 64; radius++) {
+            for (int offsetX = -radius; offsetX <= radius; offsetX++) {
+                for (int offsetZ = -radius; offsetZ <= radius; offsetZ++) {
+                    if (Math.max(Math.abs(offsetX), Math.abs(offsetZ)) != radius) {
+                        continue;
+                    }
+                    int x = originalPosition.getX() + offsetX;
+                    int z = originalPosition.getZ() + offsetZ;
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                        continue;
+                    }
+                    int surfaceY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
+                    for (int verticalOffset = 0; verticalOffset <= 3; verticalOffset++) {
+                        int feetY = surfaceY + verticalOffset;
+                        BlockPos feet = new BlockPos(x, feetY, z);
+                        BlockPos floor = feet.down();
+                        BlockPos head = feet.up();
+                        if (!world.isInBuildLimit(floor)
+                                || !isSafeLoadedAir(world, feet)
+                                || !isSafeLoadedAir(world, head)
+                                || !world.getFluidState(feet).isEmpty()
+                                || !world.getFluidState(head).isEmpty()
+                                || world.getBlockState(floor).getCollisionShape(world, floor).isEmpty()) {
+                            continue;
+                        }
+                        double playerX = x + 0.5;
+                        double playerZ = z + 0.5;
+                        Box destinationBox = player.getBoundingBox().offset(
+                                playerX - player.getX(),
+                                feetY - player.getY(),
+                                playerZ - player.getZ());
+                        if (!world.isSpaceEmpty(player, destinationBox)) {
+                            continue;
+                        }
+                        Vec3d eye = new Vec3d(playerX, feetY + eyeHeight, playerZ);
+                        for (float yaw : candidateYaws) {
+                            Vec3d look = cardinalLook(yaw);
+                            BlockPos primary = BlockPos.ofFloored(eye.add(look.multiply(0.7)));
+                            BlockPos secondary = BlockPos.ofFloored(eye.add(look.multiply(1.7)));
+                            if (!isImmediatelyAdjacent(primary, secondary)
+                                    || !isWithinSameRegion(primary, secondary)
+                                    || !isAirViewCorridor(world, eye, look, primary)) {
+                                continue;
+                            }
+                            player.networkHandler.requestTeleport(playerX, feetY, playerZ, yaw, 0.0F);
+                            System.out.printf(
+                                    "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_VIEW_SELECTED yaw=%.1f pitch=0.0 "
+                                            + "player_position=%.1f,%.1f,%.1f primary=%s secondary=%s "
+                                            + "loaded_air_corridor=true exact_player=true%n",
+                                    yaw,
+                                    playerX,
+                                    (double) feetY,
+                                    playerZ,
+                                    primary,
+                                    secondary);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException(
+                "M3 cross-target fixture found no safe standing position with a loaded, in-bounds Air view corridor "
+                        + "within 64 blocks of the Rust-bound player; no world blocks were changed");
+    }
+
+    private static Vec3d cardinalLook(float yaw) {
+        return switch ((int) yaw) {
+            case 0 -> new Vec3d(0.0, 0.0, 1.0);
+            case 90 -> new Vec3d(-1.0, 0.0, 0.0);
+            case 180 -> new Vec3d(0.0, 0.0, -1.0);
+            case -90 -> new Vec3d(1.0, 0.0, 0.0);
+            default -> throw new IllegalArgumentException("M3 Air corridor yaw is not cardinal: " + yaw);
+        };
+    }
+
+    private static boolean isAirViewCorridor(ServerWorld world, Vec3d eye, Vec3d look, BlockPos primary) {
+        for (int step = 1; step <= 17; step++) {
+            BlockPos position = BlockPos.ofFloored(eye.add(look.multiply(step / 10.0)));
+            if (!isSafeLoadedAir(world, position) || !isWithinSameRegion(primary, position)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSafeLoadedAir(ServerWorld world, BlockPos position) {
+        return world.isChunkLoaded(position)
+                && world.isInBuildLimit(position)
+                && world.getWorldBorder().contains(position)
+                && world.getBlockState(position).isAir();
+    }
+
+    private static boolean isImmediatelyAdjacent(BlockPos primary, BlockPos secondary) {
+        return Math.abs(secondary.getX() - primary.getX())
+                        + Math.abs(secondary.getY() - primary.getY())
+                        + Math.abs(secondary.getZ() - primary.getZ())
+                == 1;
+    }
+
+    private static boolean isWithinSameRegion(BlockPos primary, BlockPos secondary) {
+        return (primary.getX() >> 9) == (secondary.getX() >> 9)
+                && (primary.getZ() >> 9) == (secondary.getZ() >> 9);
+    }
+
+    private static BlockPos playerActionForwardTarget(ServerPlayerEntity player, BlockPos primaryTarget) {
+        if (!(player.getWorld() instanceof ServerWorld world)) {
+            throw new IllegalStateException("M3 cross-target fixture requires a live ServerWorld player");
+        }
+        BlockPos target = playerActionForwardTarget(
+                primaryTarget,
+                player.getEyePos(),
+                player.getRotationVec(1.0F));
+        if ((target.getX() >> 9) != (primaryTarget.getX() >> 9)
+                || (target.getZ() >> 9) != (primaryTarget.getZ() >> 9)
+                || !world.isChunkLoaded(target)
+                || !world.isInBuildLimit(target)
+                || !world.getWorldBorder().contains(target)) {
+            throw new IllegalStateException(
+                    "M3 cross-target fixture requires the immediately adjacent forward block in the same loaded MCA region: "
+                            + "primary=" + primaryTarget + " secondary=" + target);
+        }
+        return target;
+    }
+
+    static BlockPos playerActionForwardTarget(BlockPos primaryTarget, Vec3d eyePosition, Vec3d look) {
+        BlockPos target = BlockPos.ofFloored(eyePosition.add(look.multiply(1.7)));
+        int manhattanDistance = Math.abs(target.getX() - primaryTarget.getX())
+                + Math.abs(target.getY() - primaryTarget.getY())
+                + Math.abs(target.getZ() - primaryTarget.getZ());
+        if (manhattanDistance != 1 || target.equals(primaryTarget)) {
+            throw new IllegalStateException(
+                    "M3 cross-target view ray does not enter the immediately adjacent block: primary="
+                            + primaryTarget + " secondary=" + target);
+        }
+        return target;
     }
 
     public static boolean stage(
@@ -2483,6 +2733,9 @@ public final class M3TickTransactionApplier {
         markerPosition = null;
         persistencePosition = null;
         interactionPosition = null;
+        interactionPrimaryPosition = null;
+        interactionCrossTargetPosition = null;
+        interactionCrossTargetStep = 0;
         APPLIED_TRANSACTIONS.set(0);
         COMPLETED_WORLD_PHASES.set(0);
         JAVA_WORLD_NOOP_TICKS.set(0);
@@ -2504,6 +2757,53 @@ public final class M3TickTransactionApplier {
 
     public static BlockPos interactionPosition() {
         return interactionPosition;
+    }
+
+    public static BlockPos selectPlayerActionTarget(BlockPos packetPosition) {
+        BlockPos primary = interactionPosition;
+        if (packetPosition == null || primary == null) {
+            return null;
+        }
+        if (!Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE)) {
+            return packetPosition.equals(primary) ? primary : null;
+        }
+        BlockPos expectedPrimary = interactionPrimaryPosition;
+        BlockPos crossTarget = interactionCrossTargetPosition;
+        if (interactionCrossTargetStep == 0
+                && expectedPrimary != null
+                && packetPosition.equals(expectedPrimary)) {
+            return expectedPrimary;
+        }
+        if (interactionCrossTargetStep == 1 && crossTarget != null && packetPosition.equals(crossTarget)) {
+            interactionPosition = crossTarget;
+            interactionCrossTargetStep = 2;
+            return crossTarget;
+        }
+        if (interactionCrossTargetStep == 2 && crossTarget != null && packetPosition.equals(crossTarget)) {
+            return crossTarget;
+        }
+        return null;
+    }
+
+    public static void completePlayerActionTarget(BlockPos completedPosition) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_CROSS_TARGET_PROBE)) {
+            return;
+        }
+        if (interactionCrossTargetStep == 0
+                && interactionPrimaryPosition != null
+                && interactionPrimaryPosition.equals(completedPosition)) {
+            interactionCrossTargetStep = 1;
+            return;
+        }
+        if (interactionCrossTargetStep == 2
+                && interactionCrossTargetPosition != null
+                && interactionCrossTargetPosition.equals(completedPosition)) {
+            interactionCrossTargetStep = 3;
+            return;
+        }
+        throw new IllegalStateException(
+                "M3 cross-target action completed out of order: step="
+                        + interactionCrossTargetStep + " position=" + completedPosition);
     }
 
     /** Returns the staged Rust permit for this exact server-thread tick, or zero outside it. */

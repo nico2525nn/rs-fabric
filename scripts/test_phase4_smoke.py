@@ -94,6 +94,11 @@ m3_region_chunk_payload_sha256 = smoke_module.m3_region_chunk_payload_sha256
 m3_region_chunk_block_name = smoke_module.m3_region_chunk_block_name
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 m3_player_action_durable_commit_evidence = smoke_module.m3_player_action_durable_commit_evidence
+m3_player_action_durable_commit_sequence_evidence = (
+    smoke_module.m3_player_action_durable_commit_sequence_evidence
+)
+m3_player_action_durable_baseline_evidence = smoke_module.m3_player_action_durable_baseline_evidence
+m3_player_action_cross_target_evidence = smoke_module.m3_player_action_cross_target_evidence
 m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
 m3_player_action_intermediate_air_crash_evidence = smoke_module.m3_player_action_intermediate_air_crash_evidence
 m3_player_action_crash_client_evidence_matches = smoke_module.m3_player_action_crash_client_evidence_matches
@@ -586,6 +591,23 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
         self.assertTrue(m3_rust_world_time_mode_sequence_supported(modes))
+
+    def test_rust_player_action_cross_target_durable_commit_selects_the_same_isolated_world_sequence(self):
+        modes = selected_smoke_modes(m3_rust_player_action_durable_cross_target_commit=True)
+
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            modes,
+        )
+        with self.assertRaisesRegex(ValueError, "cross-target durable player-action commit is isolated"):
+            selected_smoke_modes(
+                m3_rust_player_action_durable_cross_target_commit=True,
+                m3_rust_player_action_durable_crash_recovery=True,
+            )
 
     def test_durable_player_action_crash_recovery_selects_both_exact_world_sequences(self):
         modes = selected_smoke_modes(m3_rust_player_action_durable_crash_recovery=True)
@@ -1512,6 +1534,96 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid data"):
             validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:gold_block")
 
+    def test_cross_target_durable_manifest_allows_adjacent_chunk_but_requires_same_region(self):
+        manifest = {
+            "schema": 3,
+            "position": [-17, 80, 388],
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-1.0.mca",
+            "region_sha256": "b" * 64,
+            "region_chunk_sha256": "f" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000001",
+            "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
+            "playerdata_sha256": "c" * 64,
+            "commit_sequence": 42,
+            "commit_revision": 2,
+            "commit_digest": "d" * 64,
+            "participant_sha256": "e" * 64,
+            "cross_target_position": [-16, 80, 388],
+        }
+        self.assertIs(
+            manifest,
+            validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air"),
+        )
+        for position in (
+            [-17, 80, 404],
+            [-16, 80, 387],
+            [0, 320, 0],
+        ):
+            invalid = dict(manifest, cross_target_position=position)
+            with self.subTest(position=position), self.assertRaisesRegex(ValueError, "cross-target position"):
+                validate_m3_player_action_persistence_manifest(invalid, expected_block="minecraft:air")
+        crosses_region = dict(
+            manifest,
+            position=[-513, 80, 388],
+            cross_target_position=[-512, 80, 388],
+        )
+        with self.assertRaisesRegex(ValueError, "cross-target position"):
+            validate_m3_player_action_persistence_manifest(crosses_region, expected_block="minecraft:air")
+
+    def test_cross_target_reload_baseline_matches_the_latest_secondary_receipt(self):
+        manifest = {
+            "schema": 3,
+            "position": [-2, 69, 8],
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": "a" * 64,
+            "region_file": "r.-1.0.mca",
+            "region_sha256": "b" * 64,
+            "region_chunk_sha256": "c" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000001",
+            "playerdata_file": "00000000-0000-0000-0000-000000000001.dat",
+            "playerdata_sha256": "d" * 64,
+            "commit_sequence": 361,
+            "commit_revision": 2,
+            "commit_digest": "e" * 64,
+            "participant_sha256": "f" * 64,
+            "cross_target_position": [-2, 69, 9],
+        }
+        lines = [
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=00000000-0000-0000-0000-000000000002 "
+            "sequence=361 revision=2 dimension=minecraft:overworld position=-2,69,9 "
+            "after=minecraft:air after_state_id=0 digest=" + "e" * 64,
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=2",
+        ]
+
+        self.assertEqual((361, 2), m3_player_action_durable_baseline_evidence(lines, manifest))
+
+    def test_cross_target_java_evidence_binds_fixture_and_read_only_reload(self):
+        player_uuid = "00000000-0000-0000-0000-000000000001"
+        prepared = (
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
+            "position=BlockPos{x=-205, y=80, z=388} block=minecraft:glass state_id=95 "
+            f"loaded=true write=true exact_player=true player_uuid={player_uuid}"
+        )
+        self.assertEqual(
+            ((-205, 80, 388), 95, player_uuid),
+            m3_player_action_cross_target_evidence([prepared], "seed"),
+        )
+        reloaded = (
+            "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED "
+            "position=BlockPos{x=-205, y=80, z=388} block=minecraft:air state_id=0 "
+            f"loaded=true write=false view_match=true exact_player=true player_uuid={player_uuid}"
+        )
+        self.assertEqual(
+            ((-205, 80, 388), 0, player_uuid),
+            m3_player_action_cross_target_evidence([reloaded], "reload"),
+        )
+        with self.assertRaisesRegex(AssertionError, "exact Java fixture observation"):
+            m3_player_action_cross_target_evidence([prepared, prepared], "seed")
+
     def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
         lines = [
             "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence=41 revision=1 "
@@ -1598,6 +1710,87 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 rust_mutation_required=True,
             ),
         )
+        second_lines = []
+        replacements = (
+            ("sequence=41 ", "sequence=42 "),
+            ("revision=1", "revision=2"),
+            ("operation_sequence=7", "operation_sequence=8"),
+            ("idempotency_key=00000000-0000-0000-0000-000000000003",
+             "idempotency_key=00000000-0000-0000-0000-000000000006"),
+            ("action_idempotency_key=00000000-0000-0000-0000-000000000003",
+             "action_idempotency_key=00000000-0000-0000-0000-000000000006"),
+            ("tick_idempotency_key=00000000-0000-0000-0000-000000000005",
+             "tick_idempotency_key=00000000-0000-0000-0000-000000000007"),
+            ("position=-206,80,388", "position=-205,80,388"),
+            ("BlockPos{x=-206, y=80, z=388}", "BlockPos{x=-205, y=80, z=388}"),
+            ("digest=" + "a" * 64, "digest=" + "b" * 64),
+        )
+        for line in rust_mutation_lines:
+            for old, new in replacements:
+                line = line.replace(old, new)
+            second_lines.append(line)
+        primary_start = (
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=1 "
+            "action=START_DESTROY_BLOCK sequence=10 position=BlockPos{x=-206, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=1"
+        )
+        secondary_start = (
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=1 "
+            "action=START_DESTROY_BLOCK sequence=13 position=BlockPos{x=-205, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=1"
+        )
+        sequence_lines = [primary_start] + rust_mutation_lines + [secondary_start] + second_lines
+        expected_sequence = (
+            (41, 1, "a" * 64, (-206, 80, 388)),
+            (42, 2, "b" * 64, (-205, 80, 388)),
+        )
+        self.assertEqual(
+            expected_sequence,
+            m3_player_action_durable_commit_sequence_evidence(
+                sequence_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+            ),
+        )
+        reordered_sequence_lines = list(sequence_lines)
+        reordered_sequence_lines.remove(secondary_start)
+        first_durable_receipt = next(
+            index
+            for index, line in enumerate(reordered_sequence_lines)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+            and "position=-206,80,388 " in line
+        )
+        reordered_sequence_lines.insert(first_durable_receipt, secondary_start)
+        with self.assertRaisesRegex(AssertionError, "receipt must precede the next target START"):
+            m3_player_action_durable_commit_sequence_evidence(
+                reordered_sequence_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+            )
+        with self.assertRaisesRegex(AssertionError, "strictly ordered"):
+            m3_player_action_durable_commit_sequence_evidence(
+                sequence_lines,
+                ((-205, 80, 388), (-206, 80, 388)),
+            )
+        second_stage = next(
+            line for line in second_lines
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+        )
+        with self.assertRaisesRegex(AssertionError, "one exact staged receipt"):
+            m3_player_action_durable_commit_sequence_evidence(
+                sequence_lines + [second_stage],
+                ((-206, 80, 388), (-205, 80, 388)),
+            )
+        missing_second_receipt = [
+            line for line in sequence_lines
+            if not (
+                line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+                and "position=-205,80,388" in line
+            )
+        ]
+        with self.assertRaisesRegex(AssertionError, "post-flush"):
+            m3_player_action_durable_commit_sequence_evidence(
+                missing_second_receipt,
+                ((-206, 80, 388), (-205, 80, 388)),
+            )
         with self.assertRaisesRegex(AssertionError, "one Rust-computed block transition"):
             m3_player_action_durable_commit_evidence(
                 [
