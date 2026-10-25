@@ -1,5 +1,5 @@
 {
-  "captured_at_utc": "2026-10-25T00:53:53Z",
+  "captured_at_utc": "2026-10-25T00:55:55Z",
   "purpose": "Exact-source local verification for the M3 bounded Rust-authorized sequential durable player-action target fix.",
   "source": {
     "commit": "a8ad253e74d4ec2646e5f1b365128374b5e263c2",
@@ -116,8 +116,20 @@
     "M4 through M12, including release acceptance, remain open."
   ],
   "review": {
-    "independent_exact_head_review": "pending private PR creation",
-    "manual_github_actions_dispatch": false
+    "independent_exact_head_review": "pending final pushed-head review for private PR 184",
+    "manual_github_actions_dispatch": false,
+    "pull_request": {
+      "number": 184,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/184",
+      "repository_visibility": "PRIVATE",
+      "captured_at_utc": "2026-10-25T00:55:55Z",
+      "state_at_snapshot": "OPEN_DRAFT",
+      "head_at_creation": "7d43a15c1ba6c3b164003d4100043b4b31bad670",
+      "base_branch": "main",
+      "base_commit": "3f1776665b00cfe651897166126ab5156dcec380",
+      "automatic_checks_reported": 0,
+      "branch_actions_runs_reported": 0
+    }
   },
   "workspace_audit": {
     "captured_at_utc": "2026-10-25T00:51:32Z",
