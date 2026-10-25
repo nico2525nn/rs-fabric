@@ -1,5 +1,5 @@
 {
-  "captured_at_utc": "2026-10-25T01:05:09Z",
+  "captured_at_utc": "2026-10-25T01:08:31Z",
   "purpose": "Exact-source local verification for the M3 bounded Rust-authorized sequential durable player-action target fix.",
   "source": {
     "commit": "e5e93c4e1fa7a8bd107a1deaf445fa0b02e125ca",
@@ -127,7 +127,7 @@
     "M4 through M12, including release acceptance, remain open."
   ],
   "review": {
-    "independent_exact_head_review": "prior head failed the gate with three findings; fixes are being pushed and a new exact-head review is pending",
+    "independent_exact_head_review": "initial head failed with three findings; test and ledger fixes are pushed, and the successor exact head is awaiting review",
     "review_history": [
       {
         "head": "044d2540ae152740aa75c08804d7d1e131997686",
@@ -140,7 +140,7 @@
           "P2: root PLAN2 filesystem mode 777 was described as Git mode 100755",
           "P3: status and PR body said both commits although three commits existed"
         ],
-        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e; the mode and uncounted [skip ci] wording are included in the pending ledger update. This superseded head is not approved for merge."
+        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e; the mode and uncounted [skip ci] wording are corrected in docs commit 417b6540, and the PR body is updated. This superseded head is not approved for merge."
       }
     ],
     "manual_github_actions_dispatch": false,
@@ -152,6 +152,8 @@
       "state_at_snapshot": "OPEN_DRAFT",
       "head_at_creation": "7d43a15c1ba6c3b164003d4100043b4b31bad670",
       "initial_reviewed_head": "044d2540ae152740aa75c08804d7d1e131997686",
+      "post_fix_head_before_status_sync": "417b6540c974c26f30745946fbb64136ba41bee8",
+      "body_updated_after_initial_review": true,
       "base_branch": "main",
       "base_commit": "3f1776665b00cfe651897166126ab5156dcec380",
       "automatic_checks_reported": 0,
