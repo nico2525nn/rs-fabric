@@ -25,7 +25,7 @@ final class M3WorldProjectionGuard {
         }
     }
 
-    record ProjectionResult(boolean result, Phase phase) {}
+    record ProjectionResult(boolean result, Phase phase, int setterBodyCount) {}
 
     private static final class Permit {
         private final Object world;
@@ -69,6 +69,10 @@ final class M3WorldProjectionGuard {
     private static final ThreadLocal<Permit> ACTIVE = new ThreadLocal<>();
 
     private M3WorldProjectionGuard() {}
+
+    static boolean projectionActive() {
+        return ACTIVE.get() != null;
+    }
 
     static void authorize(
             Object world,
@@ -121,7 +125,7 @@ final class M3WorldProjectionGuard {
             throw new IllegalStateException("M3 Rust world projection cannot be nested");
         }
         if (rejectBeforeProjection.getAsBoolean()) {
-            return new ProjectionResult(false, grant.phase);
+            return new ProjectionResult(false, grant.phase, 0);
         }
 
         ACTIVE.set(grant);
@@ -130,7 +134,7 @@ final class M3WorldProjectionGuard {
             if (!grant.bodyEntered) {
                 throw new IllegalStateException("M3 projection did not enter the pinned setter body");
             }
-            return new ProjectionResult(projected, grant.phase);
+            return new ProjectionResult(projected, grant.phase, grant.bodyEntered ? 1 : 0);
         } finally {
             ACTIVE.remove();
         }

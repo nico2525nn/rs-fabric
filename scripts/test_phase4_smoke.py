@@ -121,6 +121,12 @@ m3_player_action_fabric_callback_write_failure_evidence = (
 m3_player_action_world_write_failure_marker_matches = (
     smoke_module.m3_player_action_world_write_failure_marker_matches
 )
+m3_durable_commit_property_toggle_rejection_matches = (
+    smoke_module.m3_durable_commit_property_toggle_rejection_matches
+)
+m3_rust_fabric_callback_write_authorizations_match = (
+    smoke_module.m3_rust_fabric_callback_write_authorizations_match
+)
 phase4_orderly_observation_report_required = smoke_module.phase4_orderly_observation_report_required
 m3_player_action_crash_client_evidence_matches = smoke_module.m3_player_action_crash_client_evidence_matches
 m3_player_action_startup_rollback_crash_evidence = smoke_module.m3_player_action_startup_rollback_crash_evidence
@@ -1553,6 +1559,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-world-write-failure"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE:
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "callback-world-write-failure-reload"),
+            smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_COMMIT_PROPERTY_TOGGLE_MODE:
+                (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-world-write-failure"),
+            smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_COMMIT_PROPERTY_TOGGLE_RELOAD_MODE:
+                (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "callback-world-write-failure-reload"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE:
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-after-write-crash"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE:
@@ -1651,6 +1661,77 @@ class SmokeModeSelectionTest(unittest.TestCase):
                     after_block="minecraft:gold_block",
                     after_state_id=2091,
                 ))
+
+    def test_runtime_disabled_durable_guard_rejects_the_exact_callback_before_setter_entry(self):
+        cleared = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_COMMIT "
+            "operation_sequence=7 tick_sequence=54 phase=fabric_callback "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id=2091 "
+            "property_enabled=false guard_installed=true"
+        )
+        rejected = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_PROJECTION_GUARD_REJECTED "
+            "operation_sequence=7 tick_sequence=54 phase=fabric_callback "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id=2091 "
+            "property_enabled=false guard_installed=true setter_body_count=0"
+        )
+        projection_rejected = (
+            "RS_FABRIC_M3_RUST_WORLD_PROJECTION_REJECTED "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb sequence=54 operation_sequence=7 "
+            "phase=fabric_callback durable_property_enabled=false guard_installed=true "
+            "setter_body_count=0 reason=durable-guard-unavailable"
+        )
+
+        self.assertTrue(m3_durable_commit_property_toggle_rejection_matches(
+            [cleared, rejected, projection_rejected],
+            operation_sequence=7,
+            position=(-206, 80, 388),
+            after_state_id=2091,
+        ))
+        for invalid in (
+            rejected.replace("setter_body_count=0", "setter_body_count=1"),
+            rejected.replace("guard_installed=true", "guard_installed=false"),
+            rejected.replace("position=-206,80,388", "position=-205,80,388"),
+            rejected.replace("tick_sequence=54", "tick_sequence=55"),
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(m3_durable_commit_property_toggle_rejection_matches(
+                    [cleared, invalid, projection_rejected],
+                    operation_sequence=7,
+                    position=(-206, 80, 388),
+                    after_state_id=2091,
+                ))
+
+        rust_grant = (
+            "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=54 "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+            "after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        java_grant = (
+            "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=54 "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} callback=rsfabric:player-block-break-after "
+            "before=minecraft:air state_id=0 after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        self.assertTrue(m3_rust_fabric_callback_write_authorizations_match(
+            [rust_grant, java_grant],
+            operation_sequence=7,
+            position=(-206, 80, 388),
+            after_state_id=2091,
+        ))
+        self.assertFalse(m3_rust_fabric_callback_write_authorizations_match(
+            [rust_grant, java_grant.replace("z=388", "z=389")],
+            operation_sequence=7,
+            position=(-206, 80, 388),
+            after_state_id=2091,
+        ))
 
     def test_forced_crashes_require_report_absence_and_graceful_failures_require_the_report(self):
         self.assertTrue(phase4_orderly_observation_report_required(None, None))

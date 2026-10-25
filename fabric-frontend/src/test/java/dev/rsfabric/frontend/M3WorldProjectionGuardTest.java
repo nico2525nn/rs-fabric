@@ -37,7 +37,7 @@ final class M3WorldProjectionGuardTest {
 
         assertEquals(
                 new M3WorldProjectionGuard.ProjectionResult(
-                        true, M3WorldProjectionGuard.Phase.VANILLA_BREAK),
+                        true, M3WorldProjectionGuard.Phase.VANILLA_BREAK, 1),
                 projected);
         assertEquals(1, setterBodies.get());
         assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(world, position, state, 3, 512));
@@ -48,22 +48,13 @@ final class M3WorldProjectionGuardTest {
         Object world = new Object();
         BlockPos position = new BlockPos(5, 70, -3);
         Object state = new Object();
+        AtomicInteger setterBodies = new AtomicInteger();
         M3WorldProjectionGuard.authorize(
                 world, position, state, 3, 512, M3WorldProjectionGuard.Phase.FABRIC_CALLBACK);
 
-        assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                new Object(), position, state, 3, 512));
-        assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                world, position.add(1, 0, 0), state, 3, 512));
-        assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                world, position, new Object(), 3, 512));
-        assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                world, position, state, 2, 512));
-        assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                world, position, state, 3, 511));
         assertEquals(
                 new M3WorldProjectionGuard.ProjectionResult(
-                        true, M3WorldProjectionGuard.Phase.FABRIC_CALLBACK),
+                        true, M3WorldProjectionGuard.Phase.FABRIC_CALLBACK, 1),
                 M3WorldProjectionGuard.project(
                         world,
                         position,
@@ -71,8 +62,25 @@ final class M3WorldProjectionGuardTest {
                         3,
                         512,
                         () -> false,
-                        () -> M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
-                                world, position, state, 3, 512)));
+                        () -> {
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    new Object(), position, state, 3, 512));
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position.add(1, 0, 0), state, 3, 512));
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position, new Object(), 3, 512));
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position, state, 2, 512));
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position, state, 3, 511));
+                            assertTrue(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position, state, 3, 512));
+                            setterBodies.incrementAndGet();
+                            assertFalse(M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                                    world, position, state, 3, 512));
+                            return true;
+                        }));
+        assertEquals(1, setterBodies.get());
     }
 
     @Test
@@ -86,7 +94,7 @@ final class M3WorldProjectionGuardTest {
 
         assertEquals(
                 new M3WorldProjectionGuard.ProjectionResult(
-                        false, M3WorldProjectionGuard.Phase.VANILLA_BREAK),
+                        false, M3WorldProjectionGuard.Phase.VANILLA_BREAK, 0),
                 M3WorldProjectionGuard.project(
                         world,
                         position,
@@ -129,7 +137,7 @@ final class M3WorldProjectionGuardTest {
                 world, position, state, 3, 512, M3WorldProjectionGuard.Phase.VANILLA_BREAK);
         assertEquals(
                 new M3WorldProjectionGuard.ProjectionResult(
-                        true, M3WorldProjectionGuard.Phase.VANILLA_BREAK),
+                        true, M3WorldProjectionGuard.Phase.VANILLA_BREAK, 1),
                 M3WorldProjectionGuard.project(
                         world,
                         position,
