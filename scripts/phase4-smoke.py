@@ -2700,6 +2700,35 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
         raise AssertionError(
             f"M3 sequential durable player-action receipts are not strictly ordered and distinct: {staged}"
         )
+    for primary_position, secondary_position in zip(positions, positions[1:]):
+        primary_coordinate = re.escape(",".join(map(str, primary_position)))
+        secondary_block_position = re.escape(
+            f"BlockPos{{x={secondary_position[0]}, y={secondary_position[1]}, z={secondary_position[2]}}}"
+        )
+        primary_durable_receipts = [
+            index
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+            and re.search(rf"position={primary_coordinate}(?:\s|$)", line)
+            and line.endswith("durable=true")
+        ]
+        secondary_starts = [
+            index
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_JAVA_PLAYER_ACTION ")
+            and " action=START_DESTROY_BLOCK " in line
+            and re.search(rf"position={secondary_block_position}(?:\s|$)", line)
+        ]
+        if len(primary_durable_receipts) != 1 or len(secondary_starts) != 1:
+            raise AssertionError(
+                "M3 sequential durable player-actions need one exact prior durable receipt and next START: "
+                f"prior_position={primary_position} next_position={secondary_position} "
+                f"receipts={primary_durable_receipts} next_starts={secondary_starts}"
+            )
+        if primary_durable_receipts[0] >= secondary_starts[0]:
+            raise AssertionError(
+                "M3 prior target's exact durable receipt must precede the next target START"
+            )
     return tuple(evidence)
 
 

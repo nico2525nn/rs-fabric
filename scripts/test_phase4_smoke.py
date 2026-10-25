@@ -1729,7 +1729,17 @@ class SmokeModeSelectionTest(unittest.TestCase):
             for old, new in replacements:
                 line = line.replace(old, new)
             second_lines.append(line)
-        sequence_lines = rust_mutation_lines + second_lines
+        primary_start = (
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=1 "
+            "action=START_DESTROY_BLOCK sequence=10 position=BlockPos{x=-206, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=1"
+        )
+        secondary_start = (
+            "RS_FABRIC_M3_JAVA_PLAYER_ACTION generation=1 "
+            "action=START_DESTROY_BLOCK sequence=13 position=BlockPos{x=-205, y=80, z=388} "
+            "block=minecraft:glass state_id=95 exact_handler=true players=1"
+        )
+        sequence_lines = [primary_start] + rust_mutation_lines + [secondary_start] + second_lines
         expected_sequence = (
             (41, 1, "a" * 64, (-206, 80, 388)),
             (42, 2, "b" * 64, (-205, 80, 388)),
@@ -1741,6 +1751,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 ((-206, 80, 388), (-205, 80, 388)),
             ),
         )
+        reordered_sequence_lines = list(sequence_lines)
+        reordered_sequence_lines.remove(secondary_start)
+        first_durable_receipt = next(
+            index
+            for index, line in enumerate(reordered_sequence_lines)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+            and "position=-206,80,388 " in line
+        )
+        reordered_sequence_lines.insert(first_durable_receipt, secondary_start)
+        with self.assertRaisesRegex(AssertionError, "receipt must precede the next target START"):
+            m3_player_action_durable_commit_sequence_evidence(
+                reordered_sequence_lines,
+                ((-206, 80, 388), (-205, 80, 388)),
+            )
         with self.assertRaisesRegex(AssertionError, "strictly ordered"):
             m3_player_action_durable_commit_sequence_evidence(
                 sequence_lines,
