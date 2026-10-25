@@ -51,7 +51,7 @@
     },
     "integrated_real_minecraft": {
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
-      "result": "completed at M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK; the log contains no Traceback, AssertionError, or ERROR",
+      "result": "completed at M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK; the log contains no Traceback, AssertionError, or ERROR-level message. RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE is the expected successful shutdown marker.",
       "minecraft": "1.20.1",
       "fabric_loader": "0.19.5",
       "fabric_api": "0.92.12+1.20.1",
