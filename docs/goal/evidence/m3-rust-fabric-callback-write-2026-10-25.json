@@ -626,5 +626,14 @@
     "internal_free_space_after_cleanup_gib": 48,
     "external_disk_used": false,
     "tmp_used_for_large_outputs": false
+  },
+  "docs_ledger_followup_review": {
+    "review_recorded_at_utc": "2026-10-25T11:59:03Z",
+    "reviewed_exact_head": "c6bb5d3b5ba50c7107d3303b4ecb92c0c41978b1",
+    "reviewed_tree": "440f1fd36edc41d9107cba57796958f9d9d84436",
+    "actionable_findings": 1,
+    "finding": "VERIFICATION.md described the 2026-10-25T11:42:57Z workspace snapshot as current even though later cleanup had removed the task build outputs.",
+    "resolution": "Label the earlier audit timestamp and record the 2026-10-25T11:55:22Z daemon/target/frontend-build cleanup in the verification ledger.",
+    "final_exact_head_review_required": true
   }
 }
