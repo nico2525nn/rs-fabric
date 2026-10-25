@@ -2,11 +2,13 @@ package dev.rsfabric.frontend;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Prevents persistence of a live Rust-coordinated world tick until its permit is acknowledged.
@@ -33,6 +35,7 @@ public final class M3WorldTimeSaveFence {
         private boolean deferredSave;
         private boolean quarantined;
         private boolean chunkQuarantineReported;
+        private final Set<String> entityFlushReportedDimensions = new HashSet<>();
         private final Set<Object> deferredPlayerSaveIdentities =
                 Collections.newSetFromMap(new IdentityHashMap<>());
         private final List<Object> deferredPlayerSaves = new ArrayList<>();
@@ -165,6 +168,56 @@ public final class M3WorldTimeSaveFence {
         return decision;
     }
 
+    /** Defers entity-chunk serialization until the exact coordinated tick is acknowledged. */
+    public static synchronized SaveDecision beforeEntityChunkSave(Object server) {
+        return beforeWorldPersistence(server);
+    }
+
+    /** Quarantines the server if a direct entity writer bypasses the manager's deferred-unload hook. */
+    public static synchronized SaveDecision beforeDirectEntityChunkWrite(Object server) {
+        SaveDecision decision = beforeWorldPersistence(server);
+        if (decision != SaveDecision.DEFER) {
+            return decision;
+        }
+        State state = STATES.get(server);
+        if (state != null) {
+            quarantine(state, state.pendingSequence, "unmediated-entity-chunk-write-during-world-tick");
+        }
+        return SaveDecision.QUARANTINE;
+    }
+
+    /** Prevents close-time entity flushing from spinning or serializing a rejected tick. */
+    public static synchronized SaveDecision beforeEntityManagerFlush(Object server) {
+        return beforeWorldPersistence(server);
+    }
+
+    /** Records the safe completion of Vanilla's entity storage worker close after its flush was fenced. */
+    public static synchronized void entityWorkerClosed(Object server, String dimension) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || (!state.quarantined && state.pendingSequence == 0)) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_ENTITY_DATA_WORKER_CLOSE_COMPLETE sequence=%d dimension=%s quarantined=%s\n",
+                state.pendingSequence,
+                dimension,
+                state.quarantined);
+    }
+
+    /** Emits one diagnostic when EntityChunkDataAccess.flush is intentionally skipped. */
+    public static synchronized void reportEntityFlushSkipped(Object server, String dimension) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || !state.entityFlushReportedDimensions.add(dimension)) {
+            return;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_ENTITY_MANAGER_FLUSH_SKIPPED sequence=%d dimension=%s reason=%s "
+                        + "worker_close=allowed entity_serialization=blocked%n",
+                state.pendingSequence,
+                dimension,
+                state.quarantined ? "quarantined" : "tick-unacknowledged");
+    }
+
     private static SaveDecision beforeWorldPersistence(Object server) {
         if (server == null) {
             return SaveDecision.ALLOW;
@@ -267,6 +320,36 @@ public final class M3WorldTimeSaveFence {
     public static synchronized long pendingSequence(Object server) {
         State state = server == null ? null : STATES.get(server);
         return state == null ? 0 : state.pendingSequence;
+    }
+
+    /** Stops vanilla's pending-chunk drain loop when those chunks are intentionally quarantined. */
+    public static boolean shouldDelayShutdownForPendingChunks(
+            Object server, BooleanSupplier vanillaShouldDelayShutdown) {
+        if (!isQuarantined(server)) {
+            return vanillaShouldDelayShutdown.getAsBoolean();
+        }
+        long sequence = pendingSequence(server);
+        System.err.printf(
+                "RS_FABRIC_M3_QUARANTINED_SHUTDOWN_CHUNK_DRAIN_SKIPPED sequence=%d "
+                        + "pending_chunks=true chunk_serialization=blocked%n",
+                sequence);
+        return false;
+    }
+
+    /** Skips the final chunk batch-save retry loop after quarantine; individual writes stay blocked. */
+    public static synchronized boolean shouldSkipQuarantinedChunkBatchSave(
+            Object server, boolean flush, String dimension) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || !state.quarantined) {
+            return false;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED sequence=%d flush=%s "
+                        + "dimension=%s chunks=all persistence=blocked%n",
+                state.pendingSequence,
+                flush,
+                dimension);
+        return true;
     }
 
     private static void quarantine(State state, long sequence, String reason) {

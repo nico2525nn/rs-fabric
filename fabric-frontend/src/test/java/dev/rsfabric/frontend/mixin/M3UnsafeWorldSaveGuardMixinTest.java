@@ -96,6 +96,62 @@ final class M3UnsafeWorldSaveGuardMixinTest {
     }
 
     @Test
+    void entityChunkWriterIsCancelledBeforeItCanQueueEntityNbt() {
+        Inject injection = Arrays.stream(EntityChunkDataAccessSaveFenceMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$blockUnacknowledgedEntityChunkWrite"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(injection.method()).contains(
+                "writeChunkData(Lnet/minecraft/world/storage/ChunkDataList;)V"));
+        assertEquals("HEAD", injection.at()[0].value());
+        assertTrue(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
+    void quarantinedEntityFlushIsSkippedWhileDataAccessCloseRemainsEnabled() {
+        Inject flush = Arrays.stream(ServerEntityManagerSaveFenceMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$skipUnsafeEntityFlush"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+        Inject close = Arrays.stream(EntityChunkDataAccessSaveFenceMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$recordEntityWorkerClosed"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(flush.method()).contains("flush()V"));
+        assertEquals("HEAD", flush.at()[0].value());
+        assertTrue(flush.cancellable());
+        assertEquals(1, flush.require());
+        assertEquals(1, flush.expect());
+        assertTrue(Arrays.asList(close.method()).contains("close()V"));
+        assertEquals("RETURN", close.at()[0].value());
+        assertFalse(close.cancellable());
+        assertEquals(1, close.require());
+        assertEquals(1, close.expect());
+    }
+
+    @Test
+    void entityChunkUnloadCannotSerializeWhileItsWorldTickIsUnacknowledged() {
+        Inject injection = Arrays.stream(ServerEntityManagerSaveFenceMixin.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("rsfabric$deferEntityChunkUnload"))
+                .map(method -> method.getAnnotation(Inject.class))
+                .findFirst()
+                .orElseThrow();
+
+        assertTrue(Arrays.asList(injection.method()).contains("trySave(JLjava/util/function/Consumer;)Z"));
+        assertEquals("HEAD", injection.at()[0].value());
+        assertTrue(injection.cancellable());
+        assertEquals(1, injection.require());
+        assertEquals(1, injection.expect());
+    }
+
+    @Test
     void failedExactRegionForceContainsTheErrorAndLetsVanillaFinishShutdownSave() {
         Inject injection = Arrays.stream(ThreadedAnvilChunkStorageSaveGuardMixin.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("rsfabric$waitForM3MarkerRegionWrite"))

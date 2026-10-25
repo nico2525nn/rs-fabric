@@ -86,6 +86,19 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
     }
 
     @Inject(
+            method = "save(Z)V",
+            at = @At("HEAD"),
+            cancellable = true,
+            require = 1,
+            expect = 1)
+    private void rsfabric$skipQuarantinedChunkBatchSave(boolean flush, CallbackInfo callbackInfo) {
+        if (M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
+                world.getServer(), flush, world.getRegistryKey().getValue().toString())) {
+            callbackInfo.cancel();
+        }
+    }
+
+    @Inject(
             method = "save(Lnet/minecraft/world/chunk/Chunk;)Z",
             at = @At("HEAD"),
             cancellable = true,

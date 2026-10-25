@@ -10,6 +10,32 @@ import org.junit.jupiter.api.Test;
 
 final class M3WorldTimeSaveFenceTest {
     @Test
+    void quarantinedPendingChunksDoNotKeepVanillaShutdownDrainingForever() {
+        Object server = new Object();
+        boolean[] vanillaDecisionEvaluated = {false};
+
+        assertTrue(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> true));
+        assertFalse(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> false));
+
+        M3WorldTimeSaveFence.reject(server, 12, "injected-world-writer-failure");
+        assertFalse(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> {
+            vanillaDecisionEvaluated[0] = true;
+            return true;
+        }));
+        assertFalse(vanillaDecisionEvaluated[0]);
+        assertEquals(12, M3WorldTimeSaveFence.pendingSequence(server));
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+
+        Object closingServer = new Object();
+        assertFalse(M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
+                closingServer, true, "minecraft:overworld"));
+        M3WorldTimeSaveFence.reject(closingServer, 13, "shutdown-chunk-save-retry");
+        assertTrue(M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
+                closingServer, true, "minecraft:overworld"));
+        assertEquals(13, M3WorldTimeSaveFence.pendingSequence(closingServer));
+    }
+
+    @Test
     void defersServerAndWorldSavesUntilTheExactTickIsAcknowledgedThenReplaysOnce() {
         Object server = new Object();
 
@@ -28,6 +54,55 @@ final class M3WorldTimeSaveFenceTest {
         M3WorldTimeSaveFence.completeDeferredSave(server);
         assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
         assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void defersEntitySerializationUntilTheExactTickIsAcknowledged() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 17));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforeEntityChunkSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforeEntityManagerFlush(server));
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
+                M3WorldTimeSaveFence.acknowledge(server, 17));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.ALLOW,
+                M3WorldTimeSaveFence.beforeEntityChunkSave(server));
+        M3WorldTimeSaveFence.completeDeferredSave(server);
+        assertFalse(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void quarantinedEntitySerializationStaysBlockedButWorkerCloseCanComplete() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 18));
+        M3WorldTimeSaveFence.reject(server, 18, "injected-entity-state-failure");
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeEntityChunkSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeEntityManagerFlush(server));
+        M3WorldTimeSaveFence.entityWorkerClosed(server, "minecraft:overworld");
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
+    void directEntityWriterBypassingDeferredUnloadQuarantinesTheActiveTick() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 19));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeDirectEntityChunkWrite(server));
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(19, M3WorldTimeSaveFence.pendingSequence(server));
     }
 
     @Test
