@@ -4,7 +4,7 @@ import java.util.Objects;
 
 import net.minecraft.util.math.BlockPos;
 
-/** One-shot routing state for the exact Vanilla world write covered by a forced player-action intent. */
+/** One-shot routing state for exact Vanilla and Fabric callback writes covered by a forced action intent. */
 final class M3PlayerActionBlockWriteIntent {
     enum Route {
         PASS_THROUGH_TO_VANILLA,

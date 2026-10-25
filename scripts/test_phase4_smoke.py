@@ -1300,7 +1300,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
             "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "after=minecraft:air writer=vanilla-setter-adapter",
+            "intermediate_after=minecraft:air intermediate_state_id=0 "
+            "after=minecraft:air after_state_id=0 writer=vanilla-setter-adapter",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
@@ -1811,7 +1812,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
             "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
             "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
-            "after=minecraft:air writer=vanilla-setter-adapter",
+            "intermediate_after=minecraft:air intermediate_state_id=0 "
+            "after=minecraft:air after_state_id=0 writer=vanilla-setter-adapter",
         )
         rust_mutation_lines.insert(
             3,
@@ -1995,12 +1997,53 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "callback=PlayerBlockBreakEvents.AFTER physical_writer=vanilla-server-world "
             "wal_forced_before_write=true"
         )
-        staged_index = next(
+        rust_prepared = (
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=41 revision=1 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 generation=1 "
+            "player_uuid=00000000-0000-0000-0000-000000000004 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass intermediate_after=minecraft:air "
+            "intermediate_state_id=0 after=minecraft:gold_block after_state_id=2091 "
+            "writer=vanilla-setter-plus-fabric-callback"
+        )
+        rust_vanilla = (
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass state_id=95 after=minecraft:air state_id=0 one_shot=true"
+        )
+        rust_callback = (
+            "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 callback=rsfabric:player-block-break-after "
+            "before=minecraft:air state_id=0 after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        java_callback = (
+            "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} callback=rsfabric:player-block-break-after "
+            "before=minecraft:air state_id=0 after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        intent_index = next(
             index
             for index, line in enumerate(gold_lines)
-            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ")
         )
-        gold_lines.insert(staged_index, callback_write)
+        gold_lines.insert(intent_index, rust_prepared)
+        vanilla_index = next(
+            index
+            for index, line in enumerate(gold_lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+            and "phase=vanilla_break " in line
+        )
+        gold_lines.insert(vanilla_index, rust_vanilla)
+        committed_index = next(
+            index
+            for index, line in enumerate(gold_lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+        )
+        gold_lines[committed_index:committed_index] = [rust_callback, java_callback, callback_write]
         self.assertEqual(
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence(
@@ -2026,6 +2069,53 @@ class SmokeModeSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "both writes"):
             m3_player_action_durable_commit_evidence(
                 [line for line in gold_lines if line != callback_write],
+                expected_result_block="minecraft:gold_block",
+            )
+        for invalid_lines, reason in (
+            (
+                [line for line in gold_lines if line != rust_callback],
+                "exact Rust and Java grants",
+            ),
+            (
+                [
+                    line.replace("callback=rsfabric:player-block-break-after", "callback=modded:forged")
+                    if line == rust_callback
+                    else line
+                    for line in gold_lines
+                ],
+                "malformed or noncanonical",
+            ),
+            (
+                [
+                    line.replace("epoch=00000000-0000-0000-0000-000000000002", "epoch=00000000-0000-0000-0000-000000000009")
+                    if line == java_callback
+                    else line
+                    for line in gold_lines
+                ],
+                "detached from the exact forced world transaction",
+            ),
+            (
+                [
+                    line.replace("after=minecraft:gold_block state_id=2091", "after=minecraft:gold_block state_id=2092")
+                    if line == rust_callback
+                    else line
+                    for line in gold_lines
+                ],
+                "detached from the exact forced world transaction",
+            ),
+        ):
+            with self.subTest(invalid_callback_evidence=reason), self.assertRaisesRegex(AssertionError, reason):
+                m3_player_action_durable_commit_evidence(
+                    invalid_lines,
+                    expected_result_block="minecraft:gold_block",
+                )
+        callback_reordered = list(gold_lines)
+        callback_reordered.remove(rust_callback)
+        callback_write_index = callback_reordered.index(callback_write)
+        callback_reordered.insert(callback_write_index + 1, rust_callback)
+        with self.assertRaisesRegex(AssertionError, "Vanilla/event order"):
+            m3_player_action_durable_commit_evidence(
+                callback_reordered,
                 expected_result_block="minecraft:gold_block",
             )
 

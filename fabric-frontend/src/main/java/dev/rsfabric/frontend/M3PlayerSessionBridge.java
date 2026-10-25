@@ -46,6 +46,8 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.playerActionWorldWriteFailure";
     private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
             "rsfabric.m3.rustPlayerActionMutation";
+    private static final String PLAYER_BLOCK_BREAK_CALLBACK_ID =
+            "rsfabric:player-block-break-after";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
     private static final String INJECT_BIND_SETUP_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
@@ -140,6 +142,7 @@ public final class M3PlayerSessionBridge {
             int.class,
             String.class,
             int.class,
+            int.class,
             boolean.class,
             boolean.class,
             boolean.class);
@@ -153,6 +156,21 @@ public final class M3PlayerSessionBridge {
             int.class,
             int.class,
             int.class,
+            String.class,
+            int.class,
+            String.class,
+            int.class);
+    private static final Method AUTHORIZE_RUST_PLAYER_ACTION_CALLBACK_WORLD_WRITE = bridgeMethod(
+            "authorizeM3RustPlayerActionCallbackWorldWrite",
+            Object.class,
+            long.class,
+            String.class,
+            String.class,
+            String.class,
+            int.class,
+            int.class,
+            int.class,
+            String.class,
             String.class,
             int.class,
             String.class,
@@ -702,7 +720,7 @@ public final class M3PlayerSessionBridge {
         return true;
     }
 
-    /** One-shot physical adapter check for the exact durable Glass-to-Air transition. */
+    /** One-shot physical adapter check for each exact durable transition in the action. */
     public static boolean allowDurablePlayerActionBlockWrite(
             net.minecraft.world.World candidateWorld, BlockPos position, BlockState nextState) {
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
@@ -802,6 +820,52 @@ public final class M3PlayerSessionBridge {
                 rejectPlayerActionWriteIntent(server, "rust-world-write-authorization-rejected");
                 return false;
             }
+        }
+        if (fabricCallbackWrite && pendingRustPlayerActionMutationActive) {
+            long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+            String dimension = server.getOverworld().getRegistryKey().getValue().toString();
+            String beforeBlockId = Registries.BLOCK.getId(currentState.getBlock()).toString();
+            String afterBlockId = Registries.BLOCK.getId(nextState.getBlock()).toString();
+            boolean authorized;
+            try {
+                authorized = Boolean.TRUE.equals(invoke(
+                        AUTHORIZE_RUST_PLAYER_ACTION_CALLBACK_WORLD_WRITE,
+                        server,
+                        tickSequence,
+                        transaction.worldId().toString(),
+                        transaction.epoch().toString(),
+                        dimension,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ(),
+                        PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                        beforeBlockId,
+                        currentStateId,
+                        afterBlockId,
+                        nextStateId));
+            } catch (ReflectiveOperationException error) {
+                rejectPlayerActionWriteIntent(server, "rust-callback-world-write-authorization-bridge-failed");
+                throw new IllegalStateException(
+                        "M3 Rust callback world write authorization could not reach native authority", error);
+            }
+            if (!authorized) {
+                rejectPlayerActionWriteIntent(server, "rust-callback-world-write-authorization-rejected");
+                return false;
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=%d world_id=%s epoch=%s "
+                            + "dimension=%s position=%s callback=%s before=%s state_id=%d "
+                            + "after=%s state_id=%d one_shot=true%n",
+                    tickSequence,
+                    transaction.worldId(),
+                    transaction.epoch(),
+                    dimension,
+                    position,
+                    PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                    beforeBlockId,
+                    currentStateId,
+                    afterBlockId,
+                    nextStateId);
         }
         if (fabricCallbackWrite) {
             writeIntent.consumeFabricCallbackWrite();
@@ -950,11 +1014,14 @@ public final class M3PlayerSessionBridge {
 
     private static boolean isEligibleRustPlayerActionMutation(
             ServerPlayerEntity player, M3PlayerActionTransaction transaction) {
+        boolean resultIsSupported = transaction != null
+                && ("minecraft:air".equals(transaction.resultBlock())
+                        || ("minecraft:gold_block".equals(transaction.resultBlock())
+                                && Boolean.getBoolean("rsfabric.m3.playerFabricModMutationProbe")));
         return Boolean.getBoolean(RUST_PLAYER_ACTION_MUTATION_PROPERTY)
                 && Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 && player != null
-                && transaction != null
-                && "minecraft:air".equals(transaction.resultBlock())
+                && resultIsSupported
                 && player.getMainHandStack().isEmpty()
                 && player.getOffHandStack().isEmpty()
                 && player.interactionManager.getGameMode() == GameMode.SURVIVAL;
@@ -1076,6 +1143,7 @@ public final class M3PlayerSessionBridge {
                     transaction.packetSequence(),
                     observedTargetBlockId,
                     observedTargetStateId,
+                    rustPlayerActionResultStateId(transaction.resultBlock()),
                     player.getMainHandStack().isEmpty(),
                     player.getOffHandStack().isEmpty(),
                     player.interactionManager.getGameMode() == GameMode.SURVIVAL);
@@ -1087,6 +1155,15 @@ public final class M3PlayerSessionBridge {
             M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-mutation-bridge-failed");
             throw new IllegalStateException("M3 player-action mutation could not reach Rust", error);
         }
+    }
+
+    private static int rustPlayerActionResultStateId(String resultBlockId) {
+        return switch (resultBlockId) {
+            case "minecraft:air" -> 0;
+            case "minecraft:gold_block" -> Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState());
+            default -> throw new IllegalArgumentException(
+                    "M3 Rust player-action result block is outside the exact allowlist: " + resultBlockId);
+        };
     }
 
     static long requireM3PlayerActionWorldCommitRevision(Object result) {

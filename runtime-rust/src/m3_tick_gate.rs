@@ -71,6 +71,7 @@ struct ActivePlayerActionWorldExpectation {
 struct RustPlayerActionWorldMutationInput {
     before_block_id: String,
     before_block_state_id: i32,
+    result_block_state_id: i32,
     main_hand_empty: bool,
     off_hand_empty: bool,
     survival_mode: bool,
@@ -420,7 +421,10 @@ impl<'world> M3TickGate<'world> {
                 .is_some_and(|permit| permit.sequence() == tick_sequence);
         let valid_identity = observation.world_id == state.coordinator.world_id()
             && state.coordinator.epoch() == Some(observation.epoch)
-            && observation.result_block_id == "minecraft:air";
+            && matches!(
+                observation.result_block_id.as_str(),
+                "minecraft:air" | "minecraft:gold_block"
+            );
         let previous_revision_is_durable =
             state.last_world_revision == state.last_durable_world_revision;
         if !self.require_rust_player_action_world_mutation
@@ -576,6 +580,7 @@ impl<'world> M3TickGate<'world> {
         main_hand_empty: bool,
         off_hand_empty: bool,
         survival_mode: bool,
+        result_block_state_id: i32,
     ) -> Result<u64, TickGateFault> {
         self.begin_player_action_world_commit_inner(
             tick_sequence,
@@ -592,6 +597,7 @@ impl<'world> M3TickGate<'world> {
                 main_hand_empty,
                 off_hand_empty,
                 survival_mode,
+                result_block_state_id,
             }),
         )
     }
@@ -641,7 +647,10 @@ impl<'world> M3TickGate<'world> {
         }
         if mutation_input.is_some()
             && (!self.require_rust_player_action_world_mutation
-                || expectation.result_block_id() != "minecraft:air")
+                || !matches!(
+                    expectation.result_block_id(),
+                    "minecraft:air" | "minecraft:gold_block"
+                ))
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldSnapshot);
             self.wake.notify_all();
@@ -690,6 +699,7 @@ impl<'world> M3TickGate<'world> {
                 input.off_hand_empty,
                 input.survival_mode,
                 expectation.result_block_id(),
+                input.result_block_state_id,
                 commit_revision,
             );
             if prepared.is_err() {
@@ -760,6 +770,68 @@ impl<'world> M3TickGate<'world> {
                     epoch,
                     dimension,
                     position,
+                    before_block_id,
+                    before_block_state_id,
+                    after_block_id,
+                    after_block_state_id,
+                )
+                .map_err(|_| TickGateFault::InvalidWorldCommitReceipt)
+        })();
+        if let Err(fault) = result {
+            fail_gate(&mut state, fault);
+            self.wake.notify_all();
+            return Err(fault);
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_rust_player_action_callback_world_write(
+        &self,
+        tick_sequence: u64,
+        world_id: Uuid,
+        epoch: Uuid,
+        dimension: &str,
+        position: (i32, i32, i32),
+        callback_id: &str,
+        before_block_id: &str,
+        before_block_state_id: i32,
+        after_block_id: &str,
+        after_block_state_id: i32,
+    ) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let result = (|| {
+            let permit = state
+                .permit
+                .as_ref()
+                .ok_or(TickGateFault::WorldCommitReceiptOutsideActiveTick)?;
+            let active = state
+                .active_player_action
+                .as_ref()
+                .filter(|active| {
+                    active.tick_sequence == tick_sequence && active.rust_world_mutation
+                })
+                .ok_or(TickGateFault::InvalidWorldCommitReceipt)?;
+            if !state.tick_started
+                || !state.transaction_taken
+                || permit.sequence() != tick_sequence
+                || permit.world_id() != world_id
+                || permit.epoch() != epoch
+                || active.expectation.world_id() != world_id
+                || active.expectation.epoch() != epoch
+                || active.expectation.result_block_id() != "minecraft:gold_block"
+            {
+                return Err(TickGateFault::InvalidWorldCommitReceipt);
+            }
+            state
+                .world_block_authority
+                .authorize_pending_callback_write(
+                    tick_sequence,
+                    world_id,
+                    epoch,
+                    dimension,
+                    position,
+                    callback_id,
                     before_block_id,
                     before_block_state_id,
                     after_block_id,
@@ -2369,6 +2441,7 @@ mod tests {
                 true,
                 true,
                 true,
+                0,
             )
             .unwrap();
         gate.authorize_rust_player_action_world_write(
@@ -2572,6 +2645,7 @@ mod tests {
                 true,
                 true,
                 true,
+                0,
             )
             .unwrap();
         assert_eq!(revision, 1);
@@ -2619,6 +2693,128 @@ mod tests {
         assert_eq!(applied.after_block(), ("minecraft:air", 0));
         gate.record_world_durable_receipt(applied).unwrap();
         assert_eq!(gate.world_revision(), 1);
+        assert_eq!(gate.durable_world_revision(), 1);
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn rust_player_action_callback_write_requires_the_exact_second_rust_grant_before_gold_receipt()
+    {
+        let directory = TestDirectory::new("m3-rust-player-callback-write-grant");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-player-callback-write-grant").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let player_uuid = Uuid::from_u128(5);
+        let position = (-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt(
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            M3PlayerActionResult::GoldBlock,
+            true,
+        )
+        .unwrap();
+        let expectation = observe_player_action_pair(&mut tracker, player_uuid, position, 33, 34);
+        gate.register_player_action_world_expectation(expectation.clone())
+            .unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        gate.observe_player_action_start(
+            sequence,
+            M3PlayerActionStartObservation {
+                world_id: gate.world_id(),
+                epoch: gate.epoch().unwrap(),
+                operation_sequence: expectation.operation_sequence(),
+                idempotency_key: expectation.idempotency_key(),
+                session_generation: 7,
+                player_uuid,
+                dimension: "minecraft:overworld".into(),
+                position,
+                start_packet_sequence: expectation.start_packet_sequence(),
+                result_block_id: "minecraft:gold_block".into(),
+                block_id: "minecraft:glass".into(),
+                block_state_id: 21,
+            },
+        )
+        .unwrap();
+        let revision = gate
+            .begin_rust_player_action_world_mutation(
+                sequence,
+                expectation.operation_sequence(),
+                expectation.idempotency_key(),
+                7,
+                player_uuid,
+                position,
+                expectation.start_packet_sequence(),
+                expectation.completion_packet_sequence(),
+                "minecraft:glass".into(),
+                21,
+                true,
+                true,
+                true,
+                2_091,
+            )
+            .unwrap();
+        assert_eq!(revision, 1);
+
+        gate.authorize_rust_player_action_world_write(
+            sequence,
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            "minecraft:overworld",
+            position,
+            "minecraft:glass",
+            21,
+            "minecraft:air",
+            0,
+        )
+        .unwrap();
+        gate.authorize_rust_player_action_callback_world_write(
+            sequence,
+            gate.world_id(),
+            gate.epoch().unwrap(),
+            "minecraft:overworld",
+            position,
+            crate::m3_world_mutation::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+            "minecraft:air",
+            0,
+            "minecraft:gold_block",
+            2_091,
+        )
+        .unwrap();
+
+        record_player_action_snapshot_at_result(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+        tracker
+            .confirm_world_snapshot(&gate.last_world_snapshot().unwrap())
+            .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2_091,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(&gate, sequence);
+
+        assert!(gate.acknowledge_tick(sequence, 1));
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(receipt.after_block(), ("minecraft:gold_block", 2_091));
+        gate.record_world_durable_receipt(receipt).unwrap();
         assert_eq!(gate.durable_world_revision(), 1);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());

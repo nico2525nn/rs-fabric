@@ -4,6 +4,7 @@ use crate::m3_world_commit::M3WorldCommitReceipt;
 
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 const MAX_RESOURCE_KEY_BYTES: usize = 256;
+pub(crate) const M3_PLAYER_BLOCK_BREAK_CALLBACK_ID: &str = "rsfabric:player-block-break-after";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct M3PlayerActionStartObservation {
@@ -39,6 +40,7 @@ pub(crate) struct M3WorldBlockMutation {
     pub(crate) operation_sequence: u64,
     pub(crate) idempotency_key: Uuid,
     pub(crate) before: M3WorldBlockState,
+    pub(crate) vanilla_after: M3WorldBlockState,
     pub(crate) after: M3WorldBlockState,
 }
 
@@ -64,6 +66,7 @@ pub(crate) struct M3WorldBlockAuthority {
     start_state: Option<M3WorldBlockState>,
     pending: Option<M3WorldBlockMutation>,
     write_authorized: bool,
+    callback_write_authorized: bool,
 }
 
 impl M3WorldBlockAuthority {
@@ -85,7 +88,10 @@ impl M3WorldBlockAuthority {
         validate_block_state(&observation.block_id, observation.block_state_id)?;
         if observation.dimension != "minecraft:overworld"
             || observation.start_packet_sequence == u32::MAX
-            || observation.result_block_id != "minecraft:air"
+            || !matches!(
+                observation.result_block_id.as_str(),
+                "minecraft:air" | "minecraft:gold_block"
+            )
         {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
@@ -143,6 +149,7 @@ impl M3WorldBlockAuthority {
         off_hand_empty: bool,
         survival_mode: bool,
         result_block_id: &str,
+        result_block_state_id: i32,
         revision: u64,
     ) -> Result<M3WorldBlockMutation, M3WorldMutationError> {
         if self.pending.is_some() {
@@ -171,10 +178,17 @@ impl M3WorldBlockAuthority {
             && before.block_state_id == before_block_state_id
             && before.block_id == "minecraft:glass"
             && before.block_state_id > 0
+            && start.result_block_id == result_block_id
             && main_hand_empty
             && off_hand_empty
             && survival_mode
-            && result_block_id == "minecraft:air"
+            && matches!(result_block_id, "minecraft:air" | "minecraft:gold_block")
+            && (0..=1_048_575).contains(&result_block_state_id)
+            && if result_block_id == "minecraft:air" {
+                result_block_state_id == 0
+            } else {
+                result_block_state_id > 0
+            }
             && revision
                 == before
                     .revision
@@ -184,6 +198,14 @@ impl M3WorldBlockAuthority {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
 
+        let vanilla_after = M3WorldBlockState {
+            world_id: before.world_id,
+            dimension: before.dimension.clone(),
+            position: before.position,
+            block_id: "minecraft:air".into(),
+            block_state_id: 0,
+            revision,
+        };
         let mutation = M3WorldBlockMutation {
             tick_sequence,
             epoch: start.epoch,
@@ -191,17 +213,19 @@ impl M3WorldBlockAuthority {
             operation_sequence,
             idempotency_key,
             before: before.clone(),
+            vanilla_after,
             after: M3WorldBlockState {
                 world_id: before.world_id,
                 dimension: before.dimension.clone(),
                 position: before.position,
-                block_id: "minecraft:air".into(),
-                block_state_id: 0,
+                block_id: result_block_id.to_owned(),
+                block_state_id: result_block_state_id,
                 revision,
             },
         };
         self.pending = Some(mutation.clone());
         self.write_authorized = false;
+        self.callback_write_authorized = false;
         Ok(mutation)
     }
 
@@ -230,13 +254,52 @@ impl M3WorldBlockAuthority {
             || pending.before.position != position
             || pending.before.block_id != before_block_id
             || pending.before.block_state_id != before_block_state_id
+            || pending.vanilla_after.block_id != after_block_id
+            || pending.vanilla_after.block_state_id != after_block_state_id
+            || self.start_state.as_ref() != Some(&pending.before)
+        {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
+        self.write_authorized = true;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn authorize_pending_callback_write(
+        &mut self,
+        tick_sequence: u64,
+        world_id: Uuid,
+        epoch: Uuid,
+        dimension: &str,
+        position: (i32, i32, i32),
+        callback_id: &str,
+        before_block_id: &str,
+        before_block_state_id: i32,
+        after_block_id: &str,
+        after_block_state_id: i32,
+    ) -> Result<(), M3WorldMutationError> {
+        let pending = self
+            .pending
+            .as_ref()
+            .ok_or(M3WorldMutationError::ReceiptMismatch)?;
+        if !self.write_authorized
+            || self.callback_write_authorized
+            || callback_id != M3_PLAYER_BLOCK_BREAK_CALLBACK_ID
+            || pending.after.block_id != "minecraft:gold_block"
+            || pending.tick_sequence != tick_sequence
+            || pending.before.world_id != world_id
+            || pending.epoch != epoch
+            || pending.before.dimension != dimension
+            || pending.before.position != position
+            || pending.vanilla_after.block_id != before_block_id
+            || pending.vanilla_after.block_state_id != before_block_state_id
             || pending.after.block_id != after_block_id
             || pending.after.block_state_id != after_block_state_id
             || self.start_state.as_ref() != Some(&pending.before)
         {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
-        self.write_authorized = true;
+        self.callback_write_authorized = true;
         Ok(())
     }
 
@@ -268,7 +331,9 @@ impl M3WorldBlockAuthority {
                     pending.after.block_id.as_str(),
                     pending.after.block_state_id,
                 );
-        if !matches {
+        let callback_authorization_matches =
+            pending.after.block_id != "minecraft:gold_block" || self.callback_write_authorized;
+        if !matches || !callback_authorization_matches {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
         self.current = Some(pending.after.clone());
@@ -276,6 +341,7 @@ impl M3WorldBlockAuthority {
         self.start = None;
         self.start_state = None;
         self.write_authorized = false;
+        self.callback_write_authorized = false;
         Ok(())
     }
 
@@ -338,6 +404,7 @@ impl M3WorldBlockAuthority {
         self.start_state = None;
         self.pending = None;
         self.write_authorized = false;
+        self.callback_write_authorized = false;
         Ok(())
     }
 
@@ -458,6 +525,34 @@ mod tests {
                 true,
                 true,
                 "minecraft:air",
+                0,
+                1,
+            )
+            .unwrap()
+    }
+
+    fn prepare_callback(authority: &mut M3WorldBlockAuthority) -> super::M3WorldBlockMutation {
+        let mut start = observation();
+        start.result_block_id = "minecraft:gold_block".into();
+        authority.observe_player_action_start(start, 0).unwrap();
+        authority
+            .prepare_vanilla_glass_break(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                7,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:gold_block",
+                2_091,
                 1,
             )
             .unwrap()
@@ -492,10 +587,26 @@ mod tests {
                 mutation.before.position,
                 &mutation.before.block_id,
                 mutation.before.block_state_id,
-                &mutation.after.block_id,
-                mutation.after.block_state_id,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
             )
             .unwrap();
+        if mutation.after.block_id == "minecraft:gold_block" {
+            authority
+                .authorize_pending_callback_write(
+                    mutation.tick_sequence,
+                    mutation.before.world_id,
+                    mutation.epoch,
+                    &mutation.before.dimension,
+                    mutation.before.position,
+                    super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                    &mutation.vanilla_after.block_id,
+                    mutation.vanilla_after.block_state_id,
+                    &mutation.after.block_id,
+                    mutation.after.block_state_id,
+                )
+                .unwrap();
+        }
         authority
             .record_applied_receipt(&receipt(mutation))
             .unwrap();
@@ -514,6 +625,208 @@ mod tests {
 
         commit(&mut authority, &mutation);
         assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn callback_result_requires_ordered_exact_rust_write_grants_before_commit() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mutation = prepare_callback(&mut authority);
+
+        assert_eq!(mutation.vanilla_after.block_id, "minecraft:air");
+        assert_eq!(mutation.after.block_id, "minecraft:gold_block");
+        assert_eq!(mutation.after.block_state_id, 2_091);
+        assert_eq!(
+            authority.authorize_pending_callback_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            ),
+            Err(M3WorldMutationError::ReceiptMismatch),
+            "callback cannot authorize a write before Vanilla's exact Glass-to-Air write"
+        );
+
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+            )
+            .unwrap();
+        assert_eq!(
+            authority.record_applied_receipt(&receipt(&mutation)),
+            Err(M3WorldMutationError::ReceiptMismatch),
+            "the final callback result cannot commit without a callback write grant"
+        );
+        for (sequence, callback_id, before_id, before_state, after_id, after_state) in [
+            (
+                mutation.tick_sequence + 1,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                "minecraft:air",
+                0,
+                "minecraft:gold_block",
+                2_091,
+            ),
+            (
+                mutation.tick_sequence,
+                "modded:forged-callback",
+                "minecraft:air",
+                0,
+                "minecraft:gold_block",
+                2_091,
+            ),
+            (
+                mutation.tick_sequence,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                "minecraft:gold_block",
+                2_091,
+            ),
+            (
+                mutation.tick_sequence,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                "minecraft:air",
+                0,
+                "minecraft:gold_block",
+                0,
+            ),
+        ] {
+            assert_eq!(
+                authority.authorize_pending_callback_write(
+                    sequence,
+                    mutation.before.world_id,
+                    mutation.epoch,
+                    &mutation.before.dimension,
+                    mutation.before.position,
+                    callback_id,
+                    before_id,
+                    before_state,
+                    after_id,
+                    after_state,
+                ),
+                Err(M3WorldMutationError::ReceiptMismatch)
+            );
+        }
+        for (world_id, epoch, dimension, position) in [
+            (
+                Uuid::from_u128(44),
+                mutation.epoch,
+                mutation.before.dimension.as_str(),
+                mutation.before.position,
+            ),
+            (
+                mutation.before.world_id,
+                Uuid::from_u128(45),
+                mutation.before.dimension.as_str(),
+                mutation.before.position,
+            ),
+            (
+                mutation.before.world_id,
+                mutation.epoch,
+                "minecraft:the_nether",
+                mutation.before.position,
+            ),
+            (
+                mutation.before.world_id,
+                mutation.epoch,
+                mutation.before.dimension.as_str(),
+                (POSITION.0 + 1, POSITION.1, POSITION.2),
+            ),
+        ] {
+            assert_eq!(
+                authority.authorize_pending_callback_write(
+                    mutation.tick_sequence,
+                    world_id,
+                    epoch,
+                    dimension,
+                    position,
+                    super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                    &mutation.vanilla_after.block_id,
+                    mutation.vanilla_after.block_state_id,
+                    &mutation.after.block_id,
+                    mutation.after.block_state_id,
+                ),
+                Err(M3WorldMutationError::ReceiptMismatch)
+            );
+        }
+        authority
+            .authorize_pending_callback_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            )
+            .unwrap();
+        assert_eq!(
+            authority.authorize_pending_callback_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                super::M3_PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+                &mutation.after.block_id,
+                mutation.after.block_state_id,
+            ),
+            Err(M3WorldMutationError::ReceiptMismatch),
+            "the callback grant is single-use"
+        );
+        authority
+            .record_applied_receipt(&receipt(&mutation))
+            .unwrap();
+        assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn callback_result_rejects_a_state_id_outside_the_registry_bound() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mut start = observation();
+        start.result_block_id = "minecraft:gold_block".into();
+        authority.observe_player_action_start(start, 0).unwrap();
+
+        assert_eq!(
+            authority.prepare_vanilla_glass_break(
+                9,
+                Uuid::from_u128(8),
+                1,
+                Uuid::from_u128(3),
+                4,
+                Uuid::from_u128(5),
+                POSITION,
+                6,
+                7,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:gold_block",
+                1_048_576,
+                1,
+            ),
+            Err(M3WorldMutationError::UnsupportedTransition)
+        );
     }
 
     #[test]
@@ -553,6 +866,7 @@ mod tests {
                 true,
                 true,
                 "minecraft:air",
+                0,
                 2,
             )
             .unwrap();
@@ -623,6 +937,7 @@ mod tests {
                 off_empty,
                 survival,
                 after,
+                if after == "minecraft:air" { 0 } else { 2_091 },
                 revision,
             )
         };
