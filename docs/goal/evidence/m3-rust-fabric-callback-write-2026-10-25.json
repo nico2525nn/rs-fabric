@@ -634,6 +634,52 @@
     "actionable_findings": 1,
     "finding": "VERIFICATION.md described the 2026-10-25T11:42:57Z workspace snapshot as current even though later cleanup had removed the task build outputs.",
     "resolution": "Label the earlier audit timestamp and record the 2026-10-25T11:55:22Z daemon/target/frontend-build cleanup in the verification ledger.",
-    "final_exact_head_review_required": true
+    "final_exact_head_review_required": false,
+    "score_out_of_10": 8
+  },
+  "final_docs_head_review": {
+    "reviewed_exact_head": "cb9fb217f454a3e2bdd3d0c46f3206a5e1db06c2",
+    "reviewed_tree": "a06fbcdcce97337ee734184920c996437c097839",
+    "base_commit": "94cb6eb1deeb0de2bc4e8f77df88bf7b506dffe2",
+    "score_out_of_10": 9,
+    "actionable_findings": 0,
+    "finding_resolution": "Historical 11:42:57Z audit and 11:55:22Z cleanup are explicitly distinguished.",
+    "recommendation": "merge; final tree was merged unchanged",
+    "reviewed_on_utc_date": "2026-10-25",
+    "review_result_recorded_at_utc": "2026-10-25T12:06:49Z"
+  },
+  "post_merge": {
+    "merged_at_utc": "2026-10-25T12:04:36Z",
+    "merge_commit": "db48efaebca70cd7c2531a4885c1e4ba9b2d84a3",
+    "merge_parent": "94cb6eb1deeb0de2bc4e8f77df88bf7b506dffe2",
+    "merge_tree": "a06fbcdcce97337ee734184920c996437c097839",
+    "reviewed_pr_head": "cb9fb217f454a3e2bdd3d0c46f3206a5e1db06c2",
+    "reviewed_pr_tree": "a06fbcdcce97337ee734184920c996437c097839",
+    "merge_tree_matches_reviewed_pr_tree": true,
+    "repository_visibility": "private",
+    "actions_run": false,
+    "feature_worktree_removed": true,
+    "local_feature_branch_deleted": true,
+    "remote_feature_branch_deleted": true
+  },
+  "post_merge_workspace_audit": {
+    "captured_at_utc": "2026-10-25T12:06:49Z",
+    "internal_root": "/home/nico/dev",
+    "registered_worktrees": 16,
+    "dirty_worktrees": 13,
+    "dirty_status_entries": 294,
+    "outside_internal_root": 0,
+    "stale_worktree_records": 0,
+    "implementation_worktree_and_branches_removed": true,
+    "docs_ledger_worktree": "/home/nico/dev/rs-fabric-pr193-merge-ledger",
+    "docs_ledger_worktree_clean_at_capture": true,
+    "cargo_target_contents_removed_gib_reported": 4.0,
+    "frontend_build_removed_mib_reported": 19,
+    "evidence_log_directory_retained_mib_reported": 6.2,
+    "internal_disk_free_reported_by_df": "49G",
+    "shared_internal_tmpdir_mib_reported": 24,
+    "shared_tmpdir_artifacts": "unrelated prior Phase 8 and observation artifacts, preserved",
+    "external_disk_used": false,
+    "large_outputs_written_to_tmp": false
   }
 }
