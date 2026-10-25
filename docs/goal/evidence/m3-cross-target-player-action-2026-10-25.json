@@ -127,7 +127,7 @@
     "M4 through M12, including release acceptance, remain open."
   ],
   "review": {
-    "independent_exact_head_review": "initial head failed with three findings; test and ledger fixes are pushed, and the successor exact head is awaiting review",
+    "independent_exact_head_review": "final exact head c212ca89d13b303faaf4445d0a758923ced9a852 passed at 8/10 with zero actionable findings and was merged with the reviewed tree unchanged",
     "review_history": [
       {
         "head": "044d2540ae152740aa75c08804d7d1e131997686",
@@ -140,7 +140,16 @@
           "P2: root PLAN2 filesystem mode 777 was described as Git mode 100755",
           "P3: status and PR body said both commits although three commits existed"
         ],
-        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e. Docs commit 417b6540 removed the stale commit-count wording and attempted to distinguish the modes, but still claimed a Git mode for the untracked root file; docs commit 088b5122 removes that invalid claim and records the file as untracked with filesystem mode 777. The PR body was updated. This superseded head is not approved for merge."
+        "resolution": "The receipt-required tracker tests are in test-only commit e5e93c4e. Docs commit 417b6540 removed the stale commit-count wording and attempted to distinguish the modes, but still claimed a Git mode for the untracked root file; docs commit 088b5122 removes that invalid claim and records the file as untracked with filesystem mode 777. The PR body was updated. This superseded head was not approved for merge."
+      },
+      {
+        "head": "c212ca89d13b303faaf4445d0a758923ced9a852",
+        "tree": "e11c2ebce6b19d3ad573ffbfd94a0be13de2affa",
+        "base": "3f1776665b00cfe651897166126ab5156dcec380",
+        "score_out_of_10": 8,
+        "actionable_findings": 0,
+        "findings": [],
+        "resolution": "Final strict review passed. PR #184 was squash-merged as 21050e8de7602036b1b901152435d2ddcb7bcba5; the merge tree matches the reviewed tree."
       }
     ],
     "manual_github_actions_dispatch": false,
@@ -157,7 +166,18 @@
       "base_branch": "main",
       "base_commit": "3f1776665b00cfe651897166126ab5156dcec380",
       "automatic_checks_reported": 0,
-      "branch_actions_runs_reported": 0
+      "branch_actions_runs_reported": 0,
+      "commit_count": 9,
+      "all_commits_include_skip_ci": true,
+      "final_reviewed_head": "c212ca89d13b303faaf4445d0a758923ced9a852",
+      "final_reviewed_tree": "e11c2ebce6b19d3ad573ffbfd94a0be13de2affa",
+      "final_review_score_out_of_10": 8,
+      "final_review_actionable_findings": 0,
+      "state_after_merge": "MERGED",
+      "merge_commit": "21050e8de7602036b1b901152435d2ddcb7bcba5",
+      "merge_tree": "e11c2ebce6b19d3ad573ffbfd94a0be13de2affa",
+      "merge_tree_matches_reviewed_tree": true,
+      "merged_at_utc": "2026-10-25T01:15:33Z"
     }
   },
   "workspace_audit": {
@@ -183,5 +203,35 @@
     "shared_cache_approx": "4.4 GiB",
     "local_available_space_approx": "51 GiB",
     "feature_worktree_after_cleanup_approx": "8.3 MiB"
+  },
+  "post_merge_workspace_audit": {
+    "captured_at_utc": "2026-10-25T01:19:05Z",
+    "main_commit": "21050e8de7602036b1b901152435d2ddcb7bcba5",
+    "origin_main_commit": "21050e8de7602036b1b901152435d2ddcb7bcba5",
+    "registered_worktrees": 16,
+    "dirty_worktrees": 13,
+    "status_entries": 285,
+    "clean_worktrees": 3,
+    "all_registered_worktrees_under_local_dev": true,
+    "pr184_worktree_removed": true,
+    "pr184_local_branch_removed": true,
+    "pr184_github_branch_removed": true,
+    "pr184_stale_remote_tracking_ref_at_audit": "origin/goal/m3-cross-target-player-action -> c212ca89d13b303faaf4445d0a758923ced9a852",
+    "pr184_stale_remote_tracking_ref_pruned_at_utc": "2026-10-25T01:26:35Z",
+    "pr184_remote_prune_followup_dry_run_clean": true,
+    "current_ledger_worktree": "/home/nico/dev/rs-fabric-m3-pr184-postmerge-evidence",
+    "root_plan_files_preserved_untracked": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "root_plan2_matches_master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "project_build_outputs_in_rs_fabric_worktrees": "No Cargo target, Gradle build output, or worktree .gradle directories remain.",
+    "task_cargo_target": "4.3 GiB cleaned after verification.",
+    "retained_task_logs": "/home/nico/dev/rs-fabric-cache/goal-m3-cross-target-logs",
+    "shared_local_cache_approx": "4.4 GiB",
+    "local_available_space_approx": "51 GiB",
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "former_external_volume_mounted": false,
+    "large_tmp_output": false
   }
 }
