@@ -3817,9 +3817,9 @@ Post-merge cleanup used only `/home/nico/dev` on internal NVMe (`/dev/nvme0n1p2`
 
 PR #186 closes only this bounded M3 sequential player-action persistence slice. The live scenario has one offline test identity and two adjacent Survival Glass-to-Air actions. Java remains the physical region writer; the test does not establish production Rust MCA writes, power-loss behavior, normal Rust Only/Hybrid selection, broad Fabric/Mixin/Create compatibility, complete M3 acceptance, or any M4–M12 acceptance condition.
 
-## M3 pre-mutation physical world-writer failure and same-world recovery — private PR #189 candidate — 2026-10-25
+## M3 pre-mutation physical world-writer failure and same-world recovery — initial candidate capture — 2026-10-25
 
-Product source commit `1700f7f77329be990945f977af0c633147896e0c` / tree `b8347280edb1d8b781589585003cdeb4dc24b738` is isolated on `goal/m3-world-write-failure`, based on `main` `e04bc8aa4778a919711c200772efb1d0c2823170`. Private PR [#189](https://github.com/nico2525nn/rs-fabric/pull/189) is open and unmerged. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); root `PLAN2.md` and `docs/goal/MASTER_PLAN.md` still match (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`). No architecture decision changed.
+This section preserves the initial candidate state before the entity-region review fix. At this capture, product source commit `1700f7f77329be990945f977af0c633147896e0c` / tree `b8347280edb1d8b781589585003cdeb4dc24b738` was isolated on `goal/m3-world-write-failure`, based on `main` `e04bc8aa4778a919711c200772efb1d0c2823170`, and private PR [#189](https://github.com/nico2525nn/rs-fabric/pull/189) was open and unmerged. This snapshot predates the entity fence, final strict review, and merge recorded below. `PLAN.md` remains the architecture source and is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d`); root `PLAN2.md` and `docs/goal/MASTER_PLAN.md` still match (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`). No architecture decision changed.
 
 ### Root cause and correction
 

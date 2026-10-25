@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: 2026-10-25T07:17:39Z
+Updated: 2026-10-25T07:21:46Z
 
 ## M3 pre-mutation world-write recovery — private PR #189 merged
 
@@ -263,4 +263,4 @@ Updated: 2026-10-25T07:17:39Z
 - Post-merge cleanup snapshot, taken after removing PR #179’s worktree and branches and before creating the PR #180 ledger worktree: 15 worktrees under `/home/nico/dev` on `/dev/nvme0n1p2` ext4; 13 dirty / 294 status entries and two clean. No stale metadata, links into the former external volume, or active build/game process remained. The removed PR worktree had no Cargo target, Gradle build/.gradle, Python bytecode, or generated per-worktree logs; six exact-source raw logs remain under `/home/nico/.cache/rs-fabric-goal-m3/logs`, and the retained evidence cache is recorded below. Existing dirty Phase 8 trees and root untracked `PLAN2.md` / `plan.md` were preserved. At that snapshot the shared cache was 4,498,719,880 bytes, M3 evidence cache 674,712,970 bytes, and free disk 54,519,275,520 bytes. With the clean PR #180 ledger worktree registered, the current census at `2026-10-24T20:14:17Z` is 16 total (13 dirty / 294 status entries, three clean), all under `/home/nico/dev`; the former external volume remains unused and no large output was placed in `/tmp`.
 - The source fix rejects same-owner/server/sequence/thread reentrant scheduled callbacks and revokes the outer callback write window before an unknown nested callback can use it. The failure transaction is cancelled and persistence quarantined. This bounded opt-in M3 fixture still uses Java as physical world writer; production Rust world writes, ordinary Hybrid selection, broad Fabric/Mixin/Create compatibility, full M3 and M4–M12 remain unproven. `PLAN.md` and `docs/goal/MASTER_PLAN.md` were not changed.
 
-- The active pre-mutation world-write recovery candidate is private PR #189; source, root cause, exact-source test results, cleanup, and evidence are recorded at the top of this status and at the end of `VERIFICATION.md`. Keep B-M3 and M4–M12 open.
+- The initial pre-mutation world-write recovery candidate and its earlier failure history are superseded by the merged PR #189 result recorded at the top of this status and in the final section of `VERIFICATION.md`. Keep B-M3 and M4–M12 open.
