@@ -1,0 +1,44 @@
+{
+  "recorded_at_utc": "2026-10-25T17:59:55Z",
+  "record_type": "strict-review correction for post-PR-197 merge ledger",
+  "pull_request": {
+    "number": 198,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/198",
+    "repository_visibility": "private",
+    "state_at_review": "open",
+    "draft_at_review": true,
+    "base_commit": "7fef4d767f6e60db98ed31c8ed64c774f84e4575",
+    "reviewed_head_before_correction": "87fe234967b9218b75c09a2d9d0323b9c704db4e",
+    "reviewed_tree_before_correction": "993f4d3541f80eb0b935b6fc13aa5ee643ee05d9",
+    "github_local_and_pushed_identity_matched": true,
+    "hosted_actions_dispatched": false
+  },
+  "independent_exact_head_reviews": [
+    {
+      "reviewer": "m3_pr191_strict_review",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    {
+      "reviewer": "pr193_strict_review",
+      "score_out_of_10": 8,
+      "actionable_findings": 1,
+      "findings": [
+        {
+          "severity": "P3",
+          "file": "docs/goal/VERIFICATION.md",
+          "finding": "The phrase that product-source commits 4f6d508 and 675a449 were included in the final merged head could imply those commit objects were ancestors of the squash merge, which they are not.",
+          "evidence": "PR #197 squash merge 7fef4d767f6e60db98ed31c8ed64c774f84e4575 has base commit 639fbe2e470d86e426e0be5b3ad1e80c4d132888 as its parent; neither source commit is an ancestor.",
+          "correction": "State that the changes from both commits are present in the final merged tree and explicitly say the source commits are not ancestors of the squash commit."
+        }
+      ]
+    }
+  ],
+  "correction": {
+    "wording_corrected": true,
+    "product_or_test_source_changed": false,
+    "plan_files_changed": false,
+    "merge_allowed_on_pre_correction_reviews": false,
+    "corrected_exact_head_review_gate": "Require two fresh independent zero-finding reviews of the exact corrected pushed head before marking PR #198 ready or merging."
+  }
+}

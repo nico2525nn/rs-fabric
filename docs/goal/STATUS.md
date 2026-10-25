@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-25T17:54:26Z`.
+Updated: `2026-10-25T17:59:55Z`.
 Base main SHA: `7fef4d767f6e60db98ed31c8ed64c774f84e4575`.
 Working branch / worktree: `goal/m3-block-authority-map` / `/home/nico/dev/rs-fabric-m3-block-authority-map`.
 Current milestone: M3.
@@ -19,6 +19,7 @@ Last verified merge: PR #197 @ `7fef4d767f6e60db98ed31c8ed64c774f84e4575`.
 
 ## In progress
 
+- Private Draft PR #198 records the PR #197 merge and the next M3 gap. Its first exact-head review found one P3 wording issue about squash-merge ancestry; this correction records that result and requires fresh reviews of the corrected head.
 - The next M3 slice is a bounded per-cell Rust authority with a global durable world revision and a versioned, bounded checkpoint that can be restored before ticks. The current `M3WorldBlockAuthority` retains one cell; when actions move between cells it can replace that remembered cell with a fresh Java observation. The persistence participant also stores one latest mutation receipt. A multi-cell change must preserve and validate previously Rust-committed cell state across target switches and restart; a Rust-only in-memory map would not solve that defect.
 - Work is isolated on this dedicated branch/worktree. No product changes have been made yet.
 
