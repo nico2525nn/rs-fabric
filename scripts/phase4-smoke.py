@@ -9485,7 +9485,8 @@ def launch_scenario(
                             or len(durable_intent_lines) != 1
                             or target_text not in write_failure_lines[0]
                             or "boundary=World.setBlockState.head live_mutation=absent "
-                            "reported_result=false wal_forced=true" not in write_failure_lines[0]
+                            "reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true"
+                            not in write_failure_lines[0]
                             or authorized_target_text not in authorized_write_lines[0]
                             or "single_use=true physical_writer=vanilla-server-world "
                             "wal_forced_before_write=true" not in authorized_write_lines[0]
@@ -10644,8 +10645,44 @@ def launch_scenario(
             or m3_player_action_persistence_player_uuid != baseline.get("player_uuid")
         ):
             raise AssertionError("M3 physical writer failure changed the baseline target or player identity")
+        failure_injection = next(
+            (line for line in combined.splitlines()
+             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED ")),
+            None,
+        )
+        injected_sequence = (
+            re.search(r"\btick_sequence=(\d+)\b", failure_injection)
+            if failure_injection is not None
+            else None
+        )
+        batch_save_lines = [
+            line for line in combined.splitlines()
+            if line.startswith("RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED ")
+        ]
+        batch_save_dimensions = [
+            match.group(1)
+            for line in batch_save_lines
+            if (match := re.search(r"\bdimension=(\S+)", line))
+        ]
+        if (
+            injected_sequence is None
+            or len(batch_save_lines) != 3
+            or set(batch_save_dimensions)
+            != {"minecraft:overworld", "minecraft:the_end", "minecraft:the_nether"}
+            or any(
+                f"sequence={injected_sequence.group(1)} flush=true " not in line
+                or "chunks=all persistence=blocked" not in line
+                for line in batch_save_lines
+            )
+        ):
+            raise AssertionError(
+                "quarantined close did not skip exactly the blocked chunk batch save in all three dimensions: "
+                f"tick_sequence={injected_sequence and injected_sequence.group(1)} "
+                f"batch_saves={batch_save_lines}"
+            )
         for marker in (
             "RS_FABRIC_M3_QUARANTINED_SHUTDOWN_CHUNK_DRAIN_SKIPPED sequence=",
+            "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED sequence=",
             "RS_FABRIC_M3_SERVER_SAVE_QUARANTINED sequence=",
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
             "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",

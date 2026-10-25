@@ -25,6 +25,14 @@ final class M3WorldTimeSaveFenceTest {
         assertFalse(vanillaDecisionEvaluated[0]);
         assertEquals(12, M3WorldTimeSaveFence.pendingSequence(server));
         assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+
+        Object closingServer = new Object();
+        assertFalse(M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
+                closingServer, true, "minecraft:overworld"));
+        M3WorldTimeSaveFence.reject(closingServer, 13, "shutdown-chunk-save-retry");
+        assertTrue(M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
+                closingServer, true, "minecraft:overworld"));
+        assertEquals(13, M3WorldTimeSaveFence.pendingSequence(closingServer));
     }
 
     @Test

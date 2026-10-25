@@ -868,12 +868,14 @@ public final class M3PlayerSessionBridge {
         }
 
         injectedPlayerActionWorldWriteFailure = true;
+        // Exercise the shutdown close-time save retry while keeping the exact Glass state unchanged.
+        candidateWorld.getChunk(position.getX() >> 4, position.getZ() >> 4).setNeedsSaving(true);
         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
         System.err.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=%d "
                         + "tick_sequence=%d dimension=minecraft:overworld position=%d,%d,%d "
                         + "boundary=World.setBlockState.head live_mutation=absent "
-                        + "reported_result=false wal_forced=true%n",
+                        + "reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true%n",
                 transaction.operationSequence(),
                 tickSequence,
                 position.getX(),

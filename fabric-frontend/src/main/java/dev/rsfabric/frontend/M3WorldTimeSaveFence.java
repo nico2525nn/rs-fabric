@@ -284,6 +284,22 @@ public final class M3WorldTimeSaveFence {
         return false;
     }
 
+    /** Skips the final chunk batch-save retry loop after quarantine; individual writes stay blocked. */
+    public static synchronized boolean shouldSkipQuarantinedChunkBatchSave(
+            Object server, boolean flush, String dimension) {
+        State state = server == null ? null : STATES.get(server);
+        if (state == null || !state.quarantined) {
+            return false;
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_QUARANTINED_CHUNK_BATCH_SAVE_SKIPPED sequence=%d flush=%s "
+                        + "dimension=%s chunks=all persistence=blocked%n",
+                state.pendingSequence,
+                flush,
+                dimension);
+        return true;
+    }
+
     private static void quarantine(State state, long sequence, String reason) {
         if (state.quarantined) {
             return;
