@@ -1,0 +1,122 @@
+{
+  "recorded_at_utc": "2026-10-25T17:54:26Z",
+  "record_type": "post-merge exact-head, tree, verification, and cleanup record",
+  "pull_request": {
+    "number": 197,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/197",
+    "repository_visibility": "private",
+    "state": "merged",
+    "merged_at_utc": "2026-10-25T17:45:27Z",
+    "base_branch": "main",
+    "base_commit": "639fbe2e470d86e426e0be5b3ad1e80c4d132888",
+    "final_reviewed_head": "dea228ca4cdad56c35fe9ae35e04c726e181acea",
+    "final_reviewed_tree": "46eb447fc95e1982bc9365d4e4b9b71491f1b9b9",
+    "merge_commit": "7fef4d767f6e60db98ed31c8ed64c774f84e4575",
+    "merge_tree": "46eb447fc95e1982bc9365d4e4b9b71491f1b9b9",
+    "reviewed_tree_equals_merge_tree": true,
+    "local_main_equals_origin_main_equals_merge_commit": true,
+    "all_pull_request_commits_used_skip_ci": true,
+    "hosted_actions_dispatched": false,
+    "github_checks_or_workflow_runs": "none"
+  },
+  "independent_exact_head_reviews": [
+    {
+      "reviewer": "m3_pr191_strict_review",
+      "reviewed_head": "dea228ca4cdad56c35fe9ae35e04c726e181acea",
+      "reviewed_tree": "46eb447fc95e1982bc9365d4e4b9b71491f1b9b9",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    },
+    {
+      "reviewer": "pr193_strict_review",
+      "reviewed_head": "dea228ca4cdad56c35fe9ae35e04c726e181acea",
+      "reviewed_tree": "46eb447fc95e1982bc9365d4e4b9b71491f1b9b9",
+      "score_out_of_10": 9,
+      "actionable_findings": 0
+    }
+  ],
+  "verified_product_and_test_sources": {
+    "product_source_commit": "4f6d50874428ba39cefce720120f20c0eb790421",
+    "product_source_tree": "ca5f4b031e865e9edd84db6350c046e285346159",
+    "validator_followup_commit": "675a4499f6867d952e81661bb6a396d8c8666302",
+    "validator_followup_tree": "9fb363b29a7c45ff68726d4faa0f4874272d086a",
+    "verification_ran_before_merge_on_byte_identical_sources": true,
+    "post_merge_tests_run": false,
+    "reason_post_merge_tests_not_run": "The merged tree is identical to the final reviewed PR tree; the source and test commits had already passed the recorded local gates before merge."
+  },
+  "local_verification": {
+    "gradle_junit": {
+      "tests": 356,
+      "xml_suites": 54,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "evidence": "evidence/m3-rust-authority-state-guard-gradle-summary-2026-10-26.json"
+    },
+    "python_phase4": {
+      "passed": 137,
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/python-phase4-validator-followup.log",
+      "log_bytes": 729,
+      "log_sha256": "5f9238bdd0a328ad1dca718ed496682e350e24aa5c89f2b68d6b3ab3efcac435"
+    },
+    "rust_default": {
+      "library_passed": 291,
+      "existing_ignored": 1,
+      "binary_passed": 4,
+      "cli_gate_passed": 1,
+      "doctests_passed": 1
+    },
+    "rust_jvm_callback": {
+      "library_passed": 326,
+      "existing_ignored": 1,
+      "binary_passed": 15,
+      "doctests_passed": 1
+    },
+    "format_and_compile": "cargo fmt --check and Python compile passed",
+    "minecraft_integration": {
+      "result": "passed; runner exited 0 at M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java_runtime": 17,
+      "client_harness": "Protocol 763 Valence test client; not the official Mojang client",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/m3-player-action-commit-guard-rerun.log",
+      "log_bytes": 586382,
+      "log_sha256": "5871eb6f110a699410320acc82b65a261711c407a1191a7f8606d77aef334520"
+    },
+    "validator_replay": {
+      "result": "passed against runtime markers captured from the Minecraft log",
+      "operation_sequence": 1,
+      "tick_sequence": 350,
+      "world_id": "983c9808-632f-4352-93c7-e88575c7d8ad",
+      "epoch": "ecf8a296-7cf9-4531-a16e-05c1e936fd63",
+      "position": [-4, 68, 24],
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-authority-state/validator-live-log-replay.log",
+      "log_bytes": 117,
+      "log_sha256": "525cbfd59e831bd72d8e5e515c79495cbc6e004737cfb130d99bd5623148be40"
+    }
+  },
+  "scope": {
+    "what_pr_197_proves": "One opt-in player-action cell path commits the supported Rust-selected result before the exact Java projection; the runtime-property failure guard rejects projection before setter entry and the same-world restart scenarios recover their recorded outcomes.",
+    "physical_world_and_region_writer": "Java",
+    "ordinary_startup_mode": "Full Java",
+    "multi_cell_rust_authority_proved": false,
+    "m3_complete": false,
+    "m4_to_m12_complete": false,
+    "goal_remains_active": true
+  },
+  "workspace_and_storage": {
+    "project_root": "/home/nico/dev/rs-fabric",
+    "active_followup_worktree": "/home/nico/dev/rs-fabric-m3-block-authority-map",
+    "former_pr197_worktree_and_branch_removed": true,
+    "task_cache_root": "/home/nico/dev/rs-fabric-cache",
+    "pr197_task_cache_size_after_cleanup": "1.1 MiB",
+    "external_storage_used": false,
+    "root_user_owned_plan_files_preserved": ["PLAN2.md", "plan.md"],
+    "plan_sha256": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d",
+      "PLAN2.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+      "plan.md": "e1bc16c8ee1ad72c36d7447fb98cbefc6fe7d94484ad7c4298acc801ce89aafa"
+    }
+  }
+}
