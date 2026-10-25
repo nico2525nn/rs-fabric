@@ -25,7 +25,7 @@
     "previous_independent_score": "4/10",
     "actionable_finding": "M3 quarantine blocked block-chunk persistence but did not block ServerEntityManager close-time flush and EntityChunkDataAccess writes; the old test count also lacked retained per-suite XML hashes.",
     "resolution": "Added a gated entity-manager unload/flush fence and direct entity NBT writer fence; retained the vanilla storage-worker close path; added same-world entity-region hashing and UUID/custom-name reload assertions; retained hashed per-suite Gradle XML summary for the final source.",
-    "new_exact_head_review": "pending after push"
+    "new_exact_head_review_at_capture": "pending after push at captured_at_utc; the final result is recorded in final_review_and_merge"
   },
   "implementation": {
     "root_cause": "The whole-server save quarantine did not cover the parallel entity-region path. ServerEntityManager.close could flush loaded entity chunks into EntityChunkDataAccess and queue them through StorageIoWorker after the coordinated tick was rejected.",
