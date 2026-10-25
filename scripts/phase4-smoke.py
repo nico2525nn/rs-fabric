@@ -5570,14 +5570,29 @@ def build_m3_region_write_fault_preload(repository, cache_root):
 
 
 def run_cleanup_actions(*actions):
-    cleanup_error = None
+    cleanup_errors = []
     for action in actions:
         try:
             action()
         except BaseException as error:
-            if cleanup_error is None:
-                cleanup_error = error
-    return cleanup_error
+            cleanup_errors.append(error)
+    return cleanup_errors
+
+
+class MultipleCleanupActionsFailed(RuntimeError):
+    def __init__(self, errors):
+        self.errors = tuple(errors)
+        self.primary_error = self.errors[0]
+        self.additional_errors = self.errors[1:]
+        details = "; ".join(f"{type(error).__name__}: {error}" for error in self.errors)
+        super().__init__(f"multiple cleanup actions failed; first error is primary: {details}")
+
+
+def raise_cleanup_errors(errors):
+    if len(errors) == 1:
+        raise errors[0]
+    if errors:
+        raise MultipleCleanupActionsFailed(errors) from errors[0]
 
 
 def launch_scenario(
@@ -11307,14 +11322,13 @@ def launch_scenario(
             if process.stdin is not None:
                 process.stdin.close()
 
-        cleanup_error = run_cleanup_actions(
+        cleanup_errors = run_cleanup_actions(
             cleanup_region_write_fault_markers,
             shutdown_scenario_process,
             join_scenario_reader,
             close_scenario_stdin,
         )
-        if cleanup_error is not None:
-            raise cleanup_error
+        raise_cleanup_errors(cleanup_errors)
 
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so forced-crash
     # scenarios cannot produce the orderly post-Mixin report. Their restart

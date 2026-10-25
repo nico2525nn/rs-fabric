@@ -34,6 +34,8 @@ m3_failure_drain_is_bounded = smoke_module.m3_failure_drain_is_bounded
 m3_player_clock_counts_match = smoke_module.m3_player_clock_counts_match
 markers_are_ordered = smoke_module.markers_are_ordered
 run_cleanup_actions = smoke_module.run_cleanup_actions
+raise_cleanup_errors = smoke_module.raise_cleanup_errors
+MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
 m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
 server_properties = smoke_module.server_properties
@@ -269,10 +271,27 @@ class Phase4CleanupTest(unittest.TestCase):
         def close_reader():
             calls.append("close-reader")
 
-        cleanup_error = run_cleanup_actions(cleanup_markers, shutdown_child, close_reader)
+        cleanup_errors = run_cleanup_actions(cleanup_markers, shutdown_child, close_reader)
 
-        self.assertIs(cleanup_error, marker_error)
+        self.assertEqual(2, len(cleanup_errors))
+        self.assertIs(cleanup_errors[0], marker_error)
+        self.assertIs(cleanup_errors[1], shutdown_error)
         self.assertEqual(["cleanup-markers", "shutdown-child", "close-reader"], calls)
+
+        with self.assertRaises(MultipleCleanupActionsFailed) as raised:
+            raise_cleanup_errors(cleanup_errors)
+        self.assertIs(raised.exception.primary_error, marker_error)
+        self.assertEqual((shutdown_error,), raised.exception.additional_errors)
+        self.assertIs(raised.exception.__cause__, marker_error)
+        self.assertIn("child shutdown failed", str(raised.exception))
+
+    def test_single_cleanup_error_keeps_its_original_type_and_identity(self):
+        expected_error = TimeoutError("child shutdown timed out")
+
+        with self.assertRaises(TimeoutError) as raised:
+            raise_cleanup_errors([expected_error])
+
+        self.assertIs(raised.exception, expected_error)
 
 
 class CompressedNbtReaderTest(unittest.TestCase):
