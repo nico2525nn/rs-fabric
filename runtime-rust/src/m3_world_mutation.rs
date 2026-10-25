@@ -57,8 +57,11 @@ pub(crate) enum M3WorldMutationError {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct M3WorldBlockAuthority {
+    /// Most recently committed block receipt. This is a revision anchor, not a world snapshot.
     current: Option<M3WorldBlockState>,
     start: Option<M3PlayerActionStartObservation>,
+    /// Exact Java-observed target bound to `start` at the latest durable world revision.
+    start_state: Option<M3WorldBlockState>,
     pending: Option<M3WorldBlockMutation>,
     write_authorized: bool,
 }
@@ -99,13 +102,24 @@ impl M3WorldBlockAuthority {
             revision: durable_revision,
         };
         match self.current.as_ref() {
-            Some(current) if current == &observed_state => {}
-            Some(_) => return Err(M3WorldMutationError::ExistingStateMismatch),
-            None => {
-                self.current = Some(observed_state);
+            Some(current)
+                if current.world_id != observed_state.world_id
+                    || current.dimension != observed_state.dimension
+                    || current.revision != durable_revision =>
+            {
+                return Err(M3WorldMutationError::ExistingStateMismatch);
             }
+            Some(current)
+                if current.position == observed_state.position
+                    && (current.block_id != observed_state.block_id
+                        || current.block_state_id != observed_state.block_state_id) =>
+            {
+                return Err(M3WorldMutationError::ExistingStateMismatch);
+            }
+            Some(_) | None => {}
         }
         self.start = Some(observation);
+        self.start_state = Some(observed_state);
         Ok(())
     }
 
@@ -139,7 +153,7 @@ impl M3WorldBlockAuthority {
             .as_ref()
             .ok_or(M3WorldMutationError::StartObservationMismatch)?;
         let before = self
-            .current
+            .start_state
             .as_ref()
             .ok_or(M3WorldMutationError::ExistingStateMismatch)?;
         let valid = tick_sequence > 0
@@ -218,7 +232,7 @@ impl M3WorldBlockAuthority {
             || pending.before.block_state_id != before_block_state_id
             || pending.after.block_id != after_block_id
             || pending.after.block_state_id != after_block_state_id
-            || self.current.as_ref() != Some(&pending.before)
+            || self.start_state.as_ref() != Some(&pending.before)
         {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
@@ -260,6 +274,7 @@ impl M3WorldBlockAuthority {
         self.current = Some(pending.after.clone());
         self.pending = None;
         self.start = None;
+        self.start_state = None;
         self.write_authorized = false;
         Ok(())
     }
@@ -288,6 +303,7 @@ impl M3WorldBlockAuthority {
             return Err(M3WorldMutationError::StartObservationMismatch);
         }
         self.start = None;
+        self.start_state = None;
         self.write_authorized = false;
         Ok(())
     }
@@ -319,6 +335,7 @@ impl M3WorldBlockAuthority {
             revision: receipt.revision(),
         });
         self.start = None;
+        self.start_state = None;
         self.pending = None;
         self.write_authorized = false;
         Ok(())
@@ -405,6 +422,21 @@ mod tests {
         }
     }
 
+    fn observation_at(
+        position: (i32, i32, i32),
+        operation_sequence: u64,
+        idempotency_key: u128,
+        start_packet_sequence: u32,
+    ) -> M3PlayerActionStartObservation {
+        M3PlayerActionStartObservation {
+            position,
+            operation_sequence,
+            idempotency_key: Uuid::from_u128(idempotency_key),
+            start_packet_sequence,
+            ..observation()
+        }
+    }
+
     fn prepare(authority: &mut M3WorldBlockAuthority) -> super::M3WorldBlockMutation {
         authority
             .observe_player_action_start(observation(), 0)
@@ -439,9 +471,9 @@ mod tests {
             mutation.tick_sequence,
             mutation.after.revision,
             mutation.before.dimension.clone(),
-            POSITION.0,
-            POSITION.1,
-            POSITION.2,
+            mutation.before.position.0,
+            mutation.before.position.1,
+            mutation.before.position.2,
             mutation.before.block_id.clone(),
             mutation.before.block_state_id,
             mutation.after.block_id.clone(),
@@ -450,17 +482,7 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
-    fn exact_glass_break_becomes_the_authoritative_air_state_only_after_matching_receipt() {
-        let mut authority = M3WorldBlockAuthority::default();
-        let mutation = prepare(&mut authority);
-
-        assert_eq!(mutation.before.block_id, "minecraft:glass");
-        assert_eq!(mutation.after.block_id, "minecraft:air");
-        assert_eq!(mutation.after.block_state_id, 0);
-        assert_eq!(mutation.after.revision, 1);
-        assert_eq!(authority.current(), Some(&mutation.before));
-
+    fn commit(authority: &mut M3WorldBlockAuthority, mutation: &super::M3WorldBlockMutation) {
         authority
             .authorize_pending_write(
                 mutation.tick_sequence,
@@ -475,9 +497,100 @@ mod tests {
             )
             .unwrap();
         authority
-            .record_applied_receipt(&receipt(&mutation))
+            .record_applied_receipt(&receipt(mutation))
             .unwrap();
+    }
+
+    #[test]
+    fn exact_glass_break_becomes_the_authoritative_air_state_only_after_matching_receipt() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut authority);
+
+        assert_eq!(mutation.before.block_id, "minecraft:glass");
+        assert_eq!(mutation.after.block_id, "minecraft:air");
+        assert_eq!(mutation.after.block_state_id, 0);
+        assert_eq!(mutation.after.revision, 1);
+        assert_eq!(authority.current(), None);
+
+        commit(&mut authority, &mutation);
         assert_eq!(authority.current(), Some(&mutation.after));
+    }
+
+    #[test]
+    fn accepts_a_new_target_only_after_the_previous_world_revision_is_durable() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let first = prepare(&mut authority);
+        commit(&mut authority, &first);
+        assert_eq!(authority.current(), Some(&first.after));
+
+        let second_position = (31, 70, -12);
+        let second_observation = observation_at(second_position, 2, 9, 10);
+        assert_eq!(
+            authority.observe_player_action_start(second_observation.clone(), 0),
+            Err(M3WorldMutationError::ExistingStateMismatch)
+        );
+        assert_eq!(authority.current(), Some(&first.after));
+
+        authority
+            .observe_player_action_start(second_observation, first.after.revision)
+            .unwrap();
+        // The durable receipt remains the revision anchor until the new target commits.
+        assert_eq!(authority.current(), Some(&first.after));
+        let second = authority
+            .prepare_vanilla_glass_break(
+                10,
+                Uuid::from_u128(8),
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                second_position,
+                10,
+                11,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                2,
+            )
+            .unwrap();
+        assert_eq!(second.before.position, second_position);
+        assert_eq!(second.before.revision, first.after.revision);
+        assert_eq!(second.after.revision, first.after.revision + 1);
+
+        commit(&mut authority, &second);
+        assert_eq!(authority.current(), Some(&second.after));
+    }
+
+    #[test]
+    fn cancelling_a_new_target_keeps_the_last_committed_receipt_as_the_revision_anchor() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let first = prepare(&mut authority);
+        commit(&mut authority, &first);
+
+        let second_position = (31, 70, -12);
+        authority
+            .observe_player_action_start(observation_at(second_position, 2, 9, 10), 1)
+            .unwrap();
+        authority
+            .cancel_player_action_start(
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                second_position,
+                10,
+            )
+            .unwrap();
+
+        assert_eq!(authority.current(), Some(&first.after));
+        assert_eq!(
+            authority.observe_player_action_start(observation_at(second_position, 2, 9, 10), 0,),
+            Err(M3WorldMutationError::ExistingStateMismatch)
+        );
+        assert_eq!(authority.current(), Some(&first.after));
     }
 
     #[test]
@@ -592,7 +705,7 @@ mod tests {
             ),
             Err(M3WorldMutationError::UnsupportedTransition)
         );
-        assert_eq!(authority.current().unwrap().block_id, "minecraft:glass");
+        assert_eq!(authority.current(), None);
     }
 
     #[test]
@@ -633,7 +746,7 @@ mod tests {
             authority.record_applied_receipt(&wrong),
             Err(M3WorldMutationError::ReceiptMismatch)
         );
-        assert_eq!(authority.current(), Some(&mutation.before));
+        assert_eq!(authority.current(), None);
         assert!(authority
             .record_applied_receipt(&receipt(&mutation))
             .is_ok());
