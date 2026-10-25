@@ -1708,6 +1708,19 @@ impl<'world> M3TickGate<'world> {
                         self.wake.notify_all();
                         return Err(TickGateFault::InvalidWorldCommitReceipt);
                     }
+                } else if self.require_rust_player_action_world_mutation {
+                    if let Err(error) = state
+                        .world_block_authority
+                        .record_java_owned_receipt(&receipt)
+                    {
+                        eprintln!(
+                            "RS_FABRIC_M3_JAVA_OWNED_WORLD_RECEIPT_REJECTED sequence={} reason={error:?}",
+                            sequence
+                        );
+                        fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                        self.wake.notify_all();
+                        return Err(TickGateFault::InvalidWorldCommitReceipt);
+                    }
                 }
                 state.pending_world_commit_receipt = Some(receipt);
                 Ok(())
@@ -1808,6 +1821,64 @@ impl<'world> M3TickGate<'world> {
         if state
             .world_block_authority
             .restore_checkpoint(&checkpoint, &receipt)
+            .is_err()
+        {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        Ok(())
+    }
+
+    /// Rebuilds and returns the complete single-cell checkpoint for a recovered revision-1
+    /// receipt. The gate must still be at its pre-tick startup boundary, and the receipt must
+    /// be the exact durable baseline already restored by Java after WAL/region reconciliation.
+    pub fn reconstruct_initial_world_authority_checkpoint(
+        &self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<String, TickGateFault> {
+        let mut state = lock_state(&self.state);
+        let valid = self.require_rust_player_action_world_mutation
+            && self.supports_durable_world_commits()
+            && state.coordinator.is_admitted()
+            && state.granted_ticks == 0
+            && state.acknowledged_ticks == 0
+            && state.pending_request.is_none()
+            && state.permit.is_none()
+            && state.last_world_revision == 1
+            && state.last_durable_world_revision == 1
+            && state.last_world_commit_receipt.as_ref() == Some(receipt)
+            && state.last_durable_world_commit_receipt.as_ref() == Some(receipt);
+        if !valid {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        match state
+            .world_block_authority
+            .reconstruct_initial_checkpoint(receipt)
+        {
+            Ok(encoded) => Ok(encoded),
+            Err(_) => {
+                fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+                self.wake.notify_all();
+                Err(TickGateFault::InvalidWorldCommitReceipt)
+            }
+        }
+    }
+
+    /// Drops the in-memory Rust cell map before Java is allowed to mutate a previously
+    /// Rust-owned cell. Java persists the matching incomplete checkpoint first, then calls here.
+    pub fn invalidate_world_authority_before_java_write(&self) -> Result<(), TickGateFault> {
+        let mut state = lock_state(&self.state);
+        if !self.require_rust_player_action_world_mutation || !state.coordinator.is_admitted() {
+            fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
+            self.wake.notify_all();
+            return Err(TickGateFault::InvalidWorldCommitReceipt);
+        }
+        if state
+            .world_block_authority
+            .invalidate_checkpoint_for_java_write()
             .is_err()
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);

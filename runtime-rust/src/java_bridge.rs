@@ -427,7 +427,18 @@ fn m3_player_action_persistence_jvm_options(
         (Some("seed"), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during seed"
         )),
-        (Some(phase @ ("reload" | "reload-air" | "reload-glass" | "reload-gold")), Some(position)) => {
+        (
+            Some(phase @ (
+                "reload"
+                    | "reload-air"
+                    | "reload-glass"
+                    | "reload-gold"
+                    | "reload-next-rust"
+                    | "reload-java-fallback-write"
+                    | "reload-java-fallback"
+            )),
+            Some(position),
+        ) => {
             let coordinates = position
                 .split(',')
                 .map(str::parse::<i32>)
@@ -452,11 +463,19 @@ fn m3_player_action_persistence_jvm_options(
                 ),
             ])
         }
-        (Some("reload" | "reload-air" | "reload-glass" | "reload-gold"), None) => Err(format!(
+        (Some(
+            "reload"
+                | "reload-air"
+                | "reload-glass"
+                | "reload-gold"
+                | "reload-next-rust"
+                | "reload-java-fallback-write"
+                | "reload-java-fallback"
+        ), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, or `reload-gold`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-gold`, `reload-next-rust`, `reload-java-fallback-write`, or `reload-java-fallback`"
         )),
     }
 }
@@ -3457,6 +3476,23 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_encode_world_authority_checkpoint as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeReconstructInitialM3WorldAuthorityCheckpoint"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
+                            m3_reconstruct_initial_world_authority_checkpoint
+                                as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeDescribeM3WorldAuthorityCheckpointCells"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;"),
+                            m3_describe_world_authority_checkpoint_cells
+                                as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeInvalidateM3WorldAuthorityCheckpoint"),
+                            jni_str!("(Ljava/lang/Object;)Z"),
+                            m3_invalidate_world_authority_checkpoint as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
@@ -5176,6 +5212,175 @@ extern "system" fn m3_encode_world_authority_checkpoint<'local>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+extern "system" fn m3_reconstruct_initial_world_authority_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_receipt: JString<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 initial world authority checkpoint requested with no configured coordinator"
+                        .into(),
+                );
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 initial world authority checkpoint requested outside the live server lifecycle"
+                        .into(),
+                );
+                return environment.new_string("");
+            }
+            let encoded = (|| {
+                let encoded =
+                    jstring_to_rust(environment, &encoded_receipt, "M3 initial checkpoint receipt")?;
+                let receipt =
+                    crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
+                let checkpoint = gate
+                    .reconstruct_initial_world_authority_checkpoint(&receipt)
+                    .map_err(|fault| {
+                        format!("M3 initial world authority checkpoint rejected: {fault:?}")
+                    })?;
+                let decoded =
+                    crate::m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint::decode_persisted(
+                        &checkpoint,
+                    )?;
+                println!(
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_INITIAL_CHECKPOINT_RECONSTRUCTED revision={} cells={} bytes={}",
+                    decoded.world_revision(),
+                    decoded.cells().len(),
+                    checkpoint.len()
+                );
+                Ok(checkpoint)
+            })();
+            match encoded {
+                Ok(checkpoint) => environment.new_string(checkpoint),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    encoded_checkpoint: JString<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            if callbacks.m3_tick_gate.is_none()
+                || server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world authority checkpoint cells requested outside the live server lifecycle"
+                        .into(),
+                );
+                return environment.new_string("");
+            }
+            let described = (|| {
+                let encoded = jstring_to_rust(
+                    environment,
+                    &encoded_checkpoint,
+                    "M3 world authority checkpoint cells",
+                )?;
+                let checkpoint =
+                    crate::m3_world_authority_checkpoint::M3WorldAuthorityCheckpoint::decode_persisted(
+                        &encoded,
+                    )?;
+                if !checkpoint.is_complete() {
+                    return Err("M3 world authority checkpoint cells are incomplete".into());
+                }
+                let rows = checkpoint
+                    .cells()
+                    .iter()
+                    .map(|cell| {
+                        format!(
+                            "{}|{}|{}|{}|{}|{}",
+                            cell.dimension,
+                            cell.position.0,
+                            cell.position.1,
+                            cell.position.2,
+                            cell.block_id,
+                            cell.block_state_id
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Ok(rows)
+            })();
+            match described {
+                Ok(rows) => environment.new_string(rows),
+                Err(error) => {
+                    callbacks.fail(error);
+                    environment.new_string("")
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail(
+                    "M3 world authority invalidation arrived with no configured coordinator".into(),
+                );
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 world authority invalidation arrived outside the live server lifecycle"
+                        .into(),
+                );
+                return Ok(false);
+            }
+            match gate.invalidate_world_authority_before_java_write() {
+                Ok(()) => {
+                    println!(
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_INVALIDATED owner=java reason=tracked-cell-write"
+                    );
+                    Ok(true)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!(
+                        "M3 world authority invalidation was rejected: {fault:?}"
+                    ));
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 extern "system" fn m3_record_world_durable_receipt<'local>(
     mut unowned_env: EnvUnowned<'local>,
     _bridge: JClass<'local>,
@@ -6551,7 +6756,15 @@ mod m3_player_action_persistence_probe_tests {
                 "-Drsfabric.m3.playerActionPersistencePosition=-206,80,388"
             ]
         );
-        for phase in ["reload", "reload-air", "reload-glass", "reload-gold"] {
+        for phase in [
+            "reload",
+            "reload-air",
+            "reload-glass",
+            "reload-gold",
+            "reload-next-rust",
+            "reload-java-fallback-write",
+            "reload-java-fallback",
+        ] {
             assert_eq!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), Some("-206,80,388"))
                     .unwrap(),
@@ -6579,7 +6792,15 @@ mod m3_player_action_persistence_probe_tests {
             Some("-206,80,388")
         )
         .is_ok());
-        for phase in ["reload", "reload-air", "reload-glass", "reload-gold"] {
+        for phase in [
+            "reload",
+            "reload-air",
+            "reload-glass",
+            "reload-gold",
+            "reload-next-rust",
+            "reload-java-fallback-write",
+            "reload-java-fallback",
+        ] {
             assert!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), None).is_err(),
                 "reload phase {phase:?} must require a target position"
@@ -6609,6 +6830,7 @@ mod m3_player_action_persistence_probe_tests {
                 "reload-air",
                 "reload-glass",
                 "reload-gold",
+                "reload-next-rust",
             ] {
                 assert!(
                     m3_player_action_persistence_jvm_options(true, Some(phase), Some(position))

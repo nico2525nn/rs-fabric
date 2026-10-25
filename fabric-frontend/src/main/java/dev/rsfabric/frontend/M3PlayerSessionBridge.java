@@ -316,6 +316,7 @@ public final class M3PlayerSessionBridge {
 
     /** Ensures the session's Java player and embedded packet path are released during normal stop. */
     public static void serverStopped(MinecraftServer server) {
+        M3TickTransactionApplier.clearInitialCrashRecoveryFixture(server);
         if (actionReceiptPendingServer == server) {
             M3WorldTimeSaveFence.reject(server, "server-stopped-with-unresolved-player-action-receipt");
             actionReceiptPendingServer = null;
@@ -612,12 +613,18 @@ public final class M3PlayerSessionBridge {
             observedTargetBlockId = Registries.BLOCK.getId(targetState.getBlock()).toString();
             if (transactionProbe) {
                 pendingRustPlayerActionMutationBaseline = false;
-                if (isEligibleRustPlayerActionMutation(player, transaction)) {
+                if (isEligibleRustPlayerActionMutation(player, transaction)
+                        && M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server)) {
                     if (!observeRustPlayerActionStart(server, player, transaction)) {
                         rejectPlayerActionWriteIntent(server, "rust-rejected-player-action-start-baseline");
                         throw new IllegalStateException("Rust rejected the exact M3 player-action START baseline");
                     }
                     pendingRustPlayerActionMutationBaseline = true;
+                } else if (isEligibleRustPlayerActionMutation(player, transaction)) {
+                    System.out.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_JAVA_FALLBACK reason=incomplete-rust-world-authority "
+                                    + "position=%s%n",
+                            target);
                 }
                 pendingActionStart = transaction;
                 actionReceiptPendingServer = server;
@@ -676,7 +683,12 @@ public final class M3PlayerSessionBridge {
                         pendingActionBlockWriteIntent = writeIntent;
                         long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
                         M3WorldCommitPersistentState.preparePlayerActionCommitIntent(
-                                server, tickSequence, transaction, targetStateId, reservedWorldRevision);
+                                server,
+                                tickSequence,
+                                transaction,
+                                targetStateId,
+                                reservedWorldRevision,
+                                rustMutation);
                         writeIntent.markPrepared();
                     } catch (RuntimeException error) {
                         rejectPlayerActionWriteIntent(
@@ -776,6 +788,17 @@ public final class M3PlayerSessionBridge {
                 || server == null
                 || writeIntent.route(candidateWorld, position)
                         == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
+            if (durableCommitEnabled
+                    && server != null
+                    && candidateWorld == server.getOverworld()
+                    && position != null
+                    && nextState != null
+                    && M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)
+                    && !M3WorldCommitPersistentState.prepareTrackedCellForJavaOwnedWrite(
+                            server, position, nextState)) {
+                rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-write-could-not-be-transferred");
+                return false;
+            }
             return true;
         }
         if (!server.isOnThread()) {
@@ -907,6 +930,17 @@ public final class M3PlayerSessionBridge {
                     currentStateId,
                     afterBlockId,
                     nextStateId);
+        }
+        if (vanillaBreakWrite && pendingRustPlayerActionMutationActive) {
+            try {
+                M3WorldCommitPersistentState.requireWorldAuthorityCheckpointMatchesBeforeProjection(
+                        server, position);
+            } catch (RuntimeException | LinkageError error) {
+                rejectPlayerActionWriteIntent(server, "rust-world-authority-live-cell-validation-failed");
+                throw error;
+            }
+        } else if (vanillaBreakWrite) {
+            M3WorldCommitPersistentState.clearAuthorityCheckpointBeforeJavaOwnedPlayerAction(server, position);
         }
         if (fabricCallbackWrite) {
             writeIntent.consumeFabricCallbackWrite();
@@ -1264,6 +1298,10 @@ public final class M3PlayerSessionBridge {
                 && writeIntent != null
                 && writeIntent.prepared()
                 && writeIntent.consumed();
+    }
+
+    static boolean pendingRustWorldMutation(MinecraftServer server) {
+        return server != null && server == boundServer && pendingRustPlayerActionMutationActive;
     }
 
     private static void rejectPlayerActionWriteIntent(MinecraftServer server, String reason) {

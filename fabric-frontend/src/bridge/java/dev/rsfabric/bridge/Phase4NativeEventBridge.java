@@ -197,6 +197,14 @@ public final class Phase4NativeEventBridge {
 
     private static native String nativeEncodeM3WorldAuthorityCheckpoint(Object server, String encodedReceipt);
 
+    private static native String nativeReconstructInitialM3WorldAuthorityCheckpoint(
+            Object server, String encodedReceipt);
+
+    private static native String nativeDescribeM3WorldAuthorityCheckpointCells(
+            Object server, String encodedCheckpoint);
+
+    private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
+
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
@@ -928,6 +936,40 @@ public final class Phase4NativeEventBridge {
         }
         String encoded = nativeEncodeM3WorldAuthorityCheckpoint(server, encodedReceipt);
         return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
+    }
+
+    /** Rebuilds the exact one-cell checkpoint after a recovered first durable world revision. */
+    public static String reconstructInitialM3WorldAuthorityCheckpoint(Object server, String encodedReceipt) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return "";
+        }
+        String encoded = nativeReconstructInitialM3WorldAuthorityCheckpoint(server, encodedReceipt);
+        return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
+    }
+
+    /** Returns Rust-decoded checkpoint cell states for Java's live-world consistency check. */
+    public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)) {
+            return "";
+        }
+        return nativeDescribeM3WorldAuthorityCheckpointCells(server, encodedCheckpoint);
+    }
+
+    /** Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint. */
+    public static boolean invalidateM3WorldAuthorityCheckpoint(Object server) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && nativeInvalidateM3WorldAuthorityCheckpoint(server);
     }
 
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */

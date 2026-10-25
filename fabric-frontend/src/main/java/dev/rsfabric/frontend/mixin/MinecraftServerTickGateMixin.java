@@ -208,6 +208,17 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
+        try {
+            M3TickTransactionApplier.afterAcknowledgedServerTick(server);
+        } catch (RuntimeException error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_POST_ACKNOWLEDGEMENT_FIXTURE_FAILED sequence=%d error=%s message=%s%n",
+                    sequence,
+                    error.getClass().getName(),
+                    String.valueOf(error.getMessage()).replace('\n', ' '));
+            stop(false);
+            return;
+        }
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerRegionWriteCrashProbe.afterAcknowledgedTick(server);
