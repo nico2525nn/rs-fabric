@@ -32,9 +32,17 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_PLAYER_ACTION_WORLD_WRITE_MIXIN = "M3PlayerActionWorldWriteIntentMixin";
     private static final String M3_REGION_WRITE_FAULT_PROPERTY = "rsfabric.m3.regionWriteFaultProbe";
     private static final String M3_REGION_WRITE_FAULT_MIXIN = "M3RegionFileWriteFailureMixin";
+    private static volatile boolean m3PlayerActionWorldWriteGuardInstalled;
 
     @Override
-    public void onLoad(String mixinPackage) {}
+    public void onLoad(String mixinPackage) {
+        m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+    }
+
+    /** Reports the startup-latched physical write guard state to the durable M3 bridge. */
+    public static boolean m3PlayerActionWorldWriteGuardInstalled() {
+        return m3PlayerActionWorldWriteGuardInstalled;
+    }
 
     @Override
     public String getRefMapperConfig() {
@@ -65,7 +73,7 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean(M3_PLAYER_ACTION_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_PLAYER_ACTION_WORLD_WRITE_MIXIN)) {
-            return Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+            return m3PlayerActionWorldWriteGuardInstalled;
         }
         if (mixinClassName.endsWith(M3_REGION_WRITE_FAULT_MIXIN)) {
             return Boolean.getBoolean(M3_REGION_WRITE_FAULT_PROPERTY);

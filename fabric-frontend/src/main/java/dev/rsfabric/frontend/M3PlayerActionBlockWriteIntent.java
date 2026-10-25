@@ -4,11 +4,11 @@ import java.util.Objects;
 
 import net.minecraft.util.math.BlockPos;
 
-/** One-shot routing state for exact Vanilla and Fabric callback writes covered by a forced action intent. */
+/** One-shot routing state for exact Rust-committed projections covered by a forced action intent. */
 final class M3PlayerActionBlockWriteIntent {
     enum Route {
-        PASS_THROUGH_TO_VANILLA,
-        VALIDATE_PENDING_INTENT
+        PASS_THROUGH_JAVA_OWNED,
+        VALIDATE_RUST_PROJECTION
     }
 
     private final Object targetWorld;
@@ -35,8 +35,8 @@ final class M3PlayerActionBlockWriteIntent {
         return candidateWorld == targetWorld
                         && candidatePosition != null
                         && candidatePosition.equals(targetPosition)
-                ? Route.VALIDATE_PENDING_INTENT
-                : Route.PASS_THROUGH_TO_VANILLA;
+                ? Route.VALIDATE_RUST_PROJECTION
+                : Route.PASS_THROUGH_JAVA_OWNED;
     }
 
     synchronized boolean prepared() {

@@ -107,16 +107,47 @@ final class FrontendMixinConfigPluginTest {
 
         try {
             System.clearProperty(property);
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
             assertFalse(plugin.shouldApplyMixin(target, guardMixin));
+            assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
 
             System.setProperty(property, "true");
-            assertTrue(plugin.shouldApplyMixin(target, guardMixin));
+            assertFalse(plugin.shouldApplyMixin(target, guardMixin));
+            assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
         } finally {
             if (previousValue == null) {
                 System.clearProperty(property);
             } else {
                 System.setProperty(property, previousValue);
             }
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
+    void m3DurablePlayerActionWorldWriteGuardRemainsInstalledAfterPropertyIsCleared() {
+        String property = "rsfabric.m3.playerActionDurableCommit";
+        String previousValue = System.getProperty(property);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.world.World";
+        String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
+
+        try {
+            System.setProperty(property, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+            assertTrue(plugin.shouldApplyMixin(target, guardMixin));
+            assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
+
+            System.clearProperty(property);
+            assertTrue(plugin.shouldApplyMixin(target, guardMixin));
+            assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousValue);
+            }
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
         }
     }
 

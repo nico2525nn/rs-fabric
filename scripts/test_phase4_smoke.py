@@ -104,6 +104,7 @@ m3_region_chunk_block_state = smoke_module.m3_region_chunk_block_state
 m3_region_chunk_block_name = smoke_module.m3_region_chunk_block_name
 m3_player_action_persistence_java_evidence = smoke_module.m3_player_action_persistence_java_evidence
 m3_player_action_durable_commit_evidence = smoke_module.m3_player_action_durable_commit_evidence
+m3_rust_world_projection_evidence = smoke_module.m3_rust_world_projection_evidence
 m3_player_action_durable_commit_sequence_evidence = (
     smoke_module.m3_player_action_durable_commit_sequence_evidence
 )
@@ -119,6 +120,12 @@ m3_player_action_fabric_callback_write_failure_evidence = (
 )
 m3_player_action_world_write_failure_marker_matches = (
     smoke_module.m3_player_action_world_write_failure_marker_matches
+)
+m3_durable_commit_property_toggle_rejection_matches = (
+    smoke_module.m3_durable_commit_property_toggle_rejection_matches
+)
+m3_rust_fabric_callback_write_authorizations_match = (
+    smoke_module.m3_rust_fabric_callback_write_authorizations_match
 )
 phase4_orderly_observation_report_required = smoke_module.phase4_orderly_observation_report_required
 m3_player_action_crash_client_evidence_matches = smoke_module.m3_player_action_crash_client_evidence_matches
@@ -1404,6 +1411,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             f"before_vanilla_write=true digest={digest}",
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "before_state_id=95 vanilla_write_after=minecraft:air vanilla_write_state_id=0 "
+            "rust_committed_after=minecraft:air rust_committed_state_id=0 revision=1 "
+            "projection_pending=true authority=rust",
             "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=41 "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
@@ -1414,6 +1429,12 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
             "after_state_id=0 single_use=true physical_writer=vanilla-server-world "
             "wal_forced_before_write=true",
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} phase=vanilla_break "
+            "after=minecraft:air after_state_id=0 projection_adapter=true setter_body_count=1 physical_writer=java",
             "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 operation_sequence=7 "
@@ -1538,6 +1559,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-world-write-failure"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE:
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "callback-world-write-failure-reload"),
+            smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_COMMIT_PROPERTY_TOGGLE_MODE:
+                (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-world-write-failure"),
+            smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_COMMIT_PROPERTY_TOGGLE_RELOAD_MODE:
+                (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE, "callback-world-write-failure-reload"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE:
                 (smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, "callback-after-write-crash"),
             smoke_module.M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE:
@@ -1634,6 +1659,106 @@ class SmokeModeSelectionTest(unittest.TestCase):
                     before_block="minecraft:air",
                     before_state_id=0,
                     after_block="minecraft:gold_block",
+                    after_state_id=2091,
+                ))
+
+    def test_runtime_disabled_durable_guard_rejects_the_exact_callback_before_setter_entry(self):
+        cleared = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_COMMIT "
+            "operation_sequence=7 tick_sequence=54 phase=fabric_callback "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id=2091 "
+            "property_enabled=false guard_installed=true"
+        )
+        rejected = (
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_PROJECTION_GUARD_REJECTED "
+            "operation_sequence=7 tick_sequence=54 phase=fabric_callback "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id=2091 "
+            "property_enabled=false guard_installed=true setter_body_count=0"
+        )
+        projection_rejected = (
+            "RS_FABRIC_M3_RUST_WORLD_PROJECTION_REJECTED "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb sequence=54 operation_sequence=7 "
+            "phase=fabric_callback durable_property_enabled=false guard_installed=true "
+            "setter_body_count=0 reason=durable-guard-unavailable"
+        )
+
+        self.assertTrue(m3_durable_commit_property_toggle_rejection_matches(
+            [cleared, rejected, projection_rejected],
+            operation_sequence=7,
+            position=(-206, 80, 388),
+            after_state_id=2091,
+        ))
+        for invalid in (
+            rejected.replace("setter_body_count=0", "setter_body_count=1"),
+            rejected.replace("guard_installed=true", "guard_installed=false"),
+            rejected.replace("position=-206,80,388", "position=-205,80,388"),
+            rejected.replace("tick_sequence=54", "tick_sequence=55"),
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(m3_durable_commit_property_toggle_rejection_matches(
+                    [cleared, invalid, projection_rejected],
+                    operation_sequence=7,
+                    position=(-206, 80, 388),
+                    after_state_id=2091,
+                ))
+
+        rust_grant = (
+            "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=54 "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb "
+            "dimension=minecraft:overworld position=-206,80,388 "
+            "callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+            "after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        java_grant = (
+            "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=54 "
+            "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa "
+            "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} callback=rsfabric:player-block-break-after "
+            "before=minecraft:air state_id=0 after=minecraft:gold_block state_id=2091 one_shot=true"
+        )
+        callback_authorization_evidence = [rust_grant, java_grant, projection_rejected]
+        self.assertTrue(m3_rust_fabric_callback_write_authorizations_match(
+            callback_authorization_evidence,
+            operation_sequence=7,
+            position=(-206, 80, 388),
+            after_state_id=2091,
+        ))
+        invalid_callback_evidence = (
+            [
+                rust_grant.replace("sequence=54", "sequence=53"),
+                java_grant.replace("sequence=54", "sequence=53"),
+                projection_rejected,
+            ],
+            [rust_grant, java_grant, projection_rejected.replace("sequence=54", "sequence=53")],
+            [rust_grant, java_grant.replace("z=388", "z=389"), projection_rejected],
+            [rust_grant, java_grant, projection_rejected.replace("operation_sequence=7", "operation_sequence=8")],
+            [
+                rust_grant,
+                java_grant.replace(
+                    "world_id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "world_id=cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                ),
+                projection_rejected,
+            ],
+            [
+                rust_grant,
+                java_grant.replace(
+                    "epoch=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "epoch=dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+                ),
+                projection_rejected,
+            ],
+        )
+        for invalid in invalid_callback_evidence:
+            with self.subTest(invalid=invalid):
+                self.assertFalse(m3_rust_fabric_callback_write_authorizations_match(
+                    invalid,
+                    operation_sequence=7,
+                    position=(-206, 80, 388),
                     after_state_id=2091,
                 ))
 
@@ -2041,11 +2166,31 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         rust_mutation_lines.insert(
             3,
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass before_state_id=95 "
+            "vanilla_write_after=minecraft:air vanilla_write_state_id=0 "
+            "rust_committed_after=minecraft:air rust_committed_state_id=0 revision=1 "
+            "projection_pending=true authority=rust",
+        )
+        rust_mutation_lines.insert(
+            4,
             "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=41 "
             "world_id=00000000-0000-0000-0000-000000000001 "
             "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
             "position=-206,80,388 before=minecraft:glass state_id=95 "
             "after=minecraft:air state_id=0 one_shot=true",
+        )
+        rust_mutation_lines.insert(
+            6,
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} phase=vanilla_break "
+            "after=minecraft:air after_state_id=0 projection_adapter=true setter_body_count=1 physical_writer=java",
         )
         self.assertEqual(
             (41, 1, "a" * 64),
@@ -2054,6 +2199,29 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 rust_mutation_required=True,
             ),
         )
+        self.assertEqual(
+            "minecraft:air",
+            m3_rust_world_projection_evidence(
+                rust_mutation_lines,
+                [("vanilla_break", "minecraft:air", 0)],
+            )[0]["after"],
+        )
+        projection_before_commit = list(rust_mutation_lines)
+        commit_index = next(
+            index for index, line in enumerate(projection_before_commit)
+            if line.startswith("RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED ")
+        )
+        projection_index = next(
+            index for index, line in enumerate(projection_before_commit)
+            if line.startswith("RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED ")
+        )
+        projection_line = projection_before_commit.pop(projection_index)
+        projection_before_commit.insert(commit_index, projection_line)
+        with self.assertRaisesRegex(AssertionError, "projection preceded"):
+            m3_rust_world_projection_evidence(
+                projection_before_commit,
+                [("vanilla_break", "minecraft:air", 0)],
+            )
         second_lines = []
         replacements = (
             ("sequence=41 ", "sequence=42 "),
@@ -2235,6 +2403,33 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
             "position=-206,80,388 before=minecraft:glass state_id=95 after=minecraft:air state_id=0 one_shot=true"
         )
+        rust_commit = (
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass before_state_id=95 "
+            "vanilla_write_after=minecraft:air vanilla_write_state_id=0 "
+            "rust_committed_after=minecraft:gold_block rust_committed_state_id=2091 revision=1 "
+            "projection_pending=true authority=rust"
+        )
+        vanilla_projection = (
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} phase=vanilla_break "
+            "after=minecraft:air after_state_id=0 projection_adapter=true setter_body_count=1 physical_writer=java"
+        )
+        callback_projection = (
+            "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 sequence=41 operation_sequence=7 "
+            "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
+            "position=BlockPos{x=-206, y=80, z=388} phase=fabric_callback "
+            "after=minecraft:gold_block after_state_id=2091 projection_adapter=true "
+            "setter_body_count=1 physical_writer=java"
+        )
         rust_callback = (
             "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=41 "
             "world_id=00000000-0000-0000-0000-000000000001 "
@@ -2261,13 +2456,25 @@ class SmokeModeSelectionTest(unittest.TestCase):
             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
             and "phase=vanilla_break " in line
         )
-        gold_lines.insert(vanilla_index, rust_vanilla)
+        gold_lines.insert(vanilla_index, rust_commit)
+        gold_lines.insert(vanilla_index + 1, rust_vanilla)
+        vanilla_write_index = next(
+            index for index, line in enumerate(gold_lines)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+            and "phase=vanilla_break " in line
+        )
+        gold_lines.insert(vanilla_write_index + 1, vanilla_projection)
         committed_index = next(
             index
             for index, line in enumerate(gold_lines)
             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
         )
-        gold_lines[committed_index:committed_index] = [rust_callback, java_callback, callback_write]
+        gold_lines[committed_index:committed_index] = [
+            rust_callback,
+            java_callback,
+            callback_write,
+            callback_projection,
+        ]
         self.assertEqual(
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence(
