@@ -2010,6 +2010,8 @@ impl JavaCallbackRuntime {
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
+        let m3_rust_player_action_mutation_probe =
+            std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
@@ -2052,6 +2054,11 @@ impl JavaCallbackRuntime {
             return Err(
                 "M3 player-action durability requires Rust world time and Java tick dispatch authority"
                     .into(),
+            );
+        }
+        if m3_rust_player_action_mutation_probe && !m3_player_action_durable_commit_probe {
+            return Err(
+                "M3 Rust player-action mutation requires the durable world-commit probe".into(),
             );
         }
         if m3_rust_world_time_finish_failure_probe && !m3_rust_world_time_probe {
@@ -2261,6 +2268,9 @@ impl JavaCallbackRuntime {
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
+            }
+            if m3_rust_player_action_mutation_probe {
+                jvm_options.push("-Drsfabric.m3.rustPlayerActionMutation=true".into());
             }
             jvm_options.extend(m3_world_time_test_injection_jvm_options(
                 m3_rust_world_time_probe,
@@ -2473,7 +2483,13 @@ impl JavaCallbackRuntime {
         retain_world_authority_until_process_exit(&EMBEDDED_WORLD_AUTHORITY, world_authority)?;
         let m3_tick_gate = if m3_tick_gate_probe {
             Some(
-                if m3_player_action_durable_commit_probe {
+                if m3_rust_player_action_mutation_probe {
+                    M3TickGate::new_rust_world_time_player_mutation_authority(
+                        EMBEDDED_WORLD_AUTHORITY
+                            .get()
+                            .expect("world authority was retained immediately above"),
+                    )
+                } else if m3_player_action_durable_commit_probe {
                     M3TickGate::new_rust_world_time_player_commit_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
@@ -3394,6 +3410,26 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeBeginM3PlayerActionWorldCommit"),
                             jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIII)J"),
                             m3_begin_player_action_world_commit as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeObserveM3PlayerActionStart"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;JLjava/lang/String;JLjava/lang/String;Ljava/lang/String;IIIILjava/lang/String;Ljava/lang/String;I)Z"),
+                            m3_observe_player_action_start as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeCancelM3PlayerActionStart"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIII)Z"),
+                            m3_cancel_player_action_start as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeBeginM3RustPlayerActionWorldMutation"),
+                            jni_str!("(Ljava/lang/Object;JJLjava/lang/String;JLjava/lang/String;IIIIILjava/lang/String;IZZZ)J"),
+                            m3_begin_rust_player_action_world_mutation as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeAuthorizeM3RustPlayerActionWorldWrite"),
+                            jni_str!("(Ljava/lang/Object;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;ILjava/lang/String;I)Z"),
+                            m3_authorize_rust_player_action_world_write as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldCommitReceipt"),
@@ -4330,6 +4366,413 @@ extern "system" fn m3_begin_player_action_world_commit<'local>(
                 Err(fault) => {
                     callbacks.fail(format!("M3 player-action commit dispatch rejected: {fault:?}"));
                     Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_observe_player_action_start<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    world_id: JString<'local>,
+    epoch: JString<'local>,
+    operation_sequence: jlong,
+    idempotency_key: JString<'local>,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    dimension: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    start_packet_sequence: jint,
+    result_block_id: JString<'local>,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 Rust block baseline arrived with no tick gate".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || operation_sequence <= 0
+                || generation <= 0
+                || start_packet_sequence < 0
+                || before_block_state_id < 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 Rust block baseline arrived outside its valid server boundary".into(),
+                );
+                return Ok(false);
+            }
+            let observation = (|| {
+                let world_id = jstring_to_rust(environment, &world_id, "M3 block world ID")?;
+                let epoch = jstring_to_rust(environment, &epoch, "M3 block epoch")?;
+                let idempotency_key =
+                    jstring_to_rust(environment, &idempotency_key, "M3 block idempotency key")?;
+                let player_uuid =
+                    jstring_to_rust(environment, &player_uuid, "M3 block player UUID")?;
+                let dimension = jstring_to_rust(environment, &dimension, "M3 block dimension")?;
+                let result_block_id =
+                    jstring_to_rust(environment, &result_block_id, "M3 block result ID")?;
+                let before_block_id =
+                    jstring_to_rust(environment, &before_block_id, "M3 block baseline ID")?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 player-action {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 player-action {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>(crate::m3_world_mutation::M3PlayerActionStartObservation {
+                    world_id: parse_canonical_uuid(&world_id, "world ID")?,
+                    epoch: parse_canonical_uuid(&epoch, "epoch")?,
+                    operation_sequence: operation_sequence as u64,
+                    idempotency_key: parse_canonical_uuid(&idempotency_key, "idempotency key")?,
+                    session_generation: generation as u64,
+                    player_uuid: parse_canonical_uuid(&player_uuid, "player UUID")?,
+                    dimension,
+                    position: (x, y, z),
+                    start_packet_sequence: start_packet_sequence as u32,
+                    result_block_id,
+                    block_id: before_block_id,
+                    block_state_id: before_block_state_id,
+                })
+            })();
+            let observation = match observation {
+                Ok(observation) => observation,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(false);
+                }
+            };
+            match gate.observe_player_action_start(tick_sequence as u64, observation) {
+                Ok(()) => Ok(true),
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust block baseline rejected: {fault:?}"));
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_cancel_player_action_start<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    operation_sequence: jlong,
+    idempotency_key: JString<'local>,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    start_packet_sequence: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 Rust block cancellation arrived with no tick gate".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || operation_sequence <= 0
+                || generation <= 0
+                || start_packet_sequence < 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 Rust block cancellation arrived outside its valid server boundary".into(),
+                );
+                return Ok(false);
+            }
+            let identity = (|| {
+                let idempotency_key = jstring_to_rust(
+                    environment,
+                    &idempotency_key,
+                    "M3 block cancellation idempotency key",
+                )?;
+                let player_uuid = jstring_to_rust(
+                    environment,
+                    &player_uuid,
+                    "M3 block cancellation player UUID",
+                )?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 player-action {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 player-action {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&idempotency_key, "idempotency key")?,
+                    parse_canonical_uuid(&player_uuid, "player UUID")?,
+                ))
+            })();
+            let (idempotency_key, player_uuid) = match identity {
+                Ok(identity) => identity,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(false);
+                }
+            };
+            match gate.cancel_player_action_start(
+                tick_sequence as u64,
+                operation_sequence as u64,
+                idempotency_key,
+                generation as u64,
+                player_uuid,
+                (x, y, z),
+                start_packet_sequence as u32,
+            ) {
+                Ok(()) => Ok(true),
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust block cancellation rejected: {fault:?}"));
+                    Ok(false)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_begin_rust_player_action_world_mutation<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    operation_sequence: jlong,
+    idempotency_key: JString<'local>,
+    generation: jlong,
+    player_uuid: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    start_packet_sequence: jint,
+    completion_packet_sequence: jint,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+    main_hand_empty: jboolean,
+    off_hand_empty: jboolean,
+    survival_mode: jboolean,
+) -> jlong {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jlong> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 Rust player-action mutation arrived with no tick gate".into());
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || operation_sequence <= 0
+                || generation <= 0
+                || start_packet_sequence < 0
+                || completion_packet_sequence <= start_packet_sequence
+                || before_block_state_id < 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 Rust player-action mutation arrived outside its valid server boundary".into(),
+                );
+                return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+            }
+            let identity = (|| {
+                let idempotency_key = jstring_to_rust(
+                    environment,
+                    &idempotency_key,
+                    "M3 Rust mutation idempotency key",
+                )?;
+                let player_uuid =
+                    jstring_to_rust(environment, &player_uuid, "M3 Rust mutation player UUID")?;
+                let before_block_id = jstring_to_rust(
+                    environment,
+                    &before_block_id,
+                    "M3 Rust mutation before block ID",
+                )?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 player-action {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 player-action {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&idempotency_key, "idempotency key")?,
+                    parse_canonical_uuid(&player_uuid, "player UUID")?,
+                    before_block_id,
+                ))
+            })();
+            let (idempotency_key, player_uuid, before_block_id) = match identity {
+                Ok(identity) => identity,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR);
+                }
+            };
+            match gate.begin_rust_player_action_world_mutation(
+                tick_sequence as u64,
+                operation_sequence as u64,
+                idempotency_key,
+                generation as u64,
+                player_uuid,
+                (x, y, z),
+                start_packet_sequence as u32,
+                completion_packet_sequence as u32,
+                before_block_id,
+                before_block_state_id,
+                main_hand_empty,
+                off_hand_empty,
+                survival_mode,
+            ) {
+                Ok(revision) => {
+                    println!(
+                        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN tick_sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} position={x},{y},{z} start_packet_sequence={} completion_packet_sequence={}",
+                        tick_sequence,
+                        revision,
+                        operation_sequence,
+                        idempotency_key,
+                        generation,
+                        player_uuid,
+                        start_packet_sequence,
+                        completion_packet_sequence,
+                    );
+                    println!(
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence={} revision={} operation_sequence={} idempotency_key={} generation={} player_uuid={} dimension=minecraft:overworld position={x},{y},{z} before=minecraft:glass after=minecraft:air writer=vanilla-setter-adapter",
+                        tick_sequence,
+                        revision,
+                        operation_sequence,
+                        idempotency_key,
+                        generation,
+                        player_uuid,
+                    );
+                    Ok(revision as jlong)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust player-action mutation rejected: {fault:?}"));
+                    Ok(M3_PLAYER_ACTION_WORLD_COMMIT_ERROR)
+                }
+            }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_authorize_rust_player_action_world_write<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+    tick_sequence: jlong,
+    world_id: JString<'local>,
+    epoch: JString<'local>,
+    dimension: JString<'local>,
+    x: jint,
+    y: jint,
+    z: jint,
+    before_block_id: JString<'local>,
+    before_block_state_id: jint,
+    after_block_id: JString<'local>,
+    after_block_state_id: jint,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                callbacks.fail("M3 Rust world write arrived with no tick gate".into());
+                return Ok(false);
+            };
+            if server.is_null()
+                || tick_sequence <= 0
+                || before_block_state_id < 0
+                || after_block_state_id < 0
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail("M3 Rust world write arrived outside its valid server boundary".into());
+                return Ok(false);
+            }
+            let identity = (|| {
+                let world_id = jstring_to_rust(environment, &world_id, "M3 write world ID")?;
+                let epoch = jstring_to_rust(environment, &epoch, "M3 write epoch")?;
+                let dimension = jstring_to_rust(environment, &dimension, "M3 write dimension")?;
+                let before_block_id =
+                    jstring_to_rust(environment, &before_block_id, "M3 write before block ID")?;
+                let after_block_id =
+                    jstring_to_rust(environment, &after_block_id, "M3 write after block ID")?;
+                let parse_canonical_uuid = |value: &str, field: &str| -> Result<Uuid, String> {
+                    let parsed = Uuid::parse_str(value)
+                        .map_err(|error| format!("M3 player-action {field} is invalid: {error}"))?;
+                    if parsed.is_nil() || parsed.to_string() != value {
+                        return Err(format!("M3 player-action {field} is not canonical"));
+                    }
+                    Ok(parsed)
+                };
+                Ok::<_, String>((
+                    parse_canonical_uuid(&world_id, "world ID")?,
+                    parse_canonical_uuid(&epoch, "epoch")?,
+                    dimension,
+                    before_block_id,
+                    after_block_id,
+                ))
+            })();
+            let (world_id, epoch, dimension, before_block_id, after_block_id) = match identity {
+                Ok(identity) => identity,
+                Err(error) => {
+                    callbacks.fail(error);
+                    return Ok(false);
+                }
+            };
+            match gate.authorize_rust_player_action_world_write(
+                tick_sequence as u64,
+                world_id,
+                epoch,
+                &dimension,
+                (x, y, z),
+                &before_block_id,
+                before_block_state_id,
+                &after_block_id,
+                after_block_state_id,
+            ) {
+                Ok(()) => {
+                    println!(
+                        "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence={} world_id={} epoch={} dimension={} position={x},{y},{z} before={} state_id={} after={} state_id={} one_shot=true",
+                        tick_sequence,
+                        world_id,
+                        epoch,
+                        dimension,
+                        before_block_id,
+                        before_block_state_id,
+                        after_block_id,
+                        after_block_state_id,
+                    );
+                    Ok(true)
+                }
+                Err(fault) => {
+                    callbacks.fail(format!("M3 Rust world write rejected: {fault:?}"));
+                    Ok(false)
                 }
             }
         })

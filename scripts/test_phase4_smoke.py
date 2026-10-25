@@ -1163,6 +1163,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
             "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
             "position=-206,80,388 start_packet_sequence=10 completion_packet_sequence=11",
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=41 revision=1 "
+            "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "after=minecraft:air writer=vanilla-setter-adapter",
             "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=41 revision=1 "
             "operation_sequence=7 action_idempotency_key=00000000-0000-0000-0000-000000000003 "
             "tick_idempotency_key=00000000-0000-0000-0000-000000000005 "
@@ -1171,6 +1176,11 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             f"before_vanilla_write=true digest={digest}",
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass state_id=95 "
+            "after=minecraft:air state_id=0 one_shot=true",
             "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
             "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
@@ -1564,6 +1574,54 @@ class SmokeModeSelectionTest(unittest.TestCase):
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence(minecraft_stdout_lines),
         )
+        rust_mutation_lines = list(lines)
+        rust_mutation_lines.insert(
+            1,
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=41 revision=1 "
+            "operation_sequence=7 idempotency_key=00000000-0000-0000-0000-000000000003 "
+            "generation=1 player_uuid=00000000-0000-0000-0000-000000000004 "
+            "dimension=minecraft:overworld position=-206,80,388 before=minecraft:glass "
+            "after=minecraft:air writer=vanilla-setter-adapter",
+        )
+        rust_mutation_lines.insert(
+            3,
+            "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=41 "
+            "world_id=00000000-0000-0000-0000-000000000001 "
+            "epoch=00000000-0000-0000-0000-000000000002 dimension=minecraft:overworld "
+            "position=-206,80,388 before=minecraft:glass state_id=95 "
+            "after=minecraft:air state_id=0 one_shot=true",
+        )
+        self.assertEqual(
+            (41, 1, "a" * 64),
+            m3_player_action_durable_commit_evidence(
+                rust_mutation_lines,
+                rust_mutation_required=True,
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "one Rust-computed block transition"):
+            m3_player_action_durable_commit_evidence(
+                [
+                    line
+                    for line in rust_mutation_lines
+                    if not line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED ")
+                ],
+                rust_mutation_required=True,
+            )
+        mismatched_rust_write = list(rust_mutation_lines)
+        rust_write_index = next(
+            index
+            for index, line in enumerate(mismatched_rust_write)
+            if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED ")
+        )
+        mismatched_rust_write[rust_write_index] = mismatched_rust_write[rust_write_index].replace(
+            "world_id=00000000-0000-0000-0000-000000000001",
+            "world_id=00000000-0000-0000-0000-000000000009",
+        )
+        with self.assertRaisesRegex(AssertionError, "detached from the committed action"):
+            m3_player_action_durable_commit_evidence(
+                mismatched_rust_write,
+                rust_mutation_required=True,
+            )
         duplicate_receipt = next(
             line for line in lines if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
         )

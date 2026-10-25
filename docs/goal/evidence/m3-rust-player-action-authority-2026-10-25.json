@@ -1,0 +1,323 @@
+{
+  "captured_at_utc": "2026-10-25T00:16:35Z",
+  "purpose": "Exact-source local verification for the bounded M3 Rust-authorized player mutation and post-run local-NVMe workspace/cache audit.",
+  "source": {
+    "commit": "f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b",
+    "tree": "0f1f9df0f7328db7681d6b5daa74f3d07552c742",
+    "base_main": "94839018cc72c0122383e555693c68b051cf211f",
+    "branch": "goal/m3-production-rust-mutation",
+    "worktree": "/home/nico/dev/rs-fabric-m3-production-rust-mutation",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "root_plan2_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false,
+    "pull_request": {
+      "number": 182,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/182",
+      "repository_private": true,
+      "state": "open",
+      "draft": true,
+      "base_branch": "main",
+      "base_commit": "94839018cc72c0122383e555693c68b051cf211f",
+      "remote_head_before_this_evidence_update": "ecaaf419770670c597df7b610c1b96f7dc5a1f13",
+      "remote_tree_before_this_evidence_update": "08e14055fa60f686d04c637db886b671ccd67ef6",
+      "snapshot_at_utc": "2026-10-25T00:16:35Z",
+      "remote_head_at_snapshot": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+      "remote_tree_at_snapshot": "6cf1eab57a830e1c0a3f3a1da24a2495f0921b50",
+      "remote_base_at_snapshot": "94839018cc72c0122383e555693c68b051cf211f",
+      "state_at_snapshot": "open",
+      "draft_at_snapshot": true
+    }
+  },
+  "implementation": [
+    "Rust derives and revision-binds only the opted-in empty-hand Survival Overworld Glass-to-Air transition.",
+    "Rust issues a one-shot authorization for the exact setter request; Java applies it through the normal World.setBlockState path and preserves Vanilla/Mixin callback order.",
+    "Applied and durable receipts bind to the same world/action/player identity and revision through the existing durable commit path.",
+    "Default-feature compilation imports M3PlayerActionStartObservation only for test or jvm-callback configurations; runtime behavior is unchanged by this warning fix.",
+    "Unknown/ineligible actions keep the existing Java path; startup selection and physical region writer are unchanged.",
+    "The three Clippy findings in m3_tick_gate.rs are resolved with is_none_or checks and a named decoded-transaction struct; the final lint output has no warning in that module."
+  ],
+  "environment": {
+    "os": "Linux x86_64",
+    "rust_cargo": "1.98.1",
+    "gradle_wrapper": "9.8.1",
+    "gradle_runtime_java": "OpenJDK 25",
+    "minecraft_runtime_java": "Java 17",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "fabric_api": "0.92.12+1.20.1",
+    "protocol": 763,
+    "persistent_cache_root": "/home/nico/dev/rs-fabric-cache",
+    "cargo_test_target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-target (removed after exact-source tests; cargo clean reported 3.6 GiB removed)",
+    "phase4_runner_cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target (shared, retained)",
+    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/gradle-home",
+    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/tmp (shared TMPDIR; only this task’s m3-production-mutation subdirectory was removed)"
+  },
+  "verification": [
+    {
+      "gate": "rust-format",
+      "command": "cargo fmt --all --manifest-path runtime-rust/Cargo.toml -- --check",
+      "result": "passed, exit 0",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-fmt-corrected.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "gate": "rust-clippy-jvm-callback",
+      "command": "cargo clippy --locked --manifest-path runtime-rust/Cargo.toml --workspace --all-targets --features jvm-callback",
+      "result": "passed, exit 0; 26 library / 31 test warnings remain elsewhere in the workspace; none in m3_tick_gate.rs or the new m3_world_mutation.rs module",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-clippy-lintfix.log",
+      "bytes": 16253,
+      "sha256": "fb420f20a25761d3090eacac564a4cfb3caa6c07157a887b62165f8673126242"
+    },
+    {
+      "gate": "rust-default-tests",
+      "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace -q",
+      "result": "284 library passed, 1 existing ignored; 4 binary passed; 1 CLI gate passed; 1 doctest passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-default-lintfix.log",
+      "bytes": 7979,
+      "sha256": "99365c134b121df35d0e5be48c060c9628e83495d847d2912ec1ccc1b2abaddf"
+    },
+    {
+      "gate": "rust-jvm-callback-tests",
+      "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback -q",
+      "result": "319 library passed, 1 existing ignored; 15 binary passed; 1 doctest passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/rust-jvm-callback-lintfix.log",
+      "bytes": 1598,
+      "sha256": "bc171868df1460d996118e905f993b8e90fcaf250717aeb54ed5a5bc9d7e1d87"
+    },
+    {
+      "gate": "python-phase4",
+      "command": "python3 -B -u scripts/test_phase4_smoke.py",
+      "result": "123 passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-phase4-lintfix.log",
+      "bytes": 715,
+      "sha256": "ab8ad0fb02c8d81a447ccdd0e999cc190867d76d22c0a435b669c1df07838def"
+    },
+    {
+      "gate": "python-smoke-script-syntax",
+      "command": "compile() all scripts/**/*.py without writing bytecode",
+      "result": "23 scripts syntax-checked",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/python-syntax-lintfix.log",
+      "bytes": 26,
+      "sha256": "fe45af20404c9069d87c41a01de223b6fc085725a550f6806da2e2925b19e9f9"
+    },
+    {
+      "gate": "gradle-clean-test-build",
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 clean test build",
+      "result": "BUILD SUCCESSFUL; 337 JUnit tests / 53 suites; zero failures/errors/skips; 55 actionable tasks",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/gradle-lintfix-clean-test-build.log",
+      "bytes": 6774,
+      "sha256": "fcdb6f6e5e5183a8eeb2c12fd3f57df64d49fd79031e8c61500b599c8c8e95e0"
+    },
+    {
+      "gate": "gradle-junit-per-suite-summary",
+      "command": "Parse fabric-frontend/build/test-results/test/TEST-*.xml before cleanup",
+      "result": "53 suite reports, 337 tests, 0 failures, 0 errors, 0 skipped; each report records bytes and SHA-256",
+      "repository_path": "docs/goal/evidence/m3-rust-player-action-gradle-summary-2026-10-25.json",
+      "bytes": 21321,
+      "sha256": "8be68d409a52235b1c4cd782212b5f5e4029d5ce2b203eddd0bf14bff885f57b",
+      "log": "/home/nico/dev/rs-fabric-m3-production-rust-mutation/docs/goal/evidence/m3-rust-player-action-gradle-summary-2026-10-25.json"
+    },
+    {
+      "gate": "git-diff-check",
+      "command": "git diff --check (staged final PR source/docs diff)",
+      "result": "passed, exit 0; final documentation/evidence diff will be checked again before commit",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/diff-check-final-lintfix.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "gate": "real-minecraft-durable-commit",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-commit",
+      "result": "passed; forced durable Glass-to-Air commit survived restart; M3_PLAYER_ACTION_DURABLE_COMMIT_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-durable-commit-lintfix.log",
+      "bytes": 207882,
+      "sha256": "07ad4f4b43658da8cdb55d6ae961ca19bd71ebdb9a608bbe143f2387b21ea717"
+    },
+    {
+      "gate": "real-minecraft-crash-recovery",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
+      "result": "passed; discarded unforced intent, promoted forced region write, and startup rollback failures recovered to Glass; M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-crash-recovery-lintfix.log",
+      "bytes": 400353,
+      "sha256": "1e02c5949d8b7ab24036e8537072b87d07a62b9ca3f9a35456ff97e10d909aa5"
+    },
+    {
+      "gate": "real-minecraft-fabric-mod-durable-commit",
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-fabric-mod-commit",
+      "result": "passed; pinned Fabric AFTER callback changed Air to Gold and exact saved region/chunk reloaded Gold; M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-rust-mutation-logs/minecraft-fabric-mod-durable-commit-lintfix.log",
+      "bytes": 195632,
+      "sha256": "453be83189f7e4ec38d12f6e469e4fb36614e064593436cd7a2bc220035b045b"
+    }
+  ],
+  "review_history": {
+    "implementation_commit_review": {
+      "commit": "9a574a1e026c9ec08c27ef4d85778bb7a9f78a8d",
+      "score_out_of_10": 8,
+      "actionable_code_findings": 0,
+      "scope": "Preliminary product implementation review; not the final PR-head review."
+    },
+    "interim_head_findings": [
+      "The 337/53 Gradle aggregate had no retained per-suite summary or XML hashes.",
+      "The default-feature Rust build/test warned that M3PlayerActionStartObservation was imported outside its test/JNI cfg.",
+      "Clippy found three warnings in the new m3_tick_gate.rs module: two map_or simplifications and one complex decoded-transaction tuple."
+    ],
+    "resolutions": [
+      "Commit 62b876362eee0f574370602dbe7231bdb248615a gates the observation import to test or jvm-callback builds; exact-source Rust default, jvm-callback, and Clippy were rerun.",
+      "Exact-source Gradle clean/test/build was rerun and the 53-suite summary with each XML count and hash was retained.",
+      "Commit f5d7a2e7a27418786ab3e3b96028b5d5d8c6c46b replaces the unnecessary map_or calls with is_none_or and names the decoded transaction fields; exact-source Clippy and the Rust suites passed, with no remaining warning in m3_tick_gate.rs."
+    ],
+    "final_exact_pr_head_review": "Exact head 0b825b89fae3f77a1b1453896849eafa0e0d89d1 / tree 6cf1eab57a830e1c0a3f3a1da24a2495f0921b50 against base 94839018cc72c0122383e555693c68b051cf211f: score 7/10, one actionable P2 stale head/check-run ledger issue; all 12 retained byte counts and hashes matched, no other actionable finding. This update records the current snapshot; an exact review of its pushed head is pending."
+  },
+  "pull_request_automatic_checks": {
+    "runs": [
+      {
+        "workflow": "phase4-smoke-selection",
+        "run_id": 40139837705,
+        "head_sha": "9a574a1e026c9ec08c27ef4d85778bb7a9f78a8d",
+        "jobs": [
+          {
+            "name": "smoke-mode-selection",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          }
+        ]
+      },
+      {
+        "workflow": "world-authority-platform",
+        "run_id": 40139837702,
+        "head_sha": "9a574a1e026c9ec08c27ef4d85778bb7a9f78a8d",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          }
+        ]
+      },
+      {
+        "workflow": "phase4-smoke-selection",
+        "run_id": 40141474270,
+        "head_sha": "ecaaf419770670c597df7b610c1b96f7dc5a1f13",
+        "jobs": [
+          {
+            "name": "smoke-mode-selection",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          }
+        ]
+      },
+      {
+        "workflow": "world-authority-platform",
+        "run_id": 40141474243,
+        "head_sha": "ecaaf419770670c597df7b610c1b96f7dc5a1f13",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed before first step"
+          }
+        ]
+      },
+      {
+        "workflow": "world-authority-platform",
+        "run_id": 40145693006,
+        "head_sha": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+        "jobs": [
+          {
+            "name": "path-backend (ubuntu-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          },
+          {
+            "name": "path-backend (windows-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          },
+          {
+            "name": "path-backend (macos-latest)",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          }
+        ]
+      },
+      {
+        "workflow": "phase4-smoke-selection",
+        "run_id": 40145693008,
+        "head_sha": "0b825b89fae3f77a1b1453896849eafa0e0d89d1",
+        "jobs": [
+          {
+            "name": "smoke-mode-selection",
+            "steps_executed": 0,
+            "conclusion": "failed after about 3 seconds before first step",
+            "annotations_available": false,
+            "failed_job_logs_available": false
+          }
+        ]
+      }
+    ],
+    "failure_annotation_available": false,
+    "cause": "unconfirmed; latest exact-head jobs had no executed steps, annotations, or failed-job logs",
+    "hosted_tests_executed": false,
+    "manually_dispatched_or_rerun": false
+  },
+  "workspace_audit": {
+    "project_root": "/home/nico/dev/rs-fabric",
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "registered_worktrees": 16,
+    "dirty_worktrees": 14,
+    "status_entries": 288,
+    "clean_worktrees": 2,
+    "unresolved_conflict_entries": 2,
+    "prune_candidates": 0,
+    "all_registered_worktrees_under_local_dev": true,
+    "root_untracked_plan_files_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "external_disk_used": false,
+    "large_tmp_output": false,
+    "cache_approx": "8.7 GiB",
+    "shared_phase4_cargo_target_approx": "4.4 GiB; retained",
+    "task_owned_rust_target": "3.6 GiB removed by cargo clean after exact-source tests",
+    "task_gradle_outputs_and_project_cache": "task worktree fabric-frontend/build (11 MiB) and .gradle (58 MiB) removed after JUnit summary capture",
+    "task_tmp_files_and_zero_byte_generated_log": "task-specific tmp/m3-production-mutation directory and zero-byte fabric-frontend/logs/latest.log removed; shared TMPDIR retained",
+    "available_space_approx": "47 GiB",
+    "captured_at_utc": "2026-10-25T00:16:35Z"
+  },
+  "scope_limits": [
+    "Java remains the physical world and region writer.",
+    "The feature is opt-in and bounded to one empty-hand Survival Overworld Glass-to-Air action and the pinned Fabric AFTER callback path.",
+    "Ordinary Rust Only or Hybrid mode selection is not established.",
+    "Unknown Mod behavior and broad Fabric, Mixin, and Create compatibility remain unproven.",
+    "This candidate does not complete M3 or any M4-M12 acceptance condition."
+  ]
+}

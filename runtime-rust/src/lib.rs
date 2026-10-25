@@ -11,6 +11,7 @@ pub mod m3_player_action;
 pub mod m3_player_transport;
 pub mod m3_tick_gate;
 pub mod m3_world_commit;
+pub mod m3_world_mutation;
 pub mod m3_world_owner;
 pub mod m3_world_snapshot;
 pub mod m3_world_time;

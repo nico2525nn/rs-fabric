@@ -54,6 +54,7 @@ M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MANIFEST = ".rs-fabric-m3-player-action-qu
 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST = ".rs-fabric-m3-player-action-rollback.json"
 M3_PLAYER_ACTION_PERSISTENCE_MANIFEST = ".rs-fabric-m3-player-action-persistence.json"
 M3_PLAYER_ACTION_DURABLE_COMMIT_ENV = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT"
+M3_PLAYER_ACTION_RUST_MUTATION_ENV = "RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION"
 M3_PLAYER_FABRIC_MOD_MODE = "m3-player-fabric-mod"
 M3_PLAYER_WORLD_SNAPSHOT_FAILURE_MODE = "m3-player-world-snapshot-failure"
 M3_PLAYER_RECONNECT_MODE = "m3-player-reconnect"
@@ -2264,7 +2265,12 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     return m3_player_action_durable_commit_evidence(normalized, require_durable=require_durable)
 
 
-def m3_player_action_durable_commit_evidence(lines, require_durable=True, expected_result_block="minecraft:air"):
+def m3_player_action_durable_commit_evidence(
+    lines,
+    require_durable=True,
+    expected_result_block="minecraft:air",
+    rust_mutation_required=False,
+):
     """Bind a forced Vanilla or exact Fabric mutation and Rust's durable receipt."""
     # Minecraft wraps Java stdout markers with its logger prefix. Normalize at
     # this boundary as well as in crash-specific callers so both direct tests
@@ -2364,10 +2370,11 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
         raise AssertionError("M3 durable player-action write is detached from or precedes its exact forced intent")
     committed_actions = [
         re.fullmatch(
-            r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=[0-9a-f-]{36} "
-            r"epoch=[0-9a-f-]{36} operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) "
+            r"RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=(?P<world_id>[0-9a-f-]{36}) "
+            r"epoch=(?P<epoch>[0-9a-f-]{36}) operation_sequence=(?P<operation_sequence>\d+) "
+            r"idempotency_key=(?P<idempotency_key>[0-9a-f-]{36}) "
             r"generation=(?P<generation>\d+) uuid=(?P<player>[0-9a-f-]{36}) dimension=minecraft:overworld "
-            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} expected=minecraft:glass "
+            r"position=BlockPos\{x=(?P<x>-?\d+), y=(?P<y>-?\d+), z=(?P<z>-?\d+)\} expected=minecraft:glass "
             r"result=minecraft:air state_id=0 vanilla_handler=true server_thread=true durable=false",
             line,
         )
@@ -2376,15 +2383,65 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     ]
     if len(committed_actions) != 1 or committed_actions[0] is None:
         raise AssertionError("M3 durable player-action seed needs one exact committed Air action")
-    committed_position = tuple(map(int, committed_actions[0].groups()[4:7]))
+    committed_action = committed_actions[0]
+    committed_position = tuple(int(committed_action.group(axis)) for axis in ("x", "y", "z"))
     if (
-        int(committed_actions[0].group(1)) != operation_sequence
-        or committed_actions[0].group(2) != staged[0].group(4)
-        or committed_actions[0].group("generation") != reservation.group(5)
-        or committed_actions[0].group("player") != reservation.group(6)
+        int(committed_action.group("operation_sequence")) != operation_sequence
+        or committed_action.group("idempotency_key") != staged[0].group(4)
+        or committed_action.group("generation") != reservation.group(5)
+        or committed_action.group("player") != reservation.group(6)
         or committed_position != staged_position
     ):
         raise AssertionError("M3 durable commit is detached from the exact Rust-authorized player operation")
+
+    rust_mutation_prepared = None
+    rust_write_authorization = None
+    if rust_mutation_required:
+        if expected_result_block != "minecraft:air":
+            raise AssertionError("Rust player-action mutation evidence is only valid for Air results")
+        prepared_matches = [
+            re.fullmatch(
+                r"RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=(\d+) revision=(\d+) "
+                r"operation_sequence=(\d+) idempotency_key=([0-9a-f-]{36}) generation=(\d+) "
+                r"player_uuid=([0-9a-f-]{36}) dimension=minecraft:overworld "
+                r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass after=minecraft:air "
+                r"writer=vanilla-setter-adapter",
+                line,
+            )
+            for line in lines
+            if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED ")
+        ]
+        write_authorization_matches = [
+            re.fullmatch(
+                r"RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=(\d+) "
+                r"world_id=([0-9a-f-]{36}) epoch=([0-9a-f-]{36}) dimension=minecraft:overworld "
+                r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass state_id=(\d+) "
+                r"after=minecraft:air state_id=0 one_shot=true",
+                line,
+            )
+            for line in lines
+            if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED ")
+        ]
+        if len(prepared_matches) != 1 or prepared_matches[0] is None:
+            raise AssertionError("M3 durable player-action needs one Rust-computed block transition")
+        if len(write_authorization_matches) != 1 or write_authorization_matches[0] is None:
+            raise AssertionError("M3 durable player-action needs one exact Rust setter authorization")
+        rust_mutation_prepared = prepared_matches[0]
+        rust_write_authorization = write_authorization_matches[0]
+        if (
+            tuple(map(int, rust_mutation_prepared.groups()[:3]))
+            != (sequence, revision, operation_sequence)
+            or rust_mutation_prepared.group(4) != staged[0].group(4)
+            or rust_mutation_prepared.group(5) != reservation.group(5)
+            or rust_mutation_prepared.group(6) != reservation.group(6)
+            or tuple(map(int, rust_mutation_prepared.groups()[6:9])) != staged_position
+            or int(rust_write_authorization.group(1)) != sequence
+            or rust_write_authorization.group(2) != committed_action.group("world_id")
+            or rust_write_authorization.group(3) != committed_action.group("epoch")
+            or tuple(map(int, rust_write_authorization.groups()[3:6])) != staged_position
+            or int(rust_write_authorization.group(7)) != int(staged[0].group(9))
+        ):
+            raise AssertionError("M3 Rust block mutation evidence changed or detached from the committed action")
     begun_index = lines.index(next(
         line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
     ))
@@ -2400,7 +2457,16 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     staged_index = lines.index(next(
         line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
     ))
-    if not begun_index < intent_index < write_index < committed_index < staged_index:
+    rust_mutation_ordered = True
+    if rust_mutation_required:
+        mutation_prepared_index = lines.index(next(
+            line for line in lines if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED ")
+        ))
+        rust_write_index = lines.index(next(
+            line for line in lines if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED ")
+        ))
+        rust_mutation_ordered = begun_index < mutation_prepared_index < intent_index < rust_write_index < write_index
+    if not rust_mutation_ordered or not begun_index < intent_index < write_index < committed_index < staged_index:
         raise AssertionError(
             "M3 Rust reservation, forced intent, Vanilla write and action commit are out of order"
         )
@@ -2506,12 +2572,16 @@ def m3_player_action_durable_commit_evidence(lines, require_durable=True, expect
     return sequence, revision, commit_digest
 
 
-def m3_player_action_durable_crash_evidence(lines, phase, exit_code):
+def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutation_required=True):
     """Require an action-specific crash on one exact side of the region-write boundary."""
     if phase not in ("queued-crash", "region-write-crash"):
         raise ValueError(f"unsupported M3 player-action crash phase: {phase}")
     lines = m3_normalize_marker_lines(lines)
-    sequence, revision, digest = m3_player_action_durable_commit_evidence(lines, require_durable=False)
+    sequence, revision, digest = m3_player_action_durable_commit_evidence(
+        lines,
+        require_durable=False,
+        rust_mutation_required=rust_mutation_required,
+    )
     staged = [
         re.fullmatch(
             r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=(\d+) revision=(\d+) "
@@ -5208,6 +5278,10 @@ def launch_scenario(
         environment[M3_PLAYER_ACTION_DURABLE_COMMIT_ENV] = "1"
     else:
         environment.pop(M3_PLAYER_ACTION_DURABLE_COMMIT_ENV, None)
+    if m3_rust_player_action_durable_commit and not m3_rust_player_action_durable_fabric_mod_commit:
+        environment[M3_PLAYER_ACTION_RUST_MUTATION_ENV] = "1"
+    else:
+        environment.pop(M3_PLAYER_ACTION_RUST_MUTATION_ENV, None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_FAILURE", None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE", None)
     environment.pop("RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH", None)
@@ -7386,6 +7460,7 @@ def launch_scenario(
             staged_sequence, staged_revision, staged_digest = m3_player_action_durable_commit_evidence(
                 seen,
                 require_durable=False,
+                rust_mutation_required=True,
             )
             action_position, action_initial_state_id, action_player_uuid = (
                 m3_player_action_persistence_java_evidence(seen, "seed")
@@ -9524,6 +9599,7 @@ def launch_scenario(
                         if m3_rust_player_action_durable_fabric_mod_commit
                         else "minecraft:air"
                     ),
+                    rust_mutation_required=not m3_rust_player_action_durable_fabric_mod_commit,
                 )
                 participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
                 reject_symlink_path(cache_root, participant_file)
