@@ -1,6 +1,6 @@
 # Goal Blockers and Risks
 
-GitHub snapshot: `2026-10-25T14:18:20Z` (14:14:57Z is preserved as the historical 66d42272 snapshot).. These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
+GitHub snapshot: `2026-10-25T14:18:20Z` (14:14:57Z is preserved as the historical 66d42272 snapshot). These are work items, not reasons to stop the Goal. Continue independent safe work and update each item with exact evidence.
 
 | ID | Severity | Gap / evidence | Required next action | Status |
 |---|---|---|---|---|
