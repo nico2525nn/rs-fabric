@@ -1,6 +1,6 @@
 {
-  "captured_at_utc": "2026-10-25T14:03:00Z",
-  "status": "product source 4a68fb4 and exact-source verification recorded; 44abafc2 review typo in worker_log is corrected to match the raw log in this evidence update; fresh exact-head reviews pending",
+  "captured_at_utc": "2026-10-25T14:08:46Z",
+  "status": "product source 4a68fb4 and exact-source verification recorded; both 5b5efb5 ledger findings are corrected in this follow-up; fresh exact-head reviews pending",
   "repository": "nico2525nn/rs-fabric (private)",
   "branch": "goal/m3-os-region-write-failure",
   "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
@@ -72,7 +72,7 @@
           80,
           224
         ],
-        "worker_log": "Failed to store chunk [-8, 14]; java.io.IOException: No space left on device",
+        "worker_log": "Failed to store chunk [-8, 14]",
         "bounded_retry": "attempt=1 reserialized=true",
         "durable_receipt_at_failure": false,
         "restart_recovery": "same-world startup promoted pending revision 243 after region and participant readback/force checks",
@@ -80,7 +80,10 @@
         "final_revision": 484,
         "final_block": "minecraft:gold_block",
         "final_participant_sha256": "2ab2f01b98d74b3cde6e7ed4d3a4fdff1a208abcaab26f5ee892ba49febc37cb",
-        "final_region_sha256": "aad0b3406d07ae0568a41d3e8497a12242ee5e5de05a3cf2db82b220f6dbf183"
+        "final_region_sha256": "aad0b3406d07ae0568a41d3e8497a12242ee5e5de05a3cf2db82b220f6dbf183",
+        "worker_exception": "java.io.IOException: No space left on device",
+        "worker_log_line": 1820,
+        "worker_exception_line": 1821
       }
     },
     "runner_help": {
@@ -113,9 +116,31 @@
         "actionable_findings": 4
       }
     ],
-    "status": "44abafc2 exact-head reviews found one P3 worker_log chunk-coordinate mismatch and one zero-finding review; the mismatch is corrected in this evidence update; two fresh exact-head reviews required before merge",
+    "status": "Both independent reviews of 5b5efb5 found the worker/exception combined field and stale push action; this update corrects both; two fresh exact-head reviews required before merge",
     "merge": "blocked until zero actionable findings",
     "current_exact_head_reviews": [
+      {
+        "head": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
+        "tree": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
+        "score": "5/10",
+        "actionable_findings": 2,
+        "findings": [
+          "P3: worker_log must match exact worker log line; exception is separate",
+          "P3: BLOCKERS next action requested an already-completed push"
+        ]
+      },
+      {
+        "head": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
+        "tree": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
+        "score": "5/10",
+        "actionable_findings": 2,
+        "findings": [
+          "P3: worker_log must match exact worker log line; exception is separate",
+          "P3: BLOCKERS and STATUS had stale push/commit actions"
+        ]
+      }
+    ],
+    "prior_exact_head_reviews": [
       {
         "head": "44abafc2b0bcc32f6eb1969869b7d9652e7a0bf0",
         "tree": "704c0cc4df43f8233134d21fdb4971f2e1d12e6f",
@@ -150,14 +175,14 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
     "visibility": "private",
     "state": "draft",
-    "independent_exact_head_review": "44abafc2 reviewed independently: 6/10 with one P3 and 9/10 with zero findings; worker_log correction recorded; two fresh reviews pending",
+    "independent_exact_head_review": "5b5efb5 reviewed independently: both reviewers scored 5/10 with two P3 ledger findings; findings corrected in this follow-up, fresh exact-head reviews pending",
     "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
-    "last_reviewed_remote_head": "44abafc2b0bcc32f6eb1969869b7d9652e7a0bf0",
-    "last_reviewed_tree": "704c0cc4df43f8233134d21fdb4971f2e1d12e6f",
+    "last_reviewed_remote_head": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
+    "last_reviewed_tree": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
     "status_checks": "zero check runs and zero workflow runs on current head at capture",
-    "current_remote_head_at_capture": "44abafc2b0bcc32f6eb1969869b7d9652e7a0bf0",
-    "current_remote_tree_at_capture": "704c0cc4df43f8233134d21fdb4971f2e1d12e6f",
-    "current_remote_head_verified_at_utc": "2026-10-25T14:03:00Z",
+    "current_remote_head_at_capture": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
+    "current_remote_tree_at_capture": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
+    "current_remote_head_verified_at_utc": "2026-10-25T14:08:46Z",
     "description_refreshed_at_utc": "2026-10-25T13:58:14Z"
   }
 }
