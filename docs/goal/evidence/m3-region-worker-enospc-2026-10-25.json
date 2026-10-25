@@ -1,6 +1,6 @@
 {
-  "captured_at_utc": "2026-10-25T14:14:57Z",
-  "status": "product source 4a68fb4 and exact-source verification recorded; both 66d42272 ledger findings are corrected in this update; fresh exact-head reviews pending",
+  "captured_at_utc": "2026-10-25T14:18:20Z",
+  "status": "4a68fb4 product source remains locally verified; the 14:14:57Z/66d status is historical; c8f31149 chronology is separated and current at this capture; fresh exact-head reviews pending",
   "repository": "nico2525nn/rs-fabric (private)",
   "branch": "goal/m3-os-region-write-failure",
   "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
@@ -116,9 +116,24 @@
         "actionable_findings": 4
       }
     ],
-    "status": "66d42272 exact-head reviews found a stale PR-body refresh timestamp and completed STATUS action; both are corrected in this update; two new exact-head reviews required before merge",
+    "status": "The 14:14:57Z capture is explicitly historical for head 66d42272; c8 commit/body times and the current 14:18:20Z c8 capture are recorded separately; two fresh exact-head reviews required before merge",
     "merge": "blocked until zero actionable findings",
     "current_exact_head_reviews": [
+      {
+        "head": "c8f311496297b637147ab85f913fc0e4583b752f",
+        "tree": "63a9838fd8a7f5d6a7b1bb60483057316d187493",
+        "score": "9/10",
+        "actionable_findings": 0
+      },
+      {
+        "head": "c8f311496297b637147ab85f913fc0e4583b752f",
+        "tree": "63a9838fd8a7f5d6a7b1bb60483057316d187493",
+        "score": "7/10",
+        "actionable_findings": 1,
+        "finding": "P3: timestamped 14:14:57Z update/capture predates the c8 correction it described; current entry explicitly labels 66d capture historical and records c8/body chronology"
+      }
+    ],
+    "prior_exact_head_reviews": [
       {
         "head": "66d42272a371e9a0aad15d3b576ff1925c3d76e7",
         "tree": "168219076f0c7e2da366d3cb880bf425c162561d",
@@ -132,28 +147,6 @@
         "score": "7/10",
         "actionable_findings": 1,
         "finding": "P3: STATUS next action asked to confirm already-completed push and body refresh; updated in this update"
-      }
-    ],
-    "prior_exact_head_reviews": [
-      {
-        "head": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
-        "tree": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
-        "score": "5/10",
-        "actionable_findings": 2,
-        "findings": [
-          "P3: worker_log must match exact worker log line; exception is separate",
-          "P3: BLOCKERS next action requested an already-completed push"
-        ]
-      },
-      {
-        "head": "5b5efb5da5476583f3f2e06bcbad150b2646cedc",
-        "tree": "c3d16a02ea187977095319db4aa6b0a3a3763f0e",
-        "score": "5/10",
-        "actionable_findings": 2,
-        "findings": [
-          "P3: worker_log must match exact worker log line; exception is separate",
-          "P3: BLOCKERS and STATUS had stale push/commit actions"
-        ]
       }
     ]
   },
@@ -176,13 +169,16 @@
     "url": "https://github.com/nico2525nn/rs-fabric/pull/195",
     "visibility": "private",
     "state": "draft",
-    "independent_exact_head_review": "66d42272 reviewed independently: 6/10 and 7/10, each with one P3 ledger finding; findings corrected here, fresh exact-head reviews pending",
+    "independent_exact_head_review": "c8f31149 reviewed independently: 9/10 zero findings and 7/10 one P3 chronology finding; latest ledger labels prior capture historical and records a current post-correction snapshot; two new reviews pending",
     "base_commit": "a8623e47c6e04744626be8468a5e1bb4408e7567",
-    "last_reviewed_remote_head": "66d42272a371e9a0aad15d3b576ff1925c3d76e7",
-    "last_reviewed_tree": "168219076f0c7e2da366d3cb880bf425c162561d",
+    "last_reviewed_remote_head": "c8f311496297b637147ab85f913fc0e4583b752f",
+    "last_reviewed_tree": "63a9838fd8a7f5d6a7b1bb60483057316d187493",
     "status_checks": "zero check runs and zero workflow runs on current head at capture",
-    "current_remote_head_at_capture": "66d42272a371e9a0aad15d3b576ff1925c3d76e7",
-    "current_remote_tree_at_capture": "168219076f0c7e2da366d3cb880bf425c162561d",
-    "current_remote_head_verified_at_utc": "2026-10-25T14:14:57Z"
+    "current_remote_head_at_capture": "c8f311496297b637147ab85f913fc0e4583b752f",
+    "current_remote_tree_at_capture": "63a9838fd8a7f5d6a7b1bb60483057316d187493",
+    "current_remote_head_verified_at_utc": "2026-10-25T14:18:20Z",
+    "github_pr_updated_at_at_capture_utc": "2026-10-25T14:16:20Z",
+    "previous_correction_commit": "c8f311496297b637147ab85f913fc0e4583b752f",
+    "previous_correction_commit_timestamp_utc": "2026-10-25T14:15:57Z"
   }
 }
