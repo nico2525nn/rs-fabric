@@ -25,7 +25,7 @@
     "previous_independent_score": "4/10",
     "actionable_finding": "M3 quarantine blocked block-chunk persistence but did not block ServerEntityManager close-time flush and EntityChunkDataAccess writes; the old test count also lacked retained per-suite XML hashes.",
     "resolution": "Added a gated entity-manager unload/flush fence and direct entity NBT writer fence; retained the vanilla storage-worker close path; added same-world entity-region hashing and UUID/custom-name reload assertions; retained hashed per-suite Gradle XML summary for the final source.",
-    "new_exact_head_review": "pending after push"
+    "new_exact_head_review_at_capture": "pending after push at captured_at_utc; the final result is recorded in final_review_and_merge"
   },
   "implementation": {
     "root_cause": "The whole-server save quarantine did not cover the parallel entity-region path. ServerEntityManager.close could flush loaded entity chunks into EntityChunkDataAccess and queue them through StorageIoWorker after the coordinated tick was rejected.",
@@ -161,5 +161,35 @@
     "This proves the opt-in Java physical-writer failure/recovery path; it does not prove production Rust MCA writes.",
     "Entity state verification covers the exact loaded marker entity and exact region chunk in the controlled fixture, not arbitrary entity-mod or power-loss behavior.",
     "The complete M3 exit matrix and all M4-M12 acceptance conditions remain open."
-  ]
+  ],
+  "final_review_and_merge": {
+    "recorded_at_utc": "2026-10-25T07:15:15Z",
+    "private_pr_number": 189,
+    "final_reviewed_head": "ee354691c8846702d1c55c6f676582a27db4297c",
+    "final_reviewed_tree": "49dffcb5544fd75e327c7c8149211a2a51128f92",
+    "base_commit": "e04bc8aa4778a919711c200772efb1d0c2823170",
+    "independent_review": {
+      "score": "8/10",
+      "actionable_findings": 0,
+      "result": "passed; zero actionable findings"
+    },
+    "merge": {
+      "method": "squash",
+      "merged_at_utc": "2026-10-25T07:15:15Z",
+      "merge_commit": "1bbed1cbcfe1ce9fdb0b02e5aee8de0ef4b04e07",
+      "merge_tree": "49dffcb5544fd75e327c7c8149211a2a51128f92",
+      "merge_tree_matches_reviewed_tree": true,
+      "state": "merged"
+    },
+    "github_actions": {
+      "final_head_check_runs": 0,
+      "final_head_workflow_runs": 0,
+      "workflow_manually_dispatched": false
+    },
+    "branch_cleanup": {
+      "remote_feature_branch_deleted": true,
+      "local_feature_branch_deleted": true,
+      "implementation_worktree_removed": true
+    }
+  }
 }
