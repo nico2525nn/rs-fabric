@@ -44,6 +44,46 @@ M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE = "m3-player-action-durable-queued-r
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_PREPARE_MODE = "m3-player-action-durable-world-write-failure-prepare"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE = "m3-player-action-durable-world-write-failure"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE = "m3-player-action-durable-world-write-failure-reload"
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE = (
+    "m3-player-action-durable-fabric-callback-world-write-failure"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE = (
+    "m3-player-action-durable-fabric-callback-world-write-failure-reload"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE = (
+    "m3-player-action-durable-fabric-callback-after-write-crash"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE = (
+    "m3-player-action-durable-fabric-callback-after-write-reload"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE = (
+    "m3-player-action-durable-fabric-callback-region-write-crash"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE = (
+    "m3-player-action-durable-fabric-callback-region-write-reload"
+)
+M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_MODES = frozenset((
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE,
+))
+M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE = (
+    M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+    M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+    M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
+    M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE,
+    M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
+    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE,
+)
 M3_PLAYER_ACTION_DURABLE_REGION_PREPARE_MODE = "m3-player-action-durable-region-prepare"
 M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE = "m3-player-action-durable-region-write-crash"
 M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE = "m3-player-action-durable-region-write-reload"
@@ -56,6 +96,7 @@ M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST = ".rs-fabric-m3-player-action-pe
 M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MANIFEST = ".rs-fabric-m3-player-action-queued-crash-baseline.json"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MANIFEST = ".rs-fabric-m3-player-action-world-write-failure.json"
 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_WAL = ".rs-fabric-m3-player-action-world-write-failure-wal.json"
+M3_PLAYER_ACTION_DURABLE_CALLBACK_AFTER_WRITE_WAL = ".rs-fabric-m3-player-action-callback-after-write-wal.json"
 M3_ENTITY_SAVE_QUARANTINE_MANIFEST = ".rs-fabric-m3-entity-save-quarantine.json"
 M3_ENTITY_SAVE_QUARANTINE_BASELINE_NAME = "RS_FABRIC_M3_ENTITY_BASELINE"
 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST = ".rs-fabric-m3-player-action-rollback.json"
@@ -129,6 +170,7 @@ M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES = frozenset(
         M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
         M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
         M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
+        *M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_MODES,
     )
 )
 M3_JAVA_WORLD_AUTHORITY_TICK_MODES = frozenset(
@@ -146,6 +188,9 @@ M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES = (
         M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ),
+    (
+        *M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
     ),
     (
         M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
@@ -175,6 +220,9 @@ M3_RUST_WORLD_TIME_MODE_SEQUENCES = (
         M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ),
+    (
+        *M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE,
     ),
     (
         M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
@@ -220,6 +268,8 @@ def m3_minecraft_stop_cleanup_required(
         "queued-crash",
         "region-write-crash",
         "intermediate-air-crash",
+        "callback-after-write-crash",
+        "callback-region-write-crash",
         "startup-rollback-memory-crash",
         "startup-rollback-region-crash",
     }
@@ -258,6 +308,34 @@ def phase4_runtime_mode(
     if mode in M3_FAILURE_MODES | M3_PLAYER_SESSION_MODES:
         return "m3-rust-player-session"
     return mode
+
+
+def m3_durable_player_action_runtime_flags(
+    mode,
+    launch_mode,
+    *,
+    durable_commit,
+    durable_crash_recovery,
+    durable_fabric_mod_commit,
+):
+    """Resolve durable-player behavior against the scenario actually launched.
+
+    Crash-phase mode names are orchestration steps that launch the shared seed or
+    reload scenario. Runtime selection and validation must use that launch mode,
+    while crash-recovery enablement remains keyed to the requested crash phase.
+    """
+    player_action_commit = (
+        (durable_commit or durable_fabric_mod_commit)
+        and launch_mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
+    ) or (
+        durable_crash_recovery
+        and mode in M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES
+    )
+    fabric_mod_commit = (
+        durable_fabric_mod_commit
+        and launch_mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
+    )
+    return player_action_commit, fabric_mod_commit
 
 
 def primary_world_authority_capture_marker(mode):
@@ -882,7 +960,8 @@ def m3_player_action_durable_recovery_resolution(
 ):
     """Validate the participant bytes left on disk after durable player-action recovery."""
     if phase not in (
-        "queued-reload", "world-write-failure-reload", "region-write-reload", "startup-rollback-reload"
+        "queued-reload", "world-write-failure-reload", "region-write-reload", "startup-rollback-reload",
+        "callback-world-write-failure-reload", "callback-after-write-reload", "callback-region-write-reload",
     ):
         raise ValueError(f"unsupported M3 durable player-action recovery phase: {phase}")
     if (
@@ -905,7 +984,10 @@ def m3_player_action_durable_recovery_resolution(
                 f"committed={committed!r} pending={pending!r} rollback={rollback!r}"
             )
         return "discarded"
-    if phase in ("queued-reload", "world-write-failure-reload"):
+    if phase in (
+        "queued-reload", "world-write-failure-reload", "callback-world-write-failure-reload",
+        "callback-after-write-reload",
+    ):
         if committed or pending or rollback:
             raise ValueError(
                 "M3 pre-region recovery left a stale WAL after restoring Glass: "
@@ -2085,8 +2167,8 @@ def m3_region_chunk_nbt(region_file, position):
     )
 
 
-def m3_region_chunk_block_name(region_file, position):
-    """Read the exact vanilla block state at a world coordinate from its persisted chunk NBT."""
+def m3_region_chunk_block_state(region_file, position):
+    """Read a normalized vanilla block state at a world coordinate from persisted chunk NBT."""
     root = m3_region_chunk_nbt(region_file, position)
     chunk_x, chunk_z = position[0] >> 4, position[2] >> 4
     if root.get("xPos") != chunk_x or root.get("zPos") != chunk_z:
@@ -2124,7 +2206,19 @@ def m3_region_chunk_block_name(region_file, position):
         )
         if palette_index >= len(palette):
             raise ValueError("M3 persisted chunk references an invalid block-state palette index")
-    return palette[palette_index]["Name"]
+    state = palette[palette_index]
+    properties = state.get("Properties", {})
+    if not isinstance(properties, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in properties.items()
+    ):
+        raise ValueError("M3 persisted chunk has invalid target block-state properties")
+    return state["Name"], tuple(sorted(properties.items()))
+
+
+def m3_region_chunk_block_name(region_file, position):
+    """Read the block name at a world coordinate from its persisted chunk NBT."""
+    return m3_region_chunk_block_state(region_file, position)[0]
 
 
 def m3_player_interaction_target(lines):
@@ -2586,7 +2680,8 @@ def m3_player_action_durable_commit_evidence(
             r"operation_sequence=(\d+) action_idempotency_key=([0-9a-f-]{36}) "
             r"tick_idempotency_key=([0-9a-f-]{36}) dimension=minecraft:overworld "
             r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass before_state_id=(\d+) "
-            r"after=minecraft:air after_state_id=0 revision_authority=rust "
+            r"after=minecraft:air after_state_id=0 "
+            r"revision_authority=rust "
             r"participant_readback=true file_force=true "
             r"directory_force=true chunk_save_held_until_ack=true before_vanilla_write=true "
             r"digest=([0-9a-f]{64})",
@@ -2950,12 +3045,21 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
 
 def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutation_required=True):
     """Require an action-specific crash on one exact side of the region-write boundary."""
-    if phase not in ("queued-crash", "region-write-crash"):
+    if phase not in ("queued-crash", "region-write-crash", "callback-region-write-crash"):
         raise ValueError(f"unsupported M3 player-action crash phase: {phase}")
+    expected_result_block = (
+        "minecraft:gold_block" if phase == "callback-region-write-crash" else "minecraft:air"
+    )
+    expected_result_state_id = (
+        m3_player_action_result_state_id(lines, expected_result_block)
+        if expected_result_block == "minecraft:gold_block"
+        else 0
+    )
     lines = m3_normalize_marker_lines(lines)
     sequence, revision, digest = m3_player_action_durable_commit_evidence(
         lines,
         require_durable=False,
+        expected_result_block=expected_result_block,
         rust_mutation_required=rust_mutation_required,
     )
     staged = [
@@ -2964,7 +3068,7 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
             r"operation_sequence=(\d+) action_idempotency_key=([0-9a-f-]{36}) "
             r"tick_idempotency_key=([0-9a-f-]{36}) dimension=minecraft:overworld "
             r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass before_state_id=(\d+) "
-            r"after=minecraft:air after_state_id=(0) "
+            rf"after={re.escape(expected_result_block)} after_state_id=({expected_result_state_id}) "
             r"rust_accepted=true intent_forced_before_mutation=true "
             r"chunk_save_held_until_ack=true durable=false digest=([0-9a-f]{64})",
             line.rstrip("\r\n"),
@@ -2982,7 +3086,7 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
         or int(receipt.group(2)) != revision
         or receipt.group(11) != digest
         or phase == "queued-crash" and exit_code != 74
-        or phase == "region-write-crash" and exit_code != 76
+        or phase in ("region-write-crash", "callback-region-write-crash") and exit_code != 76
     ):
         raise AssertionError("M3 action crash exit or staged receipt differs from its exact expected candidate")
     intent = (
@@ -3088,6 +3192,401 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
     ):
         raise AssertionError(f"M3 action crash did not halt at the exact {phase} boundary")
     return sequence, revision, digest, (x, y, z), int(receipt.group(10))
+
+
+def m3_player_action_fabric_callback_after_write_crash_evidence(lines, exit_code):
+    """Require a process halt after the real Gold callback setter returned, before any region force or receipt."""
+    lines = m3_normalize_marker_lines(lines)
+    if exit_code != 84:
+        raise AssertionError("M3 Gold callback setter-return crash must exit 84")
+
+    uuid = r"[0-9a-f-]{36}"
+    prepared = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=(\d+) revision=(\d+) "
+            rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) "
+            rf"player_uuid=({uuid}) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"before=minecraft:glass intermediate_after=minecraft:air intermediate_state_id=0 "
+            r"after=minecraft:gold_block after_state_id=([1-9]\d*) "
+            r"writer=vanilla-setter-plus-fabric-callback",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED ")
+    ]
+    intent = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=(\d+) revision=(\d+) "
+            rf"operation_sequence=(\d+) action_idempotency_key=({uuid}) tick_idempotency_key=({uuid}) "
+            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"before=minecraft:glass before_state_id=(\d+) after=minecraft:gold_block "
+            r"after_state_id=([1-9]\d*) revision_authority=rust participant_readback=true "
+            r"file_force=true directory_force=true chunk_save_held_until_ack=true "
+            r"before_vanilla_write=true digest=([0-9a-f]{64})",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ")
+    ]
+    callback_grant = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=(\d+) "
+            rf"world_id=({uuid}) epoch=({uuid}) dimension=minecraft:overworld "
+            r"position=(-?\d+),(-?\d+),(-?\d+) callback=rsfabric:player-block-break-after "
+            r"before=minecraft:air state_id=0 after=minecraft:gold_block state_id=([1-9]\d*) one_shot=true",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ")
+    ]
+    rust_vanilla_grant = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=(\d+) "
+            rf"world_id=({uuid}) epoch=({uuid}) dimension=minecraft:overworld "
+            r"position=(-?\d+),(-?\d+),(-?\d+) before=minecraft:glass state_id=(\d+) "
+            r"after=minecraft:air state_id=0 one_shot=true",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED ")
+    ]
+    java_callback_grant = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=(\d+) "
+            rf"world_id=({uuid}) epoch=({uuid}) dimension=minecraft:overworld "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+            r"after=minecraft:gold_block state_id=([1-9]\d*) one_shot=true",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ")
+    ]
+    vanilla_write = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=(\d+) "
+            rf"operation_sequence=(\d+) idempotency_key=({uuid}) dimension=minecraft:overworld "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} phase=vanilla_break "
+            r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air after_state_id=0 "
+            r"single_use=true physical_writer=vanilla-server-world wal_forced_before_write=true",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+        and "phase=vanilla_break " in line
+    ]
+    callback_write = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=(\d+) "
+            rf"operation_sequence=(\d+) idempotency_key=({uuid}) dimension=minecraft:overworld "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} phase=fabric_callback "
+            r"before=minecraft:air before_state_id=0 after=minecraft:gold_block "
+            r"after_state_id=([1-9]\d*) single_use=true callback=PlayerBlockBreakEvents.AFTER "
+            r"physical_writer=vanilla-server-world wal_forced_before_write=true",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+        and "phase=fabric_callback " in line
+    ]
+    halt = [
+        re.fullmatch(
+            rf"RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT exit=84 tick_sequence=(\d+) "
+            rf"operation_sequence=(\d+) world_id=({uuid}) epoch=({uuid}) "
+            r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+            r"callback=rsfabric:player-block-break-after before=minecraft:air before_state_id=0 "
+            r"after=minecraft:gold_block after_state_id=([1-9]\d*) setter_return=true "
+            r"region_file_force=false durable_receipt=false",
+            line,
+        )
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT ")
+    ]
+    if any(
+        len(matches) != 1 or matches[0] is None
+        for matches in (
+            prepared, intent, rust_vanilla_grant, callback_grant, java_callback_grant,
+            vanilla_write, callback_write, halt,
+        )
+    ):
+        raise AssertionError(
+            "M3 Gold setter-return crash lacks one exact Rust intent, Vanilla grants, callback grants, setter and halt"
+        )
+    prepared, intent, rust_vanilla_grant, callback_grant, java_callback_grant, vanilla_write, callback_write, halt = (
+        matches[0]
+        for matches in (
+            prepared, intent, rust_vanilla_grant, callback_grant, java_callback_grant,
+            vanilla_write, callback_write, halt,
+        )
+    )
+    sequence, revision, operation_sequence = map(int, prepared.groups()[:3])
+    generation, player_uuid = int(prepared.group(5)), prepared.group(6)
+    position = tuple(map(int, prepared.groups()[6:9]))
+    gold_state_id = int(prepared.group(10))
+    world_id, epoch = callback_grant.group(2), callback_grant.group(3)
+    digest = intent.group(11)
+    identity_checks = {
+        "intent-sequence": int(intent.group(1)) == sequence,
+        "intent-revision": int(intent.group(2)) == revision,
+        "intent-operation": int(intent.group(3)) == operation_sequence,
+        "intent-gold-state": int(intent.group(10)) == gold_state_id,
+        "intent-digest": intent.group(11) == digest,
+        "vanilla-grant-sequence": int(rust_vanilla_grant.group(1)) == sequence,
+        "vanilla-grant-world": rust_vanilla_grant.group(2) == world_id,
+        "vanilla-grant-epoch": rust_vanilla_grant.group(3) == epoch,
+        "vanilla-grant-position": tuple(map(int, rust_vanilla_grant.groups()[3:6])) == position,
+        "vanilla-grant-before-state": int(rust_vanilla_grant.group(7)) == int(intent.group(9)),
+        "callback-grant-sequence": int(callback_grant.group(1)) == sequence,
+        "callback-grant-position": tuple(map(int, callback_grant.groups()[3:6])) == position,
+        "callback-grant-gold-state": int(callback_grant.group(7)) == gold_state_id,
+        "java-callback-sequence": int(java_callback_grant.group(1)) == sequence,
+        "java-callback-world": java_callback_grant.group(2) == world_id,
+        "java-callback-epoch": java_callback_grant.group(3) == epoch,
+        "java-callback-position": tuple(map(int, java_callback_grant.groups()[3:6])) == position,
+        "java-callback-gold-state": int(java_callback_grant.group(7)) == gold_state_id,
+        "vanilla-write-generation": int(vanilla_write.group(1)) == generation,
+        "vanilla-write-operation": int(vanilla_write.group(2)) == operation_sequence,
+        "vanilla-write-key": vanilla_write.group(3) == intent.group(4),
+        "vanilla-write-position": tuple(map(int, vanilla_write.groups()[3:6])) == position,
+        "vanilla-write-before-state": int(vanilla_write.group(7)) == int(intent.group(9)),
+        "callback-write-generation": int(callback_write.group(1)) == generation,
+        "callback-write-operation": int(callback_write.group(2)) == operation_sequence,
+        "callback-write-key": callback_write.group(3) == intent.group(4),
+        "callback-write-position": tuple(map(int, callback_write.groups()[3:6])) == position,
+        "callback-write-gold-state": int(callback_write.group(7)) == gold_state_id,
+        "halt-tick-sequence": int(halt.group(1)) > 0,
+        "halt-operation": int(halt.group(2)) == operation_sequence,
+        "halt-world": halt.group(3) == world_id,
+        "halt-epoch": halt.group(4) == epoch,
+        "halt-position": tuple(map(int, halt.groups()[4:7])) == position,
+        "halt-gold-state": int(halt.group(8)) == gold_state_id,
+    }
+    identity_matches = all(identity_checks.values())
+    normalized = "\n".join(lines)
+    ordered = (
+        intent.group(0),
+        rust_vanilla_grant.group(0),
+        vanilla_write.group(0),
+        callback_grant.group(0),
+        java_callback_grant.group(0),
+        callback_write.group(0),
+        halt.group(0),
+    )
+    indexes = [normalized.find(marker) for marker in ordered]
+    if (
+        not identity_matches
+        or any(index < 0 for index in indexes)
+        or indexes != sorted(indexes)
+        or "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED " in normalized
+        or "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT " in normalized
+        or "RS_FABRIC_M3_REGION_WRITE_FORCED " in normalized
+    ):
+        raise AssertionError(
+            "M3 setter-return crash did not halt after exact Gold mutation and before region force: "
+            f"identity_mismatches={[name for name, matched in identity_checks.items() if not matched]} "
+            f"marker_positions={indexes}"
+        )
+    return world_id, sequence, revision, position, gold_state_id, digest
+
+
+def m3_player_action_fabric_callback_write_failure_evidence(lines):
+    """Bind a failed Gold callback setter to the exact forced Rust player-action intent."""
+    lines = m3_normalize_marker_lines(lines)
+    uuid = r"[0-9a-f-]{36}"
+
+    def exact_one(prefix, pattern, name, *, contains=None):
+        matches = [
+            re.fullmatch(pattern, line.rstrip("\r\n"))
+            for line in lines
+            if line.startswith(prefix) and (contains is None or contains in line)
+        ]
+        if len(matches) != 1 or matches[0] is None:
+            raise AssertionError(f"M3 callback-write failure needs one exact {name}; found {len(matches)}")
+        return matches[0]
+
+    prepared = exact_one(
+        "RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED ",
+        rf"RS_FABRIC_M3_RUST_WORLD_BLOCK_MUTATION_PREPARED sequence=(\d+) revision=(\d+) "
+        rf"operation_sequence=(\d+) idempotency_key=({uuid}) generation=(\d+) player_uuid=({uuid}) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=minecraft:glass intermediate_after=minecraft:air intermediate_state_id=0 "
+        r"after=minecraft:gold_block after_state_id=([1-9]\d*) writer=vanilla-setter-plus-fabric-callback",
+        "Rust mutation reservation",
+    )
+    intent = exact_one(
+        "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ",
+        rf"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED sequence=(\d+) revision=(\d+) "
+        rf"operation_sequence=(\d+) action_idempotency_key=({uuid}) tick_idempotency_key=({uuid}) "
+        r"dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=minecraft:glass before_state_id=(\d+) after=minecraft:gold_block "
+        r"after_state_id=([1-9]\d*) revision_authority=rust participant_readback=true "
+        r"file_force=true directory_force=true chunk_save_held_until_ack=true "
+        r"before_vanilla_write=true digest=([0-9a-f]{64})",
+        "forced Glass-to-Gold intent",
+    )
+    vanilla_grant = exact_one(
+        "RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED ",
+        rf"RS_FABRIC_M3_RUST_WORLD_BLOCK_WRITE_AUTHORIZED sequence=(\d+) world_id=({uuid}) "
+        rf"epoch=({uuid}) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"before=minecraft:glass state_id=(\d+) after=minecraft:air state_id=0 one_shot=true",
+        "Rust Vanilla write grant",
+    )
+    callback_grant = exact_one(
+        "RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ",
+        rf"RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED sequence=(\d+) world_id=({uuid}) "
+        rf"epoch=({uuid}) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+        r"after=minecraft:gold_block state_id=([1-9]\d*) one_shot=true",
+        "Rust callback write grant",
+    )
+    java_callback_grant = exact_one(
+        "RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ",
+        rf"RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED sequence=(\d+) world_id=({uuid}) "
+        rf"epoch=({uuid}) dimension=minecraft:overworld position=BlockPos\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"callback=rsfabric:player-block-break-after before=minecraft:air state_id=0 "
+        r"after=minecraft:gold_block state_id=([1-9]\d*) one_shot=true",
+        "Java callback write grant",
+    )
+    vanilla_write = exact_one(
+        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ",
+        rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=(\d+) operation_sequence=(\d+) "
+        rf"idempotency_key=({uuid}) dimension=minecraft:overworld position=BlockPos\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"phase=vanilla_break before=minecraft:glass before_state_id=(\d+) after=minecraft:air "
+        r"after_state_id=0 single_use=true physical_writer=vanilla-server-world wal_forced_before_write=true",
+        "Java Vanilla write authorization",
+        contains="phase=vanilla_break ",
+    )
+    callback_write = exact_one(
+        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ",
+        rf"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=(\d+) operation_sequence=(\d+) "
+        rf"idempotency_key=({uuid}) dimension=minecraft:overworld position=BlockPos\{{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}} "
+        r"phase=fabric_callback before=minecraft:air before_state_id=0 after=minecraft:gold_block "
+        r"after_state_id=([1-9]\d*) single_use=true callback=PlayerBlockBreakEvents\.AFTER "
+        r"physical_writer=vanilla-server-world wal_forced_before_write=true",
+        "Java callback setter authorization",
+        contains="phase=fabric_callback ",
+    )
+    failed_write = exact_one(
+        "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED ",
+        r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=(\d+) "
+        r"tick_sequence=(\d+) dimension=minecraft:overworld position=(-?\d+),(-?\d+),(-?\d+) "
+        r"boundary=World\.setBlockState\.head live_mutation=absent callback=true "
+        r"before=minecraft:air before_state_id=0 after=minecraft:gold_block after_state_id=([1-9]\d*) "
+        r"reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true",
+        "pre-mutation failure boundary",
+    )
+
+    sequence, revision, operation_sequence = map(int, prepared.groups()[:3])
+    generation, player_uuid = int(prepared.group(5)), prepared.group(6)
+    position = tuple(map(int, prepared.groups()[6:9]))
+    gold_state_id = int(prepared.group(10))
+    world_id, epoch = vanilla_grant.group(2), vanilla_grant.group(3)
+    identity_matches = (
+        int(intent.group(1)) == sequence
+        and int(intent.group(2)) == revision
+        and int(intent.group(3)) == operation_sequence
+        and intent.group(4) == prepared.group(4)
+        and tuple(map(int, intent.groups()[5:8])) == position
+        and int(intent.group(9)) == int(vanilla_grant.group(7))
+        and int(intent.group(10)) == gold_state_id
+        and int(vanilla_grant.group(1)) == sequence
+        and tuple(map(int, vanilla_grant.groups()[3:6])) == position
+        and int(callback_grant.group(1)) == sequence
+        and callback_grant.group(2) == world_id
+        and callback_grant.group(3) == epoch
+        and tuple(map(int, callback_grant.groups()[3:6])) == position
+        and int(callback_grant.group(7)) == gold_state_id
+        and int(java_callback_grant.group(1)) == sequence
+        and java_callback_grant.group(2) == world_id
+        and java_callback_grant.group(3) == epoch
+        and tuple(map(int, java_callback_grant.groups()[3:6])) == position
+        and int(java_callback_grant.group(7)) == gold_state_id
+        and int(vanilla_write.group(1)) == generation
+        and int(vanilla_write.group(2)) == operation_sequence
+        and vanilla_write.group(3) == prepared.group(4)
+        and tuple(map(int, vanilla_write.groups()[3:6])) == position
+        and int(vanilla_write.group(7)) == int(intent.group(9))
+        and int(callback_write.group(1)) == generation
+        and int(callback_write.group(2)) == operation_sequence
+        and callback_write.group(3) == prepared.group(4)
+        and tuple(map(int, callback_write.groups()[3:6])) == position
+        and int(callback_write.group(7)) == gold_state_id
+        and int(failed_write.group(1)) == operation_sequence
+        and int(failed_write.group(2)) > 0
+        and tuple(map(int, failed_write.groups()[2:5])) == position
+        and int(failed_write.group(6)) == gold_state_id
+    )
+    ordered = (
+        prepared.group(0), intent.group(0), vanilla_grant.group(0), vanilla_write.group(0),
+        callback_grant.group(0), java_callback_grant.group(0), callback_write.group(0), failed_write.group(0),
+    )
+    normalized = "\n".join(lines)
+    if (
+        not identity_matches
+        or not markers_are_ordered(normalized, ordered)
+        or any(
+            marker in normalized
+            for marker in (
+                "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE ",
+                "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT_ACCEPTED ",
+                "RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ",
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
+                "RS_FABRIC_M3_WORLD_COMMIT_FINAL ",
+                "RS_FABRIC_M3_FABRIC_MOD_MUTATION ",
+            )
+        )
+    ):
+        raise AssertionError("M3 callback-write failure is detached from its exact forced Gold action or mutation boundary")
+    return {
+        "sequence": sequence,
+        "revision": revision,
+        "operation_sequence": operation_sequence,
+        "generation": generation,
+        "player_uuid": player_uuid,
+        "world_id": world_id,
+        "epoch": epoch,
+        "position": position,
+        "before_state_id": int(intent.group(9)),
+        "after_state_id": gold_state_id,
+        "digest": intent.group(11),
+    }
+
+
+def m3_player_action_world_write_failure_marker_matches(
+    line,
+    *,
+    operation_sequence,
+    callback,
+    position,
+    before_block,
+    before_state_id,
+    after_block,
+    after_state_id,
+):
+    """Require the exact pre-mutation setter-failure marker for a bound write."""
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=(\d+) "
+        r"tick_sequence=([1-9]\d*) dimension=minecraft:overworld "
+        r"position=(-?\d+),(-?\d+),(-?\d+) "
+        r"boundary=World\.setBlockState\.head live_mutation=absent callback=(true|false) "
+        r"before=(minecraft:[a-z0-9_./-]+) before_state_id=(\d+) "
+        r"after=(minecraft:[a-z0-9_./-]+) after_state_id=(\d+) "
+        r"reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true",
+        line.rstrip("\r\n"),
+    )
+    if match is None:
+        return False
+    return (
+        int(match.group(1)) == operation_sequence
+        and tuple(map(int, match.groups()[2:5])) == tuple(position)
+        and match.group(6) == str(callback).lower()
+        and match.group(7) == before_block
+        and int(match.group(8)) == before_state_id
+        and match.group(9) == after_block
+        and int(match.group(10)) == after_state_id
+    )
 
 
 def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
@@ -3223,7 +3722,10 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
 
 
 def m3_player_action_crash_client_evidence_matches(output, returncode, phase, target):
-    if phase not in ("queued-crash", "region-write-crash", "intermediate-air-crash"):
+    if phase not in (
+        "queued-crash", "region-write-crash", "intermediate-air-crash",
+        "callback-world-write-failure", "callback-after-write-crash", "callback-region-write-crash",
+    ):
         raise ValueError(f"unsupported M3 player-action crash client phase: {phase}")
     common_evidence = (
         returncode == 0
@@ -3232,7 +3734,21 @@ def m3_player_action_crash_client_evidence_matches(output, returncode, phase, ta
         and "unpaired_abort_sent=True" in output
         and "start_ack=True" in output
     )
-    if phase == "intermediate-air-crash":
+    if phase in ("callback-after-write-crash", "callback-region-write-crash"):
+        gold_update_complete = (
+            common_evidence
+            and "stop_ack=True" in output
+            and "M3_PLAYER_BLOCK_BREAK_OK " in output
+            and "gold_update=True" in output
+            and "final_state_id=" in output
+        )
+        disconnected_after_callback = (
+            common_evidence
+            and "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " in output
+            and "start_sent=True stop_sent=True" in output
+        )
+        return gold_update_complete or disconnected_after_callback
+    if phase in ("intermediate-air-crash", "callback-world-write-failure"):
         # Region forcing can give the client time to observe Vanilla's intermediate
         # Air update; otherwise the synchronous crash can disconnect it before STOP
         # is acknowledged. Both outcomes must still identify the exact Air boundary.
@@ -3572,6 +4088,10 @@ def m3_player_action_crash_client_final_state_id(lines, phase):
         return 0
     if phase in ("queued-crash", "region-write-crash"):
         return m3_player_action_result_state_id(lines, "minecraft:air")
+    if phase in ("callback-after-write-crash", "callback-region-write-crash"):
+        return m3_player_action_result_state_id(lines, "minecraft:gold_block")
+    if phase == "callback-world-write-failure":
+        return 0
     raise ValueError(f"unsupported M3 player-action crash client phase: {phase}")
 
 
@@ -3819,6 +4339,15 @@ def m3_durable_fabric_callback_enabled(mode, durable_fabric_mod_commit, crash_ph
     return (
         durable_fabric_mod_commit
         and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and crash_phase is None
+    ) or (
+        durable_fabric_mod_commit
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+        and crash_phase in (
+            "callback-world-write-failure",
+            "callback-after-write-crash",
+            "callback-region-write-crash",
+        )
     ) or (
         mode == M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE
         and crash_phase == "intermediate-air-crash"
@@ -3840,6 +4369,12 @@ def m3_player_action_persistence_expected_block(
         "region-write-crash": "minecraft:glass",
         "region-write-reload": "minecraft:air",
         "intermediate-air-crash": "minecraft:glass",
+        "callback-world-write-failure": "minecraft:glass",
+        "callback-world-write-failure-reload": "minecraft:glass",
+        "callback-after-write-crash": "minecraft:glass",
+        "callback-after-write-reload": "minecraft:glass",
+        "callback-region-write-crash": "minecraft:glass",
+        "callback-region-write-reload": "minecraft:gold_block",
         "startup-rollback-memory-crash": "minecraft:air",
         "startup-rollback-region-crash": "minecraft:air",
         "startup-rollback-reload": "minecraft:glass",
@@ -3849,6 +4384,7 @@ def m3_player_action_persistence_expected_block(
     if (
         durable_fabric_mod_commit
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        and durable_crash_phase is None
     ):
         return "minecraft:gold_block"
     if recovery_block is not None:
@@ -3864,6 +4400,9 @@ def m3_player_action_persistence_probe_phase(durable_crash_phase, durable_fabric
         "world-write-failure-reload": "reload-glass",
         "region-write-reload": "reload-air",
         "startup-rollback-reload": "reload-glass",
+        "callback-world-write-failure-reload": "reload-glass",
+        "callback-after-write-reload": "reload-glass",
+        "callback-region-write-reload": "reload-gold",
     }.get(durable_crash_phase)
     if recovery_phase is not None:
         return recovery_phase
@@ -4660,6 +5199,32 @@ def expected_m3_player_action_world_write_failure(line, enabled):
     )
 
 
+M3_WORLD_COMMIT_FORCED_CRASH_PHASES = frozenset((
+    "crash",
+    "queued-crash",
+    "region-write-crash",
+    "cross-target-queued-crash",
+    "cross-target-region-write-crash",
+))
+M3_PLAYER_ACTION_FORCED_CRASH_PHASES = frozenset((
+    "queued-crash",
+    "region-write-crash",
+    "intermediate-air-crash",
+    "startup-rollback-memory-crash",
+    "startup-rollback-region-crash",
+    "callback-after-write-crash",
+    "callback-region-write-crash",
+))
+
+
+def phase4_orderly_observation_report_required(world_commit_phase, player_action_crash_phase):
+    """Hard Runtime.halt scenarios cannot produce the orderly post-Mixin report."""
+    return (
+        world_commit_phase not in M3_WORLD_COMMIT_FORCED_CRASH_PHASES
+        and player_action_crash_phase not in M3_PLAYER_ACTION_FORCED_CRASH_PHASES
+    )
+
+
 def verify_observation_report(report_path, require_phase7_mixin=False):
     if not report_path.is_file():
         raise FileNotFoundError(f"post-Mixin observation report was not written: {report_path}")
@@ -4995,7 +5560,9 @@ def launch_scenario(
 ):
     expected_player_action_writer_failure_mode = (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-        and m3_player_action_durable_crash_phase == "world-write-failure"
+        and m3_player_action_durable_crash_phase in (
+            "world-write-failure", "callback-world-write-failure"
+        )
     )
     persistence_manifest = None
     persistence_manifest_data = None
@@ -5004,7 +5571,6 @@ def launch_scenario(
     action_persistence_manifest = None
     action_persistence_manifest_data = None
     action_persistence_position = None
-    m3_player_action_durable_failure_baseline_chunk_digest = None
     world_commit_restart_manifest_data = None
     world_commit_cross_target_prior_manifest_data = None
     world_commit_cross_target_prior_chunk_sha256 = None
@@ -5286,13 +5852,16 @@ def launch_scenario(
             M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MANIFEST
             if m3_player_action_durable_crash_phase == "queued-reload"
             else M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MANIFEST
-            if m3_player_action_durable_crash_phase == "world-write-failure-reload"
+            if m3_player_action_durable_crash_phase in (
+                "world-write-failure-reload", "callback-world-write-failure-reload"
+            )
             else M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST
             if m3_player_action_durable_crash_phase == "startup-rollback-reload"
             else M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST
             if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
             or m3_player_action_durable_crash_phase in (
-                "queued-crash", "region-write-crash", "intermediate-air-crash"
+                "queued-crash", "region-write-crash", "intermediate-air-crash",
+                "callback-after-write-reload",
             )
             else M3_PLAYER_ACTION_PERSISTENCE_MANIFEST
         )
@@ -5353,7 +5922,9 @@ def launch_scenario(
             or (
                 m3_player_action_durable_crash_phase not in (
                     "queued-reload", "world-write-failure", "world-write-failure-reload",
-                    "region-write-reload", "startup-rollback-reload"
+                    "region-write-reload", "startup-rollback-reload",
+                    "callback-world-write-failure-reload", "callback-after-write-reload",
+                    "callback-region-write-reload",
                 )
                 and sha256_file(region_file) != action_persistence_manifest_data["region_sha256"]
             )
@@ -5361,7 +5932,8 @@ def launch_scenario(
             or (
                 m3_player_action_durable_crash_phase in (
                     "queued-reload", "world-write-failure-reload", "region-write-reload",
-                    "startup-rollback-reload"
+                    "startup-rollback-reload", "callback-world-write-failure-reload",
+                    "callback-after-write-reload", "callback-region-write-reload",
                 )
                 and m3_region_chunk_payload_sha256(region_file, action_persistence_position)
                 != action_persistence_manifest_data["region_chunk_sha256"]
@@ -5370,12 +5942,11 @@ def launch_scenario(
             raise RuntimeError(
                 "M3 action-persistence region file changed, lacks the exact target chunk, or is missing"
             )
-        if m3_player_action_durable_crash_phase == "world-write-failure":
+        if m3_player_action_durable_crash_phase in (
+            "world-write-failure", "callback-world-write-failure"
+        ):
             if m3_region_chunk_block_name(region_file, action_persistence_position) != "minecraft:glass":
                 raise RuntimeError("M3 physical writer failure target is not the exact persisted Glass baseline")
-            m3_player_action_durable_failure_baseline_chunk_digest = m3_region_chunk_payload_sha256(
-                region_file, action_persistence_position
-            )
         playerdata_file = (
             world_root / "playerdata" / action_persistence_manifest_data["playerdata_file"]
         )
@@ -5391,12 +5962,23 @@ def launch_scenario(
                 "queued-crash",
                 "region-write-crash",
                 "intermediate-air-crash",
+                "callback-world-write-failure",
+                "callback-after-write-crash",
+                "callback-region-write-crash",
             )
         )
         if uses_empty_hand_break:
             m3_require_empty_hotbar_slot(playerdata_file, 1)
-        if m3_player_action_durable_crash_phase == "world-write-failure-reload":
-            wal_path = run_directory / M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_WAL
+        if m3_player_action_durable_crash_phase in (
+            "world-write-failure-reload", "callback-world-write-failure-reload",
+            "callback-after-write-reload",
+        ):
+            wal_name = (
+                M3_PLAYER_ACTION_DURABLE_CALLBACK_AFTER_WRITE_WAL
+                if m3_player_action_durable_crash_phase == "callback-after-write-reload"
+                else M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_WAL
+            )
+            wal_path = run_directory / wal_name
             reject_symlink_path(cache_root, wal_path)
             try:
                 wal_evidence = json.loads(wal_path.read_text(encoding="utf-8"))
@@ -5427,16 +6009,16 @@ def launch_scenario(
                 or tuple(map(int, pending_fields[8:11])) != action_persistence_position
                 or pending_fields[11] != "minecraft:glass"
                 or int(pending_fields[12]) != action_persistence_manifest_data["state_id"]
-                or pending_fields[13] != "minecraft:air"
-                or int(pending_fields[14]) != 0
+                or pending_fields[13] != wal_evidence.get("after_block")
+                or int(pending_fields[14]) != wal_evidence.get("after_state_id")
                 or wal_evidence.get("position") != list(action_persistence_position)
                 or wal_evidence.get("pending_sequence") != int(pending_fields[5])
                 or wal_evidence.get("pending_revision") != int(pending_fields[6])
                 or wal_evidence.get("dimension") != "minecraft:overworld"
                 or wal_evidence.get("before_block") != "minecraft:glass"
                 or wal_evidence.get("before_state_id") != action_persistence_manifest_data["state_id"]
-                or wal_evidence.get("after_block") != "minecraft:air"
-                or wal_evidence.get("after_state_id") != 0
+                or wal_evidence.get("after_block") not in ("minecraft:air", "minecraft:gold_block")
+                or (wal_evidence.get("after_block") == "minecraft:air") != (wal_evidence.get("after_state_id") == 0)
             ):
                 raise RuntimeError("M3 physical writer failure WAL changed or does not match its exact Glass baseline")
         if expected_block == "minecraft:gold_block" or (
@@ -5468,7 +6050,11 @@ def launch_scenario(
             else "region-write-crash-reload-air"
             if m3_player_action_durable_crash_phase == "region-write-reload"
             else "world-write-failure-reload-glass"
-            if m3_player_action_durable_crash_phase == "world-write-failure-reload"
+            if m3_player_action_durable_crash_phase in (
+                "world-write-failure-reload", "callback-world-write-failure-reload"
+            )
+            else "callback-after-write-reload-glass"
+            if m3_player_action_durable_crash_phase == "callback-after-write-reload"
             else "startup-rollback-recovery"
             if m3_player_action_durable_crash_phase in (
                 "startup-rollback-memory-crash", "startup-rollback-region-crash", "startup-rollback-reload"
@@ -5822,6 +6408,11 @@ def launch_scenario(
             environment["JAVA_TOOL_OPTIONS"] = f"{java_tool_options} {callback_write_option}".strip()
     crash_option = {
         "world-write-failure": "-Drsfabric.m3.playerActionWorldWriteFailure=true",
+        "callback-world-write-failure": (
+            "-Drsfabric.m3.playerActionWorldWriteFailure=true "
+            "-Drsfabric.m3.playerActionWorldWriteFailureAtFabricCallback=true"
+        ),
+        "callback-after-write-crash": "-Drsfabric.m3.crashAfterFabricGoldCallbackWrite=true",
         "intermediate-air-crash": "-Drsfabric.m3.crashAfterFabricIntermediateAirRegionWrite=true",
         "startup-rollback-memory-crash": "-Drsfabric.m3.crashAfterStartupRollbackMemoryRestore=true",
         "startup-rollback-region-crash": "-Drsfabric.m3.crashAfterStartupRollbackRegionForce=true",
@@ -6390,7 +6981,7 @@ def launch_scenario(
                 encoding="utf-8",
                 errors="replace",
             )
-            nonlocal m3_player_action_client_output
+            nonlocal m3_player_action_client_output, observed_action_persistence_position
             m3_player_action_client_output = client_result.stdout
             print(client_result.stdout, end="" if client_result.stdout.endswith("\n") else "\n")
             read_until(
@@ -6402,11 +6993,13 @@ def launch_scenario(
                 60,
                 "exact persisted Glass target binding for the live Rust player-action crash",
             )
-            if m3_player_interaction_target_position(seen) != target:
+            observed_position = m3_player_interaction_target_position(seen)
+            if observed_position != target:
                 raise AssertionError(
                     "M3 player-action crash bound a different Glass target than its durable baseline: "
-                    f"manifest={target} observed={m3_player_interaction_target_position(seen)}"
+                    f"manifest={target} observed={observed_position}"
                 )
+            observed_action_persistence_position = observed_position
             if not m3_player_action_crash_client_evidence_matches(
                 client_result.stdout,
                 client_result.returncode,
@@ -6462,6 +7055,20 @@ def launch_scenario(
             status = process.wait(timeout=15)
             if status != 76:
                 raise AssertionError(f"M3 completed region-write crash should exit 76, got {status}")
+        elif m3_player_action_durable_crash_phase == "callback-after-write-crash":
+            run_durable_player_action_crash_client()
+            completion = read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: "RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT exit=84" in line,
+                120,
+                "M3 halt immediately after the successful Rust-authorized Gold callback setter",
+            )
+            status = process.wait(timeout=15)
+            if status != 84:
+                raise AssertionError(f"M3 Fabric callback setter-return crash should exit 84, got {status}")
         elif m3_player_action_durable_crash_phase == "intermediate-air-crash":
             run_durable_player_action_crash_client()
             completion = read_until(
@@ -6563,6 +7170,8 @@ def launch_scenario(
                         )
                         if m3_player_action_durable_crash_phase == "world-write-failure":
                             expected_final_state_id = expected_initial_state_id
+                        elif m3_player_action_durable_crash_phase == "callback-world-write-failure":
+                            expected_final_state_id = 0
                     else:
                         expected_final_state_id = None
                     if mode in M3_PLAYER_PERSISTENCE_MODES:
@@ -6696,7 +7305,10 @@ def launch_scenario(
                                     str(expected_final_state_id),
                                 ]
                             )
-                            if m3_player_action_durable_crash_phase == "world-write-failure":
+                            if m3_player_action_durable_crash_phase in (
+                                "world-write-failure", "callback-world-write-failure",
+                                "callback-after-write-crash", "callback-region-write-crash",
+                            ):
                                 command.append("--m3-break-allow-abrupt-disconnect")
                             if m3_rust_player_action_durable_commit:
                                 command.extend(["--m3-select-hotbar-slot", "1"])
@@ -6985,7 +7597,9 @@ def launch_scenario(
                                 m3_failure_client_output = client_result.stdout
                             if (
                                 mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                                and m3_player_action_durable_crash_phase == "world-write-failure"
+                                and m3_player_action_durable_crash_phase in (
+                                    "world-write-failure", "callback-world-write-failure"
+                                )
                             ):
                                 required_failure_client_markers = (
                                     "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT",
@@ -8179,7 +8793,9 @@ def launch_scenario(
                 f"exit={process.returncode}",
                 flush=True,
             )
-        elif m3_player_action_durable_crash_phase in ("queued-crash", "region-write-crash"):
+        elif m3_player_action_durable_crash_phase in (
+            "queued-crash", "region-write-crash", "callback-region-write-crash"
+        ):
             crash_evidence = m3_player_action_durable_crash_evidence(
                 seen,
                 m3_player_action_durable_crash_phase,
@@ -8187,10 +8803,16 @@ def launch_scenario(
             )
             sequence, revision, digest, target, staged_state_id = crash_evidence
             expected_initial_state_id = m3_player_expected_glass_state_id(seen)
-            expected_final_state_id = m3_player_action_result_state_id(seen, "minecraft:air")
+            expected_result_block = (
+                "minecraft:gold_block"
+                if m3_player_action_durable_crash_phase == "callback-region-write-crash"
+                else "minecraft:air"
+            )
+            expected_final_state_id = m3_player_action_result_state_id(seen, expected_result_block)
             staged_sequence, staged_revision, staged_digest = m3_player_action_durable_commit_evidence(
                 seen,
                 require_durable=False,
+                expected_result_block=expected_result_block,
                 rust_mutation_required=True,
             )
             action_position, action_initial_state_id, action_player_uuid = (
@@ -8234,7 +8856,7 @@ def launch_scenario(
             action_transaction_matches = m3_player_action_transaction_matches(
                 seen,
                 java_snapshot,
-                "minecraft:air",
+                expected_result_block,
                 target,
             )
             world_snapshot_matches = m3_world_snapshot_matches(
@@ -8243,7 +8865,7 @@ def launch_scenario(
                 world_change,
                 target,
                 run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json",
-                expected_block="minecraft:air",
+                expected_block=expected_result_block,
                 expected_state_id=expected_final_state_id,
             )
             baseline_position = (
@@ -8279,7 +8901,9 @@ def launch_scenario(
                 or f"BlockPos{{x={target[0]}, y={target[1]}, z={target[2]}}}" not in stop_action
                 or f"block=minecraft:glass state_id={expected_initial_state_id}" not in start_action
                 or f"block=minecraft:glass state_id={expected_initial_state_id}" not in stop_action
-                or "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " not in expected_client_output
+                or not m3_player_action_crash_client_evidence_matches(
+                    expected_client_output, 0, m3_player_action_durable_crash_phase, target
+                )
                 or f"position={target}" not in expected_client_output
                 or "start_sent=True stop_sent=True" not in expected_client_output
                 or "unpaired_abort_sent=True" not in expected_client_output
@@ -8308,8 +8932,113 @@ def launch_scenario(
             print(
                 "M3_PLAYER_ACTION_DURABLE_CRASH_ACTION_VERIFIED "
                 f"phase={m3_player_action_durable_crash_phase} sequence={sequence} revision={revision} "
-                f"position={target} after=minecraft:air state_id={staged_state_id} "
+                f"position={target} after={expected_result_block} state_id={staged_state_id} "
                 "world_snapshot=true client_action_sent=true awaiting_durable_ack=true abrupt_halt=true",
+                flush=True,
+            )
+        elif m3_player_action_durable_crash_phase == "callback-after-write-crash":
+            world_id, sequence, revision, target, gold_state_id, digest = (
+                m3_player_action_fabric_callback_after_write_crash_evidence(seen, process.returncode)
+            )
+            baseline = action_persistence_manifest_data
+            action_position, baseline_state_id, action_player_uuid = (
+                m3_player_action_persistence_java_evidence(seen, "seed")
+            )
+            if (
+                baseline is None
+                or baseline.get("block") != "minecraft:glass"
+                or tuple(baseline["position"]) != target
+                or action_position != target
+                or baseline_state_id != baseline["state_id"]
+                or action_player_uuid != baseline["player_uuid"]
+                or "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED " in combined
+                or "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT " in combined
+                or "RS_FABRIC_M3_REGION_WRITE_FORCED " in combined
+                or "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED " in combined
+            ):
+                raise AssertionError(
+                    "M3 callback setter-return crash did not retain the exact Glass baseline and pending Gold WAL"
+                )
+            world_root = run_directory / "phase8-custom-world"
+            world_identity = world_root / ".rs-fabric-world-identity.json"
+            participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+            region_file = m3_persistence_region_file(run_directory, target)
+            playerdata_file = world_root / "playerdata" / f"{action_player_uuid}.dat"
+            for path in (world_identity, participant_file, region_file, playerdata_file):
+                reject_symlink_path(cache_root, path)
+                if not path.is_file():
+                    raise AssertionError(f"M3 callback setter-return crash artifact is missing: {path}")
+            try:
+                identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+                participant_data = read_compressed_nbt(participant_file).get("data")
+                pending_fields = m3_persisted_receipt_fields(participant_data.get("pending_receipt"))
+                rollback_fields = m3_persisted_receipt_fields(participant_data.get("rollback_receipt"))
+                persisted_block_state = m3_region_chunk_block_state(region_file, target)
+            except (OSError, ValueError, EOFError, json.JSONDecodeError, AttributeError) as error:
+                raise AssertionError(f"M3 callback setter-return crash state is unreadable: {error}") from error
+            if (
+                not isinstance(identity_data, dict)
+                or identity_data.get("world_id") != world_id
+                or not isinstance(participant_data, dict)
+                or participant_data.get("schema") != 4
+                or participant_data.get("committed_receipt") != ""
+                or pending_fields != rollback_fields
+                or pending_fields[2] != world_id
+                or pending_fields[5:7] != [str(sequence), str(revision)]
+                or pending_fields[7] != "minecraft:overworld"
+                or tuple(map(int, pending_fields[8:11])) != target
+                or pending_fields[11:15] != [
+                    "minecraft:glass", str(baseline["state_id"]), "minecraft:gold_block", str(gold_state_id)
+                ]
+                or pending_fields[15] != digest
+                or persisted_block_state != ("minecraft:glass", ())
+                or sha256_file(world_identity) != baseline["world_identity_sha256"]
+                or sha256_file(playerdata_file) != baseline["playerdata_sha256"]
+            ):
+                raise AssertionError(
+                    "M3 setter-return crash changed the exact Glass block state or lost its Glass-to-Gold WAL: "
+                    f"pending={pending_fields} rollback={rollback_fields} "
+                    f"persisted_block_state={persisted_block_state} baseline={baseline}"
+                )
+            wal_evidence = {
+                "schema": 1,
+                "world_id": world_id,
+                "pending_sequence": sequence,
+                "pending_revision": revision,
+                "dimension": pending_fields[7],
+                "position": list(target),
+                "before_block": pending_fields[11],
+                "before_state_id": int(pending_fields[12]),
+                "after_block": pending_fields[13],
+                "after_state_id": int(pending_fields[14]),
+                "pending_digest": pending_fields[15],
+                "participant_sha256": sha256_file(participant_file),
+                "world_identity_sha256": sha256_file(world_identity),
+            }
+            wal_path = run_directory / M3_PLAYER_ACTION_DURABLE_CALLBACK_AFTER_WRITE_WAL
+            wal_temporary = wal_path.with_suffix(".json.tmp")
+            for path in (wal_path, wal_temporary):
+                reject_symlink_path(cache_root, path)
+            if wal_path.exists() or wal_temporary.exists():
+                raise RuntimeError(f"refusing to overwrite M3 callback setter-return WAL evidence: {wal_path}")
+            wal_temporary.write_text(json.dumps(wal_evidence, sort_keys=True) + "\n", encoding="utf-8")
+            wal_temporary.replace(wal_path)
+            if not m3_player_action_crash_client_evidence_matches(
+                m3_player_action_client_output or "", 0, "callback-after-write-crash", target
+            ):
+                raise AssertionError(
+                    "M3 Protocol 763 client did not observe the exact successful Gold callback before the halt: "
+                    f"client={m3_player_action_client_output}"
+                )
+            observed_action_persistence_position = target
+            observed_action_persistence_state_id = baseline["state_id"]
+            m3_player_action_persistence_player_uuid = action_player_uuid
+            print(
+                "M3_PLAYER_ACTION_CALLBACK_AFTER_WRITE_CRASH_VERIFIED "
+                f"world_id={world_id} sequence={sequence} revision={revision} position={target} "
+                f"live_after=minecraft:gold_block live_state_id={gold_state_id} disk_after=minecraft:glass "
+                f"wal_digest={digest} region_sha256={sha256_file(region_file)} "
+                f"participant_sha256={sha256_file(participant_file)} forced_halt=true exit=84",
                 flush=True,
             )
         elif mode.startswith("m3-"):
@@ -9505,7 +10234,7 @@ def launch_scenario(
                         or bound.group(6) != "net.minecraft.server.network.ServerPlayNetworkHandler"
                         or closed.group(1) != bound.group(1)
                         or closed.group(2) != "0"
-                        or closed.group(3) != "Minecraft_server_stopped"
+                        or closed.group(3) != "Rust_player-session_bridge_failed"
                         or not cleanup_complete
                         or not failure
                         or failure.group(1) != failure.group(2)
@@ -9519,7 +10248,7 @@ def launch_scenario(
                     ):
                         raise AssertionError(
                             "M3 world-writer failure did not close the exact authenticated Java player "
-                            "through the expected saved-and-stopped failure path: "
+                            "through the failed bridge and saved-and-stopped path: "
                             f"authenticated={authenticated and authenticated.groups()} "
                             f"opened={opened and opened.groups()} bound={bound and bound.groups()} "
                             f"closed={closed and closed.groups()} failure={failure and failure.groups()} "
@@ -9576,9 +10305,11 @@ def launch_scenario(
                     target, actual_initial_state_id = m3_player_interaction_target(seen)
                     world_write_failure = (
                         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                        and m3_player_action_durable_crash_phase == "world-write-failure"
+                        and m3_player_action_durable_crash_phase in (
+                            "world-write-failure", "callback-world-write-failure"
+                        )
                     )
-                    if world_write_failure:
+                    if world_write_failure and m3_player_action_durable_crash_phase == "world-write-failure":
                         expected_final_block = "minecraft:glass"
                         expected_final_state_id = actual_initial_state_id
                     if actual_initial_state_id != expected_initial_state_id:
@@ -9690,6 +10421,16 @@ def launch_scenario(
                             f"client={m3_player_action_client_output[-2000:]}"
                         )
                     if world_write_failure:
+                        callback_write_failure = (
+                            m3_player_action_durable_crash_phase == "callback-world-write-failure"
+                        )
+                        failed_write_before = "minecraft:air" if callback_write_failure else "minecraft:glass"
+                        failed_write_before_id = 0 if callback_write_failure else expected_initial_state_id
+                        failed_write_after = "minecraft:gold_block" if callback_write_failure else "minecraft:air"
+                        failed_write_after_id = (
+                            m3_player_action_result_state_id(seen, "minecraft:gold_block")
+                            if callback_write_failure else 0
+                        )
                         write_failure_lines = [
                             line.rstrip("\r\n")
                             for line in seen
@@ -9699,28 +10440,86 @@ def launch_scenario(
                             line.rstrip("\r\n")
                             for line in seen
                             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
-                            and "phase=vanilla_break " in line
+                            and (
+                                ("phase=fabric_callback " in line)
+                                if callback_write_failure else ("phase=vanilla_break " in line)
+                            )
+                        ]
+                        rust_callback_grants = [
+                            line.rstrip("\r\n") for line in seen
+                            if line.startswith("RS_FABRIC_M3_RUST_CALLBACK_BLOCK_WRITE_AUTHORIZED ")
+                        ]
+                        java_callback_grants = [
+                            line.rstrip("\r\n") for line in seen
+                            if line.startswith("RS_FABRIC_M3_RUST_WORLD_CALLBACK_WRITE_AUTHORIZED ")
                         ]
                         durable_intent_lines = [
                             line.rstrip("\r\n")
                             for line in seen
                             if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ")
                         ]
+                        callback_write_failure_identity = (
+                            m3_player_action_fabric_callback_write_failure_evidence(seen)
+                            if callback_write_failure else None
+                        )
                         target_text = f"position={target[0]},{target[1]},{target[2]}"
                         authorized_target_text = (
                             f"position=BlockPos{{x={target[0]}, y={target[1]}, z={target[2]}}}"
+                        )
+                        authorized_operation_sequences = (
+                            re.findall(
+                                r"(?:^| )operation_sequence=(\d+)(?: |$)",
+                                authorized_write_lines[0],
+                            )
+                            if len(authorized_write_lines) == 1 else []
                         )
                         if (
                             len(write_failure_lines) != 1
                             or len(authorized_write_lines) != 1
                             or len(durable_intent_lines) != 1
-                            or target_text not in write_failure_lines[0]
-                            or "boundary=World.setBlockState.head live_mutation=absent "
-                            "reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true"
-                            not in write_failure_lines[0]
+                            or len(authorized_operation_sequences) != 1
+                            or not m3_player_action_world_write_failure_marker_matches(
+                                write_failure_lines[0],
+                                operation_sequence=(
+                                    int(authorized_operation_sequences[0])
+                                    if len(authorized_operation_sequences) == 1 else -1
+                                ),
+                                callback=callback_write_failure,
+                                position=target,
+                                before_block=failed_write_before,
+                                before_state_id=failed_write_before_id,
+                                after_block=failed_write_after,
+                                after_state_id=failed_write_after_id,
+                            )
                             or authorized_target_text not in authorized_write_lines[0]
-                            or "single_use=true physical_writer=vanilla-server-world "
-                            "wal_forced_before_write=true" not in authorized_write_lines[0]
+                            or "single_use=true" not in authorized_write_lines[0]
+                            or "physical_writer=vanilla-server-world" not in authorized_write_lines[0]
+                            or "wal_forced_before_write=true" not in authorized_write_lines[0]
+                            or f"before={failed_write_before} before_state_id={failed_write_before_id} "
+                            f"after={failed_write_after} after_state_id={failed_write_after_id}"
+                            not in authorized_write_lines[0]
+                            or callback_write_failure and (
+                                len(rust_callback_grants) != 1
+                                or len(java_callback_grants) != 1
+                                or f"sequence=" not in rust_callback_grants[0]
+                                or f"position={target[0]},{target[1]},{target[2]} " not in rust_callback_grants[0]
+                                or "before=minecraft:air state_id=0 after=minecraft:gold_block "
+                                f"state_id={failed_write_after_id} one_shot=true" not in rust_callback_grants[0]
+                                or callback_write_failure_identity["position"] != tuple(target)
+                                or callback_write_failure_identity["generation"] != int(bound.group(1))
+                                or callback_write_failure_identity["player_uuid"] != bound.group(2)
+                                or callback_write_failure_identity["after_state_id"] != failed_write_after_id
+                                or f"generation={bound.group(1)}" not in authorized_write_lines[0]
+                                or f"after_state_id={failed_write_after_id}" not in authorized_write_lines[0]
+                                or "callback=PlayerBlockBreakEvents.AFTER" not in authorized_write_lines[0]
+                                or "before=minecraft:air before_state_id=0 after=minecraft:gold_block "
+                                f"after_state_id={failed_write_after_id}" not in authorized_write_lines[0]
+                                or "callback=rsfabric:player-block-break-after" not in java_callback_grants[0]
+                                or f"position={authorized_target_text.split('position=', 1)[1]} "
+                                not in java_callback_grants[0]
+                                or "before=minecraft:air state_id=0 after=minecraft:gold_block "
+                                f"state_id={failed_write_after_id} one_shot=true" not in java_callback_grants[0]
+                            )
                             or "before_vanilla_write=true" not in durable_intent_lines[0]
                             or "file_force=true directory_force=true" not in durable_intent_lines[0]
                             or "RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED "
@@ -9733,17 +10532,18 @@ def launch_scenario(
                             or "RS_FABRIC_M3_WORLD_COMMIT_FINAL " in combined
                             or m3_player_action_client_output is None
                             or "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT" not in m3_player_action_client_output
+                            or callback_write_failure and "RS_FABRIC_M3_FABRIC_MOD_MUTATION " in combined
                         ):
                             raise AssertionError(
-                                "the M3 Java world writer did not fail the exact Rust-authorized Glass write "
+                                "the M3 Java world writer did not fail the exact Rust-authorized write "
                                 "before mutation and quarantine the unacknowledged tick: "
                                 f"failure={write_failure_lines} authorized={authorized_write_lines} "
                                 f"intent={durable_intent_lines} client={m3_player_action_client_output}"
                             )
-                    if mode == M3_PLAYER_FABRIC_MOD_MODE or (
+                    if (mode == M3_PLAYER_FABRIC_MOD_MODE or (
                         m3_rust_player_action_durable_fabric_mod_commit
                         and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                    ):
+                    )) and m3_player_action_durable_crash_phase != "callback-world-write-failure":
                         expected_fabric_event = (
                             f"event=PlayerBlockBreakEvents.AFTER generation={bound.group(1)} "
                             f"uuid={bound.group(2)} dimension=minecraft:overworld position={target_text} "
@@ -9780,7 +10580,10 @@ def launch_scenario(
                     if world_write_failure:
                         m3_player_action_persistence_player_uuid = bound.group(2)
                         observed_action_persistence_position = target
-                        observed_action_persistence_state_id = actual_initial_state_id
+                        observed_action_persistence_state_id = (
+                            0 if m3_player_action_durable_crash_phase == "callback-world-write-failure"
+                            else actual_initial_state_id
+                        )
                     elif mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
                         (
                             seed_action_position,
@@ -9906,7 +10709,8 @@ def launch_scenario(
                         (m3_rust_player_action_durable_commit
                             or m3_rust_player_action_durable_fabric_mod_commit)
                         and m3_player_action_durable_crash_phase not in (
-                            "queued-reload", "world-write-failure-reload", "startup-rollback-reload"
+                            "queued-reload", "world-write-failure-reload", "startup-rollback-reload",
+                            "callback-world-write-failure-reload", "callback-after-write-reload",
                         )
                     ):
                         m3_player_action_durable_baseline_evidence(
@@ -9914,7 +10718,8 @@ def launch_scenario(
                             action_persistence_manifest_data,
                         )
                     if m3_player_action_durable_crash_phase in (
-                        "queued-reload", "world-write-failure-reload"
+                        "queued-reload", "world-write-failure-reload",
+                        "callback-world-write-failure-reload", "callback-after-write-reload",
                     ):
                         discarded_revision = (
                             1
@@ -9939,7 +10744,14 @@ def launch_scenario(
                             raise AssertionError(
                                 "M3 action recovery promoted a candidate whose exact region write never completed"
                             )
-                    elif m3_player_action_durable_crash_phase == "region-write-reload":
+                    elif m3_player_action_durable_crash_phase in (
+                        "region-write-reload", "callback-region-write-reload"
+                    ):
+                        recovered_result = (
+                            "minecraft:gold_block"
+                            if m3_player_action_durable_crash_phase == "callback-region-write-reload"
+                            else "minecraft:air"
+                        )
                         recovered = (
                             "RS_FABRIC_M3_WORLD_COMMIT_INTENT_RECOVERED outcome=promoted revision=1 "
                             "live_matches=pending"
@@ -9947,12 +10759,12 @@ def launch_scenario(
                         if (
                             recovered not in combined
                             or "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED outcome=promoted revision=1 "
-                            "block=minecraft:air region_file_force=true region_directory_force=true "
+                            f"block={recovered_result} region_file_force=true region_directory_force=true "
                             "participant_readback=true participant_file_force=true participant_directory_force=true "
                             not in combined
                         ):
                             raise AssertionError(
-                                "M3 action recovery did not durably promote the forced Air region write from its WAL"
+                                "M3 action recovery did not durably promote the exact forced region write from its WAL"
                             )
                     elif m3_player_action_durable_crash_phase == "startup-rollback-reload":
                         m3_player_action_startup_rollback_reload_evidence(
@@ -10347,7 +11159,9 @@ def launch_scenario(
             # POSIX shells report the intentional SIGINT as exit status 130.
             expected_world_writer_failure_mode = (
                 mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                and m3_player_action_durable_crash_phase == "world-write-failure"
+                and m3_player_action_durable_crash_phase in (
+                    "world-write-failure", "callback-world-write-failure"
+                )
             )
             allowed_statuses = (
                 (1,) if mode in M3_FAILURE_MODES or expected_world_writer_failure_mode else (0, 130)
@@ -10368,18 +11182,18 @@ def launch_scenario(
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so forced-crash
     # scenarios cannot produce the orderly post-Mixin report. Their restart
     # phases still run the normal observer validation.
-    if (
-        m3_world_commit_restart_phase not in (
-            "crash", "queued-crash", "region-write-crash",
-            "cross-target-queued-crash", "cross-target-region-write-crash",
-        )
-        and m3_player_action_durable_crash_phase not in (
-            "queued-crash", "region-write-crash", "intermediate-air-crash",
-            "startup-rollback-memory-crash", "startup-rollback-region-crash",
-        )
+    if phase4_orderly_observation_report_required(
+        m3_world_commit_restart_phase,
+        m3_player_action_durable_crash_phase,
     ):
         verify_observation_report(report_path, require_phase7_mixin=(mode == "phase7"))
         print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
+    elif report_path.exists():
+        raise AssertionError(
+            "a forced Runtime.halt scenario unexpectedly wrote the orderly post-Mixin report: "
+            f"mode={mode} world_commit_phase={m3_world_commit_restart_phase} "
+            f"player_action_crash_phase={m3_player_action_durable_crash_phase} report={report_path}"
+        )
     if mode in M3_PLAYER_PERSISTENCE_MODES:
         if observed_persistence_position is None or observed_persistence_state_id is None:
             raise AssertionError("M3 persistence scenario completed without one observed marker position/state")
@@ -10780,7 +11594,8 @@ def launch_scenario(
             participant_digest = "not-applicable"
             if m3_player_action_durable_crash_phase in (
                 "queued-reload", "world-write-failure-reload", "region-write-reload",
-                "startup-rollback-reload"
+                "startup-rollback-reload", "callback-world-write-failure-reload",
+                "callback-after-write-reload", "callback-region-write-reload",
             ):
                 participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
                 reject_symlink_path(cache_root, participant_file)
@@ -10809,7 +11624,8 @@ def launch_scenario(
                 pending_receipt = participant_data["pending_receipt"]
                 rollback_receipt = participant_data["rollback_receipt"]
                 if m3_player_action_durable_crash_phase in (
-                    "queued-reload", "world-write-failure-reload"
+                    "queued-reload", "world-write-failure-reload",
+                    "callback-world-write-failure-reload", "callback-after-write-reload",
                 ):
                     if committed_receipt or pending_receipt or rollback_receipt:
                         raise AssertionError(
@@ -10871,7 +11687,8 @@ def launch_scenario(
         mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
         and m3_player_action_durable_crash_phase in (
             "queued-reload", "world-write-failure-reload", "region-write-reload",
-            "startup-rollback-reload"
+            "startup-rollback-reload", "callback-world-write-failure-reload",
+            "callback-after-write-reload", "callback-region-write-reload",
         )
     ):
         if (
@@ -10967,8 +11784,15 @@ def launch_scenario(
             )
     if (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-        and m3_player_action_durable_crash_phase == "world-write-failure"
+        and m3_player_action_durable_crash_phase in (
+            "world-write-failure", "callback-world-write-failure"
+        )
     ):
+        callback_write_failure = m3_player_action_durable_crash_phase == "callback-world-write-failure"
+        failed_write_after = "minecraft:gold_block" if callback_write_failure else "minecraft:air"
+        failed_write_after_state_id = (
+            m3_player_action_result_state_id(seen, failed_write_after) if callback_write_failure else 0
+        )
         baseline = action_persistence_manifest_data
         if baseline is None or baseline.get("block") != "minecraft:glass":
             raise AssertionError("M3 physical writer failure lost its exact Glass baseline manifest")
@@ -11127,18 +11951,16 @@ def launch_scenario(
         for path in (world_identity, participant_file, region_file, playerdata_file):
             if not path.is_file():
                 raise AssertionError(f"M3 physical writer failure artifact is missing: {path}")
-        if (
-            not m3_region_file_contains_chunk(region_file, observed_action_persistence_position)
-            or m3_region_chunk_block_name(region_file, observed_action_persistence_position)
-            != "minecraft:glass"
-            or m3_player_action_durable_failure_baseline_chunk_digest is None
-            or m3_region_chunk_payload_sha256(region_file, observed_action_persistence_position)
-            != m3_player_action_durable_failure_baseline_chunk_digest
-        ):
+        persisted_failure_target_state = (
+            m3_region_chunk_block_state(region_file, observed_action_persistence_position)
+            if m3_region_file_contains_chunk(region_file, observed_action_persistence_position)
+            else None
+        )
+        if persisted_failure_target_state != ("minecraft:glass", ()):
             raise AssertionError(
-                "M3 physical writer failure changed the exact persisted Glass chunk before restart: "
+                "M3 physical writer failure persisted a different target block state before restart: "
                 f"position={observed_action_persistence_position} "
-                f"block={m3_region_chunk_block_name(region_file, observed_action_persistence_position)}"
+                f"state={persisted_failure_target_state} expected=(minecraft:glass, no-properties)"
             )
         try:
             identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
@@ -11163,7 +11985,8 @@ def launch_scenario(
             r"tick_idempotency_key=[0-9a-f-]{36} dimension=minecraft:overworld "
             r"position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) "
             r"before=minecraft:glass before_state_id=(?P<before_state_id>\d+) "
-            r"after=minecraft:air after_state_id=0 revision_authority=rust "
+            rf"after={re.escape(failed_write_after)} after_state_id={failed_write_after_state_id} "
+            r"revision_authority=rust "
             r"participant_readback=true file_force=true directory_force=true "
             r"chunk_save_held_until_ack=true before_vanilla_write=true "
             r"digest=(?P<digest>[0-9a-f]{64})",
@@ -11178,7 +12001,7 @@ def launch_scenario(
             or int(intent_match.group("operation_sequence")) != 1
         ):
             raise AssertionError(
-                "M3 physical writer failure lost its exact forced Glass-to-Air Rust intent: "
+                "M3 physical writer failure lost its exact forced Glass-to-result Rust intent: "
                 f"intent={intent_lines} baseline={baseline}"
             )
         sequence = int(intent_match.group("sequence"))
@@ -11198,12 +12021,12 @@ def launch_scenario(
             or tuple(map(int, pending_fields[8:11])) != tuple(observed_action_persistence_position)
             or pending_fields[11] != "minecraft:glass"
             or int(pending_fields[12]) != baseline["state_id"]
-            or pending_fields[13] != "minecraft:air"
-            or int(pending_fields[14]) != 0
+            or pending_fields[13] != failed_write_after
+            or int(pending_fields[14]) != failed_write_after_state_id
             or pending_fields[15] != intent_digest
         ):
             raise AssertionError(
-                "M3 physical writer failure did not leave the exact uncommitted Glass-to-Air WAL: "
+                "M3 physical writer failure did not leave the exact uncommitted Glass-to-result WAL: "
                 f"pending={pending_fields} rollback={rollback_fields} baseline={baseline}"
             )
         identity_digest = sha256_file(world_identity)
@@ -11264,8 +12087,15 @@ def launch_scenario(
         )
     if (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-        and m3_player_action_durable_crash_phase in ("queued-crash", "region-write-crash")
+        and m3_player_action_durable_crash_phase in (
+            "queued-crash", "region-write-crash", "callback-region-write-crash"
+        )
     ):
+        expected_candidate_block = (
+            "minecraft:gold_block"
+            if m3_player_action_durable_crash_phase == "callback-region-write-crash"
+            else "minecraft:air"
+        )
         sequence, revision, commit_digest, crash_position, crash_state_id = (
             m3_player_action_durable_crash_evidence(
                 seen,
@@ -11276,6 +12106,19 @@ def launch_scenario(
         baseline = action_persistence_manifest_data
         if baseline is None or baseline["block"] != "minecraft:glass":
             raise AssertionError("M3 player-action crash lost its exact Glass baseline manifest")
+        baseline_player_uuid = baseline.get("player_uuid")
+        if (
+            not isinstance(baseline_player_uuid, str)
+            or re.fullmatch(r"[0-9a-f-]{36}", baseline_player_uuid) is None
+            or m3_player_action_persistence_player_uuid not in (None, baseline_player_uuid)
+        ):
+            raise AssertionError(
+                "M3 player-action crash does not retain the exact player identity from its Glass baseline: "
+                f"baseline={baseline_player_uuid!r} session={m3_player_action_persistence_player_uuid!r}"
+            )
+        # A hard halt may happen before the Rust session emits its normal completion line.
+        # The previously saved Glass manifest is the durable identity source for crash evidence.
+        m3_player_action_persistence_player_uuid = baseline_player_uuid
         if tuple(baseline["position"]) != crash_position or crash_position != observed_action_persistence_position:
             raise AssertionError(
                 "M3 player-action crash staged a different coordinate from its persisted Glass baseline: "
@@ -11321,7 +12164,7 @@ def launch_scenario(
             or tuple(map(int, pending_receipt[8:11])) != crash_position
             or pending_receipt[11] != "minecraft:glass"
             or int(pending_receipt[12]) != baseline["state_id"]
-            or pending_receipt[13] != "minecraft:air"
+            or pending_receipt[13] != expected_candidate_block
             or int(pending_receipt[14]) != crash_state_id
             or pending_receipt[15] != commit_digest
             or rollback_receipt != pending_receipt
@@ -11330,7 +12173,7 @@ def launch_scenario(
             or participant_data.get("committed_receipt") != ""
         ):
             raise AssertionError(
-                "M3 player-action crash WAL does not retain the exact unpromoted Glass-to-Air candidate: "
+                "M3 player-action crash WAL does not retain the exact unpromoted Glass-to-result candidate: "
                 f"phase={m3_player_action_durable_crash_phase} schema="
                 f"{participant_data and participant_data.get('schema')} pending={pending_receipt} "
                 f"rollback={rollback_receipt} baseline={baseline}"
@@ -11359,16 +12202,16 @@ def launch_scenario(
             manifest_path = run_directory / M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MANIFEST
             evidence_kind = "QUEUED_CRASH_BASELINE"
         else:
-            if persisted_action_block != "minecraft:air":
+            if persisted_action_block != expected_candidate_block:
                 raise AssertionError(
-                    "M3 completed player-action region write did not persist its exact Air target block: "
-                    f"block={persisted_action_block} expected=minecraft:air"
+                    "M3 completed player-action region write did not persist its exact candidate block: "
+                    f"block={persisted_action_block} expected={expected_candidate_block}"
                 )
             participant_digest = sha256_file(participant_file)
             crash_manifest = {
                 "schema": 3,
                 "position": list(crash_position),
-                "block": "minecraft:air",
+                "block": expected_candidate_block,
                 "state_id": crash_state_id,
                 "world_identity_sha256": sha256_file(world_identity),
                 "region_file": region_file.name,
@@ -11384,10 +12227,14 @@ def launch_scenario(
             }
             validate_m3_player_action_persistence_manifest(
                 crash_manifest,
-                expected_block="minecraft:air",
+                expected_block=expected_candidate_block,
             )
             manifest_path = run_directory / M3_PLAYER_ACTION_PERSISTENCE_MANIFEST
-            evidence_kind = "REGION_WRITE_CRASH_AIR"
+            evidence_kind = (
+                "CALLBACK_REGION_WRITE_CRASH_GOLD"
+                if expected_candidate_block == "minecraft:gold_block"
+                else "REGION_WRITE_CRASH_AIR"
+            )
         temporary_manifest = manifest_path.with_suffix(".json.tmp")
         for path in (manifest_path, temporary_manifest):
             reject_symlink_path(cache_root, path)
@@ -12188,13 +13035,7 @@ def selected_smoke_modes(
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
             ))
         elif m3_rust_player_action_durable_fabric_mod_commit:
-            modes.extend(
-                (
-                    M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
-                    M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
-                    M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
-                )
-            )
+            modes.extend(M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE)
         elif m3_player_action_persistence or m3_rust_player_action_durable_commit:
             modes.extend(
                 (
@@ -12242,9 +13083,7 @@ def selected_smoke_modes(
         ):
             raise ValueError("Rust durable player-action persistence runs as an isolated M3 scenario")
         if m3_rust_player_action_durable_fabric_mod_commit and tuple(modes) != (
-            M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
-            M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
-            M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            M3_RUST_DURABLE_FABRIC_CALLBACK_MODE_SEQUENCE
         ):
             raise ValueError("Rust durable Fabric callback persistence runs as an isolated M3 scenario")
         if m3_rust_player_action_durable_crash_recovery and tuple(modes) != (
@@ -12632,6 +13471,12 @@ def run_smoke(
             M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE: "queued-reload",
             M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE: "world-write-failure",
             M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE: "world-write-failure-reload",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE: "callback-world-write-failure",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE: "callback-world-write-failure-reload",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE: "callback-after-write-crash",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE: "callback-after-write-reload",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE: "callback-region-write-crash",
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE: "callback-region-write-reload",
             M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE: "region-write-crash",
             M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE: "region-write-reload",
             M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE: "intermediate-air-crash",
@@ -12682,6 +13527,9 @@ def run_smoke(
                 M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE,
                 M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                 M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
             )
             else M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
             if mode in (
@@ -12691,8 +13539,20 @@ def run_smoke(
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE,
+                M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE,
             )
             else mode
+        )
+        durable_player_action_enabled, durable_fabric_mod_commit_enabled = (
+            m3_durable_player_action_runtime_flags(
+                mode,
+                launch_mode,
+                durable_commit=m3_rust_player_action_durable_commit,
+                durable_crash_recovery=m3_rust_player_action_durable_crash_recovery,
+                durable_fabric_mod_commit=m3_rust_player_action_durable_fabric_mod_commit,
+            )
         )
         scenario_directory = launch_scenario(
             launch_mode,
@@ -12722,6 +13582,9 @@ def run_smoke(
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
                     M3_WORLD_COMMIT_RESTART_SEED_MODE,
@@ -12751,6 +13614,12 @@ def run_smoke(
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
@@ -12831,6 +13700,7 @@ def run_smoke(
                     M3_WORLD_COMMIT_REGION_WRITE_CRASH_MODE,
                     M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
+                    M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
                 )
             ),
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
@@ -12854,24 +13724,15 @@ def run_smoke(
                 else "reload" if mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE
                 else None
             ),
-            m3_rust_player_action_durable_commit=(
-                ((m3_rust_player_action_durable_commit
-                    or m3_rust_player_action_durable_fabric_mod_commit)
-                    and mode in M3_PLAYER_ACTION_PERSISTENCE_MODES)
-                or (m3_rust_player_action_durable_crash_recovery
-                    and mode in M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES)
-            ),
+            m3_rust_player_action_durable_commit=durable_player_action_enabled,
             m3_rust_player_action_durable_cross_target_commit=(
                 m3_rust_player_action_durable_cross_target_commit
             ),
-            m3_rust_player_action_durable_fabric_mod_commit=(
-                m3_rust_player_action_durable_fabric_mod_commit
-                and mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
-            ),
+            m3_rust_player_action_durable_fabric_mod_commit=durable_fabric_mod_commit_enabled,
             m3_player_action_durable_crash_phase=m3_player_action_durable_crash_phase,
             m3_player_fabric_mod=(
                 m3_durable_fabric_callback_enabled(
-                    mode,
+                    launch_mode,
                     m3_rust_player_action_durable_fabric_mod_commit,
                     m3_player_action_durable_crash_phase,
                 )
@@ -12894,6 +13755,9 @@ def run_smoke(
             M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
             M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE,
             M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_PREPARE_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
         ):
             m3_player_action_persistence_run_directory = scenario_directory
         elif mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
@@ -12910,12 +13774,18 @@ def run_smoke(
             M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_CRASH_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
         ):
             m3_player_action_persistence_run_directory = scenario_directory
         elif mode in (
             M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE,
             M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_AFTER_WRITE_RELOAD_MODE,
+            M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_RELOAD_MODE,
         ):
             m3_player_action_persistence_run_directory = None
         elif mode == M3_WORLD_COMMIT_RESTART_SEED_MODE:

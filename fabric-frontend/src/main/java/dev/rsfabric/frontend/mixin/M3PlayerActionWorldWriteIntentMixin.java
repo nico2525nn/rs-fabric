@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Restricts the opt-in durable player action to its forced, single-use Glass-to-Air intent. */
+/** Restricts the opt-in durable action to its forced Vanilla and Fabric callback writes. */
 @Mixin(World.class)
 public abstract class M3PlayerActionWorldWriteIntentMixin {
     @Inject(
@@ -30,5 +30,23 @@ public abstract class M3PlayerActionWorldWriteIntentMixin {
                         world, position, nextState)) {
             callbackInfo.setReturnValue(false);
         }
+    }
+
+    @Inject(
+            method = "setBlockState(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;II)Z",
+            at = @At("RETURN"),
+            require = 1,
+            expect = 1)
+    private void rsfabric$crashAfterM3FabricCallbackWrite(
+            BlockPos position,
+            BlockState nextState,
+            int flags,
+            int maxUpdateDepth,
+            CallbackInfoReturnable<Boolean> callbackInfo) {
+        M3PlayerSessionBridge.haltAfterDurableFabricPlayerActionBlockWrite(
+                (World) (Object) this,
+                position,
+                nextState,
+                callbackInfo.getReturnValueZ());
     }
 }

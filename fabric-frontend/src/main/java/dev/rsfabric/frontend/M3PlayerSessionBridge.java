@@ -44,6 +44,10 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
     private static final String PLAYER_ACTION_WORLD_WRITE_FAILURE_PROPERTY =
             "rsfabric.m3.playerActionWorldWriteFailure";
+    private static final String PLAYER_ACTION_WORLD_WRITE_FAILURE_AT_CALLBACK_PROPERTY =
+            "rsfabric.m3.playerActionWorldWriteFailureAtFabricCallback";
+    private static final String PLAYER_ACTION_CALLBACK_AFTER_WRITE_CRASH_PROPERTY =
+            "rsfabric.m3.crashAfterFabricGoldCallbackWrite";
     private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
             "rsfabric.m3.rustPlayerActionMutation";
     private static final String PLAYER_BLOCK_BREAK_CALLBACK_ID =
@@ -197,6 +201,7 @@ public final class M3PlayerSessionBridge {
     private static int observedFabricModMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static boolean injectedPlayerActionWorldWriteFailure;
+    private static boolean injectedFabricCallbackAfterWriteCrash;
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
     private static boolean pendingRustPlayerActionMutationBaseline;
@@ -351,6 +356,7 @@ public final class M3PlayerSessionBridge {
         observedFabricModMutations = 0;
         injectedWorldSnapshotSequenceMismatch = false;
         injectedPlayerActionWorldWriteFailure = false;
+        injectedFabricCallbackAfterWriteCrash = false;
         pendingActionStart = null;
         pendingActionCommit = null;
         pendingRustPlayerActionMutationBaseline = false;
@@ -909,25 +915,40 @@ public final class M3PlayerSessionBridge {
             return false;
         }
         MinecraftServer server = boundServer;
+        if (server == null || !server.isOnThread()) {
+            return false;
+        }
         M3PlayerActionTransaction transaction = pendingActionWriteIntent;
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
-        if (server == null
-                || !server.isOnThread()
-                || transaction == null
+        boolean fabricCallbackFailure = Boolean.getBoolean(PLAYER_ACTION_WORLD_WRITE_FAILURE_AT_CALLBACK_PROPERTY);
+        BlockState currentState = server == null || position == null
+                ? null
+                : server.getOverworld().getBlockState(position);
+        int currentStateId = currentState == null ? -1 : Block.STATE_IDS.getRawId(currentState);
+        int nextStateId = nextState == null ? -1 : Block.STATE_IDS.getRawId(nextState);
+        String expectedBeforeBlock = fabricCallbackFailure ? "minecraft:air" : "minecraft:glass";
+        String expectedAfterBlock = fabricCallbackFailure ? "minecraft:gold_block" : "minecraft:air";
+        int expectedAfterStateId = fabricCallbackFailure
+                ? Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState())
+                : 0;
+        if (transaction == null
                 || writeIntent == null
                 || !writeIntent.prepared()
                 || !writeIntent.consumed()
                 || transaction.sessionGeneration() != boundGeneration
                 || transaction != pendingActionCommit
-                || !"minecraft:air".equals(transaction.resultBlock())
+                || !expectedAfterBlock.equals(transaction.resultBlock())
                 || boundPlayer == null
                 || !transaction.playerUuid().equals(boundPlayer.getUuid())
                 || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
                 || candidateWorld != server.getOverworld()
                 || !transaction.position().equals(position)
-                || !nextState.isAir()
-                || !server.getOverworld().getBlockState(position).isOf(Blocks.GLASS)
-                || Block.STATE_IDS.getRawId(server.getOverworld().getBlockState(position)) != observedTargetStateId) {
+                || currentState == null
+                || nextState == null
+                || !Registries.BLOCK.getId(currentState.getBlock()).toString().equals(expectedBeforeBlock)
+                || !Registries.BLOCK.getId(nextState.getBlock()).toString().equals(expectedAfterBlock)
+                || currentStateId != (fabricCallbackFailure ? 0 : observedTargetStateId)
+                || nextStateId != expectedAfterStateId) {
             return false;
         }
 
@@ -939,15 +960,84 @@ public final class M3PlayerSessionBridge {
         System.err.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=%d "
                         + "tick_sequence=%d dimension=minecraft:overworld position=%d,%d,%d "
-                        + "boundary=World.setBlockState.head live_mutation=absent "
+                        + "boundary=World.setBlockState.head live_mutation=absent callback=%s "
+                        + "before=%s before_state_id=%d after=%s after_state_id=%d "
                         + "reported_result=false wal_forced=true shutdown_chunk_batch_dirty_probe=true%n",
                 transaction.operationSequence(),
                 tickSequence,
                 position.getX(),
                 position.getY(),
-                position.getZ());
+                position.getZ(),
+                fabricCallbackFailure,
+                expectedBeforeBlock,
+                currentStateId,
+                expectedAfterBlock,
+                nextStateId);
         rejectPlayerActionWriteIntent(server, "injected-player-action-world-writer-failure-before-mutation");
         return true;
+    }
+
+    /** Test-only process crash after the exact Rust-authorized Fabric Gold setter changed live state. */
+    public static void haltAfterDurableFabricPlayerActionBlockWrite(
+            net.minecraft.world.World candidateWorld,
+            BlockPos position,
+            BlockState nextState,
+            boolean writeSucceeded) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_CALLBACK_AFTER_WRITE_CRASH_PROPERTY)
+                || !writeSucceeded
+                || injectedFabricCallbackAfterWriteCrash) {
+            return;
+        }
+        MinecraftServer server = boundServer;
+        M3PlayerActionTransaction transaction = pendingActionWriteIntent;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
+        if (server == null
+                || !server.isOnThread()
+                || transaction == null
+                || writeIntent == null
+                || !writeIntent.prepared()
+                || !writeIntent.consumed()
+                || transaction != pendingActionCommit
+                || transaction.sessionGeneration() != boundGeneration
+                || !"minecraft:gold_block".equals(transaction.resultBlock())
+                || boundPlayer == null
+                || !transaction.playerUuid().equals(boundPlayer.getUuid())
+                || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
+                || candidateWorld != server.getOverworld()
+                || position == null
+                || !transaction.position().equals(position)
+                || nextState == null
+                || !nextState.isOf(Blocks.GOLD_BLOCK)
+                || Block.STATE_IDS.getRawId(nextState)
+                        != Block.STATE_IDS.getRawId(Blocks.GOLD_BLOCK.getDefaultState())) {
+            return;
+        }
+        BlockState liveState = server.getOverworld().getBlockState(position);
+        if (!liveState.isOf(Blocks.GOLD_BLOCK)
+                || Block.STATE_IDS.getRawId(liveState) != Block.STATE_IDS.getRawId(nextState)) {
+            throw new IllegalStateException(
+                    "M3 Fabric callback crash probe did not reach its exact successful Gold setter");
+        }
+        injectedFabricCallbackAfterWriteCrash = true;
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        System.out.printf(
+                "RS_FABRIC_M3_FABRIC_CALLBACK_AFTER_WRITE_CRASH_HALT exit=84 "
+                        + "tick_sequence=%d operation_sequence=%d world_id=%s epoch=%s "
+                        + "dimension=minecraft:overworld position=%d,%d,%d callback=%s "
+                        + "before=minecraft:air before_state_id=0 after=minecraft:gold_block "
+                        + "after_state_id=%d setter_return=true region_file_force=false durable_receipt=false%n",
+                tickSequence,
+                transaction.operationSequence(),
+                transaction.worldId(),
+                transaction.epoch(),
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                PLAYER_BLOCK_BREAK_CALLBACK_ID,
+                Block.STATE_IDS.getRawId(nextState));
+        System.out.flush();
+        System.err.flush();
+        Runtime.getRuntime().halt(84);
     }
 
     static boolean hasConsumedDurablePlayerActionWrite(
