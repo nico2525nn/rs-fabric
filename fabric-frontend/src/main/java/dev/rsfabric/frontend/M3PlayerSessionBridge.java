@@ -42,6 +42,8 @@ public final class M3PlayerSessionBridge {
     private static final String PLAYER_SESSION_FAILURE_CLOSE_REASON = "Rust player-session bridge failed";
     private static final String PLAYER_ACTION_TRANSACTION_PROPERTY = "rsfabric.m3.playerActionTransactionProbe";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_PROPERTY = "rsfabric.m3.playerActionDurableCommit";
+    private static final String PLAYER_ACTION_WORLD_WRITE_FAILURE_PROPERTY =
+            "rsfabric.m3.playerActionWorldWriteFailure";
     private static final String RUST_PLAYER_ACTION_MUTATION_PROPERTY =
             "rsfabric.m3.rustPlayerActionMutation";
     private static final String INJECT_BIND_FAILURE_PROPERTY = "rsfabric.m3.injectPlayerSessionFailureAfterBind";
@@ -176,6 +178,7 @@ public final class M3PlayerSessionBridge {
     private static boolean activeCrossTargetActionStopped;
     private static int observedFabricModMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
+    private static boolean injectedPlayerActionWorldWriteFailure;
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
     private static boolean pendingRustPlayerActionMutationBaseline;
@@ -329,6 +332,7 @@ public final class M3PlayerSessionBridge {
         activeCrossTargetActionStopped = false;
         observedFabricModMutations = 0;
         injectedWorldSnapshotSequenceMismatch = false;
+        injectedPlayerActionWorldWriteFailure = false;
         pendingActionStart = null;
         pendingActionCommit = null;
         pendingRustPlayerActionMutationBaseline = false;
@@ -828,6 +832,54 @@ public final class M3PlayerSessionBridge {
                     position,
                     currentStateId);
         }
+        return true;
+    }
+
+    /** Injects one failed physical write before the exact Vanilla setter mutates live state. */
+    public static boolean injectDurablePlayerActionWorldWriteFailureBeforeMutation(
+            net.minecraft.world.World candidateWorld,
+            BlockPos position,
+            BlockState nextState) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_WORLD_WRITE_FAILURE_PROPERTY)
+                || injectedPlayerActionWorldWriteFailure) {
+            return false;
+        }
+        MinecraftServer server = boundServer;
+        M3PlayerActionTransaction transaction = pendingActionWriteIntent;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
+        if (server == null
+                || !server.isOnThread()
+                || transaction == null
+                || writeIntent == null
+                || !writeIntent.prepared()
+                || !writeIntent.consumed()
+                || transaction.sessionGeneration() != boundGeneration
+                || transaction != pendingActionCommit
+                || !"minecraft:air".equals(transaction.resultBlock())
+                || boundPlayer == null
+                || !transaction.playerUuid().equals(boundPlayer.getUuid())
+                || server.getPlayerManager().getPlayer(boundPlayer.getUuid()) != boundPlayer
+                || candidateWorld != server.getOverworld()
+                || !transaction.position().equals(position)
+                || !nextState.isAir()
+                || !server.getOverworld().getBlockState(position).isOf(Blocks.GLASS)
+                || Block.STATE_IDS.getRawId(server.getOverworld().getBlockState(position)) != observedTargetStateId) {
+            return false;
+        }
+
+        injectedPlayerActionWorldWriteFailure = true;
+        long tickSequence = M3TickTransactionApplier.activeTickSequence(server);
+        System.err.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_FAILURE_INJECTED operation_sequence=%d "
+                        + "tick_sequence=%d dimension=minecraft:overworld position=%d,%d,%d "
+                        + "boundary=World.setBlockState.head live_mutation=absent "
+                        + "reported_result=false wal_forced=true%n",
+                transaction.operationSequence(),
+                tickSequence,
+                position.getX(),
+                position.getY(),
+                position.getZ());
+        rejectPlayerActionWriteIntent(server, "injected-player-action-world-writer-failure-before-mutation");
         return true;
     }
 

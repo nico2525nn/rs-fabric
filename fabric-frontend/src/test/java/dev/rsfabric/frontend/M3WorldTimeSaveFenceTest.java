@@ -10,6 +10,24 @@ import org.junit.jupiter.api.Test;
 
 final class M3WorldTimeSaveFenceTest {
     @Test
+    void quarantinedPendingChunksDoNotKeepVanillaShutdownDrainingForever() {
+        Object server = new Object();
+        boolean[] vanillaDecisionEvaluated = {false};
+
+        assertTrue(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> true));
+        assertFalse(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> false));
+
+        M3WorldTimeSaveFence.reject(server, 12, "injected-world-writer-failure");
+        assertFalse(M3WorldTimeSaveFence.shouldDelayShutdownForPendingChunks(server, () -> {
+            vanillaDecisionEvaluated[0] = true;
+            return true;
+        }));
+        assertFalse(vanillaDecisionEvaluated[0]);
+        assertEquals(12, M3WorldTimeSaveFence.pendingSequence(server));
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+    }
+
+    @Test
     void defersServerAndWorldSavesUntilTheExactTickIsAcknowledgedThenReplaysOnce() {
         Object server = new Object();
 

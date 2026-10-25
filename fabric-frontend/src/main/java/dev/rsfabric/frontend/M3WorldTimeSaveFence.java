@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Prevents persistence of a live Rust-coordinated world tick until its permit is acknowledged.
@@ -267,6 +268,20 @@ public final class M3WorldTimeSaveFence {
     public static synchronized long pendingSequence(Object server) {
         State state = server == null ? null : STATES.get(server);
         return state == null ? 0 : state.pendingSequence;
+    }
+
+    /** Stops vanilla's pending-chunk drain loop when those chunks are intentionally quarantined. */
+    public static boolean shouldDelayShutdownForPendingChunks(
+            Object server, BooleanSupplier vanillaShouldDelayShutdown) {
+        if (!isQuarantined(server)) {
+            return vanillaShouldDelayShutdown.getAsBoolean();
+        }
+        long sequence = pendingSequence(server);
+        System.err.printf(
+                "RS_FABRIC_M3_QUARANTINED_SHUTDOWN_CHUNK_DRAIN_SKIPPED sequence=%d "
+                        + "pending_chunks=true chunk_serialization=blocked%n",
+                sequence);
+        return false;
     }
 
     private static void quarantine(State state, long sequence, String reason) {
