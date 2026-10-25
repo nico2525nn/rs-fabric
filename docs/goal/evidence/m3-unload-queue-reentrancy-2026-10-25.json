@@ -10,7 +10,19 @@
     "branch": "goal/m3-unload-queue-reentrancy",
     "base": "91e3d817bb5edb9728cccaa7731348c8d6f92b24",
     "commit": "8999d8b66c41e838f2de73d228ee05140cca9dfa",
-    "tree": "d8ffa32004e5803e499c64620495d35b92d90ddc"
+    "tree": "d8ffa32004e5803e499c64620495d35b92d90ddc",
+    "pull_request": {
+      "number": 191,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/191",
+      "visibility": "private",
+      "state": "open",
+      "draft": true,
+      "head_snapshot": "97341a7c01bed287687a4b36b587e262d3957dcf",
+      "base": "main",
+      "status_checks": 0,
+      "workflow_runs": 0,
+      "captured_at_utc": "2026-10-25T08:16:58+00:00"
+    }
   },
   "architecture": {
     "PLAN.md": "unchanged",
