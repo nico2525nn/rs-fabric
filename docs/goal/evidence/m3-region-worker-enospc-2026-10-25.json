@@ -104,7 +104,10 @@
     "frontend_build_and_gradle_cache": "12 MiB frontend build/test reports and 59 MiB Gradle project cache retained for exact-head independent review; cleanup follows review/merge",
     "tmpdir": "/home/nico/dev/rs-fabric-cache/tmp/m3-os-region-write-failure",
     "external_disk_used": false,
-    "large_tmp_output_used": false
+    "large_tmp_output_used": false,
+    "worktree_audit": "16 registered worktrees; 13 dirty with 285 status entries and 3 clean; every worktree is rooted under /home/nico/dev on internal /dev/nvme0n1p2 ext4. The main checkout retains its 2 user-owned untracked plan files; unrelated Phase8/POC dirt remains untouched. git worktree prune --dry-run reported no stale records.",
+    "task_evidence_cache": "428 KiB of current and prior compact logs/probe artifacts under /home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure",
+    "free_internal_disk_after_cleanup": "48 GiB"
   },
   "pr": {
     "number": 195,
