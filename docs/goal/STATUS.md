@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-GitHub snapshot: `2026-10-25T14:26:19Z`.
+PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
 ## M3 libc write-API ENOSPC simulation and same-world recovery — private PR #195 merged
 
@@ -8,14 +8,14 @@ GitHub snapshot: `2026-10-25T14:26:19Z`.
 - The reviewed product source is `4a68fb418834a4837e70ebf7f731c70c969647e3` / tree `158a4905562ff9f022a3856e3efb8d7b9d767052`. Exact-source local verification passed: Gradle clean/test/build (55 actionable tasks; 351 tests / 53 suites; zero failures, errors, or skips), Python Phase 4 (136 passed), Rust default and `jvm-callback` suites, C shim compilation with `-Wall -Wextra -Werror`, and live Minecraft 1.20.1 / Fabric / Protocol 763 integration. The evidence and exact commands are in [VERIFICATION.md](VERIFICATION.md) and [the merge evidence](evidence/m3-region-worker-enospc-merge-2026-10-25.json).
 - The bounded opt-in fixture simulates one ENOSPC return at the x86_64 Linux libc `pwrite64` boundary for the exact `.mca` path. Same-world recovery promoted revision 243 and the run finished at revision 484 with Gold readback. This does not demonstrate kernel/filesystem/full-volume/quota/device ENOSPC or power-loss behavior. Java remains the physical `.mca` writer and ordinary startup remains Full Java.
 - Root `main` was fast-forwarded to merge commit `4f5c39b0`; the remote and local implementation branch and its worktree were removed after confirming the merged tree. The documentation follow-up is isolated on `goal/m3-pr195-merge-ledger`, based on that merge. The root's untracked, user-owned `PLAN2.md` and `plan.md` were preserved. All worktrees remain on internal storage under `/home/nico/dev`; the previous M3 implementation worktree is absent and there are no stale worktree records.
-- `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d`). `docs/goal/MASTER_PLAN.md` remains byte-identical to root `PLAN2.md` (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`). No architecture decision changed.
+- `PLAN.md` is unchanged (SHA-256 `fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d`). `docs/goal/MASTER_PLAN.md` remains byte-identical to root `PLAN2.md` (SHA-256 `410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70`). The short reset summary in that preserved plan calls `672c5d30` the starting point; it is the original M0 baseline, not the current implementation base. Current `main` after PR #195 is `4f5c39b02430d808b974198729e5ff3212a2103b`. The user-owned plans remain untouched; current heads are recorded here. No architecture decision changed.
 - This closes one narrow failure-injection/recovery slice only. **B-M3 remains open**: production Rust physical writes, ordinary Rust Only/Hybrid selection, complete world-authority and failure/recovery matrices, and broad Fabric/Mixin/Create compatibility are not proven. M4–M12 remain open; do not treat duration or this bounded scenario as release acceptance.
 
 **Next actions**
 
-1. Continue the remaining M3 single-World-Authority and production persistence requirements against `PLAN.md`, preserving safe Java fallback for unproven behavior.
-2. Run the relevant local build, test, integration, and real-Minecraft checks for each implementation slice; retain exact-head evidence and strict review before merge.
-3. Keep M4–M12 gates open until their stated same-head runtime, benchmark, fault-injection, soak, and release evidence exists.
+1. Define and prove a bounded production Rust mutation/commit path and a callback-reachable authoritative state boundary. Keep all domains Java-owned until the exact transaction is ready and the pinned Java mutation body can be safely suppressed; reject missing, stale, unknown, or unsupported ownership.
+2. Generalize the bounded Java persistence-participant fixture into the production authority path. Prove Rust-owned mutation, revision/flush boundary, and single-writer behavior, then complete M3 save/reload and failure injection, including physical storage failure and unload/replay. Do not enable ordinary Hybrid until M3's exit gate passes.
+3. Continue every remaining M0–M12 acceptance condition in plan dependency order and keep the Goal active through same-RC M12 acceptance.
 
 ## M3 Rust-authorized Fabric callback write — private PR #193 merged; B-M3 remains open
 
