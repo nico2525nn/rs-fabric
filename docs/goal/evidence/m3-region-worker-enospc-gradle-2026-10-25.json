@@ -1,0 +1,558 @@
+{
+  "captured_at_utc": "2026-10-25T13:52:56Z",
+  "product_source_commit": "4a68fb418834a4837e70ebf7f731c70c969647e3",
+  "product_source_tree": "158a4905562ff9f022a3856e3efb8d7b9d767052",
+  "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+  "toolchain": {
+    "gradle_wrapper": "9.8.1",
+    "gradle_jvm": "OpenJDK 25.0.4.1",
+    "minecraft_java_toolchain": "Temurin 17.0.20.1"
+  },
+  "gradle_log": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-os-region-write-failure/gradle-clean-test-build-final-reviewfix.log",
+    "bytes": 6751,
+    "sha256": "672a096cadf08c2f649e0718f5ef93eafb92459c6bd69250905f7ee2c8ce07fe"
+  },
+  "junit_xml_directory": "fabric-frontend/build/test-results/test retained in the worktree for exact-head independent review; cleanup follows merge.",
+  "junit_suites": 53,
+  "totals": {
+    "tests": 351,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "mixin_target_warning": "none; exact RegionFile.writeChunk(ChunkPos, ByteBuffer) target resolved during clean build and live runtime",
+  "tested_branch_head": "4a68fb418834a4837e70ebf7f731c70c969647e3",
+  "suites": [
+    {
+      "name": "dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.046",
+      "xml": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
+      "xml_sha256": "f0167ccc69b24d292ae8693d4e1938ed08b77dbb953b381c65e13e2c0d5a51fd"
+    },
+    {
+      "name": "dev.rsfabric.bridge.FullJavaReadinessProtocolTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.184",
+      "xml": "TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
+      "xml_sha256": "9c3506ad52ed31ee83b6d364f7ba263aca6be3aeb7ac9058a9317be6104e40ac"
+    },
+    {
+      "name": "dev.rsfabric.bridge.M3PlayerSessionMailboxTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.038",
+      "xml": "TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+      "xml_sha256": "a42335f9b635aaacfc716744d7cea54c720e78e496a18a2ce73593ea5c71bf68"
+    },
+    {
+      "name": "dev.rsfabric.bridge.Phase4NativeEventBridgeTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.011",
+      "xml": "TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
+      "xml_sha256": "07b81894095cc4c799c2b2c23a55c8d454ac115541da3efa7a0fefcfeccee621"
+    },
+    {
+      "name": "dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
+      "xml_sha256": "7e80e96759ea63e13c7eb09e162e64889fcaeb1718cf18a88b18e4a05871f5f3"
+    },
+    {
+      "name": "dev.rsfabric.bridge.RuntimeDispatchAdmissionTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.011",
+      "xml": "TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
+      "xml_sha256": "f8685f974d2de2a6e894912b8d7ffc4e111755706bbe8cbf970a570bac8efec0"
+    },
+    {
+      "name": "dev.rsfabric.bridge.ServerPropertiesEvidenceTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.013",
+      "xml": "TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
+      "xml_sha256": "5c9e4e244ceb791bbadb8b873d9664bde194c7a0284df9ccfbe48103c3a800d3"
+    },
+    {
+      "name": "dev.rsfabric.bridge.ServerSetupReadinessProviderTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.002",
+      "xml": "TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
+      "xml_sha256": "a8241c65f0263fe6c84c3607bb0f250e443145e2acf334bfa389b9f2dcd10499"
+    },
+    {
+      "name": "dev.rsfabric.bridge.SessionPathReadinessProviderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
+      "xml_sha256": "ef7c61a5a141665cb253454546542a22d88e23146f075e9d9634939160870d32"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.011",
+      "xml": "TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
+      "xml_sha256": "bf380aadf2227c48d98885454c280fd6bb270a5fb0099e9fea3cd9230ad05a7e"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3FileSystemDurabilityTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.015",
+      "xml": "TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
+      "xml_sha256": "0f2b71c764808abc4b6f5dc9eb7c62a2bc4445aab776a4e5a9c1a7cac15ab423"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.012",
+      "xml": "TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
+      "xml_sha256": "0635819abb05e74477674f5aa967ddc289d0d21129ba4f8e46ff690afaed1dbb"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3JavaWorldTickPermitTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.01",
+      "xml": "TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
+      "xml_sha256": "249985766566eec7d81c607e5e8dbc0ff9b52fabb68c5079455c270b04708410"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.306",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
+      "xml_sha256": "b192722102d15ee330e4b9937e947b4d6b0174974960493f77c42cff2c383a98"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.023",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
+      "xml_sha256": "fd00a0b480c67d41dfe92164e14ec4ec97f1e4f216f6da4047fc2ae09c4560f4"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerActionTransactionTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.044",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
+      "xml_sha256": "1b6dd4540588bac389d9cd74b933ac99e6204f72199243ca744454b8d1847460"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerSessionBridgeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+      "xml_sha256": "944775c35b40bd93b1dda63be29fe4086a21145fbb3a1e45b936009a12f733e0"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerSessionCleanupTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.004",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
+      "xml_sha256": "6aa9f86fb6e58c69357e83fe9e0752114bb7523fd85ed44833d5027cf1f6afaa"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.001",
+      "xml": "TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
+      "xml_sha256": "ee6c3213ea6e2a5944e63932b11335227882baa2aac33c3fa89520c93f7e18f7"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3TickPhaseStateTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.004",
+      "xml": "TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
+      "xml_sha256": "f52f2332ef03dcc68447a69d2bb6ae70d79b3b0941f7f3a6232615eb9dfea0f7"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3TickTransactionTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.019",
+      "xml": "TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
+      "xml_sha256": "44a011b1747d3fb10a425351b420e7cae3478f3ccb46d463219d5adaffac2318"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.014",
+      "xml": "TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
+      "xml_sha256": "587718f6696c4f321307873a3e09f65d1cc57581310510e5b3955db1de170268"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldCommitMutationTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.007",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
+      "xml_sha256": "1b86faeddf724c3c4b2e8d9fbfa2b2a94d639c59af3ae5526f6d7036dba2176c"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldCommitPersistentStateTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.08",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
+      "xml_sha256": "b486dc2ed12076d79742d81dc6dbfb8bfaa17c555f96eaf9167af689915e6a37"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldDispatchTraceTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
+      "xml_sha256": "b39f1db1081a4ed787790d1e95de5a9310ce8f1cc4a2f2891fc95a7be5dbce06"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldOwnershipTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
+      "xml_sha256": "13867760ef9ad0946f8b567d9f07ad2c9ba321320e908f7734063b85b04c8d88"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTickDomainTraceTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.006",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
+      "xml_sha256": "5b16807c56fb04fa5b04cedef86ef01a8bde931dd14451820312ae04f66b8390"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.007",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
+      "xml_sha256": "50642de95c2015d4e5dd4cf718985196aa68e0d9cad2a60dc942a9c5fec3c977"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeSaveFenceTest",
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.014",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
+      "xml_sha256": "20d33e0b1cd14df5aae26c7335cf965811c3e62c1af8563400bb0f0679845535"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeTransactionTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.011",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
+      "xml_sha256": "294d8b77b40d910bcf635837895622489c0e474d7d29b641eb5edccf511195cc"
+    },
+    {
+      "name": "dev.rsfabric.frontend.M3WorldTimeWriteGuardTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.008",
+      "xml": "TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
+      "xml_sha256": "4f078f7e16c74c5876dbf3db899bf4ecfb0f0589d4dfb898ba3cdf3ec9de5edd"
+    },
+    {
+      "name": "dev.rsfabric.frontend.Phase4WorldStateTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.004",
+      "xml": "TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
+      "xml_sha256": "535b2ab0c46919374f16c53c12a87bd8d6566b1ff65602ff91c05fa17ad96d46"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
+      "xml_sha256": "e53ed54cc18f93b8cda6b6085436299fabc1c463c442c459dfe185a1dd44fa73"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.007",
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
+      "xml_sha256": "d27ba57d481b5ce9bdfd406ebac717aebf950fd10d0c772bb7ce2beee9cdf677"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.004",
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
+      "xml_sha256": "0976a18a8a7e06e34bb3bc17c67361a6cc67e63269816558fe4be00e421f4b88"
+    },
+    {
+      "name": "dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest",
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.032",
+      "xml": "TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
+      "xml_sha256": "8fde2b3dbba6b30ffc9ba55644f5c8755b6f2c56a7a9d0679e48d49fa96db7f5"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.ClassObservationTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.008",
+      "xml": "TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
+      "xml_sha256": "289d2802d1594ae2a57d57aa07cb5bebb170273a46a90ad7477cd2ea8eef39b4"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricNestedModLineageTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.014",
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
+      "xml_sha256": "61567365b3e117080816a6cde25fdc8529488510191b58abe1e197fdce179cd0"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.054",
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
+      "xml_sha256": "45110854c4d0e14b7aa9b915a8f181b0e8ceebb4873465b1581e2f04ececdb81"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest",
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.079",
+      "xml": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
+      "xml_sha256": "209fe4549bfac71a4c03b212c0277dd6ee16e8bf5ed0440e01bd5dcbbceb9447"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.022",
+      "xml": "TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
+      "xml_sha256": "73a90450609af12f24c534cbc211be6c4776d01c9ea99dd9a6f5a2456ad94e01"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.007",
+      "xml": "TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
+      "xml_sha256": "bbc7c776291540f1c243b73a0596b0cfea10c418d28f50b215dad2835af5fac2"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.003",
+      "xml": "TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
+      "xml_sha256": "af2660fad4d9bc846524a43f4eca78762ad75d25f74b4b764107a075ffb51373"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.Phase3CallbackProbeTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.001",
+      "xml": "TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
+      "xml_sha256": "8944886726f9586e66ee228e7470c91f53ba5ad59910e543b378853f3060ee8b"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.352",
+      "xml": "TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
+      "xml_sha256": "e3a1e7d72af0cd4ffeba897254c6302e1e32cc8a1aeb9f35bbc41bda3365939b"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.007",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
+      "xml_sha256": "1a825650dbeaf367af7d742577e846a5076ca80e7647b347200a99687180b224"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest",
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.07",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
+      "xml_sha256": "ea80ace9f7910355f19033b8cc7b20a3d818d4d74bce5082850c07ce8693ba16"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.012",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
+      "xml_sha256": "808e3f1c1c9131e85529e066fa5930a4088d39f18f9f13cba0c8fa0276551576"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.04",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
+      "xml_sha256": "774055b0e2cae3123da938385fbc4b2a1a218cf785c1a52b4fe5a0689aec752a"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest",
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.209",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
+      "xml_sha256": "53c46dfead767d03327e8c5a8674f026be39633f04d82cf09324971873d7913f"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.026",
+      "xml": "TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
+      "xml_sha256": "1290fddf4a727cfcc26ac105d014448c3c7d430d296f681388d5148a5bf9cfed"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.036",
+      "xml": "TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
+      "xml_sha256": "5b44d63d641b8bc97149075ed441313bb90a96fe6c3c55f075b8a5fc2bd157b4"
+    },
+    {
+      "name": "dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": "0.099",
+      "xml": "TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
+      "xml_sha256": "7dd11c73c361a0d283b1db0dc40da30a6be09da9828f59d845594afa7bd351c9"
+    }
+  ]
+}

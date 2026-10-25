@@ -10,6 +10,7 @@
     "MinecraftServerQuarantinedShutdownMixin",
     "PlayerManagerSaveGuardMixin",
     "StorageIoWorkerCrashProbeMixin",
+    "M3RegionFileWriteFailureMixin",
     "ServerWorldTickGateMixin",
     "ThreadedAnvilChunkStorageSaveGuardMixin",
     "EntityChunkDataAccessSaveFenceMixin",
