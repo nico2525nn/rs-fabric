@@ -59,7 +59,7 @@ pub(crate) enum M3WorldMutationError {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct M3WorldBlockAuthority {
-    /// Most recently committed block receipt. This is a revision anchor, not a world snapshot.
+    /// Most recently Rust-committed cell in this one-cell fixture. This is not a world snapshot.
     current: Option<M3WorldBlockState>,
     start: Option<M3PlayerActionStartObservation>,
     /// Exact Java-observed target bound to `start` at the latest durable world revision.
@@ -242,11 +242,22 @@ impl M3WorldBlockAuthority {
         after_block_id: &str,
         after_block_state_id: i32,
     ) -> Result<(), M3WorldMutationError> {
-        let pending = self
-            .pending
-            .as_ref()
-            .ok_or(M3WorldMutationError::ReceiptMismatch)?;
+        let Some(pending) = self.pending.as_ref() else {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        };
+        let baseline_matches =
+            self.current
+                .as_ref()
+                .map_or(pending.before.revision == 0, |current| {
+                    current.world_id == pending.before.world_id
+                        && current.dimension == pending.before.dimension
+                        && current.revision == pending.before.revision
+                        && (current.position != pending.before.position
+                            || (current.block_id == pending.before.block_id
+                                && current.block_state_id == pending.before.block_state_id))
+                });
         if self.write_authorized
+            || !baseline_matches
             || pending.tick_sequence != tick_sequence
             || pending.before.world_id != world_id
             || pending.epoch != epoch
@@ -260,6 +271,10 @@ impl M3WorldBlockAuthority {
         {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
+        // This method is called by the exact Java projection boundary before the
+        // vanilla setter body is allowed to run. Advance Rust's canonical cell
+        // before Java materializes the committed result.
+        self.current = Some(pending.after.clone());
         self.write_authorized = true;
         Ok(())
     }
@@ -336,7 +351,9 @@ impl M3WorldBlockAuthority {
         if !matches || !callback_authorization_matches {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
-        self.current = Some(pending.after.clone());
+        if self.current.as_ref() != Some(&pending.after) {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
         self.pending = None;
         self.start = None;
         self.start_state = None;
@@ -408,7 +425,6 @@ impl M3WorldBlockAuthority {
         Ok(())
     }
 
-    #[cfg(test)]
     pub(crate) fn current(&self) -> Option<&M3WorldBlockState> {
         self.current.as_ref()
     }
@@ -613,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_glass_break_becomes_the_authoritative_air_state_only_after_matching_receipt() {
+    fn exact_glass_break_commits_in_rust_before_projection_receipt_arrives() {
         let mut authority = M3WorldBlockAuthority::default();
         let mutation = prepare(&mut authority);
 
@@ -623,7 +639,28 @@ mod tests {
         assert_eq!(mutation.after.revision, 1);
         assert_eq!(authority.current(), None);
 
-        commit(&mut authority, &mutation);
+        authority
+            .authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+            )
+            .unwrap();
+        assert_eq!(
+            authority.current(),
+            Some(&mutation.after),
+            "Rust owns the committed result before Java projects it"
+        );
+
+        authority
+            .record_applied_receipt(&receipt(&mutation))
+            .unwrap();
         assert_eq!(authority.current(), Some(&mutation.after));
     }
 
@@ -1024,7 +1061,7 @@ mod tests {
     }
 
     #[test]
-    fn receipt_mismatch_keeps_the_pending_mutation_unapplied() {
+    fn receipt_mismatch_preserves_the_rust_commit_and_pending_projection() {
         let mut authority = M3WorldBlockAuthority::default();
         let mutation = prepare(&mut authority);
         authority
@@ -1061,7 +1098,11 @@ mod tests {
             authority.record_applied_receipt(&wrong),
             Err(M3WorldMutationError::ReceiptMismatch)
         );
-        assert_eq!(authority.current(), None);
+        assert_eq!(
+            authority.current(),
+            Some(&mutation.after),
+            "a Java receipt cannot roll back the already committed Rust state"
+        );
         assert!(authority
             .record_applied_receipt(&receipt(&mutation))
             .is_ok());

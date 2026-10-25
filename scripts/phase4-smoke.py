@@ -2355,6 +2355,78 @@ def m3_player_action_cross_target_evidence(lines, phase):
     return position, observed_state_id, player_uuid
 
 
+def m3_rust_world_projection_evidence(lines, expected_phases):
+    """Require one Rust commit before each exact Java setter projection."""
+    lines = [line.rstrip("\r\n") for line in m3_normalize_marker_lines(lines)]
+    committed_prefix = "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED "
+    projected_prefix = "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED "
+    committed = [line for line in lines if line.startswith(committed_prefix)]
+    projected = [line for line in lines if line.startswith(projected_prefix)]
+    intents = [
+        line for line in lines
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_INTENT_PERSISTED ")
+    ]
+    if len(committed) != 1 or len(projected) != len(expected_phases):
+        raise AssertionError(
+            "Rust world mutation needs one canonical commit and one explicit projection per allowed write"
+        )
+    commit_match = re.fullmatch(
+        r"RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=(?P<sequence>\d+) "
+        r"operation_sequence=(?P<operation>\d+) idempotency_key=(?P<idempotency>[0-9a-f-]{36}) "
+        r"world_id=(?P<world>[0-9a-f-]{36}) epoch=(?P<epoch>[0-9a-f-]{36}) "
+        r"dimension=minecraft:overworld position=(?P<x>-?\d+),(?P<y>-?\d+),(?P<z>-?\d+) "
+        r"before=minecraft:glass before_state_id=(?P<before>\d+) "
+        r"vanilla_write_after=minecraft:air vanilla_write_state_id=0 "
+        r"rust_committed_after=(?P<after>minecraft:air|minecraft:gold_block) "
+        r"rust_committed_state_id=(?P<state_id>\d+) revision=(?P<revision>\d+) "
+        r"projection_pending=true authority=rust",
+        committed[0],
+    )
+    if commit_match is None:
+        raise AssertionError("Rust world mutation commit marker is malformed or lacks canonical state")
+    commit_identity = commit_match.groupdict()
+    if lines.index(committed[0]) >= min(lines.index(line) for line in projected):
+        raise AssertionError("Java projection preceded the canonical Rust mutation commit")
+    if len(intents) != 1 or lines.index(intents[0]) >= lines.index(committed[0]):
+        raise AssertionError("Rust mutation commit did not follow its exact forced Java intent")
+
+    projection_matches = []
+    projection_lines = sorted(projected, key=lines.index)
+    for line, (expected_phase, expected_block, expected_state_id) in zip(
+        projection_lines, expected_phases, strict=True
+    ):
+        match = re.fullmatch(
+            r"RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED world_id=(?P<world>[0-9a-f-]{36}) "
+            r"epoch=(?P<epoch>[0-9a-f-]{36}) sequence=(?P<sequence>\d+) "
+            r"operation_sequence=(?P<operation>\d+) idempotency_key=(?P<idempotency>[0-9a-f-]{36}) "
+            r"dimension=minecraft:overworld position=BlockPos\{x=(?P<x>-?\d+), y=(?P<y>-?\d+), "
+            r"z=(?P<z>-?\d+)\} phase=(?P<phase>vanilla_break|fabric_callback) "
+            r"after=(?P<after>minecraft:air|minecraft:gold_block) after_state_id=(?P<state_id>\d+) "
+            r"projection_adapter=true setter_body_count=1 physical_writer=java",
+            line,
+        )
+        if match is None:
+            raise AssertionError("Java Rust-projection marker is malformed")
+        fields = match.groupdict()
+        for name in ("world", "epoch", "sequence", "operation", "idempotency", "x", "y", "z"):
+            if fields[name] != commit_identity[name]:
+                raise AssertionError("Java projection is detached from the canonical Rust commit")
+        if (
+            fields["phase"] != expected_phase
+            or fields["after"] != expected_block
+            or int(fields["state_id"]) != expected_state_id
+        ):
+            raise AssertionError("Java projection does not match the exact Rust-owned transition")
+        projection_matches.append(fields)
+
+    if (
+        commit_identity["after"] != expected_phases[-1][1]
+        or int(commit_identity["state_id"]) != expected_phases[-1][2]
+    ):
+        raise AssertionError("Rust canonical state does not match the final projected callback result")
+    return commit_identity, projection_matches
+
+
 def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=True):
     """Require Rust grants for both writes in one forced Glass→Air→Gold callback transaction."""
     lines = [line.rstrip("\r\n") for line in lines]
@@ -2543,6 +2615,13 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
         or vanilla_match.group("generation") != callback_match.group("generation")
     ):
         raise AssertionError("durable Fabric callback write is detached from the exact player action")
+    m3_rust_world_projection_evidence(
+        lines,
+        [
+            ("vanilla_break", "minecraft:air", 0),
+            ("fabric_callback", "minecraft:gold_block", int(identity["after"])),
+        ],
+    )
     if (
         any(
             rust_prepared_match.group(field) != identity[target]
@@ -2808,6 +2887,10 @@ def m3_player_action_durable_commit_evidence(
             or int(rust_write_authorization.group(7)) != int(staged[0].group(9))
         ):
             raise AssertionError("M3 Rust block mutation evidence changed or detached from the committed action")
+        m3_rust_world_projection_evidence(
+            lines,
+            [("vanilla_break", "minecraft:air", 0)],
+        )
     begun_index = lines.index(next(
         line for line in lines if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_COMMIT_BEGUN ")
     ))

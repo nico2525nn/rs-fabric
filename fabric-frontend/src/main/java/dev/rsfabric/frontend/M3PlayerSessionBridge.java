@@ -421,7 +421,7 @@ public final class M3PlayerSessionBridge {
                     || durableTransaction.sessionGeneration() != boundGeneration
                     || !durableTransaction.playerUuid().equals(player.getUuid())
                     || durableWriteIntent.route(world, position)
-                            != M3PlayerActionBlockWriteIntent.Route.VALIDATE_PENDING_INTENT) {
+                            != M3PlayerActionBlockWriteIntent.Route.VALIDATE_RUST_PROJECTION) {
                 rejectPlayerActionWriteIntent(server, "fabric-callback-write-does-not-match-pending-rust-intent");
                 throw new IllegalStateException("M3 Fabric Mod callback has no exact Rust-authorized durable intent");
             }
@@ -728,19 +728,32 @@ public final class M3PlayerSessionBridge {
 
     /** One-shot physical adapter check for each exact durable transition in the action. */
     public static boolean allowDurablePlayerActionBlockWrite(
-            net.minecraft.world.World candidateWorld, BlockPos position, BlockState nextState) {
+            net.minecraft.world.World candidateWorld,
+            BlockPos position,
+            BlockState nextState,
+            int flags,
+            int maxUpdateDepth) {
         if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
             return true;
         }
         M3PlayerActionTransaction transaction = pendingActionWriteIntent;
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
         MinecraftServer server = boundServer;
+        M3PlayerActionTransaction activeMutation = pendingActionCommit;
+        if (pendingRustPlayerActionMutationActive
+                && activeMutation != null
+                && (position == null || activeMutation.position().equals(position))
+                && (server == null || candidateWorld == server.getOverworld())
+                && (transaction == null || writeIntent == null || server == null)) {
+            rejectPlayerActionWriteIntent(server, "rust-owned-write-lost-its-projection-intent");
+            return false;
+        }
         if (!Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
                 || transaction == null
                 || writeIntent == null
                 || server == null
                 || writeIntent.route(candidateWorld, position)
-                        == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_TO_VANILLA) {
+                        == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
             return true;
         }
         if (!server.isOnThread()) {
@@ -902,7 +915,90 @@ public final class M3PlayerSessionBridge {
                     position,
                     currentStateId);
         }
+        if (pendingRustPlayerActionMutationActive) {
+            M3WorldProjectionGuard.authorize(
+                    candidateWorld,
+                    position,
+                    nextState,
+                    flags,
+                    maxUpdateDepth,
+                    fabricCallbackWrite
+                            ? M3WorldProjectionGuard.Phase.FABRIC_CALLBACK
+                            : M3WorldProjectionGuard.Phase.VANILLA_BREAK);
+        }
         return true;
+    }
+
+    /**
+     * Re-enters the pinned World setter only after Rust has committed the exact mutation.
+     * The original Vanilla-requested invocation is cancelled by the Mixin and this adapter
+     * lets the established setter body materialize the committed state exactly once.
+     */
+    public static Boolean projectAuthorizedRustPlayerActionBlockWrite(
+            World candidateWorld, BlockPos position, BlockState nextState, int flags, int maxUpdateDepth) {
+        if (!Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                || !pendingRustPlayerActionMutationActive) {
+            return null;
+        }
+        M3PlayerActionTransaction transaction = pendingActionWriteIntent;
+        M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
+        MinecraftServer server = boundServer;
+        if (transaction == null
+                || writeIntent == null
+                || writeIntent.route(candidateWorld, position)
+                        == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
+            return null;
+        }
+        if (server == null || !server.isOnThread()) {
+            rejectPlayerActionWriteIntent(server, "rust-projection-reached-outside-server-thread");
+            return false;
+        }
+
+        M3WorldProjectionGuard.ProjectionResult projection;
+        try {
+            projection = M3WorldProjectionGuard.project(
+                    candidateWorld,
+                    position,
+                    nextState,
+                    flags,
+                    maxUpdateDepth,
+                    () -> injectDurablePlayerActionWorldWriteFailureBeforeMutation(
+                            candidateWorld, position, nextState),
+                    () -> candidateWorld.setBlockState(position, nextState, flags, maxUpdateDepth));
+        } catch (RuntimeException | LinkageError error) {
+            rejectPlayerActionWriteIntent(server, "rust-world-projection-threw");
+            throw error;
+        }
+        if (projection == null) {
+            rejectPlayerActionWriteIntent(server, "rust-committed-write-has-no-projection-permit");
+            return false;
+        }
+        if (!projection.result()) {
+            rejectPlayerActionWriteIntent(server, "rust-committed-world-projection-returned-false");
+            return false;
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_RUST_WORLD_MUTATION_PROJECTED world_id=%s epoch=%s "
+                        + "sequence=%d operation_sequence=%d idempotency_key=%s "
+                        + "dimension=minecraft:overworld position=%s phase=%s after=%s after_state_id=%d "
+                        + "projection_adapter=true setter_body_count=1 physical_writer=java%n",
+                transaction.worldId(),
+                transaction.epoch(),
+                M3TickTransactionApplier.activeTickSequence(server),
+                transaction.operationSequence(),
+                transaction.idempotencyKey(),
+                position,
+                projection.phase().marker(),
+                Registries.BLOCK.getId(nextState.getBlock()),
+                Block.STATE_IDS.getRawId(nextState));
+        return true;
+    }
+
+    /** Consumes the exact one-shot recursion token so only the projection reaches setter code. */
+    public static boolean consumeRustWorldProjectionBodyEntry(
+            World world, BlockPos position, BlockState nextState, int flags, int maxUpdateDepth) {
+        return M3WorldProjectionGuard.consumeAuthorizedBodyEntry(
+                world, position, nextState, flags, maxUpdateDepth);
     }
 
     /** Injects one failed physical write before the exact Vanilla setter mutates live state. */
