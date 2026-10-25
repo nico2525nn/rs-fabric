@@ -1,14 +1,19 @@
 {
-  "captured_at_utc": "2026-10-25T05:39:24Z",
-  "purpose": "Exact-source local verification evidence for the M3 pre-mutation world-writer failure and same-world WAL discard recovery candidate.",
+  "captured_at_utc": "2026-10-25T06:22:35Z",
+  "purpose": "Exact-source local verification evidence for the M3 pre-mutation world-writer failure and same-world recovery candidate, including the dirty-chunk close-time retry regression.",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private",
     "branch": "goal/m3-world-write-failure",
-    "source_commit": "079ce8e7a82af16e83a017d12b65bfb3eb82373b",
-    "source_tree": "6c31f8b16d98152d01ccc24ec5f70c6362cc5a0d",
+    "source_commit": "1700f7f77329be990945f977af0c633147896e0c",
+    "source_tree": "b8347280edb1d8b781589585003cdeb4dc24b738",
     "base_commit": "e04bc8aa4778a919711c200772efb1d0c2823170",
-    "pull_request": "not opened at evidence capture"
+    "pull_request": {
+      "number": 189,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/189",
+      "visibility": "private",
+      "state_at_capture": "open, unmerged"
+    }
   },
   "plan": {
     "architecture_source": "PLAN.md",
@@ -19,85 +24,131 @@
     "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
   "implementation": {
-    "root_cause": "When the M3 save fence quarantines the world, vanilla refuses pending chunk serialization. MinecraftServer.shutdown still waits for the rejected pending-chunk drain predicate, so the server cannot finish its controlled stop.",
+    "root_cause": "Skipping MinecraftServer.shutdown pending-chunk drain was insufficient. A dirty chunk then made ServerWorld.close call ThreadedAnvilChunkStorage.save(true), whose retry loop could not finish because the M3 quarantine fence rejected chunk serialization.",
     "changes": [
-      "Add a test-only injection at the exact World.setBlockState HEAD, limited to the bound server thread, authenticated player, forced and consumed Glass-to-Air intent, Overworld, exact position, and unchanged expected Glass state.",
-      "Reject the physical write before live mutation, retain the forced pending WAL without a committed receipt, quarantine persistence, and stop the server.",
-      "For an M3 quarantined server only, skip vanilla's shutdown pending-chunk drain predicate without evaluating it; retain the normal vanilla predicate on non-quarantined servers.",
-      "Extend the real Minecraft crash-recovery scenario to prove exact same-world recovery discards the uncommitted candidate, preserves Glass and identity/player data, and removes the pending WAL.",
-      "Add a unit regression proving normal shutdown predicate passthrough and quarantined predicate short-circuit."
+      "Keep the pre-mutation world-write fault injector restricted to the bound server thread/player and exact forced Glass-to-Air intent.",
+      "Mark the unchanged target chunk dirty in the opt-in failure probe so close-time batch save is exercised.",
+      "When and only when M3 persistence is quarantined, cancel ThreadedAnvilChunkStorage.save(boolean) batch save and log pending sequence, flush, and dimension; per-chunk serialization remains blocked.",
+      "Require real integration to observe exactly one skipped batch save in each of Overworld, End, and Nether at the injected sequence.",
+      "Keep normal-server shutdown and save behavior on their vanilla paths."
     ],
-    "scope": "One opt-in M3 Rust-authorized Survival Glass-to-Air failure fixture. It does not establish production Rust region writes or complete M3 acceptance."
+    "scope": "One opt-in M3 Java physical-writer failure fixture plus same-world crash/recovery matrix. No production Rust world write is claimed."
   },
   "verification": {
     "gradle_clean_test_build": {
       "command": "./gradlew clean test build (from fabric-frontend/)",
-      "result": "passed; BUILD SUCCESSFUL; 55 actionable tasks executed; 341 JUnit tests in 53 XML suites, zero failures, errors, or skips",
-      "source_commit": "079ce8e7a82af16e83a017d12b65bfb3eb82373b",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-final-clean-test-build.log",
-      "bytes": 7450,
-      "sha256": "7e5a4428f50caeb0d22627d43d3769609c08fb97703f6fddcb33f14353f54c0a"
+      "result": "passed; 55 actionable tasks; 341 JUnit tests in 53 XML suites; zero failures, errors, or skips",
+      "source_commit": "1700f7f77329be990945f977af0c633147896e0c",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-close-batch-dynamic.log",
+      "bytes": 6556,
+      "sha256": "7c68c27bc88b09a1c7ed641b5a050e5a39714d06f63dfb97b7af42830935658d"
     },
     "python_phase4": {
-      "command": "python3 -B -u -m unittest discover -s scripts -p test_phase4_smoke.py",
+      "command": "PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_phase4_smoke.py'",
       "result": "129 passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/python-phase4-129.log",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/python-close-batch-final.log",
       "bytes": 721,
-      "sha256": "d928d14048885040c84106b3a5e9d1f0f046bbc05fa8f2fe60738cc81121673f"
+      "sha256": "4f7fe09eb0a75e39ba7a6ec0a92dff2546ab24265707ef9149d6bd6ee7ea2d08"
     },
     "python_compile_and_whitespace": {
       "command": "python3 -B -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py; git diff --check",
-      "result": "passed"
+      "result": "passed on the same product tree"
+    },
+    "rust_default": {
+      "result": "288 library passed, 1 existing ignored; 4 binary; 1 CLI gate; 1 doctest passed"
+    },
+    "rust_jvm_callback": {
+      "result": "323 library passed, 1 existing ignored; 15 binary; 1 doctest passed"
     },
     "integrated_real_minecraft": {
       "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
-      "result": "completed at M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK; the log contains no Traceback, AssertionError, or ERROR-level message. RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE is the expected successful shutdown marker.",
+      "result": "exit 0; final marker M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK; full crash-recovery scenario modes passed",
       "minecraft": "1.20.1",
       "fabric_loader": "0.19.5",
       "fabric_api": "0.92.12+1.20.1",
       "java_runtime": "17",
       "protocol": 763,
-      "rust": "default and jvm-callback Cargo test suites passed in the integration command",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/m3-world-write-failure-integrated-retry13.log",
-      "bytes": 501523,
-      "sha256": "0849bb4203dcf7664a86cd7e39ead584ce4f1507170b1f6c0ea667c2ee66fc99"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/m3-world-write-failure-close-chunk-batch-final.log",
+      "bytes": 501449,
+      "sha256": "740ea24b46066c0e95c2ca1f32c8e5633fb6a5adfc722b7011d7c7cc907b722d"
     }
   },
   "live_minecraft": {
     "identity": "one offline Protocol 763 test player",
     "player_uuid": "a108ec20-9362-48ed-21f2-12afa5564208",
-    "world_id": "e496e65d-1790-4871-be3c-cab2137c96e1",
+    "world_id": "c6822f89-4523-4640-bc52-3bfd4c382d30",
+    "world_epoch": "f78421be-c45c-4e7b-854a-1e0533c2601d",
     "operation_sequence": 1,
-    "tick_sequence": 345,
+    "tick_sequence": 349,
     "revision": 1,
     "dimension": "minecraft:overworld",
-    "position": [-90, 76, 106],
+    "position": [
+      10,
+      69,
+      -14
+    ],
     "before": "minecraft:glass",
     "before_state_id": 519,
     "candidate_after": "minecraft:air",
-    "intent_digest": "979b14d0756d3a22a3d666710749df375b83b33554b2f8c21d752ae83eaddb59",
-    "injection_boundary": "World.setBlockState HEAD; live mutation absent",
+    "intent_digest": "88b5b9e08768f69a1df569e77fa660f1e30a697c16a484dff04aaf4133010a96",
+    "injection_boundary": "exact cancellable World.setBlockState HEAD; live mutation absent",
     "write_result": false,
     "pending_wal_after_failure": true,
     "committed_receipt_after_failure": false,
-    "save_quarantine": true,
-    "shutdown_chunk_drain_skipped": true,
-    "recovery": "same persistent world and exact region chunk payload retain Glass; startup discards pending WAL; Protocol 763 reload client observes Glass",
-    "success_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"
+    "dirty_chunk_probe": true,
+    "shutdown": {
+      "drain_skip_sequence": 349,
+      "batch_save_skip_count": 3,
+      "batch_save_skips": [
+        {
+          "sequence": 349,
+          "flush": true,
+          "dimension": "minecraft:overworld",
+          "all_chunks_blocked": true
+        },
+        {
+          "sequence": 349,
+          "flush": true,
+          "dimension": "minecraft:the_end",
+          "all_chunks_blocked": true
+        },
+        {
+          "sequence": 349,
+          "flush": true,
+          "dimension": "minecraft:the_nether",
+          "all_chunks_blocked": true
+        }
+      ],
+      "server_stopped": true,
+      "shutdown": "saved-and-stopped",
+      "stop_error": null,
+      "observation_error": null
+    },
+    "world_identity_sha256": "566047310095c99f8f77a74b0c8747e2ded353fa0d86369d3d5e408f2a38aac4",
+    "region_file": "r.0.-1.mca",
+    "region_sha256": "4847c931ff0fc8c84797d77eb8cc5748c96b2bd93636ea464f2becd421c90faa",
+    "region_chunk_sha256": "dd2a7ec9b6ae58d5568c8b2e76ee218a14dd6f8d0879015f6017aa21cbcec1fd",
+    "playerdata_sha256": "a7db363a10340627b5ab8b8e053ba5627a71f759e9307dab713c6d4b5f5b47ba",
+    "recovery": "same persistent world reloads Glass state 519; pending WAL is discarded and no failed-action committed receipt remains",
+    "full_scenario_success_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"
   },
   "environment": {
+    "repository_root": "/home/nico/dev/rs-fabric",
     "worktree_root": "/home/nico/dev/rs-fabric-m3-world-write-failure",
     "cache_root": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure",
     "filesystem": "/dev/nvme0n1p2 ext4",
     "external_disk_used": false,
+    "large_tmp_output": false,
     "github_actions_manually_dispatched": false
   },
   "independent_review": {
-    "status": "pending exact PR-head review"
+    "required_before_merge": true,
+    "condition": "Review the final pushed PR head independently; merge only with zero actionable findings.",
+    "status_at_capture": "pending"
   },
   "scope_limitations": [
-    "This is an opt-in Java physical-writer failure fixture; it does not prove production Rust physical world writes.",
-    "It proves this controlled uncommitted Glass-to-Air WAL recovery scenario, not arbitrary storage or power-loss behavior.",
-    "The M3 exit matrix and all M4-M12 acceptance conditions remain open."
+    "This is an opt-in Java physical-writer failure/recovery fixture; it does not prove production Rust physical world writes.",
+    "The fixture proves bounded same-world WAL recovery and blocked dirty-chunk shutdown behavior, not arbitrary storage or power-loss behavior.",
+    "The complete M3 exit matrix and all M4-M12 acceptance conditions remain open."
   ]
 }
