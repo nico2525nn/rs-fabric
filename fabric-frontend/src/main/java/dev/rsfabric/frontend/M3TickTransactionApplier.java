@@ -863,6 +863,7 @@ public final class M3TickTransactionApplier {
             interactionPrimaryPosition = target;
             interactionCrossTargetPosition = null;
             interactionCrossTargetStep = 0;
+            M3EntitySaveQuarantineProbe.verifyBaselineAfterRestart(world, target);
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
             if (crossTargetProbe) {
                 BlockPos crossTarget = playerActionForwardTarget(player, target);
@@ -908,6 +909,7 @@ public final class M3TickTransactionApplier {
             interactionPrimaryPosition = target;
             interactionCrossTargetPosition = null;
             interactionCrossTargetStep = 0;
+            M3EntitySaveQuarantineProbe.bindBaseline(world, target);
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, loaded));
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
@@ -1003,6 +1005,7 @@ public final class M3TickTransactionApplier {
                 player.getYaw(),
                 player.getPitch());
         if (persistenceMode.equals("prepare")) {
+            M3EntitySaveQuarantineProbe.prepareBaseline(world, target);
             player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, installedState));
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED position=%s "

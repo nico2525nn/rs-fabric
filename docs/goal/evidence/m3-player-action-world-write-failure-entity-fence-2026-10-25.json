@@ -1,0 +1,165 @@
+{
+  "captured_at_utc": "2026-10-25T07:01:04Z",
+  "purpose": "Exact-source evidence for closing the M3 quarantine persistence gap in Vanilla entity-region storage after independent review of PR #189.",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private",
+    "branch": "goal/m3-world-write-failure",
+    "base_commit": "e04bc8aa4778a919711c200772efb1d0c2823170",
+    "tested_product_commit": "e0a5737a644c1d42f4ae747edf5815125a34c36b",
+    "tested_product_tree": "6251a5ee072484356f4ce40f488af2526669d201",
+    "pull_request": {
+      "number": 189,
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/189",
+      "visibility": "private",
+      "state_at_capture": "open, unmerged"
+    }
+  },
+  "plan": {
+    "architecture_source": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "architecture_changed": false
+  },
+  "review_remediation": {
+    "previous_exact_head": "b234604ec4e3cd4bd293340ff689b760d111dfa4",
+    "previous_independent_score": "4/10",
+    "actionable_finding": "M3 quarantine blocked block-chunk persistence but did not block ServerEntityManager close-time flush and EntityChunkDataAccess writes; the old test count also lacked retained per-suite XML hashes.",
+    "resolution": "Added a gated entity-manager unload/flush fence and direct entity NBT writer fence; retained the vanilla storage-worker close path; added same-world entity-region hashing and UUID/custom-name reload assertions; retained hashed per-suite Gradle XML summary for the final source.",
+    "new_exact_head_review": "pending after push"
+  },
+  "implementation": {
+    "root_cause": "The whole-server save quarantine did not cover the parallel entity-region path. ServerEntityManager.close could flush loaded entity chunks into EntityChunkDataAccess and queue them through StorageIoWorker after the coordinated tick was rejected.",
+    "changes": [
+      "While a coordinated tick is pending or quarantined, retain entity chunks by deferring ServerEntityManager.trySave unloads.",
+      "Skip ServerEntityManager.flush while the tick is pending or quarantined, while allowing EntityChunkDataAccess.close to close and join its worker.",
+      "Cancel direct EntityChunkDataAccess.writeChunkData during quarantine; if an unmediated writer is reached during an open tick, quarantine that server before returning.",
+      "Keep the new Mixin path opt-in behind rsfabric.m3.tickGate.",
+      "Add an opt-in same-chunk Armor Stand probe that mutates its custom name before the exact injected World.setBlockState failure.",
+      "Compare exact entity-region chunk payload SHA-256 after shutdown and reload the same world to verify the original UUID and baseline custom name."
+    ],
+    "scope": "One bounded M3 failure-recovery slice; Java remains the physical Minecraft world and region writer."
+  },
+  "verification": {
+    "gradle_clean_test_build": {
+      "command": "./gradlew clean test build --no-daemon --console=plain (from fabric-frontend/)",
+      "result": "passed; 55 actionable tasks; 347 JUnit tests across 53 XML suites; 0 failures, 0 errors, 0 skipped",
+      "source_commit": "e0a5737a644c1d42f4ae747edf5815125a34c36b",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/gradle-entity-fence-final.log",
+        "bytes": 6743,
+        "sha256": "d3e070c23d877301e74b4071e4e453408acb59c83f4d9fddde0c5f4a7e70a6ac"
+      }
+    },
+    "junit_suite_summary": {
+      "path": "docs/goal/evidence/m3-player-action-world-write-failure-gradle-summary-2026-10-25.json",
+      "bytes": 16084,
+      "sha256": "cabd0eb828a9cfd7b07c1563050bb045fc13a37a5949f889ebc10f92c24ddd14",
+      "contains_per_suite_tests_failures_errors_skips_and_xml_sha256": true
+    },
+    "python_phase4": {
+      "command": "PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_phase4_smoke.py'",
+      "result": "131 passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/python-phase4-entity-fence-final.log",
+        "bytes": 723,
+        "sha256": "b7c78f38d6fbbf2d531f84d6f1867d31bcef048c25be11b9afdb1593833e8537"
+      }
+    },
+    "python_syntax_and_patch": {
+      "result": "passed; both modified Python files compiled in memory and git diff --check passed"
+    },
+    "rust_default": {
+      "result": "288 library passed, 1 existing ignored; 4 binary tests; 1 CLI gate; 1 doctest passed"
+    },
+    "rust_jvm_callback": {
+      "result": "323 library passed, 1 existing ignored; 15 binary tests; 1 doctest passed"
+    },
+    "integrated_real_minecraft": {
+      "command": "python3 -B -u scripts/phase4-smoke.py --m3-rust-player-action-durable-crash-recovery",
+      "result": "exit 0; full queued-write, pre-mutation world-writer failure, forced region-write, intermediate-Air, and startup-rollback recovery matrix passed",
+      "final_marker": "M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "java_runtime": "17",
+      "protocol": 763,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure/m3-entity-quarantine-live-final.log",
+        "bytes": 512473,
+        "sha256": "090876d2a941054a051aaa78813df19809bbbd73136204870ecc6fb68844f034"
+      }
+    }
+  },
+  "live_entity_quarantine": {
+    "baseline_manifest_record": "M3_ENTITY_QUARANTINE_BASELINE_SAVED entity_uuid=f3e28282-3d17-4a60-adc4-01b777c058ac position=(72, 71, -23) region_file=r.0.-1.mca chunk_sha256=0f32114cb8a146389846b6191f39c5a9951f8f325b89aa5a7840611d3980fc8d custom_name=RS_FABRIC_M3_ENTITY_BASELINE",
+    "uncommitted_mutation_record": "RS_FABRIC_M3_ENTITY_QUARANTINE_UNCOMMITTED_MUTATION sequence=349 entity_uuid=f3e28282-3d17-4a60-adc4-01b777c058ac target_position=72,71,-23 before=RS_FABRIC_M3_ENTITY_BASELINE after=RS_FABRIC_M3_ENTITY_UNCOMMITTED_349",
+    "quarantined_entity_flush_skips": [
+      {
+        "sequence": "349",
+        "dimension": "minecraft:overworld",
+        "reason": "quarantined",
+        "worker_close": "allowed",
+        "entity_serialization": "blocked"
+      },
+      {
+        "sequence": "349",
+        "dimension": "minecraft:the_end",
+        "reason": "quarantined",
+        "worker_close": "allowed",
+        "entity_serialization": "blocked"
+      },
+      {
+        "sequence": "349",
+        "dimension": "minecraft:the_nether",
+        "reason": "quarantined",
+        "worker_close": "allowed",
+        "entity_serialization": "blocked"
+      }
+    ],
+    "entity_workers_closed": [
+      {
+        "sequence": "349",
+        "dimension": "minecraft:overworld",
+        "quarantined": "true"
+      },
+      {
+        "sequence": "349",
+        "dimension": "minecraft:the_end",
+        "quarantined": "true"
+      },
+      {
+        "sequence": "349",
+        "dimension": "minecraft:the_nether",
+        "quarantined": "true"
+      }
+    ],
+    "post_close_entity_region_record": "M3_ENTITY_QUARANTINE_DISK_STATE_VERIFIED sequence=349 entity_uuid=f3e28282-3d17-4a60-adc4-01b777c058ac entity_region_file=r.0.-1.mca chunk_sha256=0f32114cb8a146389846b6191f39c5a9951f8f325b89aa5a7840611d3980fc8d uncommitted_state_persisted=false worker_close=complete",
+    "same_world_reload_record": "M3_ENTITY_QUARANTINE_RELOAD_STATE_VERIFIED entity_uuid=f3e28282-3d17-4a60-adc4-01b777c058ac custom_name=RS_FABRIC_M3_ENTITY_BASELINE same_world=true uncommitted_state_discarded=true",
+    "dimensions_verified": [
+      "minecraft:overworld",
+      "minecraft:the_end",
+      "minecraft:the_nether"
+    ],
+    "assertions": [
+      "exact uncommitted entity custom-name mutation occurred after durable intent and before injected block writer failure",
+      "entity flush skipped once per dimension for minecraft:overworld, minecraft:the_end, and minecraft:the_nether",
+      "all three Vanilla entity storage workers completed close",
+      "entity-region chunk payload SHA-256 matched the persisted baseline after close",
+      "same-world restart restored the same entity UUID and baseline custom name; uncommitted custom name was absent"
+    ]
+  },
+  "environment": {
+    "repository_root": "/home/nico/dev/rs-fabric",
+    "worktree_root": "/home/nico/dev/rs-fabric-m3-world-write-failure",
+    "cache_root": "/home/nico/dev/rs-fabric-cache/goal-m3-world-write-failure",
+    "filesystem": "/dev/nvme0n1p2 ext4",
+    "external_disk_used": false,
+    "large_tmp_output": false,
+    "github_actions_manually_dispatched": false
+  },
+  "scope_limitations": [
+    "This proves the opt-in Java physical-writer failure/recovery path; it does not prove production Rust MCA writes.",
+    "Entity state verification covers the exact loaded marker entity and exact region chunk in the controlled fixture, not arbitrary entity-mod or power-loss behavior.",
+    "The complete M3 exit matrix and all M4-M12 acceptance conditions remain open."
+  ]
+}

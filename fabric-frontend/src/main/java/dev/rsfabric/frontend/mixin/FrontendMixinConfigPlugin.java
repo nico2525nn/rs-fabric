@@ -13,9 +13,12 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String PHASE10_MIXIN = "WorldChunkContaminationMixin";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_TICK_GATE_MIXIN = "MinecraftServerTickGateMixin";
+    private static final String M3_QUARANTINED_SHUTDOWN_MIXIN = "MinecraftServerQuarantinedShutdownMixin";
     private static final String M3_PLAYER_SAVE_GUARD_MIXIN = "PlayerManagerSaveGuardMixin";
     private static final String M3_WORLD_TICK_GATE_MIXIN = "ServerWorldTickGateMixin";
     private static final String M3_CHUNK_SAVE_GUARD_MIXIN = "ThreadedAnvilChunkStorageSaveGuardMixin";
+    private static final String M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN = "EntityChunkDataAccessSaveFenceMixin";
+    private static final String M3_ENTITY_MANAGER_SAVE_FENCE_MIXIN = "ServerEntityManagerSaveFenceMixin";
     private static final String M3_WORLD_DOMAIN_TRACE_MIXIN = "ServerWorldTickDomainTraceMixin";
     private static final String M3_WORLD_TIME_AUTHORITY_MIXIN = "ServerWorldTimeAuthorityMixin";
     private static final String M3_WORLD_TIME_WRITE_GUARD_MIXIN = "M3WorldTimeWriteGuardMixin";
@@ -42,9 +45,12 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean(PHASE10_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_TICK_GATE_MIXIN)
+                || mixinClassName.endsWith(M3_QUARANTINED_SHUTDOWN_MIXIN)
                 || mixinClassName.endsWith(M3_PLAYER_SAVE_GUARD_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TICK_GATE_MIXIN)
                 || mixinClassName.endsWith(M3_CHUNK_SAVE_GUARD_MIXIN)
+                || mixinClassName.endsWith(M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN)
+                || mixinClassName.endsWith(M3_ENTITY_MANAGER_SAVE_FENCE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_DOMAIN_TRACE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TIME_AUTHORITY_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TIME_WRITE_GUARD_MIXIN)

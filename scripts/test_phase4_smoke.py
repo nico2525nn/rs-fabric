@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import queue
 import struct
 import sys
 import tempfile
@@ -18,6 +19,8 @@ smoke_module = importlib.util.module_from_spec(smoke_module_spec)
 smoke_module_spec.loader.exec_module(smoke_module)
 selected_smoke_modes = smoke_module.selected_smoke_modes
 expected_m3_world_time_divergence_failure = smoke_module.expected_m3_world_time_divergence_failure
+expected_m3_player_action_world_write_failure = smoke_module.expected_m3_player_action_world_write_failure
+read_until = smoke_module.read_until
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
@@ -77,6 +80,8 @@ m3_player_persistence_player = smoke_module.m3_player_persistence_player
 m3_player_persistence_client_inventory = smoke_module.m3_player_persistence_client_inventory
 m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
+m3_entity_region_file = smoke_module.m3_entity_region_file
+validate_m3_entity_save_quarantine_manifest = smoke_module.validate_m3_entity_save_quarantine_manifest
 validate_m3_world_time_failure_reload_manifest = smoke_module.validate_m3_world_time_failure_reload_manifest
 read_m3_world_time_failure_reload_manifest = smoke_module.read_m3_world_time_failure_reload_manifest
 validate_m3_rust_world_time_persistence_manifest = smoke_module.validate_m3_rust_world_time_persistence_manifest
@@ -372,6 +377,16 @@ class M3PersistedReceiptTest(unittest.TestCase):
                 baseline_state_id=519,
             ),
         )
+        self.assertEqual(
+            "discarded",
+            m3_player_action_durable_recovery_resolution(
+                empty_participant,
+                phase="world-write-failure-reload",
+                world_id=world_id,
+                candidate_manifest={},
+                baseline_state_id=519,
+            ),
+        )
         stale_participant = {**empty_participant, "pending_receipt": "stale"}
         with self.assertRaisesRegex(ValueError, "stale WAL"):
             m3_player_action_durable_recovery_resolution(
@@ -470,6 +485,42 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
                 m3_player_persistence_snapshot(root, world)
 
 
+class M3EntitySaveQuarantineManifestTest(unittest.TestCase):
+    def test_baseline_manifest_binds_entity_region_to_the_exact_marker_chunk(self):
+        position = [-206, 80, 388]
+        manifest = {
+            "schema": 1,
+            "position": position,
+            "chunk": [-13, 24],
+            "entity_uuid": "00000000-0000-0000-0000-000000000001",
+            "custom_name": "RS_FABRIC_M3_ENTITY_BASELINE",
+            "region_file": "r.-1.0.mca",
+            "chunk_sha256": "a" * 64,
+        }
+
+        self.assertEqual(manifest, validate_m3_entity_save_quarantine_manifest(manifest))
+        self.assertEqual(
+            Path("run/phase8-custom-world/entities/r.-1.0.mca"),
+            m3_entity_region_file("run", position),
+        )
+
+    def test_baseline_manifest_rejects_other_chunks_and_regions(self):
+        manifest = {
+            "schema": 1,
+            "position": [-206, 80, 388],
+            "chunk": [-13, 24],
+            "entity_uuid": "00000000-0000-0000-0000-000000000001",
+            "custom_name": "RS_FABRIC_M3_ENTITY_BASELINE",
+            "region_file": "r.-1.0.mca",
+            "chunk_sha256": "a" * 64,
+        }
+
+        with self.assertRaisesRegex(ValueError, "chunk"):
+            validate_m3_entity_save_quarantine_manifest({**manifest, "chunk": [0, 0]})
+        with self.assertRaisesRegex(ValueError, "region path"):
+            validate_m3_entity_save_quarantine_manifest({**manifest, "region_file": "r.0.0.mca"})
+
+
 class M3DurableHotbarSelectionTest(unittest.TestCase):
     def test_requires_the_exact_selected_hotbar_slot_to_be_empty(self):
         with mock.patch.object(
@@ -560,6 +611,63 @@ class SmokeModeSelectionTest(unittest.TestCase):
             )
         )
 
+    def test_only_the_exact_m3_world_writer_failure_is_tolerated(self):
+        expected = (
+            "PHASE4_SMOKE_FAILED M3 Java server callback failed: "
+            "M3 Java tick acknowledgement failed: sequence=349, tick_after=349, "
+            "coordinator_failure=Some(InvalidWorldSnapshot); "
+            "M3 server shutdown=saved-and-stopped, acknowledged_ticks=Some(348), "
+            "stop_error=None, observation_error=None\n"
+        )
+        self.assertTrue(expected_m3_player_action_world_write_failure(expected, True))
+        self.assertFalse(expected_m3_player_action_world_write_failure(expected, False))
+        for invalid in (
+            expected.replace("InvalidWorldSnapshot", "InvalidWorldOwnerMap"),
+            expected.replace("sequence=349, tick_after=349", "sequence=349, tick_after=348"),
+            expected.replace("acknowledged_ticks=Some(348)", "acknowledged_ticks=Some(347)"),
+            expected.replace("saved-and-stopped", "stop-failed"),
+            expected.rstrip() + " with extra context",
+        ):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(expected_m3_player_action_world_write_failure(invalid, True))
+
+    def test_terminal_m3_world_writer_failure_returns_after_runtime_exit(self):
+        expected = (
+            "PHASE4_SMOKE_FAILED M3 Java server callback failed: "
+            "M3 Java tick acknowledgement failed: sequence=349, tick_after=349, "
+            "coordinator_failure=Some(InvalidWorldSnapshot); "
+            "M3 server shutdown=saved-and-stopped, acknowledged_ticks=Some(348), "
+            "stop_error=None, observation_error=None\n"
+        )
+        lines = queue.Queue()
+        lines.put(expected)
+        seen = []
+
+        class ExitedRuntime:
+            def wait(self, timeout):
+                self.wait_timeout = timeout
+                self.returncode = 1
+                return self.returncode
+
+        process = ExitedRuntime()
+        self.assertEqual(
+            expected.rstrip(),
+            read_until(
+                process,
+                reader=None,
+                lines=lines,
+                seen=seen,
+                predicate=lambda line: False,
+                timeout=1,
+                description="world writer failure",
+                expected_failure=lambda line: expected_m3_player_action_world_write_failure(line, True),
+                expected_failure_is_terminal=True,
+            ),
+        )
+        self.assertEqual([expected], seen)
+        self.assertEqual(30, process.wait_timeout)
+        self.assertEqual(1, process.returncode)
+
     def test_action_persistence_selects_seed_and_same_world_reload(self):
         modes = selected_smoke_modes(m3_player_action_persistence=True)
 
@@ -617,6 +725,9 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_CRASH_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_QUEUED_RELOAD_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_WORLD_WRITE_FAILURE_RELOAD_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_PREPARE_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
@@ -1455,6 +1566,13 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "reload-glass",
             m3_player_action_persistence_probe_phase(
                 "queued-reload",
+                durable_fabric_mod_commit=True,
+            ),
+        )
+        self.assertEqual(
+            "reload-glass",
+            m3_player_action_persistence_probe_phase(
+                "world-write-failure-reload",
                 durable_fabric_mod_commit=True,
             ),
         )

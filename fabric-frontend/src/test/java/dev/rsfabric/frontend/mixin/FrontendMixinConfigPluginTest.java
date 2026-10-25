@@ -17,6 +17,10 @@ final class FrontendMixinConfigPluginTest {
         String worldGateMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickGateMixin";
         String chunkSaveGuardMixin =
                 "dev.rsfabric.frontend.mixin.ThreadedAnvilChunkStorageSaveGuardMixin";
+        String entityChunkSaveFenceMixin =
+                "dev.rsfabric.frontend.mixin.EntityChunkDataAccessSaveFenceMixin";
+        String entityManagerSaveFenceMixin =
+                "dev.rsfabric.frontend.mixin.ServerEntityManagerSaveFenceMixin";
         String worldDomainTraceMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickDomainTraceMixin";
         String worldTimeWriteGuardMixin = "dev.rsfabric.frontend.mixin.M3WorldTimeWriteGuardMixin";
         String scheduledEventCallbackScopeMixin =
@@ -33,6 +37,10 @@ final class FrontendMixinConfigPluginTest {
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
             assertFalse(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
+            assertFalse(plugin.shouldApplyMixin(
+                    "net.minecraft.world.storage.EntityChunkDataAccess", entityChunkSaveFenceMixin));
+            assertFalse(plugin.shouldApplyMixin(
+                    "net.minecraft.server.world.ServerEntityManager", entityManagerSaveFenceMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
             assertFalse(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
             assertFalse(plugin.shouldApplyMixin(
@@ -47,6 +55,10 @@ final class FrontendMixinConfigPluginTest {
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldGateMixin));
             assertTrue(plugin.shouldApplyMixin(
                     "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.world.storage.EntityChunkDataAccess", entityChunkSaveFenceMixin));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.server.world.ServerEntityManager", entityManagerSaveFenceMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.server.world.ServerWorld", worldDomainTraceMixin));
             assertTrue(plugin.shouldApplyMixin("net.minecraft.world.level.LevelProperties", worldTimeWriteGuardMixin));
             assertTrue(plugin.shouldApplyMixin(

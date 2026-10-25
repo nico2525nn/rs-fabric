@@ -24,8 +24,10 @@ public abstract class M3PlayerActionWorldWriteIntentMixin {
             int flags,
             int maxUpdateDepth,
             CallbackInfoReturnable<Boolean> callbackInfo) {
-        if (!M3PlayerSessionBridge.allowDurablePlayerActionBlockWrite(
-                (World) (Object) this, position, nextState)) {
+        World world = (World) (Object) this;
+        if (!M3PlayerSessionBridge.allowDurablePlayerActionBlockWrite(world, position, nextState)
+                || M3PlayerSessionBridge.injectDurablePlayerActionWorldWriteFailureBeforeMutation(
+                        world, position, nextState)) {
             callbackInfo.setReturnValue(false);
         }
     }
