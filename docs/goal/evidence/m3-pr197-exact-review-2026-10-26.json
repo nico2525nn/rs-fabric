@@ -1,6 +1,6 @@
 {
   "recorded_at_utc": "2026-10-25T17:31:52Z",
-  "record_type": "independent exact-head review outcome; ledger-only final-head confirmation pending",
+  "record_type": "independent implementation-head review result with timestamped ledger follow-ups",
   "pull_request": {
     "number": 197,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/197",
@@ -48,7 +48,7 @@
     "result": "both passed on the reviewed head; both reviewers independently confirmed"
   },
   "hosted_actions_dispatched": false,
-  "next_gate": "The record-time commit/push step was completed by the ledger follow-up. During review of that first ledger head, two reviewers independently identified a P3 stale next-action statement. That statement and this historical gate are corrected in the current follow-up; obtain exact-head confirmation on the pushed result before merge.",
+  "next_gate": "As of last_updated_at_utc, the timestamp correction is recorded and final exact-head review of the current ledger follow-up is pending.",
   "scope": {
     "B_M3_complete": false,
     "M4_to_M12_complete": false,
@@ -61,6 +61,40 @@
     "independently_found_by_two_reviewers": true,
     "correction": "STATUS.md now lists only outstanding exact-head review, merge, and post-merge evidence steps. The JSON next_gate now describes the completed commit/push historically and names the current final-head review gate.",
     "corrected_in_this_ledger_followup": true,
-    "final_head_confirmation_pending": true
+    "corrected_in_commit": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+    "final_head_confirmation_pending_at_correction": true
+  },
+  "last_updated_at_utc": "2026-10-25T17:38:26Z",
+  "timestamp_semantics": "recorded_at_utc is the initial creation time. last_updated_at_utc and updates[].at_utc record subsequent additions so later review corrections are not attributed to initial creation.",
+  "updates": [
+    {
+      "at_utc": "2026-10-25T17:35:36Z",
+      "head": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+      "description": "Corrected the P3 stale next-action wording found on ledger head 87c70d08."
+    },
+    {
+      "at_utc": "2026-10-25T17:38:26Z",
+      "head": "worktree follow-up after review of da5cc7ff",
+      "description": "Recorded that the initial timestamp also covered later edits; preserved the original creation time and added explicit follow-up timestamps."
+    }
+  ],
+  "timestamp_followup_review": {
+    "reviewed_head": "da5cc7ff7e9468be816399aceb93ece0792e9fff",
+    "reviews": [
+      {
+        "reviewer": "m3_pr191_strict_review",
+        "score_out_of_10": 8,
+        "severity": "P3",
+        "finding": "The original recorded_at_utc predates the later evidence correction, leaving file chronology ambiguous."
+      },
+      {
+        "reviewer": "pr193_strict_review",
+        "score_out_of_10": 9,
+        "actionable_findings": 0
+      }
+    ],
+    "correction": "Preserve recorded_at_utc as creation time, add last_updated_at_utc, timestamp_semantics, and a dated updates list.",
+    "corrected_in_this_followup": true,
+    "exact_head_confirmation_pending_at_last_update": true
   }
 }
