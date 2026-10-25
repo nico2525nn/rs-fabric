@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadStorage;
 import dev.rsfabric.frontend.M3DeferredChunkUnloadQueue;
@@ -282,6 +284,74 @@ final class M3UnsafeWorldSaveGuardMixinTest {
         assertEquals(List.of("unload-callback"), retried);
         queue.retryReady(ignored -> protectedChunk.get(), (chunkPos, callback) -> retried.add(callback));
         assertEquals(List.of("unload-callback"), retried);
+        assertEquals(0, queue.size());
+    }
+
+    @Test
+    void replayCanDeferAnotherUnloadWithoutInvalidatingTheActiveIteration() {
+        M3DeferredChunkUnloadQueue<String> queue = new M3DeferredChunkUnloadQueue<>();
+        Set<Long> protectedChunks = new HashSet<>(Set.of(9L));
+        List<String> retried = new ArrayList<>();
+        assertTrue(queue.deferIfProtected(9L, "first", protectedChunks::contains));
+        protectedChunks.remove(9L);
+
+        queue.retryReady(protectedChunks::contains, (chunkPos, callback) -> {
+            retried.add(callback);
+            if (callback.equals("first")) {
+                protectedChunks.add(10L);
+                assertTrue(queue.deferIfProtected(10L, "nested", protectedChunks::contains));
+                queue.retryReady(ignored -> false, (nestedChunkPos, nestedCallback) -> {
+                    retried.add("nested-boundary:" + nestedCallback);
+                    return true;
+                });
+            }
+            return true;
+        });
+
+        assertEquals(List.of("first"), retried);
+        assertEquals(1, queue.size());
+        protectedChunks.remove(10L);
+        queue.retryReady(protectedChunks::contains, (chunkPos, callback) -> {
+            retried.add(callback);
+            return true;
+        });
+        assertEquals(List.of("first", "nested"), retried);
+        assertEquals(0, queue.size());
+    }
+
+    @Test
+    void failedReplayRetainsTheCurrentAndUnprocessedCallbacksBeforeNestedUnloads() {
+        M3DeferredChunkUnloadQueue<String> queue = new M3DeferredChunkUnloadQueue<>();
+        Set<Long> protectedChunks = new HashSet<>(Set.of(9L, 10L));
+        List<String> retried = new ArrayList<>();
+        assertTrue(queue.deferIfProtected(9L, "first", protectedChunks::contains));
+        assertTrue(queue.deferIfProtected(10L, "second", protectedChunks::contains));
+        protectedChunks.remove(9L);
+
+        assertThrows(IllegalStateException.class, () -> queue.retryReady(
+                protectedChunks::contains,
+                (chunkPos, callback) -> {
+                    retried.add(callback);
+                    protectedChunks.add(11L);
+                    assertTrue(queue.deferIfProtected(11L, "nested", protectedChunks::contains));
+                    throw new IllegalStateException("injected replay failure");
+                }));
+
+        assertEquals(List.of("first"), retried);
+        assertEquals(3, queue.size());
+        queue.retryReady(protectedChunks::contains, (chunkPos, callback) -> {
+            retried.add(callback);
+            return true;
+        });
+        assertEquals(List.of("first", "first"), retried);
+        assertEquals(2, queue.size());
+
+        protectedChunks.clear();
+        queue.retryReady(protectedChunks::contains, (chunkPos, callback) -> {
+            retried.add(callback);
+            return true;
+        });
+        assertEquals(List.of("first", "first", "second", "nested"), retried);
         assertEquals(0, queue.size());
     }
 
