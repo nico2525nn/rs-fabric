@@ -1,0 +1,725 @@
+{
+  "actions": {
+    "commits_use_skip_ci": true,
+    "hosted_actions_dispatched": false,
+    "workflow_runs_at_capture": []
+  },
+  "canonical_plans": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "changed": false,
+    "docs/goal/MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "cleanup": {
+    "cargo_target": {
+      "action": "cargo clean --manifest-path runtime-rust/Cargo.toml --target-dir /home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target",
+      "files_removed": 4669,
+      "reported_size_removed": "4.3 GiB"
+    },
+    "external_disk_used": false,
+    "failed_retry_logs_removed": true,
+    "gradle": {
+      "action": "Gradle clean plus scoped worktree cache removal",
+      "build_output_removed": true,
+      "project_gradle_cache_removed": "61 MB"
+    },
+    "gradle_user_cache_retained": "518 MB at /home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+    "internal_filesystem_free_after_cleanup": "44 GiB",
+    "junit_xml_copies_preserved": 54,
+    "large_output_written_to_tmp": false,
+    "phase4_worlds_removed": "351 MB",
+    "task_tmp_and_pycache_removed": true,
+    "zero_byte_generated_frontend_log_removed": true
+  },
+  "kind": "m3-initial-crash-recovery-cross-chunk-java-fallback-local-verification",
+  "pull_request": {
+    "base_sha": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
+    "draft": true,
+    "number": 199,
+    "product_head_sha_at_capture": "b36077736538b2cdb5358127ee65a3a3e3b94189",
+    "state_at_product_push": "OPEN",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/199"
+  },
+  "recorded_utc": "2026-10-25T22:29:23Z",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true,
+    "url": "https://github.com/nico2525nn/rs-fabric"
+  },
+  "schema": 1,
+  "scope_limits": [
+    "This is one bounded, opt-in Overworld player-action checkpoint and Java handoff path.",
+    "Java remains the physical MCA region writer; ordinary startup remains Full Java.",
+    "The Protocol 763 Valence harness is not the official Mojang client.",
+    "This does not complete the M3 Exit matrix, broad Fabric/Mixin/Create compatibility, ordinary Rust Only/Hybrid selection, or M4-M12 acceptance.",
+    "Two fresh independent strict reviews of the final pushed PR #199 head are still required."
+  ],
+  "source": {
+    "branch": "goal/m3-multicell-authority",
+    "commit": "b36077736538b2cdb5358127ee65a3a3e3b94189",
+    "tree": "fee621bc03e485923c60eeea77566537f83e9dec",
+    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority"
+  },
+  "verification": {
+    "environment": {
+      "CARGO_HOME": "/home/nico/.cargo",
+      "CARGO_TARGET_DIR": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target",
+      "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+      "JAVA_TOOL_OPTIONS": "-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONPYCACHEPREFIX": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache",
+      "RS_FABRIC_CACHE_ROOT": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority",
+      "RS_FABRIC_GRADLE_JDK_HOME": "/usr/lib/jvm/java-25-openjdk-amd64",
+      "RS_FABRIC_JDK17_HOME": "/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2",
+      "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+      "external_disk_used": false,
+      "large_generated_output_in_tmp": false
+    },
+    "gradle": {
+      "build_stages_successful": 2,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 357,
+      "xml_reports": [
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
+          "bytes": 666,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
+          "sha256": "acd14b0c93b88a0000b2139071b7d963e09eb2400dc3f74d66705803ce3eec78",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
+          "bytes": 2911,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
+          "sha256": "2623c5728ef2c9522271ba4c953b6ffb109371d985bc0ed79400cd86f1b91489",
+          "skipped": 0,
+          "tests": 16
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+          "bytes": 1971,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+          "sha256": "cefa61a9f9aff5ea12846940f3507eb50ee9e88d7ef8966e20bd53e434ca387a",
+          "skipped": 0,
+          "tests": 11
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
+          "bytes": 957,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
+          "sha256": "561d1576a0449e18737bc3ef0cd2683a94c6b7da1cd646f6d51e14e0573aa35b",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
+          "bytes": 499,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
+          "sha256": "43e7e790ba2a89832154ce0e139a0115c64d9c5c4b698e6de418e6fd6fd4b4b6",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
+          "bytes": 1306,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
+          "sha256": "95d258fe76fe37786e4b50e79a7c057473acf9636d7a47c65c132f174af37cf1",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
+          "bytes": 770,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
+          "sha256": "aab75c5e44f273db4736beec70b2734bbba4990d5dbe3c21a8c6cc60b1a385f5",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
+          "bytes": 481,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
+          "sha256": "00072dedd85130c8a9be5c206a81be6228200907b715a540fff8a46add83f103",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
+          "bytes": 640,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
+          "sha256": "95c414de64104209ff8c40fdcf1f97e584020ea817836ea963ab42985296db28",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
+          "bytes": 1174,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
+          "sha256": "f102a78f055b6fa3496c35a77a66cac92212444324f2637141aa9f59d9058f1c",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
+          "bytes": 1532,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
+          "sha256": "d67950dbc341fa6c2506909819344b03aa056301c09979a5b53b10035649723f",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
+          "bytes": 1120,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
+          "sha256": "203a2e8e288d7d0a4547c8679f246a10b62ebd7ca615bb09faa589910892ea89",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
+          "bytes": 780,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
+          "sha256": "37000536114ff26395a56a47e99fa2d742c5df73425304118f3cb73f88ce7884",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
+          "bytes": 1016,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
+          "sha256": "0337437683e852dfdb2e65c7652a19610638a290b540c8563c10a39b85fa7bee",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
+          "bytes": 1152,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
+          "sha256": "5e6a1a28b9e9fd7983ec9c800f30edcd9a312f36ddb565b1762efbcc11f58d8c",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
+          "bytes": 755,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
+          "sha256": "bc4c7fe77ac453b6cee6ea907349a08cb098455d6cc63ff6735fe558aaf6a649",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+          "bytes": 480,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+          "sha256": "a1dabd59032759fedc82e37f376196483419415da88ecbf943e84722c9db60d8",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
+          "bytes": 1144,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
+          "sha256": "a57ec36bdb3f56157e983a69112a2aa13cd86a5390d42e4efd5fa33e92606cdc",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
+          "bytes": 510,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
+          "sha256": "1c78a76613dc458d209bd0ac4e0a93e5ae6ef15e1f3b58e74c7710af9d65227a",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
+          "bytes": 1058,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
+          "sha256": "bbb46fd67f59a21d353e72f5063eaa483a166c58989a810e86b7e1ef75706a0d",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
+          "bytes": 1208,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
+          "sha256": "9257e6d979ff8ed2375a2ffd1f92fe2d64c2a0b6659190a99155210e236c69d0",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
+          "bytes": 2077,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
+          "sha256": "3986bea7ac8aacd5fba07deeb137458d1534d933bcbdc241630d5e217493c45f",
+          "skipped": 0,
+          "tests": 11
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
+          "bytes": 1137,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
+          "sha256": "11ae15b8449610dd2d96830cdb0d1b0280bb96e7a051d2e732a02c6efada0811",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
+          "bytes": 3064,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
+          "sha256": "308bc9a282e27bdabb6fa720d7cd821fc0b52004594f846539bb1250d28b42ee",
+          "skipped": 0,
+          "tests": 16
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
+          "bytes": 777,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
+          "sha256": "8802b9018c61dd92356af80ef14747f2ca280410492ae243eaf9144090e00e5c",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
+          "bytes": 913,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
+          "sha256": "137a7a435012b2ad25d161ace8d5b34ea69dca94360b29ecfc53a7d480bd6bb8",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
+          "bytes": 969,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
+          "sha256": "599f23962ab9d216373214d2a771d28cd85bc2ba95af85fd75395a6300f6a5db",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
+          "bytes": 1593,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
+          "sha256": "c2659ec4846e3db2f462a716d1c7754dfcda9a4fdcc7f5e715784810a4e55989",
+          "skipped": 0,
+          "tests": 8
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
+          "bytes": 643,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
+          "sha256": "0820cd683ba195f7ad01a4dce709d717d3282eab1de1c6acf657cfdc18dd5bed",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
+          "bytes": 4887,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
+          "sha256": "6faf2aaadc2ea562badeb40496e29bae2a6fc6d8a1c55c4b609980e9c2848771",
+          "skipped": 0,
+          "tests": 17
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
+          "bytes": 804,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
+          "sha256": "7722be7ce4b68b921f54d1c35a4513426690e795269a5ad57e9e26a8a7582570",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
+          "bytes": 1607,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
+          "sha256": "990105ae85f39e8b7ae06401a59a1152b27e907e09cc8f48989e9507a65a7834",
+          "skipped": 0,
+          "tests": 8
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
+          "bytes": 730,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
+          "sha256": "e54590cf61be2f9ce9df5315e23b4476bc34c30383cf39427b8d300282a2f348",
+          "skipped": 0,
+          "tests": 3
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
+          "bytes": 1197,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
+          "sha256": "5e8e28bedb50351cdcf60f2fd95108643b97510a16e2203601ddeb75200d3d45",
+          "skipped": 0,
+          "tests": 5
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
+          "bytes": 508,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
+          "sha256": "7c1d9fb9cb7126cef49adf85fe8dfe73032487fe5cc69e51c72207e89711747d",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
+          "bytes": 693,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
+          "sha256": "51bf858dbde7d84dccccd2e9c90a7343a282ddd4b9123ebd5d04c87ac821f9df",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
+          "bytes": 3691,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
+          "sha256": "c69f0c192eeed83723906f9c5735281c339b06a00f017045ef999584f4323a58",
+          "skipped": 0,
+          "tests": 20
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
+          "bytes": 887,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
+          "sha256": "3aa18e3e5d0ad639f28fd1f98b9bc83bad0b04acebfb4b99ea4aaa3de95a9c7e",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
+          "bytes": 1488,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
+          "sha256": "9f24b323a65186b90071de8ca8d213d732ec18cc1a5201b592aef71144e2230f",
+          "skipped": 0,
+          "tests": 7
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
+          "bytes": 707,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
+          "sha256": "96f1e365bba111a6c063646360bc1c250978e27ae6a2262755d1dff420895612",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
+          "bytes": 2769,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
+          "sha256": "2023fe07a5843a18c2fad0f4c89622e9d0a789d80ee2bf8402d3e558593130a9",
+          "skipped": 0,
+          "tests": 12
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
+          "bytes": 1501,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
+          "sha256": "4953c89cf6226ee438d1f8273b22568be61eb0f87c19229efa822c3c7f53137a",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
+          "bytes": 1281,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
+          "sha256": "6db44a220e4fad90df7d18956078c305ecba36c3038babc5381ad828e8d27460",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
+          "bytes": 1343,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
+          "sha256": "ceaa529440370121c09938576ea6c594462f53a5dacafdbd8a1462c9e790eb9b",
+          "skipped": 0,
+          "tests": 6
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
+          "bytes": 488,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
+          "sha256": "19e029fc2a35c9d35cdff293d6ee4a71b8a2e3ea0871557e57c79602e8fde363",
+          "skipped": 0,
+          "tests": 1
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
+          "bytes": 2234,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
+          "sha256": "a53f722dc751e439675b60f11c9dc5750364494b998d093e3c990c9a0d9fdb4d",
+          "skipped": 0,
+          "tests": 11
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
+          "bytes": 685,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
+          "sha256": "8aca2ce3d1d6ee11a96d31f80b71c23f2708008d72fd1c51a7b7ab9ed4d69d6a",
+          "skipped": 0,
+          "tests": 2
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
+          "bytes": 4408,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
+          "sha256": "fd82928aca88b9b2a9cf388d47f31e0c24786f4e3406931a9b36b5ec0447bbab",
+          "skipped": 0,
+          "tests": 24
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
+          "bytes": 1706,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
+          "sha256": "0bc9edc8c15ad43abf581771fc6878ac76ddf656eef5c0e2b2f08f3ef05014f7",
+          "skipped": 0,
+          "tests": 8
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
+          "bytes": 1905,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
+          "sha256": "0085bce5200845ebd46fadd867b16d8c03f07106da8dc9e504de537d2844297a",
+          "skipped": 0,
+          "tests": 8
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
+          "bytes": 4110,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
+          "sha256": "fee2ef4549d564e0ae63891a0d5924350ad3d26f0a955154bac27af1c3b7e0a7",
+          "skipped": 0,
+          "tests": 20
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
+          "bytes": 1242,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
+          "sha256": "63b9a45a8a52cbe86fe8492ba1681636082d7e664783516f00473e4893d2023f",
+          "skipped": 0,
+          "tests": 4
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
+          "bytes": 2720,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
+          "sha256": "744f6a6fab5f66f84187c2a85728390946157a976f29659105ac9ef8f6aceaab",
+          "skipped": 0,
+          "tests": 13
+        },
+        {
+          "artifact_path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-reports/TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
+          "bytes": 3329,
+          "errors": 0,
+          "failures": 0,
+          "file": "TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
+          "sha256": "a420a12ffeace87b4b8e1ff3777b22771656cee9fbdd91c7e6de9b4af77ac038",
+          "skipped": 0,
+          "tests": 16
+        }
+      ],
+      "xml_suites": 54
+    },
+    "python_phase4": {
+      "bytes": 738,
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/test_phase4_smoke.py",
+      "completed_utc": "2026-10-25T22:23:22Z",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-final.log",
+      "passed": 146,
+      "sha256": "aad653d33b1643dea5ff6ebca6c5cbfed03a61f9417cb36466f8af3fa70ff91d"
+    },
+    "real_minecraft": {
+      "bytes": 268778,
+      "client": "Protocol 763 Valence fixture; not the official Mojang client",
+      "command": "env TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache PYTHONDONTWRITEBYTECODE=1 CARGO_HOME=/home/nico/.cargo CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery > /home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/initial-crash-recovery-cross-chunk-fallback-rerun12.log 2>&1",
+      "completed_utc": "2026-10-25T22:22:26Z",
+      "crash_injection": {
+        "after_region_write_force": true,
+        "before_participant_receipt_commit": true,
+        "exit_code": 76
+      },
+      "fabric_loader": "0.19.5",
+      "gradle_host": "OpenJDK 25",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/initial-crash-recovery-cross-chunk-fallback-rerun12.log",
+      "minecraft": "1.20.1",
+      "minecraft_runtime": "Java 17",
+      "result": "passed",
+      "sha256": "fe87ed72bf42fc890c4dcc97639e024a5321a533389a69b5749f52d058e24b12",
+      "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "world": {
+        "checkpoint_empty_before_java_write": true,
+        "client_observed_exactly_one_stone_block_update": true,
+        "first_chunk": [
+          -27,
+          5
+        ],
+        "first_receipt_position": [
+          -420,
+          77,
+          84
+        ],
+        "java_acks": 338,
+        "java_fallback_result": "minecraft:stone",
+        "java_fallback_state_id": 1,
+        "name": "phase8-custom-world",
+        "revision_1_checkpoint_reconstructed_cells": 1,
+        "revision_2_checkpoint_bytes": 213,
+        "revision_2_checkpoint_cells": 2,
+        "rust_authority_invalidated_before_java_write": true,
+        "rust_grants": 338,
+        "same_region_file": "r.-1.0.mca",
+        "same_world_restart_checkpoint_empty": true,
+        "same_world_restart_loaded_stone": true,
+        "same_world_restart_rust_authority_available": false,
+        "second_chunk": [
+          -26,
+          5
+        ],
+        "second_commit_position": [
+          -416,
+          76,
+          80
+        ]
+      }
+    },
+    "rust": {
+      "default": {
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "doctest_passed": 1,
+        "existing_ignored": 1,
+        "library_passed": 301
+      },
+      "jvm-callback": {
+        "binary_passed": 15,
+        "doctest_passed": 1,
+        "existing_ignored": 1,
+        "library_passed": 336
+      },
+      "runner": "integrated scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery",
+      "target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target"
+    },
+    "rust_format": {
+      "command": "cargo fmt --all -- --check",
+      "result": "passed"
+    }
+  },
+  "workspace_audit": {
+    "all_worktrees_under": "/home/nico/dev",
+    "captured_utc": "2026-10-25T22:27Z",
+    "clean_worktrees": 2,
+    "dirty_status_entries": 289,
+    "dirty_worktrees": 14,
+    "root_untracked_user_files": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "stale_worktree_records": 0,
+    "unrelated_dirty_worktrees_preserved": true,
+    "worktree_count": 16
+  }
+}

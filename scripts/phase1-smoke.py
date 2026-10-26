@@ -1208,13 +1208,17 @@ def verify_login_and_chunks(
             print(
                 "BLOCK_UPDATE_RECEIVED "
                 f"position={expect_block_update} packet_id={block_updates[0]['packetId']} "
-                f"state_id={block_updates[0]['stateId']} observations={len(block_updates)}"
+                f"state_id={block_updates[0]['stateId']} observations={len(block_updates)} "
+                f"packet_ids={','.join(str(update['packetId']) for update in block_updates)} "
+                f"state_ids={','.join(str(update['stateId']) for update in block_updates)}"
             )
         if second_block_updates:
             print(
                 "BLOCK_UPDATE_RECEIVED "
                 f"position={expect_second_block_update} packet_id={second_block_updates[-1]['packetId']} "
-                f"state_id={second_block_updates[-1]['stateId']} observations={len(second_block_updates)}"
+                f"state_id={second_block_updates[-1]['stateId']} observations={len(second_block_updates)} "
+                f"packet_ids={','.join(str(update['packetId']) for update in second_block_updates)} "
+                f"state_ids={','.join(str(update['stateId']) for update in second_block_updates)}"
             )
         if inventory_updates:
             inventory_update = inventory_updates[-1]
