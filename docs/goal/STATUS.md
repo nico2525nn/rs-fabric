@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T02:21:24Z`.
+Updated: `2026-10-26T02:23:42Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -20,8 +20,8 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## In progress
 
-- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `f3cb15b5eb33f18c0acf0eb5cd96d47ee272d235`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. Product fix `efd61e9afdf48d3f02d345369982d90bcd273fe5` addresses the durable commit-only Java-write defect and adds a live restart scenario with Rust player-action mutation disabled. The current-source build, test, and Minecraft evidence is recorded in the linked verification JSON and fresh 54-report JUnit manifest. Publish the product and ledger commits, then confirm the private PR's exact head/tree and no Actions before reviews; earlier reviews apply only to superseded heads.
-- PR #199 remains Draft. Two fresh independent strict reviews must cover the same exact pushed head and report zero actionable findings before merge.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. The pushed product/evidence update reached head `1d4637815ce064bab186422677fe06e5f89cd0ec` / tree `a2c2bad42935f4020b9cae8072b2c3d495332c9d`; its product source is `efd61e9afdf48d3f02d345369982d90bcd273fe5` / tree `5780064c0989fbce60f4a186e6f9c3825dc962d2`. The current status refresh changes documentation only. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. Recheck the GitHub head/tree and updated PR body after publishing this status refresh; earlier reviews apply only to superseded heads.
+- PR #199 remains Draft. Two fresh independent strict reviews must cover the same final pushed head and report zero actionable findings before merge.
 
 ## Blockers / risks
 
@@ -36,7 +36,7 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Next three executable actions
 
-1. Publish the committed product fix and updated verification ledger; confirm GitHub shows the private Draft PR at the exact head/tree and no hosted Actions run, then obtain the two fresh reviews.
+1. Confirm GitHub shows the private Draft PR at the exact branch head/tree and base, that the PR body matches those identities, and that no hosted Actions run or check was created.
 2. Obtain two independent strict reviews of that same pushed head; fix every finding, rerun affected local gates, push the correction, and repeat both reviews on the corrected head.
 3. Merge only after both reviews find zero actionable defects; then continue every remaining M3 Exit condition and M4–M12 in dependency order without closing the Goal.
 
