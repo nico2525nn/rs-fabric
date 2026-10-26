@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-10-26T22:19:02Z",
+  "capturedAtUtc": "2026-10-26T22:33:06Z",
   "pr": 206,
   "repositoryVisibility": "private",
   "branch": "goal/m3-production-player-profile",
@@ -404,7 +404,7 @@
     "The network guarantee covers the one vanilla Minecraft ServerNetworkIo listener plus vanilla RCON/query being disabled. Java mods are trusted executable code and may open their own sockets; no process-wide firewall, network namespace, or arbitrary-mod socket isolation is claimed.",
     "This evidence covers one offline Protocol 763 Valence test client and the pinned Minecraft 1.20.1/Fabric Loader 0.19.5 environment. It does not prove official Mojang account authentication, arbitrary Mod/Create compatibility, Rust world mutation, M3 Exit, or M4-M12 acceptance."
   ],
-  "prStatus": "Private PR #206 remains OPEN and Draft. Independent reviews of superseded head d5f7bc655fc735f5001fe89451c0483dfd52041c found evidence-provenance and STATUS timestamp findings; this follow-up corrects them. The resulting pushed head requires two fresh independent reviews with zero actionable findings and the required minimum score.",
+  "prStatus": "Private PR #206 is MERGED. Final exact pushed head 739582ec2d3043a2ea7744c49eb1e3e810c8d9b7 / tree 1c45d64df54becf63f977b7676d0a1114f7e757c received two independent strict reviews, each 9/10 with zero actionable findings, before merge. Squash merge a9704a795ce7c55cb82c2ba98b7bb4706fe21140 has the same tree. GitHub reports no Actions runs or status checks; verification was local.",
   "previousInstalledMinecraftSmoke": {
     "result": "passed",
     "runId": "5fafcc0272624420ae08d64fba251788",
@@ -1015,5 +1015,34 @@
       }
     ],
     "disposition": "Do not merge; restore the historical top-level provenance, keep the current e1db correction explicitly nested, update STATUS timestamp, and request both fresh exact-head reviews."
+  },
+  "finalHeadReviewAudit": {
+    "base": "93302cc133c0a1d948178968be5011ffac67712c",
+    "head": "739582ec2d3043a2ea7744c49eb1e3e810c8d9b7",
+    "tree": "1c45d64df54becf63f977b7676d0a1114f7e757c",
+    "reviews": [
+      {
+        "reviewer": "m3_pr191_strict_review",
+        "score": 9,
+        "actionableFindings": []
+      },
+      {
+        "reviewer": "pr193_strict_review",
+        "score": 9,
+        "actionableFindings": []
+      }
+    ],
+    "disposition": "Both independent exact-head reviews found zero actionable findings; merge gate passed."
+  },
+  "merge": {
+    "visibility": "private",
+    "mergedAtUtc": "2026-10-26T22:23:32Z",
+    "commit": "a9704a795ce7c55cb82c2ba98b7bb4706fe21140",
+    "parent": "93302cc133c0a1d948178968be5011ffac67712c",
+    "tree": "1c45d64df54becf63f977b7676d0a1114f7e757c",
+    "reviewedHead": "739582ec2d3043a2ea7744c49eb1e3e810c8d9b7",
+    "treeMatchesReviewedHead": true,
+    "statusChecks": 0,
+    "actionsRuns": 0
   }
 }
