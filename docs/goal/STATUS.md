@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T04:58:15Z`.
+Updated: `2026-10-26T04:59:16Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -26,7 +26,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
 - This product follow-up uses the dedicated branch/worktree listed above and is based directly on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. It fixes the bypass where disabling durable player-action commits at runtime made persisted Rust-owned cells appear untracked to Java's block-write guard. A real post-ACK Java setter now proves durable owner/checkpoint transfer and Rust-map invalidation before its forced Stone write; a same-world restart proves Java ownership persists and Rust authority remains unavailable. Ordinary startup stays Full Java and Java remains the physical region writer.
-- The implementation and local evidence are committed in `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c`. A private Draft PR #202 will be opened after the verification/evidence ledger is pushed. It must receive two independent strict exact-head reviews with zero actionable findings before it is merged. Local checks passed; hosted Actions were not run.
+- The implementation and local evidence are committed in `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c`. Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) is open, created at `2026-10-26T04:58:47Z`. GitHub reports no checks for the current head; local checks passed. It must receive two independent strict exact-head reviews with zero actionable findings before merge.
 
 ## Blockers / risks
 
@@ -41,7 +41,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Open private Draft PR #202 for the exact tested implementation and evidence, then obtain two independent strict exact-head reviews.
+1. Complete two independent strict exact-head reviews of private Draft PR #202.
 2. Resolve every actionable review finding and merge only after both final reviews find zero defects; record the merge and clean the completed worktree and generated build outputs.
 3. Continue the remaining M3 authority, compatibility, persistence, fault-recovery, and stability acceptance work, then advance M4–M12 in dependency order without closing the Goal early.
 
