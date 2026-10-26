@@ -929,16 +929,147 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_APPLIED revision=2 "
             "position=-3,77,2 previous=minecraft:air result=minecraft:stone state_id=1 "
             "different_chunk=true participant_checkpoint_empty=true rust_map_invalidated=true "
+            "rust_authority_quarantined=false "
             "region_force=true region_readback=true before_write=true"
         )
         self.assertEqual(
             (2, (-3, 77, 2), 1),
             m3_initial_crash_java_fallback_evidence([transfer, marker]),
         )
-        with self.assertRaisesRegex(AssertionError, "exact older Air cell"):
+        with self.assertRaisesRegex(AssertionError, "exact tracked-cell handoff"):
             m3_initial_crash_java_fallback_evidence(
                 [transfer, marker.replace("previous=minecraft:air", "previous=minecraft:stone")]
             )
+
+    def test_initial_crash_nplus1_region_write_keeps_old_checkpoint_and_pending_rust_receipt(self):
+        world_id = "00000000-0000-0000-0000-000000000001"
+        epoch = "00000000-0000-0000-0000-000000000002"
+
+        def receipt(sequence, revision, position):
+            fields = [
+                "RSFCP", "1", world_id, epoch, "1", str(sequence), str(revision),
+                "minecraft:overworld", str(position[0]), str(position[1]), str(position[2]),
+                "minecraft:glass", "519", "minecraft:air", "0", "",
+            ]
+            fields[-1] = hashlib.sha256("|".join(fields[:-1]).encode("ascii")).hexdigest()
+            return "|".join(fields)
+
+        old_position = (-3, 77, 2)
+        next_position = (-17, 77, 2)
+        committed = receipt(1, 1, old_position)
+        pending = receipt(2, 2, next_position)
+        checkpoint_fields = [
+            "RSFWA", "1", world_id, "1", "1", "1",
+            f"minecraft:overworld,{old_position[0]},{old_position[1]},{old_position[2]},minecraft:air,0,1",
+        ]
+        checkpoint = "|".join(checkpoint_fields + [
+            hashlib.sha256("|".join(checkpoint_fields).encode("ascii")).hexdigest()
+        ])
+        participant = {
+            "schema": 6,
+            "committed_receipt": committed,
+            "pending_receipt": pending,
+            "rollback_receipt": pending,
+            "world_authority_checkpoint": checkpoint,
+            "committed_authority_owner": "rust",
+            "pending_authority_owner": "rust",
+        }
+        result = smoke_module.m3_player_action_initial_crash_recovery_pending_nplus1_state(
+            [
+                "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+                "region_file_force=true region_directory_force=true participant_commit_recorded=false "
+                "chunk_x=-2 chunk_z=4"
+            ],
+            participant,
+            world_id=world_id,
+            receipt_position=old_position,
+            next_position=next_position,
+            baseline_state_id=519,
+        )
+        self.assertEqual((2, 2, pending.split("|")[-1]), result)
+        with self.assertRaisesRegex(AssertionError, "pending rollback baseline"):
+            smoke_module.m3_player_action_initial_crash_recovery_pending_nplus1_state(
+                [
+                    "RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+                    "region_file_force=true region_directory_force=true participant_commit_recorded=false "
+                    "chunk_x=-2 chunk_z=4"
+                ],
+                {**participant, "rollback_receipt": committed},
+                world_id=world_id,
+                receipt_position=old_position,
+                next_position=next_position,
+                baseline_state_id=519,
+            )
+
+    def test_initial_crash_java_fallback_allows_quarantined_latest_receipt_cell(self):
+        world_id = "00000000-0000-0000-0000-000000000001"
+        position = (-17, 77, 2)
+        fields = [
+            "RSFCP", "1", world_id, "00000000-0000-0000-0000-000000000002",
+            "1", "2", "2", "minecraft:overworld", str(position[0]), str(position[1]), str(position[2]),
+            "minecraft:glass", "519", "minecraft:air", "0", "",
+        ]
+        fields[-1] = hashlib.sha256("|".join(fields[:-1]).encode("ascii")).hexdigest()
+        participant = {
+            "schema": 6,
+            "committed_receipt": "|".join(fields),
+            "pending_receipt": "",
+            "rollback_receipt": "",
+            "world_authority_checkpoint": "",
+            "committed_authority_owner": "java",
+            "pending_authority_owner": "unknown",
+        }
+        quarantine = (
+            "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=2 "
+            "reason=checkpoint-revision-mismatch future_owner=java"
+        )
+        java_owner_restored = (
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+        )
+        applied = (
+            "RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_APPLIED revision=2 "
+            f"position={position[0]},{position[1]},{position[2]} previous=minecraft:air "
+            "result=minecraft:stone state_id=1 different_chunk=false participant_checkpoint_empty=true "
+            "rust_map_invalidated=true rust_authority_quarantined=true "
+            "region_force=true region_readback=true before_write=true"
+        )
+        reloaded = (
+            "RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_RELOADED "
+            f"position=BlockPos{{x={position[0]}, y={position[1]}, z={position[2]}}} "
+            "block=minecraft:stone state_id=1 checkpoint_empty=true "
+            "rust_authority_available=false loaded=true exact_player=true"
+        )
+        java_owner_reloaded = java_owner_restored
+        self.assertEqual(
+            (2, position, 1),
+            m3_initial_crash_java_fallback_evidence(
+                [quarantine, java_owner_restored, applied], position
+            ),
+        )
+        self.assertEqual(
+            (2, 2, fields[-1], 1),
+            m3_player_action_initial_java_fallback_durable_state(
+                [quarantine, java_owner_restored, applied],
+                participant,
+                world_id=world_id,
+                receipt_position=position,
+                next_position=position,
+                baseline_state_id=519,
+            ),
+        )
+        self.assertEqual(
+            (2, 2, fields[-1], 1),
+            m3_player_action_initial_java_fallback_durable_state(
+                [java_owner_reloaded, reloaded],
+                participant,
+                world_id=world_id,
+                receipt_position=position,
+                next_position=position,
+                baseline_state_id=519,
+                reloaded=True,
+            ),
+        )
 
     def test_initial_crash_java_fallback_restart_keeps_revision_two_and_clears_authority(self):
         world_id = "00000000-0000-0000-0000-000000000001"
@@ -949,16 +1080,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
         ]
         receipt_fields[-1] = hashlib.sha256("|".join(receipt_fields[:-1]).encode("ascii")).hexdigest()
         participant = {
-            "schema": 5,
+            "schema": 6,
             "committed_receipt": "|".join(receipt_fields),
             "pending_receipt": "",
             "rollback_receipt": "",
             "world_authority_checkpoint": "",
+            "committed_authority_owner": "java",
+            "pending_authority_owner": "unknown",
         }
         applied = (
             "RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_APPLIED revision=2 "
             "position=-3,77,2 previous=minecraft:air result=minecraft:stone state_id=1 "
             "different_chunk=true participant_checkpoint_empty=true rust_map_invalidated=true "
+            "rust_authority_quarantined=false "
             "region_force=true region_readback=true before_write=true"
         )
         transfer = (
@@ -970,6 +1104,10 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "position=BlockPos{x=-3, y=77, z=2} "
             "block=minecraft:stone state_id=1 checkpoint_empty=true "
             "rust_authority_available=false loaded=true exact_player=true"
+        )
+        java_owner_reloaded = (
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
         )
 
         self.assertEqual(
@@ -983,14 +1121,15 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertEqual(
             (2, 2, receipt_fields[-1], 1),
             m3_player_action_initial_java_fallback_durable_state(
-                [reloaded], participant, world_id=world_id,
+                [java_owner_reloaded, reloaded], participant, world_id=world_id,
                 receipt_position=(-3, 77, 2), next_position=(-17, 77, 2),
                 baseline_state_id=519, reloaded=True,
             ),
         )
         with self.assertRaisesRegex(AssertionError, "checkpoint"):
             m3_player_action_initial_java_fallback_durable_state(
-                [reloaded], {**participant, "world_authority_checkpoint": "stale"},
+                [java_owner_reloaded, reloaded],
+                {**participant, "world_authority_checkpoint": "stale"},
                 world_id=world_id, receipt_position=(-3, 77, 2),
                 next_position=(-17, 77, 2), baseline_state_id=519, reloaded=True,
             )
@@ -1198,6 +1337,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
 
         self.assertEqual(0, m3_player_action_crash_client_final_state_id(air, "queued-crash"))
         self.assertEqual(0, m3_player_action_crash_client_final_state_id(air, "region-write-crash"))
+        self.assertEqual(0, m3_player_action_crash_client_final_state_id(air, "region-write-reload"))
         self.assertEqual(0, m3_player_action_crash_client_final_state_id(gold, "intermediate-air-crash"))
         with self.assertRaisesRegex(AssertionError, "malformed"):
             m3_player_action_crash_client_final_state_id(gold, "queued-crash")

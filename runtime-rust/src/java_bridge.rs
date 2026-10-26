@@ -5366,7 +5366,7 @@ extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
             match gate.invalidate_world_authority_before_java_write() {
                 Ok(()) => {
                     println!(
-                        "RS_FABRIC_M3_WORLD_AUTHORITY_INVALIDATED owner=java reason=tracked-cell-write"
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_INVALIDATED owner=java reason=java-owner-transfer"
                     );
                     Ok(true)
                 }

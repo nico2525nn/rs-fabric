@@ -845,7 +845,7 @@ def m3_persisted_commit_matches(participant_data, expected_receipt):
     """Match the exact durable receipt and require the candidate WAL to be empty."""
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") not in (4, 5)
+        or participant_data.get("schema") not in (4, 5, 6)
         or participant_data.get("pending_receipt") != ""
         or participant_data.get("rollback_receipt") != ""
         or not isinstance(expected_receipt, dict)
@@ -886,7 +886,7 @@ def validate_m3_cross_target_crash_receipts(participant_data, prior_manifest, ta
     """Require a crash journal to retain the old committed target and one exact new target WAL."""
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") not in (4, 5)
+        or participant_data.get("schema") not in (4, 5, 6)
         or not all(
             isinstance(participant_data.get(key), str)
             for key in ("committed_receipt", "pending_receipt", "rollback_receipt")
@@ -1005,7 +1005,7 @@ def m3_player_action_durable_recovery_resolution(
         raise ValueError(f"unsupported M3 durable player-action recovery phase: {phase}")
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") not in (4, 5)
+        or participant_data.get("schema") not in (4, 5, 6)
         or not all(
             isinstance(participant_data.get(key), str)
             for key in ("committed_receipt", "pending_receipt", "rollback_receipt")
@@ -1085,12 +1085,14 @@ def m3_player_action_initial_crash_recovery_durable_state(
     """Prove Rust rebuilt both cells and durably committed its second revision."""
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") != 5
+        or participant_data.get("schema") != 6
         or not isinstance(participant_data.get("committed_receipt"), str)
         or participant_data.get("pending_receipt") != ""
         or participant_data.get("rollback_receipt") != ""
         or not isinstance(participant_data.get("world_authority_checkpoint"), str)
         or not participant_data["world_authority_checkpoint"]
+        or participant_data.get("committed_authority_owner") != "rust"
+        or participant_data.get("pending_authority_owner") != "unknown"
     ):
         raise AssertionError("M3 initial-crash recovery did not persist its complete Rust checkpoint")
     m3_player_action_world_authority_checkpoint_evidence(
@@ -1127,6 +1129,76 @@ def m3_player_action_initial_crash_recovery_durable_state(
     return sequence, revision, digest
 
 
+def m3_player_action_initial_crash_recovery_pending_nplus1_state(
+    lines,
+    participant_data,
+    *,
+    world_id,
+    receipt_position,
+    next_position,
+    baseline_state_id,
+):
+    """Prove an N+1 region write is pending while only the exact N checkpoint is durable."""
+    if (
+        not isinstance(participant_data, dict)
+        or participant_data.get("schema") != 6
+        or participant_data.get("committed_authority_owner") != "rust"
+        or participant_data.get("pending_authority_owner") != "rust"
+        or not isinstance(participant_data.get("committed_receipt"), str)
+        or not isinstance(participant_data.get("pending_receipt"), str)
+        or not isinstance(participant_data.get("rollback_receipt"), str)
+        or not isinstance(participant_data.get("world_authority_checkpoint"), str)
+        or not participant_data["world_authority_checkpoint"]
+    ):
+        raise AssertionError("M3 N+1 crash did not leave a Rust-owned pending receipt and prior checkpoint")
+    if participant_data["pending_receipt"] != participant_data["rollback_receipt"]:
+        raise AssertionError("M3 N+1 crash did not retain the exact pending rollback baseline")
+    committed = m3_persisted_receipt_fields(participant_data["committed_receipt"])
+    pending = m3_persisted_receipt_fields(participant_data["pending_receipt"])
+    checkpoint = participant_data["world_authority_checkpoint"].split("|", -1)
+    if (
+        len(checkpoint) != 8
+        or checkpoint[:6] != ["RSFWA", "1", world_id, "1", "1", "1"]
+        or checkpoint[6]
+        != f"minecraft:overworld,{receipt_position[0]},{receipt_position[1]},{receipt_position[2]},minecraft:air,0,1"
+        or checkpoint[7] != hashlib.sha256("|".join(checkpoint[:-1]).encode("ascii")).hexdigest()
+        or committed[2] != world_id
+        or committed[6] != "1"
+        or committed[7] != "minecraft:overworld"
+        or tuple(map(int, committed[8:11])) != tuple(receipt_position)
+        or committed[11] != "minecraft:glass"
+        or committed[12] != str(baseline_state_id)
+        or committed[13] != "minecraft:air"
+        or committed[14] != "0"
+        or pending[2] != world_id
+        or pending[6] != "2"
+        or pending[7] != "minecraft:overworld"
+        or tuple(map(int, pending[8:11])) != tuple(next_position)
+        or pending[11] != "minecraft:glass"
+        or pending[12] != str(baseline_state_id)
+        or pending[13] != "minecraft:air"
+        or pending[14] != "0"
+        or tuple(receipt_position) == tuple(next_position)
+    ):
+        raise AssertionError(
+            "M3 N+1 crash participant does not preserve receipt N, its exact one-cell checkpoint, "
+            f"and pending receipt N+1: committed={committed} pending={pending} checkpoint={checkpoint}"
+        )
+    normalized = m3_normalize_marker_lines(lines)
+    crash_halts = [
+        line for line in normalized
+        if line.startswith("RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 ")
+    ]
+    if len(crash_halts) != 1 or re.fullmatch(
+        r"RS_FABRIC_M3_REGION_WRITE_CRASH_HALT exit=76 region_write_complete=true "
+        r"region_file_force=true region_directory_force=true participant_commit_recorded=false "
+        r"chunk_x=-?\d+ chunk_z=-?\d+",
+        crash_halts[0] if crash_halts else "",
+    ) is None:
+        raise AssertionError("M3 N+1 state was not captured after the exact post-region pre-promotion halt")
+    return int(pending[5]), int(pending[6]), pending[15]
+
+
 def m3_player_action_initial_java_fallback_durable_state(
     lines,
     participant_data,
@@ -1137,14 +1209,16 @@ def m3_player_action_initial_java_fallback_durable_state(
     baseline_state_id,
     reloaded=False,
 ):
-    """Prove Java persisted the tracked-cell handoff while retaining revision two's Rust receipt."""
+    """Prove Java persisted a Rust handoff or quarantined N+1 fallback and retained its receipt."""
     if (
         not isinstance(participant_data, dict)
-        or participant_data.get("schema") != 5
+        or participant_data.get("schema") != 6
         or not isinstance(participant_data.get("committed_receipt"), str)
         or participant_data.get("pending_receipt") != ""
         or participant_data.get("rollback_receipt") != ""
         or participant_data.get("world_authority_checkpoint") != ""
+        or participant_data.get("committed_authority_owner") != "java"
+        or participant_data.get("pending_authority_owner") != "unknown"
     ):
         raise AssertionError("M3 Java fallback did not durably empty the Rust checkpoint")
     marker = (
@@ -1166,6 +1240,12 @@ def m3_player_action_initial_java_fallback_durable_state(
         matches = [re.fullmatch(expected_marker, line) for line in fallback_lines]
         if len(matches) != 1 or matches[0] is None:
             raise AssertionError("M3 restart did not observe one exact Java-owned Stone fallback cell")
+        java_owner_restored = (
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+        )
+        if normalized.count(java_owner_restored) != 1:
+            raise AssertionError("M3 Java-owned restart restored or retained Rust marker authority")
         fallback_position = tuple(int(matches[0].group(index)) for index in (1, 2, 3))
         fallback_state_id = int(matches[0].group(4))
         if fallback_position != tuple(receipt_position) or fallback_state_id <= 0:
@@ -1178,6 +1258,7 @@ def m3_player_action_initial_java_fallback_durable_state(
             normalized,
             receipt_position,
         )
+    quarantined_latest_receipt = tuple(receipt_position) == tuple(next_position)
     committed = m3_persisted_receipt_fields(participant_data["committed_receipt"])
     if (
         committed[2] != world_id
@@ -1189,14 +1270,15 @@ def m3_player_action_initial_java_fallback_durable_state(
         or committed[13] != "minecraft:air"
         or committed[14] != "0"
         or re.fullmatch(r"[0-9a-f]{64}", committed[15]) is None
-        or tuple(receipt_position) == tuple(next_position)
-        or (receipt_position[0] >> 4, receipt_position[2] >> 4)
-        == (next_position[0] >> 4, next_position[2] >> 4)
-        or (receipt_position[0] >> 9, receipt_position[2] >> 9)
-        != (next_position[0] >> 9, next_position[2] >> 9)
+        or (quarantined_latest_receipt and tuple(receipt_position) != tuple(next_position))
+        or (not quarantined_latest_receipt and tuple(receipt_position) == tuple(next_position))
+        or (not quarantined_latest_receipt and (receipt_position[0] >> 4, receipt_position[2] >> 4)
+            == (next_position[0] >> 4, next_position[2] >> 4))
+        or (not quarantined_latest_receipt and (receipt_position[0] >> 9, receipt_position[2] >> 9)
+            != (next_position[0] >> 9, next_position[2] >> 9))
     ):
         raise AssertionError(
-            "M3 Java fallback changed or misidentified revision two's different-chunk Rust receipt: "
+            "M3 Java fallback changed or misidentified revision two's Rust receipt: "
             f"receipt={committed} initial={receipt_position} next={next_position}"
         )
     return int(committed[5]), 2, committed[15], fallback_state_id
@@ -4157,7 +4239,7 @@ def m3_player_action_intermediate_air_crash_evidence(lines, exit_code):
 
 def m3_player_action_crash_client_evidence_matches(output, returncode, phase, target):
     if phase not in (
-        "queued-crash", "region-write-crash", "intermediate-air-crash",
+        "queued-crash", "region-write-crash", "region-write-reload", "intermediate-air-crash",
         "callback-world-write-failure", "callback-after-write-crash", "callback-region-write-crash",
     ):
         raise ValueError(f"unsupported M3 player-action crash client phase: {phase}")
@@ -4521,7 +4603,7 @@ def m3_player_action_crash_client_final_state_id(lines, phase):
         # deliberately before that callback mutation reaches the client.
         m3_player_action_result_state_id(lines, "minecraft:gold_block")
         return 0
-    if phase in ("queued-crash", "region-write-crash"):
+    if phase in ("queued-crash", "region-write-crash", "region-write-reload"):
         return m3_player_action_result_state_id(lines, "minecraft:air")
     if phase in ("callback-after-write-crash", "callback-region-write-crash"):
         return m3_player_action_result_state_id(lines, "minecraft:gold_block")
@@ -4893,7 +4975,7 @@ def m3_player_action_initial_crash_recovery_target(lines):
 
 
 def m3_initial_crash_java_fallback_evidence(lines, expected_position=None):
-    """Return the forced Java handoff of an older checkpoint cell after revision two."""
+    """Return the forced Java handoff or quarantined latest-receipt write after revision two."""
     normalized = m3_normalize_marker_lines(lines)
     ownership_transfers = [
         (index, line)
@@ -4904,8 +4986,9 @@ def m3_initial_crash_java_fallback_evidence(lines, expected_position=None):
         re.fullmatch(
             r"RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_APPLIED revision=(\d+) "
             r"position=(-?\d+),(-?\d+),(-?\d+) previous=(\S+) result=minecraft:stone "
-            r"state_id=(\d+) different_chunk=true participant_checkpoint_empty=true "
-            r"rust_map_invalidated=true region_force=true region_readback=true before_write=true",
+            r"state_id=(\d+) different_chunk=(true|false) participant_checkpoint_empty=true "
+            r"rust_map_invalidated=(true|false) rust_authority_quarantined=(true|false) "
+            r"region_force=true region_readback=true before_write=true",
             line,
         )
         for line in normalized
@@ -4918,6 +5001,7 @@ def m3_initial_crash_java_fallback_evidence(lines, expected_position=None):
     position = tuple(int(match.group(index)) for index in (2, 3, 4))
     previous = match.group(5)
     state_id = int(match.group(6))
+    different_chunk, map_invalidated, authority_quarantined = match.group(7, 8, 9)
     applied_indexes = [
         index
         for index, line in enumerate(normalized)
@@ -4927,20 +5011,50 @@ def m3_initial_crash_java_fallback_evidence(lines, expected_position=None):
         "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write "
         "participant_readback=true rust_map_invalidated=true before_write=true"
     )
+    checkpoint_quarantines = [
+        (index, line)
+        for index, line in enumerate(normalized)
+        if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED ")
+    ]
+    java_owner_restorations = [
+        (index, line)
+        for index, line in enumerate(normalized)
+        if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
+    ]
+    is_quarantined = authority_quarantined == "true"
+    expected_quarantine = (
+        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=2 "
+        "reason=checkpoint-revision-mismatch future_owner=java"
+    )
+    expected_java_owner_restoration = (
+        "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+        "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+    )
     if (
         revision != 2
         or previous != "minecraft:air"
         or state_id <= 0
         or (expected_position is not None and position != tuple(expected_position))
-        or len(ownership_transfers) != 1
-        or ownership_transfers[0][1] != expected_transfer
         or len(applied_indexes) != 1
-        or ownership_transfers[0][0] >= applied_indexes[0]
+        or (is_quarantined and (different_chunk, map_invalidated) != ("false", "true"))
+        or (is_quarantined and len(ownership_transfers) != 0)
+        or (is_quarantined and len(checkpoint_quarantines) != 1)
+        or (is_quarantined and checkpoint_quarantines[0][1] != expected_quarantine)
+        or (is_quarantined and checkpoint_quarantines[0][0] >= applied_indexes[0])
+        or (is_quarantined and len(java_owner_restorations) != 1)
+        or (is_quarantined and java_owner_restorations[0][1] != expected_java_owner_restoration)
+        or (is_quarantined and java_owner_restorations[0][0] <= checkpoint_quarantines[0][0])
+        or (is_quarantined and java_owner_restorations[0][0] >= applied_indexes[0])
+        or (not is_quarantined and (different_chunk, map_invalidated) != ("true", "true"))
+        or (not is_quarantined and len(ownership_transfers) != 1)
+        or (not is_quarantined and ownership_transfers[0][1] != expected_transfer)
+        or (not is_quarantined and ownership_transfers[0][0] >= applied_indexes[0])
     ):
         raise AssertionError(
-            "M3 tracked-cell Java fallback does not identify the exact older Air cell after revision two: "
+            "M3 Java fallback does not identify an exact tracked-cell handoff or quarantined latest-receipt write: "
             f"revision={revision} position={position} previous={previous} state_id={state_id} "
-            f"expected={expected_position}"
+            f"expected={expected_position} quarantine={is_quarantined} "
+            f"transfers={ownership_transfers} checkpoints={checkpoint_quarantines}"
         )
     return revision, position, state_id
 
@@ -7326,7 +7440,11 @@ def launch_scenario(
         environment["RS_FABRIC_M3_CHUNK_SERIALIZER_CRASH_AFTER_FAILURE"] = "1"
     if mode in ("m3-tick-gate", M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE) and m3_chunk_serializer_queued_crash:
         environment["RS_FABRIC_M3_CHUNK_SERIALIZER_QUEUED_CRASH"] = "1"
-    if mode in ("m3-tick-gate", M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE) and m3_chunk_region_write_crash:
+    if mode in (
+        "m3-tick-gate",
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ) and m3_chunk_region_write_crash:
         environment["RS_FABRIC_M3_CHUNK_REGION_WRITE_CRASH"] = "1"
     if mode == "m3-tick-gate" and m3_region_force_failure:
         environment["RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE"] = "region-directory"
@@ -7632,15 +7750,28 @@ def launch_scenario(
                     "Rust Protocol 763 transport readiness before player-action crash injection",
                 ),
             )
-            if (
-                action_persistence_manifest_data is None
-                or action_persistence_manifest_data["block"] != "minecraft:glass"
-            ):
-                raise AssertionError(
-                    "M3 player-action crash client requires its persisted Glass target manifest"
+            nplus1_recovery_crash = (
+                m3_rust_player_action_durable_initial_crash_recovery
+                and m3_player_action_durable_crash_phase == "region-write-reload"
+                and m3_chunk_region_write_crash
+            )
+            if nplus1_recovery_crash:
+                baseline_manifest = read_m3_player_action_persistence_manifest(
+                    run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
+                    expected_block="minecraft:glass",
                 )
-            target = tuple(action_persistence_manifest_data["position"])
-            initial_state_id = action_persistence_manifest_data["state_id"]
+                target = None
+                initial_state_id = baseline_manifest["state_id"]
+            else:
+                if (
+                    action_persistence_manifest_data is None
+                    or action_persistence_manifest_data["block"] != "minecraft:glass"
+                ):
+                    raise AssertionError(
+                        "M3 player-action crash client requires its persisted Glass target manifest"
+                    )
+                target = tuple(action_persistence_manifest_data["position"])
+                initial_state_id = action_persistence_manifest_data["state_id"]
             final_state_id = m3_player_action_crash_client_final_state_id(
                 seen,
                 m3_player_action_durable_crash_phase,
@@ -7676,25 +7807,46 @@ def launch_scenario(
                 encoding="utf-8",
                 errors="replace",
             )
-            nonlocal m3_player_action_client_output, observed_action_persistence_position
+            nonlocal m3_player_action_client_output, observed_action_persistence_position, observed_action_persistence_state_id
+            nonlocal m3_player_action_persistence_player_uuid
             m3_player_action_client_output = client_result.stdout
             print(client_result.stdout, end="" if client_result.stdout.endswith("\n") else "\n")
-            read_until(
-                process,
-                reader,
-                lines,
-                seen,
-                lambda line: "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET " in line,
-                60,
-                "exact persisted Glass target binding for the live Rust player-action crash",
-            )
-            observed_position = m3_player_interaction_target_position(seen)
+            if nplus1_recovery_crash:
+                read_until(
+                    process,
+                    reader,
+                    lines,
+                    seen,
+                    lambda line: "RS_FABRIC_M3_INITIAL_CRASH_RECOVERY_TARGET_READY " in line,
+                    60,
+                    "the recovered Rust-owned N+1 target before its forced-region crash",
+                )
+                _receipt_position, target, _state_id, m3_player_action_persistence_player_uuid = (
+                    m3_player_action_initial_crash_recovery_target(seen)
+                )
+            if nplus1_recovery_crash:
+                observed_position = target
+            else:
+                read_until(
+                    process,
+                    reader,
+                    lines,
+                    seen,
+                    lambda line: "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET " in line,
+                    60,
+                    "exact persisted Glass target binding for the live Rust player-action crash",
+                )
+                observed_position = m3_player_interaction_target_position(seen)
             if observed_position != target:
                 raise AssertionError(
                     "M3 player-action crash bound a different Glass target than its durable baseline: "
                     f"manifest={target} observed={observed_position}"
                 )
-            observed_action_persistence_position = observed_position
+            if nplus1_recovery_crash:
+                observed_action_persistence_position = tuple(action_persistence_manifest_data["position"])
+                observed_action_persistence_state_id = action_persistence_manifest_data["state_id"]
+            else:
+                observed_action_persistence_position = observed_position
             if not m3_player_action_crash_client_evidence_matches(
                 client_result.stdout,
                 client_result.returncode,
@@ -9431,7 +9583,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != world_id
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") not in (4, 5)
+                or participant_data.get("schema") not in (4, 5, 6)
                 or participant_data.get("committed_receipt") != ""
                 or pending_fields != rollback_fields
                 or pending_fields[2] != world_id
@@ -9532,7 +9684,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != pending_fields[2]
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") not in (4, 5)
+                or participant_data.get("schema") not in (4, 5, 6)
                 or participant_data.get("committed_receipt") != ""
                 or not m3_startup_rollback_receipts_match(
                     pending_fields, rollback_fields, identity_data.get("world_id"), candidate
@@ -9769,7 +9921,7 @@ def launch_scenario(
                 not isinstance(identity_data, dict)
                 or identity_data.get("world_id") != world_id
                 or not isinstance(participant_data, dict)
-                or participant_data.get("schema") not in (4, 5)
+                or participant_data.get("schema") not in (4, 5, 6)
                 or participant_data.get("committed_receipt") != ""
                 or pending_fields != rollback_fields
                 or pending_fields[2] != world_id
@@ -12066,9 +12218,14 @@ def launch_scenario(
     # Runtime.halt deliberately bypasses Fabric/Mixin teardown, so forced-crash
     # scenarios cannot produce the orderly post-Mixin report. Their restart
     # phases still run the normal observer validation.
+    observation_crash_phase = (
+        "region-write-crash"
+        if m3_chunk_region_write_crash and m3_player_action_durable_crash_phase == "region-write-reload"
+        else m3_player_action_durable_crash_phase
+    )
     if phase4_orderly_observation_report_required(
         m3_world_commit_restart_phase,
-        m3_player_action_durable_crash_phase,
+        observation_crash_phase,
     ):
         verify_observation_report(report_path, require_phase7_mixin=(mode == "phase7"))
         print(f"PHASE4_{mode.upper()}_FABRIC_OBSERVER_OK report={report_path}")
@@ -12506,7 +12663,7 @@ def launch_scenario(
                     ) from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") not in (4, 5)
+                    or participant_data.get("schema") not in (4, 5, 6)
                     or not isinstance(participant_data.get("committed_receipt"), str)
                     or not isinstance(participant_data.get("pending_receipt"), str)
                     or not isinstance(participant_data.get("rollback_receipt"), str)
@@ -12556,15 +12713,26 @@ def launch_scenario(
                         run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
                         expected_block="minecraft:glass",
                     )
-                    m3_player_action_initial_crash_recovery_durable_state(
-                        seen,
-                        participant_data,
-                        world_id=identity_data["world_id"],
-                        receipt_position=receipt_position,
-                        next_position=next_position,
-                        baseline_state_id=baseline_manifest["state_id"],
-                    )
-                    participant_resolution = "promoted-and-next-rust-commit-durable"
+                    if m3_chunk_region_write_crash:
+                        m3_player_action_initial_crash_recovery_pending_nplus1_state(
+                            seen,
+                            participant_data,
+                            world_id=identity_data["world_id"],
+                            receipt_position=receipt_position,
+                            next_position=next_position,
+                            baseline_state_id=baseline_manifest["state_id"],
+                        )
+                        participant_resolution = "nplus1-region-forced-rust-checkpoint-quarantined-next"
+                    else:
+                        m3_player_action_initial_crash_recovery_durable_state(
+                            seen,
+                            participant_data,
+                            world_id=identity_data["world_id"],
+                            receipt_position=receipt_position,
+                            next_position=next_position,
+                            baseline_state_id=baseline_manifest["state_id"],
+                        )
+                        participant_resolution = "promoted-and-next-rust-commit-durable"
                 else:
                     try:
                         committed_fields = m3_persisted_receipt_fields(committed_receipt)
@@ -12647,17 +12815,30 @@ def launch_scenario(
                 receipt_position, next_position, _state_id, _player_uuid = (
                     m3_player_action_initial_crash_recovery_target(seen)
                 )
-                sequence, revision, digest = (
-                    m3_player_action_initial_crash_recovery_durable_state(
-                        seen,
-                        participant_data,
-                        world_id=identity_data.get("world_id") if isinstance(identity_data, dict) else None,
-                        receipt_position=receipt_position,
-                        next_position=next_position,
-                        baseline_state_id=baseline_manifest["state_id"],
+                if m3_chunk_region_write_crash:
+                    sequence, revision, digest = (
+                        m3_player_action_initial_crash_recovery_pending_nplus1_state(
+                            seen,
+                            participant_data,
+                            world_id=identity_data.get("world_id") if isinstance(identity_data, dict) else None,
+                            receipt_position=receipt_position,
+                            next_position=next_position,
+                            baseline_state_id=baseline_manifest["state_id"],
+                        )
                     )
-                )
-                participant_resolution = "promoted-and-next-rust-commit-durable"
+                    participant_resolution = "nplus1-region-forced-rust-checkpoint-quarantined-next"
+                else:
+                    sequence, revision, digest = (
+                        m3_player_action_initial_crash_recovery_durable_state(
+                            seen,
+                            participant_data,
+                            world_id=identity_data.get("world_id") if isinstance(identity_data, dict) else None,
+                            receipt_position=receipt_position,
+                            next_position=next_position,
+                            baseline_state_id=baseline_manifest["state_id"],
+                        )
+                    )
+                    participant_resolution = "promoted-and-next-rust-commit-durable"
             elif m3_player_action_durable_crash_phase == "java-fallback-reload":
                 committed_fields = m3_persisted_receipt_fields(participant_data["committed_receipt"])
                 receipt_position = tuple(action_persistence_manifest_data["position"])
@@ -12686,17 +12867,38 @@ def launch_scenario(
             raise AssertionError(
                 f"M3 durable player-action reload did not leave an exact, readable recovery state: {error}"
             ) from error
-        if (
-            action_persistence_manifest_data["world_identity_sha256"] != sha256_file(world_identity)
-            or action_persistence_manifest_data["position"] != list(observed_action_persistence_position)
-            or persisted_block != action_persistence_manifest_data["block"]
-            or observed_action_persistence_state_id != action_persistence_manifest_data["state_id"]
-            or m3_player_action_persistence_player_uuid != action_persistence_manifest_data["player_uuid"]
-        ):
+        reload_manifest_mismatches = {
+            "world_identity": (
+                action_persistence_manifest_data["world_identity_sha256"],
+                sha256_file(world_identity),
+            ),
+            "position": (
+                action_persistence_manifest_data["position"],
+                list(observed_action_persistence_position),
+            ),
+            "block": (action_persistence_manifest_data["block"], persisted_block),
+            "state_id": (
+                action_persistence_manifest_data["state_id"],
+                observed_action_persistence_state_id,
+            ),
+            "player_uuid": (
+                action_persistence_manifest_data["player_uuid"],
+                m3_player_action_persistence_player_uuid,
+            ),
+        }
+        reload_manifest_mismatches = {
+            field: {"expected": expected, "actual": actual}
+            for field, (expected, actual) in reload_manifest_mismatches.items()
+            if expected != actual
+        }
+        if reload_manifest_mismatches:
             raise AssertionError(
                 "M3 durable player-action reload's on-disk chunk, live state, or identity differs from its candidate: "
                 f"phase={m3_player_action_durable_crash_phase} persisted_block={persisted_block} "
-                f"live_state={observed_action_persistence_state_id} manifest={action_persistence_manifest_data}"
+                f"observed_position={observed_action_persistence_position} "
+                f"observed_state_id={observed_action_persistence_state_id} "
+                f"reload_manifest_mismatches={reload_manifest_mismatches} "
+                f"manifest={action_persistence_manifest_data}"
             )
         if m3_player_action_durable_crash_phase == "region-write-reload":
             _receipt_position, next_position, _state_id, _player_uuid = (
@@ -12715,6 +12917,12 @@ def launch_scenario(
             m3_player_action_durable_crash_phase == "region-write-reload"
             and m3_rust_player_action_durable_initial_crash_recovery
         ):
+            recovery_quarantine = m3_chunk_region_write_crash
+            _receipt_position, next_position, _state_id, _player_uuid = (
+                m3_player_action_initial_crash_recovery_target(seen)
+            )
+            manifest_position = next_position if recovery_quarantine else observed_action_persistence_position
+            manifest_region_file = m3_persistence_region_file(run_directory, manifest_position)
             playerdata_file_name = f"{m3_player_action_persistence_player_uuid}.dat"
             playerdata_file = world_root / "playerdata" / playerdata_file_name
             reject_symlink_path(cache_root, playerdata_file)
@@ -12724,15 +12932,15 @@ def launch_scenario(
                 )
             recovered_manifest = {
                 "schema": 3,
-                "position": list(observed_action_persistence_position),
-                "block": persisted_block,
-                "state_id": observed_action_persistence_state_id,
+                "position": list(manifest_position),
+                "block": m3_region_chunk_block_name(manifest_region_file, manifest_position),
+                "state_id": 0 if recovery_quarantine else observed_action_persistence_state_id,
                 "world_identity_sha256": sha256_file(world_identity),
-                "region_file": region_file.name,
-                "region_sha256": sha256_file(region_file),
+                "region_file": manifest_region_file.name,
+                "region_sha256": sha256_file(manifest_region_file),
                 "region_chunk_sha256": m3_region_chunk_payload_sha256(
-                    region_file,
-                    observed_action_persistence_position,
+                    manifest_region_file,
+                    manifest_position,
                 ),
                 "player_uuid": m3_player_action_persistence_player_uuid,
                 "playerdata_file": playerdata_file_name,
@@ -12759,7 +12967,7 @@ def launch_scenario(
             temporary_manifest.replace(manifest_path)
             print(
                 "M3_PLAYER_ACTION_INITIAL_CRASH_RECOVERY_MANIFEST_SAVED "
-                f"position={observed_action_persistence_position} block={persisted_block} "
+                f"position={manifest_position} block={recovered_manifest['block']} "
                 f"revision={revision} sequence={sequence} digest={digest} "
                 f"region_chunk_sha256={recovered_manifest['region_chunk_sha256']} "
                 f"participant_sha256={participant_digest} player_uuid={m3_player_action_persistence_player_uuid}",
@@ -13043,7 +13251,7 @@ def launch_scenario(
             not isinstance(identity_data, dict)
             or not isinstance(identity_data.get("world_id"), str)
             or not isinstance(participant_data, dict)
-            or participant_data.get("schema") not in (4, 5)
+            or participant_data.get("schema") not in (4, 5, 6)
             or participant_data.get("committed_receipt") != ""
             or pending_fields != rollback_fields
             or pending_fields[2] != identity_data["world_id"]
@@ -13305,7 +13513,7 @@ def launch_scenario(
             or pending_receipt[15] != commit_digest
             or rollback_receipt != pending_receipt
             or not isinstance(participant_data, dict)
-            or participant_data.get("schema") not in (4, 5)
+            or participant_data.get("schema") not in (4, 5, 6)
             or participant_data.get("committed_receipt") != ""
         ):
             raise AssertionError(
@@ -13570,7 +13778,7 @@ def launch_scenario(
         rollback_world_position = tuple(map(int, rollback_receipt[8:11]))
         if (
             not isinstance(participant_data, dict)
-            or participant_data.get("schema") not in (4, 5)
+            or participant_data.get("schema") not in (4, 5, 6)
             or participant_data.get("committed_receipt") != ""
             or pending_receipt[2] != first_receipt.group(1)
             or pending_receipt[5:7] != ["2", "2"]
@@ -13665,7 +13873,7 @@ def launch_scenario(
                     raise AssertionError(f"M3 failed region-force participant has no valid pending WAL: {error}") from error
                 if (
                     not isinstance(participant_data, dict)
-                    or participant_data.get("schema") not in (4, 5)
+                    or participant_data.get("schema") not in (4, 5, 6)
                     or pending[2] != world_commit_restart_seed_data["world_id"]
                     or int(pending[5]) != world_commit_restart_seed_data["sequence"]
                     or int(pending[6]) != world_commit_restart_seed_data["revision"]
@@ -14876,6 +15084,10 @@ def run_smoke(
                     M3_WORLD_COMMIT_CROSS_TARGET_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_REGION_WRITE_CRASH_MODE,
+                )
+                or (
+                    m3_rust_player_action_durable_initial_crash_recovery
+                    and mode == M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE
                 )
             ),
             m3_region_force_failure=(mode == M3_WORLD_COMMIT_FORCE_FAILURE_MODE),
