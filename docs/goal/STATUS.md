@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T16:43:12Z`.
+Updated: `2026-10-26T16:46:40Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -47,7 +47,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Refresh PR #202's body for the corrected exact head and obtain two fresh independent strict reviews of that pushed head; keep the PR Draft while they complete.
+1. Obtain two fresh independent strict reviews of the corrected pushed PR #202 head; keep the PR Draft until both report zero actionable findings.
 2. Fix every actionable finding from those reviews and merge PR #202 only after both report zero defects and no unresolved compromises; then verify the merged source tree and clean its exact worktree and generated caches.
 3. Continue every remaining M3 exit condition, then execute M4–M12 in `PLAN.md`/`PLAN2.md` dependency order; keep the Goal active until same-RC M12 acceptance, real-Minecraft, performance, failure-injection, endurance, and release evidence are complete.
 
