@@ -104,7 +104,7 @@
         },
         "additional_recovery_cases": [
           "callback write failure followed by same-world Glass reload",
-          "halt after callback setter but before region force followed by same-world Glass reload",
+          "halt inside the World.setBlockState Mixin @At(\"RETURN\") injection after observing return value true and before caller resumption or region force; same-world Glass reload",
           "halt after forced region write but before receipt promotion followed by same-world Gold reload"
         ],
         "runner_exit_code": 0

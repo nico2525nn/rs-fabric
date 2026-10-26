@@ -1,5 +1,5 @@
 {
-  "recorded_at_utc": "2026-10-26T03:26:05Z",
+  "recorded_at_utc": "2026-10-26T03:35:02Z",
   "record_type": "exact-source local post-schema-6 cross-target regression verification",
   "repository": {
     "name": "nico2525nn/rs-fabric",
@@ -77,8 +77,10 @@
       "errors": 0,
       "skipped": 0,
       "xml_bytes": 81308,
-      "xml_manifest_sha256": "788e56e20ea8c6038a3b0f37ee5bb98a6ed6d5633154f72d0ab5d4680562aa66",
-      "archive_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json"
+      "xml_files_inventory_sha256": "788e56e20ea8c6038a3b0f37ee5bb98a6ed6d5633154f72d0ab5d4680562aa66",
+      "archive_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json",
+      "archive_manifest_bytes": 11132,
+      "archive_manifest_sha256": "46624b478e82db0f497092cdac875d6cdbd6630d5d3dce01d43eaad1f5e0d411"
     },
     "python_phase4": {
       "command": "python3 -B scripts/test_phase4_smoke.py",

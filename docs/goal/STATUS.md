@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T03:26:05Z`.
+Updated: `2026-10-26T03:35:02Z`.
 Base main SHA: `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`.
 Working branch / worktree: `goal/m3-schema6-cross-target-validation` / `/home/nico/dev/rs-fabric-m3-schema6-cross-target`.
 Current milestone: M3.
@@ -24,6 +24,7 @@ Last verified merge: private PR #200 @ `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
 - This verification follow-up uses a dedicated branch/worktree based on merge `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`; it changes only the goal ledger and evidence. The next product slice is a bounded single-cell transaction: bind Rust cell authority, the exact one-shot Java projection, the admitted Fabric callback, and the durable participant receipt/revision to one action identity; reject stale, unknown, off-thread, or duplicate work before live mutation. This remains unimplemented. Keep Java as the physical region writer and normal startup Full Java until broader M3 exit evidence permits a change.
+- Private PR [#201](https://github.com/nico2525nn/rs-fabric/pull/201) is OPEN/Draft on this branch. Its first exact-head review found one P3 in the JUnit inventory checksum label; the current head distinguishes the per-file inventory digest from the JSON manifest's own SHA-256. Two fresh exact-head reviews are required before merge.
 
 ## Blockers / risks
 
