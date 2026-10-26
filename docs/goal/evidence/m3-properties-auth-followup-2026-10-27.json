@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-10-26T20:56:36Z",
+  "capturedAtUtc": "2026-10-26T21:06:28Z",
   "pr": 206,
   "repositoryVisibility": "private",
   "branch": "goal/m3-production-player-profile",
-  "reviewedProductCommit": "8be2c29f4e8687e2cb81250aa0840afd5d6b132a",
-  "reviewedProductTree": "526fed329174544555b5ba19d2c19052d6c6bfb2",
+  "reviewedProductCommit": "70efa6af8deaf1abd1d94b07ebe605bda57fb566",
+  "reviewedProductTree": "b4600d3684a52aad892332d9da2cdddea2ca6a10",
   "rustAndGradleVerificationCommit": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
   "rustAndGradleVerificationTree": "43616c88e5ca3904403f2f6d9bbc9a25bcf40411",
-  "changesAfterRustAndGradleVerification": "8be2c29f4e8687e2cb81250aa0840afd5d6b132a adds only the shared smoke-process cleanup helper, its three-case regression test, and use of that helper in the two Python smoke scripts; Rust, Java, Gradle, and frontend artifact sources are unchanged.",
+  "changesAfterRustAndGradleVerification": "8be2c29f4e8687e2cb81250aa0840afd5d6b132a adds the shared smoke-process cleanup helper, its three-case regression test, and use of the helper in both Python smoke scripts. 70efa6af8deaf1abd1d94b07ebe605bda57fb566 adds a reproducible failure-after-fixture-copy regression through the installed smoke main/finally path. These commits change only Python smoke/test files; Rust, Java, Gradle, and frontend artifact sources remain unchanged.",
   "baseMainCommit": "93302cc133c0a1d948178968be5011ffac67712c",
   "actions": "not run; verification was performed locally on the internal disk",
   "correctedFindings": [
     "The installed frontend Mixin contract is checked again inside LaunchArtifactSnapshot.mods_directory after snapshot creation, so validation is bound to the exact read-only Mod bytes passed to Fabric. A Rust regression validates a valid jar, atomically replaces it with a stale jar before fingerprinting, and confirms that the captured launch snapshot is rejected.",
-    "The M3 smoke requires the authorized properties snapshot marker to precede Minecraft\u2019s actual Starting Minecraft server on line, and checks that line uses the expected loopback endpoint.",
-    "The M3 fixture cleanup finally covers installation, properties hashing, environment setup, and launch. An injected post-copy/pre-launch hash failure verified removal of the marker-owned fixture.",
+    "The M3 smoke requires the authorized properties snapshot marker to precede Minecraft’s actual Starting Minecraft server on line, and checks that line uses the expected loopback endpoint.",
+    "The installed M3 smoke cleanup boundary is covered by committed test scripts/test_m3_installed_fixture_cleanup.py. It injects a properties-hash failure after install_fixture and before Java launch through the actual main/finally path, then asserts that the marker-owned fixture directory is absent.",
     "Both smoke scripts now share race-safe terminate-and-reap logic. Three injected child-process cases cover exit before SIGTERM, exit between wait timeout and SIGKILL, and survival through the force-kill timeout.",
     "The standalone Full Java smoke removes and verifies its fixture before writing the report; fixtureRemovedBeforeReport is derived from the observed filesystem state."
   ],
@@ -65,22 +65,27 @@
     "pythonPhase4": {
       "testsPassed": 166,
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/python-phase4-test-final.log"
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/python-phase4-test-review-followup.log"
     },
     "smokeProcessCleanupUnitTests": {
       "testsPassed": 3,
       "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-smoke-process-test-final.log"
-    },
-    "postCopyFailureCleanupInjection": {
-      "result": "passed",
-      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/fixture-cleanup-injection-final.log",
-      "assertion": "An injected failure after fixture copy and before Java launch removed the marker-owned fixture."
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-smoke-process-test-review-followup.log"
     },
     "formattingAndHygiene": {
       "cargoFmt": "cargo fmt --all -- --check passed; Rust source unchanged after c1d47102",
-      "pythonCompile": "all M3 smoke scripts and the cleanup helper/test compiled successfully",
+      "pythonCompile": "Python Phase 4 (166 tests), installed-fixture cleanup regression (1 test), and process cleanup race tests (3 tests) passed; M3 smoke module imported by the fixture regression; Rust source unchanged after c1d47102.",
       "gitDiffCheck": "passed"
+    },
+    "installedFixtureCleanupRegression": {
+      "commit": "70efa6af8deaf1abd1d94b07ebe605bda57fb566",
+      "testsPassed": 1,
+      "result": "passed",
+      "invocation": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/tmp python3 -B scripts/test_m3_installed_fixture_cleanup.py",
+      "injectedFailure": "RuntimeError while hashing fixture/server.properties after install_fixture and before Java process creation",
+      "cleanupBoundary": "The actual installed smoke main() finally block removes the marker-owned fixture.",
+      "assertion": "The run-owned cache/fixtures directory exists and contains no fixture entries after the injected failure.",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-fixture-cleanup-test-final.log"
     }
   },
   "installedMinecraftSmoke": {
@@ -154,9 +159,9 @@
       "sha256": "462ed75b9fa824d4275b4b3a9a87f6c40cd7eceeb1111e13461f1e5009a072f6"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/python-phase4-test-final.log",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/python-phase4-test-review-followup.log",
       "bytes": 758,
-      "sha256": "01e3f1de643fb5d90ecb61c06dc014d68c8c553c6e65ccc8f9002c00aa1f5170"
+      "sha256": "9ae403f8ca09917469709a145a043c39db80075b2e7159a3bf3916cf32d40d29"
     },
     {
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-smoke-final.log",
@@ -169,14 +174,14 @@
       "sha256": "15545facd978433fc184269507faab6fabe144c4256c620f243682c0fd3b9fa0"
     },
     {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/fixture-cleanup-injection-final.log",
-      "bytes": 40,
-      "sha256": "f86b39484a1a807840fa1b60a729ac6a1f8653c733843dd3f4d12917d0ffc8ce"
-    },
-    {
-      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-smoke-process-test-final.log",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-smoke-process-test-review-followup.log",
       "bytes": 101,
       "sha256": "33060fd73862c5e1af97335504d5b45211fce6d229657f556d8deceeadc52ce4"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-fixture-cleanup-test-final.log",
+      "bytes": 98,
+      "sha256": "c3dc4ce80790d0a5a68dcff2d3009be59564c24dfe01144e0f6b50051e539cc3"
     }
   ],
   "securityAndCompatibilityScope": [
