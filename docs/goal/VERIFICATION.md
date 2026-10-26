@@ -188,7 +188,9 @@ First, the exact PR tree retained pre-merge status text in goal ledgers while it
 
 Second, the exit-84 hard halt runs inside the Mixin `@At("RETURN")` injection after `World.setBlockState` has produced boolean `true` but before the method caller resumes. The legacy raw-log marker `setter_return=true` records that boolean observed through `CallbackInfoReturnable`; it does not mean execution returned to the caller. The structured evidence field, this ledger, and the live PR body now state that boundary. The hard halt remains before region force and the durable receipt; the evidence still shows live Gold but persisted Glass, followed by Glass on restart.
 
-These are post-merge documentation corrections; the PR #193 source and test files remain unchanged, and the PR was already merged when re-reviewed. The independent strict reviewers of this correction PR must verify that the ledger and live description resolve both findings. See the [structured audit record](evidence/m3-rust-fabric-callback-write-2026-10-25.json).
+These are post-merge documentation corrections; the PR #193 source and test files remain unchanged, and the PR was already merged when re-reviewed. The historical findings do not reopen PR #193's completed code review or merge gate. See the [structured audit record](evidence/m3-rust-fabric-callback-write-2026-10-25.json).
+
+An independent follow-up audit at `2026-10-26T17:22Z` (2026-10-27 JST) found that the structured record's `correction_scope` still described the already-merged documentation correction as an open review gate. This ledger update identifies private PR #201, merged at `2026-10-26T03:39:12Z` as `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, and labels the correction scope historical. This is a documentation-only correction; PR #193's reviewed merge and its product/test evidence are unchanged.
 
 ## PR #191 post-merge strict description audit — 2026-10-26
 
