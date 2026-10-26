@@ -717,6 +717,16 @@
       "github_api_readback_matches_after_body": true
     },
     "no_product_or_test_source_changed": true,
-    "correction_scope": "The retrospective evidence and wording corrections are included in the current isolated documentation PR and remain subject to its exact-head review gate."
+    "correction_scope": "The retrospective evidence and wording corrections were included in private PR #201, merged at 2026-10-26T03:39:12Z as d31c26fff08dbbe9adc30fcce4b20c96d482c2e6. This historical review record does not represent an open PR or review gate."
+  },
+  "post_merge_ledger_reaudit_2026_10_26": {
+    "audit_at_utc": "2026-10-26T17:22Z",
+    "local_date": "2026-10-27 Asia/Tokyo",
+    "scope": "Read-only audit of the retained PR #193 post-merge review evidence after server-restart recovery.",
+    "pr_193_review_result_unchanged": true,
+    "finding": "correction_scope still implied that the already-merged PR #201 documentation correction awaited an exact-head review.",
+    "severity": "P2",
+    "resolution": "The correction_scope now names PR #201's merge and explicitly states that no review gate remains. VERIFICATION.md records the audit and correction.",
+    "product_or_test_source_changed": false
   }
 }
