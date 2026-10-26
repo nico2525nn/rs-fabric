@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T14:39:14Z`.
+Updated: `2026-10-26T14:40:38Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -29,7 +29,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 ## In progress
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
-- PR #202 remains isolated on the dedicated branch/worktree based on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. The latest locally verified source is `ea64508df9e02471ff1a35da7b1d5e5f93c247d2` / tree `015421efb04612110bdba02dfcd6e4bfd1cd2a5e`; its exact local matrix and historical failed harness attempt are recorded above.
+- PR #202 remains isolated on the dedicated branch/worktree based on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. The latest locally verified product/test source is `ea64508df9e02471ff1a35da7b1d5e5f93c247d2` / tree `015421efb04612110bdba02dfcd6e4bfd1cd2a5e`; its exact local matrix and historical failed harness attempt are recorded above. The final evidence and status ledger are being pushed as separate `[skip ci]` commits.
 - Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) remains open. Keep it Draft until two independent strict reviews evaluate the same final pushed head and report zero actionable findings.
 - Two independent reviews of prior PR head `ec9a92dc6e1424e2abec53e42e1463d6081fafb7` scored 7/10 and 5/10. Both found missing persisted-to-active Rust world ID checks; one also requested direct pristine/no-receipt regression coverage. Those findings are addressed in the preflight and its tests. The later Java-owned smoke attempt found an overbroad test-runner assertion, which is now scoped and regression-tested; the corrected Rust/Java receipt, pristine, and foreign-world Minecraft runs all pass on the latest source. Both reviewers must re-review the same pushed head before merge.
 
@@ -46,8 +46,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Commit the updated exact-source evidence and status ledger, then push the fully verified correction to private Draft PR #202.
-2. Resume both independent strict reviews against the same final pushed head, fix every actionable finding, and keep the PR Draft until both reviews report zero findings.
+1. Push the final exact-source evidence and status ledger to private Draft PR #202, then refresh its description with the tested source and final head.
+2. Resume both independent strict reviews against that same pushed head, fix every actionable finding, and keep the PR Draft until both reviews report zero findings.
 3. Continue the remaining M3 authority, compatibility, persistence, fault-recovery, and stability acceptance work, then advance M4–M12 in dependency order without closing the Goal early.
 
 ## Recovery notes
