@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-10-26T21:42:06Z",
+  "capturedAtUtc": "2026-10-26T22:09:43Z",
   "pr": 206,
   "repositoryVisibility": "private",
   "branch": "goal/m3-production-player-profile",
-  "reviewedProductCommit": "abbced4a484348e407cfa3ab43103f50c2ad118c",
-  "reviewedProductTree": "7e90514d37abb6ece47479c998befe3ae972dafe",
-  "rustAndGradleVerificationCommit": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
-  "rustAndGradleVerificationTree": "43616c88e5ca3904403f2f6d9bbc9a25bcf40411",
-  "changesAfterRustAndGradleVerification": "Commit abbced4a484348e407cfa3ab43103f50c2ad118c binds M3 pre-bind authorization to pinned SHA-256 values for the reviewed frontend Mod and Java bridge, repeats those checks on the immutable launch snapshot, and adds a valid compiled no-op Mixin regression that fails before JVM creation and proves the external listener port remains available. No Java or Gradle source changed. The clean Gradle rebuild regenerated the pinned frontend and bridge artifacts byte-for-byte. Updated Rust suites, M3 real-server smoke, standalone Full Java smoke, and ordinary Full Java selector smoke were run locally.",
+  "reviewedProductCommit": "e1dbb8a2914767afa6b3a8ef5e1b6d9c6d541915",
+  "reviewedProductTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
+  "rustAndGradleVerificationCommit": "e1dbb8a2914767afa6b3a8ef5e1b6d9c6d541915",
+  "rustAndGradleVerificationTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
+  "changesAfterRustAndGradleVerification": "The exact product commit/tree recorded here was built and tested. A following commit updates only STATUS, VERIFICATION, evidence JSON, the JUnit inventory, and the PR description.",
   "baseMainCommit": "93302cc133c0a1d948178968be5011ffac67712c",
   "actions": "not run; verification was performed locally on the internal disk",
   "correctedFindings": [
@@ -283,13 +283,128 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-3.log",
       "bytes": 9066,
       "sha256": "c73c6d9325a1e1485ee900b6c445b7c97e9fb8858e7a185fca4a3f6a1fde1b93"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/rust-m3-bridge-shadow-focused.log",
+      "bytes": 581,
+      "sha256": "6cccf620d55f6cbfcfc43418054e888568b53fdcae91c3efcf172014431fa2a4"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-bridge-shadow.log",
+      "bytes": 43682,
+      "sha256": "a8256f94e6d3f381d0a2671a23c988f1a3cc05596dc22d83225634ebc116f401"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-bridge-shadow.log",
+      "bytes": 41294,
+      "sha256": "e4a0b7579d6ee5b4665018ac4e6a4583891884bd563ffe1d733678690587836e"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-build-bridge-shadow.log",
+      "bytes": 8167,
+      "sha256": "c3ab3e0a26c9e8834bfcffb2b6ef111dd4b6aa0554a9e63ac8ec62d194e4f30c"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-build-bridge-shadow.log",
+      "bytes": 72,
+      "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/gradle-clean-test-build-bridge-shadow.log",
+      "bytes": 6754,
+      "sha256": "53c5242756e5fe8473671ff331de91eac823a2ca33cda7d7401551ffe885fe0a"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m3-bridge-shadow-live-smoke-wrapper.log",
+      "bytes": 229,
+      "sha256": "e019f7058973b4492336aec8280991506d54f2af4cf756956c65508b1be7f2b8"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/runtime.log",
+      "bytes": 22573,
+      "sha256": "a56e9fdb734ee11957669535cb3d9a5da1f5f1fd8773c4195773790fdeaee323"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/client.log",
+      "bytes": 243,
+      "sha256": "09f5f5620b8d010c12450d78d051408063b7ac4c0aeb6598614fb3cf849a9b1c"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/observer-report.json",
+      "bytes": 1402664,
+      "sha256": "f1a0b5e53473bc7c07ba1625c40f68390db0474287e5fb628ead2181f2dfeac7"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/result.json",
+      "bytes": 2088,
+      "sha256": "ab9354068607ee00bacf520b3657d908d71e89f222e6e1b25021e7f05227add0"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-wrapper.log",
+      "bytes": 4066,
+      "sha256": "10aced07d06a3651e71d465f8d64f8cc7a3f944e9ed6197e035944d99da23b96"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/result.json",
+      "bytes": 57152,
+      "sha256": "37c590504fd5c41cfff9fa148bf8f1d3a6d37e5ffbd05eb84be7dcdb3cbac682"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-1.log",
+      "bytes": 11053,
+      "sha256": "1669b8d166f5423c929fb0ba7b181c4510fce57409d57379db7dd43f5b38cc10"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-2.log",
+      "bytes": 9550,
+      "sha256": "0a8c98b0a568a15a42cf6c058c6f1e870310f92e96248ff229c08378e293947b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-3.log",
+      "bytes": 9553,
+      "sha256": "a75902de4b9afe1ddbc943577082acb4e52c8ab3b7edadc13e2b6734aa4973e9"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-1.json",
+      "bytes": 14970,
+      "sha256": "090eb0d2fc53078dd20bc33d042b4471cddd661aada874072a15556b49ed0cf9"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-2.json",
+      "bytes": 14970,
+      "sha256": "db388d8b65df7c06ee1f1b2bf9c80bd7817af2ae0a49e79db8ef0300ebc2d0a2"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-3.json",
+      "bytes": 14969,
+      "sha256": "167385fa24143687e944ed608af83d6156bbde549cadb7e206a972ee0bdf1233"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-1.json",
+      "bytes": 1370677,
+      "sha256": "9214ccf5376ccd927f5936f7c373cf38df7596a0bfac9411655259552a29ddfc"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-2.json",
+      "bytes": 1343080,
+      "sha256": "528adeaa44f574ac8d2b1217341e5cac1eaa0ada9b6ce51c43af9a4842919a95"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-3.json",
+      "bytes": 1343988,
+      "sha256": "20a3acfe1d5ce5fc24aeb5397f6dbea90616a7bea819bb3290ed9f783e6bcde1"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-fixture.json",
+      "bytes": 3042,
+      "sha256": "bb5da67d0f47399111719d50ba9edd8dc0187ddfd4819b3d5252bfeb3c683cf8"
     }
   ],
   "securityAndCompatibilityScope": [
     "The network guarantee covers the one vanilla Minecraft ServerNetworkIo listener plus vanilla RCON/query being disabled. Java mods are trusted executable code and may open their own sockets; no process-wide firewall, network namespace, or arbitrary-mod socket isolation is claimed.",
     "This evidence covers one offline Protocol 763 Valence test client and the pinned Minecraft 1.20.1/Fabric Loader 0.19.5 environment. It does not prove official Mojang account authentication, arbitrary Mod/Create compatibility, Rust world mutation, M3 Exit, or M4-M12 acceptance."
   ],
-  "prStatus": "Draft; two independent strict reviews of the final pushed source-and-evidence head are required before merge.",
+  "prStatus": "Private PR #206 remains OPEN and Draft. Reviews of superseded head 76c40cf99baa0d5b22d2489692d4cada3d2b9355 do not approve the current source-and-evidence head; both independent reviewers must re-review the same final pushed head with zero actionable findings and the required minimum score.",
   "previousInstalledMinecraftSmoke": {
     "result": "passed",
     "runId": "5fafcc0272624420ae08d64fba251788",
@@ -498,6 +613,377 @@
       "externalDiskUsed": false,
       "largeTemporaryFilesInTmp": false
     },
-    "goalScope": "This follow-up closes only the pinned-artifact/no-op-Mixin pre-bind review finding for the bounded M3 installed-server profile. It does not close M3 Exit or M0-M12 acceptance."
+    "goalScope": "This follow-up closes only the pinned-artifact/no-op-Mixin pre-bind review finding for the bounded M3 installed-server profile. It does not close M3 Exit or M0-M12 acceptance.",
+    "bridgeClasspathShadowCorrection": {
+      "productCommit": "e1dbb8a2914767afa6b3a8ef5e1b6d9c6d541915",
+      "productTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
+      "supersededReviewedHead": "76c40cf99baa0d5b22d2489692d4cada3d2b9355",
+      "supersededReviewedTree": "37120b5de013e636647eb8a1eaca923dd0b351c9",
+      "supersededReviewResults": [
+        {
+          "score": 9,
+          "actionableFindings": 0,
+          "scope": "independent review of the superseded exact head"
+        },
+        {
+          "score": 5,
+          "actionableFindings": 1,
+          "severity": "P1",
+          "finding": "a manifest classpath entry before the hash-pinned bridge could shadow its class through the system classloader"
+        }
+      ],
+      "correction": {
+        "runtimeClasspathPolicy": "Prepend the pinned authorization bridge to all launcher-manifest entries; M3 validation requires exactly one rs-fabric-bridge.jar at index 0 and verifies that file against the pinned SHA-256.",
+        "regressions": [
+          "execution_profile::tests::installed_fabric_classpath_puts_the_pinned_bridge_before_manifest_shadow_jars",
+          "execution_profile::fabric_install::tests::m3_bridge_pin_rejects_a_manifest_shadow_before_the_trusted_jar"
+        ],
+        "targetedTestsPassed": 2,
+        "targetedTestLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/rust-m3-bridge-shadow-focused.log",
+          "bytes": 581,
+          "sha256": "6cccf620d55f6cbfcfc43418054e888568b53fdcae91c3efcf172014431fa2a4"
+        }
+      },
+      "pinnedArtifacts": {
+        "frontendMod": {
+          "sha256": "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68",
+          "bytes": 349458
+        },
+        "authorizationBridge": {
+          "sha256": "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022",
+          "bytes": 102207
+        }
+      },
+      "rustVerification": {
+        "defaultTestsPassed": 318,
+        "defaultIgnoredExisting": 1,
+        "defaultTestsLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-bridge-shadow.log",
+          "bytes": 43682,
+          "sha256": "a8256f94e6d3f381d0a2671a23c988f1a3cc05596dc22d83225634ebc116f401"
+        },
+        "jvmCallbackTestsPassed": 379,
+        "jvmCallbackIgnoredExisting": 1,
+        "jvmCallbackTestsLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-bridge-shadow.log",
+          "bytes": 41294,
+          "sha256": "e4a0b7579d6ee5b4665018ac4e6a4583891884bd563ffe1d733678690587836e"
+        },
+        "defaultBuild": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-build-bridge-shadow.log",
+          "bytes": 8167,
+          "sha256": "c3ab3e0a26c9e8834bfcffb2b6ef111dd4b6aa0554a9e63ac8ec62d194e4f30c"
+        },
+        "jvmCallbackBuild": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-build-bridge-shadow.log",
+          "bytes": 72,
+          "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+        },
+        "jvmCallbackRuntimeBinarySha256": "ae91ee986a29196d843ef18998e2bec8f39cf593881b6af3161e3c78cac8d473",
+        "formatting": "cargo fmt --all -- --check passed",
+        "patchHygiene": "git diff --check passed before product commit"
+      },
+      "gradleVerification": {
+        "result": "passed",
+        "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test build",
+        "actionableTasks": 55,
+        "tests": 382,
+        "suites": 54,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "frontendModSha256": "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68",
+        "bridgeSha256": "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/gradle-clean-test-build-bridge-shadow.log",
+          "bytes": 6754,
+          "sha256": "53c5242756e5fe8473671ff331de91eac823a2ca33cda7d7401551ffe885fe0a"
+        },
+        "junitManifest": "docs/goal/evidence/m3-properties-auth-followup-bridge-shadow-junit-2026-10-27.json",
+        "junitManifestSha256": "c540a70c603e6060cde1fab114ced7bf60b204e71a04a7f7ec4b21ac1e3099ec"
+      },
+      "liveMinecraftClassShadowSmoke": {
+        "result": "passed",
+        "runId": "08306c02951e449b85c5523e361cda4f",
+        "resultJson": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/result.json",
+          "bytes": 2088,
+          "sha256": "ab9354068607ee00bacf520b3657d908d71e89f222e6e1b25021e7f05227add0"
+        },
+        "minecraftVersion": "1.20.1",
+        "fabricLoaderVersion": "0.19.5",
+        "manifestFirstClasspathEntry": "libraries/rs-fabric-m3-shadow/phase4-shadow.jar",
+        "manifestShadowJarSha256": "746f0e0795fd45469dce61e98304e08943d67aa7f2c5cd7c12b20c343d0f23cd",
+        "manifestShadowClassSha256": "dc999f322908f7e1d4f9cee076a8d1451e97fa9219f5049550c95994d841467a",
+        "modifiedLauncherManifestSha256": "9e1536a95707a5498cfb93187f5c2ad80e95dc217ff2f36db37391d72c8fddb6",
+        "shadowClassLoadedMarkerPresent": false,
+        "rustBind": "127.0.0.1:53031",
+        "javaServerBind": "127.0.0.1:57683",
+        "serverPropertiesSha256": "d4d113e8c5850fc5d2daf927e6d720f609e2819bb42313fd40db89be63711e7b",
+        "snapshotAppliedAtRuntimeLogLine": 62,
+        "minecraftBindAtRuntimeLogLine": 72,
+        "listenerVerifiedAtRuntimeLogLine": 112,
+        "snapshotBeforeBind": true,
+        "vanillaPort25565ListeningAfterShutdown": false,
+        "rustGrants": 375,
+        "javaAcknowledgements": 375,
+        "observerCapturedClasses": 4056,
+        "observerMixinMethods": 596,
+        "runtimeExitCode": 0,
+        "ownedFixtureRemoved": true,
+        "retainedSmallFixtureArtifacts": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/classpath-shadow",
+        "runtimeLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/runtime.log",
+          "bytes": 22573,
+          "sha256": "a56e9fdb734ee11957669535cb3d9a5da1f5f1fd8773c4195773790fdeaee323"
+        },
+        "clientLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/client.log",
+          "bytes": 243,
+          "sha256": "09f5f5620b8d010c12450d78d051408063b7ac4c0aeb6598614fb3cf849a9b1c"
+        },
+        "observerReport": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/observer-report.json",
+          "bytes": 1402664,
+          "sha256": "f1a0b5e53473bc7c07ba1625c40f68390db0474287e5fb628ead2181f2dfeac7"
+        },
+        "wrapperLog": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m3-bridge-shadow-live-smoke-wrapper.log",
+          "bytes": 229,
+          "sha256": "e019f7058973b4492336aec8280991506d54f2af4cf756956c65508b1be7f2b8"
+        },
+        "fixtureMetadata": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m3-bridge-shadow-fixture.json",
+          "bytes": 2029,
+          "sha256": "4539aa23b27049f9c938663d4467e73a01fbdd8effc7ac7979c7e581068cf618"
+        },
+        "pinnedBridgeExpectedFromClasspathOrder": true
+      },
+      "rawVerificationLogs": [
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/rust-m3-bridge-shadow-focused.log",
+          "bytes": 581,
+          "sha256": "6cccf620d55f6cbfcfc43418054e888568b53fdcae91c3efcf172014431fa2a4"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-bridge-shadow.log",
+          "bytes": 43682,
+          "sha256": "a8256f94e6d3f381d0a2671a23c988f1a3cc05596dc22d83225634ebc116f401"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-bridge-shadow.log",
+          "bytes": 41294,
+          "sha256": "e4a0b7579d6ee5b4665018ac4e6a4583891884bd563ffe1d733678690587836e"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-default-build-bridge-shadow.log",
+          "bytes": 8167,
+          "sha256": "c3ab3e0a26c9e8834bfcffb2b6ef111dd4b6aa0554a9e63ac8ec62d194e4f30c"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/cargo-jvm-build-bridge-shadow.log",
+          "bytes": 72,
+          "sha256": "4f27ac380b22e1d975eee20ce727fa8cbc09061177f6253af0777fd4de7b7506"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/gradle-clean-test-build-bridge-shadow.log",
+          "bytes": 6754,
+          "sha256": "53c5242756e5fe8473671ff331de91eac823a2ca33cda7d7401551ffe885fe0a"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m3-bridge-shadow-live-smoke-wrapper.log",
+          "bytes": 229,
+          "sha256": "e019f7058973b4492336aec8280991506d54f2af4cf756956c65508b1be7f2b8"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/runtime.log",
+          "bytes": 22573,
+          "sha256": "a56e9fdb734ee11957669535cb3d9a5da1f5f1fd8773c4195773790fdeaee323"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/client.log",
+          "bytes": 243,
+          "sha256": "09f5f5620b8d010c12450d78d051408063b7ac4c0aeb6598614fb3cf849a9b1c"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/observer-report.json",
+          "bytes": 1402664,
+          "sha256": "f1a0b5e53473bc7c07ba1625c40f68390db0474287e5fb628ead2181f2dfeac7"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/08306c02951e449b85c5523e361cda4f/result.json",
+          "bytes": 2088,
+          "sha256": "ab9354068607ee00bacf520b3657d908d71e89f222e6e1b25021e7f05227add0"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-wrapper.log",
+          "bytes": 4066,
+          "sha256": "10aced07d06a3651e71d465f8d64f8cc7a3f944e9ed6197e035944d99da23b96"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/result.json",
+          "bytes": 57152,
+          "sha256": "37c590504fd5c41cfff9fa148bf8f1d3a6d37e5ffbd05eb84be7dcdb3cbac682"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-1.log",
+          "bytes": 11053,
+          "sha256": "1669b8d166f5423c929fb0ba7b181c4510fce57409d57379db7dd43f5b38cc10"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-2.log",
+          "bytes": 9550,
+          "sha256": "0a8c98b0a568a15a42cf6c058c6f1e870310f92e96248ff229c08378e293947b"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-3.log",
+          "bytes": 9553,
+          "sha256": "a75902de4b9afe1ddbc943577082acb4e52c8ab3b7edadc13e2b6734aa4973e9"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-1.json",
+          "bytes": 14970,
+          "sha256": "090eb0d2fc53078dd20bc33d042b4471cddd661aada874072a15556b49ed0cf9"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-2.json",
+          "bytes": 14970,
+          "sha256": "db388d8b65df7c06ee1f1b2bf9c80bd7817af2ae0a49e79db8ef0300ebc2d0a2"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-3.json",
+          "bytes": 14969,
+          "sha256": "167385fa24143687e944ed608af83d6156bbde549cadb7e206a972ee0bdf1233"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-1.json",
+          "bytes": 1370677,
+          "sha256": "9214ccf5376ccd927f5936f7c373cf38df7596a0bfac9411655259552a29ddfc"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-2.json",
+          "bytes": 1343080,
+          "sha256": "528adeaa44f574ac8d2b1217341e5cac1eaa0ada9b6ce51c43af9a4842919a95"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-3.json",
+          "bytes": 1343988,
+          "sha256": "20a3acfe1d5ce5fc24aeb5397f6dbea90616a7bea819bb3290ed9f783e6bcde1"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-fixture.json",
+          "bytes": 3042,
+          "sha256": "bb5da67d0f47399111719d50ba9edd8dc0187ddfd4819b3d5252bfeb3c683cf8"
+        }
+      ],
+      "actions": "No hosted GitHub Actions runs; local verification only.",
+      "goalScope": "This correction closes only the pinned M3 bridge class-shadowing defect. It does not complete M3 Exit or M0-M12 acceptance.",
+      "ordinaryFullJavaPostClasspathCorrection": {
+        "result": "passed",
+        "runtimeBinarySha256": "ae91ee986a29196d843ef18998e2bec8f39cf593881b6af3161e3c78cac8d473",
+        "runtimeCommand": "--select-launch using the corrected installed Fabric classpath ordering",
+        "serverSource": "/home/nico/.cache/rs-fabric-goal-m1/fabric-installation-fixture",
+        "initialSourceFixtureAttempt": {
+          "result": "safely rejected before server launch",
+          "reason": "an existing frontend jar differed from the current pinned build",
+          "userFixtureModified": false,
+          "verificationLog": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-wrapper.log",
+            "bytes": 4066,
+            "sha256": "10aced07d06a3651e71d465f8d64f8cc7a3f944e9ed6197e035944d99da23b96"
+          }
+        },
+        "isolatedFixture": {
+          "metadata": {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/verification/m1-full-java-bridge-shadow-fixture.json",
+            "bytes": 3042,
+            "sha256": "bb5da67d0f47399111719d50ba9edd8dc0187ddfd4819b3d5252bfeb3c683cf8"
+          },
+          "requiredMinecraftInputsOnly": true,
+          "oldFrontendRemovedFromOwnedCopy": true,
+          "ownedFixtureRemovedAfterRun": true,
+          "userSourceFixturePreserved": true
+        },
+        "report": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/result.json",
+          "bytes": 57152,
+          "sha256": "37c590504fd5c41cfff9fa148bf8f1d3a6d37e5ffbd05eb84be7dcdb3cbac682"
+        },
+        "minecraftVersion": "1.20.1",
+        "fabricLoaderVersion": "0.19.5",
+        "mode": "FULL_JAVA",
+        "protocol": 763,
+        "world": "goal-m3-bridge-shadow-fulljava-20261027",
+        "cycles": 3,
+        "protocolProbeCycles": 3,
+        "protocolLoginChunksPerCycle": [
+          77,
+          77,
+          77
+        ],
+        "serverSideWorldBlock": "minecraft:diamond_block at 512 90 -768; set in cycle 1 and verified after cycles 2 and 3",
+        "duplicateStartRefused": true,
+        "eulaPreservedByteForByte": true,
+        "observerReports": [
+          {
+            "cycle": 1,
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-1.json",
+            "bytes": 1370677,
+            "sha256": "9214ccf5376ccd927f5936f7c373cf38df7596a0bfac9411655259552a29ddfc",
+            "probeMarkerObserved": true
+          },
+          {
+            "cycle": 2,
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-2.json",
+            "bytes": 1343080,
+            "sha256": "528adeaa44f574ac8d2b1217341e5cac1eaa0ada9b6ce51c43af9a4842919a95",
+            "probeMarkerObserved": true
+          },
+          {
+            "cycle": 3,
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/observer-cycles/cycle-3.json",
+            "bytes": 1343988,
+            "sha256": "20a3acfe1d5ce5fc24aeb5397f6dbea90616a7bea819bb3290ed9f783e6bcde1",
+            "probeMarkerObserved": true
+          }
+        ],
+        "cycleLogs": [
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-1.log",
+            "bytes": 11053,
+            "sha256": "1669b8d166f5423c929fb0ba7b181c4510fce57409d57379db7dd43f5b38cc10"
+          },
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-2.log",
+            "bytes": 9550,
+            "sha256": "0a8c98b0a568a15a42cf6c058c6f1e870310f92e96248ff229c08378e293947b"
+          },
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/m1-server-run-3.log",
+            "bytes": 9553,
+            "sha256": "a75902de4b9afe1ddbc943577082acb4e52c8ab3b7edadc13e2b6734aa4973e9"
+          }
+        ],
+        "phase1ProtocolReports": [
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-1.json",
+            "bytes": 14970,
+            "sha256": "090eb0d2fc53078dd20bc33d042b4471cddd661aada874072a15556b49ed0cf9"
+          },
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-2.json",
+            "bytes": 14970,
+            "sha256": "db388d8b65df7c06ee1f1b2bf9c80bd7817af2ae0a49e79db8ef0300ebc2d0a2"
+          },
+          {
+            "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m1-bridge-shadow-20261027/phase1-probes/java-cycle-3.json",
+            "bytes": 14969,
+            "sha256": "167385fa24143687e944ed608af83d6156bbde549cadb7e206a972ee0bdf1233"
+          }
+        ],
+        "fixtureRemoved": true
+      }
+    }
   }
 }
