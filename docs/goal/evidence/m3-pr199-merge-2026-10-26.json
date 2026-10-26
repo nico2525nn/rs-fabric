@@ -1,0 +1,64 @@
+{
+  "recorded_at_utc": "2026-10-26T02:45:46Z",
+  "record_type": "private PR #199 exact-head review and squash-merge record",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "pull_request": 199,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/199",
+    "state": "merged",
+    "draft_at_merge": false,
+    "merged_at_utc": "2026-10-26T02:31:53Z",
+    "hosted_actions_run_count": 0,
+    "check_run_count": 0,
+    "commit_count": 12,
+    "all_commits_use_skip_ci": true
+  },
+  "identities": {
+    "base_ref": "main",
+    "base_commit": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
+    "final_head_commit": "f8b9466541bf8acd9b4806d63acf9d4d0cb08b63",
+    "final_head_tree": "864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2",
+    "merge_commit": "492d81a5f223657860aec5fe2bfead961c2219e2",
+    "merge_tree": "864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2",
+    "merge_tree_equals_reviewed_head_tree": true,
+    "product_source_commit_verified_before_merge": "efd61e9afdf48d3f02d345369982d90bcd273fe5",
+    "product_source_tree_verified_before_merge": "5780064c0989fbce60f4a186e6f9c3825dc962d2"
+  },
+  "independent_strict_reviews": {
+    "count": 2,
+    "reviewed_commit": "f8b9466541bf8acd9b4806d63acf9d4d0cb08b63",
+    "reviewed_tree": "864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2",
+    "actionable_findings": 0,
+    "scores_out_of_10": [
+      9,
+      9
+    ],
+    "merge_gate_satisfied_before_merge": true
+  },
+  "verification": {
+    "product_and_test_source_changed_after_local_verification": false,
+    "post_verification_pr_files": [
+      "docs/goal/BLOCKERS.md",
+      "docs/goal/STATUS.md",
+      "docs/goal/VERIFICATION.md",
+      "docs/goal/evidence/m3-pr199-commit-only-java-owner-restart-junit-xml-2026-10-26.json",
+      "docs/goal/evidence/m3-pr199-java-owner-next-action-2026-10-26.json"
+    ],
+    "local_gate_record": "VERIFICATION.md#pre-merge-exact-source-verification-pr-199-java-owned-commit-only-action-and-recovery-2026-10-26",
+    "integration_log": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-commit-only-java-owner-restart.log",
+      "bytes": 301411,
+      "sha256": "34824801f59b46de0fb03e672a7a4a3fbd581c7ee85c817648ca0ceb2422970b",
+      "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"
+    }
+  },
+  "architecture_scope": {
+    "canonical_plan": "PLAN.md",
+    "plan_changed": false,
+    "java_remains_physical_mca_writer": true,
+    "normal_startup_remains_full_java": true,
+    "m3_exit_complete": false,
+    "m4_m12_complete": false
+  }
+}
