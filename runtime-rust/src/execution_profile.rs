@@ -441,6 +441,28 @@ struct ResolvedLaunch {
     _observer_report_lifetime_lock: Option<std::fs::File>,
 }
 
+#[cfg(feature = "jvm-callback")]
+pub(crate) struct M3EmbeddedFabricLaunch {
+    pub(crate) main_class: String,
+    pub(crate) classpath: String,
+    pub(crate) jvm_args: Vec<String>,
+    pub(crate) program_args: Vec<String>,
+    pub(crate) game_directory: PathBuf,
+    pub(crate) expected_server_bind_address: String,
+    pub(crate) expected_server_port: u16,
+    pub(crate) expected_server_properties_sha256: String,
+    pub(crate) authorized_server_properties_input: Vec<u8>,
+    pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(crate) struct M3EmbeddedFabricLaunchLifetime {
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    _artifact_snapshot: LaunchArtifactSnapshot,
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    _observer_report_lifetime_lock: Option<std::fs::File>,
+}
+
 #[cfg(target_os = "linux")]
 struct Phase8PromotionStartupProbe {
     token: String,
@@ -704,22 +726,10 @@ fn resolve_installed_fabric_server(
     let native_agent_path = Some(runtime_artifact_path("librs-fabric-world-authority.so")?);
     #[cfg(not(target_os = "linux"))]
     let native_agent_path: Option<PathBuf> = None;
-    let mut classpath_entries =
-        std::env::split_paths(std::ffi::OsStr::new(&installation.classpath)).collect::<Vec<_>>();
-    if classpath_entries.len() >= MAX_CLASSPATH_ENTRIES {
-        return Err(format!(
-            "Fabric Installer classpath plus the RS-Fabric bridge exceeds the {}-entry limit",
-            MAX_CLASSPATH_ENTRIES
-        ));
-    }
-    if classpath_entries.contains(&bridge_jar_path) {
-        return Err("Fabric Installer classpath already contains the RS-Fabric bridge".into());
-    }
-    classpath_entries.push(bridge_jar_path);
-    let classpath = std::env::join_paths(classpath_entries)
-        .map_err(|error| format!("cannot encode Fabric installer runtime classpath: {error}"))?
-        .into_string()
-        .map_err(|_| "Fabric installer runtime classpath is not valid UTF-8".to_string())?;
+    let classpath = installed_fabric_classpath_with_pinned_bridge_first(
+        &installation.classpath,
+        &bridge_jar_path,
+    )?;
     let classpath_sha256 = classpath_content_sha256(&classpath)
         .map_err(|error| format!("cannot verify Fabric installer runtime classpath: {error}"))?;
     let config = FabricLaunchConfig {
@@ -756,6 +766,196 @@ fn resolve_installed_fabric_server(
         observer_report_lifetime_lock: Some(observer_report_reservation._lifetime_lock),
     };
     Ok((config, config_bytes, inputs))
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(crate) fn inspect_m3_embedded_fabric_installation(
+    server_directory: &Path,
+) -> Result<M3EmbeddedFabricLaunch, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = server_directory;
+        return Err(
+            "installed M3 player transport currently requires Linux launch snapshots".into(),
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    inspect_m3_embedded_fabric_installation_linux(server_directory)
+}
+
+#[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+fn inspect_m3_embedded_fabric_installation_linux(
+    server_directory: &Path,
+) -> Result<M3EmbeddedFabricLaunch, String> {
+    let metadata = fs::symlink_metadata(server_directory).map_err(|error| {
+        format!(
+            "cannot inspect installed Fabric server directory {}: {error}",
+            server_directory.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "installed Fabric server directory must be a real directory: {}",
+            server_directory.display()
+        ));
+    }
+    let game_directory = server_directory.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve installed Fabric server directory {}: {error}",
+            server_directory.display()
+        )
+    })?;
+    require_eula_acceptance(&game_directory)?;
+    validate_mod_directory_tree(&game_directory.join("mods"))?;
+    let _frontend_mod = fabric_install::require_m3_frontend_mod(&game_directory.join("mods"))?;
+    let resolved = resolve_launch(server_directory)?;
+    if resolved.config.launch_kind != LaunchKind::FabricInstaller {
+        return Err("--m3-player-session requires a Fabric Installer server directory".into());
+    }
+    fabric_install::require_m3_bridge_artifact(&resolved.config.classpath)?;
+    let (expected_server_bind_address, expected_server_port) =
+        validate_m3_player_session_server_properties(&resolved.authorized_server_properties_input)?;
+    let expected_server_properties_sha256 = encode_hex(&resolved.authorized_raw_properties_digest);
+    let fingerprint = resolved.fingerprint.as_ref().ok_or_else(|| {
+        format!(
+            "installed M3 player transport requires a complete Modpack fingerprint: {}",
+            resolved
+                .fingerprint_failure
+                .as_deref()
+                .unwrap_or("fingerprint unavailable")
+        )
+    })?;
+    let observer_agent = &resolved.observer_agent_path;
+    let observer_agent_sha256 = &resolved.observer_agent_sha256;
+    let native_agent = resolved
+        .world_authority_native_agent_path
+        .as_deref()
+        .ok_or_else(|| {
+            "installed M3 player transport requires the Linux world-authority agent".to_string()
+        })?;
+    let native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .ok_or_else(|| "installed M3 player transport has no native-agent digest".to_string())?;
+    let (server_jar, server_jar_sha256) = resolved.pinned_server_jar.as_ref().ok_or_else(|| {
+        "installed M3 player transport requires the pinned server.jar".to_string()
+    })?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+        classpath: &resolved.config.classpath,
+        observer_agent,
+        native_agent,
+        expected_classpath_sha256: &resolved.classpath_content_sha256,
+        expected_observer_sha256: observer_agent_sha256,
+        expected_native_sha256: native_agent_sha256,
+        pinned_server_jar: Some((server_jar, server_jar_sha256)),
+        modpack: Some((&resolved.game_directory.join("mods"), &fingerprint.files)),
+        expected_fabric_api_version: Some(resolved.config.fabric_api_version.as_str()),
+    })?;
+    validate_m3_frontend_launch_snapshot(&artifact_snapshot)?;
+    let jvm_args = jvm_arguments_with_launch_snapshots(&resolved.config, None, &artifact_snapshot)?;
+
+    Ok(M3EmbeddedFabricLaunch {
+        main_class: resolved.config.main_class,
+        classpath: artifact_snapshot.classpath().to_owned(),
+        jvm_args,
+        program_args: resolved.config.program_args,
+        game_directory: resolved.game_directory,
+        expected_server_bind_address,
+        expected_server_port,
+        expected_server_properties_sha256,
+        authorized_server_properties_input: resolved.authorized_server_properties_input,
+        lifetime: M3EmbeddedFabricLaunchLifetime {
+            _artifact_snapshot: artifact_snapshot,
+            _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
+        },
+    })
+}
+
+#[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+fn validate_m3_frontend_launch_snapshot(snapshot: &LaunchArtifactSnapshot) -> Result<(), String> {
+    let mods_directory = snapshot.mods_directory().ok_or_else(|| {
+        "installed M3 player transport launch snapshot has no immutable Mod directory".to_string()
+    })?;
+    fabric_install::require_m3_frontend_mod(mods_directory)?;
+    fabric_install::require_m3_bridge_artifact(snapshot.classpath()).map(|_| ())
+}
+
+pub(crate) fn validate_m3_player_session_server_properties(
+    properties_bytes: &[u8],
+) -> Result<(String, u16), String> {
+    let properties = parse_properties(properties_bytes)?;
+    let server_ip = properties
+        .get("server-ip")?
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| {
+            "--m3-player-session requires server.properties server-ip to be an explicit loopback IP; an empty value binds all interfaces".to_string()
+        })?;
+    let server_ip = server_ip.parse::<IpAddr>().map_err(|error| {
+        format!(
+            "--m3-player-session requires server.properties server-ip to be a literal loopback IP, got {server_ip:?}: {error}"
+        )
+    })?;
+    if !server_ip.is_loopback() {
+        return Err(format!(
+            "--m3-player-session requires a loopback Minecraft server-ip, got {server_ip}"
+        ));
+    }
+    let online_mode = properties
+        .get("online-mode")?
+        .unwrap_or_else(|| "true".to_string());
+    if !online_mode.eq_ignore_ascii_case("false") {
+        return Err("--m3-player-session requires server.properties online-mode=false".to_string());
+    }
+    for key in ["enable-rcon", "enable-query"] {
+        if properties
+            .get(key)?
+            .is_some_and(|value| !value.eq_ignore_ascii_case("false"))
+        {
+            return Err(format!(
+                "--m3-player-session requires server.properties {key}=false to keep auxiliary listeners disabled"
+            ));
+        }
+    }
+    let port = properties
+        .get("server-port")?
+        .unwrap_or_else(|| "25565".to_string())
+        .parse::<u16>()
+        .map_err(|error| {
+            format!("--m3-player-session server.properties server-port is invalid: {error}")
+        })?;
+    if port == 0 {
+        return Err("--m3-player-session server.properties server-port must be non-zero".into());
+    }
+    Ok((server_ip.to_string(), port))
+}
+
+pub(crate) fn verify_m3_player_session_server_properties_snapshot(
+    game_directory: &Path,
+    expected_sha256: &str,
+) -> Result<(), String> {
+    if expected_sha256.len() != 64
+        || !expected_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(
+            "installed M3 server.properties digest is not canonical lowercase SHA-256".into(),
+        );
+    }
+    let properties_path = game_directory.join("server.properties");
+    let bytes = read_regular_file(
+        &properties_path,
+        MAX_PROPERTIES_BYTES,
+        "installed M3 server properties",
+    )?;
+    let actual_sha256 = encode_hex(&Sha256::digest(&bytes));
+    if actual_sha256 != expected_sha256 {
+        return Err(format!(
+            "installed M3 server.properties changed after profile inspection: expected {expected_sha256}, found {actual_sha256}"
+        ));
+    }
+    Ok(())
 }
 
 fn runtime_artifact_path(file_name: &str) -> Result<PathBuf, String> {
@@ -1678,6 +1878,35 @@ fn server_properties_snapshot_with_input(
         authorized_raw_properties_digest,
         expected_server_bind,
     ))
+}
+
+fn installed_fabric_classpath_with_pinned_bridge_first(
+    manifest_classpath: &str,
+    bridge_jar_path: &Path,
+) -> Result<String, String> {
+    let mut classpath_entries =
+        std::env::split_paths(std::ffi::OsStr::new(manifest_classpath)).collect::<Vec<_>>();
+    if classpath_entries.len() >= MAX_CLASSPATH_ENTRIES {
+        return Err(format!(
+            "Fabric Installer classpath plus the RS-Fabric bridge exceeds the {}-entry limit",
+            MAX_CLASSPATH_ENTRIES
+        ));
+    }
+    if classpath_entries
+        .iter()
+        .any(|entry| entry.as_path() == bridge_jar_path)
+    {
+        return Err("Fabric Installer classpath already contains the RS-Fabric bridge".into());
+    }
+
+    // JNI and the M3 Mixin resolve bridge classes through the system classloader, where the
+    // first matching classpath entry wins. Keep the pinned bridge ahead of manifest-controlled
+    // jars so an earlier duplicate cannot shadow the authorized implementation.
+    classpath_entries.insert(0, bridge_jar_path.to_path_buf());
+    std::env::join_paths(classpath_entries)
+        .map_err(|error| format!("cannot encode Fabric installer runtime classpath: {error}"))?
+        .into_string()
+        .map_err(|_| "Fabric installer runtime classpath is not valid UTF-8".to_string())
 }
 
 #[cfg(test)]
@@ -2625,7 +2854,7 @@ fn run_full_java_linux_with_authority(
     let dli_snapshot_path = dli_snapshot.path();
     let jvm_arguments = jvm_arguments_with_launch_snapshots(
         &resolved.config,
-        &dli_snapshot_path,
+        Some(&dli_snapshot_path),
         artifact_snapshot,
     )?;
     if resolved.config.launch_kind == LaunchKind::FabricInstaller {
@@ -2920,15 +3149,9 @@ fn run_full_java_linux_with_authority(
 #[cfg(target_os = "linux")]
 fn jvm_arguments_with_launch_snapshots(
     config: &FabricLaunchConfig,
-    dli_snapshot_path: &Path,
+    dli_snapshot_path: Option<&Path>,
     artifacts: &LaunchArtifactSnapshot,
 ) -> Result<Vec<String>, String> {
-    let snapshot_path = dli_snapshot_path.to_str().ok_or_else(|| {
-        format!(
-            "private Loom config snapshot path is not valid UTF-8: {}",
-            dli_snapshot_path.display()
-        )
-    })?;
     let observer_agent_path = artifacts.observer_agent().to_str().ok_or_else(|| {
         format!(
             "private post-Mixin observer agent snapshot path is not valid UTF-8: {}",
@@ -2959,6 +3182,15 @@ fn jvm_arguments_with_launch_snapshots(
         arguments.push(format!("-Dfabric.modsFolder={mods_directory}"));
         return Ok(arguments);
     }
+    let dli_snapshot_path = dli_snapshot_path.ok_or_else(|| {
+        "Loom launch snapshot path is required for a development launch".to_string()
+    })?;
+    let snapshot_path = dli_snapshot_path.to_str().ok_or_else(|| {
+        format!(
+            "private Loom config snapshot path is not valid UTF-8: {}",
+            dli_snapshot_path.display()
+        )
+    })?;
     let mut matches = 0;
     let mut agent_matches = 0;
     let arguments = config
@@ -3800,12 +4032,13 @@ mod tests {
         authenticated_v2_readiness_manifest, classpath_content_sha256,
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        java_major_version, launch_agent_sha256, require_eula_acceptance, resolve_launch,
-        select_and_launch, select_startup_mode, server_properties_snapshot,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
-        GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
-        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        installed_fabric_classpath_with_pinned_bridge_first, java_major_version,
+        launch_agent_sha256, require_eula_acceptance, resolve_launch, select_and_launch,
+        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
+        validate_launch_config, verify_m3_player_session_server_properties_snapshot,
+        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
+        ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
+        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
     use super::{
@@ -5754,6 +5987,30 @@ mod tests {
             .contains(LOOM_SERVER_LAUNCHER));
     }
 
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_fabric_classpath_puts_the_pinned_bridge_before_manifest_shadow_jars() {
+        let directory = TestDirectory::new("installed-classpath-shadow");
+        let shadow_jar = directory.path().join("manifest-shadow-bridge.jar");
+        let loader_jar = directory.path().join("fabric-loader.jar");
+        let bridge_jar = directory.path().join("rs-fabric-bridge.jar");
+        fs::write(&shadow_jar, b"manifest-controlled classpath entry").unwrap();
+        fs::write(&loader_jar, b"Fabric Loader classpath entry").unwrap();
+        fs::write(&bridge_jar, b"pinned runtime bridge").unwrap();
+
+        let manifest_classpath = std::env::join_paths([&shadow_jar, &loader_jar])
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let runtime_classpath =
+            installed_fabric_classpath_with_pinned_bridge_first(&manifest_classpath, &bridge_jar)
+                .unwrap();
+        let entries =
+            std::env::split_paths(std::ffi::OsStr::new(&runtime_classpath)).collect::<Vec<_>>();
+
+        assert_eq!(entries, [bridge_jar, shadow_jar, loader_jar]);
+    }
+
     #[test]
     fn launch_config_cannot_override_the_readiness_protocol_selected_by_rust() {
         let (_directory, mut config, _) = launch_fixture();
@@ -6328,7 +6585,7 @@ mod tests {
 
         let snapshot_path = snapshot.path();
         let arguments =
-            jvm_arguments_with_launch_snapshots(&config, &snapshot_path, &artifacts).unwrap();
+            jvm_arguments_with_launch_snapshots(&config, Some(&snapshot_path), &artifacts).unwrap();
         assert!(arguments.contains(&format!("-Dfabric.dli.config={}", snapshot_path.display())));
         assert!(arguments.contains(&format!(
             "-javaagent:{}",
@@ -6391,8 +6648,7 @@ mod tests {
         })
         .unwrap();
 
-        let arguments =
-            jvm_arguments_with_launch_snapshots(&config, Path::new("unused"), &artifacts).unwrap();
+        let arguments = jvm_arguments_with_launch_snapshots(&config, None, &artifacts).unwrap();
         let pinned_server_jar = artifacts.pinned_server_jar().unwrap();
         assert!(arguments.contains(&format!(
             "-Dfabric.gameJarPath={}",
@@ -6592,6 +6848,95 @@ mod tests {
         let error = increment_directory_entry_count(&mut count, 2).unwrap_err();
         assert_eq!(count, 2);
         assert_eq!(error, "Modpack exceeds the 2-entry fingerprint limit");
+    }
+
+    #[test]
+    fn m3_installed_profile_requires_loopback_offline_server_properties() {
+        let properties = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-rcon=false\nenable-query=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(properties).unwrap(),
+            ("127.0.0.1".to_string(), 25566)
+        );
+
+        let ipv6 = b"server-ip=::1\nonline-mode=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(ipv6).unwrap(),
+            ("::1".to_string(), 25565)
+        );
+    }
+
+    #[test]
+    fn m3_installed_profile_rejects_unbounded_java_listener_settings() {
+        let cases = [
+            (b"online-mode=false\n".as_slice(), "explicit loopback IP"),
+            (
+                b"server-ip=\nonline-mode=false\n".as_slice(),
+                "explicit loopback IP",
+            ),
+            (
+                b"server-ip=0.0.0.0\nonline-mode=false\n".as_slice(),
+                "loopback Minecraft server-ip",
+            ),
+            (
+                b"server-ip=192.0.2.4\nonline-mode=false\n".as_slice(),
+                "loopback Minecraft server-ip",
+            ),
+            (
+                b"server-ip=localhost\nonline-mode=false\n".as_slice(),
+                "literal loopback IP",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=true\n".as_slice(),
+                "online-mode=false",
+            ),
+            (b"server-ip=127.0.0.1\n".as_slice(), "online-mode=false"),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nenable-rcon=true\n".as_slice(),
+                "enable-rcon=false",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nenable-query=true\n".as_slice(),
+                "enable-query=false",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nserver-port=0\n".as_slice(),
+                "must be non-zero",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nserver-port=bad\n".as_slice(),
+                "server-port is invalid",
+            ),
+        ];
+
+        for (properties, expected_error) in cases {
+            let error =
+                super::validate_m3_player_session_server_properties(properties).unwrap_err();
+            assert!(
+                error.contains(expected_error),
+                "expected {expected_error:?} in {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m3_installed_profile_rechecks_the_exact_server_properties_snapshot() {
+        let directory = TestDirectory::new("execution-profile-test");
+        let properties = directory.path().join("server.properties");
+        let original = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\n";
+        fs::write(&properties, original).unwrap();
+        let expected = encode_hex(&Sha256::digest(original));
+
+        verify_m3_player_session_server_properties_snapshot(directory.path(), &expected).unwrap();
+
+        fs::write(
+            &properties,
+            b"server-ip=0.0.0.0\nserver-port=25566\nonline-mode=false\n",
+        )
+        .unwrap();
+        let error =
+            verify_m3_player_session_server_properties_snapshot(directory.path(), &expected)
+                .unwrap_err();
+        assert!(error.contains("server.properties changed after profile inspection"));
     }
 
     #[cfg(unix)]

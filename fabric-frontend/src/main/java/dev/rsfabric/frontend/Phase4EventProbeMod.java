@@ -167,6 +167,19 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 // Rust-owned time skips the marker-chunk fixture entirely. Player-session
                 // probes still need registry IDs before the smoke client opens its session.
                 M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
+            } else if (Boolean.TRUE.equals(
+                    invokeBridge("isInstalledM3PlayerSessionRuntime", new Class<?>[0]))) {
+                if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
+                    throw new IllegalStateException(
+                            "installed M3 player transport requires Java world dispatch authority");
+                }
+                M3WorldCommitPersistentState.reconcileJavaWorldAuthorityStartup(server);
+                M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
+                System.out.printf(
+                        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=%s level=%s "
+                                + "marker_prepared=false marker_registered=false owner=java%n",
+                        System.getProperty("rsfabric.m3.worldId", "missing"),
+                        server.getSaveProperties().getLevelName());
             } else {
                 if (Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
                     // JavaWorldEmpty deliberately starts with no Rust world-time or block

@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "capturedAtUtc": "2026-10-26T19:47:24Z",
+  "purpose": "PR #206 loopback Java listener review correction; exact-source local verification",
+  "pr": {
+    "number": 206,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/206",
+    "visibility": "private",
+    "state": "OPEN",
+    "draft": true,
+    "baseCommit": "93302cc133c0a1d948178968be5011ffac67712c",
+    "testedProductCommit": "1c79820ec97bc91d7999744ac0eca13706d0f93d",
+    "testedProductTree": "4736bb3a56994083cb848123d1f83d271dca6ab6",
+    "hostedActionsRun": false,
+    "checkRunsAtTestedHead": 0
+  },
+  "workspace": {
+    "worktree": "/home/nico/dev/rs-fabric-m3-production-player-profile",
+    "branch": "goal/m3-production-player-profile",
+    "cacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile",
+    "temporaryDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/tmp",
+    "externalDiskUsed": false,
+    "largeTemporaryArtifactsUnderTmp": false
+  },
+  "planIdentities": {
+    "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "changed": false
+  },
+  "localVerification": {
+    "rustDefault": {
+      "command": "cargo test --manifest-path runtime-rust/Cargo.toml",
+      "result": {
+        "libraryPassed": 310,
+        "libraryIgnored": 1,
+        "libraryFailed": 0,
+        "binaryPassed": 6,
+        "cliGatePassed": 1,
+        "doctestPassed": 1
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/verification/cargo-default-test-r3.log",
+        "bytes": 42032,
+        "sha256": "00669e287a664edaf152d4907299cbd262b98d568e8006fd9719b7dec0ccaa9e"
+      }
+    },
+    "rustDefaultBuild": {
+      "command": "cargo build --manifest-path runtime-rust/Cargo.toml",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/verification/cargo-default-build-r3.log",
+        "bytes": 7169,
+        "sha256": "adb30c7b64f3ae9b56b550d339ce8a7095e49e5a31edb738b95bd3b049486025"
+      }
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
+      "result": {
+        "libraryPassed": 350,
+        "libraryIgnored": 1,
+        "libraryFailed": 0,
+        "binaryPassed": 18,
+        "cliGateTests": 0,
+        "doctestPassed": 1
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/verification/cargo-jvm-callback-test-r3.log",
+        "bytes": 39789,
+        "sha256": "a7a0ba1dd45385ae72e21a9e558afcf16783cf0b62c7e702f38bf4a6c5eec812"
+      }
+    },
+    "rustJvmCallbackBuild": {
+      "command": "cargo build --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
+      "result": "passed",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/verification/cargo-jvm-callback-build-r3.log",
+        "bytes": 72,
+        "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+      }
+    },
+    "gradle": {
+      "command": "./gradlew test build",
+      "java": "OpenJDK 25; Minecraft runtime JDK 17",
+      "result": {
+        "suites": 54,
+        "tests": 378,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/verification/gradle-test-build-r3.log",
+        "bytes": 6637,
+        "sha256": "0c51d338cbbc4632336c6873f678f524455f540295fac14033d44829527e83cb"
+      },
+      "junitManifest": "docs/goal/evidence/m3-installed-fabric-player-session-listener-hardening-junit-2026-10-27.json"
+    },
+    "formatAndHygiene": {
+      "cargoFmt": "cargo fmt --all -- --check: passed",
+      "pythonCompile": "python3 -B -m py_compile scripts/m3-installed-player-session-smoke.py: passed",
+      "gitDiffCheck": "git diff --check: passed"
+    }
+  },
+  "installedMinecraftRun": {
+    "schema": 1,
+    "runtimeCommand": "--m3-player-session",
+    "serverSource": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "fixture": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/fixtures/3578ec55b1f043279270787dd5e20a4f",
+    "world": "rs-fabric-m3-3578ec55b1f043279270787dd5e20a4f",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "rustBind": "127.0.0.1:49833",
+    "javaServerBind": "127.0.0.1:46673",
+    "runtimeExitCode": 0,
+    "markers": [
+      "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY",
+      "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED",
+      "RS_FABRIC_M3_RUST_TRANSPORT_READY",
+      "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE",
+      "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
+    ],
+    "javaServerListener": {
+      "bind": "127.0.0.1:46673",
+      "serverPropertiesSha256": "81d4a0a390b05ee4b4be657f328cce170fe426f0b71e36ada15dc5b9d0f3cb4a",
+      "verifiedByJavaRuntime": true
+    },
+    "rustGrants": 375,
+    "javaAcknowledgements": 375,
+    "completedSessions": 1,
+    "observer": {
+      "capturedClassCount": 4144,
+      "observedMixinMethodCount": 600,
+      "mixinMethodObservationsComplete": true,
+      "probeMarkerObserved": true
+    },
+    "logs": {
+      "runtime": {
+        "path": "runtime.log",
+        "bytes": 22074,
+        "sha256": "4119ee74780b952492d299b4bbba78bd928c56e650870337e165aa0293176650"
+      },
+      "client": {
+        "path": "client.log",
+        "bytes": 241,
+        "sha256": "1feec926535544dede489375cf514e7a6f8bae0ba06920d6ccafeafc68a3e28b"
+      },
+      "observerReport": {
+        "path": "observer-report.json",
+        "bytes": 1430997,
+        "sha256": "19503494a173611919c693f78405aa5df3b088ecd6528049aa6073f309f51df8"
+      }
+    },
+    "buildLogs": null,
+    "scope": "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
+  },
+  "rawEvidence": {
+    "runDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f",
+    "runtimeLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/runtime.log",
+      "bytes": 22074,
+      "sha256": "4119ee74780b952492d299b4bbba78bd928c56e650870337e165aa0293176650"
+    },
+    "clientLog": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/client.log",
+      "bytes": 241,
+      "sha256": "1feec926535544dede489375cf514e7a6f8bae0ba06920d6ccafeafc68a3e28b"
+    },
+    "observerReport": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/observer-report.json",
+      "bytes": 1430997,
+      "sha256": "19503494a173611919c693f78405aa5df3b088ecd6528049aa6073f309f51df8"
+    },
+    "structuredResult": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/result.json",
+      "bytes": 1903,
+      "sha256": "1ea859d8940fa72521ce555a817bdfaab7b3584c2a934e5c87d9f93663157d71"
+    },
+    "junitArchive": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/3578ec55b1f043279270787dd5e20a4f/junit-xml"
+  },
+  "reviewHistory": {
+    "supersededHead": "f516a8d249c6604ce6986260f0959a80f3a992b7",
+    "independentReviewScores": [
+      5,
+      5
+    ],
+    "finding": "The installed Java listener could bind outside loopback and bypass the bounded Rust session path. Corrected by rejecting unsafe server.properties and verifying the actual Minecraft Netty bind before readiness; fresh exact-head reviews remain required.",
+    "currentHeadReviewStatus": "pending two independent exact-head reviews; do not merge"
+  },
+  "scope": [
+    "This proves one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server with both runtime listeners loopback-only.",
+    "Java remains the World Authority; Rust owns no world domain in this profile.",
+    "This does not prove a normal Rust Only/Hybrid selector, Rust-owned production world mutation, broad Mod/Create compatibility, M3 Exit, or M4-M12 acceptance.",
+    "The Protocol 763 client is the Valence smoke client, not the official Mojang client."
+  ]
+}
