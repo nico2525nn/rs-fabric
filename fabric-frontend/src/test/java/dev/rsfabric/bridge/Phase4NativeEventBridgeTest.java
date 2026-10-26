@@ -2,8 +2,11 @@ package dev.rsfabric.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -11,6 +14,27 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class Phase4NativeEventBridgeTest {
+    @Test
+    void installedM3ListenerRequiresTheExactLoopbackEndpoint() throws Exception {
+        InetAddress expected = InetAddress.getByName("127.0.0.1");
+        assertEquals(
+                "127.0.0.1:25566",
+                Phase4NativeEventBridge.requireM3LoopbackBindAddress(
+                        new InetSocketAddress(expected, 25566), expected, 25566));
+        assertThrows(
+                SecurityException.class,
+                () -> Phase4NativeEventBridge.requireM3LoopbackBindAddress(
+                        new InetSocketAddress("0.0.0.0", 25566), expected, 25566));
+        assertThrows(
+                SecurityException.class,
+                () -> Phase4NativeEventBridge.requireM3LoopbackBindAddress(
+                        new InetSocketAddress("192.0.2.10", 25566), expected, 25566));
+        assertThrows(
+                SecurityException.class,
+                () -> Phase4NativeEventBridge.requireM3LoopbackBindAddress(
+                        new InetSocketAddress(expected, 25567), expected, 25566));
+    }
+
     @Test
     void pinnedServerMembersResolveAcrossNamedAndIntermediaryNamespaces() {
         assertEquals("isOnThread", Phase4NativeEventBridge.minecraftServerMethodName(

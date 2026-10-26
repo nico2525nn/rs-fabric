@@ -448,6 +448,9 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) jvm_args: Vec<String>,
     pub(crate) program_args: Vec<String>,
     pub(crate) game_directory: PathBuf,
+    pub(crate) expected_server_bind_address: String,
+    pub(crate) expected_server_port: u16,
+    pub(crate) expected_server_properties_sha256: String,
     pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
 }
 
@@ -821,6 +824,9 @@ fn inspect_m3_embedded_fabric_installation_linux(
     if resolved.config.launch_kind != LaunchKind::FabricInstaller {
         return Err("--m3-player-session requires a Fabric Installer server directory".into());
     }
+    let (expected_server_bind_address, expected_server_port) =
+        validate_m3_player_session_server_properties(&resolved.authorized_server_properties_input)?;
+    let expected_server_properties_sha256 = encode_hex(&resolved.authorized_raw_properties_digest);
     let fingerprint = resolved.fingerprint.as_ref().ok_or_else(|| {
         format!(
             "installed M3 player transport requires a complete Modpack fingerprint: {}",
@@ -864,11 +870,91 @@ fn inspect_m3_embedded_fabric_installation_linux(
         jvm_args,
         program_args: resolved.config.program_args,
         game_directory: resolved.game_directory,
+        expected_server_bind_address,
+        expected_server_port,
+        expected_server_properties_sha256,
         lifetime: M3EmbeddedFabricLaunchLifetime {
             _artifact_snapshot: artifact_snapshot,
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
         },
     })
+}
+
+fn validate_m3_player_session_server_properties(
+    properties_bytes: &[u8],
+) -> Result<(String, u16), String> {
+    let properties = parse_properties(properties_bytes)?;
+    let server_ip = properties
+        .get("server-ip")?
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| {
+            "--m3-player-session requires server.properties server-ip to be an explicit loopback IP; an empty value binds all interfaces".to_string()
+        })?;
+    let server_ip = server_ip.parse::<IpAddr>().map_err(|error| {
+        format!(
+            "--m3-player-session requires server.properties server-ip to be a literal loopback IP, got {server_ip:?}: {error}"
+        )
+    })?;
+    if !server_ip.is_loopback() {
+        return Err(format!(
+            "--m3-player-session requires a loopback Minecraft server-ip, got {server_ip}"
+        ));
+    }
+    let online_mode = properties
+        .get("online-mode")?
+        .unwrap_or_else(|| "true".to_string());
+    if !online_mode.eq_ignore_ascii_case("false") {
+        return Err("--m3-player-session requires server.properties online-mode=false".to_string());
+    }
+    for key in ["enable-rcon", "enable-query"] {
+        if properties
+            .get(key)?
+            .is_some_and(|value| !value.eq_ignore_ascii_case("false"))
+        {
+            return Err(format!(
+                "--m3-player-session requires server.properties {key}=false to keep auxiliary listeners disabled"
+            ));
+        }
+    }
+    let port = properties
+        .get("server-port")?
+        .unwrap_or_else(|| "25565".to_string())
+        .parse::<u16>()
+        .map_err(|error| {
+            format!("--m3-player-session server.properties server-port is invalid: {error}")
+        })?;
+    if port == 0 {
+        return Err("--m3-player-session server.properties server-port must be non-zero".into());
+    }
+    Ok((server_ip.to_string(), port))
+}
+
+pub(crate) fn verify_m3_player_session_server_properties_snapshot(
+    game_directory: &Path,
+    expected_sha256: &str,
+) -> Result<(), String> {
+    if expected_sha256.len() != 64
+        || !expected_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(
+            "installed M3 server.properties digest is not canonical lowercase SHA-256".into(),
+        );
+    }
+    let properties_path = game_directory.join("server.properties");
+    let bytes = read_regular_file(
+        &properties_path,
+        MAX_PROPERTIES_BYTES,
+        "installed M3 server properties",
+    )?;
+    let actual_sha256 = encode_hex(&Sha256::digest(&bytes));
+    if actual_sha256 != expected_sha256 {
+        return Err(format!(
+            "installed M3 server.properties changed after profile inspection: expected {expected_sha256}, found {actual_sha256}"
+        ));
+    }
+    Ok(())
 }
 
 fn runtime_artifact_path(file_name: &str) -> Result<PathBuf, String> {
@@ -3918,7 +4004,8 @@ mod tests {
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
         java_major_version, launch_agent_sha256, require_eula_acceptance, resolve_launch,
         select_and_launch, select_startup_mode, server_properties_snapshot,
-        validate_generated_launch_config, validate_launch_config, FabricLaunchConfig,
+        validate_generated_launch_config, validate_launch_config,
+        verify_m3_player_session_server_properties_snapshot, FabricLaunchConfig,
         GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
         ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
         LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
@@ -6707,6 +6794,95 @@ mod tests {
         let error = increment_directory_entry_count(&mut count, 2).unwrap_err();
         assert_eq!(count, 2);
         assert_eq!(error, "Modpack exceeds the 2-entry fingerprint limit");
+    }
+
+    #[test]
+    fn m3_installed_profile_requires_loopback_offline_server_properties() {
+        let properties = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-rcon=false\nenable-query=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(properties).unwrap(),
+            ("127.0.0.1".to_string(), 25566)
+        );
+
+        let ipv6 = b"server-ip=::1\nonline-mode=false\n";
+        assert_eq!(
+            super::validate_m3_player_session_server_properties(ipv6).unwrap(),
+            ("::1".to_string(), 25565)
+        );
+    }
+
+    #[test]
+    fn m3_installed_profile_rejects_unbounded_java_listener_settings() {
+        let cases = [
+            (b"online-mode=false\n".as_slice(), "explicit loopback IP"),
+            (
+                b"server-ip=\nonline-mode=false\n".as_slice(),
+                "explicit loopback IP",
+            ),
+            (
+                b"server-ip=0.0.0.0\nonline-mode=false\n".as_slice(),
+                "loopback Minecraft server-ip",
+            ),
+            (
+                b"server-ip=192.0.2.4\nonline-mode=false\n".as_slice(),
+                "loopback Minecraft server-ip",
+            ),
+            (
+                b"server-ip=localhost\nonline-mode=false\n".as_slice(),
+                "literal loopback IP",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=true\n".as_slice(),
+                "online-mode=false",
+            ),
+            (b"server-ip=127.0.0.1\n".as_slice(), "online-mode=false"),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nenable-rcon=true\n".as_slice(),
+                "enable-rcon=false",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nenable-query=true\n".as_slice(),
+                "enable-query=false",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nserver-port=0\n".as_slice(),
+                "must be non-zero",
+            ),
+            (
+                b"server-ip=127.0.0.1\nonline-mode=false\nserver-port=bad\n".as_slice(),
+                "server-port is invalid",
+            ),
+        ];
+
+        for (properties, expected_error) in cases {
+            let error =
+                super::validate_m3_player_session_server_properties(properties).unwrap_err();
+            assert!(
+                error.contains(expected_error),
+                "expected {expected_error:?} in {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m3_installed_profile_rechecks_the_exact_server_properties_snapshot() {
+        let directory = TestDirectory::new("execution-profile-test");
+        let properties = directory.path().join("server.properties");
+        let original = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\n";
+        fs::write(&properties, original).unwrap();
+        let expected = encode_hex(&Sha256::digest(original));
+
+        verify_m3_player_session_server_properties_snapshot(directory.path(), &expected).unwrap();
+
+        fs::write(
+            &properties,
+            b"server-ip=0.0.0.0\nserver-port=25566\nonline-mode=false\n",
+        )
+        .unwrap();
+        let error =
+            verify_m3_player_session_server_properties_snapshot(directory.path(), &expected)
+                .unwrap_err();
+        assert!(error.contains("server.properties changed after profile inspection"));
     }
 
     #[cfg(unix)]

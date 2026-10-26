@@ -2118,13 +2118,30 @@ impl JavaCallbackRuntime {
             .unwrap_or_else(|| launch.game_directory.join(".rs-fabric-tmp"));
         ensure_persistent_temporary_directory(&temporary_directory)?;
         let game_directory = launch.game_directory;
+        let expected_server_properties_sha256 = launch.expected_server_properties_sha256;
+        let mut jvm_args = launch.jvm_args;
+        jvm_args.extend([
+            format!(
+                "-Drsfabric.m3.expectedJavaServerBindAddress={}",
+                launch.expected_server_bind_address
+            ),
+            format!(
+                "-Drsfabric.m3.expectedJavaServerPort={}",
+                launch.expected_server_port
+            ),
+            format!(
+                "-Drsfabric.m3.expectedServerPropertiesSha256={}",
+                expected_server_properties_sha256
+            ),
+        ]);
         let config_bytes = serde_json::to_vec(&serde_json::json!({
             "launchKind": "fabric-installer",
             "mainClass": launch.main_class,
             "classpath": launch.classpath,
-            "jvmArgs": launch.jvm_args,
+            "jvmArgs": jvm_args,
             "programArgs": launch.program_args,
             "workingDirectory": game_directory.clone(),
+            "m3ServerPropertiesSha256": expected_server_properties_sha256,
         }))
         .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
         let probes = EmbeddedFabricProbes {
@@ -2276,6 +2293,19 @@ impl JavaCallbackRuntime {
         }
         let config: serde_json::Value = serde_json::from_slice(config_bytes)
             .map_err(|error| format!("invalid embedded Fabric launch config: {error}"))?;
+        let m3_server_properties_sha256 = config
+            .get("m3ServerPropertiesSha256")
+            .and_then(serde_json::Value::as_str)
+            .map(ToOwned::to_owned);
+        if m3_player_session_runtime_probe && m3_server_properties_sha256.is_none() {
+            return Err("installed M3 launch has no inspected server.properties digest".into());
+        }
+        if !m3_player_session_runtime_probe && m3_server_properties_sha256.is_some() {
+            return Err(
+                "server.properties digest is only valid for the isolated installed M3 profile"
+                    .into(),
+            );
+        }
         let main_class = config
             .get("mainClass")
             .and_then(serde_json::Value::as_str)
@@ -2653,6 +2683,12 @@ impl JavaCallbackRuntime {
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
+        if let Some(expected_sha256) = m3_server_properties_sha256.as_deref() {
+            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                &game_directory,
+                expected_sha256,
+            )?;
+        }
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
         let (world_name, _world_root) =
@@ -2796,6 +2832,12 @@ impl JavaCallbackRuntime {
                 .map_err(|error| {
                     format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
                 })?;
+        }
+        if let Some(expected_sha256) = m3_server_properties_sha256.as_deref() {
+            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                &game_directory,
+                expected_sha256,
+            )?;
         }
         start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 

@@ -1846,6 +1846,7 @@ fn preflight_m3_player_session(
     embedded_command_requested: bool,
 ) -> Result<Option<M3PlayerSessionConfig>, String> {
     if matches!(command, RuntimeCommand::M3InstalledPlayerSession(_)) {
+        reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
         let mixed_test_option = env::vars_os().any(|(name, _)| {
             name.to_string_lossy().starts_with("RS_FABRIC_PHASE4_")
                 || name.to_string_lossy().starts_with("RS_FABRIC_M3_")
@@ -1932,6 +1933,18 @@ fn preflight_m3_player_session(
     }))
 }
 
+#[cfg(feature = "jvm-callback")]
+fn reject_ambient_jvm_option_variables(mut is_set: impl FnMut(&str) -> bool) -> Result<(), String> {
+    for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
+        if is_set(name) {
+            return Err(format!(
+                "--m3-player-session rejects ambient {name} because it can override the verified JVM launch"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn network_settings() -> NetworkSettings {
     try_network_settings().unwrap_or_else(|error| panic!("invalid network configuration: {error}"))
 }
@@ -1982,7 +1995,7 @@ mod tests {
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
         m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
         parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
-        M3FailureRecoveryAction, Phase4SmokeMode,
+        reject_ambient_jvm_option_variables, M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -2013,6 +2026,17 @@ mod tests {
             settings.address,
             "127.0.0.1:25566".parse::<SocketAddr>().unwrap()
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_m3_profile_rejects_ambient_jvm_option_overrides() {
+        assert!(reject_ambient_jvm_option_variables(|_| false).is_ok());
+        for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
+            let error =
+                reject_ambient_jvm_option_variables(|candidate| candidate == name).unwrap_err();
+            assert!(error.contains(name));
+        }
     }
 
     #[test]

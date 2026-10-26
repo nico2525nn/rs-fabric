@@ -24,6 +24,7 @@ TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY"
 SESSION_COMPLETE = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE"
 PROFILE_COMPLETE = "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
 OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
+JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 
 
 def sha256(path):
@@ -221,6 +222,7 @@ def main():
     while java_port == rust_port:
         java_port = reserve_port()
     install_fixture(source, fixture, frontend_jar, java_port, run_id)
+    java_server_properties_sha256 = sha256(fixture / "server.properties")
     environment.update(
         {
             "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
@@ -239,7 +241,12 @@ def main():
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-        wait_for_markers(process, runtime_log, [WORLD_READY, TRANSPORT_READY], timeout=900)
+        wait_for_markers(
+            process,
+            runtime_log,
+            [WORLD_READY, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+            timeout=900,
+        )
 
         with client_log.open("wb") as log:
             subprocess.run(
@@ -285,6 +292,18 @@ def main():
             )
         if "marker_prepared=false marker_registered=false owner=java" not in output:
             raise RuntimeError("installed profile did not prove marker-free Java world ownership")
+        java_listener_lines = [
+            line for line in output.splitlines() if line.startswith(JAVA_LISTENER_VERIFIED)
+        ]
+        expected_java_bind = f"127.0.0.1:{java_port}"
+        expected_properties_sha256 = java_server_properties_sha256
+        if len(java_listener_lines) != 1 or (
+            f"bind={expected_java_bind}" not in java_listener_lines[0]
+            or f"properties_sha256={expected_properties_sha256}" not in java_listener_lines[0]
+        ):
+            raise RuntimeError(
+                "installed profile did not verify the exact loopback Java listener and server.properties snapshot"
+            )
         if "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=" not in output or (
             "rust_owned_domain_mask=0 java_owned_domain_mask=2047" not in output
         ):
@@ -346,7 +365,12 @@ def main():
             "rustBind": f"127.0.0.1:{rust_port}",
             "javaServerBind": f"127.0.0.1:{java_port}",
             "runtimeExitCode": status,
-            "markers": [WORLD_READY, TRANSPORT_READY, SESSION_COMPLETE, PROFILE_COMPLETE],
+            "markers": [WORLD_READY, JAVA_LISTENER_VERIFIED, TRANSPORT_READY, SESSION_COMPLETE, PROFILE_COMPLETE],
+            "javaServerListener": {
+                "bind": expected_java_bind,
+                "serverPropertiesSha256": expected_properties_sha256,
+                "verifiedByJavaRuntime": True,
+            },
             "rustGrants": int(tick_summary.group(1)),
             "javaAcknowledgements": int(tick_summary.group(2)),
             "completedSessions": len(completed_sessions),

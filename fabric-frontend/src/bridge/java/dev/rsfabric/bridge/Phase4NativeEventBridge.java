@@ -6,8 +6,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -30,6 +34,12 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_PLAYER_SESSION_RUNTIME_PROPERTY = "rsfabric.m3.playerSessionRuntime";
+    private static final String M3_EXPECTED_JAVA_BIND_ADDRESS_PROPERTY =
+            "rsfabric.m3.expectedJavaServerBindAddress";
+    private static final String M3_EXPECTED_JAVA_BIND_PORT_PROPERTY = "rsfabric.m3.expectedJavaServerPort";
+    private static final String M3_EXPECTED_SERVER_PROPERTIES_SHA256_PROPERTY =
+            "rsfabric.m3.expectedServerPropertiesSha256";
     private static final String NAMED_DEDICATED_SERVER_CLASS =
             "net.minecraft.server.dedicated.MinecraftDedicatedServer";
     private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net.minecraft.class_3176";
@@ -1510,6 +1520,14 @@ public final class Phase4NativeEventBridge {
     public static void serverStarted(Object server) {
         minecraftServerRuntimeClass(server);
         requireServerLifecycleThread(server);
+        if (Boolean.getBoolean(M3_PLAYER_SESSION_RUNTIME_PROPERTY)) {
+            String propertiesSha256 = requireM3ExpectedServerPropertiesSha256();
+            String bind = requireM3PlayerSessionJavaListener(server);
+            System.out.printf(
+                    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED bind=%s properties_sha256=%s%n",
+                    bind,
+                    propertiesSha256);
+        }
         Object capturedServer = SERVER.get();
         Thread capturedThread = SERVER_THREAD.get();
         if (capturedServer == null && capturedThread == null) {
@@ -1532,6 +1550,106 @@ public final class Phase4NativeEventBridge {
                 server.getClass().getName(),
                 System.identityHashCode(server));
         onServerStarted(server);
+    }
+
+    private static String requireM3PlayerSessionJavaListener(Object server) {
+        String runtimeClassName = minecraftServerRuntimeClass(server);
+        if (!NAMED_DEDICATED_SERVER_CLASS.equals(runtimeClassName)
+                && !INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(runtimeClassName)) {
+            throw new SecurityException("installed M3 profile received an unexpected Minecraft server class");
+        }
+        ClassLoader knotLoader = server.getClass().getClassLoader();
+        if (knotLoader == null
+                || !"net.fabricmc.loader.impl.launch.knot.KnotClassLoader".equals(knotLoader.getClass().getName())) {
+            throw new SecurityException("installed M3 server listener is not owned by the active Fabric Knot loader");
+        }
+        String expectedAddressText = System.getProperty(M3_EXPECTED_JAVA_BIND_ADDRESS_PROPERTY);
+        if (expectedAddressText == null || !expectedAddressText.matches("[0-9a-fA-F:.]+")) {
+            throw new SecurityException("installed M3 profile has no literal expected Java bind address");
+        }
+        int expectedPort;
+        try {
+            expectedPort = Integer.parseInt(System.getProperty(M3_EXPECTED_JAVA_BIND_PORT_PROPERTY, ""));
+        } catch (NumberFormatException error) {
+            throw new SecurityException("installed M3 profile has no valid expected Java server port", error);
+        }
+        if (expectedPort < 1 || expectedPort > 65535) {
+            throw new SecurityException("installed M3 profile expected Java server port is outside 1..65535");
+        }
+
+        try {
+            InetAddress expectedAddress = InetAddress.getByName(expectedAddressText);
+            if (!expectedAddress.isLoopbackAddress()) {
+                throw new SecurityException("installed M3 profile expected Java bind address is not loopback");
+            }
+            String networkIoMethod = minecraftServerMethodName(
+                    runtimeClassName, "getNetworkIo", "method_3787");
+            Object networkIo = server.getClass().getMethod(networkIoMethod).invoke(server);
+            boolean intermediary = INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(runtimeClassName);
+            String expectedNetworkIoClass = intermediary
+                    ? "net.minecraft.class_3242"
+                    : "net.minecraft.server.ServerNetworkIo";
+            if (networkIo == null
+                    || !expectedNetworkIoClass.equals(networkIo.getClass().getName())
+                    || networkIo.getClass().getClassLoader() != knotLoader) {
+                throw new SecurityException("Minecraft returned an unexpected ServerNetworkIo identity");
+            }
+            Class<?> networkIoType = Class.forName(expectedNetworkIoClass, false, knotLoader);
+            Field channelsField = networkIoType.getDeclaredField(intermediary ? "field_14106" : "channels");
+            if (!List.class.isAssignableFrom(channelsField.getType()) || !channelsField.trySetAccessible()) {
+                throw new SecurityException("pinned ServerNetworkIo channel list is inaccessible or changed type");
+            }
+            Object channelList = channelsField.get(networkIo);
+            if (!(channelList instanceof List<?> channels) || channels.size() != 1) {
+                throw new SecurityException("Minecraft server must retain exactly one listener in the bounded M3 profile");
+            }
+            Object bindFuture = channels.get(0);
+            Class<?> channelFutureType = Class.forName("io.netty.channel.ChannelFuture", false, knotLoader);
+            if (!channelFutureType.isInstance(bindFuture)
+                    || bindFuture.getClass().getClassLoader() != knotLoader
+                    || !(Boolean) channelFutureType.getMethod("isDone").invoke(bindFuture)
+                    || !(Boolean) channelFutureType.getMethod("isSuccess").invoke(bindFuture)
+                    || channelFutureType.getMethod("cause").invoke(bindFuture) != null) {
+                throw new SecurityException("Minecraft server listener bind did not complete successfully");
+            }
+            Object channel = channelFutureType.getMethod("channel").invoke(bindFuture);
+            if (channel == null
+                    || !List.of(
+                                    "io.netty.channel.socket.nio.NioServerSocketChannel",
+                                    "io.netty.channel.epoll.EpollServerSocketChannel")
+                            .contains(channel.getClass().getName())
+                    || channel.getClass().getClassLoader() != knotLoader) {
+                throw new SecurityException("Minecraft retained an unexpected server listener channel");
+            }
+            Object localAddress = channel.getClass().getMethod("localAddress").invoke(channel);
+            return requireM3LoopbackBindAddress(localAddress, expectedAddress, expectedPort);
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("cannot verify the installed Minecraft listener", error.getCause());
+        } catch (ReflectiveOperationException | IOException error) {
+            throw new IllegalStateException("cannot verify the installed Minecraft listener", error);
+        }
+    }
+
+    private static String requireM3ExpectedServerPropertiesSha256() {
+        String expected = System.getProperty(M3_EXPECTED_SERVER_PROPERTIES_SHA256_PROPERTY);
+        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
+            throw new SecurityException("installed M3 profile has no valid server.properties digest");
+        }
+        return expected;
+    }
+
+    static String requireM3LoopbackBindAddress(Object localAddress, InetAddress expectedAddress, int expectedPort) {
+        if (!(localAddress instanceof InetSocketAddress bind)
+                || bind.isUnresolved()
+                || bind.getAddress() == null
+                || !bind.getAddress().isLoopbackAddress()
+                || !bind.getAddress().equals(expectedAddress)
+                || bind.getPort() != expectedPort) {
+            throw new SecurityException(
+                    "Minecraft listener does not match the authorized loopback endpoint: actual="
+                            + localAddress + " expected=" + expectedAddress + ":" + expectedPort);
+        }
+        return bind.getAddress().getHostAddress() + ":" + bind.getPort();
     }
 
     public static void serverStopped(Object server) {
