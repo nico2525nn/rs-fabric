@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T01:51:11Z`.
+Updated: `2026-10-26T02:21:24Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -15,13 +15,13 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Evidence scope and remaining gaps
 
-- Private Draft PR #199 is a bounded, opt-in Overworld player-action path. Product commit `588e69946951407f140eeab881ddec2558b28184` / tree `3ff79215b28e6fadcb8b1cdf0d7ef85db64c5dae` extends schema 6 with receipt-owner provenance and retains the monotonic revision while restoring no Rust cells after Java takes ownership. Its exact local Minecraft run forces the N+1 region write, crashes before participant promotion, quarantines the one-revision-old checkpoint before Rust restore, writes and forces Stone under Java ownership, commits the real Protocol 763 player's next Java-owned action as durable revision 3, then restarts the same world and reads back Air while Rust authority remains unavailable. See [the exact-source verification](VERIFICATION.md) and [structured evidence](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
+- Private Draft PR #199 is a bounded, opt-in Overworld player-action path. Product commit `efd61e9afdf48d3f02d345369982d90bcd273fe5` / tree `5780064c0989fbce60f4a186e6f9c3825dc962d2` extends schema 6 with receipt-owner provenance, retains the monotonic revision while restoring no Rust cells after Java takes ownership, and allows durable commit-only mode to invalidate the empty Rust map before a Java-owned write. Its exact local Minecraft run forces the N+1 region write, crashes before participant promotion, quarantines the one-revision-old checkpoint before Rust restore, writes and forces Stone under Java ownership, commits the real Protocol 763 player's next Java-owned action as durable revision 3 while Rust player-action mutation is disabled, then restarts the same world and reads back Air while Rust authority remains unavailable. See [the exact-source verification](VERIFICATION.md) and [structured evidence](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
 - Java remains the physical `.mca` writer and ordinary startup remains Full Java. The Protocol 763 Valence fixture is not the official Mojang client. This slice does not prove the full M3 Exit matrix, general Rust Only/Hybrid world ownership, broad Fabric/Mixin/Create compatibility, or any M4–M12 acceptance.
 
 ## In progress
 
-- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `3030c927a3fdc492732d2883657d10a552ea0aee`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. The current local product source `588e69946951407f140eeab881ddec2558b28184` addresses those findings and extends the live restart test through a second Java-owned player mutation and third same-world restart. The verified product commit, verification JSON, 54-report JUnit manifest, and progress ledger are committed and pushed on this dedicated branch. GitHub confirms the private PR remains Draft with no status checks or workflow runs. The final pushed PR head will be checked again and used for both fresh independent reviews; earlier reviews apply only to superseded heads.
-- The verification/evidence ledger is pushed on the dedicated branch. Reconfirm the private Draft PR's final head/tree and zero Actions runs, then obtain two fresh independent strict reviews of that exact head. Keep the PR Draft and do not merge until both reviews report zero actionable findings.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `f3cb15b5eb33f18c0acf0eb5cd96d47ee272d235`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. Product fix `efd61e9afdf48d3f02d345369982d90bcd273fe5` addresses the durable commit-only Java-write defect and adds a live restart scenario with Rust player-action mutation disabled. The current-source build, test, and Minecraft evidence is recorded in the linked verification JSON and fresh 54-report JUnit manifest. Publish the product and ledger commits, then confirm the private PR's exact head/tree and no Actions before reviews; earlier reviews apply only to superseded heads.
+- PR #199 remains Draft. Two fresh independent strict reviews must cover the same exact pushed head and report zero actionable findings before merge.
 
 ## Blockers / risks
 
@@ -31,12 +31,12 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Tests on current head
 
-- Product source `588e69946951407f140eeab881ddec2558b28184` passed formatting, Python compilation, Python Phase 4 (148), Rust default (338 library + 15 binary + doctest), Rust `jvm-callback` (303 library + 4 binary + CLI gate + doctest), and Gradle/JUnit (363 tests / 54 suites; 0 failures/errors/skips). Real Minecraft/Fabric/Protocol 763 integration ended at `M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK`; the exact 301,405-byte integration log SHA-256 is `0889f38c2de11a9e8f555d74e15440fb61293e786d6c30b6e7ec97d4bfc91d4f`. Full report hashes are in [the JUnit manifest](evidence/m3-pr199-java-owner-next-action-junit-xml-2026-10-26.json) and the [structured run record](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
+- Product source `efd61e9afdf48d3f02d345369982d90bcd273fe5` passed formatting, Python compilation, Python Phase 4 (149), Rust default (304 library + 4 binary + CLI gate + doctest; 1 existing ignored), Rust `jvm-callback` (339 library + 15 binary + doctest; 1 existing ignored), and Gradle/JUnit (363 tests / 54 suites; 0 failures/errors/skips, including 22 `M3WorldCommitPersistentStateTest` tests). Real Minecraft/Fabric/Protocol 763 integration ended at `M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK`; commit-only mode completed the Java-owned revision-3 action and same-world restart. The exact 301,411-byte integration log SHA-256 is `34824801f59b46de0fb03e672a7a4a3fbd581c7ee85c817648ca0ceb2422970b`. Full current-run report hashes are in [the JUnit manifest](evidence/m3-pr199-commit-only-java-owner-restart-junit-xml-2026-10-26.json) and [the structured run record](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
 - Hosted Actions were not dispatched; every PR commit uses `[skip ci]`. Two fresh exact-head strict reviews are required after push; no merge is authorized before both pass.
 
 ## Next three executable actions
 
-1. Push the product and verification-ledger commits; confirm GitHub shows the private Draft PR at the exact source/tree and no hosted Actions run.
+1. Publish the committed product fix and updated verification ledger; confirm GitHub shows the private Draft PR at the exact head/tree and no hosted Actions run, then obtain the two fresh reviews.
 2. Obtain two independent strict reviews of that same pushed head; fix every finding, rerun affected local gates, push the correction, and repeat both reviews on the corrected head.
 3. Merge only after both reviews find zero actionable defects; then continue every remaining M3 Exit condition and M4–M12 in dependency order without closing the Goal.
 
@@ -45,6 +45,7 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 - Local and remote main are `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; this worktree is dedicated to PR #199. The root's untracked `PLAN2.md` and `plan.md` are user-owned and must remain untouched.
 - The 22:27 UTC worktree audit found 16 registered worktrees under `/home/nico/dev`, 14 dirty across 289 status entries and 2 clean; `git worktree prune --dry-run --verbose` reported no stale entries. The root main tree had exactly its two untracked user-owned plan files; unrelated dirty Phase 8/POC worktrees were preserved. The PR worktree and all caches stayed on the internal filesystem.
 - After copying all 54 JUnit XML reports into the persistent evidence cache, `cargo clean` removed 4,669 files / 4.3 GiB from the task Cargo target. Gradle `clean` removed the task build; scoped cleanup removed its 61 MB project `.gradle`, 351 MB phase4 run worlds, temp/pycache, failed retry logs, and generated zero-byte frontend log. The 518 MB task Gradle user cache remains under `/home/nico/dev/rs-fabric-cache` for subsequent local verification. Internal free space rose to 44 GiB. No external disk or large `/tmp` output was used.
+- After the commit-only rerun and exact JUnit archive, Cargo `clean` removed 4,061 files / 5.4 GiB; Gradle `clean` removed the 8,098,678-byte frontend build; scoped cleanup removed the 60,370,922-byte project `.gradle`, 6,372,044-byte Python cache, and 28,600-byte task temp directory. Measured free space increased by 5,314,236,416 bytes (29,248,229,376 to 34,562,465,792). The 531,864,918-byte Gradle user cache and 81,240-byte JUnit archive remain under `/home/nico/dev/rs-fabric-cache`. Cleanup record: `/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/commit-only-java-owner-cleanup-2026-10-26.json`, SHA-256 `8b096f564d6ca004ea6b52411ed7236ac3ac0168670f083ea3035e7150fec506`. No external disk or large `/tmp` output was used.
 - Build output, Cargo targets, Gradle caches, logs, and `TMPDIR` belong under `/home/nico/dev/rs-fabric-cache`; never put large task output under `/tmp`.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
