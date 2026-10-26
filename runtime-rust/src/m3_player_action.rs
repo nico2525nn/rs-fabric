@@ -263,6 +263,8 @@ pub struct M3PlayerActionTracker {
     pending: Option<PendingAction>,
     pending_world_receipt: Option<PendingAction>,
     require_world_receipt: bool,
+    accepted_world_receipts: u64,
+    maximum_operation_count: Option<u64>,
     failed: bool,
 }
 
@@ -277,6 +279,35 @@ impl M3PlayerActionTracker {
         result: M3PlayerActionResult,
         require_world_receipt: bool,
     ) -> Result<Self, String> {
+        Self::new_with_operation_limit(world_id, epoch, result, require_world_receipt, None)
+    }
+
+    pub fn new_with_world_receipt_limit(
+        world_id: Uuid,
+        epoch: Uuid,
+        result: M3PlayerActionResult,
+        require_world_receipt: bool,
+        maximum_operation_count: u64,
+    ) -> Result<Self, String> {
+        if maximum_operation_count == 0 {
+            return Err("M3 player-action operation limit must be positive".into());
+        }
+        Self::new_with_operation_limit(
+            world_id,
+            epoch,
+            result,
+            require_world_receipt,
+            Some(maximum_operation_count),
+        )
+    }
+
+    fn new_with_operation_limit(
+        world_id: Uuid,
+        epoch: Uuid,
+        result: M3PlayerActionResult,
+        require_world_receipt: bool,
+        maximum_operation_count: Option<u64>,
+    ) -> Result<Self, String> {
         if world_id.is_nil() || epoch.is_nil() {
             return Err("M3 player-action transaction requires non-nil world and epoch IDs".into());
         }
@@ -288,6 +319,8 @@ impl M3PlayerActionTracker {
             pending: None,
             pending_world_receipt: None,
             require_world_receipt,
+            accepted_world_receipts: 0,
+            maximum_operation_count,
             failed: false,
         })
     }
@@ -322,6 +355,13 @@ impl M3PlayerActionTracker {
                 let operation_sequence = self
                     .next_operation_sequence
                     .ok_or_else(|| "M3 player-action operation sequence exhausted".to_owned())?;
+                if self
+                    .maximum_operation_count
+                    .is_some_and(|maximum| operation_sequence > maximum)
+                {
+                    self.failed = true;
+                    return Err("M3 player-action exceeded its configured operation limit".into());
+                }
                 self.next_operation_sequence = operation_sequence.checked_add(1);
                 let deadline = now
                     .checked_add(MAX_PLAYER_ACTION_AGE)
@@ -448,7 +488,16 @@ impl M3PlayerActionTracker {
             );
         }
         self.pending_world_receipt = None;
+        let Some(accepted_world_receipts) = self.accepted_world_receipts.checked_add(1) else {
+            self.failed = true;
+            return Err("M3 player-action world receipt counter exhausted".into());
+        };
+        self.accepted_world_receipts = accepted_world_receipts;
         Ok(())
+    }
+
+    pub fn accepted_world_receipts(&self) -> u64 {
+        self.accepted_world_receipts
     }
 
     fn permit(
@@ -770,8 +819,71 @@ mod tests {
             0,
         );
 
+        assert_eq!(tracker.accepted_world_receipts(), 0);
         tracker.confirm_world_snapshot(&snapshot).unwrap();
+        assert_eq!(tracker.accepted_world_receipts(), 1);
         assert!(tracker.confirm_world_snapshot(&snapshot).is_err());
+        assert_eq!(tracker.accepted_world_receipts(), 1);
+    }
+
+    #[test]
+    fn enforces_operation_limit_after_accepting_the_exact_world_receipt() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(1);
+        let epoch = Uuid::from_u128(2);
+        let player = Uuid::from_u128(3);
+        let position = BlockPos::new(-16, 70, 32);
+        let mut tracker = M3PlayerActionTracker::new_with_world_receipt_limit(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            true,
+            1,
+        )
+        .unwrap();
+        let start = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 33),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 34),
+                now + Duration::from_millis(100),
+            )
+            .unwrap()
+            .unwrap();
+        let snapshot = receipt_snapshot(
+            world_id,
+            epoch,
+            player,
+            position,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            start.packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass",
+            "minecraft:air",
+            0,
+        );
+
+        tracker.confirm_world_snapshot(&snapshot).unwrap();
+        assert_eq!(tracker.accepted_world_receipts(), 1);
+        assert!(tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 35),
+                now + Duration::from_millis(200),
+            )
+            .unwrap_err()
+            .contains("operation limit"));
     }
 
     #[test]
