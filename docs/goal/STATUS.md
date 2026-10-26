@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T00:07:55Z`.
+Updated: `2026-10-26T01:47:36Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -15,13 +15,13 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Evidence scope and remaining gaps
 
-- Private Draft PR #199 is a bounded, opt-in Overworld player-action path. Product commit `e6edc047811e2bec4eaa9c3bf2a1a867950a3962` / tree `44f6bfaf574d716c04dcf2e3ed2a90d02b3621d9` extends schema 6 with receipt-owner provenance and fixes the two exact-head 4/10 reviews' authority findings. Its live run forces the N+1 region write, crashes before participant promotion, quarantines the one-revision-old Rust checkpoint before Rust baseline restoration, invalidates the Rust authority map, writes Stone to the latest receipt cell under Java ownership, and verifies a second same-world restart preserves Stone while Rust authority remains unavailable.
+- Private Draft PR #199 is a bounded, opt-in Overworld player-action path. Product commit `588e69946951407f140eeab881ddec2558b28184` / tree `3ff79215b28e6fadcb8b1cdf0d7ef85db64c5dae` extends schema 6 with receipt-owner provenance and retains the monotonic revision while restoring no Rust cells after Java takes ownership. Its exact local Minecraft run forces the N+1 region write, crashes before participant promotion, quarantines the one-revision-old checkpoint before Rust restore, writes and forces Stone under Java ownership, commits the real Protocol 763 player's next Java-owned action as durable revision 3, then restarts the same world and reads back Air while Rust authority remains unavailable. See [the exact-source verification](VERIFICATION.md) and [structured evidence](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
 - Java remains the physical `.mca` writer and ordinary startup remains Full Java. The Protocol 763 Valence fixture is not the official Mojang client. This slice does not prove the full M3 Exit matrix, general Rust Only/Hybrid world ownership, broad Fabric/Mixin/Create compatibility, or any M4–M12 acceptance.
 
 ## In progress
 
-- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. The earlier pushed head `21903807f3740d6a16b0ec228a001ba63d036f2b` received two independent 4/10 reviews; neither is approval for the updated source. The revision-one Java-provenance, stale Java receipt after handoff, and N+1 checkpoint-divergence findings have been corrected and verified locally. The current product commit is `e6edc047811e2bec4eaa9c3bf2a1a867950a3962`; evidence is in `VERIFICATION.md` and `evidence/m3-pr199-java-owner-quarantine-2026-10-26.json`.
-- Commit and push the verification ledger, confirm the private Draft PR's exact head, then obtain two fresh independent strict reviews of that exact pushed head. Keep the PR Draft and do not merge until both reviews return zero actionable findings.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `3030c927a3fdc492732d2883657d10a552ea0aee`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. The current local product source `588e69946951407f140eeab881ddec2558b28184` addresses those findings and extends the live restart test through a second Java-owned player mutation and third same-world restart. The product commit is recorded locally; current verification JSON/JUnit hashes and the status/verification ledger are prepared locally for the documentation commit before pushing the exact Draft PR head.
+- After the ledger commit, push the branch, verify private/base/head/tree and zero hosted workflow runs, then obtain two fresh independent strict reviews of that exact pushed head. Keep the PR Draft and do not merge until both reviews report zero actionable findings.
 
 ## Blockers / risks
 
@@ -31,14 +31,14 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Tests on current head
 
-- Product commit `e6edc047811e2bec4eaa9c3bf2a1a867950a3962` passed Rust formatting, Rust default/`jvm-callback` suites, Gradle/JUnit 361 tests across 54 suites, Python 148, and the real Minecraft N+1 crash → Java-owner quarantine → latest-receipt Stone fallback → second same-world restart scenario. The integration log is 263,845 bytes, SHA-256 `188fbae3b9e3a77c56fc858617d813fabffb230badcedd597c12c6670efefa7d`; the Python log is 740 bytes, SHA-256 `7af4fdbea27f8f62fa2a69a6475ab4c80aad3cf2af637efee8173d533f35ac1e`. Exact commands and all JUnit report hashes are in `VERIFICATION.md` and [the structured evidence](evidence/m3-pr199-java-owner-quarantine-2026-10-26.json).
-- Hosted Actions were skipped; every PR commit uses `[skip ci]`. Fresh exact-head strict reviews are pending; no merge is authorized before both pass.
+- Product source `588e69946951407f140eeab881ddec2558b28184` passed formatting, Python compilation, Python Phase 4 (148), Rust default (338 library + 15 binary + doctest), Rust `jvm-callback` (303 library + 4 binary + CLI gate + doctest), and Gradle/JUnit (363 tests / 54 suites; 0 failures/errors/skips). Real Minecraft/Fabric/Protocol 763 integration ended at `M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK`; the exact 301,405-byte integration log SHA-256 is `0889f38c2de11a9e8f555d74e15440fb61293e786d6c30b6e7ec97d4bfc91d4f`. Full report hashes are in [the JUnit manifest](evidence/m3-pr199-java-owner-next-action-junit-xml-2026-10-26.json) and the [structured run record](evidence/m3-pr199-java-owner-next-action-2026-10-26.json).
+- Hosted Actions were not dispatched; every PR commit uses `[skip ci]`. Two fresh exact-head strict reviews are required after push; no merge is authorized before both pass.
 
 ## Next three executable actions
 
-1. Verify the evidence/ledger push against GitHub's base/head, private/Draft state, and absence of Actions runs.
-2. Re-review the exact pushed head independently twice; fix every finding, rerun the affected local gates, and repeat both reviews on the corrected head.
-3. Merge only after both exact-head reviews find zero actionable defects, then continue every remaining M3 Exit criterion and M4–M12 in dependency order.
+1. Push the product and verification-ledger commits; confirm GitHub shows the private Draft PR at the exact source/tree and no hosted Actions run.
+2. Obtain two independent strict reviews of that same pushed head; fix every finding, rerun affected local gates, push the correction, and repeat both reviews on the corrected head.
+3. Merge only after both reviews find zero actionable defects; then continue every remaining M3 Exit condition and M4–M12 in dependency order without closing the Goal.
 
 ## Recovery notes
 

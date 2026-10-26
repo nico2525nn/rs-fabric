@@ -1,0 +1,149 @@
+{
+  "recorded_at_utc": "2026-10-26T01:47:36Z",
+  "record_type": "exact-source local verification checkpoint; exact pushed-head reviews pending",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private",
+    "pull_request": 199,
+    "pull_request_state": "open draft at verification; old pushed head 3030c927a3fdc492732d2883657d10a552ea0aee before this verified source was pushed",
+    "hosted_actions_dispatched": false
+  },
+  "source": {
+    "branch": "goal/m3-multicell-authority",
+    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority",
+    "base_commit": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
+    "verified_product_commit": "588e69946951407f140eeab881ddec2558b28184",
+    "verified_product_tree": "3ff79215b28e6fadcb8b1cdf0d7ef85db64c5dae",
+    "commit_ci_directive": "[skip ci]"
+  },
+  "review_findings_addressed": [
+    "Java-owned recovery restores only the monotonic durable world revision into Rust; it leaves the Rust cell map empty/incomplete and the authority checkpoint invalidated.",
+    "The first Java-owned pending receipt keeps committed owner UNKNOWN until promotion, avoiding a false committed-Java claim before a durable receipt exists.",
+    "Startup validates checkpoint world UUID and complete flag before sending it to Rust for restore.",
+    "After a Java-owned restart, the live Protocol 763 client performs the next actual block action, forces receipt revision 3, and a further restart loads Air while Rust authority remains unavailable.",
+    "Smoke validation now binds every observed block-update packet ID and state ID to the exact position and owner-reload phase; repeated same-state notifications are accepted only in the Java-owner reload path with complete per-packet evidence."
+  ],
+  "architecture": {
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "execution_plan": "docs/goal/MASTER_PLAN.md",
+    "execution_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false
+  },
+  "verification": {
+    "host": "Linux x86_64",
+    "gradle_build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
+    "minecraft_runtime_jdk": "OpenJDK 17.0.20.1 at /home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2",
+    "minecraft": "1.20.1",
+    "fabric_loader": "0.19.5",
+    "fabric_api": "0.92.12+1.20.1",
+    "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/phase4-cargo-target",
+    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+    "static_checks": {
+      "cargo_format": "cargo fmt --all -- --check; passed",
+      "python_compile": "python3 -B -m py_compile scripts/phase1-smoke.py scripts/phase4-smoke.py scripts/test_phase4_smoke.py; passed",
+      "python_compile_output": "no bytecode artifacts retained",
+      "patch_hygiene": "git diff --check; passed"
+    },
+    "python_phase4": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "result": "148 tests passed",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-final.log",
+      "bytes": 740,
+      "sha256": "5ac3a392c159fa830d38c44641c82c61d341a4f44545c9f919e5534f40b24e25"
+    },
+    "gradle_and_junit": {
+      "integrated_command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery",
+      "result": "Both Gradle stages succeeded; 363 tests across 54 JUnit XML suites; zero failures, errors, or skips.",
+      "focused_suite": "M3WorldCommitPersistentStateTest: 20 tests passed",
+      "junit_manifest": "docs/goal/evidence/m3-pr199-java-owner-next-action-junit-xml-2026-10-26.json",
+      "junit_manifest_sha256": "1b90b2334167c19e42eb0f920a130d57d1da47c039a5760914f9d11db40ad419",
+      "junit_xml_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/junit-xml-pr199-java-owner-next-action-2026-10-26 (54 exact reports; per-file SHA-256 values in manifest)"
+    },
+    "rust": {
+      "default": {
+        "library_passed": 338,
+        "library_ignored_existing": 1,
+        "binary_passed": 15,
+        "cli_gate_passed": 0,
+        "doctest_passed": 1
+      },
+      "jvm_callback": {
+        "library_passed": 303,
+        "library_ignored_existing": 1,
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "doctest_passed": 1
+      }
+    },
+    "live_minecraft": {
+      "command": "env RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority RS_FABRIC_JDK17_HOME=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery",
+      "exit_code": 0,
+      "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "client": "Protocol 763 Valence test-client harness; not the official Mojang client",
+      "crash_boundary": "Process exit 76 after forcing the exact N+1 MCA region file/directory and before participant promotion.",
+      "recovery": "Restart promoted the forced revision-2 receipt while detecting the stale revision-1 Rust checkpoint. It persisted Java ownership and an empty checkpoint before baseline restoration, invalidated Rust authority, wrote and forced/read back Stone at the Java receipt target, then restarted the same world and executed one actual Java-owned Protocol 763 player break. Revision 3 was forced with an Air result and durable receipt. A further same-world restart loaded the revision-3 Air state with an empty Rust checkpoint and Rust authority unavailable.",
+      "world_id": "c8311ae0-3b94-4a8d-b044-bef41753c9d2",
+      "revision_2_receipt": {
+        "sequence": 349,
+        "revision": 2,
+        "position": [
+          16,
+          65,
+          0
+        ],
+        "after": "minecraft:air",
+        "digest": "c3017988e1437ea612432fffeeba826ba5a5cb43983a23a651b677638a81bc3a"
+      },
+      "java_owned_player_action": {
+        "sequence": 349,
+        "revision": 3,
+        "position": [
+          15,
+          66,
+          0
+        ],
+        "before": "minecraft:glass",
+        "after": "minecraft:air",
+        "durable": true,
+        "digest": "75493e5c1777ee28d3787da677d9a09bc7b8d7dfa259d877eaedc2cd5d429972"
+      },
+      "final_restart_marker": "RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED revision=3 position=BlockPos{x=15, y=66, z=0} block=minecraft:air state_id=0 checkpoint_empty=true rust_authority_available=false loaded=true exact_player=true",
+      "final_client_packets": "At exact position (15,66,0), two Protocol 763 Block Update packets were observed; both packet_id=10 and state_id=0. The final Java-owner validator checks both IDs/states and rejects mixed or malformed observations.",
+      "scenario_markers": [
+        "M3_PLAYER_ACTION_DURABLE_RELOAD_STATE_VERIFIED phase=region-write-reload",
+        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED revision=2 reason=checkpoint-revision-mismatch future_owner=java",
+        "RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_TARGET_READY receipt_revision=2",
+        "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=c8311ae0-3b94-4a8d-b044-bef41753c9d2 sequence=349 revision=3",
+        "M3_PLAYER_ACTION_DURABLE_RELOAD_STATE_VERIFIED phase=java-fallback-final-reload",
+        "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK"
+      ],
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-java-owner-next-action-final-verified3.log",
+      "bytes": 301405,
+      "sha256": "0889f38c2de11a9e8f555d74e15440fb61293e786d6c30b6e7ec97d4bfc91d4f"
+    }
+  },
+  "scope_and_limits": {
+    "proven": "Bounded opt-in M3 Java-owner quarantine and monotonic revision recovery, with one real Java-owned Protocol 763 player mutation, forced revision-3 receipt, and subsequent same-world restart/readback.",
+    "java_remains_physical_region_writer": true,
+    "ordinary_startup_remains_full_java": true,
+    "not_proven": [
+      "production Rust region writes",
+      "ordinary Rust Only or Hybrid selection",
+      "complete M3 Exit authority, compatibility, durability, and fault matrix",
+      "official Mojang client compatibility",
+      "broad Fabric/Mixin/Create compatibility",
+      "M4-M12 acceptance"
+    ],
+    "goal_remains_active": true
+  },
+  "workspace": {
+    "main_not_modified": true,
+    "root_user_owned_PLAN2_and_plan_preserved": true,
+    "external_disk_used": false,
+    "large_task_output_in_tmp": false,
+    "cache_and_build_outputs": "kept under /home/nico/dev/rs-fabric-cache"
+  }
+}
