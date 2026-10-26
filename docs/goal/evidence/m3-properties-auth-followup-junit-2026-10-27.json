@@ -498,7 +498,7 @@
     }
   ],
   "sourceTree": "43616c88e5ca3904403f2f6d9bbc9a25bcf40411",
-  "finalHarnessCommit": "8be2c29f4e8687e2cb81250aa0840afd5d6b132a",
-  "finalHarnessTree": "526fed329174544555b5ba19d2c19052d6c6bfb2",
-  "scopeNote": "Gradle ran on sourceCommit; finalHarnessCommit changes Python smoke scripts and their cleanup helper/test only, with no Java or Gradle source changes."
+  "finalHarnessCommit": "70efa6af8deaf1abd1d94b07ebe605bda57fb566",
+  "finalHarnessTree": "b4600d3684a52aad892332d9da2cdddea2ca6a10",
+  "scopeNote": "The 54 Gradle/JUnit reports were generated from sourceCommit/sourceTree c1d47102/43616c88. After that source, 8be2c29f adds only Python smoke-process cleanup handling/tests, and 70efa6af adds only the Python installed-fixture cleanup regression. finalHarnessCommit/tree identify the latest Python smoke/test source; neither changes Java or Gradle sources, so the JUnit XML remains evidence for sourceCommit/sourceTree."
 }

@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-10-26T21:06:28Z",
+  "capturedAtUtc": "2026-10-26T21:42:06Z",
   "pr": 206,
   "repositoryVisibility": "private",
   "branch": "goal/m3-production-player-profile",
-  "reviewedProductCommit": "70efa6af8deaf1abd1d94b07ebe605bda57fb566",
-  "reviewedProductTree": "b4600d3684a52aad892332d9da2cdddea2ca6a10",
+  "reviewedProductCommit": "abbced4a484348e407cfa3ab43103f50c2ad118c",
+  "reviewedProductTree": "7e90514d37abb6ece47479c998befe3ae972dafe",
   "rustAndGradleVerificationCommit": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
   "rustAndGradleVerificationTree": "43616c88e5ca3904403f2f6d9bbc9a25bcf40411",
-  "changesAfterRustAndGradleVerification": "8be2c29f4e8687e2cb81250aa0840afd5d6b132a adds the shared smoke-process cleanup helper, its three-case regression test, and use of the helper in both Python smoke scripts. 70efa6af8deaf1abd1d94b07ebe605bda57fb566 adds a reproducible failure-after-fixture-copy regression through the installed smoke main/finally path. These commits change only Python smoke/test files; Rust, Java, Gradle, and frontend artifact sources remain unchanged.",
+  "changesAfterRustAndGradleVerification": "Commit abbced4a484348e407cfa3ab43103f50c2ad118c binds M3 pre-bind authorization to pinned SHA-256 values for the reviewed frontend Mod and Java bridge, repeats those checks on the immutable launch snapshot, and adds a valid compiled no-op Mixin regression that fails before JVM creation and proves the external listener port remains available. No Java or Gradle source changed. The clean Gradle rebuild regenerated the pinned frontend and bridge artifacts byte-for-byte. Updated Rust suites, M3 real-server smoke, standalone Full Java smoke, and ordinary Full Java selector smoke were run locally.",
   "baseMainCommit": "93302cc133c0a1d948178968be5011ffac67712c",
   "actions": "not run; verification was performed locally on the internal disk",
   "correctedFindings": [
@@ -16,7 +16,8 @@
     "The M3 smoke requires the authorized properties snapshot marker to precede Minecraft’s actual Starting Minecraft server on line, and checks that line uses the expected loopback endpoint.",
     "The installed M3 smoke cleanup boundary is covered by committed test scripts/test_m3_installed_fixture_cleanup.py. It injects a properties-hash failure after install_fixture and before Java launch through the actual main/finally path, then asserts that the marker-owned fixture directory is absent.",
     "Both smoke scripts now share race-safe terminate-and-reap logic. Three injected child-process cases cover exit before SIGTERM, exit between wait timeout and SIGKILL, and survival through the force-kill timeout.",
-    "The standalone Full Java smoke removes and verifies its fixture before writing the report; fixtureRemovedBeforeReport is derived from the observed filesystem state."
+    "The standalone Full Java smoke removes and verifies its fixture before writing the report; fixtureRemovedBeforeReport is derived from the observed filesystem state.",
+    "A valid class file and required Mixin name do not prove that the pre-bind override is present. The runtime now accepts only the exact reviewed frontend Mod SHA-256 3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68 and authorization bridge SHA-256 832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022; it checks the installed artifact before JVM creation and rechecks the sealed Mod/classpath snapshot. A Java 17-compiled no-op @Mixin fixture is rejected before JVM startup; the test also rebinds the external endpoint after process exit to prove no listener was left open."
   ],
   "verification": {
     "rustDefaultTests": {
@@ -182,11 +183,321 @@
       "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-fixture-cleanup-test-final.log",
       "bytes": 98,
       "sha256": "c3dc4ce80790d0a5a68dcff2d3009be59564c24dfe01144e0f6b50051e539cc3"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-default-pinned-test.log",
+      "bytes": 43313,
+      "sha256": "e52564fb5e88caa07e93ac7ab9c493a068ed76bb3ad48bfce8fd71d9944fd17a"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-jvm-full-test.log",
+      "bytes": 41061,
+      "sha256": "1c5431ca45ad6cd2cec46e24eb8024163cba32de642893b2296bf19a6e312d46"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-default-pinned-build-final.log",
+      "bytes": 8167,
+      "sha256": "9a159c865c35f6b5f5cff3da3e5bce75ee516f30648dd7c29fedef62d45702d4"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-jvm-pinned-build-final.log",
+      "bytes": 72,
+      "sha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/gradle-clean-test-build-final.log",
+      "bytes": 7796,
+      "sha256": "5760468dd831de011ae1d11037d7031fd59f2014aafbd10b2a0aace0fd93979b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/rust-m3-pinned-artifact-unit-tests.log",
+      "bytes": 19220,
+      "sha256": "1bf56d7f6f324032fb2c2c67ee9dd3bb99887a9df5c7e225e3a720af3a56dd88"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/rust-m3-noop-prebind-test.log",
+      "bytes": 547,
+      "sha256": "d2c10b67d2784a1579226f7c18a12e3207de9a33de135371ec5a566e30b1b985"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-runtime-pinned-final.log",
+      "bytes": 229,
+      "sha256": "5f60c1854253784234533c98fd8769036c29de8cfa0b3c4b48c18bbedb3282ae"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/759f2514c45d444d8d81ad9f637ab333/result.json",
+      "bytes": 2045,
+      "sha256": "b30a8bc959f80b22a6dafce5b0635a812c2bf7ed3b285a8b00da8108184c0a5f"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/759f2514c45d444d8d81ad9f637ab333/runtime.log",
+      "bytes": 22819,
+      "sha256": "511480f878207e0d1121a190b669d4665461e1b043574e6dc79aef3dada59bf0"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/759f2514c45d444d8d81ad9f637ab333/client.log",
+      "bytes": 244,
+      "sha256": "df7643a0bbd99b7bfa75824936ca2c7b2a3d6dcbb5462d6554997a4ae2ec6120"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/759f2514c45d444d8d81ad9f637ab333/observer-report.json",
+      "bytes": 1406469,
+      "sha256": "fe21db3abefcbd754370aa1e9770993631bd7a58c335d8b7e37aff2ce437d8f2"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-full-java-compat-pinned-final.log",
+      "bytes": 239,
+      "sha256": "8324ae2456d2a851951acf65960948d858a7f8e3b359411d398c58f3840be41b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/full-java-mixin/reports/275f032d93de474d8b2aae78b03b645d.json",
+      "bytes": 796,
+      "sha256": "58bc7a721ff4556aabf508ebdcd63963cad8c53cca8fdbe475a1136383f1744b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/full-java-mixin/logs/275f032d93de474d8b2aae78b03b645d.log",
+      "bytes": 7395,
+      "sha256": "d29dc706ceb3f7efbd0e3483a7889a574f268bb82010b31d5d92cc0dc4f8ef87"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-full-java-current-runtime.log",
+      "bytes": 2509,
+      "sha256": "9e2a8b5f2679ae56915950532b70aae52881dbe461545ba460ed885fed3587a1"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-full-java-current-runtime-report.json",
+      "bytes": 3175,
+      "sha256": "5a2b02766d1005378bd4ee3a2ec41ae384bda268f5a165b5ebfdda70530ab838"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-1.log",
+      "bytes": 10513,
+      "sha256": "81244daf3c4c0701becc1c2c66599a59c0bce4d5d36ceaedceb39a851d98e54b"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-2.log",
+      "bytes": 9196,
+      "sha256": "e8ff3a91cbe120a7455981fa9f3a0eb78d113376938ae915fe9cfce3ddc1d305"
+    },
+    {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-3.log",
+      "bytes": 9066,
+      "sha256": "c73c6d9325a1e1485ee900b6c445b7c97e9fb8858e7a185fca4a3f6a1fde1b93"
     }
   ],
   "securityAndCompatibilityScope": [
     "The network guarantee covers the one vanilla Minecraft ServerNetworkIo listener plus vanilla RCON/query being disabled. Java mods are trusted executable code and may open their own sockets; no process-wide firewall, network namespace, or arbitrary-mod socket isolation is claimed.",
     "This evidence covers one offline Protocol 763 Valence test client and the pinned Minecraft 1.20.1/Fabric Loader 0.19.5 environment. It does not prove official Mojang account authentication, arbitrary Mod/Create compatibility, Rust world mutation, M3 Exit, or M4-M12 acceptance."
   ],
-  "prStatus": "Draft; two independent strict reviews of the final pushed source-and-evidence head are required before merge."
+  "prStatus": "Draft; two independent strict reviews of the final pushed source-and-evidence head are required before merge.",
+  "previousInstalledMinecraftSmoke": {
+    "result": "passed",
+    "runId": "5fafcc0272624420ae08d64fba251788",
+    "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/5fafcc0272624420ae08d64fba251788/result.json",
+    "resultSha256": "a38e7aadf2460a51e078fe9f45d90da3823d9903813e51233eb6a3bdbd2601ba",
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "rustBind": "127.0.0.1:54769",
+    "javaServerBind": "127.0.0.1:49929",
+    "serverPropertiesSha256": "0943b808e3337e21f9c80604be877dfe46cf3491995b8fa0bd52976d470d7138",
+    "mixinSnapshotMarkerLine": 62,
+    "minecraftBindLine": 72,
+    "listenerVerificationLine": 116,
+    "snapshotMarkerBeforeBind": true,
+    "rustGrants": 374,
+    "javaAcknowledgements": 374,
+    "completedSessions": 1,
+    "observedMixinMethods": 596,
+    "mixinMethodObservationsComplete": true,
+    "rustOwnedDomainMask": 0,
+    "javaOwnedDomainMask": 2047,
+    "runtimeExitCode": 0,
+    "fixtureRemoved": true,
+    "runtimeLogSha256": "3e2fa4ac53951bb827f66372e4261858c2ce90e6c7ef66adf05a498d3f7739fe",
+    "clientLogSha256": "d0c7d889775171e5291c64511f9e7bed4a0e50655f628da820efc4abc217bb79",
+    "observerReportSha256": "415a8f95643381d2c4f3d0bf4c13b4993adeba5fd14442104c7febbdd092fb1f"
+  },
+  "previousStandaloneFullJavaSmoke": {
+    "result": "passed",
+    "runId": "f7b5e1d33c764e5c84903856b7adfebc",
+    "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/full-java-mixin/reports/f7b5e1d33c764e5c84903856b7adfebc.json",
+    "resultSha256": "b2987c49f40484e08b7341b534a8794ac49eda163121a030e98d31a33f112c22",
+    "javaMode": "standalone-full-java",
+    "runtimeBridgeOnSystemClasspath": false,
+    "m3TickGate": false,
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "listener": "127.0.0.1:56839",
+    "exitCode": 0,
+    "fixtureRemovedBeforeReport": true,
+    "fixtureAbsentAtFinalCensus": true,
+    "logSha256": "faf61dc2bc664ecb9f03dd1ab748ac279aefd8bda5653b21ebc8b4d6488c41c7",
+    "rawLogPath": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/full-java-mixin/logs/f7b5e1d33c764e5c84903856b7adfebc.log"
+  },
+  "pinnedArtifactVerificationCommit": "abbced4a484348e407cfa3ab43103f50c2ad118c",
+  "pinnedArtifactVerificationTree": "7e90514d37abb6ece47479c998befe3ae972dafe",
+  "pinnedArtifactFollowup": {
+    "productCommit": "abbced4a484348e407cfa3ab43103f50c2ad118c",
+    "productTree": "7e90514d37abb6ece47479c998befe3ae972dafe",
+    "baseMainCommit": "93302cc133c0a1d948178968be5011ffac67712c",
+    "frontendMod": {
+      "path": "fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
+      "sha256": "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68",
+      "bytes": 349458,
+      "pinLocation": "runtime-rust/src/execution_profile/fabric_install.rs"
+    },
+    "authorizationBridge": {
+      "path": "fabric-frontend/build/libs/rs-fabric-bridge.jar",
+      "sha256": "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022",
+      "bytes": 102207,
+      "pinLocation": "runtime-rust/src/execution_profile/fabric_install.rs"
+    },
+    "noopMixinRegression": {
+      "source": "runtime-rust/src/execution_profile/testdata/M3ServerPropertiesSnapshotMixin.java",
+      "compiledClass": "runtime-rust/src/execution_profile/testdata/M3ServerPropertiesSnapshotMixin.class",
+      "compiledClassSha256": "6dfcf84ce2b098c4757aecbccb0a2c0814436ab003023b7ca7c3f7dae6aad6c9",
+      "fixtureProperties": "server-ip=0.0.0.0; server-port=45679; online-mode=false",
+      "result": "passed; valid no-op Mixin rejected before JVM creation; startup markers absent; external endpoint could be rebound after process exit",
+      "fullJvmSuiteIncludes": "tests/m3_prebind_artifact.rs::noop_m3_properties_mixin_is_rejected_before_jvm_and_listener_bind",
+      "targetedLog": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/rust-m3-noop-prebind-test.log"
+    },
+    "runtimeValidation": "The installed artifact is checked during preflight; the pinned frontend Mod and bridge are checked again against the immutable launch snapshot before JVM launch.",
+    "verification": {
+      "rustDefault": {
+        "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml",
+        "result": "passed",
+        "libraryTestsPassed": 310,
+        "libraryTestsIgnored": 1,
+        "binaryTestsPassed": 6,
+        "cliIntegrationTestsPassed": 1,
+        "docTestsPassed": 1,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-default-pinned-test.log"
+      },
+      "rustJvmCallback": {
+        "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
+        "result": "passed",
+        "libraryTestsPassed": 357,
+        "libraryTestsIgnored": 1,
+        "binaryTestsPassed": 18,
+        "m3PrebindIntegrationTestsPassed": 1,
+        "docTestsPassed": 1,
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-jvm-full-test.log"
+      },
+      "rustBuilds": {
+        "default": {
+          "result": "passed",
+          "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-default-pinned-build-final.log"
+        },
+        "jvmCallback": {
+          "result": "passed",
+          "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/cargo-jvm-pinned-build-final.log"
+        },
+        "jvmCallbackRuntimeSha256": "b4995d496d368d749e12b5a3d1dda6366cfcfb49f3e9b6c97b58399acb1a512f"
+      },
+      "gradleCleanTestBuild": {
+        "result": "passed",
+        "actionableTasks": 55,
+        "junitTests": 382,
+        "junitSuites": 54,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "frontendModSha256": "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68",
+        "bridgeSha256": "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022",
+        "javaSourcesUnchangedSince": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
+        "log": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/gradle-clean-test-build-final.log",
+        "junitInventory": "docs/goal/evidence/m3-properties-auth-followup-junit-2026-10-27.json"
+      },
+      "formatting": {
+        "cargoFmt": "cargo fmt --all -- --check passed",
+        "gitDiffCheck": "git diff --check passed before source commit"
+      }
+    },
+    "installedMinecraftSmoke": {
+      "result": "passed",
+      "runId": "759f2514c45d444d8d81ad9f637ab333",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/759f2514c45d444d8d81ad9f637ab333/result.json",
+      "resultSha256": "b30a8bc959f80b22a6dafce5b0635a812c2bf7ed3b285a8b00da8108184c0a5f",
+      "runtimeBinarySha256": "b4995d496d368d749e12b5a3d1dda6366cfcfb49f3e9b6c97b58399acb1a512f",
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "rustBind": "127.0.0.1:45089",
+      "javaServerBind": "127.0.0.1:39443",
+      "serverPropertiesSha256": "4136e44a0949f9d044ca6b3c8034664de58461e66e87727ad0baa65f485f4d54",
+      "snapshotMarkerLine": 62,
+      "minecraftBindLine": 72,
+      "javaListenerVerificationLine": 116,
+      "snapshotMarkerBeforeBind": true,
+      "rustGrants": 379,
+      "javaAcknowledgements": 379,
+      "completedSessions": 1,
+      "observedMixinMethods": 596,
+      "mixinMethodObservationsComplete": true,
+      "rustOwnedDomainMask": 0,
+      "javaOwnedDomainMask": 2047,
+      "runtimeExitCode": 0,
+      "fixtureRemoved": true,
+      "runtimeLogSha256": "511480f878207e0d1121a190b669d4665461e1b043574e6dc79aef3dada59bf0",
+      "clientLogSha256": "df7643a0bbd99b7bfa75824936ca2c7b2a3d6dcbb5462d6554997a4ae2ec6120",
+      "observerReportSha256": "fe21db3abefcbd754370aa1e9770993631bd7a58c335d8b7e37aff2ce437d8f2",
+      "verificationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-installed-runtime-pinned-final.log"
+    },
+    "standaloneFullJavaSmoke": {
+      "result": "passed",
+      "runId": "275f032d93de474d8b2aae78b03b645d",
+      "resultJson": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/full-java-mixin/reports/275f032d93de474d8b2aae78b03b645d.json",
+      "resultSha256": "58bc7a721ff4556aabf508ebdcd63963cad8c53cca8fdbe475a1136383f1744b",
+      "javaMode": "standalone-full-java",
+      "runtimeBridgeOnSystemClasspath": false,
+      "m3TickGate": false,
+      "minecraftVersion": "1.20.1",
+      "fabricLoaderVersion": "0.19.5",
+      "listener": "127.0.0.1:39549",
+      "exitCode": 0,
+      "fixtureRemovedBeforeReport": true,
+      "logSha256": "d29dc706ceb3f7efbd0e3483a7889a574f268bb82010b31d5d92cc0dc4f8ef87",
+      "verificationLog": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m3-full-java-compat-pinned-final.log"
+    },
+    "ordinaryFullJavaRuntimeSmoke": {
+      "result": "passed",
+      "report": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-full-java-current-runtime-report.json",
+      "reportSha256": "5a2b02766d1005378bd4ee3a2ec41ae384bda268f5a165b5ebfdda70530ab838",
+      "runtimeBinarySha256": "b4995d496d368d749e12b5a3d1dda6366cfcfb49f3e9b6c97b58399acb1a512f",
+      "frontendModSha256": "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68",
+      "mode": "FULL_JAVA",
+      "minecraftVersion": "1.20.1",
+      "protocol": 763,
+      "fabricLoaderVersion": "0.19.5",
+      "world": "m3-pinned-fulljava-20261027",
+      "cycles": 3,
+      "serverSideWorldBlock": "minecraft:diamond_block at 512 90 -768; written during cycle 1 and verified after cycles 2 and 3",
+      "duplicateStartRefused": true,
+      "eulaPreservedByteForByte": true,
+      "copiedFixtureRemovedAfterVerification": true,
+      "wrapperLog": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-full-java-current-runtime.log",
+      "wrapperLogSha256": "9e2a8b5f2679ae56915950532b70aae52881dbe461545ba460ed885fed3587a1",
+      "cycleLogs": [
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-1.log",
+          "sha256": "81244daf3c4c0701becc1c2c66599a59c0bce4d5d36ceaedceb39a851d98e54b"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-2.log",
+          "sha256": "e8ff3a91cbe120a7455981fa9f3a0eb78d113376938ae915fe9cfce3ddc1d305"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-production-player-profile/evidence/m3-properties-auth-followup/verification/m1-server-run-3.log",
+          "sha256": "c73c6d9325a1e1485ee900b6c445b7c97e9fb8858e7a185fca4a3f6a1fde1b93"
+        }
+      ]
+    },
+    "internalCleanup": {
+      "isolatedM3FixtureRemoved": true,
+      "standaloneFullJavaFixtureRemoved": true,
+      "ordinaryFullJavaCopiedFixtureRemoved": true,
+      "externalDiskUsed": false,
+      "largeTemporaryFilesInTmp": false
+    },
+    "goalScope": "This follow-up closes only the pinned-artifact/no-op-Mixin pre-bind review finding for the bounded M3 installed-server profile. It does not close M3 Exit or M0-M12 acceptance."
+  }
 }
