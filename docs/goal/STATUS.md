@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T04:59:16Z`.
+Updated: `2026-10-26T11:16:03Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -15,7 +15,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 - `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; the root's user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 - After documentation PR #200 merged, the exact merged source `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803` passed the local schema-6 cross-target regression: two Protocol 763 actions at adjacent cells committed as durable revisions 1 and 2, the two-cell checkpoint restored, and both positions reloaded as Air in the same Minecraft world. Gradle/JUnit (363), Python Phase 4 (149), Rust default/JNI feature suites, formatting and diff checks passed. [Structured evidence](evidence/m3-schema6-cross-target-revalidation-2026-10-26.json) records exact identities, commands, limits, and local log hashes.
 - Private PR [#201](https://github.com/nico2525nn/rs-fabric/pull/201) merged at `2026-10-26T03:39:12Z` as `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`. It records the schema-6 regression and post-merge audit; it did not change the M3 ownership architecture.
-- Product source commit `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c` locally passed Gradle clean test/build (365 JUnit tests / 54 suites), Python Phase 4 (151), Rust default and `jvm-callback` suites, rustfmt, and real Minecraft 1.20.1 / Fabric / Protocol 763 runtime-disable and same-world reload verification. The exact evidence is in [the structured run record](evidence/m3-pr202-runtime-disable-handoff-2026-10-26.json); generated JUnit report hashes are in [the report inventory](evidence/m3-pr202-gradle-junit-manifest-2026-10-26.json).
+- Historical PR #202 source checkpoint `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c` passed Gradle clean test/build (365 JUnit tests / 54 suites), Python Phase 4 (151), Rust default and `jvm-callback` suites, rustfmt, and real Minecraft 1.20.1 / Fabric / Protocol 763 runtime-disable and same-world reload verification. The exact evidence is in [the original structured run record](evidence/m3-pr202-runtime-disable-handoff-2026-10-26.json); generated JUnit report hashes are in [the original report inventory](evidence/m3-pr202-gradle-junit-manifest-2026-10-26.json). The current PR #202 candidate extends that checkpoint and is recorded below.
+- PR #202's current product/test source is pushed as `6352ed5c3e66e20fecf96648d6da50f4d5413238` / tree `5be5898482886cd3cb65c3c668fbbd075c21874c`, based on unchanged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`. Local verification passed Gradle `clean test build` (370 tests / 54 suites), Rust default (305 library + 4 binary + 1 CLI integration + 1 doctest; one existing ignored), Rust `jvm-callback` (341 library + 15 binary + 1 doctest; one existing ignored), Python Phase 1 / Phase 4 (43 / 160), formatting, compilation, and diff checks. Seven Minecraft 1.20.1 / Fabric / Protocol 763 cases passed, covering two startup-disabled handoffs, JavaWorldAuthority player action, revision restart continuity, and participant-force/readback/Rust-invalidation faults. Complete log hashes and all 54 JUnit report hashes are in [the exact-source evidence](evidence/m3-pr202-final-exact-source-2026-10-26.json) and [JUnit inventory](evidence/m3-pr202-final-junit-2026-10-26.json).
 
 ## Evidence scope and remaining gaps
 
@@ -25,8 +26,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 ## In progress
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
-- This product follow-up uses the dedicated branch/worktree listed above and is based directly on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. It fixes the bypass where disabling durable player-action commits at runtime made persisted Rust-owned cells appear untracked to Java's block-write guard. A real post-ACK Java setter now proves durable owner/checkpoint transfer and Rust-map invalidation before its forced Stone write; a same-world restart proves Java ownership persists and Rust authority remains unavailable. Ordinary startup stays Full Java and Java remains the physical region writer.
-- The implementation and local evidence are committed in `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c`. Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) is open, created at `2026-10-26T04:58:47Z`. GitHub reports no checks for the current head; local checks passed. It must receive two independent strict exact-head reviews with zero actionable findings before merge.
+- PR #202 remains isolated on the dedicated branch/worktree based on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. Product source commit `6352ed5c3e66e20fecf96648d6da50f4d5413238` is pushed and passed the final local verification recorded above. It adds pre-session server-world write fencing, a safely published failed-handoff latch, JavaWorldAuthority startup reconciliation, explicit startup baseline routing, and natural tick-gate exit waiting in the runner.
+- Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) remains open. This branch adds the exact-source test manifest, raw-log hashes, all 54 JUnit XML hashes, and the updated Goal ledger. Keep it Draft until two independent strict reviews of the final pushed PR head report zero actionable findings.
 
 ## Blockers / risks
 
@@ -41,8 +42,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Complete two independent strict exact-head reviews of private Draft PR #202.
-2. Resolve every actionable review finding and merge only after both final reviews find zero defects; record the merge and clean the completed worktree and generated build outputs.
+1. Finish and push PR #202's verification ledger and exact-source manifests.
+2. Complete two independent strict exact-head reviews; resolve every actionable finding and merge only when both reviews of the same pushed head report zero findings.
 3. Continue the remaining M3 authority, compatibility, persistence, fault-recovery, and stability acceptance work, then advance M4–M12 in dependency order without closing the Goal early.
 
 ## Recovery notes
@@ -354,10 +355,10 @@ PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
 - The initial pre-mutation world-write recovery candidate and its earlier failure history are superseded by the merged PR #189 result recorded at the top of this status and in the final section of `VERIFICATION.md`. Keep B-M3 and M4–M12 open.
 
-## PR #202 startup-disabled and failed-handoff follow-up — 2026-10-26
+## PR #202 startup-disabled and failed-handoff follow-up — historical source snapshot, 2026-10-26
 
 - Source commit `f5d148beaab6f9c81334bff6bab1efae819503f6` (tree `885a4d280808dcf2630dcaeb213e8f820abbbcb1`) fixes the strict-review findings on the earlier PR #202 candidate. A failed participant force/readback or Rust invalidation now leaves a sticky write fence; startup reconciliation can transfer a Rust checkpoint to Java with durable Java writes disabled; exact region readback remains bound to its target position and state. A recovery-only JVM capability restores the revision baseline without enabling durable writes.
 - Local exact-source verification passed: Gradle clean/test/build has 368 tests across 54 suites with zero failures; Rust default has 304 library tests, four binary tests, one CLI gate and one doctest (one existing ignored library test); Rust `jvm-callback` has 340 library tests, 15 binary tests and one doctest (one existing ignored library test); Python Phase 1 has 43 tests and Phase 4 has 157. Formatting and `git diff --check` passed. The evidence record contains log hashes and the per-suite Gradle manifest.
-- Four real Minecraft/Fabric/Protocol 763 runs passed. The startup-disabled restart transferred the persisted Rust checkpoint before a Java setter, wrote Stone while the durable-write policy remained false, forced and read back the exact MCA entry, then preserved Stone across restart. Participant-force, participant-readback and Rust-invalidation injections each blocked three repeated setter attempts and an off-thread setter, retained Air, and passed the persisted restart check.
+- Four real Minecraft/Fabric/Protocol 763 runs passed at this earlier source snapshot. The startup-disabled restart transferred the persisted Rust checkpoint before a Java setter, wrote Stone while the durable-write policy remained false, forced and read back the exact MCA entry, then preserved Stone across restart. Participant-force, participant-readback and Rust-invalidation injections each blocked two server-thread setter attempts and one pre-started off-thread setter, retained Air, and passed the persisted restart check.
 - Private PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) remains Draft. The source commit carries `[skip ci]`; hosted Actions remain unused and the exact pushed head still requires two fresh independent strict reviews. Evidence: [`m3-pr202-handoff-followup-2026-10-26.json`](evidence/m3-pr202-handoff-followup-2026-10-26.json) and [`m3-pr202-handoff-followup-gradle-2026-10-26.json`](evidence/m3-pr202-handoff-followup-gradle-2026-10-26.json).
 - `PLAN.md` and its M0–M12 architecture remain unchanged. This closes only the targeted handoff defect; Java is still the physical region writer, B-M3 remains open, and M4–M12 and the long-term Goal remain incomplete.
