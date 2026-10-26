@@ -1,6 +1,6 @@
 {
   "title": "PR #202 startup world identity preflight exact-source verification",
-  "generated_at_utc": "2026-10-26T14:07:42Z",
+  "generated_at_utc": "2026-10-26T14:39:14Z",
   "pull_request": {
     "number": 202,
     "url": "https://github.com/nico2525nn/rs-fabric/pull/202",
@@ -13,8 +13,8 @@
   "source": {
     "base_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
     "reviewed_predecessor": "ec9a92dc6e1424e2abec53e42e1463d6081fafb7",
-    "product_commit": "a6b9f5658e146e210d87fb6d0fc5d87cfe2652a8",
-    "product_tree": "d043718bafb42e7f068acca89a35981ec77425e6",
+    "product_commit": "ea64508df9e02471ff1a35da7b1d5e5f93c247d2",
+    "product_tree": "015421efb04612110bdba02dfcd6e4bfd1cd2a5e",
     "branch": "goal/m3-bounded-player-action-transaction",
     "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction",
     "review_finding_fixed": "Before rollback/recovery or Rust world-time reconciliation, validate every persisted committed, pending, rollback, checkpoint, and WAL identity against the active Rust gate world UUID. Reject foreign, corrupt, or unavailable startup identity before any world is loaded or saved."
@@ -35,12 +35,12 @@
       "errors": 0,
       "skipped": 0,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-gradle-clean-test-build-final.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-gradle-clean-test-build-harness-fix-final.log",
         "bytes": 6771,
-        "sha256": "e40012ec539e8396629cb2fa9cb62d277f39cf650fd8a61c5bf33d12cc78fc7e"
+        "sha256": "34da0cb2cd4f98e76617f087d0e7a28548f6aaacf8aa7b983ac1218659971e92"
       },
-      "junit_manifest": "docs/goal/evidence/m3-pr202-world-identity-junit-manifest-2026-10-26.json",
-      "junit_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml"
+      "junit_manifest": "docs/goal/evidence/m3-pr202-world-identity-harness-fix-junit-manifest-2026-10-26.json",
+      "junit_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/junit-xml-harness-fix"
     },
     "rust_default": {
       "command": "cargo test --locked -p rs-fabric-runtime",
@@ -66,11 +66,11 @@
     "python_phase4": {
       "command": "PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 python3 -B -u scripts/test_phase4_smoke.py",
       "exit_code": 0,
-      "tests_passed": 164,
+      "tests_passed": 165,
       "log": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-python-phase4-tests-final.log",
-        "bytes": 756,
-        "sha256": "affd109d2a2079bdf78407859686557096cb4832949aa4c26757fe26d029b443"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-python-phase4-tests-harness-fix.log",
+        "bytes": 757,
+        "sha256": "a23e6af4b19f88437621c984de1f167abf4029677cbe5277633b349133948844"
       }
     },
     "python_compile": {"command": "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py", "exit_code": 0},
@@ -93,20 +93,20 @@
         "command": "python3 scripts/phase4-smoke.py --m3-foreign-world-identity-startup",
         "harness_exit_code": 0,
         "seed": "A real Protocol 763 Glass-to-Air durable action is saved as a Rust-owned receipt with a checkpoint and region chunk; only the saved world identity UUID is then replaced before restart.",
-        "saved_world_id": "ccf16681-bfbc-4b6a-911a-693df1443503",
-        "active_rust_world_id": "74cc7e73-3ecd-4d00-8d1e-002e8bfaeb6c",
+        "saved_world_id": "8e0e795b-85e6-4730-84b7-5382e7875b8f",
+        "active_rust_world_id": "8afde27d-7db3-47ac-bf00-69f29954cf7c",
         "rejection_marker": "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED before_world_load=true runtime_failure_reported=true",
         "shutdown_markers": [
           "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
           "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true"
         ],
-        "verification_marker": "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED saved_world_id=ccf16681-bfbc-4b6a-911a-693df1443503 active_world_id=74cc7e73-3ecd-4d00-8d1e-002e8bfaeb6c rejected_before_reconciliation=true first_tick=false participant_unchanged=true region_unchanged=true participant_sha256=26be0ac5b73f8f765c69b6226871d126c9c325aba143da5a319d4a7830fc24db region_sha256=035dbbbfa24a07fe4ff130f0667bc5d5a2d259f54cea5d6ccf9c82c33c034113",
-        "participant_sha256_before_and_after": "26be0ac5b73f8f765c69b6226871d126c9c325aba143da5a319d4a7830fc24db",
-        "region_sha256_before_and_after": "035dbbbfa24a07fe4ff130f0667bc5d5a2d259f54cea5d6ccf9c82c33c034113",
+        "verification_marker": "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED saved_world_id=8e0e795b-85e6-4730-84b7-5382e7875b8f active_world_id=8afde27d-7db3-47ac-bf00-69f29954cf7c rejected_before_reconciliation=true first_tick=false participant_unchanged=true region_unchanged=true participant_sha256=4524db59659025f65a3f41dff8bbe09c9b33b96eae2aa1054f7de9a35572c144 region_sha256=56f020fb271600baabe7086e51b1789065c27a5d55e97020584b12bd55d3cff9",
+        "participant_sha256_before_and_after": "4524db59659025f65a3f41dff8bbe09c9b33b96eae2aa1054f7de9a35572c144",
+        "region_sha256_before_and_after": "56f020fb271600baabe7086e51b1789065c27a5d55e97020584b12bd55d3cff9",
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-foreign-world-identity-smoke-final.log",
-          "bytes": 186934,
-          "sha256": "f3c853d588f1a1f3769e761ce4b9a3345632d1e1aad32daeca848aa02a5a29f0"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-foreign-world-identity-harness-fix-final.log",
+          "bytes": 186337,
+          "sha256": "675dcd1a5380ba0d244701d7e0b9a673bf814d5880b2500a5ab91a2da1043922"
         },
         "expected_server_failure": "Minecraft refuses to continue after the pre-world-load validation. The runtime supervisor receives the failure, skips saving unloaded worlds, and completes its stop callback; the smoke runner treats this deliberate rejection as success only after verifying all required markers and unchanged saved participant/region bytes."
       },
@@ -115,15 +115,54 @@
         "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-domain",
         "exit_code": 0,
         "verification_marker": "M3_NON_DURABLE_NO_RECEIPT_STARTUP_VERIFIED before_first_tick=true",
-        "rust_world_time_ticks": 233,
+        "rust_world_time_ticks": 224,
         "stop_callback_complete": true,
         "log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-nondurable-no-receipt-smoke-final.log",
-          "bytes": 131119,
-          "sha256": "37bbccdb7e079097883ad89dae1fc5ac2bca8a5e2342a3334601d7b75d6e80c7"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-nondurable-no-receipt-harness-fix-final.log",
+          "bytes": 130907,
+          "sha256": "8c3c09171c4c5dedfaf8c3c6f424b458a337aff3b9666291695892b4f9685139"
+        }
+      },
+      {
+        "name": "valid_rust_owned_receipt_reconciles_after_restart",
+        "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-nondurable-rust-owner-restart",
+        "exit_code": 0,
+        "reconciliation_marker": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=1 owner=java checkpoint_empty=true checkpoint_live_match=true live_receipt_match=true rust_map=discarded baseline_restore=skipped",
+        "verification_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_RUST_OWNER_RESTART_VERIFIED world_id=7702de51-5333-4027-bc89-a7cfecd3b264 revision=1 position=(-237, 74, 171) block=minecraft:air receipt_preserved=true owner=java checkpoint_empty=true live_world_match=true",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-rust-owner-restart-harness-fix-final.log",
+          "bytes": 204832,
+          "sha256": "acbea1e8f0b37197a4020aa1b2457c0f97f9e7170104c7586b3caa85b3930ef9"
+        }
+      },
+      {
+        "name": "valid_java_owned_receipt_is_preserved_after_restart",
+        "command": "python3 scripts/phase4-smoke.py --m3-rust-world-time-nondurable-java-owner-restart",
+        "exit_code": 0,
+        "reconciliation_marker": "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=235 owner=java checkpoint_empty=true checkpoint_live_match=not-applicable live_receipt_match=true rust_map=already-empty baseline_restore=skipped",
+        "verification_marker": "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED world_id=9ee67abd-20c5-483b-afac-19effcbe9113 revision=235 position=[1, 80, 0] block=minecraft:gold_block receipt_unchanged=true owner=java checkpoint_empty=true baseline_restore=skipped",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-harness-fix-final.log",
+          "bytes": 154022,
+          "sha256": "276474812a57096b3ff419172587951fca11bbf4066b79e858136f1666a9d46c"
         }
       }
     ]
+  },
+  "runner_regression": {
+    "root_cause": "The fresh no-receipt startup assertion also ran on a Java-owned receipt reload, so a valid reconciliation was incorrectly reported as a smoke failure after the world-time ticks completed.",
+    "fix": "Scope the assertion to fresh non-durable tick-gate scenarios and exclude both saved Rust-owner and Java-owner receipt restart modes; cover all three mode decisions with a Python regression test.",
+    "regression_test_count": 1,
+    "python_suite_passed": 165,
+    "not_counted_failure": {
+      "exit_code": 1,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-identity-world/evidence/m3-pr202-valid-java-owner-restart-final.log",
+      "bytes": 154799,
+      "sha256": "3b3cdb8325fda8947c53f234bf044bd21ec9f79665238952434e0bbab9b5848a",
+      "runtime_observation": "The Java-owned receipt had already reconciled at revision 242 with checkpoint_empty=true and live_receipt_match=true; the failure occurred only in the subsequent overbroad harness assertion.",
+      "counted_as_success": false
+    },
+    "fixed_java_owner_rerun_exit_code": 0
   },
   "scope_limits": [
     "This PR closes a bounded startup identity mismatch recovery path; it does not complete B-M3 or the full M3 exit matrix.",
