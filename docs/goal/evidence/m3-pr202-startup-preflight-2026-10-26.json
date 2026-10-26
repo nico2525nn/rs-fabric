@@ -1,7 +1,7 @@
 {
   "architecture_authority": {
     "MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
-    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d",
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "normal_selector_changed": false,
     "physical_region_writer_changed": false,
     "plan_content_changed": false,
@@ -34,6 +34,7 @@
       "junit_xml_bytes": 83495,
       "log": {
         "bytes": 6771,
+        "captured_at_utc": "2026-10-26T16:08:39.170099Z",
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/gradle-clean-test-build-exact.log",
         "sha256": "2f69e0073fccb4f513950c2edcc66123446b0a21f0d7ba747ff6c6081e8291c1"
       },
@@ -92,6 +93,7 @@
       },
       "run_log": {
         "bytes": 188088,
+        "captured_at_utc": "2026-10-26T16:18:40.090314Z",
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified.log",
         "sha256": "7b85d2383082cdb8ff43e6c4bca32523db705f6dcc9b5e498a7acd10cb130f41"
       }
@@ -124,6 +126,7 @@
       },
       "run_log": {
         "bytes": 188088,
+        "captured_at_utc": "2026-10-26T16:18:40.090314Z",
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified.log",
         "sha256": "7b85d2383082cdb8ff43e6c4bca32523db705f6dcc9b5e498a7acd10cb130f41"
       }

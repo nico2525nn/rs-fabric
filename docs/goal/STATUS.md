@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T16:28:22Z`.
+Updated: `2026-10-26T16:43:12Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -31,7 +31,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
 - Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) is open on the dedicated `goal/m3-bounded-player-action-transaction` branch/worktree, based on main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`. Main was not edited. Product/test commit `384f40a2ec2c577e2e22ee2884a8af3cb1d3ced5` is pushed and verified; its exact-source test matrix and live failure-injection evidence are recorded above. The repo evidence/status snapshot follows the product commit as a separate `[skip ci]` commit.
-- Two independent strict reviews of superseded PR head `61b75ec7ba86a92ae83409d5ce8235b59479ad61` scored 6/10 and 4/10. One found that preflight had not validated the Rust checkpoint before WAL recovery; the other found broad cancellation of vanilla shutdown and stale status text. Current product code fixes these findings. Two fresh reviews of the final pushed PR head are still required; keep the PR Draft and do not merge until both report zero actionable findings.
+- Two fresh independent strict reviews of superseded PR head `8d42fca6217088606232086b40ac210b5e85ed98` scored 8/10 and 7/10. They found no product-code defect or safety bypass and agreed the 32-file change is a coherent, independently revertable M3 recovery unit. Together they found four unique P3 documentation defects: missing Gradle/Rust log-capture timestamps, a malformed 63-character `PLAN.md` digest, a completed push/body-refresh action still listed as pending, and PR summary wording that overstated which cases are validated before world load. The digest, capture times, and next-action text are corrected in this ledger; keep PR #202 Draft until two fresh reviews of the corrected pushed head report zero actionable findings.
 - No hosted Actions were dispatched. Both real-Minecraft rejection scenarios ran locally on Minecraft 1.20.1 / Fabric Loader 0.19.5 / Fabric API `0.92.12+1.20.1` with Java 17 and the offline Valence Protocol 763 test client. This PR remains limited to an M3 startup-recovery slice; Java remains the physical `.mca` writer and ordinary startup remains Full Java.
 
 ## Blockers / risks
@@ -47,8 +47,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Push the exact-source evidence/status commit, refresh PR #202's title/body, and resume both independent strict reviewers against that same final pushed head.
-2. Fix every actionable review finding and merge PR #202 only after fresh reviews report zero defects and no unresolved compromises; then verify the merged source tree and clean its exact worktree and generated caches.
+1. Refresh PR #202's body for the corrected exact head and obtain two fresh independent strict reviews of that pushed head; keep the PR Draft while they complete.
+2. Fix every actionable finding from those reviews and merge PR #202 only after both report zero defects and no unresolved compromises; then verify the merged source tree and clean its exact worktree and generated caches.
 3. Continue every remaining M3 exit condition, then execute M4–M12 in `PLAN.md`/`PLAN2.md` dependency order; keep the Goal active until same-RC M12 acceptance, real-Minecraft, performance, failure-injection, endurance, and release evidence are complete.
 
 ## Recovery notes
