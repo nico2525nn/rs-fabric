@@ -26,6 +26,8 @@ PROFILE_COMPLETE = "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
 OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
 SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED"
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
+FIXTURE_MARKER_NAME = ".rs-fabric-m3-installed-fixture"
+FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.py\n"
 
 
 def sha256(path):
@@ -67,6 +69,16 @@ def reserve_port():
         return listener.getsockname()[1]
 
 
+def remove_owned_fixture(fixture):
+    if fixture.is_symlink() or not fixture.is_dir():
+        return
+    marker = fixture / FIXTURE_MARKER_NAME
+    if marker.is_symlink() or not marker.is_file():
+        return
+    if marker.read_text(encoding="ascii") == FIXTURE_MARKER_CONTENT:
+        shutil.rmtree(fixture)
+
+
 def install_fixture(source, destination, frontend_jar, java_port, run_id):
     required = (
         "fabric-server-launch.jar",
@@ -81,6 +93,11 @@ def install_fixture(source, destination, frontend_jar, java_port, run_id):
         raise ValueError(f"installed Fabric source is missing required inputs: {missing}")
 
     destination.mkdir(parents=True)
+    try:
+        (destination / FIXTURE_MARKER_NAME).write_text(FIXTURE_MARKER_CONTENT, encoding="ascii")
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
     for name in required:
         origin = source / name
         target = destination / name
@@ -108,10 +125,6 @@ def install_fixture(source, destination, frontend_jar, java_port, run_id):
             )
         )
         + "\n",
-        encoding="ascii",
-    )
-    (destination / ".rs-fabric-m3-installed-fixture").write_text(
-        "created by scripts/m3-installed-player-session-smoke.py\n",
         encoding="ascii",
     )
 
@@ -222,7 +235,12 @@ def main():
     java_port = reserve_port()
     while java_port == rust_port:
         java_port = reserve_port()
-    install_fixture(source, fixture, frontend_jar, java_port, run_id)
+    try:
+        install_fixture(source, fixture, frontend_jar, java_port, run_id)
+    except BaseException:
+        if not args.keep_fixture:
+            remove_owned_fixture(fixture)
+        raise
     java_server_properties_sha256 = sha256(fixture / "server.properties")
     environment.update(
         {
@@ -433,11 +451,7 @@ def main():
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=30)
         if not args.keep_fixture and fixture.is_dir():
-            marker = fixture / ".rs-fabric-m3-installed-fixture"
-            if marker.is_file() and marker.read_text(encoding="ascii") == (
-                "created by scripts/m3-installed-player-session-smoke.py\n"
-            ):
-                shutil.rmtree(fixture)
+            remove_owned_fixture(fixture)
 
 
 if __name__ == "__main__":

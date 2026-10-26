@@ -53,6 +53,13 @@ def prepare_fixture(source, destination, frontend_jar, port, run_id):
         raise ValueError(f"installed Fabric source is missing required inputs: {missing}")
 
     destination.mkdir(parents=True)
+    try:
+        (destination / ".rs-fabric-full-java-mixin-fixture").write_text(
+            "created by scripts/m3-full-java-mixin-compat-smoke.py\n", encoding="ascii"
+        )
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
     for name in required:
         origin = source / name
         target = destination / name
@@ -81,9 +88,6 @@ def prepare_fixture(source, destination, frontend_jar, port, run_id):
         )
         + "\n",
         encoding="ascii",
-    )
-    (destination / ".rs-fabric-full-java-mixin-fixture").write_text(
-        "created by scripts/m3-full-java-mixin-compat-smoke.py\n", encoding="ascii"
     )
 
 
@@ -120,14 +124,19 @@ def main():
 
     def cleanup():
         if process is not None and process.poll() is None:
-            process.terminate()
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
             try:
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=10)
+        if fixture.is_symlink() or not fixture.is_dir():
+            return
         marker = fixture / ".rs-fabric-full-java-mixin-fixture"
-        if marker.is_file() and marker.read_text(encoding="ascii") == (
+        if not marker.is_symlink() and marker.is_file() and marker.read_text(encoding="ascii") == (
             "created by scripts/m3-full-java-mixin-compat-smoke.py\n"
         ):
             shutil.rmtree(fixture)

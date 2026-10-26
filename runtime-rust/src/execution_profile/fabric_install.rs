@@ -643,6 +643,7 @@ pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, 
             "PlayerManagerSaveGuardMixin",
             "ServerWorldTickGateMixin",
             "M3PlayerActionWorldWriteIntentMixin",
+            "M3ServerPropertiesSnapshotMixin",
         ];
         let installed_mixins = mixins
             .get("mixins")
@@ -662,6 +663,24 @@ pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, 
                 "installed RS-Fabric frontend Mod omits one or more required M3 Mixins: {}",
                 path.display()
             ));
+        }
+        for class_entry in [
+            "dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class",
+            "dev/rsfabric/frontend/mixin/M3ServerPropertiesBridge.class",
+        ] {
+            let class_bytes = read_zip_entry(
+                &path,
+                class_entry,
+                MAX_MOD_DESCRIPTOR_BYTES,
+                "RS-Fabric pre-bind server-properties Mixin class",
+                super::MAX_MOD_FILE_BYTES,
+            )?;
+            if !class_bytes.starts_with(&[0xca, 0xfe, 0xba, 0xbe]) {
+                return Err(format!(
+                    "installed RS-Fabric frontend Mod has an invalid pre-bind server-properties Mixin class: {}",
+                    path.display()
+                ));
+            }
         }
         matches.push(path);
     }
@@ -769,12 +788,12 @@ mod tests {
     fn m3_installed_profile_requires_the_real_lifecycle_mod_and_guard_mixins() {
         let mods = unique_test_directory();
         let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
-        write_m3_frontend_mod(&frontend, true);
+        write_m3_frontend_mod(&frontend, true, true, true);
 
         assert_eq!(super::require_m3_frontend_mod(&mods).unwrap(), frontend);
 
         let duplicate = mods.join("duplicate-frontend.jar");
-        write_m3_frontend_mod(&duplicate, true);
+        write_m3_frontend_mod(&duplicate, true, true, true);
         let error = super::require_m3_frontend_mod(&mods).unwrap_err();
         assert!(error.contains("more than one"));
     }
@@ -783,14 +802,46 @@ mod tests {
     #[test]
     fn m3_installed_profile_rejects_a_frontend_mod_without_player_write_guards() {
         let mods = unique_test_directory();
-        write_m3_frontend_mod(mods.join("rs-fabric-frontend-0.1.0.jar").as_path(), false);
+        write_m3_frontend_mod(
+            mods.join("rs-fabric-frontend-0.1.0.jar").as_path(),
+            false,
+            true,
+            true,
+        );
 
         let error = super::require_m3_frontend_mod(&mods).unwrap_err();
         assert!(error.contains("omits one or more required M3 Mixins"));
     }
 
     #[cfg(feature = "jvm-callback")]
-    fn write_m3_frontend_mod(path: &Path, include_player_write_guard: bool) {
+    #[test]
+    fn m3_installed_profile_rejects_a_stale_frontend_without_the_pre_bind_snapshot_mixin() {
+        let mods = unique_test_directory();
+        let frontend = mods.join("rs-fabric-frontend-old.jar");
+        write_m3_frontend_mod(&frontend, true, false, false);
+
+        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        assert!(error.contains("omits one or more required M3 Mixins"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_installed_profile_rejects_the_pre_bind_snapshot_mixin_without_its_class_bytes() {
+        let mods = unique_test_directory();
+        let frontend = mods.join("rs-fabric-frontend-incomplete.jar");
+        write_m3_frontend_mod(&frontend, true, true, false);
+
+        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        assert!(error.contains("does not contain \"dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class\""));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn write_m3_frontend_mod(
+        path: &Path,
+        include_player_write_guard: bool,
+        include_snapshot_mixin: bool,
+        include_snapshot_classes: bool,
+    ) {
         let mut jar = zip::ZipWriter::new(fs::File::create(path).unwrap());
         jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
             .unwrap();
@@ -811,12 +862,25 @@ mod tests {
         if include_player_write_guard {
             mixins.push("M3PlayerActionWorldWriteIntentMixin");
         }
+        if include_snapshot_mixin {
+            mixins.push("M3ServerPropertiesSnapshotMixin");
+        }
         jar.write_all(
             serde_json::json!({ "mixins": mixins })
                 .to_string()
                 .as_bytes(),
         )
         .unwrap();
+        if include_snapshot_classes {
+            for class_entry in [
+                "dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class",
+                "dev/rsfabric/frontend/mixin/M3ServerPropertiesBridge.class",
+            ] {
+                jar.start_file(class_entry, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
+            }
+        }
         jar.finish().unwrap();
     }
 
