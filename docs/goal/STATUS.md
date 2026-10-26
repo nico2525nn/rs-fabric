@@ -1,10 +1,10 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T03:35:02Z`.
-Base main SHA: `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`.
-Working branch / worktree: `goal/m3-schema6-cross-target-validation` / `/home/nico/dev/rs-fabric-m3-schema6-cross-target`.
+Updated: `2026-10-26T04:58:15Z`.
+Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
+Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
-Last verified merge: private PR #200 @ `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`.
+Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 
 ## What is proved (exact scope / environment)
 
@@ -14,6 +14,8 @@ Last verified merge: private PR #200 @ `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803
 - Private PR [#199](https://github.com/nico2525nn/rs-fabric/pull/199) merged at `2026-10-26T02:31:53Z` as `492d81a5f223657860aec5fe2bfead961c2219e2`. Final reviewed head `f8b9466541bf8acd9b4806d63acf9d4d0cb08b63` / tree `864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2` equals the squash-merge tree. Two independent strict exact-head reviews reported zero actionable findings and scored 9/10 each. The private PR had no Actions runs or check runs; all 12 PR commits used `[skip ci]`. The merge record is in [structured evidence](evidence/m3-pr199-merge-2026-10-26.json).
 - `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged; the root's user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 - After documentation PR #200 merged, the exact merged source `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803` passed the local schema-6 cross-target regression: two Protocol 763 actions at adjacent cells committed as durable revisions 1 and 2, the two-cell checkpoint restored, and both positions reloaded as Air in the same Minecraft world. Gradle/JUnit (363), Python Phase 4 (149), Rust default/JNI feature suites, formatting and diff checks passed. [Structured evidence](evidence/m3-schema6-cross-target-revalidation-2026-10-26.json) records exact identities, commands, limits, and local log hashes.
+- Private PR [#201](https://github.com/nico2525nn/rs-fabric/pull/201) merged at `2026-10-26T03:39:12Z` as `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`. It records the schema-6 regression and post-merge audit; it did not change the M3 ownership architecture.
+- Product source commit `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c` locally passed Gradle clean test/build (365 JUnit tests / 54 suites), Python Phase 4 (151), Rust default and `jvm-callback` suites, rustfmt, and real Minecraft 1.20.1 / Fabric / Protocol 763 runtime-disable and same-world reload verification. The exact evidence is in [the structured run record](evidence/m3-pr202-runtime-disable-handoff-2026-10-26.json); generated JUnit report hashes are in [the report inventory](evidence/m3-pr202-gradle-junit-manifest-2026-10-26.json).
 
 ## Evidence scope and remaining gaps
 
@@ -23,8 +25,8 @@ Last verified merge: private PR #200 @ `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803
 ## In progress
 
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
-- This verification follow-up uses a dedicated branch/worktree based on merge `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`; it changes only the goal ledger and evidence. The next product slice is a bounded single-cell transaction: bind Rust cell authority, the exact one-shot Java projection, the admitted Fabric callback, and the durable participant receipt/revision to one action identity; reject stale, unknown, off-thread, or duplicate work before live mutation. This remains unimplemented. Keep Java as the physical region writer and normal startup Full Java until broader M3 exit evidence permits a change.
-- Private PR [#201](https://github.com/nico2525nn/rs-fabric/pull/201) is OPEN/Draft on this branch. Its first exact-head review found one P3 in the JUnit inventory checksum label; the current head distinguishes the per-file inventory digest from the JSON manifest's own SHA-256. Two fresh exact-head reviews are required before merge.
+- This product follow-up uses the dedicated branch/worktree listed above and is based directly on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. It fixes the bypass where disabling durable player-action commits at runtime made persisted Rust-owned cells appear untracked to Java's block-write guard. A real post-ACK Java setter now proves durable owner/checkpoint transfer and Rust-map invalidation before its forced Stone write; a same-world restart proves Java ownership persists and Rust authority remains unavailable. Ordinary startup stays Full Java and Java remains the physical region writer.
+- The implementation and local evidence are committed in `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c`. A private Draft PR #202 will be opened after the verification/evidence ledger is pushed. It must receive two independent strict exact-head reviews with zero actionable findings before it is merged. Local checks passed; hosted Actions were not run.
 
 ## Blockers / risks
 
@@ -39,13 +41,13 @@ Last verified merge: private PR #200 @ `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803
 
 ## Next three executable actions
 
-1. Complete the bounded M3 single-cell action transaction across Rust authority, Java setter projection, Fabric callback receipt, and durable participant revision; keep unsupported operations Java-owned.
-2. Run focused authority, callback, durability, crash/fault-injection, and same-world restart gates for that implementation locally on its exact product source; preserve hashes and clean generated outputs.
-3. Push the reviewable implementation on a private PR with hosted Actions skipped, obtain two independent strict exact-head reviews, fix every finding, and merge only after both report zero actionable defects. Continue M3 exit criteria and then M4–M12 in dependency order without closing the Goal.
+1. Open private Draft PR #202 for the exact tested implementation and evidence, then obtain two independent strict exact-head reviews.
+2. Resolve every actionable review finding and merge only after both final reviews find zero defects; record the merge and clean the completed worktree and generated build outputs.
+3. Continue the remaining M3 authority, compatibility, persistence, fault-recovery, and stability acceptance work, then advance M4–M12 in dependency order without closing the Goal early.
 
 ## Recovery notes
 
-- Local and remote main are `2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803`; this verification follow-up is isolated on `goal/m3-schema6-cross-target-validation` in `/home/nico/dev/rs-fabric-m3-schema6-cross-target`. The root's untracked `PLAN2.md` and `plan.md` are user-owned and remain untouched.
+- Local and remote main are `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; the current product follow-up is isolated on `goal/m3-bounded-player-action-transaction` in `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`. The root's untracked `PLAN2.md` and `plan.md` are user-owned and remain untouched.
 - The 2026-10-26 02:44:47 UTC audit recorded 16 registered worktrees under `/home/nico/dev`, 14 dirty across 287 status entries (including this ledger worktree), and no stale entries from `git worktree prune --dry-run --verbose`. The root main tree contains only its two user-owned untracked plan files. Dirty Phase 8/POC worktrees were preserved; open private Phase 8 PRs #9, #35, #37, and #39 remain untouched. All worktrees are on the internal filesystem. The complete snapshot is in [the workspace audit](evidence/m3-pr199-postmerge-workspace-audit-2026-10-26.json).
 - A fresh read-only census at `2026-10-26T03:22:04Z` found 16 registered worktrees, 14 dirty with 300 status entries, all under `/home/nico/dev`; no stale paths were registered. Root `main` still has only the two user-owned plan files untracked; the current task worktree's six changes are Goal ledgers/evidence only. The 4.0 GiB Cargo target and task Gradle/Python/temp outputs were cleaned; the retained task evidence cache is 516K and the internal volume has 32G free.
 - Four temporary RS-Fabric cache inventory files were removed from `/tmp` after recording their SHA-256 values and sizes; 40,869,118 bytes were reclaimed. The cleanup record is `/home/nico/dev/rs-fabric-cache/cleanup-ledger/2026-10-26-rs-fabric-cache-tmp-manifests.json` (SHA-256 `8b66f03471b66c9a5b9589f4a8588a8425760cfab0e1dac6f0f2890109e0f275`). The shared RS-Fabric cache is 7.5 GiB, including a 2.4 GiB Cargo target retained for upcoming local gates. Other large `/tmp` backup/cache files are unrelated to RS-Fabric and were left untouched. No external disk was used.
