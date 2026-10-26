@@ -66,6 +66,9 @@ read_until_or_previously_seen = smoke_module.read_until_or_previously_seen
 m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
 m3_durable_player_action_runtime_flags = smoke_module.m3_durable_player_action_runtime_flags
+m3_player_action_durable_rust_mutation_enabled = (
+    smoke_module.m3_player_action_durable_rust_mutation_enabled
+)
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
 m3_player_action_persistence_probe_phase = smoke_module.m3_player_action_persistence_probe_phase
 m3_require_empty_hotbar_slot = smoke_module.m3_require_empty_hotbar_slot
@@ -905,6 +908,49 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 durable_crash_phase="java-fallback-reload",
             ),
         )
+
+    def test_java_owner_commit_only_restart_disables_rust_mutation_only_after_handoff(self):
+        self.assertTrue(
+            m3_player_action_durable_rust_mutation_enabled(
+                True, False, "java-fallback-reload"
+            )
+        )
+        self.assertTrue(
+            m3_player_action_durable_rust_mutation_enabled(
+                True, True, "java-fallback-write"
+            )
+        )
+        self.assertFalse(
+            m3_player_action_durable_rust_mutation_enabled(
+                True, True, "java-fallback-reload"
+            )
+        )
+        self.assertFalse(
+            m3_player_action_durable_rust_mutation_enabled(
+                True, True, "java-fallback-final-reload"
+            )
+        )
+        self.assertFalse(
+            m3_player_action_durable_rust_mutation_enabled(
+                False, True, "java-fallback-reload"
+            )
+        )
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
+            ),
+            selected_smoke_modes(
+                m3_rust_player_action_durable_initial_crash_recovery=True,
+                m3_rust_player_action_commit_only_java_owner_restart=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "requires initial durable player-action crash recovery"):
+            selected_smoke_modes(m3_rust_player_action_commit_only_java_owner_restart=True)
 
     def test_initial_crash_recovery_target_allows_nearby_terrain_height(self):
         marker = (

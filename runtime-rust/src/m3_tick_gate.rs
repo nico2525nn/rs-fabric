@@ -1891,11 +1891,12 @@ impl<'world> M3TickGate<'world> {
         }
     }
 
-    /// Drops the in-memory Rust cell map before Java is allowed to mutate a previously
-    /// Rust-owned cell. Java persists the matching incomplete checkpoint first, then calls here.
+    /// Drops the in-memory Rust cell map before Java writes. In durable commit-only mode the
+    /// map is never Rust-owned, but marking it incomplete keeps the same safe empty-map invariant.
+    /// Java persists the matching incomplete checkpoint first, then calls here.
     pub fn invalidate_world_authority_before_java_write(&self) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
-        if !self.require_rust_player_action_world_mutation || !state.coordinator.is_admitted() {
+        if !self.require_player_action_world_commit || !state.coordinator.is_admitted() {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
@@ -2813,6 +2814,84 @@ mod tests {
         assert_eq!(applied.after_block(), ("minecraft:gold_block", 2091));
         gate.record_world_durable_receipt(applied).unwrap();
         assert_eq!(gate.durable_world_revision(), 7);
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn java_owned_commit_only_action_invalidates_and_commits_after_restart() {
+        let directory = TestDirectory::new("m3-java-owned-commit-only-restart");
+        let world_name = "m3-java-owned-commit-only-restart";
+        let prepared = prepare_world_root(&directory, world_name).unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let world_id = authority.world_id();
+        let gate = M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+        assert!(!gate.require_rust_player_action_world_mutation);
+
+        let baseline = M3WorldCommitReceipt::new(
+            world_id,
+            Uuid::from_u128(20),
+            Uuid::from_u128(21),
+            240,
+            1,
+            "minecraft:overworld".into(),
+            -16,
+            70,
+            32,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        gate.restore_java_owned_world_commit_baseline(baseline)
+            .unwrap();
+        assert_eq!(gate.initial_world_revision(), 1);
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
+
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+        let (sequence, revision) =
+            begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+        assert_eq!(revision, 2);
+        record_player_action_snapshot_at_result(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+
+        gate.invalidate_world_authority_before_java_write().unwrap();
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
+        complete_test_rust_world_time_tick(&gate, sequence);
+        assert!(gate.acknowledge_tick(sequence, 1));
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(receipt.revision(), 2);
+        gate.record_world_durable_receipt(receipt).unwrap();
+        assert_eq!(gate.durable_world_revision(), 2);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
     }

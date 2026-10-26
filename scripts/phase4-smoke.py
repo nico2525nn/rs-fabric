@@ -105,6 +105,9 @@ M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE = (
 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE = (
     "m3-player-action-durable-initial-java-fallback-final-reload"
 )
+M3_PLAYER_ACTION_DURABLE_JAVA_OWNER_COMMIT_ONLY_PHASES = frozenset(
+    ("java-fallback-reload", "java-fallback-final-reload")
+)
 M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE = "m3-player-action-durable-intermediate-prepare"
 M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE = "m3-player-action-durable-intermediate-air-crash"
 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE = "m3-player-action-durable-rollback-memory-crash"
@@ -302,6 +305,15 @@ def m3_player_action_durable_transport_ready(already_ready, read_ready):
             raise ValueError("pre-consumed readiness line is not the M3 Rust transport READY marker")
         return already_ready
     return read_ready()
+
+
+def m3_player_action_durable_rust_mutation_enabled(
+    durable_commit, commit_only_java_owner_restart, crash_phase
+):
+    return bool(durable_commit) and not (
+        commit_only_java_owner_restart
+        and crash_phase in M3_PLAYER_ACTION_DURABLE_JAVA_OWNER_COMMIT_ONLY_PHASES
+    )
 
 
 def m3_minecraft_stop_cleanup_required(
@@ -6412,6 +6424,7 @@ def launch_scenario(
     m3_rust_world_time_persistence_phase=None,
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
+    m3_rust_player_action_commit_only_java_owner_restart=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_player_action_durable_property_toggle_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
@@ -7407,7 +7420,11 @@ def launch_scenario(
         environment[M3_PLAYER_ACTION_DURABLE_COMMIT_ENV] = "1"
     else:
         environment.pop(M3_PLAYER_ACTION_DURABLE_COMMIT_ENV, None)
-    if m3_rust_player_action_durable_commit:
+    if m3_player_action_durable_rust_mutation_enabled(
+        m3_rust_player_action_durable_commit,
+        m3_rust_player_action_commit_only_java_owner_restart,
+        m3_player_action_durable_crash_phase,
+    ):
         environment[M3_PLAYER_ACTION_RUST_MUTATION_ENV] = "1"
     else:
         environment.pop(M3_PLAYER_ACTION_RUST_MUTATION_ENV, None)
@@ -14533,7 +14550,14 @@ def selected_smoke_modes(
     m3_rust_world_time_scheduled_event_write=False,
     m3_rust_world_time_unknown_scheduled_event_write=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
+    m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
+    if m3_rust_player_action_commit_only_java_owner_restart and not (
+        m3_rust_player_action_durable_initial_crash_recovery
+    ):
+        raise ValueError(
+            "Java-owner commit-only restart requires initial durable player-action crash recovery"
+        )
     if m3_rust_player_action_durable_cross_target_commit:
         if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
             raise ValueError("cross-target durable player-action commit is isolated from crash and Fabric callback probes")
@@ -14924,6 +14948,7 @@ def run_smoke(
     m3_rust_world_time_scheduled_event_write=False,
     m3_rust_world_time_unknown_scheduled_event_write=False,
     m3_rust_player_action_durable_initial_crash_recovery=False,
+    m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     if m3_rust_player_action_durable_cross_target_commit:
         if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
@@ -14990,6 +15015,7 @@ def run_smoke(
         m3_rust_world_time_scheduled_event_write,
         m3_rust_world_time_unknown_scheduled_event_write,
         m3_rust_player_action_durable_initial_crash_recovery,
+        m3_rust_player_action_commit_only_java_owner_restart,
     )
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
@@ -15487,6 +15513,9 @@ def run_smoke(
             m3_rust_player_action_durable_initial_crash_recovery=(
                 m3_rust_player_action_durable_initial_crash_recovery
             ),
+            m3_rust_player_action_commit_only_java_owner_restart=(
+                m3_rust_player_action_commit_only_java_owner_restart
+            ),
             m3_rust_player_action_durable_cross_target_commit=(
                 m3_rust_player_action_durable_cross_target_commit
             ),
@@ -15882,6 +15911,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-commit-only-java-owner-restart",
+        action="store_true",
+        help=(
+            "rerun initial M3 crash recovery with the Java-owned next action and final restart using durable "
+            "commit authority while Rust player-action mutation is disabled"
+        ),
+    )
+    parser.add_argument(
         "--m3-player-fabric-mod",
         action="store_true",
         help="break a real block through the Rust session, mutate it in Fabric's AFTER event, and match the Java/Rust/client state",
@@ -16024,6 +16061,9 @@ if __name__ == "__main__":
         m3_rust_player_action_durable_crash_recovery=arguments.m3_rust_player_action_durable_crash_recovery,
         m3_rust_player_action_durable_initial_crash_recovery=(
             arguments.m3_rust_player_action_durable_initial_crash_recovery
+        ),
+        m3_rust_player_action_commit_only_java_owner_restart=(
+            arguments.m3_rust_player_action_commit_only_java_owner_restart
         ),
         m3_rust_player_action_durable_fabric_mod_commit=(
             arguments.m3_rust_player_action_durable_fabric_mod_commit
