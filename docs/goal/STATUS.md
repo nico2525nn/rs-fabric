@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-25T22:30:03Z`.
+Updated: `2026-10-26T00:07:55Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -15,29 +15,29 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## Evidence scope and remaining gaps
 
-- Private Draft PR #199 currently proves only a bounded, opt-in Overworld player-action path. Product source commit `b36077736538b2cdb5358127ee65a3a3e3b94189` reconstructs the initial one-cell authority after a region-force crash, commits a second cell in a different chunk in the same MCA region, and persists a 2-cell/213-byte checkpoint. A tracked-cell Java write durably clears that checkpoint before mutation; the next restart reloads Stone with Rust authority unavailable.
+- Private Draft PR #199 is a bounded, opt-in Overworld player-action path. Product commit `e6edc047811e2bec4eaa9c3bf2a1a867950a3962` / tree `44f6bfaf574d716c04dcf2e3ed2a90d02b3621d9` extends schema 6 with receipt-owner provenance and fixes the two exact-head 4/10 reviews' authority findings. Its live run forces the N+1 region write, crashes before participant promotion, quarantines the one-revision-old Rust checkpoint before Rust baseline restoration, invalidates the Rust authority map, writes Stone to the latest receipt cell under Java ownership, and verifies a second same-world restart preserves Stone while Rust authority remains unavailable.
 - Java remains the physical `.mca` writer and ordinary startup remains Full Java. The Protocol 763 Valence fixture is not the official Mojang client. This slice does not prove the full M3 Exit matrix, general Rust Only/Hybrid world ownership, broad Fabric/Mixin/Create compatibility, or any M4–M12 acceptance.
 
 ## In progress
 
-- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. Product source commit `b36077736538b2cdb5358127ee65a3a3e3b94189`, tree `fee621bc03e485923c60eeea77566537f83e9dec`, fixes the stale-checkpoint and checkpoint-cap review findings plus the receipt-only first-crash recovery gap; it also corrects the tracked-cell Java ownership handoff. This ledger update records the local evidence in `VERIFICATION.md` and `evidence/m3-initial-crash-recovery-fallback-2026-10-25.json`.
-- Two fresh independent strict reviews of the final pushed PR #199 head are required. Keep the PR Draft and do not merge until both exact-head reviews return zero actionable findings.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. The earlier pushed head `21903807f3740d6a16b0ec228a001ba63d036f2b` received two independent 4/10 reviews; neither is approval for the updated source. The revision-one Java-provenance, stale Java receipt after handoff, and N+1 checkpoint-divergence findings have been corrected and verified locally. The current product commit is `e6edc047811e2bec4eaa9c3bf2a1a867950a3962`; evidence is in `VERIFICATION.md` and `evidence/m3-pr199-java-owner-quarantine-2026-10-26.json`.
+- Commit and push the verification ledger, confirm the private Draft PR's exact head, then obtain two fresh independent strict reviews of that exact pushed head. Keep the PR Draft and do not merge until both reviews return zero actionable findings.
 
 ## Blockers / risks
 
 - B-M3 remains critical and open; do not enable ordinary Hybrid or describe this fixture as world-wide authority.
-- The checkpoint remains bounded and checksummed; historical receipt-only saves fail closed. The remaining M3 Exit matrix and broader ownership, compatibility, recovery, and durability guarantees still require separate evidence.
+- The checkpoint remains bounded and checksummed; historical receipt-only saves migrate without inventing Rust provenance. The remaining M3 Exit matrix and broader ownership, compatibility, recovery, and durability guarantees still require separate evidence.
 - M4–M12 remain open. The release-license decision remains with the repository owner.
 
 ## Tests on current head
 
-- Product commit `b36077736538b2cdb5358127ee65a3a3e3b94189` passed Rust formatting, Rust default/`jvm-callback` suites, Gradle/JUnit 357 tests across 54 suites, Python 146, and live Minecraft first-crash recovery → cross-chunk revision-2 commit → Java fallback → restart verification. Exact commands, report hashes, logs, and scope are in `VERIFICATION.md` and [the structured evidence](evidence/m3-initial-crash-recovery-fallback-2026-10-25.json).
-- Hosted Actions were skipped; every PR commit uses `[skip ci]`. The exact pushed docs-inclusive head still needs both independent reviews.
+- Product commit `e6edc047811e2bec4eaa9c3bf2a1a867950a3962` passed Rust formatting, Rust default/`jvm-callback` suites, Gradle/JUnit 361 tests across 54 suites, Python 148, and the real Minecraft N+1 crash → Java-owner quarantine → latest-receipt Stone fallback → second same-world restart scenario. The integration log is 263,845 bytes, SHA-256 `188fbae3b9e3a77c56fc858617d813fabffb230badcedd597c12c6670efefa7d`; the Python log is 740 bytes, SHA-256 `7af4fdbea27f8f62fa2a69a6475ab4c80aad3cf2af637efee8173d533f35ac1e`. Exact commands and all JUnit report hashes are in `VERIFICATION.md` and [the structured evidence](evidence/m3-pr199-java-owner-quarantine-2026-10-26.json).
+- Hosted Actions were skipped; every PR commit uses `[skip ci]`. Fresh exact-head strict reviews are pending; no merge is authorized before both pass.
 
 ## Next three executable actions
 
-1. Push the evidence/ledger update with `[skip ci]` and verify GitHub's base/head, Draft state, and workflow list against the local record.
-2. Obtain two independent strict reviews of the resulting exact pushed head; fix every finding, rerun affected local gates, and repeat both reviews on the corrected head.
+1. Verify the evidence/ledger push against GitHub's base/head, private/Draft state, and absence of Actions runs.
+2. Re-review the exact pushed head independently twice; fix every finding, rerun the affected local gates, and repeat both reviews on the corrected head.
 3. Merge only after both exact-head reviews find zero actionable defects, then continue every remaining M3 Exit criterion and M4–M12 in dependency order.
 
 ## Recovery notes
