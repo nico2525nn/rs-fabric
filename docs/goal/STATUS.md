@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T12:44:13Z`.
+Updated: `2026-10-26T14:09:06Z`.
 Base main SHA: `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`.
 Working branch / worktree: `goal/m3-bounded-player-action-transaction` / `/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction`.
 Current milestone: M3.
@@ -18,6 +18,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 - Historical PR #202 source checkpoint `770e13d1193f0bf01ff2d882d1abcfca44d5eb4c` passed Gradle clean test/build (365 JUnit tests / 54 suites), Python Phase 4 (151), Rust default and `jvm-callback` suites, rustfmt, and real Minecraft 1.20.1 / Fabric / Protocol 763 runtime-disable and same-world reload verification. The exact evidence is in [the original structured run record](evidence/m3-pr202-runtime-disable-handoff-2026-10-26.json); generated JUnit report hashes are in [the original report inventory](evidence/m3-pr202-gradle-junit-manifest-2026-10-26.json). The current PR #202 candidate extends that checkpoint and is recorded below.
 - PR #202's prior product/test checkpoint was pushed as `6352ed5c3e66e20fecf96648d6da50f4d5413238` / tree `5be5898482886cd3cb65c3c668fbbd075c21874c`, based on unchanged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`. Local verification passed Gradle `clean test build` (370 tests / 54 suites), Rust default (305 library + 4 binary + 1 CLI integration + 1 doctest; one existing ignored), Rust `jvm-callback` (341 library + 15 binary + 1 doctest; one existing ignored), Python Phase 1 / Phase 4 (43 / 160), formatting, compilation, and diff checks. Seven Minecraft 1.20.1 / Fabric / Protocol 763 cases passed, covering two startup-disabled handoffs, JavaWorldAuthority player action, revision restart continuity, and participant-force/readback/Rust-invalidation faults. Complete log hashes and all 54 JUnit report hashes are in [the prior exact-source evidence](evidence/m3-pr202-final-exact-source-2026-10-26.json) and [JUnit inventory](evidence/m3-pr202-final-junit-2026-10-26.json).
 - Follow-up product source `b0cd8dd9ab9358ffcbf154c3bd1f296f69205866` / tree `b8c4089650b81e24f6fa1a441e080f39fad8c21c` fixes the shared correctness finding in both strict reviews: existing receipts could prevent startup in non-durable JavaWorldAuthority + Rust-world-time mode. On this exact source, Gradle clean/test/build passed 372 tests / 54 suites, Rust default and `jvm-callback` passed 307 / 343 library tests respectively (plus binary, CLI, and doctests), Python Phase 4 passed 164 tests, and both Rust-owned and Java-owned receipt restarts passed in real Minecraft. See [the exact follow-up evidence](evidence/m3-pr202-nondurable-startup-2026-10-26.json) and [JUnit report inventory](evidence/m3-pr202-nondurable-startup-junit-manifest-2026-10-26.json).
+- Product commit `a6b9f5658e146e210d87fb6d0fc5d87cfe2652a8` / tree `d043718bafb42e7f068acca89a35981ec77425e6` adds a read-only SERVER_STARTING preflight that compares the active Rust gate UUID with every persisted M3 receipt/checkpoint/WAL UUID before world loading or reconciliation. Foreign or corrupt state is reported to the runtime and shut down without saving unloaded worlds. Exact-source verification passed Gradle clean/test/build (375 tests / 54 suites), Rust default and `jvm-callback` suites/builds, Python Phase 4 (164), fresh no-receipt Rust-world-time startup, and live foreign-world rejection with participant and region bytes unchanged. See [the verification record](evidence/m3-pr202-world-identity-preflight-2026-10-26.json) and [JUnit inventory](evidence/m3-pr202-world-identity-junit-manifest-2026-10-26.json).
 
 ## Evidence scope and remaining gaps
 
@@ -29,6 +30,7 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 - PR #199 is merged. Its final head/tree, merge tree, exact-source verification, zero-finding review results, and absence of hosted checks are recorded above and in [the merge evidence](evidence/m3-pr199-merge-2026-10-26.json).
 - PR #202 remains isolated on the dedicated branch/worktree based on merged main `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`; main was not edited. Product source commit `b0cd8dd9ab9358ffcbf154c3bd1f296f69205866` is recorded with its exact source tree and local verification above. It adds a startup-only preflight for discarding an unrestored non-durable Rust checkpoint and validates both Rust-owned and Java-owned receipts before Rust world-time starts.
 - Private Draft PR [#202](https://github.com/nico2525nn/rs-fabric/pull/202) remains open. Its verification ledger records both the earlier handoff/failure matrix and the new non-durable receipt restart paths. Keep it Draft until two independent strict reviews evaluate the same final pushed head and report zero actionable findings.
+- Two independent reviews of prior PR head `ec9a92dc6e1424e2abec53e42e1463d6081fafb7` scored 7/10 and 5/10. Both found that startup reconciliation did not compare persisted receipt/checkpoint/WAL world IDs with the active Rust gate; one also requested direct pristine/no-receipt regression coverage. Neither approved merging. The new locally verified source above addresses those findings; PR #202 remains Draft until both reviewers assess the same pushed head and report zero actionable findings.
 
 ## Blockers / risks
 
@@ -43,8 +45,8 @@ Last verified merge: private PR #201 @ `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6
 
 ## Next three executable actions
 
-1. Push the corrected non-durable receipt startup implementation and its exact-source verification ledger to PR #202.
-2. Complete two independent strict exact-head reviews; resolve every actionable finding and keep the PR Draft until both reviews of the same pushed head report zero findings.
+1. Commit the exact-source evidence and status ledger, then push the verified correction to private Draft PR #202.
+2. Resume both independent strict reviews against the same pushed head, fix every actionable finding, and keep the PR Draft until both reviews report zero findings.
 3. Continue the remaining M3 authority, compatibility, persistence, fault-recovery, and stability acceptance work, then advance M4–M12 in dependency order without closing the Goal early.
 
 ## Recovery notes
