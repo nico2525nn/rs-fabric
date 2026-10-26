@@ -25,6 +25,11 @@ m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_aut
 read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
+m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
+m3_nondurable_rust_owner_expected_receipt = smoke_module.m3_nondurable_rust_owner_expected_receipt
+m3_nondurable_rust_world_time_java_owner_participant_matches = (
+    smoke_module.m3_nondurable_rust_world_time_java_owner_participant_matches
+)
 validate_m3_cross_target_crash_receipts = smoke_module.validate_m3_cross_target_crash_receipts
 m3_cross_target_candidate_revision_matches_prior = smoke_module.m3_cross_target_candidate_revision_matches_prior
 m3_cross_target_first_receipt_matches = smoke_module.m3_cross_target_first_receipt_matches
@@ -1863,6 +1868,172 @@ class SmokeModeSelectionTest(unittest.TestCase):
         self.assertFalse(
             m3_persisted_commit_matches({**participant, "rollback_receipt": encoded}, expected)
         )
+
+    def test_persisted_world_commit_matches_exact_air_receipt_at_state_zero(self):
+        payload = "|".join(
+            (
+                "RSFCP", "1", "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+                "00000000-0000-0000-0000-000000000003", "7", "1", "minecraft:overworld",
+                "8", "65", "4", "minecraft:glass", "519", "minecraft:air", "0",
+            )
+        )
+        encoded = payload + "|" + hashlib.sha256(payload.encode("ascii")).hexdigest()
+        participant = {
+            "schema": 6,
+            "committed_receipt": encoded,
+            "pending_receipt": "",
+            "rollback_receipt": "",
+        }
+        expected = {
+            "world_id": "00000000-0000-0000-0000-000000000001",
+            "sequence": 7,
+            "revision": 1,
+            "dimension": "minecraft:overworld",
+            "position": [8, 65, 4],
+            "before_block_id": "minecraft:glass",
+            "before_state_id": 519,
+            "after_block_id": "minecraft:air",
+            "after_state_id": 0,
+        }
+        self.assertTrue(m3_persisted_commit_matches(participant, expected))
+        self.assertFalse(
+            m3_persisted_commit_matches(participant, {**expected, "after_state_id": 1})
+        )
+        self.assertFalse(
+            m3_persisted_commit_matches(participant, {**expected, "after_block_id": "minecraft:stone"})
+        )
+
+    def test_non_durable_rust_time_java_owner_restart_requires_exact_clean_receipt(self):
+        payload = "|".join(
+            (
+                "RSFCP", "1", "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+                "00000000-0000-0000-0000-000000000003", "7", "19", "minecraft:overworld",
+                "513", "80", "0", "minecraft:iron_block", "2092", "minecraft:gold_block", "2091",
+            )
+        )
+        encoded = payload + "|" + hashlib.sha256(payload.encode("ascii")).hexdigest()
+        participant = {
+            "schema": 6,
+            "committed_authority_owner": "java",
+            "pending_authority_owner": "unknown",
+            "world_authority_checkpoint": "",
+            "committed_receipt": encoded,
+            "pending_receipt": "",
+            "rollback_receipt": "",
+        }
+        manifest = {
+            "world_id": "00000000-0000-0000-0000-000000000001",
+            "sequence": 7,
+            "revision": 19,
+            "dimension": "minecraft:overworld",
+            "position": [513, 80, 0],
+            "after_block_id": "minecraft:gold_block",
+            "after_state_id": 2091,
+        }
+        self.assertTrue(m3_nondurable_rust_world_time_java_owner_participant_matches(participant, manifest))
+        self.assertFalse(
+            m3_nondurable_rust_world_time_java_owner_participant_matches(
+                participant, {**manifest, "revision": 18}
+            )
+        )
+        self.assertFalse(
+            m3_nondurable_rust_world_time_java_owner_participant_matches(
+                {**participant, "world_authority_checkpoint": "stale"}, manifest
+            )
+        )
+        self.assertFalse(
+            m3_nondurable_rust_world_time_java_owner_participant_matches(
+                {**participant, "pending_receipt": encoded}, manifest
+            )
+        )
+        self.assertFalse(
+            m3_nondurable_rust_world_time_java_owner_participant_matches(
+                {**participant, "committed_authority_owner": "rust"}, manifest
+            )
+        )
+
+    def test_non_durable_rust_time_startup_evidence_identifies_prior_owner(self):
+        line = (
+            "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED revision=19 "
+            "owner=java checkpoint_empty=true checkpoint_live_match=true live_receipt_match=true "
+            "rust_map=discarded baseline_restore=skipped"
+        )
+        self.assertEqual(
+            line,
+            m3_nondurable_rust_world_time_startup_evidence([line], "rust", 19),
+        )
+        with self.assertRaisesRegex(AssertionError, "prior owner safely"):
+            m3_nondurable_rust_world_time_startup_evidence([line], "java", 19)
+        java_owned_line = line.replace(
+            "checkpoint_live_match=true live_receipt_match=true rust_map=discarded",
+            "checkpoint_live_match=not-applicable live_receipt_match=true rust_map=already-empty",
+        )
+        self.assertEqual(
+            java_owned_line,
+            m3_nondurable_rust_world_time_startup_evidence([java_owned_line], "java", 19),
+        )
+
+    def test_non_durable_rust_owner_restart_rebuilds_full_receipt_from_seed_manifests(self):
+        identity_hash = "a" * 64
+        position = [8, 69, -4]
+        durable_manifest = {
+            "schema": 3,
+            "position": position,
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": identity_hash,
+            "region_file": "r.0.-1.mca",
+            "region_sha256": "b" * 64,
+            "region_chunk_sha256": "c" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000002",
+            "playerdata_file": "00000000-0000-0000-0000-000000000002.dat",
+            "playerdata_sha256": "d" * 64,
+            "commit_sequence": 41,
+            "commit_revision": 1,
+            "commit_digest": "e" * 64,
+            "participant_sha256": "f" * 64,
+        }
+        baseline_manifest = {
+            "schema": 2,
+            "position": position,
+            "block": "minecraft:glass",
+            "state_id": 519,
+            "world_identity_sha256": identity_hash,
+            "region_file": "r.0.-1.mca",
+            "region_sha256": "1" * 64,
+            "region_chunk_sha256": "2" * 64,
+            "player_uuid": "00000000-0000-0000-0000-000000000002",
+            "playerdata_file": "00000000-0000-0000-0000-000000000002.dat",
+            "playerdata_sha256": "3" * 64,
+        }
+        expected = {
+            "world_id": "00000000-0000-0000-0000-000000000001",
+            "sequence": 41,
+            "revision": 1,
+            "dimension": "minecraft:overworld",
+            "position": (8, 69, -4),
+            "before_block_id": "minecraft:glass",
+            "before_state_id": 519,
+            "after_block_id": "minecraft:air",
+            "after_state_id": 0,
+            "digest": "e" * 64,
+        }
+        self.assertEqual(
+            expected,
+            m3_nondurable_rust_owner_expected_receipt(
+                expected["world_id"],
+                durable_manifest,
+                baseline_manifest,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "exact glass baseline"):
+            m3_nondurable_rust_owner_expected_receipt(
+                expected["world_id"],
+                {**durable_manifest, "position": [9, 69, -4]},
+                baseline_manifest,
+            )
 
     def test_cross_target_first_receipt_matches_every_named_wal_field(self):
         pending = {

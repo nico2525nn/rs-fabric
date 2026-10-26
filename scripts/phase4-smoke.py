@@ -365,6 +365,7 @@ def phase4_runtime_mode(
     rust_world_time_state_divergence_failure=False,
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
+    m3_rust_world_time_nondurable_rust_owner_restart=False,
 ):
     if mode in ("phase10-restart", "phase11"):
         return "phase10"
@@ -376,12 +377,12 @@ def phase4_runtime_mode(
     ):
         return M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
     if (
-        m3_rust_player_action_startup_disable_handoff
+        (m3_rust_player_action_startup_disable_handoff
+         or m3_rust_world_time_nondurable_rust_owner_restart)
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     ):
-        # Keep the live player transport available for the reload client even
-        # though Java starts with durable player-action writes disabled. The
-        # recovery capability is configured separately from that Java policy.
+        # Keep the Protocol 763 reload observation available while durable
+        # player-action writes are disabled for this startup.
         return "m3-rust-player-session"
     if m3_rust_player_action_durable_commit:
         return "m3-rust-player-session"
@@ -916,10 +917,20 @@ def m3_persisted_commit_matches(participant_data, expected_receipt):
         or any(type(value) is not int for value in expected_receipt["position"])
         or any(
             type(expected_receipt.get(key)) is not int or expected_receipt[key] <= 0
-            for key in ("sequence", "revision", "after_state_id")
+            for key in ("sequence", "revision")
         )
         or type(expected_receipt.get("before_state_id")) is not int
         or expected_receipt["before_state_id"] < 0
+        or type(expected_receipt.get("after_state_id")) is not int
+        or expected_receipt["after_state_id"] < 0
+        or not isinstance(expected_receipt.get("before_block_id"), str)
+        or not expected_receipt["before_block_id"]
+        or not isinstance(expected_receipt.get("after_block_id"), str)
+        or not expected_receipt["after_block_id"]
+        or (expected_receipt["before_block_id"] == "minecraft:air")
+        != (expected_receipt["before_state_id"] == 0)
+        or (expected_receipt["after_block_id"] == "minecraft:air")
+        != (expected_receipt["after_state_id"] == 0)
     ):
         return False
     try:
@@ -941,6 +952,113 @@ def m3_persisted_commit_matches(participant_data, expected_receipt):
         and actual_before_state_id == expected_receipt["before_state_id"]
         and fields[13] == expected_receipt.get("after_block_id")
         and actual_after_state_id == expected_receipt["after_state_id"]
+    )
+
+
+def m3_nondurable_rust_world_time_startup_evidence(lines, prior_owner, expected_revision):
+    if prior_owner not in ("java", "rust") or type(expected_revision) is not int or expected_revision <= 0:
+        raise ValueError("invalid M3 non-durable Rust-world-time startup expectation")
+    matches = [
+        line for line in lines
+        if line.startswith("RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED ")
+    ]
+    if len(matches) != 1:
+        raise AssertionError(
+            "M3 non-durable Rust-world-time startup requires one ownership reconciliation record; "
+            f"found {len(matches)}"
+        )
+    checkpoint_match = "true" if prior_owner == "rust" else "not-applicable"
+    rust_map_state = "discarded" if prior_owner == "rust" else "already-empty"
+    expected = (
+        "revision=" + str(expected_revision)
+        + " owner=java checkpoint_empty=true checkpoint_live_match=" + checkpoint_match
+        + " live_receipt_match=true rust_map=" + rust_map_state + " baseline_restore=skipped"
+    )
+    if expected not in matches[0]:
+        raise AssertionError(
+            "M3 non-durable Rust-world-time startup did not reconcile the exact prior owner safely: "
+            f"expected={expected!r} actual={matches[0].rstrip()}"
+        )
+    return matches[0]
+
+
+def m3_nondurable_rust_world_time_participant_matches(participant_data, expected_receipt):
+    if (
+        not isinstance(participant_data, dict)
+        or participant_data.get("schema") != 6
+        or participant_data.get("committed_authority_owner") != "java"
+        or participant_data.get("pending_authority_owner") != "unknown"
+        or participant_data.get("world_authority_checkpoint") != ""
+        or not m3_persisted_commit_matches(participant_data, expected_receipt)
+    ):
+        return False
+    try:
+        fields = m3_persisted_receipt_fields(participant_data.get("committed_receipt"))
+    except ValueError:
+        return False
+    return fields[15] == expected_receipt.get("digest")
+
+
+def m3_nondurable_rust_owner_expected_receipt(world_id, manifest, baseline_manifest):
+    """Rebuild the exact Rust-owned receipt from the seed and immutable glass baseline manifests."""
+    validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air")
+    validate_m3_player_action_persistence_manifest(
+        baseline_manifest,
+        expected_block="minecraft:glass",
+    )
+    try:
+        canonical_world_id = str(uuid.UUID(world_id))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError("M3 non-durable Rust-owned seed world ID is invalid") from error
+    if (
+        canonical_world_id != world_id
+        or manifest["position"] != baseline_manifest["position"]
+        or manifest["world_identity_sha256"] != baseline_manifest["world_identity_sha256"]
+    ):
+        raise ValueError("M3 non-durable Rust-owned seed receipt differs from its exact glass baseline")
+    return {
+        "world_id": canonical_world_id,
+        "sequence": manifest["commit_sequence"],
+        "revision": manifest["commit_revision"],
+        "dimension": "minecraft:overworld",
+        "position": tuple(manifest["position"]),
+        "before_block_id": baseline_manifest["block"],
+        "before_state_id": baseline_manifest["state_id"],
+        "after_block_id": manifest["block"],
+        "after_state_id": manifest["state_id"],
+        "digest": manifest["commit_digest"],
+    }
+
+
+def m3_nondurable_rust_world_time_java_owner_participant_matches(participant_data, manifest):
+    if (
+        not isinstance(participant_data, dict)
+        or participant_data.get("schema") != 6
+        or participant_data.get("committed_authority_owner") != "java"
+        or participant_data.get("pending_authority_owner") != "unknown"
+        or participant_data.get("world_authority_checkpoint") != ""
+        or participant_data.get("pending_receipt") != ""
+        or participant_data.get("rollback_receipt") != ""
+        or not isinstance(manifest, dict)
+    ):
+        return False
+    try:
+        fields = m3_persisted_receipt_fields(participant_data.get("committed_receipt"))
+        position = tuple(map(int, fields[8:11]))
+        sequence = int(fields[5])
+        revision = int(fields[6])
+        after_state_id = int(fields[14])
+        expected_position = tuple(manifest.get("position", ()))
+    except (TypeError, ValueError):
+        return False
+    return (
+        fields[2] == manifest.get("world_id")
+        and sequence == manifest.get("sequence")
+        and revision == manifest.get("revision")
+        and fields[7] == manifest.get("dimension")
+        and position == expected_position
+        and fields[13] == manifest.get("after_block_id")
+        and after_state_id == manifest.get("after_state_id")
     )
 
 
@@ -7007,6 +7125,8 @@ def launch_scenario(
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
+    m3_rust_world_time_nondurable_rust_owner_restart=False,
+    m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
@@ -7017,6 +7137,9 @@ def launch_scenario(
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
         (m3_rust_player_action_startup_disable_handoff
          or m3_rust_player_action_startup_disable_java_world_time_handoff)
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    ) and not (
+        m3_rust_world_time_nondurable_rust_owner_restart
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     )
     startup_disabled_reload = (
@@ -7888,6 +8011,9 @@ def launch_scenario(
         m3_rust_player_action_startup_disable_handoff=(
             m3_rust_player_action_startup_disable_handoff
             or m3_rust_player_action_startup_disable_java_world_time_handoff
+        ),
+        m3_rust_world_time_nondurable_rust_owner_restart=(
+            m3_rust_world_time_nondurable_rust_owner_restart
         ),
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
@@ -11390,7 +11516,10 @@ def launch_scenario(
                     f"expired Rust permit was not cancelled before the first Minecraft tick: "
                     f"{completion} / {observer_line}"
                 )
-            if m3_world_commit_restart_phase is not None:
+            if m3_world_commit_restart_phase is not None and not (
+                m3_world_commit_restart_phase == "reload"
+                and m3_rust_world_time_nondurable_java_owner_restart
+            ):
                 baseline_restored = re.findall(
                     r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=(\S+) sequence=(\d+) "
                     r"revision=(\d+) dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
@@ -12624,6 +12753,7 @@ def launch_scenario(
                     if (
                         (m3_rust_player_action_durable_commit
                             or m3_rust_player_action_durable_fabric_mod_commit)
+                        and not m3_rust_world_time_nondurable_rust_owner_restart
                         and m3_player_action_durable_crash_phase not in (
                             "queued-reload", "world-write-failure-reload", "startup-rollback-reload",
                             "callback-world-write-failure-reload", "callback-after-write-reload",
@@ -12727,6 +12857,68 @@ def launch_scenario(
                             f"{observed_action_persistence_state_id} "
                             f"player_uuid={m3_player_action_persistence_player_uuid} "
                             f"manifest={action_persistence_manifest_data}"
+                        )
+                    if m3_rust_world_time_nondurable_rust_owner_restart:
+                        manifest = action_persistence_manifest_data
+                        world_root = run_directory / "phase8-custom-world"
+                        world_identity = world_root / ".rs-fabric-world-identity.json"
+                        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+                        region_file = m3_persistence_region_file(run_directory, action_persistence_position)
+                        for path in (world_identity, participant_file, region_file):
+                            reject_symlink_path(cache_root, path)
+                            if not path.is_file():
+                                raise AssertionError(
+                                    f"M3 non-durable Rust-owned restart artifact is missing: {path}"
+                                )
+                        try:
+                            identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+                            participant_data = read_compressed_nbt(participant_file).get("data")
+                            live_region_block = m3_region_chunk_block_name(
+                                region_file, action_persistence_position
+                            )
+                        except (OSError, ValueError, EOFError, json.JSONDecodeError) as error:
+                            raise AssertionError(
+                                f"M3 non-durable Rust-owned restart state is unreadable: {error}"
+                            ) from error
+                        try:
+                            baseline_manifest = read_m3_player_action_persistence_manifest(
+                                run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
+                                expected_block="minecraft:glass",
+                            )
+                            expected_receipt = m3_nondurable_rust_owner_expected_receipt(
+                                identity_data.get("world_id") if isinstance(identity_data, dict) else None,
+                                manifest,
+                                baseline_manifest,
+                            )
+                        except (OSError, ValueError) as error:
+                            raise AssertionError(
+                                f"M3 non-durable Rust-owned restart receipt manifest is invalid: {error}"
+                            ) from error
+                        if (
+                            not isinstance(identity_data, dict)
+                            or identity_data.get("world_id") != expected_receipt["world_id"]
+                            or sha256_file(world_identity) != manifest["world_identity_sha256"]
+                            or not m3_nondurable_rust_world_time_participant_matches(
+                                participant_data, expected_receipt
+                            )
+                            or live_region_block != manifest["block"]
+                            or sha256_file(participant_file) == manifest["participant_sha256"]
+                        ):
+                            raise AssertionError(
+                                "M3 non-durable Rust-owned restart did not retain the exact committed region "
+                                "receipt while persisting Java ownership and an empty Rust checkpoint: "
+                                f"identity={identity_data} participant={participant_data} "
+                                f"region_block={live_region_block} expected={manifest['block']}"
+                            )
+                        m3_nondurable_rust_world_time_startup_evidence(
+                            seen, "rust", manifest["commit_revision"]
+                        )
+                        print(
+                            "M3_NON_DURABLE_RUST_WORLD_TIME_RUST_OWNER_RESTART_VERIFIED "
+                            f"world_id={expected_receipt['world_id']} revision={manifest['commit_revision']} "
+                            f"position={action_persistence_position} block={live_region_block} "
+                            "receipt_preserved=true owner=java checkpoint_empty=true live_world_match=true",
+                            flush=True,
                         )
         elif mode == "phase8-guard":
             callback_line = next(
@@ -15037,6 +15229,61 @@ def launch_scenario(
             f"participant_sha256={manifest['participant_sha256']} region_sha256={region_digest or 'absent'}",
             flush=True,
         )
+    elif (
+        m3_world_commit_restart_phase == "reload"
+        and m3_rust_world_time_nondurable_java_owner_restart
+    ):
+        for marker in (
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        ):
+            if marker not in combined:
+                raise AssertionError(f"M3 non-durable Java-owned restart missed save/stop boundary: {marker}")
+        manifest = world_commit_restart_manifest_data
+        if manifest is None:
+            raise AssertionError("M3 non-durable Java-owned restart lost its exact seed manifest")
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        level_data = world_root / "level.dat"
+        region_file = m3_persistence_region_file(run_directory, tuple(manifest["position"]))
+        for path in (world_identity, participant_file, level_data, region_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise AssertionError(f"M3 non-durable Java-owned restart artifact is missing: {path}")
+        try:
+            identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+            participant_data = read_compressed_nbt(participant_file).get("data")
+            region_block = m3_region_chunk_block_name(region_file, tuple(manifest["position"]))
+        except (OSError, ValueError, EOFError, json.JSONDecodeError) as error:
+            raise AssertionError(f"M3 non-durable Java-owned restart state is unreadable: {error}") from error
+        m3_nondurable_rust_world_time_startup_evidence(seen, "java", manifest["revision"])
+        if (
+            not isinstance(identity_data, dict)
+            or identity_data.get("world_id") != manifest["world_id"]
+            or sha256_file(world_identity) != manifest["world_identity_sha256"]
+            or sha256_file(participant_file) != manifest["participant_sha256"]
+            or not m3_nondurable_rust_world_time_java_owner_participant_matches(participant_data, manifest)
+            or region_file.name != manifest["region_file"]
+            or region_block != manifest["after_block_id"]
+            or "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED" in combined
+            or "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED" in combined
+            or "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED" in combined
+            or "RS_FABRIC_M3_WORLD_COMMIT_FINAL " in combined
+        ):
+            raise AssertionError(
+                "M3 non-durable Java-owned Rust-world-time restart changed its receipt, region, or baseline "
+                "without a commit-capable Rust gate: "
+                f"manifest={manifest} identity={identity_data} participant={participant_data} "
+                f"region_block={region_block}"
+            )
+        print(
+            "M3_NON_DURABLE_RUST_WORLD_TIME_JAVA_OWNER_RESTART_VERIFIED "
+            f"world_id={manifest['world_id']} revision={manifest['revision']} "
+            f"position={manifest['position']} block={region_block} receipt_unchanged=true "
+            "owner=java checkpoint_empty=true baseline_restore=skipped",
+            flush=True,
+        )
     elif m3_world_commit_restart_phase is not None:
         for marker in (
             "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true",
@@ -15763,6 +16010,8 @@ def run_smoke(
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
+    m3_rust_world_time_nondurable_rust_owner_restart=False,
+    m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -15772,6 +16021,12 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_world_time_nondurable_rust_owner_restart and m3_rust_world_time_nondurable_java_owner_restart:
+        raise ValueError("Rust-owned and Java-owned non-durable Rust-world-time restarts are isolated scenarios")
+    if m3_rust_world_time_nondurable_rust_owner_restart:
+        m3_rust_player_action_durable_commit = True
+    if m3_rust_world_time_nondurable_java_owner_restart:
+        m3_world_commit_restart = True
     if m3_rust_player_action_startup_disable_handoff and m3_rust_player_action_startup_disable_java_world_time_handoff:
         raise ValueError("M3 startup-disabled handoff modes are mutually exclusive")
     if m3_rust_player_action_runtime_disable_handoff_failure is not None:
@@ -15858,6 +16113,11 @@ def run_smoke(
         )
     if m3_rust_world_time_domain and not m3_rust_world_time_mode_sequence_supported(modes):
         raise ValueError("--m3-rust-world-time-domain selects only its isolated M3 tick-gate scenarios")
+    if m3_rust_world_time_nondurable_java_owner_restart and tuple(modes) != (
+        M3_WORLD_COMMIT_RESTART_SEED_MODE,
+        M3_WORLD_COMMIT_RESTART_RELOAD_MODE,
+    ):
+        raise ValueError("non-durable Java-owned Rust-world-time restart runs as an isolated M3 scenario")
     if (
         m3_rust_world_time_finish_failure
         or m3_rust_world_time_state_divergence
@@ -16278,23 +16538,30 @@ def run_smoke(
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE)
+                or (m3_rust_world_time_nondurable_java_owner_restart
+                    and mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE)
                 or (m3_rust_world_time_domain and mode == M3_PLAYER_FABRIC_MOD_MODE)
                 or (m3_rust_world_time_domain and mode in M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES)
             ),
-            rust_world_time_domain=m3_rust_world_time_domain
-            and not (
-                m3_rust_player_action_startup_disable_java_world_time_handoff
-                and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
-            )
-            and mode in (
-                "m3-tick-gate",
-                M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
-                M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
-                M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
-                M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
-                M3_PLAYER_FABRIC_MOD_MODE,
-                *M3_PLAYER_ACTION_PERSISTENCE_MODES,
-                *M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES,
+            rust_world_time_domain=(
+                m3_rust_world_time_domain
+                and not (
+                    m3_rust_player_action_startup_disable_java_world_time_handoff
+                    and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+                )
+                and mode in (
+                    "m3-tick-gate",
+                    M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
+                    M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
+                    M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE,
+                    M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
+                    M3_PLAYER_FABRIC_MOD_MODE,
+                    *M3_PLAYER_ACTION_PERSISTENCE_MODES,
+                    *M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES,
+                )
+            ) or (
+                m3_rust_world_time_nondurable_java_owner_restart
+                and mode == M3_WORLD_COMMIT_RESTART_RELOAD_MODE
             ),
             rust_world_time_callback_write=(
                 m3_rust_world_time_callback_write and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
@@ -16368,6 +16635,12 @@ def run_smoke(
             ),
             m3_rust_player_action_startup_disable_java_world_time_handoff=(
                 m3_rust_player_action_startup_disable_java_world_time_handoff
+            ),
+            m3_rust_world_time_nondurable_rust_owner_restart=(
+                m3_rust_world_time_nondurable_rust_owner_restart
+            ),
+            m3_rust_world_time_nondurable_java_owner_restart=(
+                m3_rust_world_time_nondurable_java_owner_restart
             ),
             m3_rust_player_action_runtime_disable_handoff_failure=(
                 m3_rust_player_action_runtime_disable_handoff_failure
@@ -16770,6 +17043,22 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-world-time-nondurable-rust-owner-restart",
+        action="store_true",
+        help=(
+            "save a durable Rust-owned player-action checkpoint, then restart the same world with Java world "
+            "authority and Rust world time but no player-action commit or recovery capability"
+        ),
+    )
+    parser.add_argument(
+        "--m3-rust-world-time-nondurable-java-owner-restart",
+        action="store_true",
+        help=(
+            "save a Java-owned marker receipt, then restart the same world with Java world authority and Rust "
+            "world time but no player-action commit or recovery capability"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-runtime-disable-handoff-failure",
         choices=("participant-force", "participant-readback", "rust-invalidation"),
         help=(
@@ -16946,6 +17235,12 @@ if __name__ == "__main__":
         ),
         m3_rust_player_action_startup_disable_java_world_time_handoff=(
             arguments.m3_rust_player_action_startup_disable_java_world_time_handoff
+        ),
+        m3_rust_world_time_nondurable_rust_owner_restart=(
+            arguments.m3_rust_world_time_nondurable_rust_owner_restart
+        ),
+        m3_rust_world_time_nondurable_java_owner_restart=(
+            arguments.m3_rust_world_time_nondurable_java_owner_restart
         ),
         m3_rust_player_action_runtime_disable_handoff_failure=(
             arguments.m3_rust_player_action_runtime_disable_handoff_failure

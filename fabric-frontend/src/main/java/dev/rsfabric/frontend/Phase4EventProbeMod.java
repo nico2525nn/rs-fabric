@@ -146,10 +146,21 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 System.out.println(
                         "RS_FABRIC_M3_RUST_WORLD_TIME_AUTHORITY world=minecraft:overworld "
                                 + "tick_input=versioned-world-owner-map marker_prepared=false marker_tick_write=false");
-                // Always reconcile a persisted player-action owner before the first Rust-time
-                // tick. With durable actions disabled, this transfers any remaining Rust cells
-                // to Java and invalidates Rust's checkpoint before ordinary Java writes resume.
-                M3WorldCommitPersistentState.restorePlayerActionBaseline(server);
+                if (M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                        true,
+                        true,
+                        true,
+                        Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit"),
+                        Boolean.getBoolean("rsfabric.m3.playerActionDurableCommitRecovery"))) {
+                    // This fresh gate cannot restore commit revisions. Verify any prior Rust
+                    // checkpoint against every live tracked cell, then discard the persisted
+                    // ownership before Java writes; Java-owned receipts remain participant-only.
+                    M3WorldCommitPersistentState.reconcileNonDurableJavaWorldTimeStartup(server);
+                } else {
+                    // A commit-capable Rust-time gate restores the durable participant before
+                    // the first tick and transfers Rust-owned cells before Java writes.
+                    M3WorldCommitPersistentState.restorePlayerActionBaseline(server);
+                }
                 // Rust-owned time skips the marker-chunk fixture entirely. Player-session
                 // probes still need registry IDs before the smoke client opens its session.
                 M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();

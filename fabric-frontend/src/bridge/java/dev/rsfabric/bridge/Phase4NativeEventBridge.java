@@ -211,6 +211,8 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
 
+    private static native boolean nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(Object server);
+
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
@@ -941,6 +943,31 @@ public final class Phase4NativeEventBridge {
         return tickGateEnabled
                 && ((participantAuthorityEnabled && durableCommitPolicyEnabled)
                         || durableCommitRecoveryEnabled);
+    }
+
+    static boolean javaWorldTimeStartupCheckpointDiscardAllowed(
+            boolean tickGateEnabled,
+            boolean javaWorldAuthority,
+            boolean rustWorldTime,
+            boolean durableCommitPolicyEnabled,
+            boolean durableCommitRecoveryEnabled) {
+        return tickGateEnabled
+                && javaWorldAuthority
+                && rustWorldTime
+                && !durableCommitPolicyEnabled
+                && !durableCommitRecoveryEnabled;
+    }
+
+    /** Confirms the new non-durable Rust-time gate has no restored block authority before Java takes over. */
+    public static boolean canDiscardM3WorldAuthorityCheckpointAtStartup(Object server) {
+        return javaWorldTimeStartupCheckpointDiscardAllowed(
+                        m3TickGateEnabled(),
+                        Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
+                        Boolean.getBoolean("rsfabric.m3.rustWorldTime"),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
+                && requireLiveServerThread() == server
+                && nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(server);
     }
 
     /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */

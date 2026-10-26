@@ -3574,6 +3574,12 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_invalidate_world_authority_checkpoint as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeCanDiscardM3WorldAuthorityCheckpointAtStartup"),
+                            jni_str!("(Ljava/lang/Object;)Z"),
+                            m3_can_discard_world_authority_checkpoint_at_startup
+                                as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
@@ -5463,6 +5469,30 @@ extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
                     Ok(false)
                 }
             }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_can_discard_world_authority_checkpoint_at_startup<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            Ok(gate.can_discard_unrestored_world_authority_checkpoint_at_startup() as jboolean)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

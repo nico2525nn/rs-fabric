@@ -87,6 +87,20 @@ pub(crate) struct M3WorldBlockAuthority {
 }
 
 impl M3WorldBlockAuthority {
+    pub(crate) fn is_pristine_empty(&self) -> bool {
+        self.cells.is_empty()
+            && self.current.is_none()
+            && self.start.is_none()
+            && self.start_state.is_none()
+            && self.start_world_revision.is_none()
+            && self.pending.is_none()
+            && !self.write_authorized
+            && !self.callback_write_authorized
+            && self.applied_world_revision == 0
+            && self.durable_world_revision == 0
+            && !self.checkpoint_incomplete
+    }
+
     #[cfg(any(test, feature = "jvm-callback"))]
     pub(crate) fn observe_player_action_start(
         &mut self,

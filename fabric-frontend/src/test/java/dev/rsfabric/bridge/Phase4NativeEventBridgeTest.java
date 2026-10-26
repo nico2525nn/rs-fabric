@@ -26,6 +26,22 @@ final class Phase4NativeEventBridgeTest {
     }
 
     @Test
+    void nonDurableRustWorldTimeCheckpointDiscardIsLimitedToJavaAuthorityStartup() {
+        assertTrue(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                true, true, true, false, false));
+        assertFalse(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                false, true, true, false, false));
+        assertFalse(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                true, false, true, false, false));
+        assertFalse(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                true, true, false, false, false));
+        assertFalse(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                true, true, true, true, false));
+        assertFalse(Phase4NativeEventBridge.javaWorldTimeStartupCheckpointDiscardAllowed(
+                true, true, true, false, true));
+    }
+
+    @Test
     void serverThreadHandoffRemainsInFlightUntilTheEarlyMixinCapture() throws Exception {
         CountDownLatch threadStarted = new CountDownLatch(1);
         CountDownLatch releaseThread = new CountDownLatch(1);

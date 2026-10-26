@@ -213,6 +213,23 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void nonDurableRustWorldTimeStartupReconciliationRequiresJavaAuthorityWithoutRecovery() {
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                false, true, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, false, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, false, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, false, true));
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, false));
+    }
+
+    @Test
     void schemaSixPersistsExplicitOwnerAndRejectsCheckpointOwnerContradictions() {
         M3WorldCommitPersistentState.Snapshot firstReceipt =
                 snapshot(1, 1, "minecraft:glass", "minecraft:air");
