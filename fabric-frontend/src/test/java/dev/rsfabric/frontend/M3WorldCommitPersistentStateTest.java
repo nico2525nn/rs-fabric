@@ -263,6 +263,12 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void incompleteAuthorityHandoffRemainsGuardedAfterActiveOwnerChangesToJava() {
+        assertTrue(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", "", true));
+        assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", "", false));
+    }
+
+    @Test
     void startupWithDurablePlayerActionDisabledTransfersPersistedRustOwnershipToJava() {
         assertTrue(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "rust"));
         assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, "rust"));

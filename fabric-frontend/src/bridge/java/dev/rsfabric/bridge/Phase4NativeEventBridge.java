@@ -22,6 +22,11 @@ public final class Phase4NativeEventBridge {
     private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
     /** JNI returns 0 for a valid non-durable commit path and a negative value for rejection. */
     private static final long M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED = -1L;
+    private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommit";
+    /** Allows revision-only recovery after Rust ownership is handed back to Java. */
+    private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommitRecovery";
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
@@ -918,12 +923,24 @@ public final class Phase4NativeEventBridge {
 
     /** Restores only the durable revision after the Java persistence participant owns world writes. */
     public static boolean restoreM3JavaOwnedWorldCommitBaseline(Object server, String encodedReceipt) {
-        return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
-                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+        return javaOwnedWorldCommitBaselineRestoreAllowed(
+                        m3TickGateEnabled(),
+                        m3WorldCommitParticipantAuthorityEnabled(),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
                 && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, true);
+    }
+
+    static boolean javaOwnedWorldCommitBaselineRestoreAllowed(
+            boolean tickGateEnabled,
+            boolean participantAuthorityEnabled,
+            boolean durableCommitPolicyEnabled,
+            boolean durableCommitRecoveryEnabled) {
+        return tickGateEnabled
+                && ((participantAuthorityEnabled && durableCommitPolicyEnabled)
+                        || durableCommitRecoveryEnabled);
     }
 
     /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */

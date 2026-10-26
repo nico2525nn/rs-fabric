@@ -66,6 +66,9 @@ read_until_or_previously_seen = smoke_module.read_until_or_previously_seen
 m3_player_action_expected_result = smoke_module.m3_player_action_expected_result
 m3_durable_fabric_callback_enabled = smoke_module.m3_durable_fabric_callback_enabled
 m3_durable_player_action_runtime_flags = smoke_module.m3_durable_player_action_runtime_flags
+m3_player_action_cross_target_transport_probe_enabled = (
+    smoke_module.m3_player_action_cross_target_transport_probe_enabled
+)
 m3_player_action_durable_rust_mutation_enabled = (
     smoke_module.m3_player_action_durable_rust_mutation_enabled
 )
@@ -125,6 +128,17 @@ m3_player_action_cross_target_evidence = smoke_module.m3_player_action_cross_tar
 m3_player_action_runtime_disable_handoff_evidence = (
     smoke_module.m3_player_action_runtime_disable_handoff_evidence
 )
+m3_player_action_startup_disable_handoff_evidence = (
+    smoke_module.m3_player_action_startup_disable_handoff_evidence
+)
+m3_player_action_runtime_disable_handoff_failure_evidence = (
+    smoke_module.m3_player_action_runtime_disable_handoff_failure_evidence
+)
+m3_player_action_reload_handoff_marker_seen = smoke_module.m3_player_action_reload_handoff_marker_seen
+m3_player_action_client_sequence_summary_matches = (
+    smoke_module.m3_player_action_client_sequence_summary_matches
+)
+m3_player_action_expected_cross_target_block = smoke_module.m3_player_action_expected_cross_target_block
 m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
 m3_player_action_intermediate_air_crash_evidence = smoke_module.m3_player_action_intermediate_air_crash_evidence
 m3_player_action_fabric_callback_after_write_crash_evidence = (
@@ -666,6 +680,87 @@ class M3DurableHotbarSelectionTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_cross_target_client_sequence_summary_matches_success_or_fenced_failure(self):
+        primary = (31, 70, -64)
+        secondary = (31, 70, -63)
+        success = (
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 first=(31, 70, -64) second=(31, 70, -63) "
+            "final_state_ids=0 second_final_state_id=0 second_handoff_failure_disconnect=False "
+            "same_connection=true sequence_ranges=1-3,4-6"
+        )
+        failure = (
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 first=(31, 70, -64) second=(31, 70, -63) "
+            "final_state_ids=0 second_final_state_id=None second_handoff_failure_disconnect=True "
+            "same_connection=true sequence_ranges=1-3,4-6"
+        )
+        legacy_success_summary = (
+            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 first=(31, 70, -64) second=(31, 70, -63) "
+            "final_state_ids=0,0 same_connection=true sequence_ranges=1-3,4-6"
+        )
+        self.assertTrue(
+            m3_player_action_client_sequence_summary_matches(success, primary, secondary, 0, False)
+        )
+        self.assertFalse(
+            m3_player_action_client_sequence_summary_matches(success, primary, secondary, 0, True)
+        )
+        self.assertTrue(
+            m3_player_action_client_sequence_summary_matches(failure, primary, secondary, 0, True)
+        )
+        self.assertFalse(
+            m3_player_action_client_sequence_summary_matches(legacy_success_summary, primary, secondary, 0, False)
+        )
+
+    def test_cross_target_persisted_state_tracks_runtime_handoff_outcome(self):
+        self.assertEqual(
+            "minecraft:glass",
+            m3_player_action_expected_cross_target_block(
+                "m3-player-action-persistence-prepare", "minecraft:glass", True, False, None
+            ),
+        )
+        for mode in ("m3-player-action-persistence-seed", "m3-player-action-persistence-reload"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    "minecraft:air",
+                    m3_player_action_expected_cross_target_block(
+                        mode, "minecraft:glass", True, False, "participant-force"
+                    ),
+                )
+        self.assertEqual(
+            "minecraft:air",
+            m3_player_action_expected_cross_target_block(
+                "m3-player-action-persistence-seed", "minecraft:glass", True, True, None
+            ),
+        )
+        self.assertEqual(
+            "minecraft:stone",
+            m3_player_action_expected_cross_target_block(
+                "m3-player-action-persistence-reload", "minecraft:air", True, True, None
+            ),
+        )
+        self.assertEqual(
+            "minecraft:stone",
+            m3_player_action_expected_cross_target_block(
+                "m3-player-action-persistence-seed", "minecraft:glass", True, False, None
+            ),
+        )
+
+    def test_rust_player_close_evidence_selects_the_expected_transport_boundary(self):
+        output = "\n".join(
+            (
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Minecraft_server_stopped",
+                "RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=1 players=0 reason=Rust_transport_closed",
+            )
+        )
+        transport_close = smoke_module.m3_rust_player_session_closed_match(
+            output, "Rust_transport_closed"
+        )
+        self.assertIsNotNone(transport_close)
+        self.assertEqual("Rust_transport_closed", transport_close.group(3))
+        bridge_close = smoke_module.m3_rust_player_session_closed_match(
+            output, "Rust_player-session_bridge_failed"
+        )
+        self.assertIsNone(bridge_close)
+
     def test_cross_target_storage_marker_is_not_expected_in_the_players_spawn_view(self):
         for phase in (
             "cross-target-queued-crash",
@@ -1951,6 +2046,42 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
+            "m3-rust-player-session",
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                rust_world_time_domain=True,
+                m3_rust_player_action_startup_disable_handoff=True,
+            ),
+        )
+        self.assertEqual(
+            "m3-rust-world-time",
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                rust_world_time_domain=True,
+            ),
+        )
+        self.assertTrue(
+            m3_player_action_cross_target_transport_probe_enabled(
+                True,
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+            )
+        )
+        self.assertFalse(
+            m3_player_action_cross_target_transport_probe_enabled(
+                True,
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
+        )
+        self.assertTrue(
+            m3_player_action_cross_target_transport_probe_enabled(
+                True,
+                False,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
+        )
+        self.assertEqual(
             smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
             phase4_runtime_mode(
                 smoke_module.M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
@@ -2559,6 +2690,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ((-2, 69, 9), 1),
             m3_player_action_runtime_disable_handoff_evidence(seed, "seed", expected_position=(-2, 69, 9)),
         )
+        wrong_readback_position = list(seed)
+        wrong_readback_position[3] = wrong_readback_position[3].replace(
+            "position=-2,69,9", "position=-1,69,9"
+        )
+        with self.assertRaisesRegex(AssertionError, "ownership transfer, and region readback"):
+            m3_player_action_runtime_disable_handoff_evidence(
+                wrong_readback_position, "seed", expected_position=(-2, 69, 9)
+            )
+        wrong_readback_state_id = list(seed)
+        wrong_readback_state_id[3] = wrong_readback_state_id[3].replace("state_id=1", "state_id=2")
+        with self.assertRaisesRegex(AssertionError, "ownership transfer, and region readback"):
+            m3_player_action_runtime_disable_handoff_evidence(
+                wrong_readback_state_id, "seed", expected_position=(-2, 69, 9)
+            )
         reloaded = [
             "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED revision=2 "
             "position=BlockPos{x=-2, y=69, z=9} block=minecraft:stone state_id=1 participant_owner=java "
@@ -2572,6 +2717,92 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(AssertionError, "post-ack Java ownership handoff"):
             m3_player_action_runtime_disable_handoff_evidence(seed[1:], "seed")
+
+    def test_startup_disabled_handoff_binds_transfer_and_region_readback_to_exact_cell(self):
+        position = (-2, 69, 9)
+        lines = [
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+            "java_policy_enabled=false recovery_only=true",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 "
+            "reason=durable-player-action-disabled-at-startup participant_readback=true "
+            "rust_map_invalidated=true before_write=true",
+            "RS_FABRIC_M3_REGION_CHUNK_READBACK position=-2,69,9 block=minecraft:stone state_id=1 "
+            "region_file=r.-1.0.mca exact_chunk_entry=true "
+            "purpose=startup-runtime-disable-authority-handoff",
+            "RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF revision=2 position=-2,69,9 "
+            "durable_property=false guard_installed=true participant_owner=java "
+            "rust_checkpoint_transferred=true setter_result=true region_force=true region_readback=true",
+        ]
+        self.assertEqual(
+            (position, 1),
+            m3_player_action_startup_disable_handoff_evidence(lines, expected_position=position),
+        )
+        wrong_position = list(lines)
+        wrong_position[2] = wrong_position[2].replace("position=-2,69,9", "position=-1,69,9")
+        with self.assertRaisesRegex(AssertionError, "exact Rust cell"):
+            m3_player_action_startup_disable_handoff_evidence(
+                wrong_position, expected_position=position
+            )
+        with self.assertRaisesRegex(AssertionError, "transfer before its exact forced Java write"):
+            m3_player_action_startup_disable_handoff_evidence(
+                lines[1:], expected_position=position
+            )
+
+    def test_runtime_disable_handoff_failure_evidence_requires_on_and_off_thread_rejection(self):
+        position = (-2, 69, 9)
+        for stage in ("participant-force", "participant-readback", "rust-invalidation"):
+            seed = [
+                "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+                "sequence=2 revision=2 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
+                "after_state_id=0 durable=true",
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
+                "revision=2 position=-2,69,9 property_enabled=false guard_installed=true",
+                f"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage={stage}",
+                "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED revision=2 position=-2,69,9 "
+                f"failure_stage={stage} setter_attempts=3 setter_results=false,false,false off_thread_result=false "
+                "participant_owner=java checkpoint_empty=true handoff_latched=true "
+                "rust_authority_available=false world_after=minecraft:air",
+                "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT position=(-2, 69, 9) initial_state_id=519 "
+                "start_sent=True stop_sent=True start_ack=False stop_ack=False "
+                "final_state_update_observed=False packets=0",
+            ]
+            self.assertEqual(
+                (position, 0),
+                m3_player_action_runtime_disable_handoff_failure_evidence(
+                    seed, "seed", stage, expected_position=position
+                ),
+            )
+            with self.assertRaisesRegex(AssertionError, "block repeated and off-thread"):
+                m3_player_action_runtime_disable_handoff_failure_evidence(
+                    seed[:-1], "seed", stage, expected_position=position
+                )
+        reloaded = [
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED revision=2 "
+            "position=BlockPos{x=-2, y=69, z=9} block=minecraft:air state_id=0 participant_owner=java "
+            "checkpoint_empty=true rust_authority_available=false loaded=true"
+        ]
+        self.assertEqual(
+            (position, 0),
+            m3_player_action_runtime_disable_handoff_failure_evidence(
+                reloaded, "reload", "rust-invalidation", expected_position=position
+            ),
+        )
+
+    def test_reload_handoff_wait_matches_failure_or_success_state(self):
+        failure_marker = (
+            "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED revision=2 "
+            "position=BlockPos{x=-2, y=69, z=9} block=minecraft:air state_id=0 "
+            "participant_owner=java checkpoint_empty=true rust_authority_available=false loaded=true"
+        )
+        success_marker = (
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED revision=2 "
+            "position=BlockPos{x=-2, y=69, z=9} block=minecraft:stone state_id=1 "
+            "participant_owner=java checkpoint_empty=true rust_authority_available=false loaded=true"
+        )
+        self.assertTrue(m3_player_action_reload_handoff_marker_seen([failure_marker], "participant-force"))
+        self.assertFalse(m3_player_action_reload_handoff_marker_seen([success_marker], "participant-force"))
+        self.assertTrue(m3_player_action_reload_handoff_marker_seen([success_marker], None))
+        self.assertFalse(m3_player_action_reload_handoff_marker_seen([failure_marker], None))
 
     def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
         lines = [

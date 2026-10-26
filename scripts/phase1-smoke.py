@@ -14,6 +14,7 @@ import zlib
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
 M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
+M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS = 0.2
 MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
@@ -358,6 +359,7 @@ def perform_m3_player_block_break(
     initial_block_updates=None,
     expected_final_state_id=0,
     allow_abrupt_disconnect=False,
+    allow_handoff_failure_disconnect=False,
     select_hotbar_slot=None,
     action_sequence_start=1,
     additional_positions=(),
@@ -438,11 +440,49 @@ def perform_m3_player_block_break(
     # margin for the real server's loaded-world tick scheduling.
     stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
     deadline = start_sent_at + timeout
+    stop_sent_at = None
     action_ack_sequences = set()
     post_stop_block_updates = []
     additional_block_updates = {tuple(other_position): [] for other_position in additional_positions}
     packet_count = 0
     total_body_bytes = 0
+    def handoff_failure_disconnect_result():
+        result = {
+            "position": list(position),
+            "unmatchedAbortSequence": action_sequence_start,
+            "startSequence": abort_sequence,
+            "stopSequence": stop_sequence,
+            "unpairedAbortSent": True,
+            "stopSent": True,
+            "acknowledgedSequences": sorted(action_ack_sequences),
+            "initialBlockUpdates": initial_block_updates,
+            "glassUpdateObserved": any(
+                update["stateId"] == expected_initial_state_id for update in initial_block_updates
+            ),
+            "expectedInitialStateId": expected_initial_state_id,
+            "expectedFinalStateId": expected_final_state_id,
+            "postStopBlockUpdates": post_stop_block_updates,
+            "blockUpdates": post_stop_block_updates,
+            "finalStateId": None,
+            "packetsObserved": packet_count,
+            "handoffFailureDisconnect": True,
+            "additionalBlockUpdates": [
+                {"position": list(other_position), "updates": updates}
+                for other_position, updates in additional_block_updates.items()
+            ],
+        }
+        print(
+            "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
+            f"position={position} initial_state_id={expected_initial_state_id} "
+            f"start_sent=True stop_sent=True "
+            f"start_ack={abort_sequence in action_ack_sequences} "
+            f"stop_ack={stop_sequence in action_ack_sequences} "
+            f"final_state_update_observed={bool(post_stop_block_updates)} "
+            f"packets={packet_count}",
+            flush=True,
+        )
+        return result
+
     while time.monotonic() < deadline:
         if not stop_sent and time.monotonic() - start_sent_at >= stop_delay_seconds:
             send_play_packet(
@@ -453,11 +493,25 @@ def perform_m3_player_block_break(
                 compression_threshold,
             )
             stop_sent = True
+            stop_sent_at = (
+                time.monotonic()
+                if allow_handoff_failure_disconnect
+                else start_sent_at + stop_delay_seconds
+            )
+        if (
+            allow_handoff_failure_disconnect
+            and stop_sent
+            and stop_sent_at is not None
+            and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
+        ):
+            return handoff_failure_disconnect_result()
         remaining = deadline - time.monotonic()
         sock.settimeout(min(0.1, max(0.01, remaining)))
         try:
             packet_id, body, threshold, _compressed_frame = read_play_packet(sock, compression_enabled)
         except (ConnectionResetError, EOFError):
+            if allow_handoff_failure_disconnect and stop_sent:
+                return handoff_failure_disconnect_result()
             if not allow_abrupt_disconnect or not stop_sent:
                 raise
             result = {
@@ -495,6 +549,13 @@ def perform_m3_player_block_break(
             )
             return result
         except socket.timeout:
+            if (
+                allow_handoff_failure_disconnect
+                and stop_sent
+                and stop_sent_at is not None
+                and time.monotonic() - stop_sent_at >= M3_HANDOFF_FAILURE_RESPONSE_GRACE_SECONDS
+            ):
+                return handoff_failure_disconnect_result()
             continue
         packet_count += 1
         total_body_bytes += 0 if body is None else len(body)
@@ -752,6 +813,7 @@ def verify_login_and_chunks(
     break_block_final_state_id=0,
     break_block_select_hotbar_slot=None,
     allow_abrupt_disconnect=False,
+    allow_second_action_handoff_failure_disconnect=False,
     allow_uncompressed=False,
     hold_open_until_disconnect=False,
     hold_open_seconds=0.0,
@@ -771,6 +833,10 @@ def verify_login_and_chunks(
         raise ValueError("hold-open duration must be between zero and 30 seconds")
     if hold_open_until_disconnect and hold_open_seconds:
         raise ValueError("a duration hold cannot be combined with hold-until-disconnect")
+    if allow_second_action_handoff_failure_disconnect and not break_second_block:
+        raise ValueError("M3 handoff-failure disconnect requires the second block break")
+    if allow_second_action_handoff_failure_disconnect and allow_abrupt_disconnect:
+        raise ValueError("M3 handoff-failure disconnect cannot be combined with generic abrupt disconnect")
     if m3_queue_overflow_packet_count is not None:
         if not 1 <= m3_queue_overflow_packet_count <= 1024:
             raise ValueError("M3 queue-overflow packet count must be between 1 and 1024")
@@ -1125,12 +1191,15 @@ def verify_login_and_chunks(
                 second_updates,
                 expected_final_state_id=break_block_final_state_id,
                 action_sequence_start=4,
+                allow_handoff_failure_disconnect=allow_second_action_handoff_failure_disconnect,
             )
             player_actions.append(second_action)
             print(
                 "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
                 f"first={break_block_position} second={second_break_block_position} "
-                f"final_state_ids={first_action['finalStateId']},{second_action['finalStateId']} "
+                f"final_state_ids={first_action['finalStateId']} "
+                f"second_final_state_id={second_action['finalStateId']} "
+                f"second_handoff_failure_disconnect={second_action.get('handoffFailureDisconnect', False)} "
                 "same_connection=true sequence_ranges=1-3,4-6",
                 flush=True,
             )
@@ -1338,6 +1407,11 @@ def main():
         help="accept an abrupt server close after the real M3 break START and STOP packets are sent",
     )
     parser.add_argument(
+        "--m3-break-second-block-allow-handoff-failure-disconnect",
+        action="store_true",
+        help="close the client after a bounded response wait when a tested Java ownership handoff failure fences the second block break",
+    )
+    parser.add_argument(
         "--fabric-server-budget",
         action="store_true",
         help="use the bounded 65536-packet ceiling for a real vanilla Fabric server (Rust Only stays at 16384)",
@@ -1461,6 +1535,12 @@ def main():
         raise SystemExit("--m3-break-second-block-forward requires --m3-break-block auto")
     if args.m3_break_second_block_forward and args.m3_break_allow_abrupt_disconnect:
         raise SystemExit("--m3-break-second-block-forward cannot be combined with an abrupt-disconnect probe")
+    if args.m3_break_second_block_allow_handoff_failure_disconnect and not args.m3_break_second_block_forward:
+        raise SystemExit(
+            "--m3-break-second-block-allow-handoff-failure-disconnect requires --m3-break-second-block-forward"
+        )
+    if args.m3_break_second_block_allow_handoff_failure_disconnect and args.m3_break_allow_abrupt_disconnect:
+        raise SystemExit("handoff-failure disconnect cannot be combined with generic abrupt-disconnect mode")
     if len({
         args.expect_inventory_packet_id is None,
         args.expect_inventory_item_id is None,
@@ -1505,6 +1585,9 @@ def main():
             ),
             break_block_select_hotbar_slot=args.m3_select_hotbar_slot,
             allow_abrupt_disconnect=args.m3_break_allow_abrupt_disconnect,
+            allow_second_action_handoff_failure_disconnect=(
+                args.m3_break_second_block_allow_handoff_failure_disconnect
+            ),
             allow_uncompressed=args.allow_uncompressed,
             hold_open_until_disconnect=args.hold_open_until_disconnect,
             hold_open_seconds=args.hold_open_seconds,

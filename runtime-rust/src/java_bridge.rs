@@ -52,6 +52,10 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
+const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
+    "-Drsfabric.m3.playerActionDurableCommitRecovery=true";
 // 0 means a valid non-durable action; positive values are reserved revisions.
 const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
@@ -75,6 +79,63 @@ const M3_WORLD_TIME_CALLBACK_WRITE_ENV: &str =
 const M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV: &str =
     "RS_FABRIC_M3_TEST_SCHEDULE_UNKNOWN_CALLBACK_WORLD_TIME_WRITE_SEQUENCE";
 const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
+
+fn m3_player_action_durable_commit_capability_enabled(
+    durable_commit_enabled: bool,
+    durable_commit_capability_requested: bool,
+) -> bool {
+    durable_commit_enabled || durable_commit_capability_requested
+}
+
+#[cfg(test)]
+mod m3_player_action_durable_commit_capability_tests {
+    use super::{
+        m3_player_action_durable_commit_capability_enabled,
+        m3_player_action_durable_commit_recovery_jvm_option,
+        M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY,
+    };
+
+    #[test]
+    fn startup_recovery_can_keep_receipt_support_while_java_policy_is_disabled() {
+        let java_policy_enabled = false;
+        let recovery_capability_requested = true;
+
+        assert!(!java_policy_enabled);
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            java_policy_enabled,
+            recovery_capability_requested,
+        ));
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            true, false
+        ));
+        assert!(!m3_player_action_durable_commit_capability_enabled(
+            false, false
+        ));
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            false, true
+        ));
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(true, false),
+            Some(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY)
+        );
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(true, true),
+            None
+        );
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(false, false),
+            None
+        );
+    }
+}
+
+fn m3_player_action_durable_commit_recovery_jvm_option(
+    durable_commit_capability_enabled: bool,
+    durable_commit_policy_enabled: bool,
+) -> Option<&'static str> {
+    (durable_commit_capability_enabled && !durable_commit_policy_enabled)
+        .then_some(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY)
+}
 
 fn m3_world_time_test_injection_jvm_options(
     m3_rust_world_time_probe: bool,
@@ -2031,8 +2092,20 @@ impl JavaCallbackRuntime {
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
+        let m3_player_action_durable_commit_capability =
+            m3_player_action_durable_commit_capability_enabled(
+                m3_player_action_durable_commit_probe,
+                std::env::var(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV).as_deref() == Ok("1"),
+            );
         let m3_rust_player_action_mutation_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
+        if m3_player_action_durable_commit_capability {
+            println!(
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY java_policy_enabled={} recovery_only={}",
+                m3_player_action_durable_commit_probe,
+                !m3_player_action_durable_commit_probe
+            );
+        }
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
@@ -2069,11 +2142,11 @@ impl JavaCallbackRuntime {
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
         }
-        if m3_player_action_durable_commit_probe
+        if m3_player_action_durable_commit_capability
             && (!m3_rust_world_time_probe || !m3_java_world_authority_probe)
         {
             return Err(
-                "M3 player-action durability requires Rust world time and Java tick dispatch authority"
+                "M3 player-action durable-commit capability requires Rust world time and Java tick dispatch authority"
                     .into(),
             );
         }
@@ -2289,6 +2362,12 @@ impl JavaCallbackRuntime {
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
+            }
+            if let Some(recovery_property) = m3_player_action_durable_commit_recovery_jvm_option(
+                m3_player_action_durable_commit_capability,
+                m3_player_action_durable_commit_probe,
+            ) {
+                jvm_options.push(recovery_property.into());
             }
             if m3_rust_player_action_mutation_probe {
                 jvm_options.push("-Drsfabric.m3.rustPlayerActionMutation=true".into());
@@ -2510,7 +2589,7 @@ impl JavaCallbackRuntime {
                             .get()
                             .expect("world authority was retained immediately above"),
                     )
-                } else if m3_player_action_durable_commit_probe {
+                } else if m3_player_action_durable_commit_capability {
                     M3TickGate::new_rust_world_time_player_commit_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()

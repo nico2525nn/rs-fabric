@@ -132,6 +132,9 @@ M3_PLAYER_ACTION_DURABLE_INITIAL_CRASH_RECOVERY_MANIFEST = (
     ".rs-fabric-m3-initial-crash-recovery.json"
 )
 M3_PLAYER_ACTION_DURABLE_COMMIT_ENV = "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT"
+M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV = (
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY"
+)
 M3_PLAYER_ACTION_RUST_MUTATION_ENV = "RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION"
 M3_PLAYER_FABRIC_MOD_MODE = "m3-player-fabric-mod"
 M3_PLAYER_WORLD_SNAPSHOT_FAILURE_MODE = "m3-player-world-snapshot-failure"
@@ -351,6 +354,7 @@ def phase4_runtime_mode(
     rust_world_time_finish_failure=False,
     rust_world_time_state_divergence_failure=False,
     m3_rust_player_action_durable_commit=False,
+    m3_rust_player_action_startup_disable_handoff=False,
 ):
     if mode in ("phase10-restart", "phase11"):
         return "phase10"
@@ -361,6 +365,14 @@ def phase4_runtime_mode(
         or rust_world_time_state_divergence_failure
     ):
         return M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE
+    if (
+        m3_rust_player_action_startup_disable_handoff
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    ):
+        # Keep the live player transport available for the reload client even
+        # though Java starts with durable player-action writes disabled. The
+        # recovery capability is configured separately from that Java policy.
+        return "m3-rust-player-session"
     if m3_rust_player_action_durable_commit:
         return "m3-rust-player-session"
     if rust_world_time_domain:
@@ -396,6 +408,17 @@ def m3_durable_player_action_runtime_flags(
         and launch_mode in M3_PLAYER_ACTION_PERSISTENCE_MODES
     )
     return player_action_commit, fabric_mod_commit
+
+
+def m3_player_action_cross_target_transport_probe_enabled(
+    durable_cross_target_commit,
+    startup_disable_handoff,
+    mode,
+):
+    """Select the receipt-dependent cross-target player probe for this launch."""
+    return durable_cross_target_commit and not (
+        startup_disable_handoff and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    )
 
 
 def primary_world_authority_capture_marker(mode):
@@ -597,6 +620,14 @@ def m3_normalize_marker_lines(lines):
         if marker_start >= 0:
             normalized.append(line[marker_start:].rstrip("\r\n"))
     return normalized
+
+
+def m3_rust_player_session_closed_match(text, expected_reason):
+    matches = list(re.finditer(
+        r"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=(\d+) players=(\d+) reason=([^\s]+)",
+        text,
+    ))
+    return next((match for match in matches if match.group(3) == expected_reason), None)
 
 
 def m3_queued_crash_evidence_matches(text, exit_code, required_ticks=2):
@@ -2739,11 +2770,15 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
                 line,
             )
         ]
+        readback_pattern = re.compile(
+            r"RS_FABRIC_M3_REGION_CHUNK_READBACK position=(-?\d+),(-?\d+),(-?\d+) "
+            r"block=minecraft:stone state_id=(\d+) region_file=[^ ]+ exact_chunk_entry=true "
+            r"purpose=runtime-disable-authority-handoff"
+        )
         readbacks = [
-            index
+            (index, readback_pattern.fullmatch(line))
             for index, line in enumerate(normalized)
             if line.startswith("RS_FABRIC_M3_REGION_CHUNK_READBACK ")
-            and "block=minecraft:stone " in line
             and "purpose=runtime-disable-authority-handoff" in line
         ]
         final_pattern = re.compile(
@@ -2766,6 +2801,7 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
             or cleared[0][1] is None
             or len(fallbacks) != 1
             or len(readbacks) != 1
+            or readbacks[0][1] is None
             or len(final) != 1
             or final[0][1] is None
             or len(durable_acks) != 1
@@ -2777,8 +2813,14 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
         position = tuple(map(int, cleared[0][1].groups()))
         if (
             position != tuple(map(int, final[0][1].groups()[:3]))
+            or position != tuple(map(int, readbacks[0][1].groups()[:3]))
+            or int(readbacks[0][1].group(4)) != int(final[0][1].group(4))
             or (expected_position is not None and position != tuple(expected_position))
-            or not durable_acks[0] < cleared[0][0] < fallbacks[0] < readbacks[0] < final[0][0]
+            or not durable_acks[0]
+                    < cleared[0][0]
+                    < fallbacks[0]
+                    < readbacks[0][0]
+                    < final[0][0]
         ):
             raise AssertionError(
                 "M3 runtime-disable seed did not order the acknowledged revision, ownership transfer, and region readback"
@@ -2807,6 +2849,200 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
             raise AssertionError("M3 Java-owned restart incorrectly restored a Rust authority checkpoint")
         return position, int(matches[0].group(4))
     raise ValueError(f"unsupported M3 runtime-disable handoff phase: {phase}")
+
+
+def m3_player_action_startup_disable_handoff_evidence(lines, expected_position=None):
+    normalized = m3_normalize_marker_lines(lines)
+    capability = [
+        index
+        for index, line in enumerate(normalized)
+        if line == (
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY "
+            "java_policy_enabled=false recovery_only=true"
+        )
+    ]
+    fallback_pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 "
+        r"reason=durable-player-action-disabled-at-startup participant_readback=true "
+        r"rust_map_invalidated=true before_write=true"
+    )
+    fallback = [
+        index for index, line in enumerate(normalized) if fallback_pattern.fullmatch(line)
+    ]
+    readback_pattern = re.compile(
+        r"RS_FABRIC_M3_REGION_CHUNK_READBACK position=(-?\d+),(-?\d+),(-?\d+) "
+        r"block=minecraft:stone state_id=(\d+) region_file=[^ ]+ exact_chunk_entry=true "
+        r"purpose=startup-runtime-disable-authority-handoff"
+    )
+    readbacks = [
+        (index, readback_pattern.fullmatch(line))
+        for index, line in enumerate(normalized)
+        if line.startswith("RS_FABRIC_M3_REGION_CHUNK_READBACK ")
+        and "purpose=startup-runtime-disable-authority-handoff" in line
+    ]
+    result_pattern = re.compile(
+        r"RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF revision=2 "
+        r"position=(-?\d+),(-?\d+),(-?\d+) durable_property=false guard_installed=true "
+        r"participant_owner=java rust_checkpoint_transferred=true setter_result=true "
+        r"region_force=true region_readback=true"
+    )
+    results = [
+        (index, result_pattern.fullmatch(line))
+        for index, line in enumerate(normalized)
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF ")
+    ]
+    if (
+        len(capability) != 1
+        or len(fallback) != 1
+        or len(readbacks) != 1
+        or readbacks[0][1] is None
+        or len(results) != 1
+        or results[0][1] is None
+        or int(readbacks[0][1].group(4)) <= 0
+        or not capability[0] < fallback[0] < readbacks[0][0] < results[0][0]
+    ):
+        raise AssertionError(
+            "M3 startup-disabled handoff did not transfer before its exact forced Java write"
+        )
+    position = tuple(map(int, results[0][1].groups()[:3]))
+    if (
+        position != tuple(map(int, readbacks[0][1].groups()[:3]))
+        or int(readbacks[0][1].group(4)) <= 0
+        or (expected_position is not None and position != tuple(expected_position))
+        or any(line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ") for line in normalized)
+    ):
+        raise AssertionError("M3 startup-disabled handoff evidence does not identify the exact Rust cell")
+    return position, int(readbacks[0][1].group(4))
+
+
+def m3_player_action_expected_cross_target_block(
+    mode,
+    saved_block,
+    durable_cross_target_commit,
+    startup_disable_handoff,
+    runtime_disable_handoff_failure,
+):
+    if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE or not durable_cross_target_commit:
+        return saved_block
+    if runtime_disable_handoff_failure is not None or (
+        startup_disable_handoff and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+    ):
+        return "minecraft:air"
+    return "minecraft:stone"
+
+
+def m3_player_action_reload_handoff_marker_seen(lines, runtime_disable_handoff_failure):
+    expected_prefix = (
+        "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED "
+        if runtime_disable_handoff_failure is not None
+        else "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED "
+    )
+    return any(
+        line.startswith(expected_prefix)
+        for line in m3_normalize_marker_lines(lines)
+    )
+
+
+def m3_player_action_runtime_disable_handoff_failure_evidence(
+    lines, phase, failure_stage, expected_position=None, client_output=None
+):
+    if failure_stage not in ("participant-force", "participant-readback", "rust-invalidation"):
+        raise ValueError(f"unsupported M3 runtime-disable handoff failure stage: {failure_stage}")
+    normalized = m3_normalize_marker_lines(lines)
+    if phase == "seed":
+        if client_output:
+            normalized.extend(m3_normalize_marker_lines(client_output.splitlines()))
+        cleared_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+        )
+        cleared = [
+            (index, cleared_pattern.fullmatch(line))
+            for index, line in enumerate(normalized)
+            if line.startswith(
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
+            )
+        ]
+        injected = [
+            index for index, line in enumerate(normalized)
+            if line == f"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_INJECTED stage={failure_stage}"
+        ]
+        blocked_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED revision=2 "
+            r"position=(-?\d+),(-?\d+),(-?\d+) failure_stage=(participant-force|participant-readback|rust-invalidation) "
+            r"setter_attempts=3 setter_results=false,false,false off_thread_result=false "
+            r"participant_owner=java checkpoint_empty=true handoff_latched=true "
+            r"rust_authority_available=false world_after=minecraft:air"
+        )
+        blocked = [
+            (index, blocked_pattern.fullmatch(line))
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED ")
+        ]
+        client_disconnect_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT position=\((-?\d+), (-?\d+), (-?\d+)\) "
+            r"initial_state_id=\d+ start_sent=True stop_sent=True start_ack=(?:True|False) "
+            r"stop_ack=(?:True|False) final_state_update_observed=(?:True|False) packets=\d+"
+        )
+        client_disconnects = [
+            client_disconnect_pattern.fullmatch(line)
+            for line in normalized
+            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+        ]
+        durable_acks = [
+            index for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=2 " in line
+        ]
+        if (
+            len(cleared) != 1
+            or cleared[0][1] is None
+            or len(injected) != 1
+            or len(blocked) != 1
+            or blocked[0][1] is None
+            or len(durable_acks) != 1
+            or len(client_disconnects) != 1
+            or client_disconnects[0] is None
+            or not durable_acks[0] < cleared[0][0] < injected[0] < blocked[0][0]
+        ):
+            raise AssertionError(
+                "M3 failed runtime-disable handoff did not block repeated and off-thread setters after injection"
+            )
+        position = tuple(map(int, cleared[0][1].groups()))
+        if (
+            position != tuple(map(int, blocked[0][1].groups()[:3]))
+            or blocked[0][1].group(4) != failure_stage
+            or tuple(map(int, client_disconnects[0].groups())) != position
+            or (expected_position is not None and position != tuple(expected_position))
+            or any(
+                line.startswith(
+                    (
+                        "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE ",
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write ",
+                    )
+                )
+                for line in normalized
+            )
+        ):
+            raise AssertionError("M3 failed handoff changed its tracked cell or reported a successful transfer")
+        return position, 0
+    if phase == "reload":
+        pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED revision=2 "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} block=minecraft:air state_id=0 "
+            r"participant_owner=java checkpoint_empty=true rust_authority_available=false loaded=true"
+        )
+        matches = [
+            pattern.fullmatch(line)
+            for line in normalized
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RELOADED ")
+        ]
+        if len(matches) != 1 or matches[0] is None:
+            raise AssertionError("M3 failed handoff restart did not retain the exact Java-owned Air baseline")
+        position = tuple(map(int, matches[0].groups()))
+        if expected_position is not None and position != tuple(expected_position):
+            raise AssertionError("M3 failed handoff restart restored a different tracked cell")
+        return position, 0
+    raise ValueError(f"unsupported M3 runtime-disable handoff failure phase: {phase}")
 
 
 def m3_rust_world_projection_evidence(lines, expected_phases):
@@ -4882,6 +5118,25 @@ def m3_player_action_identity_matches(
     )
 
 
+def m3_player_action_client_sequence_summary_matches(
+    client_output, primary_target, secondary_target, expected_final_state_id, handoff_failure
+):
+    summaries = [
+        line
+        for line in client_output.splitlines()
+        if line.startswith("M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK ")
+    ]
+    second_result = "None" if handoff_failure else str(expected_final_state_id)
+    expected = (
+        "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
+        f"first={tuple(primary_target)} second={tuple(secondary_target)} "
+        f"final_state_ids={expected_final_state_id} second_final_state_id={second_result} "
+        f"second_handoff_failure_disconnect={'True' if handoff_failure else 'False'} "
+        "same_connection=true sequence_ranges=1-3,4-6"
+    )
+    return len(summaries) == 1 and summaries[0] == expected
+
+
 def m3_player_action_cross_target_session_evidence(
     lines,
     client_output,
@@ -4890,6 +5145,7 @@ def m3_player_action_cross_target_session_evidence(
     primary_target,
     secondary_target,
     world_identity,
+    handoff_failure=False,
 ):
     if (
         len(primary_target) != 3
@@ -4991,6 +5247,41 @@ def m3_player_action_cross_target_session_evidence(
     ]
     client_primary_position = str(tuple(primary_target))
     client_secondary_position = str(tuple(secondary_target))
+    if handoff_failure:
+        failure_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
+            r"position=\((-?\d+), (-?\d+), (-?\d+)\) initial_state_id=(\d+) "
+            r"start_sent=True stop_sent=True start_ack=True stop_ack=True "
+            r"final_state_update_observed=False packets=(\d+)"
+        )
+        failure_disconnects = [
+            failure_pattern.fullmatch(line)
+            for line in client_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT ")
+        ]
+        if (
+            len(client_actions) != 1
+            or f"position={client_primary_position} " not in client_actions[0]
+            or "sequence_start=1 sequence_end=3 ack_sequences=2,3" not in client_actions[0]
+            or f"final_state_id={expected_final_state_id}" not in client_actions[0]
+            or len(failure_disconnects) != 1
+            or failure_disconnects[0] is None
+            or tuple(map(int, failure_disconnects[0].groups()[:3])) != tuple(secondary_target)
+            or int(failure_disconnects[0].group(4)) != expected_initial_state_id
+            or int(failure_disconnects[0].group(5)) <= 0
+            or not m3_player_action_client_sequence_summary_matches(
+                client_output,
+                primary_target,
+                secondary_target,
+                expected_final_state_id,
+                handoff_failure=True,
+            )
+        ):
+            raise AssertionError(
+                "M3 Protocol 763 client did not close its second action after the exact tested handoff failure: "
+                f"client={client_output[-3000:]}"
+            )
+        return
     if (
         len(client_actions) != 2
         or f"position={client_primary_position} " not in client_actions[0]
@@ -4999,12 +5290,13 @@ def m3_player_action_cross_target_session_evidence(
         or "sequence_start=4 sequence_end=6 ack_sequences=5,6" not in client_actions[1]
         or f"final_state_id={expected_final_state_id}" not in client_actions[0]
         or f"final_state_id={expected_final_state_id}" not in client_actions[1]
-        or (
-            "M3_PLAYER_BLOCK_BREAK_SEQUENCE_OK actions=2 "
-            f"first={tuple(primary_target)} second={tuple(secondary_target)} "
-            f"final_state_ids={expected_final_state_id},{expected_final_state_id} "
-            "same_connection=true sequence_ranges=1-3,4-6"
-        ) not in client_output
+        or not m3_player_action_client_sequence_summary_matches(
+            client_output,
+            primary_target,
+            secondary_target,
+            expected_final_state_id,
+            handoff_failure=False,
+        )
     ):
         raise AssertionError(
             "M3 Protocol 763 client did not perform both distinct target actions in sequence on one connection: "
@@ -6560,12 +6852,27 @@ def launch_scenario(
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_player_action_durable_property_toggle_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
+    m3_rust_player_action_startup_disable_handoff=False,
+    m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
     m3_entity_save_quarantine_probe=False,
     rust_world_time_scheduled_event_write=False,
     rust_world_time_unknown_scheduled_event_write=False,
 ):
+    durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
+        m3_rust_player_action_startup_disable_handoff
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    )
+    startup_disabled_reload = (
+        m3_rust_player_action_startup_disable_handoff
+        and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    )
+    cross_target_transport_probe_enabled = m3_player_action_cross_target_transport_probe_enabled(
+        m3_rust_player_action_durable_cross_target_commit,
+        m3_rust_player_action_startup_disable_handoff,
+        mode,
+    )
     expected_player_action_writer_failure_mode = (
         mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
         and m3_player_action_durable_crash_phase in (
@@ -7421,6 +7728,9 @@ def launch_scenario(
         rust_world_time_finish_failure=rust_world_time_finish_failure,
         rust_world_time_state_divergence_failure=rust_world_time_state_divergence_failure,
         m3_rust_player_action_durable_commit=m3_rust_player_action_durable_commit,
+        m3_rust_player_action_startup_disable_handoff=(
+            m3_rust_player_action_startup_disable_handoff
+        ),
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
     environment["RS_FABRIC_M3_RUST_WORLD_TIME"] = "1" if rust_world_time_domain else "0"
@@ -7463,6 +7773,9 @@ def launch_scenario(
         "rsfabric.m3.playerActionCrossTargetPosition",
         "rsfabric.m3.playerActionCrossTargetFixtureProbe",
         "rsfabric.m3.playerActionRuntimeDisableHandoffProbe",
+        "rsfabric.m3.playerActionStartupDisableHandoffProbe",
+        "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure",
+        "rsfabric.m3.playerActionHandoffFailureReloadProbe",
     )
     java_tool_options = [
         option
@@ -7495,28 +7808,45 @@ def launch_scenario(
         )
         if m3_world_commit_restart_phase == "cross-target-region-write-crash":
             java_tool_options.append("-Drsfabric.m3.testSerializerChunkUnloadedMap=true")
-    if m3_rust_player_action_durable_cross_target_commit and mode in (
+    if cross_target_transport_probe_enabled and mode in (
         M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
     ):
         java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetFixtureProbe=true")
     if (
-        m3_rust_player_action_durable_cross_target_commit
+        cross_target_transport_probe_enabled
         and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
     ):
         java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetProbe=true")
-        java_tool_options.append("-Drsfabric.m3.playerActionRuntimeDisableHandoffProbe=true")
-        if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
-            if (
-                action_persistence_manifest_data is None
-                or "cross_target_position" not in action_persistence_manifest_data
-            ):
-                raise RuntimeError("M3 cross-target reload has no exact seeded secondary position")
-            java_tool_options.append(
-                "-Drsfabric.m3.playerActionCrossTargetPosition="
-                + ",".join(map(str, action_persistence_manifest_data["cross_target_position"]))
-            )
+        if m3_rust_player_action_runtime_disable_handoff_failure is None and (
+            not m3_rust_player_action_startup_disable_handoff
+            or mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        ):
+            java_tool_options.append("-Drsfabric.m3.playerActionRuntimeDisableHandoffProbe=true")
+        if m3_rust_player_action_runtime_disable_handoff_failure is not None:
+            if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE:
+                java_tool_options.append(
+                    "-Drsfabric.m3.playerActionRuntimeDisableHandoffProbe=true"
+                )
+                java_tool_options.append(
+                    "-Drsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure="
+                    + m3_rust_player_action_runtime_disable_handoff_failure
+                )
+            else:
+                java_tool_options.append("-Drsfabric.m3.playerActionHandoffFailureReloadProbe=true")
+    if m3_rust_player_action_durable_cross_target_commit and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        if (
+            action_persistence_manifest_data is None
+            or "cross_target_position" not in action_persistence_manifest_data
+        ):
+            raise RuntimeError("M3 cross-target reload has no exact seeded secondary position")
+        java_tool_options.append(
+            "-Drsfabric.m3.playerActionCrossTargetPosition="
+            + ",".join(map(str, action_persistence_manifest_data["cross_target_position"]))
+        )
+    if startup_disabled_reload:
+        java_tool_options.append("-Drsfabric.m3.playerActionStartupDisableHandoffProbe=true")
     if java_tool_options:
         environment["JAVA_TOOL_OPTIONS"] = " ".join(java_tool_options)
     else:
@@ -7550,12 +7880,22 @@ def launch_scenario(
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE", None)
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE", None)
     environment.pop("RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_POSITION", None)
-    if m3_rust_player_action_durable_commit:
+    environment.pop(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV, None)
+    if durable_player_action_enabled:
         environment[M3_PLAYER_ACTION_DURABLE_COMMIT_ENV] = "1"
     else:
         environment.pop(M3_PLAYER_ACTION_DURABLE_COMMIT_ENV, None)
+        if (
+            m3_rust_player_action_startup_disable_handoff
+            and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        ):
+            # Keep Rust's durable-receipt restoration capability available while
+            # Java starts with player-action durability disabled. The durable
+            # system property remains unset, so the restart can reconcile the
+            # persisted owner without enabling durable Java writes.
+            environment[M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV] = "1"
     if m3_player_action_durable_rust_mutation_enabled(
-        m3_rust_player_action_durable_commit,
+        durable_player_action_enabled,
         m3_rust_player_action_commit_only_java_owner_restart,
         m3_player_action_durable_crash_phase,
     ):
@@ -8421,6 +8761,10 @@ def launch_scenario(
                                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
                             ):
                                 command.append("--m3-break-second-block-forward")
+                                if m3_rust_player_action_runtime_disable_handoff_failure is not None:
+                                    command.append(
+                                        "--m3-break-second-block-allow-handoff-failure-disconnect"
+                                    )
                         elif mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE:
                             command.extend(
                                 [
@@ -8471,7 +8815,7 @@ def launch_scenario(
                                     ]
                                 )
                             if (
-                                m3_rust_player_action_durable_cross_target_commit
+                                cross_target_transport_probe_enabled
                                 and m3_player_action_durable_crash_phase != "region-write-reload"
                             ):
                                 if (
@@ -8764,11 +9108,24 @@ def launch_scenario(
                             if (
                                 m3_rust_player_action_durable_cross_target_commit
                                 and mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
-                                and client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ") != 2
                             ):
-                                raise AssertionError(
-                                    "M3 cross-target seed did not complete exactly two Protocol 763 block actions"
-                                )
+                                normal_breaks = client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ")
+                                if m3_rust_player_action_runtime_disable_handoff_failure is None:
+                                    if normal_breaks != 2:
+                                        raise AssertionError(
+                                            "M3 cross-target seed did not complete exactly two Protocol 763 block actions"
+                                        )
+                                elif (
+                                    normal_breaks != 1
+                                    or client_result.stdout.count(
+                                        "RS_FABRIC_M3_PLAYER_BLOCK_BREAK_HANDOFF_FAILURE_DISCONNECT "
+                                    ) != 1
+                                    or "second_handoff_failure_disconnect=True" not in client_result.stdout
+                                ):
+                                    raise AssertionError(
+                                        "M3 failed-handoff seed did not complete its first action and close the "
+                                        "second Protocol 763 action after the fenced ownership failure"
+                                    )
                             if (
                                 m3_rust_player_action_durable_commit
                                 and mode in (
@@ -8814,22 +9171,28 @@ def launch_scenario(
                                     )
                                 m3_player_action_persistence_client_output = client_result.stdout
                             elif mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
-                                if m3_rust_player_action_durable_cross_target_commit:
+                                if cross_target_transport_probe_enabled:
                                     # The player fixture is prepared only after the Rust
                                     # protocol client connects. Its stdout markers therefore
                                     # arrive while the client subprocess is running, and must
                                     # be drained before checking the captured reload evidence.
+                                    handoff_failure = (
+                                        m3_rust_player_action_runtime_disable_handoff_failure
+                                    )
                                     read_until(
                                         process,
                                         reader,
                                         lines,
                                         seen,
-                                        lambda line: (
-                                            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED "
-                                            in line
+                                        lambda line: m3_player_action_reload_handoff_marker_seen(
+                                            (line,), handoff_failure
                                         ),
                                         60,
-                                        "the reloaded Java-owned Stone and invalidated Rust authority proof",
+                                        (
+                                            "the reloaded Java-owned Air and blocked Rust authority proof"
+                                            if handoff_failure is not None
+                                            else "the reloaded Java-owned Stone and invalidated Rust authority proof"
+                                        ),
                                     )
                                 if m3_player_action_durable_crash_phase == "java-fallback-reload":
                                     read_until(
@@ -8988,7 +9351,7 @@ def launch_scenario(
                                         "Rust Protocol 763 client did not receive the exact durable "
                                         f"action-persistence state: expected={expected_state_id} actual={actual_state_id}"
                                     )
-                                if m3_rust_player_action_durable_cross_target_commit:
+                                if cross_target_transport_probe_enabled:
                                     cross_target = tuple(
                                         action_persistence_manifest_data["cross_target_position"]
                                     )
@@ -8999,12 +9362,18 @@ def launch_scenario(
                                     expected_cross_state_id = m3_player_action_cross_target_evidence(
                                         seen,
                                         "reload",
-                                        expected_reload_block="minecraft:stone",
+                                        expected_reload_block=m3_player_action_expected_cross_target_block(
+                                            mode,
+                                            "minecraft:air",
+                                            True,
+                                            m3_rust_player_action_startup_disable_handoff,
+                                            m3_rust_player_action_runtime_disable_handoff_failure,
+                                        ),
                                     )[1]
                                     if cross_state_id != expected_cross_state_id:
                                         raise AssertionError(
-                                            "M3 Protocol 763 reload client did not receive the Java-owned "
-                                            "Stone at the second target: "
+                                            "M3 Protocol 763 reload client did not receive the exact "
+                                            "cross-target block state: "
                                             f"expected={expected_cross_state_id} actual={cross_state_id}"
                                         )
                                 m3_player_action_persistence_client_state_id = actual_state_id
@@ -11495,10 +11864,11 @@ def launch_scenario(
                     r"uuid=([0-9a-f-]+) username=(\S+)",
                     combined,
                 )
-                closed = re.search(
-                    r"RS_FABRIC_M3_RUST_PLAYER_CLOSED generation=(\d+) players=(\d+) "
-                    r"reason=([^\s]+)",
+                closed = m3_rust_player_session_closed_match(
                     combined,
+                    "Rust_player-session_bridge_failed"
+                    if expected_player_action_writer_failure_mode
+                    else "Rust_transport_closed",
                 )
                 deferred_player_removal = re.search(
                     r"RS_FABRIC_M3_PLAYER_REMOVAL_REPLAYED sequence=(\d+) "
@@ -11668,6 +12038,9 @@ def launch_scenario(
                             target,
                             secondary_target,
                             run_directory / "phase8-custom-world" / ".rs-fabric-world-identity.json",
+                            handoff_failure=(
+                                m3_rust_player_action_runtime_disable_handoff_failure is not None
+                            ),
                         )
                     action_lines = [
                         line for line in seen if "RS_FABRIC_M3_JAVA_PLAYER_ACTION " in line
@@ -12741,28 +13114,64 @@ def launch_scenario(
             )
         cross_target_position = None
         if (
-            m3_rust_player_action_durable_cross_target_commit
+            cross_target_transport_probe_enabled
             and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
         ):
             cross_target_position, cross_state_id, cross_player_uuid = m3_player_action_cross_target_evidence(
                 seen,
                 "seed" if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE else "reload",
-                expected_reload_block="minecraft:stone",
+                expected_reload_block=(
+                    "minecraft:air"
+                    if m3_rust_player_action_runtime_disable_handoff_failure is not None
+                    else "minecraft:stone"
+                ),
             )
             if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
-                m3_player_action_runtime_disable_handoff_evidence(
-                    seen,
-                    "reload",
-                    expected_position=action_persistence_manifest_data["cross_target_position"],
-                )
+                if m3_rust_player_action_runtime_disable_handoff_failure is not None:
+                    m3_player_action_runtime_disable_handoff_failure_evidence(
+                        seen,
+                        "reload",
+                        m3_rust_player_action_runtime_disable_handoff_failure,
+                        expected_position=action_persistence_manifest_data["cross_target_position"],
+                    )
+                else:
+                    m3_player_action_runtime_disable_handoff_evidence(
+                        seen,
+                        "reload",
+                        expected_position=action_persistence_manifest_data["cross_target_position"],
+                    )
+                    if m3_rust_player_action_startup_disable_handoff:
+                        m3_player_action_startup_disable_handoff_evidence(
+                            seen,
+                            expected_position=action_persistence_manifest_data["cross_target_position"],
+                        )
                 expected_cross_target = tuple(action_persistence_manifest_data["cross_target_position"])
                 expected_cross_state_id = cross_state_id
             else:
-                m3_player_action_runtime_disable_handoff_evidence(
-                    seen,
-                    "seed",
-                    expected_position=cross_target_position,
-                )
+                if m3_rust_player_action_runtime_disable_handoff_failure is not None:
+                    m3_player_action_runtime_disable_handoff_failure_evidence(
+                        seen,
+                        "seed",
+                        m3_rust_player_action_runtime_disable_handoff_failure,
+                        expected_position=cross_target_position,
+                        client_output=m3_player_action_client_output,
+                    )
+                elif not m3_rust_player_action_startup_disable_handoff:
+                    m3_player_action_runtime_disable_handoff_evidence(
+                        seen,
+                        "seed",
+                        expected_position=cross_target_position,
+                    )
+                elif any(
+                    line.startswith(
+                        (
+                            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK ",
+                            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE ",
+                        )
+                    )
+                    for line in m3_normalize_marker_lines(seen)
+                ):
+                    raise AssertionError("M3 startup-disable seed unexpectedly performed a runtime handoff")
                 expected_cross_target = cross_target_position
                 expected_cross_state_id = expected_initial_state_id
             if (
@@ -12783,10 +13192,12 @@ def launch_scenario(
                     f"cross={(cross_target_position, cross_state_id, cross_player_uuid)} "
                     f"expected={(expected_cross_target, expected_cross_state_id)}"
                 )
-            expected_cross_block = (
-                "minecraft:glass"
-                if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
-                else "minecraft:stone"
+            expected_cross_block = m3_player_action_expected_cross_target_block(
+                mode,
+                saved_block="minecraft:glass",
+                durable_cross_target_commit=m3_rust_player_action_durable_cross_target_commit,
+                startup_disable_handoff=m3_rust_player_action_startup_disable_handoff,
+                runtime_disable_handoff_failure=m3_rust_player_action_runtime_disable_handoff_failure,
             )
             persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
             if persisted_cross_block != expected_cross_block:
@@ -12795,6 +13206,26 @@ def launch_scenario(
                     f"mode={mode} position={cross_target_position} expected={expected_cross_block} "
                     f"persisted={persisted_cross_block}"
                 )
+        elif startup_disabled_reload:
+            startup_handoff_position = tuple(action_persistence_manifest_data["cross_target_position"])
+            m3_player_action_startup_disable_handoff_evidence(
+                seen,
+                expected_position=startup_handoff_position,
+            )
+            if (
+                not m3_region_file_contains_chunk(region_file, startup_handoff_position)
+                or m3_region_chunk_block_name(region_file, startup_handoff_position) != "minecraft:stone"
+            ):
+                raise AssertionError(
+                    "M3 startup-disabled Java handoff did not remain in the exact region entry after shutdown: "
+                    f"position={startup_handoff_position} file={region_file}"
+                )
+            print(
+                "M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PERSISTED "
+                f"position={startup_handoff_position} block=minecraft:stone "
+                f"region_file={region_file.name} region_chunk_entry=true",
+                flush=True,
+            )
         identity_digest = sha256_file(world_identity)
         region_digest = sha256_file(region_file)
         region_chunk_digest = m3_region_chunk_payload_sha256(
@@ -12919,10 +13350,18 @@ def launch_scenario(
                 )
             if cross_target_position is not None:
                 persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
-                expected_cross_block = (
-                    "minecraft:stone"
-                    if m3_rust_player_action_durable_cross_target_commit and not is_baseline
-                    else saved_block
+                expected_cross_block = m3_player_action_expected_cross_target_block(
+                    mode,
+                    saved_block=saved_block,
+                    durable_cross_target_commit=(
+                        m3_rust_player_action_durable_cross_target_commit and not is_baseline
+                    ),
+                    startup_disable_handoff=m3_rust_player_action_startup_disable_handoff,
+                    runtime_disable_handoff_failure=(
+                        m3_rust_player_action_runtime_disable_handoff_failure
+                        if not is_baseline
+                        else None
+                    ),
                 )
                 if persisted_cross_block != expected_cross_block:
                     raise AssertionError(
@@ -15114,6 +15553,8 @@ def run_smoke(
     m3_rust_world_time_persistence=False,
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_cross_target_commit=False,
+    m3_rust_player_action_startup_disable_handoff=False,
+    m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
     m3_rust_world_time_scheduled_event_write=False,
@@ -15121,6 +15562,15 @@ def run_smoke(
     m3_rust_player_action_durable_initial_crash_recovery=False,
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
+    valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_runtime_disable_handoff_failure is not None:
+        if m3_rust_player_action_runtime_disable_handoff_failure not in valid_handoff_failures:
+            raise ValueError("M3 runtime-disable handoff failure probe has an unsupported injection point")
+        if m3_rust_player_action_startup_disable_handoff:
+            raise ValueError("M3 startup and failure handoff probes are isolated scenarios")
+        m3_rust_player_action_durable_cross_target_commit = True
+    if m3_rust_player_action_startup_disable_handoff:
+        m3_rust_player_action_durable_cross_target_commit = True
     if m3_rust_player_action_durable_cross_target_commit:
         if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
             raise ValueError("cross-target durable player-action commit is isolated from crash and Fabric callback probes")
@@ -15497,6 +15947,8 @@ def run_smoke(
                 durable_fabric_mod_commit=m3_rust_player_action_durable_fabric_mod_commit,
             )
         )
+        if m3_rust_player_action_startup_disable_handoff and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+            durable_player_action_enabled = False
         scenario_directory = launch_scenario(
             launch_mode,
             repository,
@@ -15690,6 +16142,12 @@ def run_smoke(
             m3_rust_player_action_durable_cross_target_commit=(
                 m3_rust_player_action_durable_cross_target_commit
             ),
+            m3_rust_player_action_startup_disable_handoff=(
+                m3_rust_player_action_startup_disable_handoff
+            ),
+            m3_rust_player_action_runtime_disable_handoff_failure=(
+                m3_rust_player_action_runtime_disable_handoff_failure
+            ),
             m3_rust_player_action_durable_fabric_mod_commit=durable_fabric_mod_commit_enabled,
             m3_player_action_durable_property_toggle_failure=(
                 mode == M3_PLAYER_ACTION_DURABLE_FABRIC_COMMIT_PROPERTY_TOGGLE_MODE
@@ -15825,6 +16283,10 @@ def run_smoke(
         print("M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
         print("M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK")
+    elif m3_rust_player_action_startup_disable_handoff:
+        print("M3_PLAYER_ACTION_STARTUP_DISABLED_HANDOFF_REAL_WORLD_OK")
+    elif m3_rust_player_action_runtime_disable_handoff_failure is not None:
+        print("M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_cross_target_commit:
         print("M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_commit:
@@ -16066,6 +16528,22 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-startup-disable-handoff",
+        action="store_true",
+        help=(
+            "leave a Rust-owned cross-target checkpoint on disk, restart with durable actions disabled, "
+            "then prove startup transfers ownership before a Java write"
+        ),
+    )
+    parser.add_argument(
+        "--m3-rust-player-action-runtime-disable-handoff-failure",
+        choices=("participant-force", "participant-readback", "rust-invalidation"),
+        help=(
+            "inject a runtime Rust-to-Java handoff failure and prove repeated on-thread and off-thread "
+            "Java setters remain blocked"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-durable-crash-recovery",
         action="store_true",
         help=(
@@ -16228,6 +16706,12 @@ if __name__ == "__main__":
         m3_rust_player_action_durable_commit=arguments.m3_rust_player_action_durable_commit,
         m3_rust_player_action_durable_cross_target_commit=(
             arguments.m3_rust_player_action_durable_cross_target_commit
+        ),
+        m3_rust_player_action_startup_disable_handoff=(
+            arguments.m3_rust_player_action_startup_disable_handoff
+        ),
+        m3_rust_player_action_runtime_disable_handoff_failure=(
+            arguments.m3_rust_player_action_runtime_disable_handoff_failure
         ),
         m3_rust_player_action_durable_crash_recovery=arguments.m3_rust_player_action_durable_crash_recovery,
         m3_rust_player_action_durable_initial_crash_recovery=(
