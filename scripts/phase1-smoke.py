@@ -347,6 +347,17 @@ def player_action_target_from_view(position, rotation, distance=0.7):
     return tuple(math.floor(value) for value in point)
 
 
+def resolve_m3_player_action_initial_state_id(requested, observed_updates):
+    if requested != "auto":
+        if not isinstance(requested, int) or isinstance(requested, bool) or requested <= 0:
+            raise ValueError("M3 player break initial state ID must be a positive integer or auto")
+        return requested
+    observed = [update["stateId"] for update in observed_updates if update["stateId"] > 0]
+    if not observed:
+        raise ValueError("M3 client did not observe a non-Air target state before the break")
+    return observed[-1]
+
+
 def perform_m3_player_block_break(
     sock,
     position,
@@ -1146,11 +1157,15 @@ def verify_login_and_chunks(
         )
         player_action = None
         if break_block_position is not None:
+            expected_initial_state_id = resolve_m3_player_action_initial_state_id(
+                break_block_state_id,
+                player_action_block_updates,
+            )
             player_action = perform_m3_player_block_break(
                 sock,
                 break_block_position,
                 spawn_position,
-                break_block_state_id,
+                expected_initial_state_id,
                 timeout,
                 compression_enabled,
                 compression_threshold,
@@ -1383,8 +1398,7 @@ def main():
     )
     parser.add_argument(
         "--m3-break-block-state-id",
-        type=int,
-        help="expected exact initial protocol block-state ID reported by the prepared Java interaction target",
+        help="expected exact initial protocol block-state ID, or auto to use the block the client just observed",
     )
     parser.add_argument(
         "--m3-break-final-state-id",
@@ -1521,6 +1535,13 @@ def main():
         raise SystemExit(str(error)) from error
     if (break_block_position is None) != (break_block_state_id is None):
         raise SystemExit("--m3-break-block and --m3-break-block-state-id must be provided together")
+    if break_block_state_id is not None and break_block_state_id != "auto":
+        try:
+            break_block_state_id = int(break_block_state_id)
+        except ValueError as error:
+            raise SystemExit("--m3-break-block-state-id must be a positive integer or auto") from error
+        if break_block_state_id <= 0:
+            raise SystemExit("--m3-break-block-state-id must be a positive integer or auto")
     if args.m3_break_final_state_id is not None and (
         break_block_position is None or not 0 <= args.m3_break_final_state_id <= 1_048_575
     ):

@@ -30,9 +30,7 @@ struct M3PlayerSessionConfig {
     failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
-    expected_world_snapshot:
-        Option<rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation>,
-    require_player_action_world_receipt: bool,
+    action_observation: rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation,
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -51,6 +49,11 @@ const EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS: u64 = 6_000;
 #[cfg(feature = "jvm-callback")]
 const M3_WORLD_TIME_STATE_DIVERGENCE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE";
+#[cfg(feature = "jvm-callback")]
+const M3_ACTION_SMOKE_FIXTURE_MARKER: &str = ".rs-fabric-m3-installed-fixture";
+#[cfg(feature = "jvm-callback")]
+const M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT: &str =
+    "created by scripts/m3-installed-player-session-smoke.py\n";
 
 fn main() {
     let command = selected_runtime_command().unwrap_or_else(|error| {
@@ -99,7 +102,7 @@ fn main() {
         }
         RuntimeCommand::Embedded
         | RuntimeCommand::Phase8HybridWorker
-        | RuntimeCommand::M3InstalledPlayerSession(_) => {}
+        | RuntimeCommand::M3InstalledPlayerSession { .. } => {}
     }
 
     // Keep the authenticated control socket and validated world lease alive
@@ -123,10 +126,14 @@ fn main() {
             std::process::exit(1);
         });
     #[cfg(not(feature = "jvm-callback"))]
-    if let RuntimeCommand::M3InstalledPlayerSession(server_directory) = &command {
+    if let RuntimeCommand::M3InstalledPlayerSession {
+        server_directory,
+        mode,
+    } = &command
+    {
         eprintln!(
-            "JVM callback startup failed: --m3-player-session requires the `jvm-callback` Cargo feature (server={})",
-            server_directory.display()
+            "JVM callback startup failed: installed M3 player-session profile requires the `jvm-callback` Cargo feature (profile={mode:?} server={})",
+            server_directory.display(),
         );
         std::process::exit(2);
     }
@@ -141,7 +148,7 @@ fn main() {
     let mut app = App::new();
 
     #[cfg(feature = "jvm-callback")]
-    if matches!(&command, RuntimeCommand::M3InstalledPlayerSession(_)) {
+    if matches!(&command, RuntimeCommand::M3InstalledPlayerSession { .. }) {
         let runtime = java_callback
             .as_ref()
             .expect("installed M3 profile starts its embedded Fabric runtime");
@@ -153,6 +160,7 @@ fn main() {
                 runtime,
                 config.network,
                 config.required_sessions,
+                config.action_observation,
             )
         {
             phase4_m3_player_session_failure(runtime, error);
@@ -177,8 +185,7 @@ fn main() {
                 config.failure_injection,
                 config.required_sessions,
                 config.pause_packet_drain_after_player_action,
-                config.expected_world_snapshot,
-                config.require_player_action_world_receipt,
+                config.action_observation,
             ) {
                 phase4_m3_player_session_failure(runtime, error);
             }
@@ -281,7 +288,17 @@ enum RuntimeCommand {
     SelectLaunch(std::path::PathBuf),
     Phase8PromotionSmoke(std::path::PathBuf),
     Phase8HybridWorker,
-    M3InstalledPlayerSession(std::path::PathBuf),
+    M3InstalledPlayerSession {
+        server_directory: std::path::PathBuf,
+        mode: M3InstalledPlayerSessionMode,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum M3InstalledPlayerSessionMode {
+    TransportOnly,
+    GlassBreak,
+    VerifySavedAir { position: (i32, i32, i32) },
 }
 
 fn selected_runtime_command() -> Result<RuntimeCommand, String> {
@@ -332,34 +349,115 @@ fn parse_runtime_command(
             }
             Ok(RuntimeCommand::Phase8HybridWorker)
         }
-        Some("--m3-player-session") => {
+        Some("--m3-player-session")
+        | Some("--m3-player-action-smoke")
+        | Some("--m3-player-action-smoke-reload") => {
+            let mode = match option.to_str() {
+                Some("--m3-player-session") => M3InstalledPlayerSessionMode::TransportOnly,
+                Some("--m3-player-action-smoke") => M3InstalledPlayerSessionMode::GlassBreak,
+                Some("--m3-player-action-smoke-reload") => {
+                    let server_directory = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-smoke-reload requires an installed Fabric server directory"
+                            .to_string()
+                    })?;
+                    let position = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-smoke-reload requires the saved block position x,y,z".to_string()
+                    })?;
+                    if arguments.next().is_some() {
+                        return Err(
+                            "--m3-player-action-smoke-reload accepts one server directory and one saved block position".into(),
+                        );
+                    }
+                    reject_installed_m3_jvm_settings()?;
+                    return Ok(RuntimeCommand::M3InstalledPlayerSession {
+                        server_directory: std::path::PathBuf::from(server_directory),
+                        mode: M3InstalledPlayerSessionMode::VerifySavedAir {
+                            position: parse_m3_player_action_position(&position)?,
+                        },
+                    });
+                }
+                _ => unreachable!("the match arm lists every installed M3 profile command"),
+            };
             let server_directory = arguments.next().ok_or_else(|| {
-                "--m3-player-session requires an installed Fabric server directory".to_string()
+                "installed M3 player-session profiles require an installed Fabric server directory"
+                    .to_string()
             })?;
             if arguments.next().is_some() {
                 return Err(
-                    "--m3-player-session accepts exactly one installed Fabric server directory"
+                    "installed M3 player-session profiles accept exactly one installed Fabric server directory"
                         .into(),
                 );
             }
-            if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
-                || env::var_os("RS_FABRIC_PHASE4_MODE").is_some()
-                || env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
-            {
-                return Err(
-                    "--m3-player-session cannot be combined with Phase 4 or standalone JVM callback settings"
-                        .into(),
-                );
-            }
-            Ok(RuntimeCommand::M3InstalledPlayerSession(
-                std::path::PathBuf::from(server_directory),
-            ))
+            reject_installed_m3_jvm_settings()?;
+            Ok(RuntimeCommand::M3InstalledPlayerSession {
+                server_directory: std::path::PathBuf::from(server_directory),
+                mode,
+            })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
+}
+
+fn reject_installed_m3_jvm_settings() -> Result<(), String> {
+    if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
+        || env::var_os("RS_FABRIC_PHASE4_MODE").is_some()
+        || env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
+    {
+        return Err(
+            "installed M3 player-session profiles cannot be combined with Phase 4 or standalone JVM callback settings"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+fn parse_m3_player_action_position(argument: &std::ffi::OsStr) -> Result<(i32, i32, i32), String> {
+    let position = argument
+        .to_str()
+        .ok_or_else(|| "M3 saved block position must be valid UTF-8".to_string())?;
+    let coordinates = position
+        .split(',')
+        .map(str::parse::<i32>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| {
+            "M3 saved block position must contain three signed integers x,y,z".to_string()
+        })?;
+    let [x, y, z] = coordinates.as_slice() else {
+        return Err("M3 saved block position must contain exactly three coordinates x,y,z".into());
+    };
+    Ok((*x, *y, *z))
+}
+
+#[cfg(feature = "jvm-callback")]
+fn require_m3_action_smoke_fixture(server_directory: &std::path::Path) -> Result<(), String> {
+    let directory_metadata = std::fs::symlink_metadata(server_directory).map_err(|error| {
+        format!("M3 world-action smoke requires its isolated fixture directory: {error}")
+    })?;
+    if directory_metadata.file_type().is_symlink() || !directory_metadata.is_dir() {
+        return Err("M3 world-action smoke refuses a symlink or non-directory fixture".into());
+    }
+    let marker_path = server_directory.join(M3_ACTION_SMOKE_FIXTURE_MARKER);
+    let marker_metadata = std::fs::symlink_metadata(&marker_path).map_err(|error| {
+        format!(
+            "M3 world-action smoke requires its owned-fixture marker {}: {error}",
+            marker_path.display()
+        )
+    })?;
+    if marker_metadata.file_type().is_symlink() || !marker_metadata.is_file() {
+        return Err("M3 world-action smoke fixture marker is not a regular file".into());
+    }
+    let marker_content = std::fs::read_to_string(&marker_path)
+        .map_err(|error| format!("cannot read M3 world-action fixture marker: {error}"))?;
+    if marker_content != M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT {
+        return Err(
+            "M3 world-action smoke fixture marker is not an exact regular owned-fixture marker"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 #[cfg(feature = "jvm-callback")]
@@ -369,11 +467,30 @@ type OptionalJavaCallback = Option<rs_fabric_runtime::java_bridge::JavaCallbackR
 fn start_optional_java_runtime(
     command: &RuntimeCommand,
 ) -> Result<(OptionalJavaCallback, Option<Phase4SmokeHarness>), String> {
-    if let RuntimeCommand::M3InstalledPlayerSession(server_directory) = command {
+    if let RuntimeCommand::M3InstalledPlayerSession {
+        server_directory,
+        mode,
+    } = command
+    {
+        let player_action_transaction_probe =
+            matches!(*mode, M3InstalledPlayerSessionMode::GlassBreak);
+        let reload_position = match *mode {
+            M3InstalledPlayerSessionMode::VerifySavedAir { position } => Some(position),
+            _ => None,
+        };
+        let profile_name = match *mode {
+            M3InstalledPlayerSessionMode::TransportOnly => "transport-only",
+            M3InstalledPlayerSessionMode::GlassBreak => "one-glass-break-with-rust-receipt",
+            M3InstalledPlayerSessionMode::VerifySavedAir { .. } => "saved-air-readback",
+        };
         let runtime = rs_fabric_runtime::java_bridge::JavaCallbackRuntime::
-            start_m3_player_session_installed_fabric(server_directory)?;
+            start_m3_player_session_installed_fabric(
+                server_directory,
+                player_action_transaction_probe,
+                reload_position,
+            )?;
         println!(
-            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller authority=one-leased-world owner=java transport=Rust"
+            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller authority=one-leased-world owner=java transport=Rust profile={profile_name}"
         );
         return Ok((Some(runtime), None));
     }
@@ -457,6 +574,8 @@ fn start_optional_java_runtime(
                     m3_rust_world_time_finish_failure: mode
                         == Phase4SmokeMode::M3RustWorldTimeFinishFailure,
                     m3_player_session_runtime: false,
+                    m3_player_action_transaction_probe: false,
+                    m3_player_action_reload_position: None,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -1845,41 +1964,60 @@ fn preflight_m3_player_session(
     command: &RuntimeCommand,
     embedded_command_requested: bool,
 ) -> Result<Option<M3PlayerSessionConfig>, String> {
-    if matches!(command, RuntimeCommand::M3InstalledPlayerSession(_)) {
+    if let RuntimeCommand::M3InstalledPlayerSession {
+        server_directory,
+        mode,
+    } = command
+    {
         reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
+        if !matches!(mode, M3InstalledPlayerSessionMode::TransportOnly) {
+            require_m3_action_smoke_fixture(server_directory)?;
+        }
         let mixed_test_option = env::vars_os().any(|(name, _)| {
             name.to_string_lossy().starts_with("RS_FABRIC_PHASE4_")
                 || name.to_string_lossy().starts_with("RS_FABRIC_M3_")
         });
         if mixed_test_option {
             return Err(
-                "--m3-player-session cannot be combined with Phase 4 or M3 test-probe environment variables"
+                "installed M3 player-session profiles cannot be combined with Phase 4 or M3 test-probe environment variables"
                     .into(),
             );
         }
         if env::var("RS_FABRIC_OFFLINE_AUTH").as_deref() != Ok("1") {
             return Err(
-                "--m3-player-session requires RS_FABRIC_OFFLINE_AUTH=1 for the loopback-only bounded profile"
+                "installed M3 player-session profiles require RS_FABRIC_OFFLINE_AUTH=1 for the loopback-only bounded profile"
                     .into(),
             );
         }
         let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
-            "--m3-player-session requires an explicit loopback RS_FABRIC_BIND".to_string()
+            "installed M3 player-session profiles require an explicit loopback RS_FABRIC_BIND"
+                .to_string()
         })?;
         let network = make_network_settings(Some(&bind), true)?;
         if !network.address.ip().is_loopback() {
             return Err(format!(
-                "--m3-player-session requires a loopback RS_FABRIC_BIND, got {}",
+                "installed M3 player-session profiles require a loopback RS_FABRIC_BIND, got {}",
                 network.address
             ));
         }
+        let action_observation = match mode {
+            M3InstalledPlayerSessionMode::TransportOnly
+            | M3InstalledPlayerSessionMode::VerifySavedAir { .. } => {
+                rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::disabled()
+            }
+            M3InstalledPlayerSessionMode::GlassBreak => {
+                rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_world_receipt_count(
+                    rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
+                    1,
+                )?
+            }
+        };
         return Ok(Some(M3PlayerSessionConfig {
             network,
             failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
             required_sessions: 1,
             pause_packet_drain_after_player_action: false,
-            expected_world_snapshot: None,
-            require_player_action_world_receipt: false,
+            action_observation,
         }));
     }
 
@@ -1923,13 +2061,17 @@ fn preflight_m3_player_session(
             player_action_probe,
             fabric_mod_mutation_probe,
         )?;
+    let action_observation =
+        rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::from_snapshot_probe(
+            expected_world_snapshot,
+            require_player_action_world_receipt,
+        )?;
     Ok(Some(M3PlayerSessionConfig {
         network,
         failure_injection,
         required_sessions,
         pause_packet_drain_after_player_action,
-        expected_world_snapshot,
-        require_player_action_world_receipt,
+        action_observation,
     }))
 }
 
@@ -1995,7 +2137,9 @@ mod tests {
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
         m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
         parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
-        reject_ambient_jvm_option_variables, M3FailureRecoveryAction, Phase4SmokeMode,
+        reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
+        M3FailureRecoveryAction, Phase4SmokeMode, M3_ACTION_SMOKE_FIXTURE_MARKER,
+        M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
 
     #[test]
@@ -2043,7 +2187,7 @@ mod tests {
     fn installed_m3_player_session_command_requires_one_server_directory() {
         let missing = parse_runtime_command(["--m3-player-session".into()].into_iter())
             .expect_err("the installed server directory is required");
-        assert!(missing.contains("requires an installed Fabric server directory"));
+        assert!(missing.contains("require an installed Fabric server directory"));
 
         let extra = parse_runtime_command(
             [
@@ -2054,7 +2198,7 @@ mod tests {
             .into_iter(),
         )
         .expect_err("the command accepts exactly one path");
-        assert!(extra.contains("accepts exactly one"));
+        assert!(extra.contains("exactly one installed Fabric server directory"));
     }
 
     #[test]
@@ -2064,8 +2208,83 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             command,
-            RuntimeCommand::M3InstalledPlayerSession(path) if path == Path::new("/srv/fabric")
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::TransportOnly,
+            } if server_directory == Path::new("/srv/fabric")
         ));
+    }
+
+    #[test]
+    fn installed_m3_action_profiles_are_explicit_and_saved_air_requires_a_position() {
+        let action = parse_runtime_command(
+            ["--m3-player-action-smoke".into(), "/srv/fabric".into()].into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            action,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::GlassBreak,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+
+        let reload = parse_runtime_command(
+            [
+                "--m3-player-action-smoke-reload".into(),
+                "/srv/fabric".into(),
+                "-12,64,17".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            reload,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::VerifySavedAir {
+                    position: (-12, 64, 17),
+                },
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+
+        let missing_position = parse_runtime_command(
+            [
+                "--m3-player-action-smoke-reload".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .expect_err("saved-air verification must identify the exact persisted block");
+        assert!(missing_position.contains("saved block position"));
+
+        let malformed_position = parse_runtime_command(
+            [
+                "--m3-player-action-smoke-reload".into(),
+                "/srv/fabric".into(),
+                "1,2,nope".into(),
+            ]
+            .into_iter(),
+        )
+        .expect_err("saved-air verification must reject malformed coordinates");
+        assert!(malformed_position.contains("three signed integers"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_m3_action_smoke_requires_its_exact_owned_fixture_marker() {
+        let fixture = std::env::temp_dir().join(format!(
+            "rs-fabric-m3-action-fixture-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir(&fixture).unwrap();
+        let marker = fixture.join(M3_ACTION_SMOKE_FIXTURE_MARKER);
+        assert!(require_m3_action_smoke_fixture(&fixture).is_err());
+        std::fs::write(&marker, "not an owned fixture\n").unwrap();
+        assert!(require_m3_action_smoke_fixture(&fixture).is_err());
+        std::fs::write(&marker, M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT).unwrap();
+        assert!(require_m3_action_smoke_fixture(&fixture).is_ok());
+        std::fs::remove_dir_all(fixture).unwrap();
     }
 
     #[cfg(feature = "jvm-callback")]
