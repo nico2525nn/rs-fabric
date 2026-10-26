@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T01:47:36Z`.
+Updated: `2026-10-26T01:51:11Z`.
 Base main SHA: `23d32a9d58f633eab5cb02d1b299211f1b103ae1`.
 Working branch / worktree: `goal/m3-multicell-authority` / `/home/nico/dev/rs-fabric-m3-multicell-authority`.
 Current milestone: M3.
@@ -20,8 +20,8 @@ Last verified merge: documentation PR #198 @ `23d32a9d58f633eab5cb02d1b299211f1b
 
 ## In progress
 
-- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `3030c927a3fdc492732d2883657d10a552ea0aee`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. The current local product source `588e69946951407f140eeab881ddec2558b28184` addresses those findings and extends the live restart test through a second Java-owned player mutation and third same-world restart. The product commit is recorded locally; current verification JSON/JUnit hashes and the status/verification ledger are prepared locally for the documentation commit before pushing the exact Draft PR head.
-- After the ledger commit, push the branch, verify private/base/head/tree and zero hosted workflow runs, then obtain two fresh independent strict reviews of that exact pushed head. Keep the PR Draft and do not merge until both reviews report zero actionable findings.
+- Private Draft PR #199 is based on `23d32a9d58f633eab5cb02d1b299211f1b103ae1`; the previous pushed head was `3030c927a3fdc492732d2883657d10a552ea0aee`. Earlier exact-head reviews found merge-blocking authority and evidence issues on superseded sources. The current local product source `588e69946951407f140eeab881ddec2558b28184` addresses those findings and extends the live restart test through a second Java-owned player mutation and third same-world restart. The verified product commit, verification JSON, 54-report JUnit manifest, and progress ledger are committed and pushed on this dedicated branch. GitHub confirms the private PR remains Draft with no status checks or workflow runs. The final pushed PR head will be checked again and used for both fresh independent reviews; earlier reviews apply only to superseded heads.
+- The verification/evidence ledger is pushed on the dedicated branch. Reconfirm the private Draft PR's final head/tree and zero Actions runs, then obtain two fresh independent strict reviews of that exact head. Keep the PR Draft and do not merge until both reviews report zero actionable findings.
 
 ## Blockers / risks
 
