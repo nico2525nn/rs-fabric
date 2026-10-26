@@ -154,6 +154,11 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 // probes still need registry IDs before the smoke client opens its session.
                 M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
             } else {
+                if (Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
+                    // JavaWorldEmpty deliberately starts with no Rust world-time or block
+                    // authority map. Reconcile the durable participant before Java can write.
+                    M3WorldCommitPersistentState.reconcileJavaWorldAuthorityStartup(server);
+                }
                 BlockPos markerPosition = M3TickTransactionApplier.prepareMarkerChunk(server);
                 if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
                     BlockPos pendingPosition = M3WorldCommitPersistentState.pendingCommitPosition(server);
@@ -234,6 +239,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
             failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
         }
         failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
+        failure = captureStopFailure(failure, M3TickTransactionApplier::reportFinalWorldOwnerMap);
         serverCaptured = false;
         String failureDetails = describeStopFailure(failure);
         failure = captureStopFailure(

@@ -192,6 +192,27 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void javaOwnedBaselineUsesRevisionOnlyRestoreOnlyForDurableOrRecoveryModes() {
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, false));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, true));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(true, false));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(true, true));
+    }
+
+    @Test
+    void javaWorldEmptyStartupReconcilesPersistedAuthorityBeforeEnteringJavaMode() {
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(false, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, true));
+        assertDoesNotThrow(
+                () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(true));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(false));
+    }
+
+    @Test
     void schemaSixPersistsExplicitOwnerAndRejectsCheckpointOwnerContradictions() {
         M3WorldCommitPersistentState.Snapshot firstReceipt =
                 snapshot(1, 1, "minecraft:glass", "minecraft:air");

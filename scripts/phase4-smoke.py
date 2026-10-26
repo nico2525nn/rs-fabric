@@ -345,6 +345,16 @@ def m3_minecraft_stop_cleanup_required(
     )
 
 
+def wait_for_completed_tick_gate_exit(process, completed_marker, *, timeout_seconds=5):
+    """Let a completed Bevy tick-gate app consume AppExit before sending a signal."""
+    if completed_marker != "RS_FABRIC_M3_TICK_GATE_COMPLETE":
+        return None
+    try:
+        return process.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def phase4_runtime_mode(
     mode,
     *,
@@ -2851,7 +2861,9 @@ def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_pos
     raise ValueError(f"unsupported M3 runtime-disable handoff phase: {phase}")
 
 
-def m3_player_action_startup_disable_handoff_evidence(lines, expected_position=None):
+def m3_player_action_startup_disable_handoff_evidence(
+    lines, expected_position=None, *, java_world_authority_without_rust_time=False
+):
     normalized = m3_normalize_marker_lines(lines)
     capability = [
         index
@@ -2863,7 +2875,10 @@ def m3_player_action_startup_disable_handoff_evidence(lines, expected_position=N
     ]
     fallback_pattern = re.compile(
         r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 "
-        r"reason=durable-player-action-disabled-at-startup participant_readback=true "
+        r"reason="
+        + ("java-world-authority-without-rust-time-startup" if java_world_authority_without_rust_time
+           else "durable-player-action-disabled-at-startup")
+        + r" participant_readback=true "
         r"rust_map_invalidated=true before_write=true"
     )
     fallback = [
@@ -2891,15 +2906,29 @@ def m3_player_action_startup_disable_handoff_evidence(lines, expected_position=N
         for index, line in enumerate(normalized)
         if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF ")
     ]
+    java_reconciled = [
+        index
+        for index, line in enumerate(normalized)
+        if re.fullmatch(
+            r"RS_FABRIC_M3_JAVA_WORLD_AUTHORITY_STARTUP_RECONCILED revision=2 "
+            r"owner=java checkpoint_empty=true rust_map_invalidated=true "
+            r"checkpoint_live_match=true baseline_restore=skipped",
+            line,
+        )
+    ]
     if (
-        len(capability) != 1
+        len(capability) != (0 if java_world_authority_without_rust_time else 1)
         or len(fallback) != 1
+        or len(java_reconciled) != (1 if java_world_authority_without_rust_time else 0)
         or len(readbacks) != 1
         or readbacks[0][1] is None
         or len(results) != 1
         or results[0][1] is None
         or int(readbacks[0][1].group(4)) <= 0
-        or not capability[0] < fallback[0] < readbacks[0][0] < results[0][0]
+        or (not java_world_authority_without_rust_time
+            and not capability[0] < fallback[0] < readbacks[0][0] < results[0][0])
+        or (java_world_authority_without_rust_time
+            and not fallback[0] < java_reconciled[0] < readbacks[0][0] < results[0][0])
     ):
         raise AssertionError(
             "M3 startup-disabled handoff did not transfer before its exact forced Java write"
@@ -2970,7 +2999,8 @@ def m3_player_action_runtime_disable_handoff_failure_evidence(
         blocked_pattern = re.compile(
             r"RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED revision=2 "
             r"position=(-?\d+),(-?\d+),(-?\d+) failure_stage=(participant-force|participant-readback|rust-invalidation) "
-            r"setter_attempts=3 setter_results=false,false,false off_thread_result=false "
+            r"server_setter_attempts=2 server_setter_results=false,false off_thread_attempts=1 "
+            r"off_thread_result=false off_thread_latch_observed=true "
             r"participant_owner=java checkpoint_empty=true handoff_latched=true "
             r"rust_authority_available=false world_after=minecraft:air"
         )
@@ -4963,37 +4993,14 @@ def m3_player_action_durable_baseline_evidence(lines, manifest, *, expected_auth
         if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED ")
     ]
     if expected_authority_owner == "java":
-        java_owned = [
-            re.fullmatch(
-                r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
-                r"revision_baseline_restored=true rust_cells_restored=false "
-                r"rust_map_invalidated=true live_receipt_match_required=false",
-                line,
+        try:
+            m3_java_owner_world_commit_baseline_evidence(
+                lines, manifest, expected_route="java-owner-revision"
             )
-            for line in lines
-            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
-        ]
-        if (
-            len(accepted) != 1
-            or accepted[0] is None
-            or len(java_owned) != 1
-            or java_owned[0] is None
-            or int(accepted[0].group(1)) != manifest["commit_revision"]
-            or int(java_owned[0].group(1)) != manifest["commit_revision"]
-            or any(
-                line.startswith(
-                    (
-                        "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
-                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ",
-                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED ",
-                    )
-                )
-                for line in lines
-            )
-        ):
+        except AssertionError as error:
             raise AssertionError(
                 "M3 Java-owned reload must accept the exact revision without restoring or quarantining Rust cells"
-            )
+            ) from error
         return manifest["commit_sequence"], manifest["commit_revision"]
     restored = [
         re.fullmatch(
@@ -5026,6 +5033,105 @@ def m3_player_action_durable_baseline_evidence(lines, manifest, *, expected_auth
     return sequence, revision
 
 
+def m3_java_owner_world_commit_baseline_evidence(lines, manifest, *, expected_route):
+    if isinstance(lines, str):
+        lines = lines.splitlines()
+    lines = [line.rstrip("\r\n") for line in lines]
+    supported_routes = ("java-owner-revision", "rust-world-commit")
+    if expected_route not in supported_routes:
+        raise ValueError(f"unsupported M3 Java-owned baseline route: {expected_route}")
+    marker_pattern = re.compile(
+        r"RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED world_id=([0-9a-f-]{36}) "
+        r"sequence=(\d+) revision=(\d+) dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
+        r"after=(minecraft:air|minecraft:gold_block|minecraft:iron_block) after_state_id=(\d+) "
+        r"checkpoint_present=false baseline_route=(java-owner-revision|rust-world-commit) "
+        r"digest=([0-9a-f]{64})"
+    )
+    markers = [
+        (index, marker_pattern.fullmatch(line))
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED ")
+    ]
+    accepted = [
+        (index, re.fullmatch(r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=(\d+)", line))
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED ")
+    ]
+    java_owned = [
+        (index, re.fullmatch(
+            r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
+            r"revision_baseline_restored=true rust_cells_restored=false "
+            r"rust_map_invalidated=true live_receipt_match_required=false",
+            line,
+        ))
+        for index, line in enumerate(lines)
+        if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
+    ]
+    if (
+        len(markers) != 1
+        or markers[0][1] is None
+        or len(accepted) != 1
+        or accepted[0][1] is None
+        or len(java_owned) != 1
+        or java_owned[0][1] is None
+    ):
+        raise AssertionError("M3 Java-owned baseline must emit one exact restore, accepted revision, and owner record")
+
+    match = markers[0][1]
+    expected_world_id = manifest.get("world_id")
+    expected_sequence = manifest.get("commit_sequence", manifest.get("sequence"))
+    expected_revision = manifest.get("commit_revision", manifest.get("revision"))
+    expected_dimension = manifest.get("dimension", "minecraft:overworld")
+    expected_position = manifest.get("cross_target_position", manifest.get("position"))
+    expected_block = manifest.get("block", manifest.get("after_block_id"))
+    expected_state_id = manifest.get("state_id", manifest.get("after_state_id"))
+    expected_digest = manifest.get("commit_digest", manifest.get("digest"))
+    marker_position = tuple(map(int, match.groups()[4:7]))
+    if (
+        expected_sequence is None
+        or expected_revision is None
+        or not isinstance(expected_position, list)
+        or len(expected_position) != 3
+        or type(expected_state_id) is not int
+        or match.group(10) != expected_route
+        or (expected_world_id is not None and match.group(1) != expected_world_id)
+        or int(match.group(2)) != expected_sequence
+        or int(match.group(3)) != expected_revision
+        or match.group(4) != expected_dimension
+        or marker_position != tuple(expected_position)
+        or match.group(8) != expected_block
+        or int(match.group(9)) != expected_state_id
+        or (expected_digest is not None and match.group(11) != expected_digest)
+        or int(accepted[0][1].group(1)) != expected_revision
+        or int(java_owned[0][1].group(1)) != expected_revision
+        or not accepted[0][0] < markers[0][0] < java_owned[0][0]
+        or any(
+            line.startswith(
+                (
+                    "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ",
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED ",
+                )
+            )
+            for line in lines
+        )
+    ):
+        raise AssertionError(
+            "M3 Java-owned baseline differs from the exact receipt, selected route, or restore ordering"
+        )
+    return {
+        "world_id": match.group(1),
+        "sequence": int(match.group(2)),
+        "revision": int(match.group(3)),
+        "dimension": match.group(4),
+        "position": marker_position,
+        "after_block_id": match.group(8),
+        "after_state_id": int(match.group(9)),
+        "baseline_route": match.group(10),
+        "digest": match.group(11),
+    }
+
+
 def m3_player_expected_glass_state_id(lines):
     for line in lines:
         if "RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_STATE " not in line:
@@ -5043,13 +5149,18 @@ def m3_player_expected_glass_state_id(lines):
     raise AssertionError("M3 player-action server did not report its expected glass state ID")
 
 
-def m3_player_action_result_state_id(lines, expected_block):
+def m3_player_action_result_state_id(lines, expected_block, *, allow_implicit_air=False):
     if expected_block not in ("minecraft:air", "minecraft:gold_block"):
         raise ValueError(f"unsupported M3 player-action result block: {expected_block}")
     matches = [
         line for line in lines
         if line.startswith("RS_FABRIC_M3_PLAYER_INTERACTION_EXPECTED_RESULT ")
     ]
+    if not matches and expected_block == "minecraft:air" and allow_implicit_air:
+        # Vanilla Air always has state ID zero. Non-durable Java actions do not
+        # publish a durable-result registry record because the Rust gate does
+        # not consume one; keep the fixture's expected result canonical here.
+        return 0
     if len(matches) != 1:
         raise AssertionError(
             f"M3 player-action scenario expected one result-state registry record; found {len(matches)}"
@@ -5651,7 +5762,15 @@ def m3_player_action_expected_result_state_id(
         durable_commit=durable_commit or durable_fabric_mod_commit,
         fabric_mod=fabric_mod,
     )
-    return m3_player_action_result_state_id(lines, expected_block)
+    return m3_player_action_result_state_id(
+        lines,
+        expected_block,
+        allow_implicit_air=(
+            expected_block == "minecraft:air"
+            and not durable_commit
+            and not durable_fabric_mod_commit
+        ),
+    )
 
 
 def m3_world_snapshot_matches(
@@ -5967,23 +6086,29 @@ def m3_rust_world_time_evidence_matches(lines, expected_ticks):
         else (0, (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1)
         for dimension in captured_dimensions
     }
-    for marker in ("RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT ", "RS_FABRIC_M3_WORLD_OWNER_FINAL "):
-        assignments = {}
-        for line in lines:
-            normalized = _m3_world_dispatch_marker(line)
-            if normalized is None or marker not in normalized:
-                continue
-            match = re.fullmatch(
-                re.escape(marker.rstrip())
-                + r"(?: sequence=1)? dimension=([a-z0-9_.-]+:[a-z0-9_./-]+) "
-                + r"rust_mask=(0|[1-9]\d*) java_mask=(0|[1-9]\d*)",
-                normalized,
-            )
-            if not match or match.group(1) in assignments:
-                return False
-            assignments[match.group(1)] = (int(match.group(2)), int(match.group(3)))
-        if assignments != expected_masks:
+    assignments = {}
+    for line in lines:
+        normalized = _m3_world_dispatch_marker(line)
+        if normalized is None or "RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT " not in normalized:
+            continue
+        match = re.fullmatch(
+            r"RS_FABRIC_M3_WORLD_OWNER_ASSIGNMENT(?: sequence=1)? "
+            r"dimension=([a-z0-9_.-]+:[a-z0-9_./-]+) rust_mask=(0|[1-9]\d*) "
+            r"java_mask=(0|[1-9]\d*)",
+            normalized,
+        )
+        if not match or match.group(1) in assignments:
             return False
+        assignments[match.group(1)] = (int(match.group(2)), int(match.group(3)))
+    if assignments != expected_masks:
+        return False
+    final_owner_maps = [
+        parse_m3_world_owner_final_map(line)
+        for line in lines
+        if "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP " in line
+    ]
+    if len(final_owner_maps) != 1 or final_owner_maps[0] != expected_masks:
+        return False
 
     first_time_transition = [
         _m3_world_dispatch_marker(line)
@@ -6060,6 +6185,34 @@ def parse_m3_world_owner_map_summary(line):
     if rust_mask != 0 or java_mask != (1 << len(M3_WORLD_TICK_DOMAIN_IDS)) - 1:
         return None
     return owner_map_ticks, rust_mask, java_mask
+
+
+def parse_m3_world_owner_final_map(line):
+    line = _m3_world_dispatch_marker(line)
+    if line is None:
+        return None
+    match = re.fullmatch(
+        r"RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions=(0|[1-9]\d*) assignments=(.+)",
+        line,
+    )
+    if not match:
+        return None
+    expected_count = int(match.group(1))
+    assignments = {}
+    for entry in match.group(2).split("|"):
+        fields = entry.split(",")
+        if (
+            len(fields) != 3
+            or not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", fields[0])
+            or fields[0] in assignments
+            or not re.fullmatch(r"0|[1-9]\d*", fields[1])
+            or not re.fullmatch(r"0|[1-9]\d*", fields[2])
+        ):
+            return None
+        assignments[fields[0]] = (int(fields[1]), int(fields[2]))
+    if expected_count != len(assignments) or expected_count == 0 or expected_count > 256:
+        return None
+    return assignments
 
 
 def m3_world_owner_map_evidence_matches(lines, expected_ticks, expected_dimensions=M3_WORLD_TICK_DISPATCH_IDS):
@@ -6853,6 +7006,7 @@ def launch_scenario(
     m3_player_action_durable_property_toggle_failure=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
+    m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
@@ -6861,16 +7015,19 @@ def launch_scenario(
     rust_world_time_unknown_scheduled_event_write=False,
 ):
     durable_player_action_enabled = m3_rust_player_action_durable_commit and not (
-        m3_rust_player_action_startup_disable_handoff
+        (m3_rust_player_action_startup_disable_handoff
+         or m3_rust_player_action_startup_disable_java_world_time_handoff)
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     )
     startup_disabled_reload = (
-        m3_rust_player_action_startup_disable_handoff
+        (m3_rust_player_action_startup_disable_handoff
+         or m3_rust_player_action_startup_disable_java_world_time_handoff)
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     )
     cross_target_transport_probe_enabled = m3_player_action_cross_target_transport_probe_enabled(
         m3_rust_player_action_durable_cross_target_commit,
-        m3_rust_player_action_startup_disable_handoff,
+        (m3_rust_player_action_startup_disable_handoff
+         or m3_rust_player_action_startup_disable_java_world_time_handoff),
         mode,
     )
     expected_player_action_writer_failure_mode = (
@@ -7730,6 +7887,7 @@ def launch_scenario(
         m3_rust_player_action_durable_commit=m3_rust_player_action_durable_commit,
         m3_rust_player_action_startup_disable_handoff=(
             m3_rust_player_action_startup_disable_handoff
+            or m3_rust_player_action_startup_disable_java_world_time_handoff
         ),
     )
     environment["RS_FABRIC_M3_JAVA_WORLD_AUTHORITY"] = "1" if java_world_authority_ticks else "0"
@@ -7820,7 +7978,8 @@ def launch_scenario(
     ):
         java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetProbe=true")
         if m3_rust_player_action_runtime_disable_handoff_failure is None and (
-            not m3_rust_player_action_startup_disable_handoff
+            not (m3_rust_player_action_startup_disable_handoff
+                 or m3_rust_player_action_startup_disable_java_world_time_handoff)
             or mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
         ):
             java_tool_options.append("-Drsfabric.m3.playerActionRuntimeDisableHandoffProbe=true")
@@ -7887,6 +8046,7 @@ def launch_scenario(
         environment.pop(M3_PLAYER_ACTION_DURABLE_COMMIT_ENV, None)
         if (
             m3_rust_player_action_startup_disable_handoff
+            and not m3_rust_player_action_startup_disable_java_world_time_handoff
             and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
         ):
             # Keep Rust's durable-receipt restoration capability available while
@@ -11237,6 +11397,13 @@ def launch_scenario(
                     r"after=(\S+) after_state_id=(\d+) digest=([0-9a-f]{64})",
                     combined,
                 )
+                java_owner_baseline_restored = re.findall(
+                    r"RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED world_id=(\S+) sequence=(\d+) "
+                    r"revision=(\d+) dimension=(\S+) position=(-?\d+),(-?\d+),(-?\d+) "
+                    r"after=(\S+) after_state_id=(\d+) checkpoint_present=false "
+                    r"baseline_route=(java-owner-revision|rust-world-commit) digest=([0-9a-f]{64})",
+                    combined,
+                )
                 baseline_accepted = re.findall(
                     r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=(\d+)", combined
                 )
@@ -11424,16 +11591,31 @@ def launch_scenario(
                     "region-worker-failure-reload",
                 ):
                     manifest = world_commit_restart_manifest_data
-                    restored = baseline_restored[0] if len(baseline_restored) == 1 else None
+                    if java_owner_baseline_restored:
+                        m3_java_owner_world_commit_baseline_evidence(
+                            combined, manifest, expected_route="rust-world-commit"
+                        )
+                    restored_count = len(baseline_restored) + len(java_owner_baseline_restored)
+                    restored = (
+                        baseline_restored[0]
+                        if len(baseline_restored) == 1 and not java_owner_baseline_restored
+                        else java_owner_baseline_restored[0]
+                        if len(java_owner_baseline_restored) == 1 and not baseline_restored
+                        else None
+                    )
                     durable_receipt = durable_receipts[0] if len(durable_receipts) == 1 else None
                     durable_sequence = int(final_commit.group("sequence")) if final_commit else -1
                     durable_revision = int(final_commit.group("revision")) if final_commit else -1
                     if (
                         manifest is None
                         or restored is None
-                        or len(baseline_restored) != 1
+                        or restored_count != 1
                         or len(baseline_accepted) != 1
                         or int(baseline_accepted[0]) != manifest["revision"]
+                        or (
+                            len(java_owner_baseline_restored) == 1
+                            and java_owner_baseline_restored[0][9] != "rust-world-commit"
+                        )
                         or restored[0] != manifest["world_id"]
                         or int(restored[1]) != manifest["sequence"]
                         or int(restored[2]) != manifest["revision"]
@@ -11471,7 +11653,11 @@ def launch_scenario(
                         combined,
                         (
                             "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED",
-                            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED",
+                            (
+                                "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED"
+                                if java_owner_baseline_restored
+                                else "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED"
+                            ),
                             "RS_FABRIC_M3_WORLD_COMMIT_RECEIPT world_id=",
                         ),
                     ):
@@ -12903,6 +13089,14 @@ def launch_scenario(
 
         def shutdown_scenario_process():
             if process.poll() is None:
+                natural_exit_status = wait_for_completed_tick_gate_exit(process, completed_marker)
+                if natural_exit_status is not None:
+                    if natural_exit_status != 0:
+                        raise RuntimeError(
+                            f"{mode} Rust runtime exited with status {natural_exit_status} "
+                            "after completing the M3 tick gate"
+                        )
+                    return
                 if os.name == "nt":
                     process.send_signal(signal.CTRL_BREAK_EVENT)
                 else:
@@ -13140,10 +13334,14 @@ def launch_scenario(
                         "reload",
                         expected_position=action_persistence_manifest_data["cross_target_position"],
                     )
-                    if m3_rust_player_action_startup_disable_handoff:
+                    if (m3_rust_player_action_startup_disable_handoff
+                            or m3_rust_player_action_startup_disable_java_world_time_handoff):
                         m3_player_action_startup_disable_handoff_evidence(
                             seen,
                             expected_position=action_persistence_manifest_data["cross_target_position"],
+                            java_world_authority_without_rust_time=(
+                                m3_rust_player_action_startup_disable_java_world_time_handoff
+                            ),
                         )
                 expected_cross_target = tuple(action_persistence_manifest_data["cross_target_position"])
                 expected_cross_state_id = cross_state_id
@@ -13156,7 +13354,8 @@ def launch_scenario(
                         expected_position=cross_target_position,
                         client_output=m3_player_action_client_output,
                     )
-                elif not m3_rust_player_action_startup_disable_handoff:
+                elif not (m3_rust_player_action_startup_disable_handoff
+                          or m3_rust_player_action_startup_disable_java_world_time_handoff):
                     m3_player_action_runtime_disable_handoff_evidence(
                         seen,
                         "seed",
@@ -13196,7 +13395,10 @@ def launch_scenario(
                 mode,
                 saved_block="minecraft:glass",
                 durable_cross_target_commit=m3_rust_player_action_durable_cross_target_commit,
-                startup_disable_handoff=m3_rust_player_action_startup_disable_handoff,
+                startup_disable_handoff=(
+                    m3_rust_player_action_startup_disable_handoff
+                    or m3_rust_player_action_startup_disable_java_world_time_handoff
+                ),
                 runtime_disable_handoff_failure=m3_rust_player_action_runtime_disable_handoff_failure,
             )
             persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
@@ -13211,6 +13413,9 @@ def launch_scenario(
             m3_player_action_startup_disable_handoff_evidence(
                 seen,
                 expected_position=startup_handoff_position,
+                java_world_authority_without_rust_time=(
+                    m3_rust_player_action_startup_disable_java_world_time_handoff
+                ),
             )
             if (
                 not m3_region_file_contains_chunk(region_file, startup_handoff_position)
@@ -13356,7 +13561,10 @@ def launch_scenario(
                     durable_cross_target_commit=(
                         m3_rust_player_action_durable_cross_target_commit and not is_baseline
                     ),
-                    startup_disable_handoff=m3_rust_player_action_startup_disable_handoff,
+                    startup_disable_handoff=(
+                        m3_rust_player_action_startup_disable_handoff
+                        or m3_rust_player_action_startup_disable_java_world_time_handoff
+                    ),
                     runtime_disable_handoff_failure=(
                         m3_rust_player_action_runtime_disable_handoff_failure
                         if not is_baseline
@@ -15554,6 +15762,7 @@ def run_smoke(
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_durable_cross_target_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
+    m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -15563,13 +15772,16 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_rust_player_action_startup_disable_handoff and m3_rust_player_action_startup_disable_java_world_time_handoff:
+        raise ValueError("M3 startup-disabled handoff modes are mutually exclusive")
     if m3_rust_player_action_runtime_disable_handoff_failure is not None:
         if m3_rust_player_action_runtime_disable_handoff_failure not in valid_handoff_failures:
             raise ValueError("M3 runtime-disable handoff failure probe has an unsupported injection point")
-        if m3_rust_player_action_startup_disable_handoff:
+        if (m3_rust_player_action_startup_disable_handoff
+                or m3_rust_player_action_startup_disable_java_world_time_handoff):
             raise ValueError("M3 startup and failure handoff probes are isolated scenarios")
         m3_rust_player_action_durable_cross_target_commit = True
-    if m3_rust_player_action_startup_disable_handoff:
+    if m3_rust_player_action_startup_disable_handoff or m3_rust_player_action_startup_disable_java_world_time_handoff:
         m3_rust_player_action_durable_cross_target_commit = True
     if m3_rust_player_action_durable_cross_target_commit:
         if m3_rust_player_action_durable_crash_recovery or m3_rust_player_action_durable_fabric_mod_commit:
@@ -15947,7 +16159,9 @@ def run_smoke(
                 durable_fabric_mod_commit=m3_rust_player_action_durable_fabric_mod_commit,
             )
         )
-        if m3_rust_player_action_startup_disable_handoff and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        if (m3_rust_player_action_startup_disable_handoff
+                or m3_rust_player_action_startup_disable_java_world_time_handoff) \
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
             durable_player_action_enabled = False
         scenario_directory = launch_scenario(
             launch_mode,
@@ -16056,6 +16270,8 @@ def run_smoke(
             ),
             java_world_authority_ticks=(
                 (m3_java_world_authority_ticks and mode in M3_JAVA_WORLD_AUTHORITY_TICK_MODES)
+                or (m3_rust_player_action_startup_disable_java_world_time_handoff
+                    and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
                 or (m3_rust_world_time_domain and mode == "m3-tick-gate")
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE)
                 or (m3_rust_world_time_domain and mode == M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE)
@@ -16066,6 +16282,10 @@ def run_smoke(
                 or (m3_rust_world_time_domain and mode in M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES)
             ),
             rust_world_time_domain=m3_rust_world_time_domain
+            and not (
+                m3_rust_player_action_startup_disable_java_world_time_handoff
+                and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+            )
             and mode in (
                 "m3-tick-gate",
                 M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
@@ -16144,6 +16364,10 @@ def run_smoke(
             ),
             m3_rust_player_action_startup_disable_handoff=(
                 m3_rust_player_action_startup_disable_handoff
+                or m3_rust_player_action_startup_disable_java_world_time_handoff
+            ),
+            m3_rust_player_action_startup_disable_java_world_time_handoff=(
+                m3_rust_player_action_startup_disable_java_world_time_handoff
             ),
             m3_rust_player_action_runtime_disable_handoff_failure=(
                 m3_rust_player_action_runtime_disable_handoff_failure
@@ -16283,6 +16507,8 @@ def run_smoke(
         print("M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
         print("M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK")
+    elif m3_rust_player_action_startup_disable_java_world_time_handoff:
+        print("M3_PLAYER_ACTION_JAVA_WORLD_AUTHORITY_STARTUP_HANDOFF_REAL_WORLD_OK")
     elif m3_rust_player_action_startup_disable_handoff:
         print("M3_PLAYER_ACTION_STARTUP_DISABLED_HANDOFF_REAL_WORLD_OK")
     elif m3_rust_player_action_runtime_disable_handoff_failure is not None:
@@ -16536,6 +16762,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-rust-player-action-startup-disable-java-world-time-handoff",
+        action="store_true",
+        help=(
+            "leave a Rust-owned cross-target checkpoint on disk, restart with Java world authority and no Rust "
+            "world-time authority, reconcile ownership before Java writes, and verify the saved region"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-player-action-runtime-disable-handoff-failure",
         choices=("participant-force", "participant-readback", "rust-invalidation"),
         help=(
@@ -16709,6 +16943,9 @@ if __name__ == "__main__":
         ),
         m3_rust_player_action_startup_disable_handoff=(
             arguments.m3_rust_player_action_startup_disable_handoff
+        ),
+        m3_rust_player_action_startup_disable_java_world_time_handoff=(
+            arguments.m3_rust_player_action_startup_disable_java_world_time_handoff
         ),
         m3_rust_player_action_runtime_disable_handoff_failure=(
             arguments.m3_rust_player_action_runtime_disable_handoff_failure

@@ -1896,7 +1896,10 @@ impl<'world> M3TickGate<'world> {
     /// Java persists the matching incomplete checkpoint first, then calls here.
     pub fn invalidate_world_authority_before_java_write(&self) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
-        if !self.require_player_action_world_commit || !state.coordinator.is_admitted() {
+        let java_world_empty_has_no_rust_cells = self.input_mode == M3TickInputMode::JavaWorldEmpty;
+        if (!self.require_player_action_world_commit && !java_world_empty_has_no_rust_cells)
+            || !state.coordinator.is_admitted()
+        {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
@@ -3612,6 +3615,24 @@ mod tests {
         .unwrap();
         assert!(gate.acknowledge_tick(sequence, 1));
         assert_eq!(gate.acknowledged_ticks(), 1);
+    }
+
+    #[test]
+    fn java_world_empty_gate_allows_startup_invalidation_without_durable_player_policy() {
+        let directory = TestDirectory::new("m3-java-world-empty-startup-invalidation-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-java-world-empty-startup-invalidation").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+
+        assert_eq!(gate.input_mode, super::M3TickInputMode::JavaWorldEmpty);
+        assert!(!gate.require_player_action_world_commit);
+        assert_eq!(gate.invalidate_world_authority_before_java_write(), Ok(()));
+        assert_eq!(gate.failure(), None);
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
     }
 
     #[test]

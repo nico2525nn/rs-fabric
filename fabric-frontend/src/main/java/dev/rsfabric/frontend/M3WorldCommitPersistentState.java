@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 import net.minecraft.block.Block;
@@ -79,6 +81,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             "rsfabric.m3.playerActionStartupDisableHandoffProbe";
     private static final String PLAYER_ACTION_HANDOFF_FAILURE_INJECTION_PROPERTY =
             "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure";
+    private static final String PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommitRecovery";
 
     private record SerializerUnloadedMapProbe(WorldView world, BlockPos position) {}
 
@@ -280,7 +284,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private AuthorityOwner committedAuthorityOwner = AuthorityOwner.UNKNOWN;
     private AuthorityOwner pendingAuthorityOwner = AuthorityOwner.UNKNOWN;
     /** Keeps every writer fenced if a Rust-to-Java ownership handoff is incomplete or failed. */
-    private boolean authorityHandoffBlocked;
+    private volatile boolean authorityHandoffBlocked;
     /** Positions decoded from the last complete Rust checkpoint for the world-write guard. */
     private Set<Long> worldAuthorityCellPositions = Set.of();
     private boolean worldAuthorityCellIndexLoaded;
@@ -945,6 +949,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     /** Restores a monotonic baseline only after reconciling any write-ahead intent with the live chunk. */
     static void restoreBaseline(MinecraftServer server, BlockPos expectedMarkerPosition) {
+        restoreBaseline(server, expectedMarkerPosition, false);
+    }
+
+    private static void restoreBaseline(
+            MinecraftServer server, BlockPos expectedMarkerPosition, boolean javaWorldAuthorityWithoutRustWorldTime) {
         requireServerThread(server, "restore an M3 commit baseline");
         M3WorldCommitPersistentState state = state(server);
         Snapshot pendingBeforeRecovery = state.pendingSnapshot();
@@ -1025,6 +1034,45 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return;
         }
         boolean durablePlayerActionAuthority = Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit");
+        if (javaWorldAuthorityWithoutRustWorldTime) {
+            if (!Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                    || Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                    || durablePlayerActionAuthority) {
+                throw new IllegalStateException(
+                        "M3 Java-world startup reconciliation requires Java authority without Rust world time");
+            }
+            if (state.committedAuthorityOwner == AuthorityOwner.RUST) {
+                boolean checkpointMatchesLiveWorld;
+                try {
+                    checkpointMatchesLiveWorld = authorityCheckpointMatchesLiveWorldAtStartup(
+                            server, state.encodedWorldAuthorityCheckpoint, snapshot);
+                } catch (RuntimeException | LinkageError invalidCheckpoint) {
+                    throw new IllegalStateException(
+                            "M3 Rust authority checkpoint could not be decoded before Java-world startup",
+                            invalidCheckpoint);
+                }
+                requireJavaWorldAuthorityStartupCheckpointMatch(checkpointMatchesLiveWorld);
+                state.clearAuthorityCheckpointBeforeJavaWrite(
+                        server, "java-world-authority-without-rust-time-startup");
+                System.out.printf(
+                        "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY_STARTUP_RECONCILED revision=%d "
+                                + "owner=java checkpoint_empty=true rust_map_invalidated=true "
+                                + "checkpoint_live_match=%s baseline_restore=skipped%n",
+                        snapshot.revision(),
+                        checkpointMatchesLiveWorld);
+            } else if (state.committedAuthorityOwner == AuthorityOwner.JAVA
+                    && state.encodedWorldAuthorityCheckpoint.isEmpty()) {
+                System.out.printf(
+                        "RS_FABRIC_M3_JAVA_WORLD_AUTHORITY_STARTUP_RECONCILED revision=%d "
+                                + "owner=java checkpoint_empty=true rust_map_invalidated=true "
+                                + "checkpoint_live_match=not-applicable baseline_restore=skipped%n",
+                        snapshot.revision());
+            } else {
+                throw new IllegalStateException(
+                        "M3 Java-world startup has an unsupported receipt owner or retained Rust checkpoint");
+            }
+            return;
+        }
         if (shouldTransferRustAuthorityToJavaAtStartup(
                 durablePlayerActionAuthority, state.committedAuthorityOwner.persistedValue)) {
             state.clearAuthorityCheckpointBeforeJavaWrite(server, "durable-player-action-disabled-at-startup");
@@ -1033,7 +1081,29 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             if (!state.encodedWorldAuthorityCheckpoint.isEmpty()) {
                 throw new IllegalStateException("M3 Java-owned authority retained a Rust world checkpoint");
             }
-            restoreJavaOwnedWorldCommitBaseline(server, snapshot);
+            boolean javaOwnedRevisionBaseline = shouldRestoreJavaOwnedWorldCommitBaseline(
+                    durablePlayerActionAuthority,
+                    Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY));
+            if (javaOwnedRevisionBaseline) {
+                restoreJavaOwnedWorldCommitBaseline(server, snapshot);
+            } else {
+                restoreRustWorldCommitBaseline(server, snapshot);
+            }
+            System.out.printf(
+                    "RS_FABRIC_M3_WORLD_COMMIT_JAVA_OWNER_BASELINE_RESTORED world_id=%s sequence=%d revision=%d "
+                            + "dimension=%s position=%d,%d,%d after=%s after_state_id=%d checkpoint_present=false "
+                            + "baseline_route=%s digest=%s%n",
+                    snapshot.worldId(),
+                    snapshot.sequence(),
+                    snapshot.revision(),
+                    snapshot.dimension(),
+                    snapshot.x(),
+                    snapshot.y(),
+                    snapshot.z(),
+                    snapshot.afterBlockId(),
+                    snapshot.afterBlockStateId(),
+                    javaOwnedRevisionBaseline ? "java-owner-revision" : "rust-world-commit",
+                    snapshot.digest());
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=%d "
                             + "revision_baseline_restored=true rust_cells_restored=false "
@@ -1092,11 +1162,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (state.committedAuthorityOwner == AuthorityOwner.RUST) {
             requireLiveWorldMatches(server, committedPosition, snapshot);
         }
-        boolean restored = Boolean.TRUE.equals(invokeBridge(
-                "restoreM3WorldCommitBaseline", new Class<?>[] {Object.class, String.class}, server, snapshot.encode()));
-        if (!restored) {
-            throw new IllegalStateException("Rust rejected the checksummed M3 world commit baseline");
-        }
+        restoreRustWorldCommitBaseline(server, snapshot);
         if (durablePlayerActionAuthority) {
             if (state.committedAuthorityOwner == AuthorityOwner.RUST) {
                 if (state.encodedWorldAuthorityCheckpoint.isEmpty() && snapshot.revision() == 1) {
@@ -1164,6 +1230,22 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
     }
 
+    private static void restoreRustWorldCommitBaseline(MinecraftServer server, Snapshot snapshot) {
+        boolean restored = Boolean.TRUE.equals(invokeBridge(
+                "restoreM3WorldCommitBaseline",
+                new Class<?>[] {Object.class, String.class},
+                server,
+                snapshot.encode()));
+        if (!restored) {
+            throw new IllegalStateException("Rust rejected the checksummed M3 world commit baseline");
+        }
+    }
+
+    static boolean shouldRestoreJavaOwnedWorldCommitBaseline(
+            boolean durablePlayerActionAuthority, boolean durableCommitRecoveryCapability) {
+        return durablePlayerActionAuthority || durableCommitRecoveryCapability;
+    }
+
     static boolean forceStartupRecoveryRegion(
             Path region, boolean resolvedToCommit, boolean previousCommitExists) throws IOException {
         if (!Files.notExists(region, LinkOption.NOFOLLOW_LINKS)) {
@@ -1179,6 +1261,34 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     /** Reconciles and restores the participant's persisted player-action position before the first Rust-time tick. */
     static void restorePlayerActionBaseline(MinecraftServer server) {
+        restorePlayerActionBaseline(server, false);
+    }
+
+    static void reconcileJavaWorldAuthorityStartup(MinecraftServer server) {
+        requireServerThread(server, "reconcile M3 Java-world authority startup");
+        if (!shouldReconcileJavaWorldAuthorityStartup(
+                Boolean.getBoolean("rsfabric.m3.tickGate"),
+                Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
+                Boolean.getBoolean("rsfabric.m3.rustWorldTime"))) {
+            throw new IllegalStateException("M3 Java-world authority startup is outside its configured tick mode");
+        }
+        restorePlayerActionBaseline(server, true);
+    }
+
+    static boolean shouldReconcileJavaWorldAuthorityStartup(
+            boolean tickGateEnabled, boolean javaWorldAuthority, boolean rustWorldTime) {
+        return tickGateEnabled && javaWorldAuthority && !rustWorldTime;
+    }
+
+    static void requireJavaWorldAuthorityStartupCheckpointMatch(boolean checkpointMatchesLiveWorld) {
+        if (!checkpointMatchesLiveWorld) {
+            throw new IllegalStateException(
+                    "M3 persisted Rust authority checkpoint does not match the live world before Java startup");
+        }
+    }
+
+    private static void restorePlayerActionBaseline(
+            MinecraftServer server, boolean javaWorldAuthorityWithoutRustWorldTime) {
         requireServerThread(server, "restore an M3 player-action commit baseline");
         M3WorldCommitPersistentState participant = state(server);
         Snapshot latest = participant.latestSnapshot();
@@ -1208,7 +1318,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                         "M3 startup-disable probe requires a persisted Rust-owned cross-target checkpoint");
             }
         }
-        restoreBaseline(server, position);
+        restoreBaseline(server, position, javaWorldAuthorityWithoutRustWorldTime);
         if (startupDisableProbe) {
             exerciseStartupDisableJavaOwnershipHandoffForTest(server, world, startupProbePosition, latest);
         }
@@ -1488,13 +1598,35 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             throw new IllegalStateException("M3 handoff failure probe has an unsupported stage or baseline");
         }
         BlockState stone = Blocks.STONE.getDefaultState();
+        boolean[] offThreadSetterResult = {true};
+        boolean[] offThreadObservedLatch = {false};
+        CountDownLatch offThreadReady = new CountDownLatch(1);
+        CountDownLatch permitOffThreadSetter = new CountDownLatch(1);
+        Thread offThread = new Thread(() -> {
+            offThreadReady.countDown();
+            try {
+                if (!permitOffThreadSetter.await(5, TimeUnit.SECONDS)) {
+                    return;
+                }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            offThreadObservedLatch[0] = hasTrackedWorldAuthorityCellsFast(server);
+            offThreadSetterResult[0] = world.setBlockState(position, stone, Block.NOTIFY_ALL);
+        }, "rsfabric-m3-handoff-off-thread-probe");
+        offThread.start();
+        try {
+            if (!offThreadReady.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("M3 handoff failure probe did not pre-start its off-thread setter");
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("M3 handoff failure probe was interrupted before injection", error);
+        }
         boolean firstSetterResult = world.setBlockState(position, stone, Block.NOTIFY_ALL);
         boolean secondSetterResult = world.setBlockState(position, stone, Block.NOTIFY_ALL);
-        boolean[] offThreadSetterResult = {true};
-        Thread offThread = new Thread(
-                () -> offThreadSetterResult[0] = world.setBlockState(position, stone, Block.NOTIFY_ALL),
-                "rsfabric-m3-handoff-off-thread-probe");
-        offThread.start();
+        permitOffThreadSetter.countDown();
         try {
             offThread.join(5_000L);
         } catch (InterruptedException error) {
@@ -1511,6 +1643,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (firstSetterResult
                 || secondSetterResult
                 || offThreadSetterResult[0]
+                || !offThreadObservedLatch[0]
                 || !airPreserved
                 || persisted == null
                 || !hasExactCommittedReceipt(persisted, expected)
@@ -1526,8 +1659,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         System.out.printf(
                 "RS_FABRIC_M3_PLAYER_ACTION_HANDOFF_FAILURE_RETRY_BLOCKED revision=2 "
-                        + "position=%d,%d,%d failure_stage=%s setter_attempts=3 setter_results=false,false,false "
-                        + "off_thread_result=false participant_owner=java checkpoint_empty=true "
+                        + "position=%d,%d,%d failure_stage=%s server_setter_attempts=2 "
+                        + "server_setter_results=false,false off_thread_attempts=1 off_thread_result=false "
+                        + "off_thread_latch_observed=true participant_owner=java checkpoint_empty=true "
                         + "handoff_latched=true rust_authority_available=false world_after=minecraft:air%n",
                 position.getX(),
                 position.getY(),
@@ -2202,6 +2336,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return false;
         }
         M3WorldCommitPersistentState active = ACTIVE_STATES.get(server);
+        if (active == null && server.isOnThread()) {
+            active = state(server);
+        }
         return active != null && hasTrackedWorldAuthorityCells(
                 active.committedAuthorityOwner.persistedValue,
                 active.encodedWorldAuthorityCheckpoint,

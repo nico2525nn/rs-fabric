@@ -3303,6 +3303,25 @@ public final class M3TickTransactionApplier {
                 LAST_BLOCK_ID);
     }
 
+    /** Emits one complete owner map after the Rust runtime has stopped, avoiding mixed backend output. */
+    public static void reportFinalWorldOwnerMap() {
+        if (!Boolean.getBoolean(JAVA_WORLD_AUTHORITY) || !Boolean.getBoolean(RUST_WORLD_TIME)) {
+            return;
+        }
+        if (FIRST_WORLD_OWNER_ASSIGNMENTS.isEmpty()) {
+            throw new IllegalStateException("M3 Rust world-time run stopped without an admitted owner map");
+        }
+        String assignments = FIRST_WORLD_OWNER_ASSIGNMENTS.values().stream()
+                .map(assignment -> assignment.dimensionId()
+                        + "," + assignment.rustOwnedMask()
+                        + "," + assignment.javaOwnedMask())
+                .collect(java.util.stream.Collectors.joining("|"));
+        System.out.println(
+                "RS_FABRIC_M3_WORLD_OWNER_FINAL_MAP dimensions="
+                        + FIRST_WORLD_OWNER_ASSIGNMENTS.size()
+                        + " assignments=" + assignments);
+    }
+
     private static void reportWorldDomainCounts() {
         StringBuilder domainSummary = new StringBuilder(
                 "RS_FABRIC_M3_WORLD_DOMAIN_SUMMARY server_ticks=" + JAVA_WORLD_DISPATCH_SERVER_TICKS
