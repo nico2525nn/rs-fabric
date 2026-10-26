@@ -1,0 +1,255 @@
+{
+  "open_draft_phase8_prs": [
+    {
+      "headRefName": "phase8/full-java-readiness-bind-failure-proof",
+      "headRefOid": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+      "isDraft": true,
+      "number": 39,
+      "title": "Phase 8: complete FullJava bind readiness proof",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/39"
+    },
+    {
+      "headRefName": "phase8/full-java-readiness",
+      "headRefOid": "29465f43f70a77e121de2c9cf93ef3007987b4ff",
+      "isDraft": true,
+      "number": 37,
+      "title": "Phase 8: attest FullJava readiness from private receipts",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/37"
+    },
+    {
+      "headRefName": "phase8/supervisor-full-java-promotion-rebased",
+      "headRefOid": "f543065ccc1c97a939b573338109581051569309",
+      "isDraft": true,
+      "number": 35,
+      "title": "Phase 8 F: supervised Hybrid to FullJava promotion",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/35"
+    },
+    {
+      "headRefName": "phase-8/runtime-deoptimization",
+      "headRefOid": "59a81a687c438ece773bfceb11ba4c86b540251d",
+      "isDraft": true,
+      "number": 9,
+      "title": "Phase 8: enforce runtime deoptimization boundaries",
+      "url": "https://github.com/nico2525nn/rs-fabric/pull/9"
+    }
+  ],
+  "pull_request_199": {
+    "actions_runs": 0,
+    "all_commits_skip_ci": true,
+    "base": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
+    "check_runs": 0,
+    "draft": false,
+    "github_state": "closed",
+    "head": "f8b9466541bf8acd9b4806d63acf9d4d0cb08b63",
+    "head_branch": "goal/m3-multicell-authority",
+    "head_tree": "864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2",
+    "merge": "492d81a5f223657860aec5fe2bfead961c2219e2",
+    "merge_tree": "864834a2fc29d6820bc2a8b3f46bd3d1ddd50cd2",
+    "merged": true,
+    "merged_at": "2026-10-26T02:31:53Z",
+    "pr_commits": 12,
+    "state": "MERGED"
+  },
+  "record_type": "post-PR-199 merge workspace, worktree, cache, and hosted-check audit",
+  "recorded_at_utc": "2026-10-26T02:44:47Z",
+  "repository": {
+    "main": "492d81a5f223657860aec5fe2bfead961c2219e2",
+    "name": "nico2525nn/rs-fabric",
+    "origin_main": "492d81a5f223657860aec5fe2bfead961c2219e2",
+    "root_user_owned_untracked": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "visibility": "private"
+  },
+  "storage": {
+    "internal_filesystem": {
+      "available_bytes": 33886568448,
+      "block_bytes": 4096,
+      "total_bytes": 501809635328,
+      "used_bytes": 442357264384
+    },
+    "no_build_or_minecraft_process_running": true,
+    "no_external_disk_used": true,
+    "reusable_phase4_cargo_target_apparent_bytes": 2491903480,
+    "rs_fabric_cache_apparent_bytes": 7790598619
+  },
+  "tmp": {
+    "cleanup_record": "/home/nico/dev/rs-fabric-cache/cleanup-ledger/2026-10-26-rs-fabric-cache-tmp-manifests.json",
+    "other_large_tmp_items_not_modified": [
+      "/tmp/thread_history.bak (3203842048 bytes)",
+      "/tmp/opencode.db.bak (609021952 bytes)",
+      "/tmp/t3code-node_modules-corrupt-20261025 (4.1 GiB; unrelated to RS-Fabric)"
+    ],
+    "rs_fabric_cache_inventory_manifests_removed_bytes": 40869118
+  },
+  "worktrees": {
+    "count": 16,
+    "dirty_count": 14,
+    "entries": [
+      {
+        "apparent_bytes": 117426529,
+        "branch": "main",
+        "head": "492d81a5f223657860aec5fe2bfead961c2219e2",
+        "path": "/home/nico/dev/rs-fabric",
+        "staged": 0,
+        "status_entries": 2,
+        "unstaged": 0,
+        "untracked": 2
+      },
+      {
+        "apparent_bytes": 8055872,
+        "branch": "detached",
+        "head": "f15db29d2966727da35a813eb7e0aaa4ba62a6d0",
+        "path": "/home/nico/dev/pumpkin-1.21.1-reference",
+        "staged": 0,
+        "status_entries": 0,
+        "unstaged": 0,
+        "untracked": 0
+      },
+      {
+        "apparent_bytes": 8602300,
+        "branch": "goal/m3-post-pr199-follow-up",
+        "head": "492d81a5f223657860aec5fe2bfead961c2219e2",
+        "path": "/home/nico/dev/rs-fabric-m3-post-pr199",
+        "staged": 0,
+        "status_entries": 2,
+        "unstaged": 2,
+        "untracked": 0
+      },
+      {
+        "apparent_bytes": 2264732,
+        "branch": "phase-8/runtime-deoptimization",
+        "head": "59a81a687c438ece773bfceb11ba4c86b540251d",
+        "path": "/home/nico/dev/rs-fabric-phase8",
+        "staged": 0,
+        "status_entries": 0,
+        "unstaged": 0,
+        "untracked": 0
+      },
+      {
+        "apparent_bytes": 2716288,
+        "branch": "phase-8/06-class-origin-containment",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "path": "/home/nico/dev/rs-fabric-phase8-07-native-runtime-guard",
+        "staged": 58,
+        "status_entries": 84,
+        "unstaged": 18,
+        "untracked": 17
+      },
+      {
+        "apparent_bytes": 1532456,
+        "branch": "phase8/definition-admission-integration",
+        "head": "28f4959cecaa26e6c67b8ba4abb396e5d44ccf15",
+        "path": "/home/nico/dev/rs-fabric-phase8-definition-admission",
+        "staged": 0,
+        "status_entries": 17,
+        "unstaged": 11,
+        "untracked": 6
+      },
+      {
+        "apparent_bytes": 3217141,
+        "branch": "phase8/f-promotion-v1",
+        "head": "e1f5d32d4a12b8ab506609236b3ba7d0b431180b",
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v1",
+        "staged": 20,
+        "status_entries": 20,
+        "unstaged": 2,
+        "untracked": 0
+      },
+      {
+        "apparent_bytes": 3076059,
+        "branch": "phase8/f-fulljava-promotion-refresh",
+        "head": "df96510a2989be2d0a046836f98ced5c9a2718c1",
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v2",
+        "staged": 0,
+        "status_entries": 18,
+        "unstaged": 16,
+        "untracked": 2
+      },
+      {
+        "apparent_bytes": 3195894,
+        "branch": "phase8/f-supervisor-v4",
+        "head": "932afa296abc55b366a085c1a281e1f389cd4157",
+        "path": "/home/nico/dev/rs-fabric-phase8-f-promotion-v3",
+        "staged": 21,
+        "status_entries": 22,
+        "unstaged": 7,
+        "untracked": 1
+      },
+      {
+        "apparent_bytes": 2968344,
+        "branch": "phase8/full-java-readiness",
+        "head": "0b8a19ffbc0c3ae32a5087148b8c5b06659fd840",
+        "path": "/home/nico/dev/rs-fabric-phase8-full-java-readiness",
+        "staged": 0,
+        "status_entries": 25,
+        "unstaged": 16,
+        "untracked": 9
+      },
+      {
+        "apparent_bytes": 2992728,
+        "branch": "phase8/02-runtime-definition-admission",
+        "head": "6c510fefe4aa280f1c99453de712fc0efd787274",
+        "path": "/home/nico/dev/rs-fabric-phase8-origin-admission",
+        "staged": 0,
+        "status_entries": 21,
+        "unstaged": 16,
+        "untracked": 5
+      },
+      {
+        "apparent_bytes": 1228749,
+        "branch": "phase-8/07-class-origin-snapshot",
+        "head": "aa3691c9d64d8ddca54d5271a87c2aefbea6f29c",
+        "path": "/home/nico/dev/rs-fabric-phase8-pr1",
+        "staged": 11,
+        "status_entries": 11,
+        "unstaged": 0,
+        "untracked": 0
+      },
+      {
+        "apparent_bytes": 2940798,
+        "branch": "phase8/full-java-readiness-bind-failure-proof",
+        "head": "c3d0bdf1ca42120ad99cff2cd249cccdadf6565b",
+        "path": "/home/nico/dev/rs-fabric-phase8-readiness-clean",
+        "staged": 0,
+        "status_entries": 2,
+        "unstaged": 1,
+        "untracked": 1
+      },
+      {
+        "apparent_bytes": 3199413,
+        "branch": "wip/phase8-integrated-split",
+        "head": "ea84380022e3224da4f3756acb07b9e46eeca29f",
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java",
+        "staged": 0,
+        "status_entries": 48,
+        "unstaged": 32,
+        "untracked": 16
+      },
+      {
+        "apparent_bytes": 2609341,
+        "branch": "phase8/supervisor-full-java-promotion-rebased",
+        "head": "f543065ccc1c97a939b573338109581051569309",
+        "path": "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2",
+        "staged": 0,
+        "status_entries": 1,
+        "unstaged": 0,
+        "untracked": 1
+      },
+      {
+        "apparent_bytes": 1255775,
+        "branch": "poc/phase8-full-java-selection",
+        "head": "b4653bc540155dd5898a5217689fecf8780f096d",
+        "path": "/home/nico/dev/rs-fabric-poc-full-java",
+        "staged": 14,
+        "status_entries": 14,
+        "unstaged": 0,
+        "untracked": 0
+      }
+    ],
+    "external_paths": [],
+    "prune_dry_run": "no stale worktree entries",
+    "status_entries": 287
+  }
+}
