@@ -1623,7 +1623,7 @@ mod tests {
     fn m3_frontend_snapshot_rejects_stale_jar_replaced_after_initial_validation() {
         use std::io::Write;
 
-        fn write_frontend(path: &Path, include_snapshot_mixin: bool) {
+        fn write_frontend(path: &Path, include_snapshot_mixin: bool, snapshot_mixin_class: &[u8]) {
             let mut jar = zip::ZipWriter::new(fs::File::create(path).unwrap());
             jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
                 .unwrap();
@@ -1646,20 +1646,32 @@ mod tests {
                 mixins.push("M3ServerPropertiesSnapshotMixin");
             }
             jar.write_all(
-                serde_json::json!({ "mixins": mixins })
-                    .to_string()
-                    .as_bytes(),
+                serde_json::json!({
+                    "required": true,
+                    "minVersion": "0.8",
+                    "package": "dev.rsfabric.frontend.mixin",
+                    "plugin": "dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin",
+                    "compatibilityLevel": "JAVA_17",
+                    "mixins": mixins,
+                    "injectors": { "defaultRequire": 1 }
+                })
+                .to_string()
+                .as_bytes(),
             )
             .unwrap();
             if include_snapshot_mixin {
-                for class_entry in [
+                jar.start_file(
                     "dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+                jar.write_all(snapshot_mixin_class).unwrap();
+                jar.start_file(
                     "dev/rsfabric/frontend/mixin/M3ServerPropertiesBridge.class",
-                ] {
-                    jar.start_file(class_entry, zip::write::SimpleFileOptions::default())
-                        .unwrap();
-                    jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
-                }
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+                jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
             }
             jar.finish().unwrap();
         }
@@ -1668,11 +1680,22 @@ mod tests {
         let mods = source_root.path().join("mods");
         fs::create_dir(&mods).unwrap();
         let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
-        write_frontend(&frontend, true);
-        super::super::fabric_install::require_m3_frontend_mod(&mods).unwrap();
+        write_frontend(&frontend, true, &[0xca, 0xfe, 0xba, 0xbe]);
+        let initial_frontend_sha256 =
+            super::super::fabric_install::m3_runtime_artifact_sha256(&frontend, "test frontend")
+                .unwrap();
+        super::super::fabric_install::require_m3_frontend_mod_with_sha256(
+            &mods,
+            &initial_frontend_sha256,
+        )
+        .unwrap();
 
         let stale_frontend = source_root.path().join("stale-frontend.jar");
-        write_frontend(&stale_frontend, false);
+        write_frontend(
+            &stale_frontend,
+            true,
+            include_bytes!("testdata/M3ServerPropertiesSnapshotMixin.class"),
+        );
         fs::rename(&stale_frontend, &frontend).unwrap();
 
         let fingerprint =
@@ -1712,7 +1735,7 @@ mod tests {
         );
         let error = super::super::validate_m3_frontend_launch_snapshot(&snapshot).unwrap_err();
         assert!(
-            error.contains("omits one or more required M3 Mixins"),
+            error.contains("not the pinned M3 pre-bind artifact"),
             "{error}"
         );
     }

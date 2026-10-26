@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     fs,
     io::Read,
     path::{Component, Path, PathBuf},
@@ -24,6 +25,13 @@ const MINECRAFT_1_20_1_SERVER_SHA256: &str =
 const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
+// These hashes bind the M3 pre-bind properties override and its Java authorization bridge
+// to the reviewed runtime implementation. Update them only with a reviewed frontend/bridge build.
+const PINNED_M3_FRONTEND_MOD_SHA256: &str =
+    "3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68";
+const PINNED_M3_BRIDGE_JAR_SHA256: &str =
+    "832b6caaaadf32714c65036867821e7932a8601f092cf0565b384309ee882022";
+const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 const FABRIC_SERVER_MAIN: &str = "net.fabricmc.loader.impl.launch.knot.KnotServer";
 const FABRIC_INSTALLER_WRAPPER_MAIN: &str =
@@ -542,6 +550,14 @@ pub(super) fn discover_fabric_api_version(mods_directory: &Path) -> Result<Strin
 
 #[cfg(feature = "jvm-callback")]
 pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, String> {
+    require_m3_frontend_mod_with_sha256(mods_directory, PINNED_M3_FRONTEND_MOD_SHA256)
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(super) fn require_m3_frontend_mod_with_sha256(
+    mods_directory: &Path,
+    expected_sha256: &str,
+) -> Result<PathBuf, String> {
     let metadata = fs::symlink_metadata(mods_directory).map_err(|error| {
         format!(
             "cannot inspect the installed Fabric Mod directory {}: {error}",
@@ -686,7 +702,16 @@ pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, 
     }
 
     match matches.as_slice() {
-        [frontend] => Ok(frontend.clone()),
+        [frontend] => {
+            let actual_sha256 = m3_runtime_artifact_sha256(frontend, "installed M3 frontend Mod")?;
+            if actual_sha256 != expected_sha256 {
+                return Err(format!(
+                    "installed RS-Fabric frontend Mod is not the pinned M3 pre-bind artifact: expected {expected_sha256}, found {actual_sha256} ({})",
+                    frontend.display()
+                ));
+            }
+            Ok(frontend.clone())
+        }
         [] => Err(format!(
             "installed Fabric Mod directory must contain the RS-Fabric M3 frontend Mod: {}",
             mods_directory.display()
@@ -696,6 +721,45 @@ pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, 
             mods_directory.display()
         )),
     }
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(super) fn require_m3_bridge_artifact(classpath: &str) -> Result<PathBuf, String> {
+    require_m3_bridge_artifact_with_sha256(classpath, PINNED_M3_BRIDGE_JAR_SHA256)
+}
+
+#[cfg(feature = "jvm-callback")]
+fn require_m3_bridge_artifact_with_sha256(
+    classpath: &str,
+    expected_sha256: &str,
+) -> Result<PathBuf, String> {
+    let bridge_paths = std::env::split_paths(OsStr::new(classpath))
+        .filter(|path| path.file_name().and_then(OsStr::to_str) == Some("rs-fabric-bridge.jar"))
+        .collect::<Vec<_>>();
+    let bridge_path = match bridge_paths.as_slice() {
+        [path] => path,
+        _ => {
+            return Err(format!(
+                "installed M3 runtime classpath must contain exactly one RS-Fabric bridge jar, found {}",
+                bridge_paths.len()
+            ));
+        }
+    };
+    let actual_sha256 =
+        m3_runtime_artifact_sha256(bridge_path, "installed M3 authorization bridge")?;
+    if actual_sha256 != expected_sha256 {
+        return Err(format!(
+            "installed M3 authorization bridge is not the pinned pre-bind artifact: expected {expected_sha256}, found {actual_sha256} ({})",
+            bridge_path.display()
+        ));
+    }
+    Ok(bridge_path.clone())
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(super) fn m3_runtime_artifact_sha256(path: &Path, description: &str) -> Result<String, String> {
+    let bytes = super::read_regular_file(path, MAX_M3_RUNTIME_ARTIFACT_BYTES, description)?;
+    Ok(encode_hex(&Sha256::digest(&bytes)))
 }
 
 #[cfg(test)]
@@ -789,12 +853,18 @@ mod tests {
         let mods = unique_test_directory();
         let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
         write_m3_frontend_mod(&frontend, true, true, true);
+        let expected_sha256 =
+            super::m3_runtime_artifact_sha256(&frontend, "test frontend").unwrap();
 
-        assert_eq!(super::require_m3_frontend_mod(&mods).unwrap(), frontend);
+        assert_eq!(
+            super::require_m3_frontend_mod_with_sha256(&mods, &expected_sha256).unwrap(),
+            frontend
+        );
 
         let duplicate = mods.join("duplicate-frontend.jar");
         write_m3_frontend_mod(&duplicate, true, true, true);
-        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        let error =
+            super::require_m3_frontend_mod_with_sha256(&mods, &expected_sha256).unwrap_err();
         assert!(error.contains("more than one"));
     }
 
@@ -809,7 +879,11 @@ mod tests {
             true,
         );
 
-        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
+        let expected_sha256 =
+            super::m3_runtime_artifact_sha256(&frontend, "test frontend").unwrap();
+        let error =
+            super::require_m3_frontend_mod_with_sha256(&mods, &expected_sha256).unwrap_err();
         assert!(error.contains("omits one or more required M3 Mixins"));
     }
 
@@ -820,7 +894,10 @@ mod tests {
         let frontend = mods.join("rs-fabric-frontend-old.jar");
         write_m3_frontend_mod(&frontend, true, false, false);
 
-        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        let expected_sha256 =
+            super::m3_runtime_artifact_sha256(&frontend, "test frontend").unwrap();
+        let error =
+            super::require_m3_frontend_mod_with_sha256(&mods, &expected_sha256).unwrap_err();
         assert!(error.contains("omits one or more required M3 Mixins"));
     }
 
@@ -831,8 +908,61 @@ mod tests {
         let frontend = mods.join("rs-fabric-frontend-incomplete.jar");
         write_m3_frontend_mod(&frontend, true, true, false);
 
-        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        let expected_sha256 =
+            super::m3_runtime_artifact_sha256(&frontend, "test frontend").unwrap();
+        let error =
+            super::require_m3_frontend_mod_with_sha256(&mods, &expected_sha256).unwrap_err();
         assert!(error.contains("does not contain \"dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class\""));
+    }
+
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    #[test]
+    fn m3_preflight_rejects_a_valid_noop_properties_mixin_before_launch() {
+        let server = unique_test_directory();
+        fs::write(server.join("eula.txt"), "eula=true\n").unwrap();
+        fs::write(
+            server.join("server.properties"),
+            "server-ip=0.0.0.0\nserver-port=45679\nonline-mode=false\n",
+        )
+        .unwrap();
+        fs::create_dir(server.join("mods")).unwrap();
+
+        let frontend = server.join("mods/rs-fabric-frontend-0.1.0.jar");
+        write_m3_frontend_mod_with_snapshot_class(
+            &frontend,
+            true,
+            true,
+            true,
+            include_bytes!("testdata/M3ServerPropertiesSnapshotMixin.class"),
+        );
+
+        let error = match super::super::inspect_m3_embedded_fabric_installation_linux(&server) {
+            Ok(_) => panic!("the unpinned no-op Mixin unexpectedly produced a launch plan"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("not the pinned M3 pre-bind artifact"),
+            "{error}"
+        );
+        assert!(error
+            .contains("expected 3504acbb8f0ac16d711159643ffe3f088b6bdd3fae3b893215885c3de781ab68"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_runtime_bridge_must_match_its_pinned_authorization_artifact() {
+        let directory = unique_test_directory();
+        let bridge = directory.join("rs-fabric-bridge.jar");
+        fs::write(&bridge, b"stale authorization bridge").unwrap();
+        let expected_sha256 = super::m3_runtime_artifact_sha256(&bridge, "test bridge").unwrap();
+        let classpath = bridge.to_str().unwrap();
+
+        assert_eq!(
+            super::require_m3_bridge_artifact_with_sha256(classpath, &expected_sha256).unwrap(),
+            bridge
+        );
+        let error = super::require_m3_bridge_artifact(classpath).unwrap_err();
+        assert!(error.contains("not the pinned pre-bind artifact"));
     }
 
     #[cfg(feature = "jvm-callback")]
@@ -841,6 +971,23 @@ mod tests {
         include_player_write_guard: bool,
         include_snapshot_mixin: bool,
         include_snapshot_classes: bool,
+    ) {
+        write_m3_frontend_mod_with_snapshot_class(
+            path,
+            include_player_write_guard,
+            include_snapshot_mixin,
+            include_snapshot_classes,
+            &[0xca, 0xfe, 0xba, 0xbe],
+        );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn write_m3_frontend_mod_with_snapshot_class(
+        path: &Path,
+        include_player_write_guard: bool,
+        include_snapshot_mixin: bool,
+        include_snapshot_classes: bool,
+        snapshot_mixin_class: &[u8],
     ) {
         let mut jar = zip::ZipWriter::new(fs::File::create(path).unwrap());
         jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
@@ -866,20 +1013,32 @@ mod tests {
             mixins.push("M3ServerPropertiesSnapshotMixin");
         }
         jar.write_all(
-            serde_json::json!({ "mixins": mixins })
-                .to_string()
-                .as_bytes(),
+            serde_json::json!({
+                "required": true,
+                "minVersion": "0.8",
+                "package": "dev.rsfabric.frontend.mixin",
+                "plugin": "dev.rsfabric.frontend.mixin.FrontendMixinConfigPlugin",
+                "compatibilityLevel": "JAVA_17",
+                "mixins": mixins,
+                "injectors": { "defaultRequire": 1 }
+            })
+            .to_string()
+            .as_bytes(),
         )
         .unwrap();
         if include_snapshot_classes {
-            for class_entry in [
+            jar.start_file(
                 "dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            jar.write_all(snapshot_mixin_class).unwrap();
+            jar.start_file(
                 "dev/rsfabric/frontend/mixin/M3ServerPropertiesBridge.class",
-            ] {
-                jar.start_file(class_entry, zip::write::SimpleFileOptions::default())
-                    .unwrap();
-                jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
-            }
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
         }
         jar.finish().unwrap();
     }

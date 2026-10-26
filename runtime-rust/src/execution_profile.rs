@@ -825,6 +825,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
     if resolved.config.launch_kind != LaunchKind::FabricInstaller {
         return Err("--m3-player-session requires a Fabric Installer server directory".into());
     }
+    fabric_install::require_m3_bridge_artifact(&resolved.config.classpath)?;
     let (expected_server_bind_address, expected_server_port) =
         validate_m3_player_session_server_properties(&resolved.authorized_server_properties_input)?;
     let expected_server_properties_sha256 = encode_hex(&resolved.authorized_raw_properties_digest);
@@ -888,7 +889,8 @@ fn validate_m3_frontend_launch_snapshot(snapshot: &LaunchArtifactSnapshot) -> Re
     let mods_directory = snapshot.mods_directory().ok_or_else(|| {
         "installed M3 player transport launch snapshot has no immutable Mod directory".to_string()
     })?;
-    fabric_install::require_m3_frontend_mod(mods_directory).map(|_| ())
+    fabric_install::require_m3_frontend_mod(mods_directory)?;
+    fabric_install::require_m3_bridge_artifact(snapshot.classpath()).map(|_| ())
 }
 
 pub(crate) fn validate_m3_player_session_server_properties(
