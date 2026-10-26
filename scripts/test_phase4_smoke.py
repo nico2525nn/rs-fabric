@@ -83,6 +83,8 @@ m3_player_persistence_expected_packet_id = smoke_module.m3_player_persistence_ex
 m3_player_persistence_player = smoke_module.m3_player_persistence_player
 m3_player_persistence_client_inventory = smoke_module.m3_player_persistence_client_inventory
 m3_player_persistence_client_state = smoke_module.m3_player_persistence_client_state
+m3_player_block_update_state = smoke_module.m3_player_block_update_state
+m3_java_owner_reload_client_state = smoke_module.m3_java_owner_reload_client_state
 m3_persistence_region_file = smoke_module.m3_persistence_region_file
 m3_entity_region_file = smoke_module.m3_entity_region_file
 validate_m3_entity_save_quarantine_manifest = smoke_module.validate_m3_entity_save_quarantine_manifest
@@ -859,6 +861,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
             smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
             smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+            smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
         )
         self.assertEqual(expected, modes)
         self.assertTrue(m3_java_world_authority_mode_sequence_supported(modes))
@@ -1025,7 +1028,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         java_owner_restored = (
             "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false"
         )
         applied = (
             "RS_FABRIC_M3_INITIAL_CRASH_JAVA_FALLBACK_APPLIED revision=2 "
@@ -1107,7 +1111,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         java_owner_reloaded = (
             "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false"
         )
 
         self.assertEqual(
@@ -1194,6 +1199,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 smoke_module.M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
                 smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+                smoke_module.M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
             ),
             modes,
         )
@@ -3615,12 +3621,73 @@ class SmokeModeSelectionTest(unittest.TestCase):
         )
         for packet_id, observations in ((11, 1), (10, 2)):
             with self.subTest(packet_id=packet_id, observations=observations):
-                with self.assertRaisesRegex(AssertionError, "requires one exact Protocol 763"):
+                with self.assertRaisesRegex(AssertionError, "exact Protocol 763"):
                     m3_player_persistence_client_state(
                         f"BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) "
                         f"packet_id={packet_id} state_id=95 observations={observations}",
                         (-530, 80, 1025),
                     )
+        self.assertEqual(
+            95,
+            m3_player_block_update_state(
+                "BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) packet_id=10 state_id=95 "
+                "observations=2 packet_ids=10,10 state_ids=95,95",
+                (-530, 80, 1025),
+                allow_repeated_same_state=True,
+                expected_state_id=95,
+            ),
+        )
+        for packet_ids, state_ids in (("10,11", "95,95"), ("10,10", "95,0")):
+            with self.subTest(packet_ids=packet_ids, state_ids=state_ids):
+                with self.assertRaisesRegex(AssertionError, "exact Protocol 763"):
+                    m3_player_block_update_state(
+                        "BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) packet_id=10 state_id=95 "
+                        f"observations=2 packet_ids={packet_ids} state_ids={state_ids}",
+                        (-530, 80, 1025),
+                        allow_repeated_same_state=True,
+                        expected_state_id=95,
+                    )
+        java_owner_manifest = {"state_id": 1}
+        air_updates = (
+            "BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) packet_id=10 state_id=0 "
+            "observations=2 packet_ids=10,10 state_ids=0,0"
+        )
+        self.assertEqual(
+            0,
+            m3_java_owner_reload_client_state(
+                air_updates,
+                (-530, 80, 1025),
+                "java-fallback-final-reload",
+                java_owner_manifest,
+            ),
+        )
+        self.assertEqual(
+            0,
+            m3_java_owner_reload_client_state(
+                air_updates,
+                (-530, 80, 1025),
+                "java-fallback-reload",
+                java_owner_manifest,
+                next_action_position=(-530, 80, 1025),
+            ),
+        )
+        self.assertEqual(
+            1,
+            m3_java_owner_reload_client_state(
+                "BLOCK_UPDATE_RECEIVED position=(-530, 80, 1025) packet_id=10 state_id=1 observations=1",
+                (-530, 80, 1025),
+                "java-fallback-reload",
+                java_owner_manifest,
+                next_action_position=(-529, 80, 1025),
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "omitted its exact next-action target"):
+            m3_java_owner_reload_client_state(
+                air_updates,
+                (-530, 80, 1025),
+                "java-fallback-reload",
+                java_owner_manifest,
+            )
         self.assertEqual(
             Path("/cache/run/phase8-custom-world/region/r.-2.2.mca"),
             m3_persistence_region_file("/cache/run", (-530, 80, 1025)),

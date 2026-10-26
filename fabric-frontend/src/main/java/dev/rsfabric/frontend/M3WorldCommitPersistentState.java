@@ -1020,10 +1020,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             if (!state.encodedWorldAuthorityCheckpoint.isEmpty()) {
                 throw new IllegalStateException("M3 Java-owned authority retained a Rust world checkpoint");
             }
-            invalidateRustAuthorityForJavaOwner(server);
+            restoreJavaOwnedWorldCommitBaseline(server, snapshot);
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=%d "
-                            + "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false%n",
+                            + "revision_baseline_restored=true rust_cells_restored=false "
+                            + "rust_map_invalidated=true live_receipt_match_required=false%n",
                     snapshot.revision());
             return;
         }
@@ -1060,10 +1061,11 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                             + "reason=%s future_owner=java%n",
                     snapshot.revision(),
                     quarantineReason);
-            invalidateRustAuthorityForJavaOwner(server);
+            restoreJavaOwnedWorldCommitBaseline(server, snapshot);
             System.out.printf(
                     "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=%d "
-                            + "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false%n",
+                            + "revision_baseline_restored=true rust_cells_restored=false "
+                            + "rust_map_invalidated=true live_receipt_match_required=false%n",
                     snapshot.revision());
             return;
         }
@@ -1138,11 +1140,14 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 snapshot.digest());
     }
 
-    private static void invalidateRustAuthorityForJavaOwner(MinecraftServer server) {
-        boolean invalidated = Boolean.TRUE.equals(invokeBridge(
-                "invalidateM3WorldAuthorityCheckpoint", new Class<?>[] {Object.class}, server));
-        if (!invalidated) {
-            throw new IllegalStateException("Rust rejected the persisted Java authority owner during startup");
+    private static void restoreJavaOwnedWorldCommitBaseline(MinecraftServer server, Snapshot snapshot) {
+        boolean restored = Boolean.TRUE.equals(invokeBridge(
+                "restoreM3JavaOwnedWorldCommitBaseline",
+                new Class<?>[] {Object.class, String.class},
+                server,
+                snapshot.encode()));
+        if (!restored) {
+            throw new IllegalStateException("Rust rejected the revision-only Java-owned M3 baseline");
         }
     }
 
@@ -1293,6 +1298,81 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static boolean hasSnapshot(MinecraftServer server) {
         requireServerThread(server, "inspect the M3 commit participant");
         return state(server).latestSnapshot() != null;
+    }
+
+    static Snapshot committedSnapshotForTest(MinecraftServer server) {
+        requireServerThread(server, "inspect the committed M3 receipt in a test fixture");
+        return state(server).committedSnapshot();
+    }
+
+    static boolean hasJavaOwnedDurableReceiptForTest(MinecraftServer server, long revision) {
+        requireServerThread(server, "verify Java ownership in a test fixture");
+        M3WorldCommitPersistentState participant = state(server);
+        Snapshot committed = participant.committedSnapshot();
+        return committed != null
+                && committed.revision() == revision
+                && participant.pendingSnapshot() == null
+                && participant.committedAuthorityOwner == AuthorityOwner.JAVA
+                && participant.pendingAuthorityOwner == AuthorityOwner.UNKNOWN
+                && participant.encodedWorldAuthorityCheckpoint.isEmpty()
+                && !rustWorldAuthorityAvailable(server);
+    }
+
+    /** Saves an exact new Glass before-state for the post-recovery Java-owned player-action probe. */
+    static void persistJavaOwnedNextActionBaselineForTest(
+            MinecraftServer server, ServerWorld world, BlockPos position) {
+        requireServerThread(server, "seed a Java-owned M3 player-action test baseline");
+        M3WorldCommitPersistentState participant = state(server);
+        if (!Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || world == null
+                || world != server.getOverworld()
+                || position == null
+                || !hasJavaOwnedDurableReceiptForTest(server, 2)
+                || !participant.failedRegionWriteReceipt.isEmpty()) {
+            throw new IllegalStateException(
+                    "M3 Java-owned next-action baseline requires a resolved revision-two Java receipt");
+        }
+        Snapshot committed = participant.committedSnapshot();
+        BlockPos committedPosition = new BlockPos(committed.x(), committed.y(), committed.z());
+        if (committedPosition.equals(position)
+                || !world.isInBuildLimit(position)
+                || !world.getWorldBorder().contains(position)) {
+            throw new IllegalStateException("M3 Java-owned next-action baseline is not a distinct legal target");
+        }
+        Chunk chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        BlockState glass = Blocks.GLASS.getDefaultState();
+        if (!world.isChunkLoaded(position)
+                || !world.getBlockState(position).isAir()
+                || !world.setBlockState(position, glass, 0)
+                || !chunkBlockMatches(chunk, position, "minecraft:glass", Block.STATE_IDS.getRawId(glass))) {
+            throw new IllegalStateException("M3 Java-owned next-action target could not be staged as exact Glass");
+        }
+        M3DeferredChunkUnloadStorage storage =
+                (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
+        chunk.setNeedsSaving(true);
+        if (!storage.rsfabric$saveChunkSynchronously(chunk) || chunk.needsSaving()) {
+            throw new IllegalStateException("M3 Java-owned next-action Glass baseline was not saved cleanly");
+        }
+        try {
+            forceCompletedRegionArtifact(markerRegionPath(server, chunk));
+            verifyRegionChunkState(
+                    server,
+                    world,
+                    chunk,
+                    position,
+                    "minecraft:glass",
+                    Block.STATE_IDS.getRawId(glass),
+                    "java-owned-next-action-baseline");
+        } catch (IOException error) {
+            throw new IllegalStateException("M3 Java-owned next-action baseline lacked exact region readback", error);
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_BASELINE_SAVED revision=2 position=%d,%d,%d "
+                        + "block=minecraft:glass state_id=%d region_force=true region_readback=true%n",
+                position.getX(),
+                position.getY(),
+                position.getZ(),
+                Block.STATE_IDS.getRawId(glass));
     }
 
     static BlockPos pendingCommitPosition(MinecraftServer server) {
@@ -1918,7 +1998,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private void clearAuthorityCheckpointBeforeJavaWrite(MinecraftServer server, String reason) {
         setWorldAuthorityCheckpoint(server, "");
-        committedAuthorityOwner = AuthorityOwner.JAVA;
+        committedAuthorityOwner = AuthorityOwner.decode(
+                committedAuthorityOwnerAfterJavaWrite(committedSnapshot() != null));
         persistAndVerify(
                 server,
                 this,
@@ -2090,7 +2171,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return false;
         }
         String[] checkpointFields = encodedCheckpoint.split("\\|", -1);
-        if (checkpointFields.length != 8) {
+        if (checkpointFields.length != 8
+                || !authorityCheckpointIdentityAndCompletenessMatch(encodedCheckpoint, durableReceipt)) {
             return false;
         }
         long checkpointRevision;
@@ -2670,6 +2752,20 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             case "java" -> false;
             default -> throw new IllegalStateException("M3 durable receipt has no explicit authority owner");
         };
+    }
+
+    static String committedAuthorityOwnerAfterJavaWrite(boolean hasCommittedReceipt) {
+        return hasCommittedReceipt ? AuthorityOwner.JAVA.persistedValue : AuthorityOwner.UNKNOWN.persistedValue;
+    }
+
+    static boolean authorityCheckpointIdentityAndCompletenessMatch(String encoded, Snapshot receipt) {
+        if (encoded == null || receipt == null) {
+            return false;
+        }
+        String[] fields = encoded.split("\\|", -1);
+        return fields.length == 8
+                && receipt.worldId().toString().equals(fields[2])
+                && "1".equals(fields[4]);
     }
 
     private static Object invokeBridge(String name, Class<?>[] parameterTypes, Object... arguments) {

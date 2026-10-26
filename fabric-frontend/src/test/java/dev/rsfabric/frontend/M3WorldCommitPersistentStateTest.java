@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.UUID;
+import java.util.HexFormat;
 
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
@@ -214,6 +217,72 @@ final class M3WorldCommitPersistentStateTest {
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.fromNbt(
                         nbtV6(firstReceipt.encode(), "", "", "", "unknown", "unknown")));
+    }
+
+    @Test
+    void firstJavaOwnedWriteKeepsCommittedOwnerUnknownUntilReceiptPromotion() {
+        M3WorldCommitPersistentState.Snapshot firstJavaReceipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+
+        assertEquals("unknown", M3WorldCommitPersistentState.committedAuthorityOwnerAfterJavaWrite(false));
+        assertEquals("java", M3WorldCommitPersistentState.committedAuthorityOwnerAfterJavaWrite(true));
+
+        NbtCompound pendingFirstWrite = M3WorldCommitPersistentState.fromNbt(nbtV6(
+                        "",
+                        firstJavaReceipt.encode(),
+                        firstJavaReceipt.encode(),
+                        "",
+                        "unknown",
+                        "java"))
+                .writeNbt(new NbtCompound());
+        assertEquals("", pendingFirstWrite.getString("committed_receipt"));
+        assertEquals(firstJavaReceipt.encode(), pendingFirstWrite.getString("pending_receipt"));
+        assertEquals("unknown", pendingFirstWrite.getString("committed_authority_owner"));
+        assertEquals("java", pendingFirstWrite.getString("pending_authority_owner"));
+    }
+
+    @Test
+    void authorityCheckpointStartupRequiresReceiptWorldAndCompleteHeader() throws Exception {
+        M3WorldCommitPersistentState.Snapshot receipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        String matchingComplete = authorityCheckpoint(receipt, receipt.worldId(), true);
+        String wrongWorld = authorityCheckpoint(
+                receipt, UUID.fromString("00000000-0000-0000-0000-000000000099"), true);
+        String incomplete = authorityCheckpoint(receipt, receipt.worldId(), false);
+
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(matchingComplete, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(wrongWorld, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(incomplete, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                matchingComplete, receipt));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                wrongWorld, receipt));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                incomplete, receipt));
+    }
+
+    private static String authorityCheckpoint(
+            M3WorldCommitPersistentState.Snapshot receipt, UUID checkpointWorldId, boolean complete)
+            throws Exception {
+        String payload = String.join(
+                "|",
+                "RSFWA",
+                "1",
+                checkpointWorldId.toString(),
+                Long.toString(receipt.revision()),
+                complete ? "1" : "0",
+                "1",
+                String.join(
+                        ",",
+                        receipt.dimension(),
+                        Integer.toString(receipt.x()),
+                        Integer.toString(receipt.y()),
+                        Integer.toString(receipt.z()),
+                        receipt.afterBlockId(),
+                        Integer.toString(receipt.afterBlockStateId()),
+                        Long.toString(receipt.revision())));
+        byte[] checksum = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.US_ASCII));
+        return payload + "|" + HexFormat.of().formatHex(checksum);
     }
 
     @Test

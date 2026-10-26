@@ -191,7 +191,8 @@ public final class Phase4NativeEventBridge {
             String afterBlockId,
             int afterBlockStateId);
 
-    private static native boolean nativeRestoreM3WorldCommitBaseline(Object server, String encodedReceipt);
+    private static native boolean nativeRestoreM3WorldCommitBaseline(
+            Object server, String encodedReceipt, boolean javaOwned);
 
     private static native boolean nativeRestoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint);
 
@@ -912,7 +913,17 @@ public final class Phase4NativeEventBridge {
                 && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
-                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt);
+                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, false);
+    }
+
+    /** Restores only the durable revision after the Java persistence participant owns world writes. */
+    public static boolean restoreM3JavaOwnedWorldCommitBaseline(Object server, String encodedReceipt) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && canonicalM3PersistenceReceipt(encodedReceipt)
+                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, true);
     }
 
     /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */

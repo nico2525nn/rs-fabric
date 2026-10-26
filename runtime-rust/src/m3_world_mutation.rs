@@ -452,28 +452,7 @@ impl M3WorldBlockAuthority {
         &mut self,
         receipt: &M3WorldCommitReceipt,
     ) -> Result<(), M3WorldMutationError> {
-        if receipt.world_id().is_nil()
-            || receipt.epoch().is_nil()
-            || receipt.sequence() == 0
-            || receipt.revision() == 0
-            || receipt.idempotency_key().is_nil()
-        {
-            return Err(M3WorldMutationError::InvalidIdentity);
-        }
-        validate_position(receipt.position())?;
-        let (block_id, block_state_id) = receipt.after_block();
-        validate_block_state(block_id, block_state_id)?;
-        if receipt.dimension() != "minecraft:overworld" || self.pending.is_some() {
-            return Err(M3WorldMutationError::UnsupportedTransition);
-        }
-        let state = M3WorldBlockState {
-            world_id: receipt.world_id(),
-            dimension: receipt.dimension().to_owned(),
-            position: receipt.position(),
-            block_id: block_id.to_owned(),
-            block_state_id,
-            revision: receipt.revision(),
-        };
+        let state = self.validated_durable_baseline_state(receipt)?;
         self.cells.clear();
         self.cells
             .insert(M3WorldCellKey::from_state(&state), state.clone());
@@ -488,6 +467,55 @@ impl M3WorldBlockAuthority {
         self.write_authorized = false;
         self.callback_write_authorized = false;
         Ok(())
+    }
+
+    /// Restores only the durable revision after Java owns subsequent world writes. The receipt
+    /// remains a commit baseline, but its cell is deliberately not admitted into the Rust map.
+    pub(crate) fn restore_java_owned_baseline(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        let _receipt_state = self.validated_durable_baseline_state(receipt)?;
+        self.cells.clear();
+        self.current = None;
+        self.applied_world_revision = receipt.revision();
+        self.durable_world_revision = receipt.revision();
+        self.checkpoint_incomplete = true;
+        self.start = None;
+        self.start_state = None;
+        self.start_world_revision = None;
+        self.pending = None;
+        self.write_authorized = false;
+        self.callback_write_authorized = false;
+        Ok(())
+    }
+
+    fn validated_durable_baseline_state(
+        &self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<M3WorldBlockState, M3WorldMutationError> {
+        if receipt.world_id().is_nil()
+            || receipt.epoch().is_nil()
+            || receipt.sequence() == 0
+            || receipt.revision() == 0
+            || receipt.idempotency_key().is_nil()
+        {
+            return Err(M3WorldMutationError::InvalidIdentity);
+        }
+        validate_position(receipt.position())?;
+        let (block_id, block_state_id) = receipt.after_block();
+        validate_block_state(block_id, block_state_id)?;
+        if receipt.dimension() != "minecraft:overworld" || self.pending.is_some() {
+            return Err(M3WorldMutationError::UnsupportedTransition);
+        }
+        Ok(M3WorldBlockState {
+            world_id: receipt.world_id(),
+            dimension: receipt.dimension().to_owned(),
+            position: receipt.position(),
+            block_id: block_id.to_owned(),
+            block_state_id,
+            revision: receipt.revision(),
+        })
     }
 
     pub(crate) fn restore_checkpoint(
@@ -1579,6 +1607,59 @@ mod tests {
             authority.encode_checkpoint().unwrap(),
             checkpoint.encode_persisted()
         );
+    }
+
+    #[test]
+    fn java_owned_baseline_restores_revision_without_restoring_rust_cells() {
+        let first = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            2,
+            2,
+            "minecraft:overworld".into(),
+            POSITION.0,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        let next = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(4),
+            3,
+            3,
+            "minecraft:overworld".into(),
+            POSITION.0 + 1,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let mut authority = M3WorldBlockAuthority::default();
+
+        authority.restore_java_owned_baseline(&first).unwrap();
+        assert_eq!(authority.applied_world_revision, 2);
+        assert_eq!(authority.durable_revision(), 2);
+        assert!(authority.cells.is_empty());
+        assert!(authority.current().is_none());
+        assert!(authority.checkpoint_incomplete);
+        assert!(authority.encode_checkpoint().is_err());
+
+        authority.record_java_owned_receipt(&next).unwrap();
+        authority.record_durable_receipt(&next).unwrap();
+        assert_eq!(authority.applied_world_revision, 3);
+        assert_eq!(authority.durable_revision(), 3);
+        assert!(authority.cells.is_empty());
+        assert!(authority.checkpoint_incomplete);
+        assert!(authority.encode_checkpoint().is_err());
     }
 
     #[test]

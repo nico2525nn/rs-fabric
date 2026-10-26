@@ -436,6 +436,7 @@ fn m3_player_action_persistence_jvm_options(
                     | "reload-next-rust"
                     | "reload-java-fallback-write"
                     | "reload-java-fallback"
+                    | "reload-java-fallback-final"
             )),
             Some(position),
         ) => {
@@ -471,11 +472,12 @@ fn m3_player_action_persistence_jvm_options(
                 | "reload-next-rust"
                 | "reload-java-fallback-write"
                 | "reload-java-fallback"
+                | "reload-java-fallback-final"
         ), None) => Err(format!(
             "{M3_PLAYER_ACTION_PERSISTENCE_POSITION_ENV} is required during reload"
         )),
         (Some(_), _) => Err(format!(
-            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-gold`, `reload-next-rust`, `reload-java-fallback-write`, or `reload-java-fallback`"
+            "{M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV} must be `prepare`, `seed`, `reload`, `reload-air`, `reload-glass`, `reload-gold`, `reload-next-rust`, `reload-java-fallback-write`, `reload-java-fallback`, or `reload-java-fallback-final`"
         )),
     }
 }
@@ -3462,7 +3464,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRestoreM3WorldCommitBaseline"),
-                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
+                            jni_str!("(Ljava/lang/Object;Ljava/lang/String;Z)Z"),
                             m3_restore_world_commit_baseline as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -5052,6 +5054,7 @@ extern "system" fn m3_restore_world_commit_baseline<'local>(
     _bridge: JClass<'local>,
     server: JObject<'local>,
     encoded_receipt: JString<'local>,
+    java_owned: jboolean,
 ) -> jboolean {
     unowned_env
         .with_env(|environment| -> jni::errors::Result<jboolean> {
@@ -5075,8 +5078,12 @@ extern "system" fn m3_restore_world_commit_baseline<'local>(
                     jstring_to_rust(environment, &encoded_receipt, "M3 durable baseline")?;
                 let receipt =
                     crate::m3_world_commit::M3WorldCommitReceipt::decode_persisted(&encoded)?;
-                gate.restore_world_commit_baseline(receipt)
-                    .map_err(|fault| format!("M3 durable baseline rejected: {fault:?}"))
+                if java_owned != JNI_FALSE {
+                    gate.restore_java_owned_world_commit_baseline(receipt)
+                } else {
+                    gate.restore_world_commit_baseline(receipt)
+                }
+                .map_err(|fault| format!("M3 durable baseline rejected: {fault:?}"))
             })();
             match restored {
                 Ok(()) => {
@@ -6764,6 +6771,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-next-rust",
             "reload-java-fallback-write",
             "reload-java-fallback",
+            "reload-java-fallback-final",
         ] {
             assert_eq!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), Some("-206,80,388"))
@@ -6800,6 +6808,7 @@ mod m3_player_action_persistence_probe_tests {
             "reload-next-rust",
             "reload-java-fallback-write",
             "reload-java-fallback",
+            "reload-java-fallback-final",
         ] {
             assert!(
                 m3_player_action_persistence_jvm_options(true, Some(phase), None).is_err(),

@@ -102,6 +102,9 @@ M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE = "m3-player-action-durable-
 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE = (
     "m3-player-action-durable-initial-java-fallback-reload"
 )
+M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE = (
+    "m3-player-action-durable-initial-java-fallback-final-reload"
+)
 M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE = "m3-player-action-durable-intermediate-prepare"
 M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE = "m3-player-action-durable-intermediate-air-crash"
 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE = "m3-player-action-durable-rollback-memory-crash"
@@ -118,6 +121,9 @@ M3_PLAYER_ACTION_DURABLE_ROLLBACK_MANIFEST = ".rs-fabric-m3-player-action-rollba
 M3_PLAYER_ACTION_PERSISTENCE_MANIFEST = ".rs-fabric-m3-player-action-persistence.json"
 M3_PLAYER_ACTION_DURABLE_JAVA_FALLBACK_MANIFEST = (
     ".rs-fabric-m3-player-action-java-fallback.json"
+)
+M3_PLAYER_ACTION_DURABLE_JAVA_NEXT_ACTION_MANIFEST = (
+    ".rs-fabric-m3-player-action-java-next-action.json"
 )
 M3_PLAYER_ACTION_DURABLE_INITIAL_CRASH_RECOVERY_MANIFEST = (
     ".rs-fabric-m3-initial-crash-recovery.json"
@@ -190,6 +196,7 @@ M3_PLAYER_ACTION_DURABLE_CRASH_RECOVERY_MODES = frozenset(
         M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+        M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
         M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE,
         M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
         M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
@@ -223,6 +230,7 @@ M3_JAVA_WORLD_AUTHORITY_MODE_SEQUENCES = (
         M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+        M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
     ),
     (
         M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
@@ -262,6 +270,7 @@ M3_RUST_WORLD_TIME_MODE_SEQUENCES = (
         M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
         M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+        M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
     ),
     (
         M3_PLAYER_ACTION_DURABLE_QUEUED_PREPARE_MODE,
@@ -1208,6 +1217,7 @@ def m3_player_action_initial_java_fallback_durable_state(
     next_position,
     baseline_state_id,
     reloaded=False,
+    next_action=False,
 ):
     """Prove Java persisted a Rust handoff or quarantined N+1 fallback and retained its receipt."""
     if (
@@ -1242,7 +1252,8 @@ def m3_player_action_initial_java_fallback_durable_state(
             raise AssertionError("M3 restart did not observe one exact Java-owned Stone fallback cell")
         java_owner_restored = (
             "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-            "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false"
         )
         if normalized.count(java_owner_restored) != 1:
             raise AssertionError("M3 Java-owned restart restored or retained Rust marker authority")
@@ -1260,9 +1271,10 @@ def m3_player_action_initial_java_fallback_durable_state(
         )
     quarantined_latest_receipt = tuple(receipt_position) == tuple(next_position)
     committed = m3_persisted_receipt_fields(participant_data["committed_receipt"])
+    expected_revision = 3 if next_action else 2
     if (
         committed[2] != world_id
-        or committed[6] != "2"
+        or committed[6] != str(expected_revision)
         or committed[7] != "minecraft:overworld"
         or tuple(map(int, committed[8:11])) != tuple(next_position)
         or committed[11] != "minecraft:glass"
@@ -1278,10 +1290,27 @@ def m3_player_action_initial_java_fallback_durable_state(
             != (next_position[0] >> 9, next_position[2] >> 9))
     ):
         raise AssertionError(
-            "M3 Java fallback changed or misidentified revision two's Rust receipt: "
+            f"M3 Java fallback changed or misidentified revision {expected_revision}'s receipt: "
             f"receipt={committed} initial={receipt_position} next={next_position}"
         )
-    return int(committed[5]), 2, committed[15], fallback_state_id
+    if next_action:
+        sequence, revision, digest = m3_player_action_durable_commit_evidence(
+            lines,
+            require_durable=True,
+            expected_result_block="minecraft:air",
+            rust_mutation_required=False,
+        )
+        if (
+            revision != expected_revision
+            or committed[5] != str(sequence)
+            or committed[15] != digest
+            or "RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_TARGET_READY receipt_revision=2 " not in "\n".join(normalized)
+        ):
+            raise AssertionError(
+                "M3 player action after Java-owner restart did not commit the exact next Java-owned revision"
+            )
+        return sequence, revision, digest, fallback_state_id
+    return int(committed[5]), expected_revision, committed[15], fallback_state_id
 
 
 def free_loopback_port():
@@ -1915,7 +1944,13 @@ def m3_require_empty_hotbar_slot(playerdata_file, slot):
     return True
 
 
-def m3_player_block_update_state(output, position):
+def m3_player_block_update_state(
+    output,
+    position,
+    *,
+    allow_repeated_same_state=False,
+    expected_state_id=None,
+):
     expected_position = f"position={position} "
     lines = [
         line for line in output.splitlines()
@@ -1932,12 +1967,70 @@ def m3_player_block_update_state(output, position):
     if not match:
         raise AssertionError(f"M3 persistence client Block Update evidence is malformed: {lines[-1]}")
     packet_id, state_id, observations = map(int, match.groups())
-    if packet_id != PROTOCOL_763_BLOCK_UPDATE_PACKET_ID or observations != 1:
+    list_match = re.search(r"\bpacket_ids=([0-9,]+) state_ids=([0-9,]+)\b", lines[-1])
+    observed_packet_ids = [packet_id]
+    observed_state_ids = [state_id]
+    if list_match:
+        try:
+            observed_packet_ids = [int(value) for value in list_match.group(1).split(",")]
+            observed_state_ids = [int(value) for value in list_match.group(2).split(",")]
+        except ValueError as error:
+            raise AssertionError(
+                f"M3 persistence client Block Update packet/state lists are malformed: {lines[-1]}"
+            ) from error
+    repeated_updates_are_exact = (
+        allow_repeated_same_state
+        and observations > 1
+        and len(observed_packet_ids) == observations
+        and len(observed_state_ids) == observations
+        and all(value == PROTOCOL_763_BLOCK_UPDATE_PACKET_ID for value in observed_packet_ids)
+        and all(value == state_id for value in observed_state_ids)
+    )
+    one_exact_update = observations == 1 and len(observed_packet_ids) == len(observed_state_ids) == 1
+    if (
+        packet_id != PROTOCOL_763_BLOCK_UPDATE_PACKET_ID
+        or not (one_exact_update or repeated_updates_are_exact)
+        or any(value != PROTOCOL_763_BLOCK_UPDATE_PACKET_ID for value in observed_packet_ids)
+        or any(value != state_id for value in observed_state_ids)
+        or (expected_state_id is not None and state_id != expected_state_id)
+    ):
         raise AssertionError(
-            "M3 persistence requires one exact Protocol 763 Block Update packet: "
-            f"expected_packet_id={PROTOCOL_763_BLOCK_UPDATE_PACKET_ID} observations=1 actual={lines[-1]}"
+            "M3 persistence requires one exact Protocol 763 Block Update packet or explicitly allowed "
+            "same-state duplicates: "
+            f"expected_packet_id={PROTOCOL_763_BLOCK_UPDATE_PACKET_ID} expected_state_id={expected_state_id} "
+            f"allow_repeated_same_state={allow_repeated_same_state} actual={lines[-1]}"
         )
     return state_id
+
+
+def m3_java_owner_reload_client_state(
+    output,
+    position,
+    crash_phase,
+    manifest,
+    *,
+    next_action_position=None,
+):
+    allow_repeated_same_state = False
+    expected_state_id = None
+    if crash_phase == "java-fallback-final-reload":
+        allow_repeated_same_state = True
+        expected_state_id = 0
+    elif crash_phase == "java-fallback-reload":
+        if next_action_position is None:
+            raise AssertionError("M3 Java-owner action reload omitted its exact next-action target")
+        allow_repeated_same_state = True
+        expected_state_id = (
+            0
+            if tuple(next_action_position) == tuple(position)
+            else manifest["state_id"]
+        )
+    return m3_player_block_update_state(
+        output,
+        position,
+        allow_repeated_same_state=allow_repeated_same_state,
+        expected_state_id=expected_state_id,
+    )
 
 
 def m3_player_persistence_client_state(output, position):
@@ -4887,6 +4980,7 @@ def m3_player_action_persistence_expected_block(
         "region-write-reload": "minecraft:air",
         "java-fallback-write": "minecraft:air",
         "java-fallback-reload": "minecraft:stone",
+        "java-fallback-final-reload": "minecraft:air",
         "intermediate-air-crash": "minecraft:glass",
         "callback-world-write-failure": "minecraft:glass",
         "callback-world-write-failure-reload": "minecraft:glass",
@@ -4920,6 +5014,7 @@ def m3_player_action_persistence_probe_phase(durable_crash_phase, durable_fabric
         "region-write-reload": "reload-next-rust",
         "java-fallback-write": "reload-java-fallback-write",
         "java-fallback-reload": "reload-java-fallback",
+        "java-fallback-final-reload": "reload-java-fallback-final",
         "startup-rollback-reload": "reload-glass",
         "callback-world-write-failure-reload": "reload-glass",
         "callback-after-write-reload": "reload-glass",
@@ -5028,7 +5123,8 @@ def m3_initial_crash_java_fallback_evidence(lines, expected_position=None):
     )
     expected_java_owner_restoration = (
         "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
-        "rust_baseline_restored=false rust_map_invalidated=true live_receipt_match_required=false"
+        "revision_baseline_restored=true rust_cells_restored=false "
+        "rust_map_invalidated=true live_receipt_match_required=false"
     )
     if (
         revision != 2
@@ -6617,6 +6713,9 @@ def launch_scenario(
             durable_crash_phase=m3_player_action_durable_crash_phase,
         )
         manifest_name = (
+            M3_PLAYER_ACTION_DURABLE_JAVA_NEXT_ACTION_MANIFEST
+            if m3_player_action_durable_crash_phase == "java-fallback-final-reload"
+            else
             M3_PLAYER_ACTION_DURABLE_JAVA_FALLBACK_MANIFEST
             if m3_player_action_durable_crash_phase == "java-fallback-reload"
             else M3_PLAYER_ACTION_DURABLE_INITIAL_CRASH_RECOVERY_MANIFEST
@@ -7382,7 +7481,7 @@ def launch_scenario(
         environment.pop("RS_FABRIC_M3_PLAYER_ACTION_PROBE", None)
     if (
         mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
-        and m3_player_action_durable_crash_phase == "region-write-reload"
+        and m3_player_action_durable_crash_phase in ("region-write-reload", "java-fallback-reload")
     ):
         environment["RS_FABRIC_M3_PLAYER_ACTION_PROBE"] = "1"
         environment["RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_PROBE"] = "1"
@@ -8002,6 +8101,8 @@ def launch_scenario(
                         if mode in (M3_PLAYER_ACTION_MODE, M3_PLAYER_FABRIC_MOD_MODE)
                         or mode in M3_PLAYER_PERSISTENCE_MODES
                         or mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE
+                        or (mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+                            and m3_player_action_durable_crash_phase == "java-fallback-reload")
                         else 0 if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE else None
                     )
                     if mode in (
@@ -8021,6 +8122,11 @@ def launch_scenario(
                             expected_final_state_id = 0
                     else:
                         expected_final_state_id = None
+                    if (
+                        mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+                        and m3_player_action_durable_crash_phase == "java-fallback-reload"
+                    ):
+                        expected_final_state_id = 0
                     if mode in M3_PLAYER_PERSISTENCE_MODES:
                         persistence_phase = (
                             "seed" if mode == M3_PLAYER_PERSISTENCE_SEED_MODE else "reload"
@@ -8186,6 +8292,15 @@ def launch_scenario(
                                     ",".join(str(value) for value in action_persistence_position),
                                 ]
                             )
+                            if m3_player_action_durable_crash_phase == "java-fallback-reload":
+                                command.extend(
+                                    [
+                                        "--m3-break-block", "auto",
+                                        "--m3-break-block-state-id", str(expected_initial_state_id),
+                                        "--m3-break-final-state-id", "0",
+                                        "--m3-select-hotbar-slot", "1",
+                                    ]
+                                )
                             if m3_player_action_durable_crash_phase == "region-write-reload":
                                 recovery_baseline = read_m3_player_action_persistence_manifest(
                                     run_directory / M3_PLAYER_ACTION_PERSISTENCE_BASELINE_MANIFEST,
@@ -8548,6 +8663,73 @@ def launch_scenario(
                                     )
                                 m3_player_action_persistence_client_output = client_result.stdout
                             elif mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+                                if m3_player_action_durable_crash_phase == "java-fallback-reload":
+                                    read_until(
+                                        process,
+                                        reader,
+                                        lines,
+                                        seen,
+                                        lambda line: (
+                                            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED " in line
+                                            and "revision=3 " in line
+                                        ),
+                                        60,
+                                        "the Java-owned player's exact staged revision-three receipt",
+                                    )
+                                    normalized = m3_normalize_marker_lines(seen)
+                                    next_targets = [
+                                        re.fullmatch(
+                                            r"RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_TARGET_READY receipt_revision=2 "
+                                            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+                                            r"block=minecraft:glass state_id=(\d+) region_force=true "
+                                            r"region_readback=true rust_authority_available=false "
+                                            r"exact_player=true player_uuid=([0-9a-f-]{36}) after_tick_ack=true",
+                                            line,
+                                        )
+                                        for line in normalized
+                                        if line.startswith("RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_TARGET_READY ")
+                                    ]
+                                    staged_lines = [
+                                        re.fullmatch(
+                                            r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED sequence=(\d+) "
+                                            r"revision=(\d+) .* position=(-?\d+),(-?\d+),(-?\d+) "
+                                            r"before=minecraft:glass before_state_id=(\d+) after=minecraft:air "
+                                            r"after_state_id=0 .* durable=false digest=([0-9a-f]{64})",
+                                            line,
+                                        )
+                                        for line in normalized
+                                        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_STAGED ")
+                                    ]
+                                    commit = m3_player_action_durable_commit_evidence(
+                                        seen,
+                                        require_durable=False,
+                                        expected_result_block="minecraft:air",
+                                        rust_mutation_required=False,
+                                    )
+                                    if (
+                                        len(next_targets) != 1
+                                        or next_targets[0] is None
+                                        or len(staged_lines) != 1
+                                        or staged_lines[0] is None
+                                        or int(staged_lines[0].group(2)) != 3
+                                        or int(staged_lines[0].group(1)) != commit[0]
+                                        or tuple(map(int, next_targets[0].groups()[:3]))
+                                        != tuple(map(int, staged_lines[0].groups()[2:5]))
+                                        or int(next_targets[0].group(4)) != int(staged_lines[0].group(6))
+                                        or commit[1] != 3
+                                        or client_result.stdout.count("M3_PLAYER_BLOCK_BREAK_OK ") != 1
+                                        or f"initial_state_id={next_targets[0].group(4)}" not in client_result.stdout
+                                        or "air_update=True" not in client_result.stdout
+                                        or "final_state_id=0" not in client_result.stdout
+                                        or "M3_CLIENT_HOTBAR_SLOT_SELECTED slot=1 packet_id=40 exact_protocol=true"
+                                        not in client_result.stdout
+                                    ):
+                                        raise AssertionError(
+                                            "Java-owner recovery did not complete one exact Protocol 763 action "
+                                            "as durable revision 3: "
+                                            f"targets={next_targets} staged={staged_lines} commit={commit} "
+                                            f"client={client_result.stdout[-3000:]}"
+                                        )
                                 if m3_player_action_durable_crash_phase == "java-fallback-write":
                                     read_until(
                                         process,
@@ -8614,9 +8796,16 @@ def launch_scenario(
                                         expected_revision=1,
                                         expected_cell_counts=(1,),
                                     )
-                                actual_state_id = m3_player_block_update_state(
+                                actual_state_id = m3_java_owner_reload_client_state(
                                     client_result.stdout,
                                     action_persistence_position,
+                                    m3_player_action_durable_crash_phase,
+                                    action_persistence_manifest_data,
+                                    next_action_position=(
+                                        tuple(map(int, next_targets[0].groups()[:3]))
+                                        if m3_player_action_durable_crash_phase == "java-fallback-reload"
+                                        else None
+                                    ),
                                 )
                                 expected_state_id = (
                                     m3_initial_crash_java_fallback_evidence(
@@ -11705,7 +11894,7 @@ def launch_scenario(
                         and m3_player_action_durable_crash_phase not in (
                             "queued-reload", "world-write-failure-reload", "startup-rollback-reload",
                             "callback-world-write-failure-reload", "callback-after-write-reload",
-                            "java-fallback-write", "java-fallback-reload",
+                            "java-fallback-write", "java-fallback-reload", "java-fallback-final-reload",
                         )
                     ):
                         m3_player_action_durable_baseline_evidence(
@@ -11783,9 +11972,16 @@ def launch_scenario(
                         != action_persistence_manifest_data["player_uuid"]
                         or m3_player_action_persistence_player_uuid != bound.group(2)
                         or m3_player_action_persistence_client_output is None
-                        or m3_player_block_update_state(
+                        or m3_java_owner_reload_client_state(
                             m3_player_action_persistence_client_output,
                             action_persistence_position,
+                            m3_player_action_durable_crash_phase,
+                            action_persistence_manifest_data,
+                            next_action_position=(
+                                tuple(map(int, next_targets[0].groups()[:3]))
+                                if m3_player_action_durable_crash_phase == "java-fallback-reload"
+                                else None
+                            ),
                         ) != expected_observed_state_id
                     ):
                         raise AssertionError(
@@ -12678,6 +12874,7 @@ def launch_scenario(
                     "queued-reload", "world-write-failure-reload",
                     "callback-world-write-failure-reload", "callback-after-write-reload",
                     "java-fallback-reload",
+                    "java-fallback-final-reload",
                 ):
                     if m3_player_action_durable_crash_phase == "java-fallback-reload":
                         committed_fields = m3_persisted_receipt_fields(committed_receipt)
@@ -12693,8 +12890,53 @@ def launch_scenario(
                             next_position=tuple(map(int, committed_fields[8:11])),
                             baseline_state_id=baseline_manifest["state_id"],
                             reloaded=True,
+                            next_action=True,
                         )
                         participant_resolution = "java-owned-checkpoint-empty"
+                    elif m3_player_action_durable_crash_phase == "java-fallback-final-reload":
+                        committed_fields = m3_persisted_receipt_fields(committed_receipt)
+                        fallback_manifest = read_m3_player_action_persistence_manifest(
+                            run_directory / M3_PLAYER_ACTION_DURABLE_JAVA_FALLBACK_MANIFEST,
+                            expected_block="minecraft:stone",
+                        )
+                        final_markers = [
+                            re.fullmatch(
+                                r"RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED revision=3 "
+                                r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+                                r"block=minecraft:air state_id=0 checkpoint_empty=true "
+                                r"rust_authority_available=false loaded=true exact_player=true",
+                                line,
+                            )
+                            for line in m3_normalize_marker_lines(seen)
+                            if line.startswith("RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED ")
+                        ]
+                        expected_position = tuple(action_persistence_manifest_data["position"])
+                        fallback_position = tuple(fallback_manifest["position"])
+                        fallback_region_file = m3_persistence_region_file(run_directory, fallback_position)
+                        if (
+                            participant_data.get("committed_authority_owner") != "java"
+                            or participant_data.get("pending_authority_owner") != "unknown"
+                            or participant_data.get("pending_receipt") != ""
+                            or participant_data.get("rollback_receipt") != ""
+                            or participant_data.get("world_authority_checkpoint") != ""
+                            or committed_fields[2] != identity_data["world_id"]
+                            or committed_fields[6] != "3"
+                            or tuple(map(int, committed_fields[8:11])) != expected_position
+                            or committed_fields[13] != "minecraft:air"
+                            or committed_fields[14] != "0"
+                            or len(final_markers) != 1
+                            or final_markers[0] is None
+                            or tuple(map(int, final_markers[0].groups())) != expected_position
+                            or not m3_region_file_contains_chunk(region_file, expected_position)
+                            or m3_region_chunk_block_name(region_file, expected_position) != "minecraft:air"
+                            or not m3_region_file_contains_chunk(fallback_region_file, fallback_position)
+                            or m3_region_chunk_block_name(fallback_region_file, fallback_position)
+                            != "minecraft:stone"
+                        ):
+                            raise AssertionError(
+                                "M3 second same-world Java-owner restart did not retain revision 3, Air, and Stone"
+                            )
+                        participant_resolution = "java-owned-revision-three-restarted"
                     elif committed_receipt or pending_receipt or rollback_receipt:
                         raise AssertionError(
                             "M3 pre-region recovery left a stale WAL after durably restoring Glass: "
@@ -12784,7 +13026,7 @@ def launch_scenario(
         mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
         and m3_player_action_durable_crash_phase in (
             "queued-reload", "world-write-failure-reload", "region-write-reload",
-            "java-fallback-reload",
+            "java-fallback-reload", "java-fallback-final-reload",
             "startup-rollback-reload", "callback-world-write-failure-reload",
             "callback-after-write-reload", "callback-region-write-reload",
         )
@@ -12852,9 +13094,53 @@ def launch_scenario(
                         next_position=next_position,
                         baseline_state_id=baseline_manifest["state_id"],
                         reloaded=True,
+                        next_action=True,
                     )
                 )
                 participant_resolution = "java-owned-checkpoint-empty"
+            elif m3_player_action_durable_crash_phase == "java-fallback-final-reload":
+                committed_fields = m3_persisted_receipt_fields(participant_data["committed_receipt"])
+                fallback_manifest = read_m3_player_action_persistence_manifest(
+                    run_directory / M3_PLAYER_ACTION_DURABLE_JAVA_FALLBACK_MANIFEST,
+                    expected_block="minecraft:stone",
+                )
+                expected_position = tuple(action_persistence_manifest_data["position"])
+                fallback_position = tuple(fallback_manifest["position"])
+                fallback_region = m3_persistence_region_file(run_directory, fallback_position)
+                final_markers = [
+                    re.fullmatch(
+                        r"RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED revision=3 "
+                        r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+                        r"block=minecraft:air state_id=0 checkpoint_empty=true "
+                        r"rust_authority_available=false loaded=true exact_player=true",
+                        line,
+                    )
+                    for line in m3_normalize_marker_lines(seen)
+                    if line.startswith("RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED ")
+                ]
+                if (
+                    participant_data.get("committed_authority_owner") != "java"
+                    or participant_data.get("pending_authority_owner") != "unknown"
+                    or participant_data.get("pending_receipt") != ""
+                    or participant_data.get("rollback_receipt") != ""
+                    or participant_data.get("world_authority_checkpoint") != ""
+                    or committed_fields[2] != identity_data["world_id"]
+                    or committed_fields[6] != "3"
+                    or tuple(map(int, committed_fields[8:11])) != expected_position
+                    or committed_fields[13] != "minecraft:air"
+                    or committed_fields[14] != "0"
+                    or len(final_markers) != 1
+                    or final_markers[0] is None
+                    or tuple(map(int, final_markers[0].groups())) != expected_position
+                    or not m3_region_file_contains_chunk(region_file, expected_position)
+                    or m3_region_chunk_block_name(region_file, expected_position) != "minecraft:air"
+                    or not m3_region_file_contains_chunk(fallback_region, fallback_position)
+                    or m3_region_chunk_block_name(fallback_region, fallback_position) != "minecraft:stone"
+                ):
+                    raise AssertionError(
+                        "M3 second same-world Java-owner restart did not retain revision 3, Air, and Stone"
+                    )
+                participant_resolution = "java-owned-revision-three-restarted"
             else:
                 participant_resolution = m3_player_action_durable_recovery_resolution(
                     participant_data,
@@ -13427,6 +13713,86 @@ def launch_scenario(
             f"revision={revision} sequence={sequence} digest={digest} "
             f"world_identity_sha256={identity_digest} region_chunk_sha256={region_chunk_digest} "
             f"participant_sha256={participant_digest} player_uuid={m3_player_action_persistence_player_uuid}",
+            flush=True,
+        )
+    if (
+        mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        and m3_player_action_durable_crash_phase == "java-fallback-reload"
+    ):
+        if action_persistence_manifest_data is None or m3_player_action_persistence_player_uuid is None:
+            raise AssertionError("M3 Java-owned next action lost its fallback or exact player manifest")
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        try:
+            identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+            participant_data = read_compressed_nbt(participant_file).get("data")
+            committed = m3_persisted_receipt_fields(participant_data.get("committed_receipt"))
+        except (OSError, ValueError, EOFError, json.JSONDecodeError, AttributeError) as error:
+            raise AssertionError(f"M3 Java-owned next action could not read its exact persisted receipt: {error}") from error
+        target_position = tuple(map(int, committed[8:11]))
+        region_file = m3_persistence_region_file(run_directory, target_position)
+        playerdata_file_name = f"{m3_player_action_persistence_player_uuid}.dat"
+        playerdata_file = world_root / "playerdata" / playerdata_file_name
+        for path in (world_identity, participant_file, region_file, playerdata_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise AssertionError(f"M3 Java-owned next action artifact is missing: {path}")
+        if (
+            participant_data.get("committed_authority_owner") != "java"
+            or participant_data.get("pending_authority_owner") != "unknown"
+            or participant_data.get("pending_receipt") != ""
+            or participant_data.get("rollback_receipt") != ""
+            or participant_data.get("world_authority_checkpoint") != ""
+            or committed[2] != identity_data.get("world_id")
+            or committed[6] != "3"
+            or committed[11] != "minecraft:glass"
+            or committed[13] != "minecraft:air"
+            or committed[14] != "0"
+            or not m3_region_file_contains_chunk(region_file, target_position)
+            or m3_region_chunk_block_name(region_file, target_position) != "minecraft:air"
+            or not m3_region_file_contains_chunk(
+                region_file, tuple(action_persistence_manifest_data["position"])
+            )
+            or m3_region_chunk_block_name(
+                region_file, tuple(action_persistence_manifest_data["position"])
+            ) != "minecraft:stone"
+        ):
+            raise AssertionError(
+                "M3 Java-owned next action did not persist revision 3 while retaining both exact region cells"
+            )
+        manifest = {
+            "schema": 3,
+            "position": list(target_position),
+            "block": "minecraft:air",
+            "state_id": 0,
+            "world_identity_sha256": sha256_file(world_identity),
+            "region_file": region_file.name,
+            "region_sha256": sha256_file(region_file),
+            "region_chunk_sha256": m3_region_chunk_payload_sha256(region_file, target_position),
+            "player_uuid": m3_player_action_persistence_player_uuid,
+            "playerdata_file": playerdata_file_name,
+            "playerdata_sha256": sha256_file(playerdata_file),
+            "commit_sequence": int(committed[5]),
+            "commit_revision": int(committed[6]),
+            "commit_digest": committed[15],
+            "participant_sha256": sha256_file(participant_file),
+        }
+        validate_m3_player_action_persistence_manifest(manifest, expected_block="minecraft:air")
+        manifest_path = run_directory / M3_PLAYER_ACTION_DURABLE_JAVA_NEXT_ACTION_MANIFEST
+        temporary_manifest = manifest_path.with_suffix(".json.tmp")
+        reject_symlink_path(cache_root, manifest_path)
+        reject_symlink_path(cache_root, temporary_manifest)
+        if manifest_path.exists() or temporary_manifest.exists():
+            raise RuntimeError(f"refusing to overwrite M3 Java-owned next-action evidence: {manifest_path}")
+        temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+        temporary_manifest.replace(manifest_path)
+        print(
+            "M3_PLAYER_ACTION_JAVA_OWNER_NEXT_ACTION_MANIFEST_SAVED "
+            f"position={target_position} block=minecraft:air sequence={committed[5]} revision=3 "
+            f"digest={committed[15]} participant_sha256={manifest['participant_sha256']} "
+            f"region_chunk_sha256={manifest['region_chunk_sha256']} "
+            f"playerdata_sha256={manifest['playerdata_sha256']}",
             flush=True,
         )
     if (
@@ -14370,6 +14736,7 @@ def selected_smoke_modes(
                 M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
                 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+                M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
             ))
         elif m3_rust_player_action_durable_crash_recovery:
             modes.extend((
@@ -14463,6 +14830,7 @@ def selected_smoke_modes(
             M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
             M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
             M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+            M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
         ):
             raise ValueError("Rust initial durable player-action crash recovery runs as an isolated M3 scenario")
         if m3_world_commit_cross_target_crash_recovery and tuple(modes) != (
@@ -14848,6 +15216,7 @@ def run_smoke(
             M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE: "region-write-reload",
             M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE: "java-fallback-write",
             M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE: "java-fallback-reload",
+            M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE: "java-fallback-final-reload",
             M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE: "intermediate-air-crash",
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE: "startup-rollback-memory-crash",
             M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE: "startup-rollback-region-crash",
@@ -14908,6 +15277,7 @@ def run_smoke(
                 M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
                 M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+                M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_MEMORY_CRASH_MODE,
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_REGION_CRASH_MODE,
                 M3_PLAYER_ACTION_DURABLE_ROLLBACK_RELOAD_MODE,
@@ -14958,6 +15328,7 @@ def run_smoke(
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
+                    M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_PREPARE_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
@@ -14994,6 +15365,7 @@ def run_smoke(
                     M3_PLAYER_ACTION_DURABLE_REGION_WRITE_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE,
                     M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE,
+                    M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE,
                     M3_PLAYER_ACTION_DURABLE_INTERMEDIATE_AIR_CRASH_MODE,
                     M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_MODE,
                     M3_PLAYER_ACTION_DURABLE_FABRIC_CALLBACK_WORLD_WRITE_FAILURE_RELOAD_MODE,
@@ -15188,6 +15560,8 @@ def run_smoke(
         elif mode == M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_MODE:
             pass
         elif mode == M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_RELOAD_MODE:
+            pass
+        elif mode == M3_PLAYER_ACTION_DURABLE_INITIAL_JAVA_FALLBACK_FINAL_RELOAD_MODE:
             m3_player_action_persistence_run_directory = None
         elif mode == M3_WORLD_COMMIT_RESTART_SEED_MODE:
             m3_world_commit_restart_run_directory = scenario_directory

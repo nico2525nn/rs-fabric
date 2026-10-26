@@ -101,10 +101,13 @@ public final class M3TickTransactionApplier {
     private static final Map<String, Long> JAVA_WORLD_DISPATCH_COUNTS = new TreeMap<>();
     private record InitialCrashRecoveryFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
     private record InitialCrashJavaFallbackFixture(ServerPlayerEntity player, BlockPos target) {}
+    private record JavaOwnedNextActionFixture(ServerPlayerEntity player, BlockPos receiptTarget, BlockPos target) {}
 
     private static final Map<MinecraftServer, InitialCrashRecoveryFixture> INITIAL_CRASH_RECOVERY_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, InitialCrashJavaFallbackFixture> INITIAL_CRASH_JAVA_FALLBACK_FIXTURES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, JavaOwnedNextActionFixture> JAVA_OWNED_NEXT_ACTION_FIXTURES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static long JAVA_WORLD_DISPATCH_SERVER_TICKS;
     private static long JAVA_WORLD_DISPATCH_WORLD_TICKS;
@@ -778,11 +781,13 @@ public final class M3TickTransactionApplier {
                 && !persistenceMode.equals("reload-gold")
                 && !persistenceMode.equals("reload-next-rust")
                 && !persistenceMode.equals("reload-java-fallback-write")
-                && !persistenceMode.equals("reload-java-fallback")) {
+                && !persistenceMode.equals("reload-java-fallback")
+                && !persistenceMode.equals("reload-java-fallback-final")) {
             throw new IllegalStateException(
                     "unknown M3 player-action persistence probe phase (prepare, seed, reload, "
                             + "reload-glass, reload-air, reload-gold, reload-next-rust, "
-                            + "reload-java-fallback-write, reload-java-fallback): " + persistenceMode);
+                            + "reload-java-fallback-write, reload-java-fallback, "
+                            + "reload-java-fallback-final): " + persistenceMode);
         }
         if (persistenceMode.equals("seed") && !interactionProbe) {
             throw new IllegalStateException("M3 player-action persistence requires the interaction probe");
@@ -847,7 +852,8 @@ public final class M3TickTransactionApplier {
                 ? parsePlayerActionPersistencePosition(System.getProperty(PLAYER_ACTION_PERSISTENCE_POSITION))
                 : viewTarget;
         boolean javaFallbackFixture = persistenceMode.equals("reload-java-fallback-write")
-                || persistenceMode.equals("reload-java-fallback");
+                || persistenceMode.equals("reload-java-fallback")
+                || persistenceMode.equals("reload-java-fallback-final");
         if (restartingSavedWorld && !target.equals(viewTarget) && !javaFallbackFixture) {
             throw new IllegalStateException(
                     "M3 player-action persistence target no longer matches the persisted player view: saved="
@@ -906,6 +912,50 @@ public final class M3TickTransactionApplier {
                                     + "rust_authority_available=false loaded=true exact_player=true%n",
                             target,
                             Block.STATE_IDS.getRawId(updateState));
+                    M3WorldCommitPersistentState.Snapshot receipt =
+                            M3WorldCommitPersistentState.committedSnapshotForTest(server);
+                    if (receipt == null || receipt.revision() != 2
+                            || !"minecraft:air".equals(receipt.afterBlockId())) {
+                        throw new IllegalStateException(
+                                "M3 Java-owned next action lacks its exact committed revision-two receipt");
+                    }
+                    BlockPos receiptPosition = new BlockPos(receipt.x(), receipt.y(), receipt.z());
+                    InitialCrashRecoveryFixture fixture = prepareInitialCrashRecoveryTarget(
+                            world, player, receiptPosition, target);
+                    JavaOwnedNextActionFixture nextActionFixture = new JavaOwnedNextActionFixture(
+                            player, fixture.receiptTarget(), fixture.target());
+                    JavaOwnedNextActionFixture previous = JAVA_OWNED_NEXT_ACTION_FIXTURES.putIfAbsent(
+                            server, nextActionFixture);
+                    if (previous != null) {
+                        throw new IllegalStateException("M3 Java-owned next-action fixture is already pending");
+                    }
+                    System.out.printf(
+                            "RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_QUEUED receipt_revision=2 position=%s "
+                                    + "after_tick_ack=true exact_player=true player_uuid=%s%n",
+                            fixture.target(),
+                            player.getUuid());
+                } else if (persistenceMode.equals("reload-java-fallback-final")) {
+                    M3WorldCommitPersistentState.Snapshot receipt =
+                            M3WorldCommitPersistentState.committedSnapshotForTest(server);
+                    if (!M3WorldCommitPersistentState.hasJavaOwnedDurableReceiptForTest(server, 3)
+                            || receipt == null
+                            || !"minecraft:air".equals(receipt.afterBlockId())) {
+                        throw new IllegalStateException(
+                                "M3 final Java-owned restart did not retain the durable revision-three receipt");
+                    }
+                    BlockPos committedPosition = new BlockPos(receipt.x(), receipt.y(), receipt.z());
+                    world.getChunk(committedPosition.getX() >> 4, committedPosition.getZ() >> 4);
+                    BlockState committedState = world.getBlockState(committedPosition);
+                    if (!world.isChunkLoaded(committedPosition) || !committedState.isAir()) {
+                        throw new IllegalStateException(
+                                "M3 final Java-owned restart lost the exact revision-three Air state");
+                    }
+                    player.networkHandler.sendPacket(new BlockUpdateS2CPacket(committedPosition, committedState));
+                    System.out.printf(
+                            "RS_FABRIC_M3_JAVA_OWNER_NEXT_REVISION_RELOADED revision=3 position=%s "
+                                    + "block=minecraft:air state_id=0 checkpoint_empty=true "
+                                    + "rust_authority_available=false loaded=true exact_player=true%n",
+                            committedPosition);
                 }
                 player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, updateState));
             }
@@ -1100,6 +1150,7 @@ public final class M3TickTransactionApplier {
             case "reload-next-rust" -> "minecraft:air";
             case "reload-java-fallback-write" -> "minecraft:air";
             case "reload-java-fallback" -> "minecraft:stone";
+            case "reload-java-fallback-final" -> "minecraft:air";
             default -> throw new IllegalStateException("unknown M3 player-action reload phase");
         };
     }
@@ -1146,6 +1197,62 @@ public final class M3TickTransactionApplier {
                             + "exact_player=true player_uuid=%s%n",
                     target,
                     Block.STATE_IDS.getRawId(stone),
+                    player.getUuid());
+        }
+        JavaOwnedNextActionFixture javaOwnedNextActionFixture = JAVA_OWNED_NEXT_ACTION_FIXTURES.remove(server);
+        if (javaOwnedNextActionFixture != null) {
+            ServerWorld world = server.getOverworld();
+            ServerPlayerEntity player = javaOwnedNextActionFixture.player();
+            BlockPos receiptTarget = javaOwnedNextActionFixture.receiptTarget();
+            BlockPos target = javaOwnedNextActionFixture.target();
+            if (world == null
+                    || player == null
+                    || world != player.getWorld()
+                    || player.networkHandler == null
+                    || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                    || !M3WorldCommitPersistentState.hasJavaOwnedDurableReceiptForTest(server, 2)
+                    || !world.isChunkLoaded(target)
+                    || !world.isInBuildLimit(target)
+                    || !world.getWorldBorder().contains(target)
+                    || !isWithinSameRegion(receiptTarget, target)
+                    || sameChunk(receiptTarget, target)
+                    || !world.getBlockState(target).isAir()) {
+                throw new IllegalStateException(
+                        "M3 Java-owned next-action fixture lost its exact safe post-acknowledgement target");
+            }
+            BlockPos playerPosition = positionPlayerForPrimaryTarget(world, player, target);
+            if (playerPosition == null) {
+                throw new IllegalStateException("M3 Java-owned next action lost its exact player view");
+            }
+            BlockState glass = Blocks.GLASS.getDefaultState();
+            M3WorldCommitPersistentState.persistJavaOwnedNextActionBaselineForTest(server, world, target);
+            float yaw = recoveryViewYaw(target, playerPosition);
+            player.networkHandler.requestTeleport(
+                    playerPosition.getX() + 0.5,
+                    playerPosition.getY(),
+                    playerPosition.getZ() + 0.5,
+                    yaw,
+                    0.0F);
+            interactionPosition = target;
+            interactionPrimaryPosition = target;
+            interactionCrossTargetPosition = null;
+            interactionCrossTargetStep = 0;
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(target, glass));
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=%s block=minecraft:glass state_id=%d "
+                            + "player_x=%.3f player_y=%.3f player_z=%.3f yaw=%.3f pitch=0.0 loaded=true%n",
+                    target,
+                    Block.STATE_IDS.getRawId(glass),
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    player.getYaw());
+            System.out.printf(
+                    "RS_FABRIC_M3_JAVA_OWNER_NEXT_ACTION_TARGET_READY receipt_revision=2 position=%s "
+                            + "block=minecraft:glass state_id=%d region_force=true region_readback=true "
+                            + "rust_authority_available=false exact_player=true player_uuid=%s after_tick_ack=true%n",
+                    target,
+                    Block.STATE_IDS.getRawId(glass),
                     player.getUuid());
         }
         InitialCrashRecoveryFixture fixture = INITIAL_CRASH_RECOVERY_FIXTURES.remove(server);
@@ -1208,6 +1315,7 @@ public final class M3TickTransactionApplier {
         if (server != null) {
             INITIAL_CRASH_RECOVERY_FIXTURES.remove(server);
             INITIAL_CRASH_JAVA_FALLBACK_FIXTURES.remove(server);
+            JAVA_OWNED_NEXT_ACTION_FIXTURES.remove(server);
         }
     }
 
@@ -1283,6 +1391,11 @@ public final class M3TickTransactionApplier {
 
     private static InitialCrashRecoveryFixture prepareInitialCrashRecoveryTarget(
             ServerWorld world, ServerPlayerEntity player, BlockPos receiptTarget) {
+        return prepareInitialCrashRecoveryTarget(world, player, receiptTarget, null);
+    }
+
+    private static InitialCrashRecoveryFixture prepareInitialCrashRecoveryTarget(
+            ServerWorld world, ServerPlayerEntity player, BlockPos receiptTarget, BlockPos excludedChunkTarget) {
         for (int radius = 1; radius <= 16; radius++) {
             for (int offsetX = -radius; offsetX <= radius; offsetX++) {
                 for (int offsetZ = -radius; offsetZ <= radius; offsetZ++) {
@@ -1298,6 +1411,7 @@ public final class M3TickTransactionApplier {
                     BlockPos target = new BlockPos(x, surfaceY + 1, z);
                     if (!isWithinSameRegion(receiptTarget, target)
                             || sameChunk(receiptTarget, target)
+                            || (excludedChunkTarget != null && sameChunk(excludedChunkTarget, target))
                             || !world.isChunkLoaded(target)
                             || !world.isInBuildLimit(target)
                             || !world.getWorldBorder().contains(target)

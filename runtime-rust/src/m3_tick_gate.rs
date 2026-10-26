@@ -1753,6 +1753,24 @@ impl<'world> M3TickGate<'world> {
         &self,
         receipt: M3WorldCommitReceipt,
     ) -> Result<(), TickGateFault> {
+        self.restore_world_commit_baseline_with_owner(receipt, false)
+    }
+
+    /// Restores only the durable revision after Java has taken ownership of world writes.
+    /// This keeps the next player-action receipt monotonic without admitting any Java-written
+    /// cells into Rust's incomplete authority map.
+    pub fn restore_java_owned_world_commit_baseline(
+        &self,
+        receipt: M3WorldCommitReceipt,
+    ) -> Result<(), TickGateFault> {
+        self.restore_world_commit_baseline_with_owner(receipt, true)
+    }
+
+    fn restore_world_commit_baseline_with_owner(
+        &self,
+        receipt: M3WorldCommitReceipt,
+        java_owned: bool,
+    ) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
         let valid = self.supports_durable_world_commits()
             && state.coordinator.is_admitted()
@@ -1770,10 +1788,16 @@ impl<'world> M3TickGate<'world> {
             return Err(TickGateFault::InvalidWorldCommitReceipt);
         }
         if self.require_rust_player_action_world_mutation
-            && state
-                .world_block_authority
-                .restore_durable_baseline(&receipt)
-                .is_err()
+            && (if java_owned {
+                state
+                    .world_block_authority
+                    .restore_java_owned_baseline(&receipt)
+            } else {
+                state
+                    .world_block_authority
+                    .restore_durable_baseline(&receipt)
+            })
+            .is_err()
         {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
             self.wake.notify_all();
@@ -2791,6 +2815,134 @@ mod tests {
         assert_eq!(gate.durable_world_revision(), 7);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn java_owned_restart_restores_revision_before_next_action_and_next_restart() {
+        let directory = TestDirectory::new("m3-java-owned-restart-revision");
+        let world_name = "m3-java-owned-restart-revision";
+        let prepared = prepare_world_root(&directory, world_name).unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let original_world_id = authority.world_id();
+        let gate = M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        let baseline = M3WorldCommitReceipt::new(
+            original_world_id,
+            Uuid::from_u128(20),
+            Uuid::from_u128(21),
+            240,
+            2,
+            "minecraft:overworld".into(),
+            -16,
+            70,
+            32,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        gate.restore_java_owned_world_commit_baseline(baseline)
+            .unwrap();
+        assert_eq!(gate.initial_world_revision(), 2);
+        assert_eq!(gate.world_revision(), 2);
+        assert_eq!(gate.durable_world_revision(), 2);
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
+
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&gate, M3PlayerActionResult::GoldBlock);
+        let (sequence, reserved_revision) =
+            begin_player_action_world_time_commit(&gate, &expectation, player_uuid, position);
+        assert_eq!(reserved_revision, 3);
+        record_player_action_snapshot_at_result(
+            &gate,
+            sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+        gate.record_world_commit_receipt(
+            sequence,
+            reserved_revision,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            21,
+            "minecraft:gold_block".into(),
+            2091,
+        )
+        .unwrap();
+        complete_test_rust_world_time_tick(&gate, sequence);
+        assert!(gate.acknowledge_tick(sequence, 1));
+        let receipt = gate.last_world_commit_receipt().unwrap();
+        assert_eq!(receipt.revision(), 3);
+        gate.record_world_durable_receipt(receipt.clone()).unwrap();
+        assert_eq!(gate.durable_world_revision(), 3);
+        assert!(gate.close_after_server_stop());
+        drop(gate);
+        drop(authority);
+
+        let prepared = prepare_world_root(&directory, world_name).unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        assert_eq!(authority.world_id(), original_world_id);
+        let restarted_gate =
+            M3TickGate::new_rust_world_time_player_mutation_authority(&authority).unwrap();
+        restarted_gate
+            .restore_java_owned_world_commit_baseline(receipt)
+            .unwrap();
+        assert_eq!(restarted_gate.initial_world_revision(), 3);
+        assert_eq!(restarted_gate.world_revision(), 3);
+        assert_eq!(restarted_gate.durable_world_revision(), 3);
+        let (expectation, player_uuid, position) =
+            player_action_expectation_with_result(&restarted_gate, M3PlayerActionResult::GoldBlock);
+        let (next_sequence, next_revision) = begin_player_action_world_time_commit(
+            &restarted_gate,
+            &expectation,
+            player_uuid,
+            position,
+        );
+        assert_eq!(next_revision, 4);
+        record_player_action_snapshot_at_result(
+            &restarted_gate,
+            next_sequence,
+            &expectation,
+            player_uuid,
+            position,
+            Instant::now(),
+            M3PlayerActionResult::GoldBlock,
+        )
+        .unwrap();
+        restarted_gate
+            .record_world_commit_receipt(
+                next_sequence,
+                next_revision,
+                "minecraft:overworld".into(),
+                position.0,
+                position.1,
+                position.2,
+                "minecraft:glass".into(),
+                21,
+                "minecraft:gold_block".into(),
+                2091,
+            )
+            .unwrap();
+        complete_test_rust_world_time_tick(&restarted_gate, next_sequence);
+        assert!(restarted_gate.acknowledge_tick(next_sequence, 1));
+        let next_receipt = restarted_gate.last_world_commit_receipt().unwrap();
+        assert_eq!(next_receipt.revision(), 4);
+        restarted_gate
+            .record_world_durable_receipt(next_receipt)
+            .unwrap();
+        assert_eq!(restarted_gate.durable_world_revision(), 4);
+        assert_eq!(restarted_gate.failure(), None);
+        assert!(restarted_gate.close_after_server_stop());
     }
 
     #[test]
