@@ -45,6 +45,10 @@ use uuid::Uuid;
 
 const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
+// Fabric Installer runs Minecraft 1.20.1 in its intermediary namespace. Yarn's
+// pinned build.10 mappings map this exact class_3176 name to the named class
+// above; the Loom development launcher uses the named namespace directly.
+const EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS: &str = "net.minecraft.class_3176";
 const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
 const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
@@ -1352,10 +1356,10 @@ impl Phase4CallbackState {
     }
 
     fn record_server(&self, class_name: String, identity: i32) -> Result<(), String> {
-        if class_name != EXPECTED_FABRIC_SERVER_CLASS {
+        if !is_expected_fabric_server_class(&class_name) {
             return Err(format!(
-                "server lifecycle callback received {}, expected {}",
-                class_name, EXPECTED_FABRIC_SERVER_CLASS
+                "server lifecycle callback received {}, expected {} or {}",
+                class_name, EXPECTED_FABRIC_SERVER_CLASS, EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
             ));
         }
 
@@ -1993,6 +1997,13 @@ impl Phase4CallbackState {
     }
 }
 
+fn is_expected_fabric_server_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        EXPECTED_FABRIC_SERVER_CLASS | EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
+    )
+}
+
 fn expected_rust_world_time_finish_failure_stop(
     probe_enabled: bool,
     state_divergence_probe_enabled: bool,
@@ -2021,6 +2032,7 @@ pub struct JavaCallbackRuntime {
     embedded_fabric: bool,
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
+    _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
 }
 
 /// Mutually constrained probes selected for an embedded Fabric fixture launch.
@@ -2039,6 +2051,15 @@ pub struct EmbeddedFabricProbes {
     pub m3_rust_world_time: bool,
     pub m3_rust_world_time_state_divergence: bool,
     pub m3_rust_world_time_finish_failure: bool,
+    pub m3_player_session_runtime: bool,
+}
+
+#[derive(Debug)]
+struct M3PlayerSessionAuthorizationConfig {
+    expected_bind_address: String,
+    expected_port: u16,
+    server_properties_sha256: String,
+    server_properties_snapshot: Vec<u8>,
 }
 
 impl JavaCallbackRuntime {
@@ -2067,11 +2088,87 @@ impl JavaCallbackRuntime {
             bridge_class: None,
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
+            _embedded_launch_lifetime: None,
         })
     }
 
     pub fn start_embedded_fabric(
         config_path: &Path,
+        game_directory: Option<&Path>,
+        probes: EmbeddedFabricProbes,
+    ) -> Result<Self, String> {
+        let config_bytes = std::fs::read(config_path)
+            .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
+        Self::start_embedded_fabric_config(&config_bytes, game_directory, probes)
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    pub fn start_m3_player_session_installed_fabric(
+        server_directory: &Path,
+    ) -> Result<Self, String> {
+        let launch =
+            crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
+        let launch_lifetime = launch.lifetime;
+        let observer_reports = launch
+            .jvm_args
+            .iter()
+            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
+            .collect::<Vec<_>>();
+        let [observer_report] = observer_reports.as_slice() else {
+            return Err(format!(
+                "installed M3 launch requires exactly one reserved observer report path, found {}",
+                observer_reports.len()
+            ));
+        };
+        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
+        let temporary_directory = std::env::var_os("TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| launch.game_directory.join(".rs-fabric-tmp"));
+        ensure_persistent_temporary_directory(&temporary_directory)?;
+        let game_directory = launch.game_directory;
+        let expected_server_properties_sha256 = launch.expected_server_properties_sha256;
+        let expected_server_bind_address = launch.expected_server_bind_address;
+        let expected_server_port = launch.expected_server_port;
+        let authorized_server_properties_input = launch.authorized_server_properties_input;
+        let authorized_server_properties_snapshot_hex =
+            encode_lowercase_hex_bytes(&authorized_server_properties_input);
+        let config_bytes = serde_json::to_vec(&serde_json::json!({
+            "launchKind": "fabric-installer",
+            "mainClass": launch.main_class,
+            "classpath": launch.classpath,
+            "jvmArgs": launch.jvm_args,
+            "programArgs": launch.program_args,
+            "workingDirectory": game_directory.clone(),
+            "m3ServerBindAddress": expected_server_bind_address,
+            "m3ServerPort": expected_server_port,
+            "m3ServerPropertiesSha256": expected_server_properties_sha256,
+            "m3ServerPropertiesSnapshotHex": authorized_server_properties_snapshot_hex,
+        }))
+        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
+        let probes = EmbeddedFabricProbes {
+            tick_dispatch: false,
+            phase5: false,
+            phase6: false,
+            phase7: false,
+            phase10: false,
+            phase8_world_state: false,
+            phase8_runtime_requirement: false,
+            phase8_promotion: false,
+            m3_tick_gate: true,
+            m3_java_world_authority: true,
+            m3_rust_world_time: false,
+            m3_rust_world_time_state_divergence: false,
+            m3_rust_world_time_finish_failure: false,
+            m3_player_session_runtime: true,
+        };
+        let mut runtime =
+            Self::start_embedded_fabric_config(&config_bytes, Some(&game_directory), probes)?;
+        runtime._embedded_launch_lifetime = Some(launch_lifetime);
+        Ok(runtime)
+    }
+
+    fn start_embedded_fabric_config(
+        config_bytes: &[u8],
         game_directory: Option<&Path>,
         probes: EmbeddedFabricProbes,
     ) -> Result<Self, String> {
@@ -2089,6 +2186,7 @@ impl JavaCallbackRuntime {
             m3_rust_world_time: m3_rust_world_time_probe,
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
+            m3_player_session_runtime: m3_player_session_runtime_probe,
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
@@ -2139,6 +2237,24 @@ impl JavaCallbackRuntime {
         if m3_java_world_authority_probe && !m3_tick_gate_probe {
             return Err("M3 Java world authority requires the M3 tick gate".into());
         }
+        if m3_player_session_runtime_probe
+            && (!m3_tick_gate_probe
+                || !m3_java_world_authority_probe
+                || m3_rust_world_time_probe
+                || tick_probe
+                || phase5_probe
+                || phase6_probe
+                || phase7_probe
+                || phase10_probe
+                || phase8_world_state_probe
+                || phase8_runtime_requirement_probe
+                || phase8_promotion_probe)
+        {
+            return Err(
+                "installed M3 player transport requires the isolated Java-world M3 tick profile"
+                    .into(),
+            );
+        }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
         }
@@ -2176,18 +2292,52 @@ impl JavaCallbackRuntime {
         if phase8_promotion_probe {
             return Err("Phase 8 Hybrid promotion requires Linux inherited world authority".into());
         }
-        let config_bytes = std::fs::read(config_path)
-            .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
-        let config: serde_json::Value = serde_json::from_slice(&config_bytes)
+        let config: serde_json::Value = serde_json::from_slice(config_bytes)
             .map_err(|error| format!("invalid embedded Fabric launch config: {error}"))?;
+        #[cfg(target_os = "linux")]
+        let m3_player_session_authorization =
+            parse_m3_player_session_authorization(&config, m3_player_session_runtime_probe)?;
+        #[cfg(not(target_os = "linux"))]
+        let m3_player_session_authorization = {
+            if m3_player_session_runtime_probe
+                || [
+                    "m3ServerBindAddress",
+                    "m3ServerPort",
+                    "m3ServerPropertiesSha256",
+                    "m3ServerPropertiesSnapshotHex",
+                ]
+                .iter()
+                .any(|key| config.get(key).is_some())
+            {
+                return Err("installed M3 authorization currently requires Linux".into());
+            }
+            None
+        };
         let main_class = config
             .get("mainClass")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| "embedded Fabric launch config has no mainClass".to_string())?;
-        if main_class != "net.fabricmc.devlaunchinjector.Main" {
-            return Err(format!(
-                "unexpected Fabric development launcher main class {main_class:?}"
-            ));
+        let launch_kind = config
+            .get("launchKind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("loom-development");
+        match launch_kind {
+            "loom-development" if main_class != "net.fabricmc.devlaunchinjector.Main" => {
+                return Err(format!(
+                    "unexpected Fabric development launcher main class {main_class:?}"
+                ));
+            }
+            "fabric-installer"
+                if main_class != "net.fabricmc.loader.impl.launch.knot.KnotServer" =>
+            {
+                return Err(format!(
+                    "unexpected installed Fabric launcher main class {main_class:?}"
+                ));
+            }
+            "loom-development" | "fabric-installer" => {}
+            other => {
+                return Err(format!("unsupported embedded Fabric launch kind {other:?}"));
+            }
         }
         let configured_classpath = config
             .get("classpath")
@@ -2219,7 +2369,16 @@ impl JavaCallbackRuntime {
                 game_directory.display()
             )
         })?;
-        validate_fabric_game_directory(&game_directory)?;
+        if launch_kind == "loom-development" {
+            validate_fabric_game_directory(&game_directory)?;
+        } else if !game_directory.join("mods").is_dir()
+            || !game_directory.join("server.properties").is_file()
+        {
+            return Err(format!(
+                "installed Fabric runtime profile requires mods/ and server.properties in {}",
+                game_directory.display()
+            ));
+        }
 
         let mut program_arguments = config
             .get("programArgs")
@@ -2322,6 +2481,10 @@ impl JavaCallbackRuntime {
                 "-Djava.io.tmpdir={}",
                 PathBuf::from(temp_directory).display()
             ));
+        } else {
+            let temp_directory = game_directory.join(".rs-fabric-tmp");
+            ensure_persistent_temporary_directory(&temp_directory)?;
+            jvm_options.push(format!("-Djava.io.tmpdir={}", temp_directory.display()));
         }
         if tick_probe {
             jvm_options.push("-Drsfabric.phase4.tickProbe=true".into());
@@ -2524,8 +2687,26 @@ impl JavaCallbackRuntime {
         jvm_options.push("-Drsfabric.phase4.embeddedHost=true".into());
 
         validate_embedded_jdk17()?;
+        if let Some(authorization) = m3_player_session_authorization.as_ref() {
+            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                &game_directory,
+                &authorization.server_properties_sha256,
+            )?;
+        }
         let java_vm = create_java_vm(classpath, jvm_options, true)?;
         let bridge_class = register_phase4_native_callbacks(&java_vm)?;
+        if let Some(authorization) = m3_player_session_authorization.as_ref() {
+            let properties_path = game_directory.join("server.properties");
+            authorize_m3_player_session_runtime(
+                &java_vm,
+                &bridge_class,
+                &authorization.expected_bind_address,
+                authorization.expected_port,
+                &authorization.server_properties_sha256,
+                &properties_path,
+                &authorization.server_properties_snapshot,
+            )?;
+        }
         let (world_name, _world_root) =
             resolve_embedded_fabric_world(&java_vm, &bridge_class, &game_directory)?;
         #[cfg(target_os = "linux")]
@@ -2668,6 +2849,12 @@ impl JavaCallbackRuntime {
                     format!("cannot bind M3 Java transaction decoder to the leased world epoch: {error}")
                 })?;
         }
+        if let Some(authorization) = m3_player_session_authorization.as_ref() {
+            crate::execution_profile::verify_m3_player_session_server_properties_snapshot(
+                &game_directory,
+                &authorization.server_properties_sha256,
+            )?;
+        }
         start_fabric_server(&java_vm, &bridge_class, main_class, &program_arguments)?;
 
         Ok(Self {
@@ -2676,6 +2863,7 @@ impl JavaCallbackRuntime {
             bridge_class: Some(bridge_class),
             embedded_fabric: true,
             jni_owner_thread: thread::current().id(),
+            _embedded_launch_lifetime: None,
         })
     }
 
@@ -3371,6 +3559,205 @@ fn validate_fabric_game_directory(game_directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn encode_lowercase_hex_bytes(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(target_os = "linux")]
+fn decode_lowercase_hex_bytes(value: &str) -> Result<Vec<u8>, String> {
+    if value.len() % 2 != 0
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(
+            "installed M3 properties snapshot is not canonical lowercase hexadecimal".into(),
+        );
+    }
+    value
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let text = std::str::from_utf8(pair).map_err(|error| {
+                format!("installed M3 properties snapshot hex is invalid: {error}")
+            })?;
+            u8::from_str_radix(text, 16).map_err(|error| {
+                format!("installed M3 properties snapshot hex is invalid: {error}")
+            })
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn parse_m3_player_session_authorization(
+    config: &serde_json::Value,
+    required: bool,
+) -> Result<Option<M3PlayerSessionAuthorizationConfig>, String> {
+    let keys = [
+        "m3ServerBindAddress",
+        "m3ServerPort",
+        "m3ServerPropertiesSha256",
+        "m3ServerPropertiesSnapshotHex",
+    ];
+    if !required {
+        if keys.iter().any(|key| config.get(key).is_some()) {
+            return Err("server.properties authorization is only valid for the isolated installed M3 profile".into());
+        }
+        return Ok(None);
+    }
+
+    let expected_bind_address = config
+        .get("m3ServerBindAddress")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "installed M3 launch has no authorized server bind address".to_string())?
+        .to_owned();
+    let expected_port = config
+        .get("m3ServerPort")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|port| u16::try_from(port).ok())
+        .ok_or_else(|| "installed M3 launch has no valid authorized server port".to_string())?;
+    let server_properties_sha256 = config
+        .get("m3ServerPropertiesSha256")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "installed M3 launch has no inspected server.properties digest".to_string())?
+        .to_owned();
+    let snapshot_hex = config
+        .get("m3ServerPropertiesSnapshotHex")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| {
+            "installed M3 launch has no immutable server.properties snapshot".to_string()
+        })?;
+    let server_properties_snapshot = decode_lowercase_hex_bytes(snapshot_hex)?;
+    let actual_sha256 = encode_lowercase_hex_bytes(&Sha256::digest(&server_properties_snapshot));
+    if actual_sha256 != server_properties_sha256 {
+        return Err("installed M3 properties snapshot does not match its authorized digest".into());
+    }
+    let (parsed_bind_address, parsed_port) =
+        crate::execution_profile::validate_m3_player_session_server_properties(
+            &server_properties_snapshot,
+        )?;
+    if parsed_bind_address != expected_bind_address || parsed_port != expected_port {
+        return Err(
+            "installed M3 properties snapshot disagrees with its authorized bind endpoint".into(),
+        );
+    }
+    Ok(Some(M3PlayerSessionAuthorizationConfig {
+        expected_bind_address,
+        expected_port,
+        server_properties_sha256,
+        server_properties_snapshot,
+    }))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod m3_player_session_authorization_tests {
+    use sha2::{Digest, Sha256};
+
+    use super::{encode_lowercase_hex_bytes, parse_m3_player_session_authorization};
+
+    fn config(snapshot: &[u8]) -> serde_json::Value {
+        serde_json::json!({
+            "m3ServerBindAddress": "127.0.0.1",
+            "m3ServerPort": 25566,
+            "m3ServerPropertiesSha256": encode_lowercase_hex_bytes(&Sha256::digest(snapshot)),
+            "m3ServerPropertiesSnapshotHex": encode_lowercase_hex_bytes(snapshot),
+        })
+    }
+
+    #[test]
+    fn m3_authorization_requires_a_matching_digest_endpoint_and_safe_listener_flags() {
+        let safe = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-rcon=false\nenable-query=false\n";
+        let parsed = parse_m3_player_session_authorization(&config(safe), true)
+            .expect("valid authorization config should parse")
+            .expect("required authorization should be present");
+        assert_eq!(parsed.expected_bind_address, "127.0.0.1");
+        assert_eq!(parsed.expected_port, 25566);
+        assert_eq!(parsed.server_properties_snapshot, safe);
+
+        let mut mismatched_digest = config(safe);
+        mismatched_digest["m3ServerPropertiesSha256"] = serde_json::json!("0".repeat(64));
+        assert!(
+            parse_m3_player_session_authorization(&mismatched_digest, true)
+                .expect_err("digest mismatch must fail")
+                .contains("does not match")
+        );
+
+        let unsafe_flags =
+            b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-query=true\n";
+        assert!(
+            parse_m3_player_session_authorization(&config(unsafe_flags), true)
+                .expect_err("unsafe auxiliary listener must fail")
+                .contains("enable-query=false")
+        );
+
+        let mismatched_endpoint = b"server-ip=127.0.0.1\nserver-port=25567\nonline-mode=false\n";
+        assert!(
+            parse_m3_player_session_authorization(&config(mismatched_endpoint), true)
+                .expect_err("endpoint mismatch must fail")
+                .contains("disagrees")
+        );
+    }
+
+    #[test]
+    fn authorization_keys_are_rejected_outside_the_installed_m3_profile() {
+        let safe = b"server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\n";
+        assert!(parse_m3_player_session_authorization(&config(safe), false)
+            .expect_err("authorization data must not leak into other profiles")
+            .contains("only valid"));
+        assert!(
+            parse_m3_player_session_authorization(&serde_json::json!({}), true)
+                .expect_err("required profile must carry authorization")
+                .contains("bind address")
+        );
+    }
+}
+
+fn ensure_persistent_temporary_directory(path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must be an absolute persistent path: {}",
+            path.display()
+        ));
+    }
+    if path.starts_with("/tmp") {
+        return Err(format!(
+            "embedded Fabric TMPDIR must not use /tmp: {}",
+            path.display()
+        ));
+    }
+    std::fs::create_dir_all(path).map_err(|error| {
+        format!(
+            "cannot prepare persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    let canonical = path.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    if canonical.starts_with("/tmp") || !canonical.is_dir() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must resolve to a persistent directory: {}",
+            canonical.display()
+        ));
+    }
+    let metadata = std::fs::symlink_metadata(path).map_err(|error| {
+        format!(
+            "cannot inspect persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must not be a symbolic link: {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 fn validate_embedded_jdk17() -> Result<PathBuf, String> {
     let java_home = std::env::var_os("RS_FABRIC_JDK17_HOME")
         .map(PathBuf::from)
@@ -3747,6 +4134,57 @@ fn resolve_embedded_fabric_world(
     let world_root =
         crate::world_authority::world_directory_for_level_name(game_directory, &world_name)?;
     Ok((world_name, world_root))
+}
+
+fn authorize_m3_player_session_runtime(
+    java_vm: &JavaVM,
+    bridge_class: &Global<JClass<'static>>,
+    expected_bind_address: &str,
+    expected_port: u16,
+    server_properties_sha256: &str,
+    server_properties_path: &Path,
+    server_properties_snapshot: &[u8],
+) -> Result<(), String> {
+    let properties_path = server_properties_path.to_str().ok_or_else(|| {
+        format!(
+            "installed M3 server.properties path is not valid UTF-8: {}",
+            server_properties_path.display()
+        )
+    })?;
+    let java_bytes = server_properties_snapshot
+        .iter()
+        .map(|byte| *byte as jni::sys::jbyte)
+        .collect::<Vec<_>>();
+    let snapshot_length = jni::sys::jsize::try_from(java_bytes.len()).map_err(|error| {
+        format!("installed M3 properties snapshot is too large for JNI: {error}")
+    })?;
+    let snapshot_length = usize::try_from(snapshot_length).map_err(|error| {
+        format!("installed M3 properties snapshot length is invalid for JNI: {error}")
+    })?;
+    java_vm
+        .attach_current_thread(|environment| -> jni::errors::Result<()> {
+            let address = environment.new_string(expected_bind_address)?;
+            let digest = environment.new_string(server_properties_sha256)?;
+            let path = environment.new_string(properties_path)?;
+            let snapshot = environment.new_byte_array(snapshot_length)?;
+            snapshot.set_region(environment, 0, &java_bytes)?;
+            environment.call_static_method(
+                bridge_class,
+                jni_str!("authorizeM3PlayerSessionRuntime"),
+                jni_sig!("(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;[B)V"),
+                &[
+                    JValue::Object(&address),
+                    JValue::Int(jint::from(expected_port)),
+                    JValue::Object(&digest),
+                    JValue::Object(&path),
+                    JValue::Object(&snapshot),
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(|error| {
+            format!("cannot install immutable M3 player-session authorization: {error}")
+        })
 }
 
 fn reject_world_directory_overrides(program_arguments: &[String]) -> Result<(), String> {
@@ -7479,7 +7917,11 @@ mod jni_owner_thread_tests {
 mod phase4_stop_lifecycle_tests {
     use std::sync::atomic::Ordering;
 
-    use super::{expected_rust_world_time_finish_failure_stop, Phase4CallbackState};
+    use super::{
+        expected_rust_world_time_finish_failure_stop, is_expected_fabric_server_class,
+        Phase4CallbackState, EXPECTED_FABRIC_SERVER_CLASS,
+        EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS,
+    };
     use crate::tick_authority::TickGateFault;
 
     #[test]
@@ -7550,5 +7992,17 @@ mod phase4_stop_lifecycle_tests {
             .server_stop_callback_complete
             .store(true, Ordering::Release);
         assert!(!callbacks.server_stop_pending());
+    }
+
+    #[test]
+    fn pinned_server_class_accepts_named_and_intermediary_namespaces_only() {
+        assert!(is_expected_fabric_server_class(
+            EXPECTED_FABRIC_SERVER_CLASS
+        ));
+        assert!(is_expected_fabric_server_class(
+            EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
+        ));
+        assert!(!is_expected_fabric_server_class("net.minecraft.class_3174"));
+        assert!(!is_expected_fabric_server_class("java.lang.Object"));
     }
 }

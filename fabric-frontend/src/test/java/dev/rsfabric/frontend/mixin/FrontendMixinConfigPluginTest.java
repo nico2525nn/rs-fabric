@@ -1,11 +1,43 @@
 package dev.rsfabric.frontend.mixin;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 final class FrontendMixinConfigPluginTest {
+    @Test
+    void standaloneFullJavaSkipsTheM3PropertiesMixinWhenTheRuntimeBridgeIsAbsent() {
+        String property = "rsfabric.m3.tickGate";
+        String previousValue = System.getProperty(property);
+        ClassLoader withoutRuntimeBridge = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if ("dev.rsfabric.bridge.Phase4NativeEventBridge".equals(name)) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        try {
+            System.clearProperty(property);
+            assertFalse(M3ServerPropertiesBridge.isInstalledM3PlayerSessionRuntime(withoutRuntimeBridge));
+
+            System.setProperty(property, "true");
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> M3ServerPropertiesBridge.isInstalledM3PlayerSessionRuntime(withoutRuntimeBridge));
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousValue);
+            }
+        }
+    }
+
     @Test
     void m3TickGateInjectionIsAbsentFromOrdinaryFabricLaunches() {
         String property = "rsfabric.m3.tickGate";

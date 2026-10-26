@@ -22,6 +22,7 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String M3_WORLD_DOMAIN_TRACE_MIXIN = "ServerWorldTickDomainTraceMixin";
     private static final String M3_WORLD_TIME_AUTHORITY_MIXIN = "ServerWorldTimeAuthorityMixin";
     private static final String M3_WORLD_TIME_WRITE_GUARD_MIXIN = "M3WorldTimeWriteGuardMixin";
+    private static final String M3_SERVER_PROPERTIES_SNAPSHOT_MIXIN = "M3ServerPropertiesSnapshotMixin";
     private static final String M3_SCHEDULED_EVENT_CALLBACK_SCOPE_MIXIN =
             "M3ScheduledEventCallbackScopeMixin";
     private static final String M3_WORLD_PROPERTIES_ACCESSOR_MIXIN = "M3ServerWorldPropertiesAccessor";
@@ -52,6 +53,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(M3_SERVER_PROPERTIES_SNAPSHOT_MIXIN)) {
+            return M3ServerPropertiesBridge.isInstalledM3PlayerSessionRuntime();
+        }
         if (mixinClassName.endsWith(PHASE10_MIXIN)) {
             return Boolean.getBoolean(PHASE10_PROPERTY);
         }

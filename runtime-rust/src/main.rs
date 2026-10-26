@@ -66,10 +66,13 @@ fn main() {
     }
 
     #[cfg(feature = "jvm-callback")]
-    let m3_player_session_config = match preflight_m3_player_session(matches!(
+    let m3_player_session_config = match preflight_m3_player_session(
         &command,
-        RuntimeCommand::Embedded | RuntimeCommand::Phase8HybridWorker
-    )) {
+        matches!(
+            &command,
+            RuntimeCommand::Embedded | RuntimeCommand::Phase8HybridWorker
+        ),
+    ) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("M3 transport configuration rejected before JVM startup: {error}");
@@ -77,7 +80,7 @@ fn main() {
         }
     };
 
-    match command {
+    match &command {
         RuntimeCommand::SelectLaunch(config_path) => match select_and_launch(&config_path) {
             Ok(LaunchOutcome::FullJava { exit_code, .. }) => std::process::exit(exit_code),
             Err(error) => {
@@ -94,7 +97,9 @@ fn main() {
                 }
             }
         }
-        RuntimeCommand::Embedded | RuntimeCommand::Phase8HybridWorker => {}
+        RuntimeCommand::Embedded
+        | RuntimeCommand::Phase8HybridWorker
+        | RuntimeCommand::M3InstalledPlayerSession(_) => {}
     }
 
     // Keep the authenticated control socket and validated world lease alive
@@ -112,10 +117,19 @@ fn main() {
     };
 
     #[cfg(feature = "jvm-callback")]
-    let (java_callback, phase4_harness) = start_optional_java_runtime().unwrap_or_else(|error| {
-        eprintln!("JVM callback startup failed: {error}");
-        std::process::exit(1);
-    });
+    let (java_callback, phase4_harness) =
+        start_optional_java_runtime(&command).unwrap_or_else(|error| {
+            eprintln!("JVM callback startup failed: {error}");
+            std::process::exit(1);
+        });
+    #[cfg(not(feature = "jvm-callback"))]
+    if let RuntimeCommand::M3InstalledPlayerSession(server_directory) = &command {
+        eprintln!(
+            "JVM callback startup failed: --m3-player-session requires the `jvm-callback` Cargo feature (server={})",
+            server_directory.display()
+        );
+        std::process::exit(2);
+    }
     #[cfg(not(feature = "jvm-callback"))]
     reject_jvm_options_without_feature().unwrap_or_else(|error| {
         eprintln!("JVM callback startup failed: {error}");
@@ -125,6 +139,31 @@ fn main() {
     // The root runtime owns the one Valence application. Individual runtime
     // profiles add only the plugins and systems that match their authority.
     let mut app = App::new();
+
+    #[cfg(feature = "jvm-callback")]
+    if matches!(&command, RuntimeCommand::M3InstalledPlayerSession(_)) {
+        let runtime = java_callback
+            .as_ref()
+            .expect("installed M3 profile starts its embedded Fabric runtime");
+        let config = m3_player_session_config
+            .expect("installed M3 transport settings were validated before JVM startup");
+        if let Err(error) =
+            rs_fabric_runtime::m3_player_transport::run_on_app_until_required_sessions_finish(
+                &mut app,
+                runtime,
+                config.network,
+                config.required_sessions,
+            )
+        {
+            phase4_m3_player_session_failure(runtime, error);
+        }
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSH_REQUESTED");
+        runtime
+            .flush_m3_tick_gate_observation()
+            .unwrap_or_else(|error| phase4_smoke_failure(error));
+        println!("RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED");
+        return;
+    }
 
     #[cfg(feature = "jvm-callback")]
     if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
@@ -236,15 +275,22 @@ fn install_fixed_tick_schedule(app: &mut App) {
     );
 }
 
+#[derive(Debug)]
 enum RuntimeCommand {
     Embedded,
     SelectLaunch(std::path::PathBuf),
     Phase8PromotionSmoke(std::path::PathBuf),
     Phase8HybridWorker,
+    M3InstalledPlayerSession(std::path::PathBuf),
 }
 
 fn selected_runtime_command() -> Result<RuntimeCommand, String> {
-    let mut arguments = env::args_os().skip(1);
+    parse_runtime_command(env::args_os().skip(1))
+}
+
+fn parse_runtime_command(
+    mut arguments: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<RuntimeCommand, String> {
     let Some(option) = arguments.next() else {
         return Ok(RuntimeCommand::Embedded);
     };
@@ -286,8 +332,31 @@ fn selected_runtime_command() -> Result<RuntimeCommand, String> {
             }
             Ok(RuntimeCommand::Phase8HybridWorker)
         }
+        Some("--m3-player-session") => {
+            let server_directory = arguments.next().ok_or_else(|| {
+                "--m3-player-session requires an installed Fabric server directory".to_string()
+            })?;
+            if arguments.next().is_some() {
+                return Err(
+                    "--m3-player-session accepts exactly one installed Fabric server directory"
+                        .into(),
+                );
+            }
+            if env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some()
+                || env::var_os("RS_FABRIC_PHASE4_MODE").is_some()
+                || env::var_os("RS_FABRIC_JVM_CALLBACK_JAR").is_some()
+            {
+                return Err(
+                    "--m3-player-session cannot be combined with Phase 4 or standalone JVM callback settings"
+                        .into(),
+                );
+            }
+            Ok(RuntimeCommand::M3InstalledPlayerSession(
+                std::path::PathBuf::from(server_directory),
+            ))
+        }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -298,7 +367,16 @@ type OptionalJavaCallback = Option<rs_fabric_runtime::java_bridge::JavaCallbackR
 
 #[cfg(feature = "jvm-callback")]
 fn start_optional_java_runtime(
+    command: &RuntimeCommand,
 ) -> Result<(OptionalJavaCallback, Option<Phase4SmokeHarness>), String> {
+    if let RuntimeCommand::M3InstalledPlayerSession(server_directory) = command {
+        let runtime = rs_fabric_runtime::java_bridge::JavaCallbackRuntime::
+            start_m3_player_session_installed_fabric(server_directory)?;
+        println!(
+            "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_STARTED launch=FabricInstaller authority=one-leased-world owner=java transport=Rust"
+        );
+        return Ok((Some(runtime), None));
+    }
     let phase8_promotion_worker =
         env::var("RS_FABRIC_PHASE8_PROMOTION_WORKER").as_deref() == Ok("1");
     let embedded_config = env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG");
@@ -378,6 +456,7 @@ fn start_optional_java_runtime(
                     m3_rust_world_time_state_divergence,
                     m3_rust_world_time_finish_failure: mode
                         == Phase4SmokeMode::M3RustWorldTimeFinishFailure,
+                    m3_player_session_runtime: false,
                 },
             )?;
         println!("RS_FABRIC_PHASE4_JVM_STARTED mode={}", mode.as_str());
@@ -1763,8 +1842,47 @@ fn m3_failure_recovery_action(
 
 #[cfg(feature = "jvm-callback")]
 fn preflight_m3_player_session(
+    command: &RuntimeCommand,
     embedded_command_requested: bool,
 ) -> Result<Option<M3PlayerSessionConfig>, String> {
+    if matches!(command, RuntimeCommand::M3InstalledPlayerSession(_)) {
+        reject_ambient_jvm_option_variables(|name| env::var_os(name).is_some())?;
+        let mixed_test_option = env::vars_os().any(|(name, _)| {
+            name.to_string_lossy().starts_with("RS_FABRIC_PHASE4_")
+                || name.to_string_lossy().starts_with("RS_FABRIC_M3_")
+        });
+        if mixed_test_option {
+            return Err(
+                "--m3-player-session cannot be combined with Phase 4 or M3 test-probe environment variables"
+                    .into(),
+            );
+        }
+        if env::var("RS_FABRIC_OFFLINE_AUTH").as_deref() != Ok("1") {
+            return Err(
+                "--m3-player-session requires RS_FABRIC_OFFLINE_AUTH=1 for the loopback-only bounded profile"
+                    .into(),
+            );
+        }
+        let bind = env::var("RS_FABRIC_BIND").map_err(|_| {
+            "--m3-player-session requires an explicit loopback RS_FABRIC_BIND".to_string()
+        })?;
+        let network = make_network_settings(Some(&bind), true)?;
+        if !network.address.ip().is_loopback() {
+            return Err(format!(
+                "--m3-player-session requires a loopback RS_FABRIC_BIND, got {}",
+                network.address
+            ));
+        }
+        return Ok(Some(M3PlayerSessionConfig {
+            network,
+            failure_injection: rs_fabric_runtime::m3_player_transport::FailureInjection::None,
+            required_sessions: 1,
+            pause_packet_drain_after_player_action: false,
+            expected_world_snapshot: None,
+            require_player_action_world_receipt: false,
+        }));
+    }
+
     let embedded_runtime_requested = env::var_os("RS_FABRIC_EMBEDDED_RUNTIME_CONFIG").is_some();
     let player_session_mode =
         env::var("RS_FABRIC_PHASE4_MODE").as_deref() == Ok("m3-rust-player-session");
@@ -1815,6 +1933,18 @@ fn preflight_m3_player_session(
     }))
 }
 
+#[cfg(feature = "jvm-callback")]
+fn reject_ambient_jvm_option_variables(mut is_set: impl FnMut(&str) -> bool) -> Result<(), String> {
+    for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
+        if is_set(name) {
+            return Err(format!(
+                "--m3-player-session rejects ambient {name} because it can override the verified JVM launch"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn network_settings() -> NetworkSettings {
     try_network_settings().unwrap_or_else(|error| panic!("invalid network configuration: {error}"))
 }
@@ -1853,11 +1983,11 @@ fn make_network_settings(
 
 #[cfg(test)]
 mod tests {
-    use std::net::SocketAddr;
+    use std::{net::SocketAddr, path::Path};
 
     use valence::network::{ConnectionMode, NetworkSettings};
 
-    use super::make_network_settings;
+    use super::{make_network_settings, parse_runtime_command, RuntimeCommand};
 
     #[cfg(feature = "jvm-callback")]
     use super::{
@@ -1865,7 +1995,7 @@ mod tests {
         m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
         m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
         parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
-        M3FailureRecoveryAction, Phase4SmokeMode,
+        reject_ambient_jvm_option_variables, M3FailureRecoveryAction, Phase4SmokeMode,
     };
 
     #[test]
@@ -1896,6 +2026,46 @@ mod tests {
             settings.address,
             "127.0.0.1:25566".parse::<SocketAddr>().unwrap()
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_m3_profile_rejects_ambient_jvm_option_overrides() {
+        assert!(reject_ambient_jvm_option_variables(|_| false).is_ok());
+        for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
+            let error =
+                reject_ambient_jvm_option_variables(|candidate| candidate == name).unwrap_err();
+            assert!(error.contains(name));
+        }
+    }
+
+    #[test]
+    fn installed_m3_player_session_command_requires_one_server_directory() {
+        let missing = parse_runtime_command(["--m3-player-session".into()].into_iter())
+            .expect_err("the installed server directory is required");
+        assert!(missing.contains("requires an installed Fabric server directory"));
+
+        let extra = parse_runtime_command(
+            [
+                "--m3-player-session".into(),
+                "/srv/fabric".into(),
+                "unexpected".into(),
+            ]
+            .into_iter(),
+        )
+        .expect_err("the command accepts exactly one path");
+        assert!(extra.contains("accepts exactly one"));
+    }
+
+    #[test]
+    fn installed_m3_player_session_command_selects_only_its_explicit_profile() {
+        let command =
+            parse_runtime_command(["--m3-player-session".into(), "/srv/fabric".into()].into_iter())
+                .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3InstalledPlayerSession(path) if path == Path::new("/srv/fabric")
+        ));
     }
 
     #[cfg(feature = "jvm-callback")]
