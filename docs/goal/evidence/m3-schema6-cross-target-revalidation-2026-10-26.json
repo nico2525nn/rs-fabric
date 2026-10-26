@@ -1,0 +1,137 @@
+{
+  "recorded_at_utc": "2026-10-26T03:35:02Z",
+  "record_type": "exact-source local post-schema-6 cross-target regression verification",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "base_merge_pr": 200,
+    "base_merge_commit": "2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803",
+    "hosted_actions_used": false
+  },
+  "source": {
+    "commit": "2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803",
+    "tree": "cbf50c835ec4c962d10b415992935ba58cc03971",
+    "product_or_test_files_changed_after_verification": false,
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "master_plan_mirror_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "worktree": {
+    "branch": "goal/m3-schema6-cross-target-validation",
+    "path": "/home/nico/dev/rs-fabric-m3-schema6-cross-target",
+    "product_code_changed": false
+  },
+  "checks": {
+    "integrated_local_gate": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-cross-target-commit",
+      "exit_code": 0,
+      "completed_at_utc": "2026-10-26T03:06:40Z",
+      "toolchains": {
+        "minecraft_runtime": "Temurin 17.0.20.1",
+        "gradle_host": "OpenJDK 25.0.4.1; Gradle 9.8.1; Fabric Loom 1.18.3",
+        "rust": "cargo 1.98.1",
+        "python": "3.14.4"
+      },
+      "builds": ["BUILD SUCCESSFUL in 4m 59s", "BUILD SUCCESSFUL in 56s"],
+      "rust_tests": {
+        "default": {
+          "library_passed": 304,
+          "ignored_existing": 1,
+          "binary_passed": 4,
+          "cli_gate_passed": 1,
+          "doctest_passed": 1
+        },
+        "jvm_callback": {
+          "library_passed": 339,
+          "ignored_existing": 1,
+          "binary_passed": 15,
+          "doctest_passed": 1
+        }
+      },
+      "live_minecraft": {
+        "minecraft": "1.20.1",
+        "fabric_loader": "0.19.5",
+        "fabric_api": "0.92.12+1.20.1",
+        "protocol": 763,
+        "client": "Valence test client",
+        "authentication": "offline fixture; not Mojang-authenticated",
+        "actions": [
+          {"position": [-37, 68, 4], "durable_revision": 1, "after": "minecraft:air"},
+          {"position": [-37, 68, 5], "durable_revision": 2, "after": "minecraft:air"}
+        ],
+        "checkpoint_after_second_action": {"revision": 2, "cells": 2, "bytes": 209},
+        "restart_readback": "both positions loaded as minecraft:air and matched the client view",
+        "success_marker": "M3_PLAYER_ACTION_DURABLE_CROSS_TARGET_RESTART_REAL_WORLD_OK"
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
+        "bytes": 228811,
+        "sha256": "13ac3d6ebefcd2539030c5bd1f6ff99fb24ea91b2cc75d936fd45a4525a640de"
+      }
+    },
+    "gradle_junit": {
+      "exit_code": 0,
+      "xml_suites": 54,
+      "tests": 363,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_bytes": 81308,
+      "xml_files_inventory_sha256": "788e56e20ea8c6038a3b0f37ee5bb98a6ed6d5633154f72d0ab5d4680562aa66",
+      "archive_manifest": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json",
+      "archive_manifest_bytes": 11132,
+      "archive_manifest_sha256": "46624b478e82db0f497092cdac875d6cdbd6630d5d3dce01d43eaad1f5e0d411"
+    },
+    "python_phase4": {
+      "command": "python3 -B scripts/test_phase4_smoke.py",
+      "exit_code": 0,
+      "tests_passed": 149,
+      "failures": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
+        "bytes": 741,
+        "sha256": "d4be8716cc2b6612edb631c89f48040f4e5588a44e8d11b7fad0bfe6ac20b27d"
+      }
+    },
+    "rust_format": {"command": "cargo fmt --all -- --check", "exit_code": 0},
+    "diff_check": {"command": "git diff --check", "exit_code": 0}
+  },
+  "limits": {
+    "java_remains_physical_mca_writer": true,
+    "ordinary_startup_remains_full_java": true,
+    "m3_exit_complete": false,
+    "m4_m12_complete": false,
+    "scope": "Regression revalidation of the existing bounded two-target action path after schema-6 merge; it adds no production feature and does not prove broad Rust world ownership, authenticated-client behavior, failure-injection coverage, or M3 exit."
+  },
+  "cleanup": {
+    "cargo_clean_exit_code": 0,
+    "cargo_target_removed": "3997 files, 4.0 GiB",
+    "gradle_clean_exit_code": 0,
+    "task_gradle_home_removed": true,
+    "project_gradle_cache_removed": true,
+    "generated_build_and_empty_logs_removed": true,
+    "temporary_worlds_and_python_temp_cache_removed": true,
+    "retained": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/m3-cross-target-schema6.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/python-phase4-tests.log",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-schema6-cross-target-validation/junit-xml-manifest.json"
+    ],
+    "retained_artifacts_under_tmp": false
+  },
+  "workspace_audit": {
+    "captured_at_utc": "2026-10-26T03:22:04Z",
+    "internal_root": "/home/nico/dev",
+    "registered_worktrees": 16,
+    "dirty_worktrees": 14,
+    "dirty_status_entries": 300,
+    "outside_internal_root": 0,
+    "stale_paths": 0,
+    "root_main_commit": "2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803",
+    "root_untracked_user_plans_preserved": ["PLAN2.md", "plan.md"],
+    "current_task_worktree_dirty_entries": 6,
+    "task_cache_apparent_size": "516K",
+    "internal_volume_free_after_cleanup": "32G",
+    "external_disk_used": false
+  }
+}

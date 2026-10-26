@@ -1,0 +1,50 @@
+{
+  "recorded_at_utc": "2026-10-26T03:20:14Z",
+  "record_type": "post-merge independent strict review and PR-description correction",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private",
+    "pull_request": 191,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/191",
+    "state": "merged",
+    "merged_at_utc": "2026-10-25T08:19:22Z"
+  },
+  "identities": {
+    "base_commit": "91e3d817bb5edb9728cccaa7731348c8d6f92b24",
+    "final_head_commit": "df01e3a9f72e5b0554e3242a9b66b8df7ebc187e",
+    "final_head_tree": "4c1946e248a349dc55692bb6094afd034ded3c24",
+    "merge_commit": "0fdda8081b46558e709b845d4c6ba3a98545ce91",
+    "merge_tree": "4c1946e248a349dc55692bb6094afd034ded3c24",
+    "merge_tree_matches_final_head": true,
+    "hosted_actions_runs": 0,
+    "check_runs": 0
+  },
+  "post_merge_review": {
+    "reviewed_exact_head": "df01e3a9f72e5b0554e3242a9b66b8df7ebc187e",
+    "score_out_of_10": 8,
+    "product_code_findings": 0,
+    "actionable_findings": 1,
+    "finding": "P3: the live PR body still called the already-merged PR Draft and pending independent review.",
+    "body_fix": "Added the merge time, exact merge commit/tree, and labeled the draft gate as a historical pre-merge note.",
+    "follow_up_independent_check": {
+      "result": "resolved; zero remaining findings",
+      "confirmed_exact_head": "df01e3a9f72e5b0554e3242a9b66b8df7ebc187e",
+      "confirmed_merge_commit": "0fdda8081b46558e709b845d4c6ba3a98545ce91",
+      "confirmed_merge_tree": "4c1946e248a349dc55692bb6094afd034ded3c24",
+      "body_updated_at_utc": "2026-10-26T03:12:44Z"
+    }
+  },
+  "body_hashes": {
+    "encoding": "Exact UTF-8 body payload; the single final newline added by gh --jq output was excluded.",
+    "before_bytes": 1934,
+    "before_sha256": "df397174f38a7c04240e49ba765d5b949eae38a7c831400bcaaf90b4ab3ede71",
+    "after_bytes": 2255,
+    "after_sha256": "b51895564f7d695085447bbf7126cb496fecea59c8e4831089fab36509215c71"
+  },
+  "scope": {
+    "product_files_changed": false,
+    "code_review_finding": false,
+    "merge_state_changed": false,
+    "goal_m3_through_m12_complete": false
+  }
+}

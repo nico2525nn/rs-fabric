@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "captured_at_utc": "2026-10-25T11:42:57Z",
-  "scope": "One opt-in M3 Rust authorization for the exact Fabric player-break-after block write; writer failure, setter-return crash, forced-region recovery and same-world restart were verified. B-M3 and the long M0-M12 Goal remain open.",
+  "scope": "One opt-in M3 Rust authorization for the exact Fabric player-break-after block write; writer failure, a crash at the World.setBlockState RETURN injection, forced-region recovery and same-world restart were verified. B-M3 and the long M0-M12 Goal remain open.",
   "repository_visibility": "private",
   "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
   "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
@@ -398,9 +398,13 @@
         "restart_resolution": "discarded",
         "restart_block": "minecraft:glass"
       },
-      "callback_setter_return_crash": {
+      "callback_set_block_state_return_injection_crash": {
         "exit_code": 84,
-        "setter_return": true,
+        "injection_point": "World.setBlockState @At(\"RETURN\")",
+        "observed_setter_return_value": true,
+        "caller_resumed": false,
+        "raw_log_marker": "setter_return=true",
+        "raw_log_marker_semantics": "The RETURN injection observed CallbackInfoReturnable.getReturnValueZ() == true after the setter body produced its result, but before control resumed at the caller.",
         "region_file_force": false,
         "durable_receipt": false,
         "live_block_at_halt": "minecraft:gold_block",
@@ -681,5 +685,38 @@
     "shared_tmpdir_artifacts": "unrelated prior Phase 8 and observation artifacts, preserved",
     "external_disk_used": false,
     "large_outputs_written_to_tmp": false
+  },
+  "post_merge_independent_strict_re_review_2026_10_26": {
+    "reviewed_pr_head": "cb9fb217f454a3e2bdd3d0c46f3206a5e1db06c2",
+    "reviewed_pr_tree": "a06fbcdcce97337ee734184920c996437c097839",
+    "pr_was_already_merged": true,
+    "score_out_of_10": 5,
+    "product_code_findings": 0,
+    "actionable_findings": [
+      {
+        "severity": "P2",
+        "summary": "The historical final PR tree's STATUS, BLOCKERS, and VERIFICATION snapshots conflicted with the PR body's final review and merge claims.",
+        "resolution": "Later merged main records the exact final reviewed head/tree, 9/10 zero-finding final review, and matching merge commit/tree in STATUS.md, VERIFICATION.md, and this evidence JSON. The live PR body now labels the pending-review wording as historical and points to the merged ledger state."
+      },
+      {
+        "severity": "P2",
+        "summary": "The exit-84 crash was described as occurring after the setter returned, although the halt runs inside a Mixin @At(\"RETURN\") injection before the caller resumes.",
+        "resolution": "The evidence object now names the RETURN injection, observed setter result true, and caller_resumed=false; VERIFICATION.md and the live PR body use the same boundary. The raw setter_return=true marker is explicitly defined as the callback's observed return value."
+      }
+    ],
+    "reviewed_current_ledger_base": "2a1a0b2c4ff0c9d40e71f0f2843fdb841ce89803",
+    "reviewed_current_ledger_records_final_review_and_merge": true,
+    "live_pr_body_revised_after_merge": true,
+    "live_pr_body_updated_at_utc": "2026-10-26T03:17:46Z",
+    "live_pr_body_hashes": {
+      "encoding": "Exact UTF-8 body payload; the single final newline added by gh --jq output was excluded.",
+      "before_bytes": 4597,
+      "before_sha256": "bad6703ffd30c3b4511eb0c9d8df1e6d2676c65befcbb1cb1dabfb07a5aa5d16",
+      "after_bytes": 5270,
+      "after_sha256": "13ec9b3edd867dade02f4233982b49aba3d15ad39a3c43400fbf63220e058ee9",
+      "github_api_readback_matches_after_body": true
+    },
+    "no_product_or_test_source_changed": true,
+    "correction_scope": "The retrospective evidence and wording corrections are included in the current isolated documentation PR and remain subject to its exact-head review gate."
   }
 }
