@@ -24,6 +24,7 @@ TRANSPORT_READY = "RS_FABRIC_M3_RUST_TRANSPORT_READY"
 SESSION_COMPLETE = "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE"
 PROFILE_COMPLETE = "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
 OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
+SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED"
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
 
 
@@ -244,7 +245,7 @@ def main():
         wait_for_markers(
             process,
             runtime_log,
-            [WORLD_READY, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+            [WORLD_READY, SERVER_PROPERTIES_SNAPSHOT_APPLIED, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
             timeout=900,
         )
 
@@ -295,14 +296,28 @@ def main():
         java_listener_lines = [
             line for line in output.splitlines() if line.startswith(JAVA_LISTENER_VERIFIED)
         ]
+        snapshot_lines = [
+            line for line in output.splitlines() if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)
+        ]
         expected_java_bind = f"127.0.0.1:{java_port}"
         expected_properties_sha256 = java_server_properties_sha256
+        if len(snapshot_lines) != 1 or (
+            f"sha256={expected_properties_sha256}" not in snapshot_lines[0]
+        ):
+            raise RuntimeError(
+                "Minecraft did not load the exact immutable server.properties snapshot before binding"
+            )
+        if output.index(SERVER_PROPERTIES_SNAPSHOT_APPLIED) >= output.index(JAVA_LISTENER_VERIFIED):
+            raise RuntimeError("the immutable server.properties snapshot was not applied before listener startup")
         if len(java_listener_lines) != 1 or (
             f"bind={expected_java_bind}" not in java_listener_lines[0]
             or f"properties_sha256={expected_properties_sha256}" not in java_listener_lines[0]
+            or "online_mode=false" not in java_listener_lines[0]
+            or "rcon_listener=disabled" not in java_listener_lines[0]
+            or "query_listener=disabled" not in java_listener_lines[0]
         ):
             raise RuntimeError(
-                "installed profile did not verify the exact loopback Java listener and server.properties snapshot"
+                "installed profile did not verify the exact loopback Java listener, snapshot, and disabled auxiliary listeners"
             )
         if "RS_FABRIC_M3_WORLD_OWNER_MAP_SUMMARY owner_map_ticks=" not in output or (
             "rust_owned_domain_mask=0 java_owned_domain_mask=2047" not in output
@@ -365,11 +380,21 @@ def main():
             "rustBind": f"127.0.0.1:{rust_port}",
             "javaServerBind": f"127.0.0.1:{java_port}",
             "runtimeExitCode": status,
-            "markers": [WORLD_READY, JAVA_LISTENER_VERIFIED, TRANSPORT_READY, SESSION_COMPLETE, PROFILE_COMPLETE],
+            "markers": [
+                WORLD_READY,
+                SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+                JAVA_LISTENER_VERIFIED,
+                TRANSPORT_READY,
+                SESSION_COMPLETE,
+                PROFILE_COMPLETE,
+            ],
             "javaServerListener": {
                 "bind": expected_java_bind,
                 "serverPropertiesSha256": expected_properties_sha256,
                 "verifiedByJavaRuntime": True,
+                "onlineMode": False,
+                "rconListener": "disabled",
+                "queryListener": "disabled",
             },
             "rustGrants": int(tick_summary.group(1)),
             "javaAcknowledgements": int(tick_summary.group(2)),

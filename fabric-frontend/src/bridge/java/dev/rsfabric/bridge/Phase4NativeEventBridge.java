@@ -34,12 +34,6 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
-    private static final String M3_PLAYER_SESSION_RUNTIME_PROPERTY = "rsfabric.m3.playerSessionRuntime";
-    private static final String M3_EXPECTED_JAVA_BIND_ADDRESS_PROPERTY =
-            "rsfabric.m3.expectedJavaServerBindAddress";
-    private static final String M3_EXPECTED_JAVA_BIND_PORT_PROPERTY = "rsfabric.m3.expectedJavaServerPort";
-    private static final String M3_EXPECTED_SERVER_PROPERTIES_SHA256_PROPERTY =
-            "rsfabric.m3.expectedServerPropertiesSha256";
     private static final String NAMED_DEDICATED_SERVER_CLASS =
             "net.minecraft.server.dedicated.MinecraftDedicatedServer";
     private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net.minecraft.class_3176";
@@ -48,6 +42,8 @@ public final class Phase4NativeEventBridge {
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
     private static final AtomicReference<Method> RUST_EVENT_DISPATCHER = new AtomicReference<>();
     private static final AtomicReference<JavaObjectMaterializer> JAVA_OBJECT_MATERIALIZER =
+            new AtomicReference<>();
+    private static final AtomicReference<M3PlayerSessionAuthorization> M3_PLAYER_SESSION_AUTHORIZATION =
             new AtomicReference<>();
     private static final RuntimeDispatchAdmission RUNTIME_DISPATCH_ADMISSION =
             new RuntimeDispatchAdmission();
@@ -272,6 +268,34 @@ public final class Phase4NativeEventBridge {
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    /** Installs the single Rust-authorized M3 server-properties snapshot before Fabric code starts. */
+    static void authorizeM3PlayerSessionRuntime(
+            String expectedBindAddress,
+            int expectedPort,
+            String serverPropertiesSha256,
+            String serverPropertiesPath,
+            byte[] serverPropertiesSnapshot) {
+        M3PlayerSessionAuthorization authorization = new M3PlayerSessionAuthorization(
+                expectedBindAddress,
+                expectedPort,
+                serverPropertiesSha256,
+                serverPropertiesPath,
+                serverPropertiesSnapshot);
+        if (!M3_PLAYER_SESSION_AUTHORIZATION.compareAndSet(null, authorization)) {
+            throw new SecurityException("installed M3 player-session authorization is already installed");
+        }
+    }
+
+    public static boolean isInstalledM3PlayerSessionRuntime() {
+        return M3_PLAYER_SESSION_AUTHORIZATION.get() != null;
+    }
+
+    /** Returns an immutable inspected snapshot to the Mixin before Minecraft binds any listener. */
+    public static Properties loadM3ServerPropertiesSnapshot(Path path) throws IOException {
+        M3PlayerSessionAuthorization authorization = M3_PLAYER_SESSION_AUTHORIZATION.get();
+        return authorization == null ? null : authorization.loadServerPropertiesSnapshot(path);
     }
 
     /** Returns the active Rust authority's world identity for startup participant validation. */
@@ -1179,10 +1203,16 @@ public final class Phase4NativeEventBridge {
     /** Resolves the effective level name with the JDK properties parser Minecraft uses. */
     public static String resolveWorldName(String gameDirectory) {
         try {
-            Properties properties = new Properties();
             Path serverProperties = Path.of(gameDirectory).resolve("server.properties");
-            try (InputStream input = Files.newInputStream(serverProperties)) {
-                properties.load(input);
+            M3PlayerSessionAuthorization authorization = M3_PLAYER_SESSION_AUTHORIZATION.get();
+            Properties properties;
+            if (authorization != null) {
+                properties = authorization.loadProperties(serverProperties);
+            } else {
+                properties = new Properties();
+                try (InputStream input = Files.newInputStream(serverProperties)) {
+                    properties.load(input);
+                }
             }
             return properties.getProperty("level-name", "world");
         } catch (IOException | IllegalArgumentException error) {
@@ -1520,13 +1550,13 @@ public final class Phase4NativeEventBridge {
     public static void serverStarted(Object server) {
         minecraftServerRuntimeClass(server);
         requireServerLifecycleThread(server);
-        if (Boolean.getBoolean(M3_PLAYER_SESSION_RUNTIME_PROPERTY)) {
-            String propertiesSha256 = requireM3ExpectedServerPropertiesSha256();
-            String bind = requireM3PlayerSessionJavaListener(server);
+        M3PlayerSessionAuthorization authorization = M3_PLAYER_SESSION_AUTHORIZATION.get();
+        if (authorization != null) {
+            String bind = requireM3PlayerSessionJavaListener(server, authorization);
             System.out.printf(
-                    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED bind=%s properties_sha256=%s%n",
+                    "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED bind=%s properties_sha256=%s online_mode=false rcon_listener=disabled query_listener=disabled%n",
                     bind,
-                    propertiesSha256);
+                    authorization.serverPropertiesSha256());
         }
         Object capturedServer = SERVER.get();
         Thread capturedThread = SERVER_THREAD.get();
@@ -1552,7 +1582,8 @@ public final class Phase4NativeEventBridge {
         onServerStarted(server);
     }
 
-    private static String requireM3PlayerSessionJavaListener(Object server) {
+    private static String requireM3PlayerSessionJavaListener(
+            Object server, M3PlayerSessionAuthorization authorization) {
         String runtimeClassName = minecraftServerRuntimeClass(server);
         if (!NAMED_DEDICATED_SERVER_CLASS.equals(runtimeClassName)
                 && !INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(runtimeClassName)) {
@@ -1563,25 +1594,11 @@ public final class Phase4NativeEventBridge {
                 || !"net.fabricmc.loader.impl.launch.knot.KnotClassLoader".equals(knotLoader.getClass().getName())) {
             throw new SecurityException("installed M3 server listener is not owned by the active Fabric Knot loader");
         }
-        String expectedAddressText = System.getProperty(M3_EXPECTED_JAVA_BIND_ADDRESS_PROPERTY);
-        if (expectedAddressText == null || !expectedAddressText.matches("[0-9a-fA-F:.]+")) {
-            throw new SecurityException("installed M3 profile has no literal expected Java bind address");
-        }
-        int expectedPort;
+        // This verifies Vanilla ServerNetworkIo and Vanilla RCON/query state. Fabric mods are trusted
+        // executable code and can create independent sockets outside this listener registry.
         try {
-            expectedPort = Integer.parseInt(System.getProperty(M3_EXPECTED_JAVA_BIND_PORT_PROPERTY, ""));
-        } catch (NumberFormatException error) {
-            throw new SecurityException("installed M3 profile has no valid expected Java server port", error);
-        }
-        if (expectedPort < 1 || expectedPort > 65535) {
-            throw new SecurityException("installed M3 profile expected Java server port is outside 1..65535");
-        }
-
-        try {
-            InetAddress expectedAddress = InetAddress.getByName(expectedAddressText);
-            if (!expectedAddress.isLoopbackAddress()) {
-                throw new SecurityException("installed M3 profile expected Java bind address is not loopback");
-            }
+            verifyM3PlayerSessionMinecraftProperties(server, runtimeClassName, knotLoader, authorization);
+            InetAddress expectedAddress = authorization.expectedBindInetAddress();
             String networkIoMethod = minecraftServerMethodName(
                     runtimeClassName, "getNetworkIo", "method_3787");
             Object networkIo = server.getClass().getMethod(networkIoMethod).invoke(server);
@@ -1622,20 +1639,104 @@ public final class Phase4NativeEventBridge {
                 throw new SecurityException("Minecraft retained an unexpected server listener channel");
             }
             Object localAddress = channel.getClass().getMethod("localAddress").invoke(channel);
-            return requireM3LoopbackBindAddress(localAddress, expectedAddress, expectedPort);
+            return requireM3LoopbackBindAddress(localAddress, expectedAddress, authorization.expectedPort());
         } catch (InvocationTargetException error) {
             throw new IllegalStateException("cannot verify the installed Minecraft listener", error.getCause());
-        } catch (ReflectiveOperationException | IOException error) {
+        } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("cannot verify the installed Minecraft listener", error);
         }
     }
 
-    private static String requireM3ExpectedServerPropertiesSha256() {
-        String expected = System.getProperty(M3_EXPECTED_SERVER_PROPERTIES_SHA256_PROPERTY);
-        if (expected == null || !expected.matches("[0-9a-f]{64}")) {
-            throw new SecurityException("installed M3 profile has no valid server.properties digest");
+    private static void verifyM3PlayerSessionMinecraftProperties(
+            Object server,
+            String serverClassName,
+            ClassLoader knotLoader,
+            M3PlayerSessionAuthorization authorization)
+            throws ReflectiveOperationException {
+        boolean intermediary = INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(serverClassName);
+        String getPropertiesMethod = minecraftServerMethodName(serverClassName, "getProperties", "method_16705");
+        Object properties = server.getClass().getMethod(getPropertiesMethod).invoke(server);
+        String namedPropertiesClass = "net.minecraft.server.dedicated.ServerPropertiesHandler";
+        String intermediaryPropertiesClass = "net.minecraft.class_3806";
+        String propertiesClassName = intermediary ? intermediaryPropertiesClass : namedPropertiesClass;
+        if (properties == null
+                || !propertiesClassName.equals(properties.getClass().getName())
+                || properties.getClass().getClassLoader() != knotLoader) {
+            throw new SecurityException("Minecraft returned an unexpected ServerPropertiesHandler identity");
         }
-        return expected;
+        String serverIp = (String) readMinecraftMappedField(
+                properties,
+                namedPropertiesClass,
+                intermediaryPropertiesClass,
+                "serverIp",
+                "field_16829");
+        int serverPort = (Integer) readMinecraftMappedField(
+                properties,
+                namedPropertiesClass,
+                intermediaryPropertiesClass,
+                "serverPort",
+                "field_16837");
+        boolean onlineMode = (Boolean) readMinecraftMappedField(
+                properties,
+                namedPropertiesClass,
+                intermediaryPropertiesClass,
+                "onlineMode",
+                "field_16813");
+        boolean enableRcon = (Boolean) readMinecraftMappedField(
+                properties,
+                namedPropertiesClass,
+                intermediaryPropertiesClass,
+                "enableRcon",
+                "field_16818");
+        boolean enableQuery = (Boolean) readMinecraftMappedField(
+                properties,
+                namedPropertiesClass,
+                intermediaryPropertiesClass,
+                "enableQuery",
+                "field_16819");
+        if (!authorization.matchesExpectedBindAddress(serverIp)
+                || serverPort != authorization.expectedPort()
+                || onlineMode
+                || enableRcon
+                || enableQuery) {
+            throw new SecurityException(
+                    "Minecraft server properties differ from the immutable installed M3 authorization snapshot");
+        }
+
+        String rconField = intermediary ? "field_13819" : "rconServer";
+        String queryField = intermediary ? "field_13816" : "queryResponseHandler";
+        if (readDeclaredMinecraftField(server, rconField) != null
+                || readDeclaredMinecraftField(server, queryField) != null) {
+            throw new SecurityException("Minecraft started an unauthorized RCON or query listener");
+        }
+    }
+
+    private static Object readMinecraftMappedField(
+            Object target,
+            String namedClass,
+            String intermediaryClass,
+            String namedField,
+            String intermediaryField)
+            throws ReflectiveOperationException {
+        String className = target.getClass().getName();
+        String fieldName;
+        if (namedClass.equals(className)) {
+            fieldName = namedField;
+        } else if (intermediaryClass.equals(className)) {
+            fieldName = intermediaryField;
+        } else {
+            throw new SecurityException("Minecraft runtime class is outside the pinned named/intermediary mappings");
+        }
+        return readDeclaredMinecraftField(target, fieldName);
+    }
+
+    private static Object readDeclaredMinecraftField(Object target, String fieldName)
+            throws ReflectiveOperationException {
+        Field field = target.getClass().getDeclaredField(fieldName);
+        if (!field.trySetAccessible()) {
+            throw new SecurityException("pinned Minecraft runtime field is inaccessible: " + fieldName);
+        }
+        return field.get(target);
     }
 
     static String requireM3LoopbackBindAddress(Object localAddress, InetAddress expectedAddress, int expectedPort) {

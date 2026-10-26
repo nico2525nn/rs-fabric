@@ -5,13 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 final class Phase4NativeEventBridgeTest {
     @Test
@@ -33,6 +40,103 @@ final class Phase4NativeEventBridgeTest {
                 SecurityException.class,
                 () -> Phase4NativeEventBridge.requireM3LoopbackBindAddress(
                         new InetSocketAddress(expected, 25567), expected, 25566));
+    }
+
+    @Test
+    void installedM3PropertiesLoadFromTheAuthorizedSnapshotAfterDiskReplacement(@TempDir Path directory)
+            throws Exception {
+        Path propertiesPath = directory.resolve("server.properties");
+        byte[] authorized =
+                "server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\nenable-rcon=false\nenable-query=false\n"
+                        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        Files.writeString(
+                propertiesPath,
+                "server-ip=0.0.0.0\nserver-port=25566\nonline-mode=false\nenable-rcon=true\nenable-query=true\n",
+                java.nio.charset.StandardCharsets.ISO_8859_1);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(authorized));
+        M3PlayerSessionAuthorization authorization = new M3PlayerSessionAuthorization(
+                "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized);
+
+        Properties loaded = authorization.loadProperties(propertiesPath);
+
+        assertEquals("127.0.0.1", loaded.getProperty("server-ip"));
+        assertEquals("false", loaded.getProperty("enable-rcon"));
+        assertEquals("false", loaded.getProperty("enable-query"));
+        assertThrows(
+                SecurityException.class,
+                () -> authorization.loadProperties(directory.resolve("other/server.properties")));
+    }
+
+    @Test
+    void installedM3PropertiesSnapshotMatchesMinecraftUtf8AndLegacyFallback(@TempDir Path directory)
+            throws Exception {
+        byte[] utf8 = ("level-name=東京\n"
+                        + "server-ip=0:0:0:0:0:0:0:1\n"
+                        + "server-port=25566\n"
+                        + "online-mode=false\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        M3PlayerSessionAuthorization utf8Authorization = new M3PlayerSessionAuthorization(
+                "::1",
+                25566,
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(utf8)),
+                directory.resolve("utf8/server.properties").toString(),
+                utf8);
+        assertEquals("東京", utf8Authorization.loadProperties(directory.resolve("utf8/server.properties"))
+                .getProperty("level-name"));
+
+        byte[] legacyPrefix = "level-name=".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] legacySuffix = (
+                        "\nserver-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] legacy = new byte[legacyPrefix.length + 1 + legacySuffix.length];
+        System.arraycopy(legacyPrefix, 0, legacy, 0, legacyPrefix.length);
+        legacy[legacyPrefix.length] = (byte) 0xff;
+        System.arraycopy(legacySuffix, 0, legacy, legacyPrefix.length + 1, legacySuffix.length);
+        M3PlayerSessionAuthorization legacyAuthorization = new M3PlayerSessionAuthorization(
+                "127.0.0.1",
+                25566,
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(legacy)),
+                directory.resolve("legacy/server.properties").toString(),
+                legacy);
+        assertEquals(
+                "\u00ff",
+                legacyAuthorization.loadProperties(directory.resolve("legacy/server.properties"))
+                        .getProperty("level-name"));
+    }
+
+    @Test
+    void installedM3AuthorizationCannotBeDisabledByChangingTheJvmProperty(@TempDir Path directory)
+            throws Exception {
+        Field field = Phase4NativeEventBridge.class.getDeclaredField("M3_PLAYER_SESSION_AUTHORIZATION");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        AtomicReference<M3PlayerSessionAuthorization> state =
+                (AtomicReference<M3PlayerSessionAuthorization>) field.get(null);
+        M3PlayerSessionAuthorization previous = state.getAndSet(null);
+        String previousProperty = System.getProperty("rsfabric.m3.playerSessionRuntime");
+        Path propertiesPath = directory.resolve("server.properties");
+        byte[] authorized =
+                "server-ip=127.0.0.1\nserver-port=25566\nonline-mode=false\n".getBytes(
+                        java.nio.charset.StandardCharsets.ISO_8859_1);
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(authorized));
+        try {
+            Phase4NativeEventBridge.authorizeM3PlayerSessionRuntime(
+                    "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized);
+            System.setProperty("rsfabric.m3.playerSessionRuntime", "false");
+
+            assertTrue(Phase4NativeEventBridge.isInstalledM3PlayerSessionRuntime());
+            assertThrows(
+                    SecurityException.class,
+                    () -> Phase4NativeEventBridge.authorizeM3PlayerSessionRuntime(
+                            "127.0.0.1", 25566, digest, propertiesPath.toString(), authorized));
+        } finally {
+            state.set(previous);
+            if (previousProperty == null) {
+                System.clearProperty("rsfabric.m3.playerSessionRuntime");
+            } else {
+                System.setProperty("rsfabric.m3.playerSessionRuntime", previousProperty);
+            }
+        }
     }
 
     @Test

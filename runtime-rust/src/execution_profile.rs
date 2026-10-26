@@ -451,6 +451,7 @@ pub(crate) struct M3EmbeddedFabricLaunch {
     pub(crate) expected_server_bind_address: String,
     pub(crate) expected_server_port: u16,
     pub(crate) expected_server_properties_sha256: String,
+    pub(crate) authorized_server_properties_input: Vec<u8>,
     pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
 }
 
@@ -873,6 +874,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
         expected_server_bind_address,
         expected_server_port,
         expected_server_properties_sha256,
+        authorized_server_properties_input: resolved.authorized_server_properties_input,
         lifetime: M3EmbeddedFabricLaunchLifetime {
             _artifact_snapshot: artifact_snapshot,
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
@@ -880,7 +882,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
     })
 }
 
-fn validate_m3_player_session_server_properties(
+pub(crate) fn validate_m3_player_session_server_properties(
     properties_bytes: &[u8],
 ) -> Result<(String, u16), String> {
     let properties = parse_properties(properties_bytes)?;
