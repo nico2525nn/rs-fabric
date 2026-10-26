@@ -26,6 +26,9 @@ read_compressed_nbt = smoke_module.read_compressed_nbt
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
 m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
+m3_requires_pristine_no_receipt_startup_assertion = (
+    smoke_module.m3_requires_pristine_no_receipt_startup_assertion
+)
 m3_nondurable_rust_owner_expected_receipt = smoke_module.m3_nondurable_rust_owner_expected_receipt
 m3_nondurable_rust_world_time_java_owner_participant_matches = (
     smoke_module.m3_nondurable_rust_world_time_java_owner_participant_matches
@@ -720,6 +723,23 @@ class M3DurableHotbarSelectionTest(unittest.TestCase):
 
 
 class SmokeModeSelectionTest(unittest.TestCase):
+    def test_pristine_no_receipt_assertion_excludes_persisted_receipt_restarts(self):
+        self.assertTrue(
+            m3_requires_pristine_no_receipt_startup_assertion(
+                "m3-tick-gate", True, False, False, False
+            )
+        )
+        self.assertFalse(
+            m3_requires_pristine_no_receipt_startup_assertion(
+                "m3-tick-gate", True, False, True, False
+            )
+        )
+        self.assertFalse(
+            m3_requires_pristine_no_receipt_startup_assertion(
+                "m3-tick-gate", True, False, False, True
+            )
+        )
+
     def test_cross_target_client_sequence_summary_matches_success_or_fenced_failure(self):
         primary = (31, 70, -64)
         secondary = (31, 70, -63)

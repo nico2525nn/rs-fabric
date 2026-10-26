@@ -982,6 +982,23 @@ def m3_nondurable_rust_world_time_startup_evidence(lines, prior_owner, expected_
     return matches[0]
 
 
+def m3_requires_pristine_no_receipt_startup_assertion(
+    mode,
+    rust_world_time_domain,
+    durable_player_action_enabled,
+    nondurable_rust_owner_restart,
+    nondurable_java_owner_restart,
+):
+    """Apply the pristine startup assertion only to scenarios without a saved receipt."""
+    return (
+        mode == "m3-tick-gate"
+        and rust_world_time_domain
+        and not durable_player_action_enabled
+        and not nondurable_rust_owner_restart
+        and not nondurable_java_owner_restart
+    )
+
+
 def m3_nondurable_rust_world_time_participant_matches(participant_data, expected_receipt):
     if (
         not isinstance(participant_data, dict)
@@ -11212,10 +11229,12 @@ def launch_scenario(
                         "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
                         f"{rust_clock and rust_clock.groups()}"
                     )
-            if (
-                mode == "m3-tick-gate"
-                and rust_world_time_domain
-                and not durable_player_action_enabled
+            if m3_requires_pristine_no_receipt_startup_assertion(
+                mode,
+                rust_world_time_domain,
+                durable_player_action_enabled,
+                m3_rust_world_time_nondurable_rust_owner_restart,
+                m3_rust_world_time_nondurable_java_owner_restart,
             ):
                 empty_startup = (
                     "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED owner=unknown "
