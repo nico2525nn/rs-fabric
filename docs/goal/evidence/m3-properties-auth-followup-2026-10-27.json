@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "capturedAtUtc": "2026-10-26T22:09:43Z",
+  "capturedAtUtc": "2026-10-26T22:19:02Z",
   "pr": 206,
   "repositoryVisibility": "private",
   "branch": "goal/m3-production-player-profile",
-  "reviewedProductCommit": "e1dbb8a2914767afa6b3a8ef5e1b6d9c6d541915",
-  "reviewedProductTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
-  "rustAndGradleVerificationCommit": "e1dbb8a2914767afa6b3a8ef5e1b6d9c6d541915",
-  "rustAndGradleVerificationTree": "c2df1543b55c4b2c9c954d09fc8efdc5c9892a0c",
-  "changesAfterRustAndGradleVerification": "The exact product commit/tree recorded here was built and tested. A following commit updates only STATUS, VERIFICATION, evidence JSON, the JUnit inventory, and the PR description.",
+  "reviewedProductCommit": "abbced4a484348e407cfa3ab43103f50c2ad118c",
+  "reviewedProductTree": "7e90514d37abb6ece47479c998befe3ae972dafe",
+  "rustAndGradleVerificationCommit": "c1d47102049aa9111d06283f7da396ca2cc4efa7",
+  "rustAndGradleVerificationTree": "43616c88e5ca3904403f2f6d9bbc9a25bcf40411",
+  "changesAfterRustAndGradleVerification": "Commit abbced4a484348e407cfa3ab43103f50c2ad118c binds M3 pre-bind authorization to pinned SHA-256 values for the reviewed frontend Mod and Java bridge, repeats those checks on the immutable launch snapshot, and adds a valid compiled no-op Mixin regression that fails before JVM creation and proves the external listener port remains available. No Java or Gradle source changed. The clean Gradle rebuild regenerated the pinned frontend and bridge artifacts byte-for-byte. Updated Rust suites, M3 real-server smoke, standalone Full Java smoke, and ordinary Full Java selector smoke were run locally.",
   "baseMainCommit": "93302cc133c0a1d948178968be5011ffac67712c",
   "actions": "not run; verification was performed locally on the internal disk",
   "correctedFindings": [
@@ -404,7 +404,7 @@
     "The network guarantee covers the one vanilla Minecraft ServerNetworkIo listener plus vanilla RCON/query being disabled. Java mods are trusted executable code and may open their own sockets; no process-wide firewall, network namespace, or arbitrary-mod socket isolation is claimed.",
     "This evidence covers one offline Protocol 763 Valence test client and the pinned Minecraft 1.20.1/Fabric Loader 0.19.5 environment. It does not prove official Mojang account authentication, arbitrary Mod/Create compatibility, Rust world mutation, M3 Exit, or M4-M12 acceptance."
   ],
-  "prStatus": "Private PR #206 remains OPEN and Draft. Reviews of superseded head 76c40cf99baa0d5b22d2489692d4cada3d2b9355 do not approve the current source-and-evidence head; both independent reviewers must re-review the same final pushed head with zero actionable findings and the required minimum score.",
+  "prStatus": "Private PR #206 remains OPEN and Draft. Independent reviews of superseded head d5f7bc655fc735f5001fe89451c0483dfd52041c found evidence-provenance and STATUS timestamp findings; this follow-up corrects them. The resulting pushed head requires two fresh independent reviews with zero actionable findings and the required minimum score.",
   "previousInstalledMinecraftSmoke": {
     "result": "passed",
     "runId": "5fafcc0272624420ae08d64fba251788",
@@ -985,5 +985,35 @@
         "fixtureRemoved": true
       }
     }
+  },
+  "recordScope": "The top-level reviewedProductCommit, rustAndGradleVerificationCommit, verification, and installedMinecraftSmoke fields preserve the earlier pinned-artifact/no-op-Mixin checkpoint. The latest bridge-classpath shadow correction and its exact-source tests/live runs are recorded under pinnedArtifactFollowup.bridgeClasspathShadowCorrection. rawVerificationLogs is the combined inventory for both checkpoints.",
+  "reviewHeadAudit": {
+    "supersededHead": "d5f7bc655fc735f5001fe89451c0483dfd52041c",
+    "supersededTree": "5179d3197f3f5d58d37d91fca6e9c4eef313d273",
+    "reviews": [
+      {
+        "score": 6,
+        "actionableFindings": [
+          {
+            "severity": "P2",
+            "summary": "Top-level product/verification commit identities did not match the older top-level Rust/Gradle verification and installed-Minecraft evidence; current e1db evidence was separately nested."
+          },
+          {
+            "severity": "P3",
+            "summary": "STATUS.md Updated timestamp was stale."
+          }
+        ]
+      },
+      {
+        "score": 8,
+        "actionableFindings": [
+          {
+            "severity": "P3",
+            "summary": "STATUS.md Updated timestamp was stale."
+          }
+        ]
+      }
+    ],
+    "disposition": "Do not merge; restore the historical top-level provenance, keep the current e1db correction explicitly nested, update STATUS timestamp, and request both fresh exact-head reviews."
   }
 }
