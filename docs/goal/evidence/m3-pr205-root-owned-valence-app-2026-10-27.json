@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "scope": "Root-owned Valence App for the bounded M3 player transport profile",
+  "verified_at_utc": "2026-10-26T17:54:59Z",
+  "base_commit": "d2c5ef99e8aa30243c4c63dc5ae642653b0f9308",
+  "source_commit": "e8bfd2b8c79d251b04c452fae33a0a7e01c96e80",
+  "source_tree": "dfcffc119c631b622200930ff64093e705367ab5",
+  "source_changes": [
+    "runtime-rust/src/main.rs creates the single runtime App before selecting its profile and passes it to m3_player_transport::run_on_app.",
+    "The M3 profile installs only ServerPlugin, EventLoopPlugin, and NetworkPlugin; it rejects an app with any of those profiles already installed, including DefaultPlugins through its ServerPlugin.",
+    "The explicit pre-server-start failure check remains before transport plugin registration, so the failure path does not bind the Rust transport listener."
+  ],
+  "plans": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7f909db79d",
+    "MASTER_PLAN.md_and_user_PLAN2.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false
+  },
+  "verification": {
+    "cargo_fmt": "passed",
+    "rust_default": {
+      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml",
+      "library_passed": 307,
+      "library_ignored": 1,
+      "binary_passed": 4,
+      "cli_gate_passed": 1,
+      "doctest_passed": 1
+    },
+    "rust_jvm_callback": {
+      "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/phase4-cargo-target TMPDIR=/home/nico/dev/rs-fabric-cache/tmp cargo test --manifest-path runtime-rust/Cargo.toml --features jvm-callback",
+      "library_passed": 345,
+      "library_ignored": 1,
+      "binary_passed": 15,
+      "doctest_passed": 1
+    },
+    "gradle_junit": {
+      "suites": 54,
+      "tests": 376,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "junit_xml_directory": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/junit-xml"
+    },
+    "real_minecraft_integration": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-player-session",
+      "environment": {
+        "minecraft": "1.20.1",
+        "fabric_loader": "0.19.5",
+        "java": "17",
+        "client": "offline Valence Protocol 763 test client; not the official Mojang client"
+      },
+      "outcome": "passed",
+      "tick_grants": 335,
+      "java_acknowledgements": 335,
+      "durable_revision": 335,
+      "authenticated_java_player_sessions": 1,
+      "rust_packets_to_java": 3,
+      "java_packets_to_rust": 2797,
+      "save_stop": "all dimensions saved; exact server stop callback completed"
+    }
+  },
+  "artifacts": {
+    "directory": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence",
+    "integration_log": {
+      "path": "m3-rust-player-session-2026-10-27.log",
+      "bytes": 127735,
+      "sha256": "f40a35ee55c395194d65b1c49921c91cc570a03c138618fecfcec10ecd70c8aa"
+    },
+    "phase2_observations": {
+      "path": "phase2-observations.json",
+      "bytes": 1475524,
+      "sha256": "c87a9eadc65fb0dc06852e68fd6f5fecb3e5162f5b46f712cbb1c48ceffeb0b6"
+    },
+    "embedded_runtime_config": {
+      "path": "embedded-runtime.json",
+      "bytes": 23415,
+      "sha256": "edfc5dc9d0fed676e10e5643c8caf2cc77403947aa2e04c3ac7a74373394b5a3"
+    }
+  },
+  "cleanup": {
+    "cargo_clean_reported_removed": "4777 files / 4.3 GiB",
+    "worktree_gradle_build_cache_removed": true,
+    "worktree_generated_build_and_empty_log_removed": true,
+    "disk_free_before_after": "24 GiB -> 27 GiB on internal NVMe",
+    "stale_worktree_entries": 0,
+    "other_worktrees_removed": 0,
+    "ledger_path": "/home/nico/dev/rs-fabric-cache/goal-m3-runtime-transport/evidence/cleanup-2026-10-27.json",
+    "ledger_sha256": "9f4ccf7c743fd8d44f28153eb3f73760bb01afa695d2f15f571cd3e45268ea34"
+  },
+  "limits": [
+    "The M3 transport profile is opt-in test coverage and remains transport-only.",
+    "Java remains the physical Minecraft world/player save writer.",
+    "Ordinary launch selection remains Full Java; B-M3 and M3 Exit remain open.",
+    "This evidence does not establish official-client behavior, broad Mod compatibility, Rust Only, ordinary Hybrid, or any M4-M12 acceptance."
+  ]
+}
