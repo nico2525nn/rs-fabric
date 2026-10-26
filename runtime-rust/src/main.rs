@@ -122,12 +122,17 @@ fn main() {
         std::process::exit(1);
     });
 
+    // The root runtime owns the one Valence application. Individual runtime
+    // profiles add only the plugins and systems that match their authority.
+    let mut app = App::new();
+
     #[cfg(feature = "jvm-callback")]
     if let (Some(runtime), Some(harness)) = (java_callback.as_ref(), phase4_harness.as_ref()) {
         if harness.mode == Phase4SmokeMode::M3RustPlayerSession {
             let config = m3_player_session_config
                 .expect("M3 player-session settings were validated before JVM startup");
-            if let Err(error) = rs_fabric_runtime::m3_player_transport::run(
+            if let Err(error) = rs_fabric_runtime::m3_player_transport::run_on_app(
+                &mut app,
                 runtime,
                 config.network,
                 config.failure_injection,
@@ -148,7 +153,6 @@ fn main() {
     }
 
     let network = network_settings();
-    let mut app = App::new();
     app.insert_resource(network)
         .insert_resource(PumpkinChunkWorker::default())
         .add_plugins(DefaultPlugins);
