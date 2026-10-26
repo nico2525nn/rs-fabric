@@ -759,10 +759,32 @@ public final class M3PlayerSessionBridge {
             int maxUpdateDepth) {
         boolean durableCommitEnabled = Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
         boolean writeGuardInstalled = FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled();
+        MinecraftServer server = candidateWorld instanceof ServerWorld serverWorld
+                ? serverWorld.getServer()
+                : boundServer;
+        if (candidateWorld instanceof ServerWorld) {
+            if (server == null) {
+                if (writeGuardInstalled) {
+                    rejectPlayerActionWriteIntent(boundServer, "server-world-write-has-no-live-server");
+                    return false;
+                }
+            } else if (writeGuardInstalled && !server.isOnThread()) {
+                rejectPlayerActionWriteIntent(server, "server-world-write-arrived-off-server-thread");
+                return false;
+            }
+            if (writeGuardInstalled && boundServer != null && boundServer != server) {
+                rejectPlayerActionWriteIntent(server, "server-world-write-crossed-session-server");
+                return false;
+            }
+        }
         if (!durableCommitEnabled) {
             if (pendingRustPlayerActionMutationActive
                     || (pendingActionWriteIntent != null && pendingActionBlockWriteIntent != null)) {
-                rejectPlayerActionWriteIntent(boundServer, "durable-player-action-disabled-during-active-write");
+                rejectPlayerActionWriteIntent(server, "durable-player-action-disabled-during-active-write");
+                return false;
+            }
+            if (!prepareTrackedRustCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
+                rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-write-could-not-be-transferred");
                 return false;
             }
             return true;
@@ -773,7 +795,6 @@ public final class M3PlayerSessionBridge {
         }
         M3PlayerActionTransaction transaction = pendingActionWriteIntent;
         M3PlayerActionBlockWriteIntent writeIntent = pendingActionBlockWriteIntent;
-        MinecraftServer server = boundServer;
         M3PlayerActionTransaction activeMutation = pendingActionCommit;
         if (pendingRustPlayerActionMutationActive
                 && activeMutation != null
@@ -788,14 +809,7 @@ public final class M3PlayerSessionBridge {
                 || server == null
                 || writeIntent.route(candidateWorld, position)
                         == M3PlayerActionBlockWriteIntent.Route.PASS_THROUGH_JAVA_OWNED) {
-            if (durableCommitEnabled
-                    && server != null
-                    && candidateWorld == server.getOverworld()
-                    && position != null
-                    && nextState != null
-                    && M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)
-                    && !M3WorldCommitPersistentState.prepareTrackedCellForJavaOwnedWrite(
-                            server, position, nextState)) {
+            if (!prepareTrackedRustCellForJavaOwnedWrite(server, candidateWorld, position, nextState)) {
                 rejectPlayerActionWriteIntent(server, "tracked-rust-cell-java-write-could-not-be-transferred");
                 return false;
             }
@@ -983,6 +997,34 @@ public final class M3PlayerSessionBridge {
                             : M3WorldProjectionGuard.Phase.VANILLA_BREAK);
         }
         return true;
+    }
+
+    private static boolean prepareTrackedRustCellForJavaOwnedWrite(
+            MinecraftServer server, World candidateWorld, BlockPos position, BlockState nextState) {
+        if (server == null) {
+            return !(candidateWorld instanceof ServerWorld)
+                    || !FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled();
+        }
+        if (candidateWorld != server.getOverworld() || position == null || nextState == null) {
+            return true;
+        }
+        if (!server.isOnThread()) {
+            return false;
+        }
+        try {
+            if (!M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)) {
+                return true;
+            }
+            return M3WorldCommitPersistentState.prepareTrackedCellForJavaOwnedWrite(server, position, nextState);
+        } catch (RuntimeException | LinkageError error) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TRACKED_CELL_JAVA_HANDOFF_FAILED position=%d,%d,%d cause=%s%n",
+                    position.getX(),
+                    position.getY(),
+                    position.getZ(),
+                    error.getClass().getName());
+            return false;
+        }
     }
 
     /**

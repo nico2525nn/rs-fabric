@@ -22,6 +22,11 @@ public final class Phase4NativeEventBridge {
     private static final int MAX_CREATE_STRESS_CONTRIBUTIONS = 262_144;
     /** JNI returns 0 for a valid non-durable commit path and a negative value for rejection. */
     private static final long M3_PLAYER_ACTION_WORLD_COMMIT_REJECTED = -1L;
+    private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommit";
+    /** Allows revision-only recovery after Rust ownership is handed back to Java. */
+    private static final String M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY =
+            "rsfabric.m3.playerActionDurableCommitRecovery";
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
@@ -206,6 +211,10 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
 
+    private static native boolean nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(Object server);
+
+    private static native String nativeM3WorldId(Object server);
+
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
@@ -245,9 +254,45 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeValidateM3WorldTimeState(
             Object server, long sequence, String dimension, long observedGameTime, long observedDayTime);
+    private static native String nativeM3StartupWorldId(Object server);
+    private static native boolean nativeRejectM3StartupWorldIdentity(Object server);
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    /** Returns the active Rust authority's world identity for startup participant validation. */
+    public static String m3WorldId(Object server) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+            return "";
+        }
+        String worldId = nativeM3WorldId(server);
+        return canonicalUuid(worldId) ? worldId : "";
+    }
+
+    /** Returns the pinned Rust world identity before Minecraft loads any world data. */
+    public static String m3StartupWorldId(Object server) {
+        if (!m3TickGateEnabled()
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped) {
+            return "";
+        }
+        String worldId = nativeM3StartupWorldId(server);
+        return canonicalUuid(worldId) ? worldId : "";
+    }
+
+    /** Reports a pre-world-load identity rejection to the Rust runtime supervisor. */
+    public static boolean rejectM3StartupWorldIdentity(Object server) {
+        if (!m3TickGateEnabled()
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped) {
+            return false;
+        }
+        return nativeRejectM3StartupWorldIdentity(server);
     }
 
     public static String authorizeM3WorldTimeCallbackWrite(
@@ -918,12 +963,49 @@ public final class Phase4NativeEventBridge {
 
     /** Restores only the durable revision after the Java persistence participant owns world writes. */
     public static boolean restoreM3JavaOwnedWorldCommitBaseline(Object server, String encodedReceipt) {
-        return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
-                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+        return javaOwnedWorldCommitBaselineRestoreAllowed(
+                        m3TickGateEnabled(),
+                        m3WorldCommitParticipantAuthorityEnabled(),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
                 && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, true);
+    }
+
+    static boolean javaOwnedWorldCommitBaselineRestoreAllowed(
+            boolean tickGateEnabled,
+            boolean participantAuthorityEnabled,
+            boolean durableCommitPolicyEnabled,
+            boolean durableCommitRecoveryEnabled) {
+        return tickGateEnabled
+                && ((participantAuthorityEnabled && durableCommitPolicyEnabled)
+                        || durableCommitRecoveryEnabled);
+    }
+
+    static boolean javaWorldTimeStartupCheckpointDiscardAllowed(
+            boolean tickGateEnabled,
+            boolean javaWorldAuthority,
+            boolean rustWorldTime,
+            boolean durableCommitPolicyEnabled,
+            boolean durableCommitRecoveryEnabled) {
+        return tickGateEnabled
+                && javaWorldAuthority
+                && rustWorldTime
+                && !durableCommitPolicyEnabled
+                && !durableCommitRecoveryEnabled;
+    }
+
+    /** Confirms the new non-durable Rust-time gate has no restored block authority before Java takes over. */
+    public static boolean canDiscardM3WorldAuthorityCheckpointAtStartup(Object server) {
+        return javaWorldTimeStartupCheckpointDiscardAllowed(
+                        m3TickGateEnabled(),
+                        Boolean.getBoolean("rsfabric.m3.javaWorldAuthority"),
+                        Boolean.getBoolean("rsfabric.m3.rustWorldTime"),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY),
+                        Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY))
+                && requireLiveServerThread() == server
+                && nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(server);
     }
 
     /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */
@@ -962,23 +1044,26 @@ public final class Phase4NativeEventBridge {
         return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
     }
 
-    /** Returns Rust-decoded checkpoint cell states for Java's live-world consistency check. */
+    /** Returns Rust-decoded checkpoint cells for startup receipt validation and live-world checks. */
     public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
         if (!m3TickGateEnabled()
-                || !m3WorldCommitParticipantAuthorityEnabled()
-                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
-                || requireLiveServerThread() != server
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped
                 || !canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)) {
             return "";
         }
         return nativeDescribeM3WorldAuthorityCheckpointCells(server, encodedCheckpoint);
     }
 
-    /** Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint. */
+    /**
+     * Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint.
+     * This downgrade remains available when durable player-action commits are disabled so persisted Rust
+     * ownership can be safely transferred to Java before a write.
+     */
     public static boolean invalidateM3WorldAuthorityCheckpoint(Object server) {
         return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
-                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && requireLiveServerThread() == server
                 && nativeInvalidateM3WorldAuthorityCheckpoint(server);
     }

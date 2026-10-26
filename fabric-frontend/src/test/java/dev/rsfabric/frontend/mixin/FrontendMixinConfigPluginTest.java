@@ -98,27 +98,67 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
-    void m3DurablePlayerActionWorldWriteGuardIsAbsentUnlessItsDedicatedPropertyIsEnabled() {
-        String property = "rsfabric.m3.playerActionDurableCommit";
-        String previousValue = System.getProperty(property);
+    void m3PlayerActionWorldWriteGuardIsAbsentOutsideM3WriteAuthorityModes() {
+        String durableProperty = "rsfabric.m3.playerActionDurableCommit";
+        String tickGateProperty = "rsfabric.m3.tickGate";
+        String previousDurableValue = System.getProperty(durableProperty);
+        String previousTickGateValue = System.getProperty(tickGateProperty);
         FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
         String target = "net.minecraft.world.World";
         String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
 
         try {
-            System.clearProperty(property);
+            System.clearProperty(durableProperty);
+            System.clearProperty(tickGateProperty);
             plugin.onLoad("dev.rsfabric.frontend.mixin");
             assertFalse(plugin.shouldApplyMixin(target, guardMixin));
             assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
 
-            System.setProperty(property, "true");
+            System.setProperty(durableProperty, "true");
             assertFalse(plugin.shouldApplyMixin(target, guardMixin));
             assertFalse(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
         } finally {
-            if (previousValue == null) {
-                System.clearProperty(property);
+            if (previousDurableValue == null) {
+                System.clearProperty(durableProperty);
             } else {
-                System.setProperty(property, previousValue);
+                System.setProperty(durableProperty, previousDurableValue);
+            }
+            if (previousTickGateValue == null) {
+                System.clearProperty(tickGateProperty);
+            } else {
+                System.setProperty(tickGateProperty, previousTickGateValue);
+            }
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
+    void m3WorldTickGateAlsoInstallsTheFailClosedPlayerActionWriteGuard() {
+        String durableProperty = "rsfabric.m3.playerActionDurableCommit";
+        String tickGateProperty = "rsfabric.m3.tickGate";
+        String previousDurableValue = System.getProperty(durableProperty);
+        String previousTickGateValue = System.getProperty(tickGateProperty);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String target = "net.minecraft.world.World";
+        String guardMixin = "dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixin";
+
+        try {
+            System.clearProperty(durableProperty);
+            System.setProperty(tickGateProperty, "true");
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+
+            assertTrue(plugin.shouldApplyMixin(target, guardMixin));
+            assertTrue(FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled());
+        } finally {
+            if (previousDurableValue == null) {
+                System.clearProperty(durableProperty);
+            } else {
+                System.setProperty(durableProperty, previousDurableValue);
+            }
+            if (previousTickGateValue == null) {
+                System.clearProperty(tickGateProperty);
+            } else {
+                System.setProperty(tickGateProperty, previousTickGateValue);
             }
             plugin.onLoad("dev.rsfabric.frontend.mixin");
         }

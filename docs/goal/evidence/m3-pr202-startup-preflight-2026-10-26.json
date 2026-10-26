@@ -1,0 +1,244 @@
+{
+  "architecture_authority": {
+    "MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "normal_selector_changed": false,
+    "physical_region_writer_changed": false,
+    "plan_content_changed": false,
+    "root_PLAN2.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "generated_at_utc": "2026-10-26T16:25:50Z",
+  "local_verification": {
+    "commit_patch_hygiene": {
+      "command": [
+        "git",
+        "show",
+        "--check",
+        "HEAD"
+      ],
+      "finished_utc": "2026-10-26T16:24:30.208751+00:00",
+      "log_bytes": 227,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/commit_patch_hygiene-exact.log",
+      "log_sha256": "83b0a7ba92857a9720e3839d3000fa944fcb88df7b9bc016f78c43a846626350",
+      "returncode": 0,
+      "started_utc": "2026-10-26T16:24:30.188008+00:00"
+    },
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/.gradle/jdks/eclipse_adoptium-17-amd64-linux.2 clean test build",
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "junit_archive": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/junit-xml-exact-final",
+      "junit_manifest": "docs/goal/evidence/m3-pr202-startup-preflight-junit-manifest-2026-10-26.json",
+      "junit_manifest_sha256": "ab8309fea2de88fec0d23dab3643ce16994ab9d8708438c9e9e926cfc6886152",
+      "junit_xml_bytes": 83495,
+      "log": {
+        "bytes": 6771,
+        "captured_at_utc": "2026-10-26T16:08:39.170099Z",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/gradle-clean-test-build-exact.log",
+        "sha256": "2f69e0073fccb4f513950c2edcc66123446b0a21f0d7ba747ff6c6081e8291c1"
+      },
+      "skipped": 0,
+      "suites": 54,
+      "tests": 376
+    },
+    "postcommit_check_manifest": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/postcommit-local-verification-status.json",
+      "sha256": "a917210d26317010eec623f0fdfe931a7e4b1946ea39ebbb361a82259fca8c2f"
+    },
+    "python_compile": {
+      "command": [
+        "python3",
+        "-m",
+        "py_compile",
+        "scripts/phase4-smoke.py",
+        "scripts/test_phase4_smoke.py"
+      ],
+      "finished_utc": "2026-10-26T16:24:29.970298+00:00",
+      "log_bytes": 0,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/python_compile-exact.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "returncode": 0,
+      "started_utc": "2026-10-26T16:24:29.714656+00:00"
+    },
+    "python_phase4": {
+      "command": "python3 -u scripts/test_phase4_smoke.py",
+      "exit_code": 0,
+      "log": {
+        "command": [
+          "python3",
+          "-u",
+          "scripts/test_phase4_smoke.py"
+        ],
+        "finished_utc": "2026-10-26T16:24:30.187962+00:00",
+        "log_bytes": 758,
+        "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/python_phase4-exact.log",
+        "log_sha256": "1ac19a655410d4c5492c8bae2668e03eafcdc51ea05490444200e0656a73cec9",
+        "returncode": 0,
+        "started_utc": "2026-10-26T16:24:29.970350+00:00"
+      },
+      "tests_passed": 166
+    },
+    "rust_default": {
+      "binary_passed": 4,
+      "cli_integration_passed": 1,
+      "command": "cargo test --locked -p rs-fabric-runtime",
+      "doctest_passed": 1,
+      "existing_ignored_library_tests": 1,
+      "exit_code": 0,
+      "library": {
+        "failed": 0,
+        "ignored": 1,
+        "passed": 307
+      },
+      "run_log": {
+        "bytes": 188088,
+        "captured_at_utc": "2026-10-26T16:18:40.090314Z",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified.log",
+        "sha256": "7b85d2383082cdb8ff43e6c4bca32523db705f6dcc9b5e498a7acd10cb130f41"
+      }
+    },
+    "rust_format": {
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "finished_utc": "2026-10-26T16:24:29.714591+00:00",
+      "log_bytes": 0,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/rust_format-exact.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "returncode": 0,
+      "started_utc": "2026-10-26T16:24:29.252147+00:00"
+    },
+    "rust_jvm_callback": {
+      "binary_passed": 15,
+      "command": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "doctest_passed": 1,
+      "existing_ignored_library_tests": 1,
+      "exit_code": 0,
+      "library": {
+        "failed": 0,
+        "ignored": 1,
+        "passed": 343
+      },
+      "run_log": {
+        "bytes": 188088,
+        "captured_at_utc": "2026-10-26T16:18:40.090314Z",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified.log",
+        "sha256": "7b85d2383082cdb8ff43e6c4bca32523db705f6dcc9b5e498a7acd10cb130f41"
+      }
+    },
+    "working_tree_patch_hygiene": {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "finished_utc": "2026-10-26T16:24:30.212170+00:00",
+      "log_bytes": 0,
+      "log_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/working_tree_patch_hygiene-exact.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "returncode": 0,
+      "started_utc": "2026-10-26T16:24:30.208787+00:00"
+    }
+  },
+  "minecraft": {
+    "cache_and_tmp_root": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight",
+    "client": "offline Valence Protocol 763 test client; not the official Mojang client",
+    "expected_minecraft_startup_error": "Both scenarios deliberately fail the embedded Java startup before loading a world. The outer Phase 4 runner returns exit 0 only after checking the exact rejection, vanilla cleanup, session reacquisition, unchanged file digests, and stop callback markers. The inner PHASE4_SMOKE_FAILED line is the expected supervisor report for the rejected startup, not a passing product startup.",
+    "external_disk_used": false,
+    "fabric_api": "0.92.12+1.20.1",
+    "fabric_loader": "0.19.5",
+    "gradle_java": "25",
+    "java_runtime": "17.0.20.1",
+    "large_tmp_output_used": false,
+    "scenarios": [
+      {
+        "checkpoint_checksum_corrupt": true,
+        "command": "python3 -u scripts/phase4-smoke.py --m3-corrupt-authority-checkpoint-startup",
+        "exit_code": 0,
+        "fabric_server_stopped_callback_complete": true,
+        "finished_utc": "2026-10-26T16:18:40.095498+00:00",
+        "fixture_data_version_preserved": "3465",
+        "log": {
+          "bytes": 188088,
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified.log",
+          "sha256": "7b85d2383082cdb8ff43e6c4bca32523db705f6dcc9b5e498a7acd10cb130f41"
+        },
+        "name": "corrupt_rust_authority_checkpoint_with_pending_wal_rejected_before_recovery",
+        "participant_sha256": "88fbbaf860c274085699a11bc52d6b218a9a4ecf7868114f0123c7973ab6220d",
+        "participant_unchanged": true,
+        "pending_wal_present": true,
+        "region_sha256": "4479e951bd9f72967fa5619bbd6fc8de65ccd4054d96c7a44b4c790b5634b6c7",
+        "region_unchanged": true,
+        "rejected_before_world_load_wal_recovery_or_first_tick": true,
+        "runtime_failure_reported": true,
+        "same_jvm_same_world_session_reacquired_after_vanilla_cleanup": true,
+        "started_utc": "2026-10-26T16:14:58.462558+00:00",
+        "status_record_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-corrupt-checkpoint-exitverified-status.json",
+        "status_record_sha256": "734870895697383984eea23ad60398d18144da66cb1aef69234620178e016cb3",
+        "verification_marker": "M3_CORRUPT_CHECKPOINT_STARTUP_REJECTION_VERIFIED world_id=412baabb-6bac-4363-84b6-a1083c32b39f pending_wal_present=true checksum_corrupt=true rejected_before_wal_recovery=true first_tick=false participant_unchanged=true region_unchanged=true same_jvm_session_reacquired=true participant_sha256=88fbbaf860c274085699a11bc52d6b218a9a4ecf7868114f0123c7973ab6220d region_sha256=4479e951bd9f72967fa5619bbd6fc8de65ccd4054d96c7a44b4c790b5634b6c7",
+        "world_id": "412baabb-6bac-4363-84b6-a1083c32b39f"
+      },
+      {
+        "active_world_id": "fc84ba4c-67a1-4e83-9c60-2ac663492784",
+        "command": "python3 -u scripts/phase4-smoke.py --m3-foreign-world-identity-startup",
+        "exit_code": 0,
+        "fabric_server_stopped_callback_complete": true,
+        "finished_utc": "2026-10-26T16:22:23.190484+00:00",
+        "log": {
+          "bytes": 187226,
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-foreign-world-identity-exitverified.log",
+          "sha256": "818b153aff1563af70cbf49672db822277e8017a81e626594ba34b656f037481"
+        },
+        "name": "foreign_rust_world_identity_rejected_before_world_load",
+        "participant_sha256": "a54344f8c5f92ba69a47e6853257076f271a3207526fc3de9829256e0564d47c",
+        "participant_unchanged": true,
+        "region_sha256": "b61c79e2006ccd35ecbcf058835f93b590b7b0a3578125b3ab2840cc6a0ccf5d",
+        "region_unchanged": true,
+        "rejected_before_reconciliation_or_first_tick": true,
+        "same_jvm_same_world_session_reacquired_after_vanilla_cleanup": true,
+        "saved_world_id": "64f22fc8-be81-44d2-842b-fbc5321e2acd",
+        "started_utc": "2026-10-26T16:18:40.095953+00:00",
+        "status_record_path": "/home/nico/dev/rs-fabric-cache/goal-m3-pr202-shutdown-preflight/m3-foreign-world-identity-exitverified-status.json",
+        "status_record_sha256": "0edf292ea8955039a6912c4d8862261d8492f5fcb887b3ff21626b84612a4e48",
+        "verification_marker": "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED saved_world_id=64f22fc8-be81-44d2-842b-fbc5321e2acd active_world_id=fc84ba4c-67a1-4e83-9c60-2ac663492784 rejected_before_reconciliation=true first_tick=false participant_unchanged=true region_unchanged=true same_jvm_session_reacquired=true participant_sha256=a54344f8c5f92ba69a47e6853257076f271a3207526fc3de9829256e0564d47c region_sha256=b61c79e2006ccd35ecbcf058835f93b590b7b0a3578125b3ab2840cc6a0ccf5d"
+      }
+    ],
+    "version": "1.20.1"
+  },
+  "pull_request": {
+    "actions_run": false,
+    "draft": true,
+    "hosted_checks": [],
+    "number": 202,
+    "review_gate": "Two fresh independent strict reviews are pending on the pushed final head. Previous reviews on superseded head 61b75ec7ba86a92ae83409d5ce8235b59479ad61 scored 6/10 and 4/10 and found startup checkpoint validation / shutdown cleanup / stale status defects; those defects are corrected by this product commit.",
+    "state": "open",
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/202",
+    "visibility": "private"
+  },
+  "schema_version": 1,
+  "scope_limits": [
+    "This closes only startup checkpoint/identity preflight and rejected-startup cleanup findings; it does not complete M3 or the full M3 exit matrix.",
+    "Java remains the physical .mca writer, and ordinary startup remains Full Java.",
+    "General Rust Only/Hybrid startup, broad Fabric/Mixin/Create compatibility, performance benchmark and soak acceptance, public release readiness, and M4-M12 remain open."
+  ],
+  "source": {
+    "base_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "branch": "goal/m3-bounded-player-action-transaction",
+    "commit_message": "fix(m3): validate startup checkpoint before WAL recovery [skip ci]",
+    "findings_addressed": [
+      "Decode and checksum the persisted Rust authority checkpoint before startup can recover a pending WAL; bind complete cells/revision to active Rust world identity and durable receipt state.",
+      "Do not cancel the whole vanilla shutdown for a rejected pre-world-load server. Skip only player/world persistence and unloaded chunk drain; keep normal resource/session cleanup and complete SERVER_STOPPED callback.",
+      "Retain rejected-startup state until both vanilla shutdown return and the Fabric stop callback complete, independent of their event order; verify the exact same world session lock can be reacquired in the same JVM.",
+      "Refresh the persistent goal status and verification ledger so their PR/base/source state matches the current branch."
+    ],
+    "product_commit": "384f40a2ec2c577e2e22ee2884a8af3cb1d3ced5",
+    "product_tree": "f8d875ffa2927a0e43b30e0bee8f2f15b2ed7e1a",
+    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction"
+  },
+  "title": "PR #202 M3 authority checkpoint preflight and rejected-startup cleanup exact-source verification"
+}

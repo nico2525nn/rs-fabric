@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.HexFormat;
 
@@ -192,6 +193,44 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void javaOwnedBaselineUsesRevisionOnlyRestoreOnlyForDurableOrRecoveryModes() {
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, false));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, true));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(true, false));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(true, true));
+    }
+
+    @Test
+    void javaWorldEmptyStartupReconcilesPersistedAuthorityBeforeEnteringJavaMode() {
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(false, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, true));
+        assertDoesNotThrow(
+                () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(true));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(false));
+    }
+
+    @Test
+    void nonDurableRustWorldTimeStartupReconciliationRequiresJavaAuthorityWithoutRecovery() {
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                false, true, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, false, true, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, false, false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileNonDurableJavaWorldTimeStartup(
+                true, true, true, false, true));
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreJavaOwnedWorldCommitBaseline(false, false));
+    }
+
+    @Test
     void schemaSixPersistsExplicitOwnerAndRejectsCheckpointOwnerContradictions() {
         M3WorldCommitPersistentState.Snapshot firstReceipt =
                 snapshot(1, 1, "minecraft:glass", "minecraft:air");
@@ -242,6 +281,40 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void trackedRustCellsRemainVisibleWhenDurablePlayerActionIsDisabledAtRuntime() {
+        String property = "rsfabric.m3.playerActionDurableCommit";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, "false");
+            String checkpoint = "RSFWA|1|00000000-0000-0000-0000-000000000001|2|1|0||"
+                    + "0".repeat(64);
+
+            assertTrue(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("rust", checkpoint));
+            assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", checkpoint));
+            assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("rust", ""));
+        } finally {
+            if (previous == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previous);
+            }
+        }
+    }
+
+    @Test
+    void incompleteAuthorityHandoffRemainsGuardedAfterActiveOwnerChangesToJava() {
+        assertTrue(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", "", true));
+        assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", "", false));
+    }
+
+    @Test
+    void startupWithDurablePlayerActionDisabledTransfersPersistedRustOwnershipToJava() {
+        assertTrue(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "java"));
+    }
+
+    @Test
     void authorityCheckpointStartupRequiresReceiptWorldAndCompleteHeader() throws Exception {
         M3WorldCommitPersistentState.Snapshot receipt =
                 snapshot(1, 1, "minecraft:glass", "minecraft:air");
@@ -261,15 +334,180 @@ final class M3WorldCommitPersistentStateTest {
                 incomplete, receipt));
     }
 
+    @Test
+    void startupIdentityPreflightRejectsForeignCommittedPendingRollbackAndCheckpointBeforeRecovery()
+            throws Exception {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        UUID foreignWorldId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        M3WorldCommitPersistentState.Snapshot foreign = M3WorldCommitPersistentState.Snapshot.create(
+                foreignWorldId,
+                committed.epoch(),
+                committed.idempotencyKey(),
+                committed.sequence(),
+                committed.revision(),
+                committed.dimension(),
+                committed.x(),
+                committed.y(),
+                committed.z(),
+                committed.beforeBlockId(),
+                committed.beforeBlockStateId(),
+                committed.afterBlockId(),
+                committed.afterBlockStateId());
+        String matchingCheckpoint = authorityCheckpoint(committed, committed.worldId(), true);
+        String foreignCheckpoint = authorityCheckpoint(committed, foreignWorldId, true);
+
+        assertTrue(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(),
+                matchingCheckpoint,
+                committed.encode(),
+                committed.encode(),
+                committed.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, committed.encode(), foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), "", "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, committed.encode(), "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), foreignCheckpoint, committed.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                null, "", ""));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                "00000000-0000-0000-0000-000000000000", "", committed.encode()));
+    }
+
+    @Test
+    void startupCheckpointPreflightDecodesCheckpointBeforeAcceptingPendingWal() throws Exception {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
+        UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 1, 1, "minecraft:glass", 519, "minecraft:air", 0);
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                epoch, 2, 2, "minecraft:air", 0, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot nextPending = linkedSnapshot(
+                epoch, 3, 3, "minecraft:gold_block", 2091, "minecraft:iron_block", 2092);
+        String completeCheckpoint = authorityCheckpoint(
+                committed, worldId, 1, true, "minecraft:air", 0, 1);
+        String completeCells = "minecraft:overworld|-16|72|32|minecraft:air|0";
+
+        assertTrue(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint, completeCells));
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), "", ""),
+                "a Rust-owned pending WAL cannot be recovered without its committed authority checkpoint");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint, ""),
+                "Rust must return decoded complete cells before startup accepts the WAL");
+
+        String corruptDigest = completeCheckpoint.substring(0, completeCheckpoint.lastIndexOf('|') + 1)
+                + "0".repeat(64);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), corruptDigest, ""),
+                "a corrupt checksum has no Rust-decoded cell rows and must fail before recovery");
+
+        String staleCheckpoint = authorityCheckpoint(
+                pending, worldId, 1, true, "minecraft:air", 0, 1);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), nextPending.encode(), staleCheckpoint, completeCells),
+                "a pending WAL cannot be reconciled from a checkpoint older than its committed receipt");
+
+        String incompleteCheckpoint = authorityCheckpoint(
+                committed, worldId, 1, false, "minecraft:air", 0, 1);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), incompleteCheckpoint, completeCells));
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint,
+                "minecraft:overworld|-16|72|32|minecraft:gold_block|2091"),
+                "the committed receipt target must match the checkpoint at its exact revision");
+
+        String oneRevisionBehindCheckpoint = authorityCheckpoint(
+                pending, worldId, 1, true, "minecraft:air", 0, 1);
+        assertTrue(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), "", oneRevisionBehindCheckpoint, completeCells),
+                "a committed receipt may be one revision ahead when its exact before-state is still checkpointed");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), "", oneRevisionBehindCheckpoint,
+                "minecraft:overworld|-16|72|32|minecraft:gold_block|2091"),
+                "an older checkpoint must still preserve the committed receipt's exact before-state");
+    }
+
+    @Test
+    void startupParticipantIdentityPreflightReadsThePersistedFileWithoutChangingIt(@TempDir Path worldRoot)
+            throws Exception {
+        UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID foreignWorldId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        M3WorldCommitPersistentState.Snapshot receipt = snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        String checkpoint = authorityCheckpoint(receipt, worldId, true);
+        Path dataDirectory = Files.createDirectories(worldRoot.resolve("data"));
+        Path participantFile = dataDirectory.resolve("rsfabric_m3_world_commit.dat");
+
+        assertTrue(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                worldId.toString(), worldRoot));
+
+        NbtCompound root = new NbtCompound();
+        root.put("data", nbtV6(receipt.encode(), "", "", checkpoint, "rust", "unknown"));
+        NbtIo.writeCompressed(root, participantFile.toFile());
+        byte[] before = Files.readAllBytes(participantFile);
+
+        assertTrue(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                worldId.toString(), worldRoot));
+        assertFalse(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                foreignWorldId.toString(), worldRoot));
+        assertTrue(Arrays.equals(before, Files.readAllBytes(participantFile)));
+    }
+
+    @Test
+    void nonDurableRustWorldTimeWithoutReceiptAcceptsOnlyAnEmptyUnknownOwnerState() {
+        String[] emptyState = new String[11];
+        Arrays.fill(emptyState, "");
+        assertTrue(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "unknown", "unknown", emptyState));
+        assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "java", "unknown", emptyState));
+        assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "unknown", "rust", emptyState));
+
+        for (int index = 0; index < emptyState.length; index++) {
+            String[] inconsistentState = emptyState.clone();
+            inconsistentState[index] = "unexpected-persisted-state";
+            assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                    "unknown", "unknown", inconsistentState),
+                    "nonempty participant field must reject the no-receipt startup: " + index);
+        }
+    }
+
     private static String authorityCheckpoint(
             M3WorldCommitPersistentState.Snapshot receipt, UUID checkpointWorldId, boolean complete)
+            throws Exception {
+        return authorityCheckpoint(
+                receipt,
+                checkpointWorldId,
+                receipt.revision(),
+                complete,
+                receipt.afterBlockId(),
+                receipt.afterBlockStateId(),
+                receipt.revision());
+    }
+
+    private static String authorityCheckpoint(
+            M3WorldCommitPersistentState.Snapshot receipt,
+            UUID checkpointWorldId,
+            long checkpointRevision,
+            boolean complete,
+            String cellBlockId,
+            int cellStateId,
+            long cellRevision)
             throws Exception {
         String payload = String.join(
                 "|",
                 "RSFWA",
                 "1",
                 checkpointWorldId.toString(),
-                Long.toString(receipt.revision()),
+                Long.toString(checkpointRevision),
                 complete ? "1" : "0",
                 "1",
                 String.join(
@@ -278,9 +516,9 @@ final class M3WorldCommitPersistentStateTest {
                         Integer.toString(receipt.x()),
                         Integer.toString(receipt.y()),
                         Integer.toString(receipt.z()),
-                        receipt.afterBlockId(),
-                        Integer.toString(receipt.afterBlockStateId()),
-                        Long.toString(receipt.revision())));
+                        cellBlockId,
+                        Integer.toString(cellStateId),
+                        Long.toString(cellRevision)));
         byte[] checksum = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.US_ASCII));
         return payload + "|" + HexFormat.of().formatHex(checksum);
     }

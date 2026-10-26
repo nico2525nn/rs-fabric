@@ -1894,9 +1894,50 @@ impl<'world> M3TickGate<'world> {
     /// Drops the in-memory Rust cell map before Java writes. In durable commit-only mode the
     /// map is never Rust-owned, but marking it incomplete keeps the same safe empty-map invariant.
     /// Java persists the matching incomplete checkpoint first, then calls here.
+    pub fn can_discard_unrestored_world_authority_checkpoint_at_startup(&self) -> bool {
+        let state = lock_state(&self.state);
+        self.can_discard_unrestored_world_authority_checkpoint_at_startup_with_state(&state)
+    }
+
+    fn can_discard_unrestored_world_authority_checkpoint_at_startup_with_state(
+        &self,
+        state: &GateState<'_>,
+    ) -> bool {
+        self.input_mode == M3TickInputMode::RustWorldTime
+            && !self.require_player_action_world_commit
+            && !self.require_rust_player_action_world_mutation
+            && state.coordinator.is_admitted()
+            && state.granted_ticks == 0
+            && state.acknowledged_ticks == 0
+            && !state.tick_started
+            && !state.transaction_taken
+            && state.pending_request.is_none()
+            && state.pending_loaded_worlds.is_none()
+            && state.response.is_none()
+            && state.permit.is_none()
+            && state.last_world_commit_receipt.is_none()
+            && state.last_durable_world_commit_receipt.is_none()
+            && state.last_world_revision == 0
+            && state.initial_world_revision == 0
+            && state.last_durable_world_revision == 0
+            && state.pending_world_commit_receipt.is_none()
+            && state.pending_world_commit_revision.is_none()
+            && state.active_world_owners.is_none()
+            && state.registered_player_action.is_none()
+            && state.active_player_action.is_none()
+            && state.world_block_authority.is_pristine_empty()
+    }
+
     pub fn invalidate_world_authority_before_java_write(&self) -> Result<(), TickGateFault> {
         let mut state = lock_state(&self.state);
-        if !self.require_player_action_world_commit || !state.coordinator.is_admitted() {
+        let java_world_empty_has_no_rust_cells = self.input_mode == M3TickInputMode::JavaWorldEmpty;
+        let non_durable_rust_time_startup =
+            self.can_discard_unrestored_world_authority_checkpoint_at_startup_with_state(&state);
+        if (!self.require_player_action_world_commit
+            && !java_world_empty_has_no_rust_cells
+            && !non_durable_rust_time_startup)
+            || !state.coordinator.is_admitted()
+        {
             fail_gate(&mut state, TickGateFault::InvalidWorldCommitReceipt);
             self.wake.notify_all();
             return Err(TickGateFault::InvalidWorldCommitReceipt);
@@ -2816,6 +2857,30 @@ mod tests {
         assert_eq!(gate.durable_world_revision(), 7);
         assert_eq!(gate.failure(), None);
         assert!(gate.close_after_server_stop());
+
+        let after_tick_directory = TestDirectory::new("m3-rust-world-time-checkpoint-after-tick");
+        let after_tick_prepared = prepare_world_root(
+            &after_tick_directory,
+            "m3-rust-world-time-checkpoint-after-tick",
+        )
+        .unwrap();
+        let after_tick_authority =
+            WorldAuthorityLease::acquire_prepared(after_tick_prepared).unwrap();
+        let after_tick_gate =
+            M3TickGate::new_rust_world_time_authority(&after_tick_authority).unwrap();
+        let sequence = begin_rust_world_time_tick_with_counter(&after_tick_gate, 0);
+        complete_test_rust_world_time_tick(&after_tick_gate, sequence);
+        assert!(after_tick_gate.acknowledge_tick(sequence, 1));
+        assert!(!after_tick_gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
+        assert_eq!(
+            after_tick_gate.invalidate_world_authority_before_java_write(),
+            Err(TickGateFault::InvalidWorldCommitReceipt)
+        );
+        assert_eq!(
+            after_tick_gate.failure(),
+            Some(TickGateFault::InvalidWorldCommitReceipt)
+        );
+        assert!(after_tick_gate.close_after_server_stop());
     }
 
     #[test]
@@ -3615,6 +3680,24 @@ mod tests {
     }
 
     #[test]
+    fn java_world_empty_gate_allows_startup_invalidation_without_durable_player_policy() {
+        let directory = TestDirectory::new("m3-java-world-empty-startup-invalidation-test");
+        let prepared =
+            prepare_world_root(&directory, "m3-java-world-empty-startup-invalidation").unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+
+        assert_eq!(gate.input_mode, super::M3TickInputMode::JavaWorldEmpty);
+        assert!(!gate.require_player_action_world_commit);
+        assert_eq!(gate.invalidate_world_authority_before_java_write(), Ok(()));
+        assert_eq!(gate.failure(), None);
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
+    }
+
+    #[test]
     fn player_action_receipt_at_its_deadline_fails_before_tick_acknowledgement() {
         let directory = TestDirectory::new("m3-tick-gate-player-action-expired-receipt-test");
         let prepared =
@@ -4150,6 +4233,48 @@ mod tests {
         assert!(gate.close_after_server_stop());
         drop(gate);
         drop(authority);
+    }
+
+    #[test]
+    fn non_durable_rust_world_time_can_discard_only_an_unrestored_startup_checkpoint() {
+        let directory = TestDirectory::new("m3-rust-world-time-startup-checkpoint-discard");
+        let prepared =
+            prepare_world_root(&directory, "m3-rust-world-time-startup-checkpoint-discard")
+                .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let gate = M3TickGate::new_rust_world_time_authority(&authority).unwrap();
+
+        assert!(gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
+        gate.invalidate_world_authority_before_java_write().unwrap();
+        assert!(!gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
+        assert!(super::lock_state(&gate.state)
+            .world_block_authority
+            .encode_checkpoint()
+            .is_err());
+
+        let sequence = begin_rust_world_time_tick_with_counter(&gate, 0);
+        complete_test_rust_world_time_tick(&gate, sequence);
+        assert!(gate.acknowledge_tick(sequence, 1));
+        assert!(!gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
+        assert_eq!(gate.failure(), None);
+        assert!(gate.close_after_server_stop());
+    }
+
+    #[test]
+    fn startup_checkpoint_discard_preflight_rejects_commit_capable_and_java_empty_gates() {
+        let directory = TestDirectory::new("m3-world-authority-startup-checkpoint-preflight");
+        let prepared = prepare_world_root(
+            &directory,
+            "m3-world-authority-startup-checkpoint-preflight",
+        )
+        .unwrap();
+        let authority = WorldAuthorityLease::acquire_prepared(prepared).unwrap();
+        let commit_gate =
+            M3TickGate::new_rust_world_time_player_commit_authority(&authority).unwrap();
+        let java_gate = M3TickGate::new_java_world_authority(&authority).unwrap();
+
+        assert!(!commit_gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
+        assert!(!java_gate.can_discard_unrestored_world_authority_checkpoint_at_startup());
     }
 
     #[test]
