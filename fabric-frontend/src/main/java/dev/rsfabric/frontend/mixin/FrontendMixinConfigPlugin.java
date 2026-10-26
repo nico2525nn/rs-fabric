@@ -7,7 +7,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Keeps the Phase 10 lifecycle hook absent unless its embedded runtime owns the JNI callback. */
+/** Applies each lifecycle and world-write hook only for its owning runtime mode. */
 public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String PHASE10_PROPERTY = "rsfabric.phase10.contamination";
     private static final String PHASE10_MIXIN = "WorldChunkContaminationMixin";
@@ -36,10 +36,11 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
-        m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY);
+        m3PlayerActionWorldWriteGuardInstalled = Boolean.getBoolean(M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY)
+                || Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
     }
 
-    /** Reports the startup-latched physical write guard state to the durable M3 bridge. */
+    /** Reports the startup-latched physical write guard state to the M3 bridge. */
     public static boolean m3PlayerActionWorldWriteGuardInstalled() {
         return m3PlayerActionWorldWriteGuardInstalled;
     }

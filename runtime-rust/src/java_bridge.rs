@@ -52,6 +52,10 @@ const PHASE7_THIRD_RUST_OBJECT_ID: u64 = 3;
 const M3_PLAYER_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_PROBE";
 const M3_PLAYER_PERSISTENCE_POSITION_ENV: &str = "RS_FABRIC_M3_PLAYER_PERSISTENCE_POSITION";
 const M3_PLAYER_ACTION_PROBE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PROBE";
+const M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV: &str =
+    "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY";
+const M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY: &str =
+    "-Drsfabric.m3.playerActionDurableCommitRecovery=true";
 // 0 means a valid non-durable action; positive values are reserved revisions.
 const M3_PLAYER_ACTION_WORLD_COMMIT_ERROR: jlong = -1;
 const M3_PLAYER_ACTION_PERSISTENCE_MODE_ENV: &str = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_PROBE";
@@ -75,6 +79,63 @@ const M3_WORLD_TIME_CALLBACK_WRITE_ENV: &str =
 const M3_WORLD_TIME_UNKNOWN_CALLBACK_WRITE_ENV: &str =
     "RS_FABRIC_M3_TEST_SCHEDULE_UNKNOWN_CALLBACK_WORLD_TIME_WRITE_SEQUENCE";
 const M3_WORLD_TIME_FAILURE_RELOAD_VERIFY_ENV: &str = "RS_FABRIC_M3_TEST_VERIFY_FAILURE_BLOCK_AIR";
+
+fn m3_player_action_durable_commit_capability_enabled(
+    durable_commit_enabled: bool,
+    durable_commit_capability_requested: bool,
+) -> bool {
+    durable_commit_enabled || durable_commit_capability_requested
+}
+
+#[cfg(test)]
+mod m3_player_action_durable_commit_capability_tests {
+    use super::{
+        m3_player_action_durable_commit_capability_enabled,
+        m3_player_action_durable_commit_recovery_jvm_option,
+        M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY,
+    };
+
+    #[test]
+    fn startup_recovery_can_keep_receipt_support_while_java_policy_is_disabled() {
+        let java_policy_enabled = false;
+        let recovery_capability_requested = true;
+
+        assert!(!java_policy_enabled);
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            java_policy_enabled,
+            recovery_capability_requested,
+        ));
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            true, false
+        ));
+        assert!(!m3_player_action_durable_commit_capability_enabled(
+            false, false
+        ));
+        assert!(m3_player_action_durable_commit_capability_enabled(
+            false, true
+        ));
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(true, false),
+            Some(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY)
+        );
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(true, true),
+            None
+        );
+        assert_eq!(
+            m3_player_action_durable_commit_recovery_jvm_option(false, false),
+            None
+        );
+    }
+}
+
+fn m3_player_action_durable_commit_recovery_jvm_option(
+    durable_commit_capability_enabled: bool,
+    durable_commit_policy_enabled: bool,
+) -> Option<&'static str> {
+    (durable_commit_capability_enabled && !durable_commit_policy_enabled)
+        .then_some(M3_PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_JVM_PROPERTY)
+}
 
 fn m3_world_time_test_injection_jvm_options(
     m3_rust_world_time_probe: bool,
@@ -2031,8 +2092,20 @@ impl JavaCallbackRuntime {
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
+        let m3_player_action_durable_commit_capability =
+            m3_player_action_durable_commit_capability_enabled(
+                m3_player_action_durable_commit_probe,
+                std::env::var(M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY_ENV).as_deref() == Ok("1"),
+            );
         let m3_rust_player_action_mutation_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_RUST_MUTATION").as_deref() == Ok("1");
+        if m3_player_action_durable_commit_capability {
+            println!(
+                "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_CAPABILITY java_policy_enabled={} recovery_only={}",
+                m3_player_action_durable_commit_probe,
+                !m3_player_action_durable_commit_probe
+            );
+        }
         if phase6_probe && phase7_probe {
             return Err("Phase 6 and Phase 7 probes are mutually exclusive".into());
         }
@@ -2069,11 +2142,11 @@ impl JavaCallbackRuntime {
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
         }
-        if m3_player_action_durable_commit_probe
+        if m3_player_action_durable_commit_capability
             && (!m3_rust_world_time_probe || !m3_java_world_authority_probe)
         {
             return Err(
-                "M3 player-action durability requires Rust world time and Java tick dispatch authority"
+                "M3 player-action durable-commit capability requires Rust world time and Java tick dispatch authority"
                     .into(),
             );
         }
@@ -2289,6 +2362,12 @@ impl JavaCallbackRuntime {
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
+            }
+            if let Some(recovery_property) = m3_player_action_durable_commit_recovery_jvm_option(
+                m3_player_action_durable_commit_capability,
+                m3_player_action_durable_commit_probe,
+            ) {
+                jvm_options.push(recovery_property.into());
             }
             if m3_rust_player_action_mutation_probe {
                 jvm_options.push("-Drsfabric.m3.rustPlayerActionMutation=true".into());
@@ -2510,7 +2589,7 @@ impl JavaCallbackRuntime {
                             .get()
                             .expect("world authority was retained immediately above"),
                     )
-                } else if m3_player_action_durable_commit_probe {
+                } else if m3_player_action_durable_commit_capability {
                     M3TickGate::new_rust_world_time_player_commit_authority(
                         EMBEDDED_WORLD_AUTHORITY
                             .get()
@@ -3493,6 +3572,27 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             jni_str!("nativeInvalidateM3WorldAuthorityCheckpoint"),
                             jni_str!("(Ljava/lang/Object;)Z"),
                             m3_invalidate_world_authority_checkpoint as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeCanDiscardM3WorldAuthorityCheckpointAtStartup"),
+                            jni_str!("(Ljava/lang/Object;)Z"),
+                            m3_can_discard_world_authority_checkpoint_at_startup
+                                as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3WorldId"),
+                            jni_str!("(Ljava/lang/Object;)Ljava/lang/String;"),
+                            m3_world_id as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3StartupWorldId"),
+                            jni_str!("(Ljava/lang/Object;)Ljava/lang/String;"),
+                            m3_startup_world_id as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRejectM3StartupWorldIdentity"),
+                            jni_str!("(Ljava/lang/Object;)Z"),
+                            m3_reject_startup_world_identity as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
@@ -5293,11 +5393,11 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
             };
             if callbacks.m3_tick_gate.is_none()
                 || server.is_null()
-                || !callbacks.server_started.load(Ordering::Acquire)
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail(
-                    "M3 world authority checkpoint cells requested outside the live server lifecycle"
+                    "M3 world authority checkpoint cells requested outside the captured server lifecycle"
                         .into(),
                 );
                 return environment.new_string("");
@@ -5336,7 +5436,12 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
             match described {
                 Ok(rows) => environment.new_string(rows),
                 Err(error) => {
-                    callbacks.fail(error);
+                    // During SERVER_STARTING Java owns the fail-closed decision and will report
+                    // the single startup failure through nativeRejectM3StartupWorldIdentity.
+                    // Once the server is live, a decode failure is a runtime authority failure.
+                    if callbacks.server_started.load(Ordering::Acquire) {
+                        callbacks.fail(error);
+                    }
                     environment.new_string("")
                 }
             }
@@ -5384,6 +5489,123 @@ extern "system" fn m3_invalidate_world_authority_checkpoint<'local>(
                     Ok(false)
                 }
             }
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_can_discard_world_authority_checkpoint_at_startup<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return Ok(false);
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            Ok(gate.can_discard_unrestored_world_authority_checkpoint_at_startup() as jboolean)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_world_id<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return environment.new_string("");
+            }
+            environment.new_string(gate.world_id().to_string())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_startup_world_id<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return environment.new_string("");
+            }
+            if let Err(message) = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+            {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+                return environment.new_string("");
+            }
+            environment.new_string(gate.world_id().to_string())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_reject_startup_world_identity<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            if callbacks.m3_tick_gate.is_none()
+                || server.is_null()
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 startup identity rejection arrived outside the captured startup lifecycle"
+                        .into(),
+                );
+                return Ok(false);
+            }
+            if let Err(message) = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+            {
+                callbacks.fail(format!(
+                    "M3 startup identity rejection could not verify its server: {message}"
+                ));
+                return Ok(false);
+            }
+            callbacks
+                .fail(
+                    "M3 persisted participant failed pre-world-load identity or authority checkpoint validation"
+                        .into(),
+                );
+            Ok(true)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

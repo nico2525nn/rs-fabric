@@ -1,0 +1,201 @@
+{
+  "architecture": {
+    "design_changed": false,
+    "master_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "ordinary_startup_changed": false,
+    "physical_region_writer": "Java",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "source_of_truth": "PLAN.md"
+  },
+  "cleanup": "Removed the exact generated zero-byte fabric-frontend/logs/latest.log; retained hashed logs under the internal persistent cache; no external disk or large /tmp output used.",
+  "goal": "RS-Fabric M0-M12 long-term completion",
+  "goal_status": "active",
+  "implementation": [
+    "Latch a failed authority handoff before participant or Rust mutation; leave the latch set after participant force/readback, Rust invalidation, runtime, or linkage failures so later server-thread and off-thread setters remain fenced.",
+    "Report Rust authority unavailable while a handoff is blocked and preserve the write guard even when the persisted checkpoint has already been cleared.",
+    "At startup with durable player-action writes disabled, reconcile the Rust checkpoint into Java ownership before the first setter, while using a separate revision-recovery capability that does not enable Java durable writes.",
+    "Bind cross-target persistence readback to the exact target position and exact block state; select the fixture ray from the cardinal server teleport rather than the pre-teleport cached rotation.",
+    "Extend harness and regression tests for startup-disabled restart and participant-force, participant-readback, and Rust-invalidation failure injection."
+  ],
+  "limits": [
+    "This verifies one opt-in M3 checkpoint handoff and its targeted failure injection matrix, not complete M3 acceptance or the M0-M12 Goal.",
+    "Java remains the physical Minecraft region writer and ordinary startup remains Full Java.",
+    "The client is an offline Protocol 763 test client, not the official Mojang client.",
+    "Broad third-party Fabric/Mixin/Create compatibility, general Rust Only/Hybrid ownership, comparative performance, long-duration stability, and release readiness remain unproved."
+  ],
+  "recorded_at_utc": "2026-10-26T08:17:49Z",
+  "repository": {
+    "base_commit": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "branch": "goal/m3-bounded-player-action-transaction",
+    "implementation_commit": "f5d148beaab6f9c81334bff6bab1efae819503f6",
+    "implementation_tree": "885a4d280808dcf2630dcaeb213e8f820abbbcb1",
+    "name": "nico2525nn/rs-fabric",
+    "private": true,
+    "worktree": "/home/nico/dev/rs-fabric-m3-bounded-player-action-transaction"
+  },
+  "result": "PASS",
+  "retained_logs_root": "/home/nico/dev/rs-fabric-cache/logs",
+  "root_cause": "The first failed runtime-disable handoff attempt persisted a Java owner and empty checkpoint before participant durability/readback or Rust invalidation had necessarily completed, so a later setter could bypass the now-empty tracked-cell checkpoint. Startup reconciliation also needed the revision-only recovery bridge even when the Java durable-write policy was disabled.",
+  "schema": 1,
+  "scope": "M3 startup-disabled Rust checkpoint reconciliation and fail-closed Rust-to-Java authority handoff",
+  "source_commit": "f5d148beaab6f9c81334bff6bab1efae819503f6",
+  "verification": {
+    "actions_workflows_run": 0,
+    "git_diff_check": "PASS",
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all clean test build",
+      "errors": 0,
+      "evidence": "m3-pr202-handoff-followup-gradle-2026-10-26.json",
+      "failures": 0,
+      "log": {
+        "bytes": 6771,
+        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-gradle-clean-test-build-final.log",
+        "sha256": "1a9dc4d197d8b3767103e1e19c508138da5c18f06aaa7fbd7c4315ad88b088ac"
+      },
+      "result": "PASS",
+      "skipped": 0,
+      "suites": 54,
+      "tests": 368
+    },
+    "hosted_actions": "not run; PR commits skip hosted Actions and equivalent checks ran locally",
+    "local_only": true,
+    "python_phase1": {
+      "command": "PYTHONPATH=scripts python3 -B -u scripts/test_phase1_smoke.py",
+      "failures": 0,
+      "log": {
+        "bytes": 1051,
+        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-python-phase1-tests-final.log",
+        "sha256": "d0f8c3bac6f56450ee6b062e57c273797fe0bef982892c5896c59e3d2881db4e"
+      },
+      "tests": 43
+    },
+    "python_phase4": {
+      "command": "PYTHONPATH=scripts python3 -B -u scripts/test_phase4_smoke.py",
+      "failures": 0,
+      "log": {
+        "bytes": 749,
+        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-python-phase4-tests-final.log",
+        "sha256": "3c4759543c27ebaefe7fafc7d05780026955f5f73d747e648c008d74d6144ca3"
+      },
+      "tests": 157
+    },
+    "real_minecraft": {
+      "client": "Valence-based Protocol 763 smoke client; not the official Mojang client",
+      "fabric_api": "0.92.12+1.20.1",
+      "fabric_loader": "0.19.5",
+      "handoff_failure_injections": [
+        {
+          "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-runtime-disable-handoff-failure participant-force",
+          "completion_marker": "M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK",
+          "failed_handoff_latched": true,
+          "log": {
+            "bytes": 217736,
+            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-force.log",
+            "sha256": "ed8224e156aeafa0c7188f75d9fce7f0f0264e767786660f6d3d3f4966446a66"
+          },
+          "off_thread_setter_blocked": true,
+          "repeated_server_setters_blocked": true,
+          "restart_world_state": "minecraft:air",
+          "stage": "participant-force",
+          "world_after_failure": "minecraft:air"
+        },
+        {
+          "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-runtime-disable-handoff-failure participant-readback",
+          "completion_marker": "M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK",
+          "failed_handoff_latched": true,
+          "log": {
+            "bytes": 216907,
+            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-participant-readback.log",
+            "sha256": "7d5c323eda44ee3f8c43dd01cf94cb96d266c929dd0c1167872223fb1cae76e6"
+          },
+          "off_thread_setter_blocked": true,
+          "repeated_server_setters_blocked": true,
+          "restart_world_state": "minecraft:air",
+          "stage": "participant-readback",
+          "world_after_failure": "minecraft:air"
+        },
+        {
+          "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-runtime-disable-handoff-failure rust-invalidation",
+          "completion_marker": "M3_PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_FAILURE_BLOCKED_REAL_WORLD_OK",
+          "failed_handoff_latched": true,
+          "log": {
+            "bytes": 216320,
+            "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-failure-rust-invalidation.log",
+            "sha256": "a166adda178a86429db60aa210e3309659f98f252ed7c00f4e4843f354347969"
+          },
+          "off_thread_setter_blocked": true,
+          "repeated_server_setters_blocked": true,
+          "restart_world_state": "minecraft:air",
+          "stage": "rust-invalidation",
+          "world_after_failure": "minecraft:air"
+        }
+      ],
+      "minecraft_java": "17.0.20.1",
+      "protocol": 763,
+      "startup_disabled": {
+        "checkpoint_empty": true,
+        "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disable-handoff",
+        "completion_marker": "M3_PLAYER_ACTION_STARTUP_DISABLED_HANDOFF_REAL_WORLD_OK",
+        "durable_property": false,
+        "exit_code": 0,
+        "log": {
+          "bytes": 215843,
+          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-handoff-startup-disabled-pass5.log",
+          "sha256": "439f9ac338fe6ae0f924fb90a6d4afeeb4d645f173fee8015596f236c29ba7d2"
+        },
+        "participant_owner_after_transfer": "java",
+        "region_file": "r.0.-2.mca",
+        "region_force": true,
+        "region_readback": true,
+        "restart_client_observed_primary_state_id": 0,
+        "restart_region_state": "minecraft:stone",
+        "rust_checkpoint_transferred_before_setter": true,
+        "setter_position": [
+          54,
+          64,
+          -640
+        ],
+        "setter_state": "minecraft:stone",
+        "tick_gate_java_acks": 336,
+        "tick_gate_rust_grants": 336
+      },
+      "version": "1.20.1"
+    },
+    "rust": {
+      "cargo_home": "/home/nico/dev/rs-fabric-cache/cargo-home",
+      "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+      "default": {
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace",
+        "doctests_passed": 1,
+        "library_ignored": 1,
+        "library_passed": 304,
+        "log": {
+          "bytes": 50515,
+          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-cargo-default-final.log",
+          "sha256": "fec915980242c2f9f85a4b529527cd97552e6ad6f0541caf7a8fd839b9dbb266"
+        }
+      },
+      "format_check": "PASS",
+      "format_command": "cargo fmt --manifest-path runtime-rust/Cargo.toml --all -- --check",
+      "format_log": {
+        "bytes": 0,
+        "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-rust-fmt-final.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "jvm_callback": {
+        "binary_passed": 15,
+        "command": "cargo test --locked --manifest-path runtime-rust/Cargo.toml --workspace --features jvm-callback",
+        "doctests_passed": 1,
+        "library_ignored": 1,
+        "library_passed": 340,
+        "log": {
+          "bytes": 39130,
+          "path": "/home/nico/dev/rs-fabric-cache/logs/m3-pr202-cargo-jvm-callback-final.log",
+          "sha256": "609a7c09b00fa6368acf024bb6f9b795f762f976c0028e1bac5fd6aaaf6dd8aa"
+        }
+      }
+    }
+  }
+}
