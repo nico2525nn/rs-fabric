@@ -235,22 +235,16 @@ def main():
     java_port = reserve_port()
     while java_port == rust_port:
         java_port = reserve_port()
-    try:
-        install_fixture(source, fixture, frontend_jar, java_port, run_id)
-    except BaseException:
-        if not args.keep_fixture:
-            remove_owned_fixture(fixture)
-        raise
-    java_server_properties_sha256 = sha256(fixture / "server.properties")
-    environment.update(
-        {
-            "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
-            "RS_FABRIC_OFFLINE_AUTH": "1",
-        }
-    )
-
     process = None
     try:
+        install_fixture(source, fixture, frontend_jar, java_port, run_id)
+        java_server_properties_sha256 = sha256(fixture / "server.properties")
+        environment.update(
+            {
+                "RS_FABRIC_BIND": f"127.0.0.1:{rust_port}",
+                "RS_FABRIC_OFFLINE_AUTH": "1",
+            }
+        )
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
                 [runtime, "--m3-player-session", str(fixture)],
@@ -317,6 +311,9 @@ def main():
         snapshot_lines = [
             line for line in output.splitlines() if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)
         ]
+        minecraft_bind_lines = [
+            line for line in output.splitlines() if "Starting Minecraft server on " in line
+        ]
         expected_java_bind = f"127.0.0.1:{java_port}"
         expected_properties_sha256 = java_server_properties_sha256
         if len(snapshot_lines) != 1 or (
@@ -325,8 +322,18 @@ def main():
             raise RuntimeError(
                 "Minecraft did not load the exact immutable server.properties snapshot before binding"
             )
-        if output.index(SERVER_PROPERTIES_SNAPSHOT_APPLIED) >= output.index(JAVA_LISTENER_VERIFIED):
-            raise RuntimeError("the immutable server.properties snapshot was not applied before listener startup")
+        if len(minecraft_bind_lines) != 1 or expected_java_bind not in minecraft_bind_lines[0]:
+            raise RuntimeError(
+                "Minecraft did not emit exactly one startup bind line for the expected loopback endpoint"
+            )
+        if output.index(snapshot_lines[0]) >= output.index(minecraft_bind_lines[0]):
+            raise RuntimeError(
+                "the immutable server.properties snapshot was not applied before Minecraft's listener bind"
+            )
+        if len(java_listener_lines) == 1 and output.index(minecraft_bind_lines[0]) >= output.index(
+            java_listener_lines[0]
+        ):
+            raise RuntimeError("Minecraft listener bind verification was not emitted after startup")
         if len(java_listener_lines) != 1 or (
             f"bind={expected_java_bind}" not in java_listener_lines[0]
             or f"properties_sha256={expected_properties_sha256}" not in java_listener_lines[0]

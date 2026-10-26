@@ -208,6 +208,10 @@ def main():
     if "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED" in output:
         raise RuntimeError("standalone Full Java startup incorrectly applied the M3 properties snapshot Mixin")
 
+    cleanup()
+    if fixture.exists():
+        raise RuntimeError(f"standalone Full Java fixture cleanup did not remove its owned fixture: {fixture}")
+
     report = {
         "schema": 1,
         "javaMode": "standalone-full-java",
@@ -223,7 +227,7 @@ def main():
         "m3SnapshotMixinApplied": False,
         "exitCode": status,
         "fixture": str(fixture),
-        "fixtureRemovedOnExit": True,
+        "fixtureRemovedBeforeReport": not fixture.exists(),
         "log": {"path": str(log_path), "bytes": log_path.stat().st_size, "sha256": sha256(log_path)},
     }
     report_path = cache_root / "reports" / f"{run_id}.json"

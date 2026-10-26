@@ -1618,6 +1618,105 @@ mod tests {
         drop(snapshot);
     }
 
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_frontend_snapshot_rejects_stale_jar_replaced_after_initial_validation() {
+        use std::io::Write;
+
+        fn write_frontend(path: &Path, include_snapshot_mixin: bool) {
+            let mut jar = zip::ZipWriter::new(fs::File::create(path).unwrap());
+            jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            jar.write_all(
+                br#"{"id":"rs_fabric_frontend_probe","version":"0.1.0","entrypoints":{"main":["dev.rsfabric.frontend.Phase4EventProbeMod"]},"mixins":["rs-fabric-frontend.mixins.json"]}"#,
+            )
+            .unwrap();
+            jar.start_file(
+                "rs-fabric-frontend.mixins.json",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            let mut mixins = vec![
+                "MinecraftServerTickGateMixin",
+                "PlayerManagerSaveGuardMixin",
+                "ServerWorldTickGateMixin",
+                "M3PlayerActionWorldWriteIntentMixin",
+            ];
+            if include_snapshot_mixin {
+                mixins.push("M3ServerPropertiesSnapshotMixin");
+            }
+            jar.write_all(
+                serde_json::json!({ "mixins": mixins })
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+            if include_snapshot_mixin {
+                for class_entry in [
+                    "dev/rsfabric/frontend/mixin/M3ServerPropertiesSnapshotMixin.class",
+                    "dev/rsfabric/frontend/mixin/M3ServerPropertiesBridge.class",
+                ] {
+                    jar.start_file(class_entry, zip::write::SimpleFileOptions::default())
+                        .unwrap();
+                    jar.write_all(&[0xca, 0xfe, 0xba, 0xbe]).unwrap();
+                }
+            }
+            jar.finish().unwrap();
+        }
+
+        let source_root = unique_temp_directory();
+        let mods = source_root.path().join("mods");
+        fs::create_dir(&mods).unwrap();
+        let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
+        write_frontend(&frontend, true);
+        super::super::fabric_install::require_m3_frontend_mod(&mods).unwrap();
+
+        let stale_frontend = source_root.path().join("stale-frontend.jar");
+        write_frontend(&stale_frontend, false);
+        fs::rename(&stale_frontend, &frontend).unwrap();
+
+        let fingerprint =
+            super::super::fingerprint_modpack(&mods, "1.20.1", "0.19.5", "not-installed").unwrap();
+        let classpath = source_root.path().join("classpath.jar");
+        let observer = source_root.path().join("observer.jar");
+        let native = source_root.path().join("native-agent.so");
+        fs::write(&classpath, b"classpath-content").unwrap();
+        fs::write(&observer, b"observer-content").unwrap();
+        fs::write(&native, b"native-content").unwrap();
+        let classpath_text = classpath.to_str().unwrap();
+        let classpath_digest = super::super::classpath_content_sha256(classpath_text).unwrap();
+        let observer_digest = launch_agent_sha256(&observer, "test observer").unwrap();
+        let native_digest = launch_agent_sha256(&native, "test native").unwrap();
+        let cache_directory = persistent_user_cache_directory().unwrap();
+        let snapshot = LaunchArtifactSnapshot::create_at(
+            &cache_directory,
+            LaunchArtifactInputs {
+                classpath: classpath_text,
+                observer_agent: &observer,
+                native_agent: &native,
+                expected_classpath_sha256: &classpath_digest,
+                expected_observer_sha256: &observer_digest,
+                expected_native_sha256: &native_digest,
+                pinned_server_jar: None,
+                modpack: Some((&mods, &fingerprint.files)),
+                expected_fabric_api_version: Some(fingerprint.fabric_api_version.as_str()),
+            },
+        )
+        .unwrap();
+
+        let snapshot_mods = snapshot.mods_directory().unwrap();
+        assert_eq!(
+            fs::read(snapshot_mods.join(frontend.file_name().unwrap())).unwrap(),
+            fs::read(&frontend).unwrap(),
+            "the regression must validate the exact stale bytes captured after replacement"
+        );
+        let error = super::super::validate_m3_frontend_launch_snapshot(&snapshot).unwrap_err();
+        assert!(
+            error.contains("omits one or more required M3 Mixins"),
+            "{error}"
+        );
+    }
+
     #[test]
     fn verified_modpack_snapshot_rejects_fabric_api_metadata_mismatch() {
         use sha2::{Digest, Sha256};

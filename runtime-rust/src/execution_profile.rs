@@ -863,6 +863,7 @@ fn inspect_m3_embedded_fabric_installation_linux(
         modpack: Some((&resolved.game_directory.join("mods"), &fingerprint.files)),
         expected_fabric_api_version: Some(resolved.config.fabric_api_version.as_str()),
     })?;
+    validate_m3_frontend_launch_snapshot(&artifact_snapshot)?;
     let jvm_args = jvm_arguments_with_launch_snapshots(&resolved.config, None, &artifact_snapshot)?;
 
     Ok(M3EmbeddedFabricLaunch {
@@ -880,6 +881,14 @@ fn inspect_m3_embedded_fabric_installation_linux(
             _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
         },
     })
+}
+
+#[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+fn validate_m3_frontend_launch_snapshot(snapshot: &LaunchArtifactSnapshot) -> Result<(), String> {
+    let mods_directory = snapshot.mods_directory().ok_or_else(|| {
+        "installed M3 player transport launch snapshot has no immutable Mod directory".to_string()
+    })?;
+    fabric_install::require_m3_frontend_mod(mods_directory).map(|_| ())
 }
 
 pub(crate) fn validate_m3_player_session_server_properties(
