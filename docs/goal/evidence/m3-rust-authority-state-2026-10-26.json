@@ -94,7 +94,7 @@
             "same_world_restart": "pending transaction discarded; Glass/state 519 reloaded"
           },
           {
-            "case": "abrupt halt exit 84 after successful callback setter return, before region force and receipt",
+            "case": "abrupt halt exit 84 inside the World.setBlockState Mixin @At(\"RETURN\") injection after return value true was observed, before the caller resumed, region force, and receipt",
             "same_world_restart": "pending transaction discarded; Glass/state 519 reloaded"
           },
           {
