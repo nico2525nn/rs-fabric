@@ -321,12 +321,55 @@ impl M3PlayerTransportState {
 pub fn run_on_app(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    failure_injection: FailureInjection,
+    required_sessions: u64,
+    pause_packet_drain_after_player_action: bool,
+    expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    require_player_action_world_receipt: bool,
+) -> Result<(), String> {
+    run_on_app_profile(
+        app,
+        runtime,
+        network,
+        failure_injection,
+        required_sessions,
+        pause_packet_drain_after_player_action,
+        expected_world_snapshot,
+        require_player_action_world_receipt,
+        false,
+    )
+}
+
+pub fn run_on_app_until_required_sessions_finish(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
+    network: NetworkSettings,
+    required_sessions: u64,
+) -> Result<(), String> {
+    run_on_app_profile(
+        app,
+        runtime,
+        network,
+        FailureInjection::None,
+        required_sessions,
+        false,
+        None,
+        false,
+        true,
+    )
+}
+
+fn run_on_app_profile(
+    app: &mut App,
+    runtime: &JavaCallbackRuntime,
     mut network: NetworkSettings,
     failure_injection: FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
     expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
     require_player_action_world_receipt: bool,
+    stop_after_required_sessions: bool,
 ) -> Result<(), String> {
     let require_world_snapshot = expected_world_snapshot.is_some();
     if require_player_action_world_receipt && !require_world_snapshot {
@@ -625,7 +668,31 @@ pub fn run_on_app(
             ready_reported = true;
         }
 
-        if ready_reported
+        if stop_after_required_sessions
+            && ready_reported
+            && !stop_requested
+            && app
+                .world()
+                .resource::<M3PlayerTransportState>()
+                .active
+                .is_none()
+            && app
+                .world()
+                .resource::<M3PlayerTransportState>()
+                .completed_sessions
+                .len() as u64
+                == required_sessions
+        {
+            runtime.request_fabric_server_stop()?;
+            stop_requested = true;
+            stop_requested_at = Some(Instant::now());
+            println!(
+                "RS_FABRIC_M3_RUST_PLAYER_STOP_REQUESTED sessions={required_sessions} required_sessions={required_sessions} acknowledged_ticks={acknowledged} completion=runtime-profile"
+            );
+        }
+
+        if !stop_after_required_sessions
+            && ready_reported
             && protocol_gate.as_ref().is_some_and(|path| path.is_file())
             && !stop_requested
         {

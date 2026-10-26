@@ -30,6 +30,9 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String NAMED_DEDICATED_SERVER_CLASS =
+            "net.minecraft.server.dedicated.MinecraftDedicatedServer";
+    private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net.minecraft.class_3176";
     private static final String MINECRAFT_SERVER_THREAD_NAME = "Server thread";
     private static final AtomicReference<Object> SERVER = new AtomicReference<>();
     private static final AtomicReference<Thread> SERVER_THREAD = new AtomicReference<>();
@@ -1328,7 +1331,8 @@ public final class Phase4NativeEventBridge {
 
     private static void requireServerLifecycleThread(Object server) {
         try {
-            Method isOnThread = server.getClass().getMethod("isOnThread");
+            Method isOnThread = server.getClass().getMethod(
+                    minecraftServerMethodName(server.getClass().getName(), "isOnThread", "method_18854"));
             if (!Boolean.TRUE.equals(isOnThread.invoke(server))) {
                 throw new IllegalStateException(
                         "Fabric server lifecycle must run synchronously on the Minecraft server thread");
@@ -1338,6 +1342,17 @@ public final class Phase4NativeEventBridge {
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Minecraft server lifecycle thread check is unavailable", error);
         }
+    }
+
+    static String minecraftServerMethodName(
+            String runtimeClassName, String namedMethod, String intermediaryMethod) {
+        if (INTERMEDIARY_DEDICATED_SERVER_CLASS.equals(runtimeClassName)) {
+            return intermediaryMethod;
+        }
+        // The production callbacks separately validate the exact pinned server
+        // class. Named test fixtures and the Loom development namespace retain
+        // their source-level method names.
+        return namedMethod;
     }
 
     public static String minecraftServerRuntimeClass(Object server) {
@@ -1619,7 +1634,8 @@ public final class Phase4NativeEventBridge {
             if (caller != trustedProbe) {
                 throw new IllegalStateException("Phase 8 promotion callback was not made by its registered probe Mod");
             }
-            Method isOnThread = server.getClass().getMethod("isOnThread");
+            Method isOnThread = server.getClass().getMethod(
+                    minecraftServerMethodName(server.getClass().getName(), "isOnThread", "method_18854"));
             if (!Boolean.TRUE.equals(isOnThread.invoke(server))) {
                 throw new IllegalStateException("Phase 8 promotion callback must run on the Minecraft server thread");
             }
@@ -1713,8 +1729,11 @@ public final class Phase4NativeEventBridge {
             throw new IllegalStateException("cannot stop Fabric server outside its captured lifecycle");
         }
         try {
-            Method execute = server.getClass().getMethod("execute", Runnable.class);
-            Method stop = server.getClass().getMethod("stop", boolean.class);
+            String runtimeClassName = server.getClass().getName();
+            Method execute = server.getClass().getMethod(
+                    minecraftServerMethodName(runtimeClassName, "execute", "execute"), Runnable.class);
+            Method stop = server.getClass().getMethod(
+                    minecraftServerMethodName(runtimeClassName, "stop", "method_3747"), boolean.class);
             execute.invoke(server, (Runnable) () -> {
                 try {
                     stop.invoke(server, false);

@@ -45,6 +45,10 @@ use uuid::Uuid;
 
 const EXPECTED_FABRIC_SERVER_CLASS: &str =
     "net.minecraft.server.dedicated.MinecraftDedicatedServer";
+// Fabric Installer runs Minecraft 1.20.1 in its intermediary namespace. Yarn's
+// pinned build.10 mappings map this exact class_3176 name to the named class
+// above; the Loom development launcher uses the named namespace directly.
+const EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS: &str = "net.minecraft.class_3176";
 const PHASE5_BLOCK_ENTITY_REGISTRY: &str = "minecraft:block_entity_type";
 const PHASE5_BLOCK_ENTITY_TYPE: &str = "rsfabric:ownership_probe";
 const PHASE6_SECOND_RUST_OBJECT_ID: u64 = 2;
@@ -1352,10 +1356,10 @@ impl Phase4CallbackState {
     }
 
     fn record_server(&self, class_name: String, identity: i32) -> Result<(), String> {
-        if class_name != EXPECTED_FABRIC_SERVER_CLASS {
+        if !is_expected_fabric_server_class(&class_name) {
             return Err(format!(
-                "server lifecycle callback received {}, expected {}",
-                class_name, EXPECTED_FABRIC_SERVER_CLASS
+                "server lifecycle callback received {}, expected {} or {}",
+                class_name, EXPECTED_FABRIC_SERVER_CLASS, EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
             ));
         }
 
@@ -1993,6 +1997,13 @@ impl Phase4CallbackState {
     }
 }
 
+fn is_expected_fabric_server_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        EXPECTED_FABRIC_SERVER_CLASS | EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
+    )
+}
+
 fn expected_rust_world_time_finish_failure_stop(
     probe_enabled: bool,
     state_divergence_probe_enabled: bool,
@@ -2021,6 +2032,7 @@ pub struct JavaCallbackRuntime {
     embedded_fabric: bool,
     // This is the Rust caller thread that owns outbound JNI, not the JVM's launcher thread.
     jni_owner_thread: thread::ThreadId,
+    _embedded_launch_lifetime: Option<crate::execution_profile::M3EmbeddedFabricLaunchLifetime>,
 }
 
 /// Mutually constrained probes selected for an embedded Fabric fixture launch.
@@ -2039,6 +2051,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_rust_world_time: bool,
     pub m3_rust_world_time_state_divergence: bool,
     pub m3_rust_world_time_finish_failure: bool,
+    pub m3_player_session_runtime: bool,
 }
 
 impl JavaCallbackRuntime {
@@ -2067,11 +2080,77 @@ impl JavaCallbackRuntime {
             bridge_class: None,
             embedded_fabric: false,
             jni_owner_thread: thread::current().id(),
+            _embedded_launch_lifetime: None,
         })
     }
 
     pub fn start_embedded_fabric(
         config_path: &Path,
+        game_directory: Option<&Path>,
+        probes: EmbeddedFabricProbes,
+    ) -> Result<Self, String> {
+        let config_bytes = std::fs::read(config_path)
+            .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
+        Self::start_embedded_fabric_config(&config_bytes, game_directory, probes)
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    pub fn start_m3_player_session_installed_fabric(
+        server_directory: &Path,
+    ) -> Result<Self, String> {
+        let launch =
+            crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
+        let launch_lifetime = launch.lifetime;
+        let observer_reports = launch
+            .jvm_args
+            .iter()
+            .filter_map(|argument| argument.strip_prefix("-Drsfabric.observer.output="))
+            .collect::<Vec<_>>();
+        let [observer_report] = observer_reports.as_slice() else {
+            return Err(format!(
+                "installed M3 launch requires exactly one reserved observer report path, found {}",
+                observer_reports.len()
+            ));
+        };
+        println!("RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path={observer_report}");
+        let temporary_directory = std::env::var_os("TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| launch.game_directory.join(".rs-fabric-tmp"));
+        ensure_persistent_temporary_directory(&temporary_directory)?;
+        let game_directory = launch.game_directory;
+        let config_bytes = serde_json::to_vec(&serde_json::json!({
+            "launchKind": "fabric-installer",
+            "mainClass": launch.main_class,
+            "classpath": launch.classpath,
+            "jvmArgs": launch.jvm_args,
+            "programArgs": launch.program_args,
+            "workingDirectory": game_directory.clone(),
+        }))
+        .map_err(|error| format!("cannot encode installed Fabric runtime profile: {error}"))?;
+        let probes = EmbeddedFabricProbes {
+            tick_dispatch: false,
+            phase5: false,
+            phase6: false,
+            phase7: false,
+            phase10: false,
+            phase8_world_state: false,
+            phase8_runtime_requirement: false,
+            phase8_promotion: false,
+            m3_tick_gate: true,
+            m3_java_world_authority: true,
+            m3_rust_world_time: false,
+            m3_rust_world_time_state_divergence: false,
+            m3_rust_world_time_finish_failure: false,
+            m3_player_session_runtime: true,
+        };
+        let mut runtime =
+            Self::start_embedded_fabric_config(&config_bytes, Some(&game_directory), probes)?;
+        runtime._embedded_launch_lifetime = Some(launch_lifetime);
+        Ok(runtime)
+    }
+
+    fn start_embedded_fabric_config(
+        config_bytes: &[u8],
         game_directory: Option<&Path>,
         probes: EmbeddedFabricProbes,
     ) -> Result<Self, String> {
@@ -2089,6 +2168,7 @@ impl JavaCallbackRuntime {
             m3_rust_world_time: m3_rust_world_time_probe,
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
+            m3_player_session_runtime: m3_player_session_runtime_probe,
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
@@ -2139,6 +2219,24 @@ impl JavaCallbackRuntime {
         if m3_java_world_authority_probe && !m3_tick_gate_probe {
             return Err("M3 Java world authority requires the M3 tick gate".into());
         }
+        if m3_player_session_runtime_probe
+            && (!m3_tick_gate_probe
+                || !m3_java_world_authority_probe
+                || m3_rust_world_time_probe
+                || tick_probe
+                || phase5_probe
+                || phase6_probe
+                || phase7_probe
+                || phase10_probe
+                || phase8_world_state_probe
+                || phase8_runtime_requirement_probe
+                || phase8_promotion_probe)
+        {
+            return Err(
+                "installed M3 player transport requires the isolated Java-world M3 tick profile"
+                    .into(),
+            );
+        }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
             return Err("Rust-owned M3 world time requires the Java-world M3 tick gate".into());
         }
@@ -2176,18 +2274,33 @@ impl JavaCallbackRuntime {
         if phase8_promotion_probe {
             return Err("Phase 8 Hybrid promotion requires Linux inherited world authority".into());
         }
-        let config_bytes = std::fs::read(config_path)
-            .map_err(|error| format!("cannot read embedded Fabric launch config: {error}"))?;
-        let config: serde_json::Value = serde_json::from_slice(&config_bytes)
+        let config: serde_json::Value = serde_json::from_slice(config_bytes)
             .map_err(|error| format!("invalid embedded Fabric launch config: {error}"))?;
         let main_class = config
             .get("mainClass")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| "embedded Fabric launch config has no mainClass".to_string())?;
-        if main_class != "net.fabricmc.devlaunchinjector.Main" {
-            return Err(format!(
-                "unexpected Fabric development launcher main class {main_class:?}"
-            ));
+        let launch_kind = config
+            .get("launchKind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("loom-development");
+        match launch_kind {
+            "loom-development" if main_class != "net.fabricmc.devlaunchinjector.Main" => {
+                return Err(format!(
+                    "unexpected Fabric development launcher main class {main_class:?}"
+                ));
+            }
+            "fabric-installer"
+                if main_class != "net.fabricmc.loader.impl.launch.knot.KnotServer" =>
+            {
+                return Err(format!(
+                    "unexpected installed Fabric launcher main class {main_class:?}"
+                ));
+            }
+            "loom-development" | "fabric-installer" => {}
+            other => {
+                return Err(format!("unsupported embedded Fabric launch kind {other:?}"));
+            }
         }
         let configured_classpath = config
             .get("classpath")
@@ -2219,7 +2332,16 @@ impl JavaCallbackRuntime {
                 game_directory.display()
             )
         })?;
-        validate_fabric_game_directory(&game_directory)?;
+        if launch_kind == "loom-development" {
+            validate_fabric_game_directory(&game_directory)?;
+        } else if !game_directory.join("mods").is_dir()
+            || !game_directory.join("server.properties").is_file()
+        {
+            return Err(format!(
+                "installed Fabric runtime profile requires mods/ and server.properties in {}",
+                game_directory.display()
+            ));
+        }
 
         let mut program_arguments = config
             .get("programArgs")
@@ -2322,6 +2444,10 @@ impl JavaCallbackRuntime {
                 "-Djava.io.tmpdir={}",
                 PathBuf::from(temp_directory).display()
             ));
+        } else {
+            let temp_directory = game_directory.join(".rs-fabric-tmp");
+            ensure_persistent_temporary_directory(&temp_directory)?;
+            jvm_options.push(format!("-Djava.io.tmpdir={}", temp_directory.display()));
         }
         if tick_probe {
             jvm_options.push("-Drsfabric.phase4.tickProbe=true".into());
@@ -2359,6 +2485,9 @@ impl JavaCallbackRuntime {
             }
             if m3_rust_world_time_probe {
                 jvm_options.push("-Drsfabric.m3.rustWorldTime=true".into());
+            }
+            if m3_player_session_runtime_probe {
+                jvm_options.push("-Drsfabric.m3.playerSessionRuntime=true".into());
             }
             if m3_player_action_durable_commit_probe {
                 jvm_options.push("-Drsfabric.m3.playerActionDurableCommit=true".into());
@@ -2676,6 +2805,7 @@ impl JavaCallbackRuntime {
             bridge_class: Some(bridge_class),
             embedded_fabric: true,
             jni_owner_thread: thread::current().id(),
+            _embedded_launch_lifetime: None,
         })
     }
 
@@ -3366,6 +3496,52 @@ fn validate_fabric_game_directory(game_directory: &Path) -> Result<(), String> {
         return Err(format!(
             "Fabric game directory needs the no-op validation Mod at {}",
             mod_path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn ensure_persistent_temporary_directory(path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must be an absolute persistent path: {}",
+            path.display()
+        ));
+    }
+    if path.starts_with("/tmp") {
+        return Err(format!(
+            "embedded Fabric TMPDIR must not use /tmp: {}",
+            path.display()
+        ));
+    }
+    std::fs::create_dir_all(path).map_err(|error| {
+        format!(
+            "cannot prepare persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    let canonical = path.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    if canonical.starts_with("/tmp") || !canonical.is_dir() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must resolve to a persistent directory: {}",
+            canonical.display()
+        ));
+    }
+    let metadata = std::fs::symlink_metadata(path).map_err(|error| {
+        format!(
+            "cannot inspect persistent embedded Fabric TMPDIR {}: {error}",
+            path.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "embedded Fabric TMPDIR must not be a symbolic link: {}",
+            path.display()
         ));
     }
     Ok(())
@@ -7479,7 +7655,11 @@ mod jni_owner_thread_tests {
 mod phase4_stop_lifecycle_tests {
     use std::sync::atomic::Ordering;
 
-    use super::{expected_rust_world_time_finish_failure_stop, Phase4CallbackState};
+    use super::{
+        expected_rust_world_time_finish_failure_stop, is_expected_fabric_server_class,
+        Phase4CallbackState, EXPECTED_FABRIC_SERVER_CLASS,
+        EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS,
+    };
     use crate::tick_authority::TickGateFault;
 
     #[test]
@@ -7550,5 +7730,17 @@ mod phase4_stop_lifecycle_tests {
             .server_stop_callback_complete
             .store(true, Ordering::Release);
         assert!(!callbacks.server_stop_pending());
+    }
+
+    #[test]
+    fn pinned_server_class_accepts_named_and_intermediary_namespaces_only() {
+        assert!(is_expected_fabric_server_class(
+            EXPECTED_FABRIC_SERVER_CLASS
+        ));
+        assert!(is_expected_fabric_server_class(
+            EXPECTED_INTERMEDIARY_FABRIC_SERVER_CLASS
+        ));
+        assert!(!is_expected_fabric_server_class("net.minecraft.class_3174"));
+        assert!(!is_expected_fabric_server_class("java.lang.Object"));
     }
 }

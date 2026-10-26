@@ -12,6 +12,20 @@ import org.junit.jupiter.api.Test;
 
 final class Phase4NativeEventBridgeTest {
     @Test
+    void pinnedServerMembersResolveAcrossNamedAndIntermediaryNamespaces() {
+        assertEquals("isOnThread", Phase4NativeEventBridge.minecraftServerMethodName(
+                "net.minecraft.server.dedicated.MinecraftDedicatedServer", "isOnThread", "method_18854"));
+        assertEquals("method_18854", Phase4NativeEventBridge.minecraftServerMethodName(
+                "net.minecraft.class_3176", "isOnThread", "method_18854"));
+        assertEquals("stop", Phase4NativeEventBridge.minecraftServerMethodName(
+                "net.minecraft.server.dedicated.MinecraftDedicatedServer", "stop", "method_3747"));
+        assertEquals("method_3747", Phase4NativeEventBridge.minecraftServerMethodName(
+                "net.minecraft.class_3176", "stop", "method_3747"));
+        assertEquals("stop", Phase4NativeEventBridge.minecraftServerMethodName(
+                "dev.rsfabric.frontend.fixture.Server", "stop", "method_3747"));
+    }
+
+    @Test
     void javaOwnedBaselineRestoreAcceptsRecoveryCapabilityWithoutEnablingDurablePolicy() {
         assertFalse(Phase4NativeEventBridge.javaOwnedWorldCommitBaselineRestoreAllowed(
                 false, true, false, true));

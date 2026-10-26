@@ -441,6 +441,24 @@ struct ResolvedLaunch {
     _observer_report_lifetime_lock: Option<std::fs::File>,
 }
 
+#[cfg(feature = "jvm-callback")]
+pub(crate) struct M3EmbeddedFabricLaunch {
+    pub(crate) main_class: String,
+    pub(crate) classpath: String,
+    pub(crate) jvm_args: Vec<String>,
+    pub(crate) program_args: Vec<String>,
+    pub(crate) game_directory: PathBuf,
+    pub(crate) lifetime: M3EmbeddedFabricLaunchLifetime,
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(crate) struct M3EmbeddedFabricLaunchLifetime {
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    _artifact_snapshot: LaunchArtifactSnapshot,
+    #[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+    _observer_report_lifetime_lock: Option<std::fs::File>,
+}
+
 #[cfg(target_os = "linux")]
 struct Phase8PromotionStartupProbe {
     token: String,
@@ -756,6 +774,101 @@ fn resolve_installed_fabric_server(
         observer_report_lifetime_lock: Some(observer_report_reservation._lifetime_lock),
     };
     Ok((config, config_bytes, inputs))
+}
+
+#[cfg(feature = "jvm-callback")]
+pub(crate) fn inspect_m3_embedded_fabric_installation(
+    server_directory: &Path,
+) -> Result<M3EmbeddedFabricLaunch, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = server_directory;
+        return Err(
+            "installed M3 player transport currently requires Linux launch snapshots".into(),
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    inspect_m3_embedded_fabric_installation_linux(server_directory)
+}
+
+#[cfg(all(feature = "jvm-callback", target_os = "linux"))]
+fn inspect_m3_embedded_fabric_installation_linux(
+    server_directory: &Path,
+) -> Result<M3EmbeddedFabricLaunch, String> {
+    let metadata = fs::symlink_metadata(server_directory).map_err(|error| {
+        format!(
+            "cannot inspect installed Fabric server directory {}: {error}",
+            server_directory.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "installed Fabric server directory must be a real directory: {}",
+            server_directory.display()
+        ));
+    }
+    let game_directory = server_directory.canonicalize().map_err(|error| {
+        format!(
+            "cannot resolve installed Fabric server directory {}: {error}",
+            server_directory.display()
+        )
+    })?;
+    require_eula_acceptance(&game_directory)?;
+    validate_mod_directory_tree(&game_directory.join("mods"))?;
+    let _frontend_mod = fabric_install::require_m3_frontend_mod(&game_directory.join("mods"))?;
+    let resolved = resolve_launch(server_directory)?;
+    if resolved.config.launch_kind != LaunchKind::FabricInstaller {
+        return Err("--m3-player-session requires a Fabric Installer server directory".into());
+    }
+    let fingerprint = resolved.fingerprint.as_ref().ok_or_else(|| {
+        format!(
+            "installed M3 player transport requires a complete Modpack fingerprint: {}",
+            resolved
+                .fingerprint_failure
+                .as_deref()
+                .unwrap_or("fingerprint unavailable")
+        )
+    })?;
+    let observer_agent = &resolved.observer_agent_path;
+    let observer_agent_sha256 = &resolved.observer_agent_sha256;
+    let native_agent = resolved
+        .world_authority_native_agent_path
+        .as_deref()
+        .ok_or_else(|| {
+            "installed M3 player transport requires the Linux world-authority agent".to_string()
+        })?;
+    let native_agent_sha256 = resolved
+        .world_authority_native_agent_sha256
+        .as_deref()
+        .ok_or_else(|| "installed M3 player transport has no native-agent digest".to_string())?;
+    let (server_jar, server_jar_sha256) = resolved.pinned_server_jar.as_ref().ok_or_else(|| {
+        "installed M3 player transport requires the pinned server.jar".to_string()
+    })?;
+    let artifact_snapshot = LaunchArtifactSnapshot::create(LaunchArtifactInputs {
+        classpath: &resolved.config.classpath,
+        observer_agent,
+        native_agent,
+        expected_classpath_sha256: &resolved.classpath_content_sha256,
+        expected_observer_sha256: observer_agent_sha256,
+        expected_native_sha256: native_agent_sha256,
+        pinned_server_jar: Some((server_jar, server_jar_sha256)),
+        modpack: Some((&resolved.game_directory.join("mods"), &fingerprint.files)),
+        expected_fabric_api_version: Some(resolved.config.fabric_api_version.as_str()),
+    })?;
+    let jvm_args = jvm_arguments_with_launch_snapshots(&resolved.config, None, &artifact_snapshot)?;
+
+    Ok(M3EmbeddedFabricLaunch {
+        main_class: resolved.config.main_class,
+        classpath: artifact_snapshot.classpath().to_owned(),
+        jvm_args,
+        program_args: resolved.config.program_args,
+        game_directory: resolved.game_directory,
+        lifetime: M3EmbeddedFabricLaunchLifetime {
+            _artifact_snapshot: artifact_snapshot,
+            _observer_report_lifetime_lock: resolved._observer_report_lifetime_lock,
+        },
+    })
 }
 
 fn runtime_artifact_path(file_name: &str) -> Result<PathBuf, String> {
@@ -2625,7 +2738,7 @@ fn run_full_java_linux_with_authority(
     let dli_snapshot_path = dli_snapshot.path();
     let jvm_arguments = jvm_arguments_with_launch_snapshots(
         &resolved.config,
-        &dli_snapshot_path,
+        Some(&dli_snapshot_path),
         artifact_snapshot,
     )?;
     if resolved.config.launch_kind == LaunchKind::FabricInstaller {
@@ -2920,15 +3033,9 @@ fn run_full_java_linux_with_authority(
 #[cfg(target_os = "linux")]
 fn jvm_arguments_with_launch_snapshots(
     config: &FabricLaunchConfig,
-    dli_snapshot_path: &Path,
+    dli_snapshot_path: Option<&Path>,
     artifacts: &LaunchArtifactSnapshot,
 ) -> Result<Vec<String>, String> {
-    let snapshot_path = dli_snapshot_path.to_str().ok_or_else(|| {
-        format!(
-            "private Loom config snapshot path is not valid UTF-8: {}",
-            dli_snapshot_path.display()
-        )
-    })?;
     let observer_agent_path = artifacts.observer_agent().to_str().ok_or_else(|| {
         format!(
             "private post-Mixin observer agent snapshot path is not valid UTF-8: {}",
@@ -2959,6 +3066,15 @@ fn jvm_arguments_with_launch_snapshots(
         arguments.push(format!("-Dfabric.modsFolder={mods_directory}"));
         return Ok(arguments);
     }
+    let dli_snapshot_path = dli_snapshot_path.ok_or_else(|| {
+        "Loom launch snapshot path is required for a development launch".to_string()
+    })?;
+    let snapshot_path = dli_snapshot_path.to_str().ok_or_else(|| {
+        format!(
+            "private Loom config snapshot path is not valid UTF-8: {}",
+            dli_snapshot_path.display()
+        )
+    })?;
     let mut matches = 0;
     let mut agent_matches = 0;
     let arguments = config
@@ -6328,7 +6444,7 @@ mod tests {
 
         let snapshot_path = snapshot.path();
         let arguments =
-            jvm_arguments_with_launch_snapshots(&config, &snapshot_path, &artifacts).unwrap();
+            jvm_arguments_with_launch_snapshots(&config, Some(&snapshot_path), &artifacts).unwrap();
         assert!(arguments.contains(&format!("-Dfabric.dli.config={}", snapshot_path.display())));
         assert!(arguments.contains(&format!(
             "-javaagent:{}",
@@ -6391,8 +6507,7 @@ mod tests {
         })
         .unwrap();
 
-        let arguments =
-            jvm_arguments_with_launch_snapshots(&config, Path::new("unused"), &artifacts).unwrap();
+        let arguments = jvm_arguments_with_launch_snapshots(&config, None, &artifacts).unwrap();
         let pinned_server_jar = artifacts.pinned_server_jar().unwrap();
         assert!(arguments.contains(&format!(
             "-Dfabric.gameJarPath={}",

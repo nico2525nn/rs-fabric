@@ -32,6 +32,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
     private static final String M3_JAVA_WORLD_AUTHORITY_PROPERTY = "rsfabric.m3.javaWorldAuthority";
     private static final String M3_RUST_WORLD_TIME_PROPERTY = "rsfabric.m3.rustWorldTime";
+    private static final String M3_PLAYER_SESSION_RUNTIME_PROPERTY = "rsfabric.m3.playerSessionRuntime";
     private static final String M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY =
             "rsfabric.m3.worldTimeCallbackWriteProbe";
     private static final String M3_PLAYER_FABRIC_MOD_MUTATION_PROPERTY =
@@ -167,6 +168,18 @@ public final class Phase4EventProbeMod implements ModInitializer {
                 // Rust-owned time skips the marker-chunk fixture entirely. Player-session
                 // probes still need registry IDs before the smoke client opens its session.
                 M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
+            } else if (Boolean.getBoolean(M3_PLAYER_SESSION_RUNTIME_PROPERTY)) {
+                if (!Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
+                    throw new IllegalStateException(
+                            "installed M3 player transport requires Java world dispatch authority");
+                }
+                M3WorldCommitPersistentState.reconcileJavaWorldAuthorityStartup(server);
+                M3TickTransactionApplier.reportPlayerInteractionExpectedBlockStates();
+                System.out.printf(
+                        "RS_FABRIC_M3_INSTALLED_PLAYER_RUNTIME_WORLD_READY world_id=%s level=%s "
+                                + "marker_prepared=false marker_registered=false owner=java%n",
+                        System.getProperty("rsfabric.m3.worldId", "missing"),
+                        server.getSaveProperties().getLevelName());
             } else {
                 if (Boolean.getBoolean(M3_JAVA_WORLD_AUTHORITY_PROPERTY)) {
                     // JavaWorldEmpty deliberately starts with no Rust world-time or block

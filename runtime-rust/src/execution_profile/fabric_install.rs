@@ -540,8 +540,149 @@ pub(super) fn discover_fabric_api_version(mods_directory: &Path) -> Result<Strin
     }
 }
 
+#[cfg(feature = "jvm-callback")]
+pub(super) fn require_m3_frontend_mod(mods_directory: &Path) -> Result<PathBuf, String> {
+    let metadata = fs::symlink_metadata(mods_directory).map_err(|error| {
+        format!(
+            "cannot inspect the installed Fabric Mod directory {}: {error}",
+            mods_directory.display()
+        )
+    })?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "installed Fabric Mod directory must be a real directory: {}",
+            mods_directory.display()
+        ));
+    }
+
+    let mut matches = Vec::new();
+    for (index, entry) in fs::read_dir(mods_directory)
+        .map_err(|error| format!("cannot enumerate installed Fabric Mods: {error}"))?
+        .enumerate()
+    {
+        if index >= super::MAX_MOD_DIRECTORY_ENTRIES {
+            return Err(format!(
+                "installed Fabric Mod directory exceeds the {}-entry metadata scan limit",
+                super::MAX_MOD_DIRECTORY_ENTRIES
+            ));
+        }
+        let entry =
+            entry.map_err(|error| format!("cannot enumerate installed Fabric Mods: {error}"))?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !name.ends_with(".jar") {
+            continue;
+        }
+
+        let path = entry.path();
+        let descriptor = match read_optional_zip_entry(
+            &path,
+            "fabric.mod.json",
+            MAX_MOD_DESCRIPTOR_BYTES,
+            "Fabric Mod metadata",
+            super::MAX_MOD_FILE_BYTES,
+        ) {
+            Ok(Some(descriptor)) => descriptor,
+            Ok(None) => continue,
+            Err(error) if name.starts_with("rs-fabric-frontend-") => return Err(error),
+            Err(_) => continue,
+        };
+        let value: Value = serde_json::from_slice(&descriptor).map_err(|error| {
+            format!("invalid Fabric Mod metadata in {}: {error}", path.display())
+        })?;
+        if value.get("id").and_then(Value::as_str) != Some("rs_fabric_frontend_probe") {
+            continue;
+        }
+
+        let main_entrypoint = value
+            .get("entrypoints")
+            .and_then(|entrypoints| entrypoints.get("main"))
+            .and_then(Value::as_array)
+            .is_some_and(|entrypoints| {
+                entrypoints.iter().any(|entrypoint| {
+                    entrypoint.as_str() == Some("dev.rsfabric.frontend.Phase4EventProbeMod")
+                        || entrypoint.get("value").and_then(Value::as_str)
+                            == Some("dev.rsfabric.frontend.Phase4EventProbeMod")
+                })
+            });
+        let mixin_config_present =
+            value
+                .get("mixins")
+                .and_then(Value::as_array)
+                .is_some_and(|mixins| {
+                    mixins.iter().any(|mixin| {
+                        mixin.as_str() == Some("rs-fabric-frontend.mixins.json")
+                            || mixin.get("config").and_then(Value::as_str)
+                                == Some("rs-fabric-frontend.mixins.json")
+                    })
+                });
+        if !main_entrypoint || !mixin_config_present {
+            return Err(format!(
+                "installed RS-Fabric frontend Mod lacks the M3 lifecycle entrypoint or Mixin config: {}",
+                path.display()
+            ));
+        }
+
+        let mixin_descriptor = read_zip_entry(
+            &path,
+            "rs-fabric-frontend.mixins.json",
+            MAX_MOD_DESCRIPTOR_BYTES,
+            "RS-Fabric frontend Mixin metadata",
+            super::MAX_MOD_FILE_BYTES,
+        )?;
+        let mixins: Value = serde_json::from_slice(&mixin_descriptor).map_err(|error| {
+            format!(
+                "invalid RS-Fabric frontend Mixin metadata in {}: {error}",
+                path.display()
+            )
+        })?;
+        let required_mixins = [
+            "MinecraftServerTickGateMixin",
+            "PlayerManagerSaveGuardMixin",
+            "ServerWorldTickGateMixin",
+            "M3PlayerActionWorldWriteIntentMixin",
+        ];
+        let installed_mixins = mixins
+            .get("mixins")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                format!(
+                    "RS-Fabric frontend Mixin metadata has no mixin list: {}",
+                    path.display()
+                )
+            })?;
+        if required_mixins.iter().any(|required| {
+            !installed_mixins
+                .iter()
+                .any(|installed| installed.as_str() == Some(required))
+        }) {
+            return Err(format!(
+                "installed RS-Fabric frontend Mod omits one or more required M3 Mixins: {}",
+                path.display()
+            ));
+        }
+        matches.push(path);
+    }
+
+    match matches.as_slice() {
+        [frontend] => Ok(frontend.clone()),
+        [] => Err(format!(
+            "installed Fabric Mod directory must contain the RS-Fabric M3 frontend Mod: {}",
+            mods_directory.display()
+        )),
+        _ => Err(format!(
+            "installed Fabric Mod directory contains more than one RS-Fabric M3 frontend Mod: {}",
+            mods_directory.display()
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "jvm-callback")]
+    use std::path::Path;
     use std::{fs, io::Write};
 
     use crate::test_support::TestDirectory;
@@ -621,6 +762,62 @@ mod tests {
             super::discover_fabric_api_version(&mods).unwrap(),
             "0.92.12+1.20.1"
         );
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_installed_profile_requires_the_real_lifecycle_mod_and_guard_mixins() {
+        let mods = unique_test_directory();
+        let frontend = mods.join("rs-fabric-frontend-0.1.0.jar");
+        write_m3_frontend_mod(&frontend, true);
+
+        assert_eq!(super::require_m3_frontend_mod(&mods).unwrap(), frontend);
+
+        let duplicate = mods.join("duplicate-frontend.jar");
+        write_m3_frontend_mod(&duplicate, true);
+        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        assert!(error.contains("more than one"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_installed_profile_rejects_a_frontend_mod_without_player_write_guards() {
+        let mods = unique_test_directory();
+        write_m3_frontend_mod(mods.join("rs-fabric-frontend-0.1.0.jar").as_path(), false);
+
+        let error = super::require_m3_frontend_mod(&mods).unwrap_err();
+        assert!(error.contains("omits one or more required M3 Mixins"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    fn write_m3_frontend_mod(path: &Path, include_player_write_guard: bool) {
+        let mut jar = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        jar.write_all(
+            br#"{"id":"rs_fabric_frontend_probe","version":"0.1.0","entrypoints":{"main":["dev.rsfabric.frontend.Phase4EventProbeMod"]},"mixins":["rs-fabric-frontend.mixins.json"]}"#,
+        )
+        .unwrap();
+        jar.start_file(
+            "rs-fabric-frontend.mixins.json",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        let mut mixins = vec![
+            "MinecraftServerTickGateMixin",
+            "PlayerManagerSaveGuardMixin",
+            "ServerWorldTickGateMixin",
+        ];
+        if include_player_write_guard {
+            mixins.push("M3PlayerActionWorldWriteIntentMixin");
+        }
+        jar.write_all(
+            serde_json::json!({ "mixins": mixins })
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        jar.finish().unwrap();
     }
 
     fn unique_test_directory() -> TestDirectory {
