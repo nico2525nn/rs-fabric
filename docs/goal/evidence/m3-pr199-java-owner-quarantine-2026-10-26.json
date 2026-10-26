@@ -1,0 +1,126 @@
+{
+  "recorded_at_utc": "2026-10-26T00:07:55Z",
+  "record_type": "local verification checkpoint for PR #199 strict-review remediation; exact-head reviews pending",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private",
+    "pull_request": 199,
+    "pull_request_state": "open draft; remote head 21903807f3740d6a16b0ec228a001ba63d036f2b at capture; local remediation and evidence updates not yet pushed",
+    "hosted_actions_dispatched": false
+  },
+  "source": {
+    "branch": "goal/m3-multicell-authority",
+    "worktree": "/home/nico/dev/rs-fabric-m3-multicell-authority",
+    "base_commit": "23d32a9d58f633eab5cb02d1b299211f1b103ae1",
+    "remote_head_at_capture": "21903807f3740d6a16b0ec228a001ba63d036f2b",
+    "previous_reviewed_head": "21903807f3740d6a16b0ec228a001ba63d036f2b",
+    "product_test_commit": "e6edc047811e2bec4eaa9c3bf2a1a867950a3962",
+    "product_test_tree": "44f6bfaf574d716c04dcf2e3ed2a90d02b3621d9",
+    "commit_ci_directive": "[skip ci]"
+  },
+  "review_findings_remediated_pending_re_review": [
+    "A receipt-only or Java-owned revision-one receipt no longer gains Rust provenance during durable player-action startup; schema 6 records explicit committed and pending owners.",
+    "A Java-owned durable receipt no longer requires the latest receipt cell to remain equal to its historical after-state on later same-world restart.",
+    "An N+1 receipt/checkpoint revision mismatch is quarantined and persisted as Java-owned before Rust baseline restore; Rust authority is explicitly invalidated before any Java fallback write.",
+    "STATUS next actions now track the remaining exact-head review gate rather than an already completed push."
+  ],
+  "architecture": {
+    "canonical_plan": "PLAN.md",
+    "plan_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "execution_plan": "docs/goal/MASTER_PLAN.md",
+    "execution_plan_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "architecture_changed": false
+  },
+  "verification": {
+    "host": "Linux x86_64",
+    "build_jdk": "OpenJDK 25 at /usr/lib/jvm/java-25-openjdk-amd64",
+    "minecraft_runtime_jdk": "OpenJDK 17 at /home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+    "cargo_target_dir": "/home/nico/dev/rs-fabric-cache/phase4-cargo-target",
+    "gradle_user_home": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/gradle-home",
+    "task_tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp",
+    "python_phase4": {
+      "command": "env PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/pycache TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/tmp python3 -B scripts/test_phase4_smoke.py",
+      "result": "148 tests passed",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/python-phase4-owner-handoff.log",
+      "log_bytes": 740,
+      "log_sha256": "7af4fdbea27f8f62fa2a69a6475ab4c80aad3cf2af637efee8173d533f35ac1e",
+      "py_compile": "passed for scripts/phase4-smoke.py and scripts/test_phase4_smoke.py"
+    },
+    "static_checks": {
+      "cargo_fmt_all_check": "passed",
+      "git_diff_check": "passed before source commit"
+    },
+    "gradle_and_junit": {
+      "integrated_command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery",
+      "result": "BUILD SUCCESSFUL in both Gradle stages; 361 tests in 54 XML suites, zero failures/errors/skips",
+      "xml_manifest": "docs/goal/evidence/m3-pr199-java-owner-quarantine-junit-xml-2026-10-26.json",
+      "xml_manifest_sha256": "77e6e0dd556f4d314ad1bd910a58f69bf610f8db2390ea6b79fdf8e65ae50ba9",
+      "focused_m3_persistent_state_suite": "20 tests, zero failures/errors/skips"
+    },
+    "rust": {
+      "default": {
+        "library_passed": 301,
+        "library_ignored_existing": 1,
+        "binary_passed": 4,
+        "cli_gate_passed": 1,
+        "doctest_passed": 1
+      },
+      "jvm_callback": {
+        "library_passed": 336,
+        "library_ignored_existing": 1,
+        "binary_passed": 15,
+        "doctest_passed": 1
+      }
+    },
+    "live_minecraft": {
+      "command": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-durable-initial-crash-recovery",
+      "exit_code": 0,
+      "terminal_marker": "M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK",
+      "minecraft": "1.20.1",
+      "fabric_loader": "0.19.5",
+      "fabric_api": "0.92.12+1.20.1",
+      "client": "Protocol 763 Valence test-client harness; not the official Mojang client",
+      "revision_one_receipt_position": [
+        -67,
+        72,
+        13
+      ],
+      "nplus1_receipt_position": [
+        -70,
+        65,
+        16
+      ],
+      "nplus1_region": "r.-1.0.mca",
+      "crash_boundary": "exit 76 after exact N+1 region file/directory force and before participant commit",
+      "recovery": "promoted revision 2; detected one-revision-old Rust checkpoint; persisted Java owner and empty checkpoint; invalidated Rust map before baseline restore; applied and forced Stone at latest receipt position; second restart retained Stone with no Rust baseline restore and Rust authority unavailable",
+      "log": "/home/nico/dev/rs-fabric-cache/goal-m3-multicell-authority/m3-java-owner-quarantine-restart.log",
+      "log_bytes": 263845,
+      "log_sha256": "188fbae3b9e3a77c56fc858617d813fabffb230badcedd597c12c6670efefa7d"
+    }
+  },
+  "scope_and_limits": {
+    "proven": "bounded opt-in Overworld player-action checkpoint recovery and Java-owner quarantine on a real Minecraft/Fabric server, including N+1 region-force crash, latest-receipt Java mutation, and a subsequent same-world restart",
+    "java_remains_physical_region_writer": true,
+    "ordinary_startup_remains_full_java": true,
+    "not_proven": [
+      "production Rust region writes",
+      "ordinary Rust Only or Hybrid selection",
+      "complete M3 Exit authority, compatibility, durability, and fault matrix",
+      "official Mojang client compatibility",
+      "broad Fabric/Mixin/Create compatibility",
+      "M4-M12 acceptance"
+    ],
+    "goal_remains_active": true
+  },
+  "workspace": {
+    "external_disk_used": false,
+    "large_task_output_in_tmp": false,
+    "main_not_modified": true,
+    "user_owned_root_plans_preserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "unrelated_worktrees_preserved": true
+  }
+}

@@ -1,5 +1,10 @@
+use std::collections::BTreeMap;
+
 use uuid::Uuid;
 
+use crate::m3_world_authority_checkpoint::{
+    M3WorldAuthorityCheckpoint, M3WorldCellKey, MAX_TRACKED_M3_WORLD_CELLS,
+};
 use crate::m3_world_commit::M3WorldCommitReceipt;
 
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
@@ -39,6 +44,8 @@ pub(crate) struct M3WorldBlockMutation {
     pub(crate) tick_idempotency_key: Uuid,
     pub(crate) operation_sequence: u64,
     pub(crate) idempotency_key: Uuid,
+    /// Global durable revision observed before this cell mutation was prepared.
+    pub(crate) expected_world_revision: u64,
     pub(crate) before: M3WorldBlockState,
     pub(crate) vanilla_after: M3WorldBlockState,
     pub(crate) after: M3WorldBlockState,
@@ -54,19 +61,29 @@ pub(crate) enum M3WorldMutationError {
     ExistingStateMismatch,
     MutationAlreadyPending,
     RevisionMismatch,
+    IncompleteCheckpoint,
+    CapacityExceeded,
+    CheckpointExceeded,
     ReceiptMismatch,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct M3WorldBlockAuthority {
-    /// Most recently Rust-committed cell in this one-cell fixture. This is not a world snapshot.
+    /// Rust-owned states for cells changed through this bounded mutation path.
+    cells: BTreeMap<M3WorldCellKey, M3WorldBlockState>,
+    /// Most recently applied state, retained as a logging view of `cells`.
     current: Option<M3WorldBlockState>,
     start: Option<M3PlayerActionStartObservation>,
-    /// Exact Java-observed target bound to `start` at the latest durable world revision.
+    /// Exact target state bound to `start`; a known cell comes from Rust's cell map.
     start_state: Option<M3WorldBlockState>,
+    start_world_revision: Option<u64>,
     pending: Option<M3WorldBlockMutation>,
     write_authorized: bool,
     callback_write_authorized: bool,
+    applied_world_revision: u64,
+    durable_world_revision: u64,
+    /// Legacy receipt-only saves cannot prove that every previously Rust-mutated cell is restored.
+    checkpoint_incomplete: bool,
 }
 
 impl M3WorldBlockAuthority {
@@ -98,34 +115,48 @@ impl M3WorldBlockAuthority {
         if self.start.is_some() || self.pending.is_some() {
             return Err(M3WorldMutationError::MutationAlreadyPending);
         }
-
-        let observed_state = M3WorldBlockState {
-            world_id: observation.world_id,
-            dimension: observation.dimension.clone(),
-            position: observation.position,
-            block_id: observation.block_id.clone(),
-            block_state_id: observation.block_state_id,
-            revision: durable_revision,
-        };
-        match self.current.as_ref() {
-            Some(current)
-                if current.world_id != observed_state.world_id
-                    || current.dimension != observed_state.dimension
-                    || current.revision != durable_revision =>
-            {
-                return Err(M3WorldMutationError::ExistingStateMismatch);
-            }
-            Some(current)
-                if current.position == observed_state.position
-                    && (current.block_id != observed_state.block_id
-                        || current.block_state_id != observed_state.block_state_id) =>
-            {
-                return Err(M3WorldMutationError::ExistingStateMismatch);
-            }
-            Some(_) | None => {}
+        if self.checkpoint_incomplete {
+            return Err(M3WorldMutationError::IncompleteCheckpoint);
         }
+        if durable_revision != self.durable_world_revision
+            || self.applied_world_revision != self.durable_world_revision
+            || self
+                .cells
+                .values()
+                .any(|cell| cell.world_id != observation.world_id)
+        {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+
+        let key = M3WorldCellKey::new(
+            observation.world_id,
+            observation.dimension.clone(),
+            observation.position,
+        );
+        let observed_state = if let Some(current) = self.cells.get(&key) {
+            if current.block_id != observation.block_id
+                || current.block_state_id != observation.block_state_id
+                || current.revision > durable_revision
+            {
+                return Err(M3WorldMutationError::ExistingStateMismatch);
+            }
+            current.clone()
+        } else {
+            if self.cells.len() >= MAX_TRACKED_M3_WORLD_CELLS {
+                return Err(M3WorldMutationError::CapacityExceeded);
+            }
+            M3WorldBlockState {
+                world_id: observation.world_id,
+                dimension: observation.dimension.clone(),
+                position: observation.position,
+                block_id: observation.block_id.clone(),
+                block_state_id: observation.block_state_id,
+                revision: durable_revision,
+            }
+        };
         self.start = Some(observation);
         self.start_state = Some(observed_state);
+        self.start_world_revision = Some(durable_revision);
         Ok(())
     }
 
@@ -189,11 +220,9 @@ impl M3WorldBlockAuthority {
             } else {
                 result_block_state_id > 0
             }
-            && revision
-                == before
-                    .revision
-                    .checked_add(1)
-                    .ok_or(M3WorldMutationError::RevisionMismatch)?;
+            && self
+                .start_world_revision
+                .is_some_and(|world_revision| world_revision.checked_add(1) == Some(revision));
         if !valid {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
@@ -212,6 +241,9 @@ impl M3WorldBlockAuthority {
             tick_idempotency_key,
             operation_sequence,
             idempotency_key,
+            expected_world_revision: self
+                .start_world_revision
+                .ok_or(M3WorldMutationError::RevisionMismatch)?,
             before: before.clone(),
             vanilla_after,
             after: M3WorldBlockState {
@@ -245,17 +277,24 @@ impl M3WorldBlockAuthority {
         let Some(pending) = self.pending.as_ref() else {
             return Err(M3WorldMutationError::ReceiptMismatch);
         };
-        let baseline_matches =
-            self.current
-                .as_ref()
-                .map_or(pending.before.revision == 0, |current| {
-                    current.world_id == pending.before.world_id
-                        && current.dimension == pending.before.dimension
-                        && current.revision == pending.before.revision
-                        && (current.position != pending.before.position
-                            || (current.block_id == pending.before.block_id
-                                && current.block_state_id == pending.before.block_state_id))
-                });
+        let key = M3WorldCellKey::from_state(&pending.before);
+        let cell_baseline_matches = self.cells.get(&key).map_or(
+            self.cells.len() < MAX_TRACKED_M3_WORLD_CELLS
+                && pending.before.revision == pending.expected_world_revision,
+            |current| {
+                current.world_id == pending.before.world_id
+                    && current.dimension == pending.before.dimension
+                    && current.position == pending.before.position
+                    && current.block_id == pending.before.block_id
+                    && current.block_state_id == pending.before.block_state_id
+                    && current.revision <= pending.expected_world_revision
+            },
+        );
+        let baseline_matches = !self.checkpoint_incomplete
+            && self.durable_world_revision == pending.expected_world_revision
+            && self.applied_world_revision == pending.expected_world_revision
+            && self.start_world_revision == Some(pending.expected_world_revision)
+            && cell_baseline_matches;
         if self.write_authorized
             || !baseline_matches
             || pending.tick_sequence != tick_sequence
@@ -271,10 +310,23 @@ impl M3WorldBlockAuthority {
         {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
+        let mut candidate_cells = self.cells.clone();
+        candidate_cells.insert(key.clone(), pending.after.clone());
+        M3WorldAuthorityCheckpoint::new(
+            pending.after.world_id,
+            pending.after.revision,
+            true,
+            candidate_cells.values().cloned().collect(),
+        )
+        .map_err(|_| M3WorldMutationError::CheckpointExceeded)?;
         // This method is called by the exact Java projection boundary before the
         // vanilla setter body is allowed to run. Advance Rust's canonical cell
-        // before Java materializes the committed result.
+        // before Java materializes the committed result. The candidate map has also
+        // passed the persisted-byte bound, so an oversized checkpoint is rejected
+        // before the Java setter can change a chunk or enqueue its region write.
+        self.cells.insert(key, pending.after.clone());
         self.current = Some(pending.after.clone());
+        self.applied_world_revision = pending.after.revision;
         self.write_authorized = true;
         Ok(())
     }
@@ -351,12 +403,16 @@ impl M3WorldBlockAuthority {
         if !matches || !callback_authorization_matches {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
-        if self.current.as_ref() != Some(&pending.after) {
+        if self.current.as_ref() != Some(&pending.after)
+            || self.cells.get(&M3WorldCellKey::from_state(&pending.after)) != Some(&pending.after)
+            || self.applied_world_revision != receipt.revision()
+        {
             return Err(M3WorldMutationError::ReceiptMismatch);
         }
         self.pending = None;
         self.start = None;
         self.start_state = None;
+        self.start_world_revision = None;
         self.write_authorized = false;
         self.callback_write_authorized = false;
         Ok(())
@@ -387,6 +443,7 @@ impl M3WorldBlockAuthority {
         }
         self.start = None;
         self.start_state = None;
+        self.start_world_revision = None;
         self.write_authorized = false;
         Ok(())
     }
@@ -395,6 +452,48 @@ impl M3WorldBlockAuthority {
         &mut self,
         receipt: &M3WorldCommitReceipt,
     ) -> Result<(), M3WorldMutationError> {
+        let state = self.validated_durable_baseline_state(receipt)?;
+        self.cells.clear();
+        self.cells
+            .insert(M3WorldCellKey::from_state(&state), state.clone());
+        self.current = Some(state);
+        self.applied_world_revision = receipt.revision();
+        self.durable_world_revision = receipt.revision();
+        self.checkpoint_incomplete = true;
+        self.start = None;
+        self.start_state = None;
+        self.start_world_revision = None;
+        self.pending = None;
+        self.write_authorized = false;
+        self.callback_write_authorized = false;
+        Ok(())
+    }
+
+    /// Restores only the durable revision after Java owns subsequent world writes. The receipt
+    /// remains a commit baseline, but its cell is deliberately not admitted into the Rust map.
+    pub(crate) fn restore_java_owned_baseline(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        let _receipt_state = self.validated_durable_baseline_state(receipt)?;
+        self.cells.clear();
+        self.current = None;
+        self.applied_world_revision = receipt.revision();
+        self.durable_world_revision = receipt.revision();
+        self.checkpoint_incomplete = true;
+        self.start = None;
+        self.start_state = None;
+        self.start_world_revision = None;
+        self.pending = None;
+        self.write_authorized = false;
+        self.callback_write_authorized = false;
+        Ok(())
+    }
+
+    fn validated_durable_baseline_state(
+        &self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<M3WorldBlockState, M3WorldMutationError> {
         if receipt.world_id().is_nil()
             || receipt.epoch().is_nil()
             || receipt.sequence() == 0
@@ -409,6 +508,236 @@ impl M3WorldBlockAuthority {
         if receipt.dimension() != "minecraft:overworld" || self.pending.is_some() {
             return Err(M3WorldMutationError::UnsupportedTransition);
         }
+        Ok(M3WorldBlockState {
+            world_id: receipt.world_id(),
+            dimension: receipt.dimension().to_owned(),
+            position: receipt.position(),
+            block_id: block_id.to_owned(),
+            block_state_id,
+            revision: receipt.revision(),
+        })
+    }
+
+    pub(crate) fn restore_checkpoint(
+        &mut self,
+        checkpoint: &M3WorldAuthorityCheckpoint,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        if self.start.is_some()
+            || self.pending.is_some()
+            || self.applied_world_revision != receipt.revision()
+            || self.durable_world_revision != receipt.revision()
+            || checkpoint.world_id() != receipt.world_id()
+            || checkpoint.world_revision() > receipt.revision()
+        {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+        let receipt_state = M3WorldBlockState {
+            world_id: receipt.world_id(),
+            dimension: receipt.dimension().to_owned(),
+            position: receipt.position(),
+            block_id: receipt.after_block().0.to_owned(),
+            block_state_id: receipt.after_block().1,
+            revision: receipt.revision(),
+        };
+        let receipt_key = M3WorldCellKey::from_state(&receipt_state);
+        let mut cells = checkpoint
+            .cells()
+            .iter()
+            .cloned()
+            .map(|cell| (M3WorldCellKey::from_state(&cell), cell))
+            .collect::<BTreeMap<_, _>>();
+        let mut complete = checkpoint.is_complete();
+        if checkpoint.world_revision() == receipt.revision() {
+            if cells.get(&receipt_key) != Some(&receipt_state) {
+                return Err(M3WorldMutationError::ReceiptMismatch);
+            }
+        } else if complete && checkpoint.world_revision().checked_add(1) == Some(receipt.revision())
+        {
+            if let Some(previous) = cells.get(&receipt_key) {
+                if previous.block_id != receipt.before_block().0
+                    || previous.block_state_id != receipt.before_block().1
+                {
+                    return Err(M3WorldMutationError::ExistingStateMismatch);
+                }
+            }
+            if cells.len() >= MAX_TRACKED_M3_WORLD_CELLS && !cells.contains_key(&receipt_key) {
+                return Err(M3WorldMutationError::CapacityExceeded);
+            }
+            cells.insert(receipt_key.clone(), receipt_state.clone());
+        } else {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+        if !complete && cells.get(&receipt_key) != Some(&receipt_state) {
+            // A receipt-only migration can establish only the newest cell; it must not imply
+            // that older Rust-owned cells were restored.
+            cells.clear();
+            cells.insert(receipt_key.clone(), receipt_state.clone());
+            complete = false;
+        }
+        M3WorldAuthorityCheckpoint::new(
+            receipt.world_id(),
+            receipt.revision(),
+            complete,
+            cells.values().cloned().collect(),
+        )
+        .map_err(|_| M3WorldMutationError::CheckpointExceeded)?;
+        self.cells = cells;
+        self.current = self
+            .cells
+            .values()
+            .max_by_key(|cell| cell.revision)
+            .cloned();
+        self.applied_world_revision = receipt.revision();
+        self.durable_world_revision = receipt.revision();
+        self.checkpoint_incomplete = !complete;
+        Ok(())
+    }
+
+    /// Reconstructs the only complete receipt-only baseline that can be proven: revision 1
+    /// has no earlier M3 world commits, so its exact committed cell is the complete initial map.
+    /// This is used after a crash between the first forced region write and participant
+    /// checkpoint promotion. Later receipt-only baselines remain fail-closed because they may
+    /// omit earlier Rust-owned cells.
+    pub(crate) fn reconstruct_initial_checkpoint(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<String, M3WorldMutationError> {
+        if receipt.revision() != 1
+            || self.start.is_some()
+            || self.pending.is_some()
+            || self.applied_world_revision != receipt.revision()
+            || self.durable_world_revision != receipt.revision()
+            || !self.checkpoint_incomplete
+        {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+        let key = M3WorldCellKey::new(
+            receipt.world_id(),
+            receipt.dimension().to_owned(),
+            receipt.position(),
+        );
+        let state_matches = self.cells.get(&key).is_some_and(|cell| {
+            cell.world_id == receipt.world_id()
+                && cell.dimension == receipt.dimension()
+                && cell.position == receipt.position()
+                && cell.block_id == receipt.after_block().0
+                && cell.block_state_id == receipt.after_block().1
+                && cell.revision == receipt.revision()
+        });
+        if self.cells.len() != 1 || !state_matches || self.current.as_ref() != self.cells.get(&key)
+        {
+            return Err(M3WorldMutationError::ReceiptMismatch);
+        }
+        let checkpoint = M3WorldAuthorityCheckpoint::new(
+            receipt.world_id(),
+            receipt.revision(),
+            true,
+            self.cells.values().cloned().collect(),
+        )
+        .map_err(|_| M3WorldMutationError::CheckpointExceeded)?;
+        self.checkpoint_incomplete = false;
+        Ok(checkpoint.encode_persisted())
+    }
+
+    pub(crate) fn encode_checkpoint_for_receipt(
+        &self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<String, String> {
+        let key = M3WorldCellKey::new(
+            receipt.world_id(),
+            receipt.dimension().to_owned(),
+            receipt.position(),
+        );
+        let latest_state_matches = self.cells.get(&key).is_some_and(|cell| {
+            cell.block_id == receipt.after_block().0
+                && cell.block_state_id == receipt.after_block().1
+                && cell.revision == receipt.revision()
+        });
+        if self.checkpoint_incomplete
+            || self.pending.is_some()
+            || self.start.is_some()
+            || self.applied_world_revision != receipt.revision()
+            || self.durable_world_revision >= receipt.revision()
+            || !latest_state_matches
+        {
+            return Err("M3 Rust world authority cannot checkpoint this applied receipt".into());
+        }
+        M3WorldAuthorityCheckpoint::new(
+            receipt.world_id(),
+            receipt.revision(),
+            true,
+            self.cells.values().cloned().collect(),
+        )
+        .map(|checkpoint| checkpoint.encode_persisted())
+    }
+
+    pub(crate) fn record_durable_receipt(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        if self.checkpoint_incomplete {
+            if self.pending.is_some()
+                || self.start.is_some()
+                || receipt.revision() != self.applied_world_revision
+                || receipt.revision() <= self.durable_world_revision
+            {
+                return Err(M3WorldMutationError::RevisionMismatch);
+            }
+            self.durable_world_revision = receipt.revision();
+            return Ok(());
+        }
+        let key = M3WorldCellKey::new(
+            receipt.world_id(),
+            receipt.dimension().to_owned(),
+            receipt.position(),
+        );
+        let cell_matches = self.cells.get(&key).is_some_and(|cell| {
+            cell.block_id == receipt.after_block().0
+                && cell.block_state_id == receipt.after_block().1
+                && cell.revision == receipt.revision()
+        });
+        if self.checkpoint_incomplete
+            || receipt.revision() != self.applied_world_revision
+            || receipt.revision() <= self.durable_world_revision
+            || !cell_matches
+        {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+        self.durable_world_revision = receipt.revision();
+        Ok(())
+    }
+
+    pub(crate) fn invalidate_checkpoint_for_java_write(
+        &mut self,
+    ) -> Result<(), M3WorldMutationError> {
+        if self.pending.is_some() || self.start.is_some() {
+            return Err(M3WorldMutationError::MutationAlreadyPending);
+        }
+        self.cells.clear();
+        self.current = None;
+        self.checkpoint_incomplete = true;
+        self.write_authorized = false;
+        self.callback_write_authorized = false;
+        Ok(())
+    }
+
+    pub(crate) fn record_java_owned_receipt(
+        &mut self,
+        receipt: &M3WorldCommitReceipt,
+    ) -> Result<(), M3WorldMutationError> {
+        if self.pending.is_some()
+            || self.start.is_some()
+            || receipt.dimension() != "minecraft:overworld"
+            || receipt.revision() != self.applied_world_revision.checked_add(1).unwrap_or(0)
+            || receipt.revision() <= self.durable_world_revision
+        {
+            return Err(M3WorldMutationError::RevisionMismatch);
+        }
+        validate_position(receipt.position())?;
+        let (block_id, block_state_id) = receipt.after_block();
+        validate_block_state(block_id, block_state_id)?;
+        self.cells.clear();
         self.current = Some(M3WorldBlockState {
             world_id: receipt.world_id(),
             dimension: receipt.dimension().to_owned(),
@@ -417,12 +746,36 @@ impl M3WorldBlockAuthority {
             block_state_id,
             revision: receipt.revision(),
         });
-        self.start = None;
-        self.start_state = None;
-        self.pending = None;
+        self.applied_world_revision = receipt.revision();
+        self.checkpoint_incomplete = true;
         self.write_authorized = false;
         self.callback_write_authorized = false;
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn durable_revision(&self) -> u64 {
+        self.durable_world_revision
+    }
+
+    #[cfg(test)]
+    pub(crate) fn encode_checkpoint(&self) -> Result<String, String> {
+        if self.checkpoint_incomplete {
+            return Err("M3 Rust world authority checkpoint is incomplete".into());
+        }
+        M3WorldAuthorityCheckpoint::new(
+            self.current
+                .as_ref()
+                .map(|current| current.world_id)
+                .or_else(|| self.cells.values().next().map(|cell| cell.world_id))
+                .ok_or_else(|| {
+                    "M3 Rust world authority checkpoint has no world identity".to_owned()
+                })?,
+            self.applied_world_revision,
+            true,
+            self.cells.values().cloned().collect(),
+        )
+        .map(|checkpoint| checkpoint.encode_persisted())
     }
 
     pub(crate) fn current(&self) -> Option<&M3WorldBlockState> {
@@ -482,6 +835,9 @@ fn validate_block_state(block_id: &str, state_id: i32) -> Result<(), M3WorldMuta
 #[cfg(test)]
 mod tests {
     use super::{M3PlayerActionStartObservation, M3WorldBlockAuthority, M3WorldMutationError};
+    use crate::m3_world_authority_checkpoint::{
+        M3WorldAuthorityCheckpoint, MAX_PERSISTED_M3_WORLD_AUTHORITY_BYTES,
+    };
     use crate::m3_world_commit::M3WorldCommitReceipt;
     use uuid::Uuid;
 
@@ -593,7 +949,73 @@ mod tests {
         .unwrap()
     }
 
-    fn commit(authority: &mut M3WorldBlockAuthority, mutation: &super::M3WorldBlockMutation) {
+    fn revision_one_receipt(position: (i32, i32, i32)) -> M3WorldCommitReceipt {
+        M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            1,
+            1,
+            "minecraft:overworld".into(),
+            position.0,
+            position.1,
+            position.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap()
+    }
+
+    fn checkpoint_near_byte_limit() -> M3WorldAuthorityCheckpoint {
+        let world_id = Uuid::from_u128(1);
+        let baseline_receipt = revision_one_receipt(POSITION);
+        for block_id_len in (1..=200).rev() {
+            let block_id = format!("mod:{}", "a".repeat(block_id_len));
+            let mut cells = (0..510)
+                .map(|index| super::M3WorldBlockState {
+                    world_id,
+                    dimension: "minecraft:overworld".into(),
+                    position: (index + 100, 70, 3),
+                    block_id: block_id.clone(),
+                    block_state_id: 1,
+                    revision: 1,
+                })
+                .collect::<Vec<_>>();
+            cells.push(super::M3WorldBlockState {
+                world_id,
+                dimension: baseline_receipt.dimension().into(),
+                position: baseline_receipt.position(),
+                block_id: "minecraft:air".into(),
+                block_state_id: 0,
+                revision: 1,
+            });
+            let Ok(checkpoint) = M3WorldAuthorityCheckpoint::new(world_id, 1, true, cells.clone())
+            else {
+                continue;
+            };
+            assert!(checkpoint.encode_persisted().len() <= MAX_PERSISTED_M3_WORLD_AUTHORITY_BYTES);
+            let new_position = (900, 70, 9);
+            cells.push(super::M3WorldBlockState {
+                world_id,
+                dimension: "minecraft:overworld".into(),
+                position: new_position,
+                block_id: "minecraft:air".into(),
+                block_state_id: 0,
+                revision: 2,
+            });
+            if M3WorldAuthorityCheckpoint::new(world_id, 2, true, cells).is_err() {
+                return checkpoint;
+            }
+        }
+        panic!("could not construct a valid checkpoint whose next cell exceeds the byte bound");
+    }
+
+    fn commit(
+        authority: &mut M3WorldBlockAuthority,
+        mutation: &super::M3WorldBlockMutation,
+    ) -> String {
         authority
             .authorize_pending_write(
                 mutation.tick_sequence,
@@ -623,9 +1045,11 @@ mod tests {
                 )
                 .unwrap();
         }
-        authority
-            .record_applied_receipt(&receipt(mutation))
-            .unwrap();
+        let receipt = receipt(mutation);
+        authority.record_applied_receipt(&receipt).unwrap();
+        let checkpoint = authority.encode_checkpoint_for_receipt(&receipt).unwrap();
+        authority.record_durable_receipt(&receipt).unwrap();
+        checkpoint
     }
 
     #[test]
@@ -877,7 +1301,7 @@ mod tests {
         let second_observation = observation_at(second_position, 2, 9, 10);
         assert_eq!(
             authority.observe_player_action_start(second_observation.clone(), 0),
-            Err(M3WorldMutationError::ExistingStateMismatch)
+            Err(M3WorldMutationError::RevisionMismatch)
         );
         assert_eq!(authority.current(), Some(&first.after));
 
@@ -939,7 +1363,7 @@ mod tests {
         assert_eq!(authority.current(), Some(&first.after));
         assert_eq!(
             authority.observe_player_action_start(observation_at(second_position, 2, 9, 10), 0,),
-            Err(M3WorldMutationError::ExistingStateMismatch)
+            Err(M3WorldMutationError::RevisionMismatch)
         );
         assert_eq!(authority.current(), Some(&first.after));
     }
@@ -1168,12 +1592,353 @@ mod tests {
         let mut source = M3WorldBlockAuthority::default();
         let mutation = prepare(&mut source);
         let receipt = receipt(&mutation);
+        let checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&commit(&mut source, &mutation)).unwrap();
         let mut authority = M3WorldBlockAuthority::default();
         authority.restore_durable_baseline(&receipt).unwrap();
+        authority.restore_checkpoint(&checkpoint, &receipt).unwrap();
 
         let current = authority.current().unwrap();
         assert_eq!(current.block_id, "minecraft:air");
         assert_eq!(current.block_state_id, 0);
         assert_eq!(current.revision, 1);
+        assert_eq!(authority.durable_revision(), 1);
+        assert_eq!(
+            authority.encode_checkpoint().unwrap(),
+            checkpoint.encode_persisted()
+        );
+    }
+
+    #[test]
+    fn java_owned_baseline_restores_revision_without_restoring_rust_cells() {
+        let first = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            2,
+            2,
+            "minecraft:overworld".into(),
+            POSITION.0,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:stone".into(),
+            1,
+        )
+        .unwrap();
+        let next = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(4),
+            3,
+            3,
+            "minecraft:overworld".into(),
+            POSITION.0 + 1,
+            POSITION.1,
+            POSITION.2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let mut authority = M3WorldBlockAuthority::default();
+
+        authority.restore_java_owned_baseline(&first).unwrap();
+        assert_eq!(authority.applied_world_revision, 2);
+        assert_eq!(authority.durable_revision(), 2);
+        assert!(authority.cells.is_empty());
+        assert!(authority.current().is_none());
+        assert!(authority.checkpoint_incomplete);
+        assert!(authority.encode_checkpoint().is_err());
+
+        authority.record_java_owned_receipt(&next).unwrap();
+        authority.record_durable_receipt(&next).unwrap();
+        assert_eq!(authority.applied_world_revision, 3);
+        assert_eq!(authority.durable_revision(), 3);
+        assert!(authority.cells.is_empty());
+        assert!(authority.checkpoint_incomplete);
+        assert!(authority.encode_checkpoint().is_err());
+    }
+
+    #[test]
+    fn receipt_only_legacy_baseline_fails_closed_without_a_complete_checkpoint() {
+        let mut source = M3WorldBlockAuthority::default();
+        let mutation = prepare(&mut source);
+        commit(&mut source, &mutation);
+        let receipt = receipt(&mutation);
+        let mut restored = M3WorldBlockAuthority::default();
+        restored.restore_durable_baseline(&receipt).unwrap();
+
+        assert_eq!(
+            restored.observe_player_action_start(observation_at(POSITION, 2, 9, 10), 1),
+            Err(M3WorldMutationError::IncompleteCheckpoint)
+        );
+        assert!(restored.encode_checkpoint().is_err());
+    }
+
+    #[test]
+    fn java_owned_receipts_keep_world_revisions_monotonic_after_authority_downgrade() {
+        let mut authority = M3WorldBlockAuthority::default();
+        let first = revision_one_receipt(POSITION);
+        authority.invalidate_checkpoint_for_java_write().unwrap();
+        authority.record_java_owned_receipt(&first).unwrap();
+        authority.record_durable_receipt(&first).unwrap();
+        assert_eq!(authority.applied_world_revision, 1);
+        assert_eq!(authority.durable_revision(), 1);
+        assert!(authority.checkpoint_incomplete);
+        assert!(authority.cells.is_empty());
+
+        let second = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(4),
+            2,
+            2,
+            "minecraft:overworld".into(),
+            31,
+            70,
+            -12,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        authority.record_java_owned_receipt(&second).unwrap();
+        authority.record_durable_receipt(&second).unwrap();
+        assert_eq!(authority.applied_world_revision, 2);
+        assert_eq!(authority.durable_revision(), 2);
+        assert!(authority.checkpoint_incomplete);
+        assert_eq!(
+            authority.observe_player_action_start(observation_at((31, 70, -12), 3, 9, 12), 2),
+            Err(M3WorldMutationError::IncompleteCheckpoint)
+        );
+    }
+
+    #[test]
+    fn first_receipt_only_revision_reconstructs_a_complete_single_cell_checkpoint() {
+        let receipt = revision_one_receipt(POSITION);
+        let mut restored = M3WorldBlockAuthority::default();
+        restored.restore_durable_baseline(&receipt).unwrap();
+
+        let encoded = restored.reconstruct_initial_checkpoint(&receipt).unwrap();
+        let checkpoint = M3WorldAuthorityCheckpoint::decode_persisted(&encoded).unwrap();
+        assert!(checkpoint.is_complete());
+        assert_eq!(checkpoint.world_revision(), 1);
+        assert_eq!(checkpoint.cells().len(), 1);
+        assert_eq!(checkpoint.cells()[0].position, POSITION);
+        assert_eq!(checkpoint.cells()[0].block_id, "minecraft:air");
+        assert_eq!(restored.encode_checkpoint().unwrap(), encoded);
+        assert_eq!(
+            restored.observe_player_action_start(observation_at(POSITION, 2, 9, 10), 1),
+            Err(M3WorldMutationError::ExistingStateMismatch),
+            "the reconstructed cell may only resume from its exact durable state"
+        );
+        let mut exact = observation_at(POSITION, 2, 9, 10);
+        exact.block_id = "minecraft:air".into();
+        exact.block_state_id = 0;
+        restored.observe_player_action_start(exact, 1).unwrap();
+    }
+
+    #[test]
+    fn new_cell_checkpoint_byte_overflow_is_rejected_before_projection_admission() {
+        let checkpoint = checkpoint_near_byte_limit();
+        let baseline = revision_one_receipt(POSITION);
+        let mut authority = M3WorldBlockAuthority::default();
+        authority.restore_durable_baseline(&baseline).unwrap();
+        authority
+            .restore_checkpoint(&checkpoint, &baseline)
+            .unwrap();
+
+        let new_position = (900, 70, 9);
+        let mut start = observation_at(new_position, 2, 9, 10);
+        start.block_id = "minecraft:glass".into();
+        start.block_state_id = GLASS_STATE_ID;
+        authority.observe_player_action_start(start, 1).unwrap();
+        let mutation = authority
+            .prepare_vanilla_glass_break(
+                10,
+                Uuid::from_u128(8),
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                new_position,
+                10,
+                11,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                0,
+                2,
+            )
+            .unwrap();
+
+        assert_eq!(
+            authority.authorize_pending_write(
+                mutation.tick_sequence,
+                mutation.before.world_id,
+                mutation.epoch,
+                &mutation.before.dimension,
+                mutation.before.position,
+                &mutation.before.block_id,
+                mutation.before.block_state_id,
+                &mutation.vanilla_after.block_id,
+                mutation.vanilla_after.block_state_id,
+            ),
+            Err(M3WorldMutationError::CheckpointExceeded)
+        );
+        assert_eq!(authority.applied_world_revision, 1);
+        assert_eq!(authority.cells.len(), 511);
+        assert!(!authority
+            .cells
+            .values()
+            .any(|cell| cell.position == new_position));
+        assert!(checkpoint.encode_persisted().len() <= MAX_PERSISTED_M3_WORLD_AUTHORITY_BYTES);
+    }
+
+    #[test]
+    fn one_receipt_recovery_merge_rejects_a_checkpoint_over_the_byte_bound() {
+        let checkpoint = checkpoint_near_byte_limit();
+        let latest = M3WorldCommitReceipt::new(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(9),
+            2,
+            2,
+            "minecraft:overworld".into(),
+            900,
+            70,
+            9,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let mut restored = M3WorldBlockAuthority::default();
+        restored.restore_durable_baseline(&latest).unwrap();
+
+        assert_eq!(
+            restored.restore_checkpoint(&checkpoint, &latest),
+            Err(M3WorldMutationError::CheckpointExceeded)
+        );
+        assert_eq!(restored.cells.len(), 1);
+        assert_eq!(restored.current().unwrap().position, latest.position());
+        assert_eq!(restored.durable_revision(), 2);
+    }
+
+    #[test]
+    fn checkpoint_reconciles_exactly_one_durable_receipt_after_a_crash() {
+        let mut source = M3WorldBlockAuthority::default();
+        let first = prepare(&mut source);
+        let first_checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&commit(&mut source, &first)).unwrap();
+
+        let second_position = (31, 70, -12);
+        let second_observation = observation_at(second_position, 2, 9, 10);
+        source
+            .observe_player_action_start(second_observation.clone(), 1)
+            .unwrap();
+        let second = source
+            .prepare_vanilla_glass_break(
+                10,
+                Uuid::from_u128(8),
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                second_position,
+                10,
+                11,
+                "minecraft:glass",
+                GLASS_STATE_ID,
+                true,
+                true,
+                true,
+                "minecraft:air",
+                0,
+                2,
+            )
+            .unwrap();
+        commit(&mut source, &second);
+        let second_receipt = receipt(&second);
+
+        let mut restored = M3WorldBlockAuthority::default();
+        restored.restore_durable_baseline(&second_receipt).unwrap();
+        restored
+            .restore_checkpoint(&first_checkpoint, &second_receipt)
+            .unwrap();
+        assert_eq!(restored.durable_revision(), 2);
+
+        assert_eq!(
+            restored.observe_player_action_start(observation_at(POSITION, 3, 10, 12), 2),
+            Err(M3WorldMutationError::ExistingStateMismatch),
+            "a prior Rust-owned cell cannot be silently reseeded from a divergent Java state"
+        );
+        let mut revisited_first = observation_at(POSITION, 3, 10, 12);
+        revisited_first.block_id = "minecraft:air".into();
+        revisited_first.block_state_id = 0;
+        restored
+            .observe_player_action_start(revisited_first, 2)
+            .unwrap();
+        restored
+            .cancel_player_action_start(3, Uuid::from_u128(10), 4, Uuid::from_u128(5), POSITION, 12)
+            .unwrap();
+
+        let mut revisited_second = observation_at(second_position, 2, 9, 10);
+        revisited_second.block_id = "minecraft:air".into();
+        revisited_second.block_state_id = 0;
+        restored
+            .observe_player_action_start(revisited_second, 2)
+            .unwrap();
+        restored
+            .cancel_player_action_start(
+                2,
+                Uuid::from_u128(9),
+                4,
+                Uuid::from_u128(5),
+                second_position,
+                10,
+            )
+            .unwrap();
+        assert_eq!(restored.current().unwrap().position, second_position);
+    }
+
+    #[test]
+    fn checkpoint_rejects_receipt_that_is_more_than_one_revision_ahead() {
+        let mut source = M3WorldBlockAuthority::default();
+        let first = prepare(&mut source);
+        let checkpoint =
+            M3WorldAuthorityCheckpoint::decode_persisted(&commit(&mut source, &first)).unwrap();
+        let first_receipt = receipt(&first);
+
+        let fake_latest = M3WorldCommitReceipt::new(
+            first_receipt.world_id(),
+            first_receipt.epoch(),
+            Uuid::from_u128(22),
+            2,
+            3,
+            first_receipt.dimension().to_owned(),
+            first_receipt.position().0,
+            first_receipt.position().1,
+            first_receipt.position().2,
+            "minecraft:glass".into(),
+            GLASS_STATE_ID,
+            "minecraft:air".into(),
+            0,
+        )
+        .unwrap();
+        let mut restored = M3WorldBlockAuthority::default();
+        restored.restore_durable_baseline(&fake_latest).unwrap();
+        assert_eq!(
+            restored.restore_checkpoint(&checkpoint, &fake_latest),
+            Err(M3WorldMutationError::RevisionMismatch)
+        );
     }
 }

@@ -191,7 +191,20 @@ public final class Phase4NativeEventBridge {
             String afterBlockId,
             int afterBlockStateId);
 
-    private static native boolean nativeRestoreM3WorldCommitBaseline(Object server, String encodedReceipt);
+    private static native boolean nativeRestoreM3WorldCommitBaseline(
+            Object server, String encodedReceipt, boolean javaOwned);
+
+    private static native boolean nativeRestoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint);
+
+    private static native String nativeEncodeM3WorldAuthorityCheckpoint(Object server, String encodedReceipt);
+
+    private static native String nativeReconstructInitialM3WorldAuthorityCheckpoint(
+            Object server, String encodedReceipt);
+
+    private static native String nativeDescribeM3WorldAuthorityCheckpointCells(
+            Object server, String encodedCheckpoint);
+
+    private static native boolean nativeInvalidateM3WorldAuthorityCheckpoint(Object server);
 
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
@@ -900,7 +913,74 @@ public final class Phase4NativeEventBridge {
                 && m3WorldCommitParticipantAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && canonicalM3PersistenceReceipt(encodedReceipt)
-                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt);
+                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, false);
+    }
+
+    /** Restores only the durable revision after the Java persistence participant owns world writes. */
+    public static boolean restoreM3JavaOwnedWorldCommitBaseline(Object server, String encodedReceipt) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && canonicalM3PersistenceReceipt(encodedReceipt)
+                && nativeRestoreM3WorldCommitBaseline(server, encodedReceipt, true);
+    }
+
+    /** Restores all bounded Rust-owned cells after the latest receipt has been reconciled. */
+    public static boolean restoreM3WorldAuthorityCheckpoint(Object server, String encodedCheckpoint) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)
+                && nativeRestoreM3WorldAuthorityCheckpoint(server, encodedCheckpoint);
+    }
+
+    /** Encodes Rust's checkpoint for the exact applied receipt before Java persists that receipt. */
+    public static String encodeM3WorldAuthorityCheckpoint(Object server, String encodedReceipt) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return "";
+        }
+        String encoded = nativeEncodeM3WorldAuthorityCheckpoint(server, encodedReceipt);
+        return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
+    }
+
+    /** Rebuilds the exact one-cell checkpoint after a recovered first durable world revision. */
+    public static String reconstructInitialM3WorldAuthorityCheckpoint(Object server, String encodedReceipt) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3PersistenceReceipt(encodedReceipt)) {
+            return "";
+        }
+        String encoded = nativeReconstructInitialM3WorldAuthorityCheckpoint(server, encodedReceipt);
+        return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
+    }
+
+    /** Returns Rust-decoded checkpoint cell states for Java's live-world consistency check. */
+    public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
+        if (!m3TickGateEnabled()
+                || !m3WorldCommitParticipantAuthorityEnabled()
+                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                || requireLiveServerThread() != server
+                || !canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)) {
+            return "";
+        }
+        return nativeDescribeM3WorldAuthorityCheckpointCells(server, encodedCheckpoint);
+    }
+
+    /** Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint. */
+    public static boolean invalidateM3WorldAuthorityCheckpoint(Object server) {
+        return m3TickGateEnabled()
+                && m3WorldCommitParticipantAuthorityEnabled()
+                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
+                && requireLiveServerThread() == server
+                && nativeInvalidateM3WorldAuthorityCheckpoint(server);
     }
 
     /** Publishes a commit as durable only after the Java save participant and exact chunk were read back. */
@@ -927,6 +1007,21 @@ public final class Phase4NativeEventBridge {
             }
         }
         return encodedReceipt.startsWith("RSFCP|1|");
+    }
+
+    private static boolean canonicalM3WorldAuthorityCheckpoint(String encodedCheckpoint) {
+        if (encodedCheckpoint == null
+                || encodedCheckpoint.isEmpty()
+                || encodedCheckpoint.length() > 44 * 1024
+                || !encodedCheckpoint.startsWith("RSFWA|1|")) {
+            return false;
+        }
+        for (int index = 0; index < encodedCheckpoint.length(); index++) {
+            if (encodedCheckpoint.charAt(index) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean canonicalUuid(String value) {

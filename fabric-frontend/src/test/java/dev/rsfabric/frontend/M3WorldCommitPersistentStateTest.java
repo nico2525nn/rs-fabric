@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.UUID;
+import java.util.HexFormat;
 
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
@@ -89,7 +92,7 @@ final class M3WorldCommitPersistentStateTest {
                 committed.encode(), pending.encode(), ""));
         NbtCompound serialized = loaded.writeNbt(new NbtCompound());
 
-        assertEquals(4, serialized.getInt("schema"));
+        assertEquals(6, serialized.getInt("schema"));
         assertEquals(committed.encode(), serialized.getString("committed_receipt"));
         assertEquals(pending.encode(), serialized.getString("pending_receipt"));
         assertEquals(pending.encode(), serialized.getString("rollback_receipt"));
@@ -130,6 +133,176 @@ final class M3WorldCommitPersistentStateTest {
                 IllegalStateException.class,
                 () -> M3WorldCommitPersistentState.fromNbt(
                         nbtV4(committed.encode(), coalescedPending.encode(), discontinuousBaseline.encode())));
+    }
+
+    @Test
+    void schemaFivePersistsBoundedWorldAuthorityCheckpointAndRequiresItsField() {
+        M3WorldCommitPersistentState.Snapshot committed =
+                snapshot(8, 31, "minecraft:glass", "minecraft:air");
+        String checkpoint = "RSFWA|1|" + committed.worldId() + "|31|1|0||" + "0".repeat(64);
+        M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
+                nbtV5(committed.encode(), "", "", checkpoint));
+        NbtCompound serialized = loaded.writeNbt(new NbtCompound());
+
+        assertEquals(6, serialized.getInt("schema"));
+        assertEquals(checkpoint, serialized.getString("world_authority_checkpoint"));
+        assertEquals("rust", serialized.getString("committed_authority_owner"));
+        assertEquals("unknown", serialized.getString("pending_authority_owner"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV5(committed.encode(), "", "", "not-a-checkpoint")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(nbtV5(committed.encode(), "", "", "x".repeat(45 * 1024))));
+
+        NbtCompound missingCheckpoint = nbtV4(committed.encode(), "", "");
+        missingCheckpoint.putInt("schema", 5);
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(missingCheckpoint));
+    }
+
+    @Test
+    void receiptOnlyRevisionOneMigratesToJavaOwnerInsteadOfInventingRustProvenance() {
+        M3WorldCommitPersistentState.Snapshot firstJavaReceipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+
+        NbtCompound migrated = M3WorldCommitPersistentState.fromNbt(
+                        nbtV5(firstJavaReceipt.encode(), "", "", ""))
+                .writeNbt(new NbtCompound());
+
+        assertEquals(6, migrated.getInt("schema"));
+        assertEquals("java", migrated.getString("committed_authority_owner"));
+        assertEquals("unknown", migrated.getString("pending_authority_owner"));
+        assertEquals("", migrated.getString("world_authority_checkpoint"));
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(
+                true, migrated.getString("committed_authority_owner")));
+    }
+
+    @Test
+    void javaOwnedDurableReceiptDoesNotReassertRustBaselineOnRestart() {
+        assertFalse(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "java"));
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "rust"));
+        // Non-durable marker receipts still seed the Rust commit gate used by that fixture.
+        assertTrue(M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(false, "java"));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.shouldRestoreRustWorldCommitBaseline(true, "unknown"));
+    }
+
+    @Test
+    void schemaSixPersistsExplicitOwnerAndRejectsCheckpointOwnerContradictions() {
+        M3WorldCommitPersistentState.Snapshot firstReceipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        String checkpoint = "RSFWA|1|" + firstReceipt.worldId() + "|1|1|0||" + "0".repeat(64);
+
+        NbtCompound javaReceipt = M3WorldCommitPersistentState.fromNbt(
+                        nbtV6(firstReceipt.encode(), "", "", "", "java", "unknown"))
+                .writeNbt(new NbtCompound());
+        assertEquals("java", javaReceipt.getString("committed_authority_owner"));
+        assertEquals("", javaReceipt.getString("world_authority_checkpoint"));
+
+        NbtCompound rustReceipt = M3WorldCommitPersistentState.fromNbt(
+                        nbtV6(firstReceipt.encode(), "", "", checkpoint, "rust", "unknown"))
+                .writeNbt(new NbtCompound());
+        assertEquals("rust", rustReceipt.getString("committed_authority_owner"));
+        assertEquals(checkpoint, rustReceipt.getString("world_authority_checkpoint"));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV6(firstReceipt.encode(), "", "", checkpoint, "java", "unknown")));
+        assertThrows(
+                IllegalStateException.class,
+                () -> M3WorldCommitPersistentState.fromNbt(
+                        nbtV6(firstReceipt.encode(), "", "", "", "unknown", "unknown")));
+    }
+
+    @Test
+    void firstJavaOwnedWriteKeepsCommittedOwnerUnknownUntilReceiptPromotion() {
+        M3WorldCommitPersistentState.Snapshot firstJavaReceipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+
+        assertEquals("unknown", M3WorldCommitPersistentState.committedAuthorityOwnerAfterJavaWrite(false));
+        assertEquals("java", M3WorldCommitPersistentState.committedAuthorityOwnerAfterJavaWrite(true));
+
+        NbtCompound pendingFirstWrite = M3WorldCommitPersistentState.fromNbt(nbtV6(
+                        "",
+                        firstJavaReceipt.encode(),
+                        firstJavaReceipt.encode(),
+                        "",
+                        "unknown",
+                        "java"))
+                .writeNbt(new NbtCompound());
+        assertEquals("", pendingFirstWrite.getString("committed_receipt"));
+        assertEquals(firstJavaReceipt.encode(), pendingFirstWrite.getString("pending_receipt"));
+        assertEquals("unknown", pendingFirstWrite.getString("committed_authority_owner"));
+        assertEquals("java", pendingFirstWrite.getString("pending_authority_owner"));
+    }
+
+    @Test
+    void authorityCheckpointStartupRequiresReceiptWorldAndCompleteHeader() throws Exception {
+        M3WorldCommitPersistentState.Snapshot receipt =
+                snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        String matchingComplete = authorityCheckpoint(receipt, receipt.worldId(), true);
+        String wrongWorld = authorityCheckpoint(
+                receipt, UUID.fromString("00000000-0000-0000-0000-000000000099"), true);
+        String incomplete = authorityCheckpoint(receipt, receipt.worldId(), false);
+
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(matchingComplete, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(wrongWorld, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(incomplete, receipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                matchingComplete, receipt));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                wrongWorld, receipt));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
+                incomplete, receipt));
+    }
+
+    private static String authorityCheckpoint(
+            M3WorldCommitPersistentState.Snapshot receipt, UUID checkpointWorldId, boolean complete)
+            throws Exception {
+        String payload = String.join(
+                "|",
+                "RSFWA",
+                "1",
+                checkpointWorldId.toString(),
+                Long.toString(receipt.revision()),
+                complete ? "1" : "0",
+                "1",
+                String.join(
+                        ",",
+                        receipt.dimension(),
+                        Integer.toString(receipt.x()),
+                        Integer.toString(receipt.y()),
+                        Integer.toString(receipt.z()),
+                        receipt.afterBlockId(),
+                        Integer.toString(receipt.afterBlockStateId()),
+                        Long.toString(receipt.revision())));
+        byte[] checksum = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.US_ASCII));
+        return payload + "|" + HexFormat.of().formatHex(checksum);
+    }
+
+    @Test
+    void checkpointOneRevisionBehindReceiptCannotRemainRustAuthorityAfterRecovery() {
+        M3WorldCommitPersistentState.Snapshot firstReceipt =
+                linkedSnapshot(UUID.fromString("00000000-0000-0000-0000-000000000042"), 1, 1,
+                        "minecraft:glass", 519, "minecraft:air", 0);
+        M3WorldCommitPersistentState.Snapshot recoveredReceipt =
+                linkedSnapshot(firstReceipt.epoch(), 2, 2, "minecraft:glass", 519, "minecraft:air", 0);
+        String revisionOneCheckpoint =
+                "RSFWA|1|" + firstReceipt.worldId() + "|1|1|0||" + "0".repeat(64);
+        String revisionTwoCheckpoint =
+                "RSFWA|1|" + recoveredReceipt.worldId() + "|2|1|0||" + "0".repeat(64);
+
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(
+                revisionOneCheckpoint, firstReceipt));
+        assertFalse(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(
+                revisionOneCheckpoint, recoveredReceipt));
+        assertTrue(M3WorldCommitPersistentState.authorityCheckpointAtReceiptRevision(
+                revisionTwoCheckpoint, recoveredReceipt));
     }
 
     @Test
@@ -175,7 +348,7 @@ final class M3WorldCommitPersistentStateTest {
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(nbtV1(legacyReceipt));
         NbtCompound migrated = loaded.writeNbt(new NbtCompound());
 
-        assertEquals(4, migrated.getInt("schema"));
+        assertEquals(6, migrated.getInt("schema"));
         assertEquals("", migrated.getString("committed_receipt"));
         assertEquals(legacyReceipt, migrated.getString("pending_receipt"));
         assertEquals(legacyReceipt, migrated.getString("rollback_receipt"));
@@ -192,7 +365,7 @@ final class M3WorldCommitPersistentStateTest {
                 () -> M3WorldCommitPersistentState.decodeSnapshot(encoded + "|extra"));
 
         NbtCompound unknownSchema = nbtV3("", "", "");
-        unknownSchema.putInt("schema", 5);
+        unknownSchema.putInt("schema", 7);
         assertThrows(IllegalStateException.class, () -> M3WorldCommitPersistentState.fromNbt(unknownSchema));
     }
 
@@ -293,7 +466,7 @@ final class M3WorldCommitPersistentStateTest {
         M3WorldCommitPersistentState loaded = M3WorldCommitPersistentState.fromNbt(
                 nbtV4(committed.encode(), moved.encode(), moved.encode()));
         NbtCompound migrated = loaded.writeNbt(new NbtCompound());
-        assertEquals(4, migrated.getInt("schema"));
+        assertEquals(6, migrated.getInt("schema"));
         assertEquals(committed.encode(), migrated.getString("committed_receipt"));
         assertEquals(moved.encode(), migrated.getString("pending_receipt"));
         assertEquals(moved.encode(), migrated.getString("rollback_receipt"));
@@ -462,6 +635,31 @@ final class M3WorldCommitPersistentStateTest {
     private static NbtCompound nbtV4(String committedReceipt, String pendingReceipt, String rollbackReceipt) {
         NbtCompound nbt = nbtV3(committedReceipt, pendingReceipt, rollbackReceipt);
         nbt.putInt("schema", 4);
+        return nbt;
+    }
+
+    private static NbtCompound nbtV5(
+            String committedReceipt,
+            String pendingReceipt,
+            String rollbackReceipt,
+            String worldAuthorityCheckpoint) {
+        NbtCompound nbt = nbtV4(committedReceipt, pendingReceipt, rollbackReceipt);
+        nbt.putInt("schema", 5);
+        nbt.putString("world_authority_checkpoint", worldAuthorityCheckpoint);
+        return nbt;
+    }
+
+    private static NbtCompound nbtV6(
+            String committedReceipt,
+            String pendingReceipt,
+            String rollbackReceipt,
+            String worldAuthorityCheckpoint,
+            String committedAuthorityOwner,
+            String pendingAuthorityOwner) {
+        NbtCompound nbt = nbtV5(committedReceipt, pendingReceipt, rollbackReceipt, worldAuthorityCheckpoint);
+        nbt.putInt("schema", 6);
+        nbt.putString("committed_authority_owner", committedAuthorityOwner);
+        nbt.putString("pending_authority_owner", pendingAuthorityOwner);
         return nbt;
     }
 }
