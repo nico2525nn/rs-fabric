@@ -28,6 +28,9 @@ PROFILE_COMPLETE = "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session"
 OBSERVER_REPORT_RESERVED = "RS_FABRIC_M3_OBSERVER_REPORT_RESERVED path="
 SERVER_PROPERTIES_SNAPSHOT_APPLIED = "RS_FABRIC_M3_SERVER_PROPERTIES_SNAPSHOT_APPLIED"
 JAVA_LISTENER_VERIFIED = "RS_FABRIC_M3_JAVA_SERVER_LISTENER_VERIFIED"
+PLAYER_ACTION_RECEIPTS_ACCEPTED = "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count=1 required=1"
+PLAYER_ACTION_WORLD_SNAPSHOT = "RS_FABRIC_M3_RUST_WORLD_SNAPSHOT_ACCEPTED "
+PLAYER_ACTION_PERSISTENCE_RELOADED = "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED "
 FIXTURE_MARKER_NAME = ".rs-fabric-m3-installed-fixture"
 FIXTURE_MARKER_CONTENT = "created by scripts/m3-installed-player-session-smoke.py\n"
 
@@ -63,6 +66,113 @@ def wait_for_markers(process, log_path, markers, timeout):
             )
         time.sleep(0.25)
     raise TimeoutError(f"runtime did not emit {markers} within {timeout} seconds:\n{read_recent(log_path)}")
+
+
+def installed_world_identity(output, label):
+    lines = [line for line in output.splitlines() if line.startswith(WORLD_READY)]
+    if len(lines) != 1:
+        raise RuntimeError(f"{label} runtime must report exactly one loaded world identity")
+    match = re.search(r"world_id=([^ ]+) level=([^ ]+)", lines[0])
+    if match is None:
+        raise RuntimeError(f"{label} runtime world identity marker is malformed: {lines[0]}")
+    return match.group(1), match.group(2)
+
+
+def verify_player_action_identity(output, client_output):
+    accepted_snapshots = [
+        line for line in output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)
+    ]
+    completed_sessions = [
+        line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)
+    ]
+    committed_actions = [
+        line
+        for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+    ]
+    client_actions = [
+        line for line in client_output.splitlines() if line.startswith("M3_PLAYER_BLOCK_BREAK_OK ")
+    ]
+    if any(len(lines) != 1 for lines in (accepted_snapshots, completed_sessions, committed_actions, client_actions)):
+        raise RuntimeError(
+            "player-action evidence must contain exactly one Rust snapshot, completed session, "
+            "Java commit, and real client action"
+        )
+
+    snapshot = re.search(
+        r"world_id=([^ ]+) epoch=([^ ]+) idempotency_key=([^ ]+) sequence=\d+ "
+        r"generation=\d+ player_uuid=([^ ]+) dimension=minecraft:overworld "
+        r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:air state_id=0 "
+        r"action_receipt=v1:([^ ]+)",
+        accepted_snapshots[0],
+    )
+    committed = re.search(
+        r"world_id=([^ ]+) epoch=([^ ]+) operation_sequence=(\d+) "
+        r"idempotency_key=([^ ]+) generation=\d+ uuid=([^ ]+) "
+        r"dimension=minecraft:overworld position=(?:BlockPos|class_2338)"
+        r"\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+        r"expected=minecraft:glass result=minecraft:air state_id=0 "
+        r"vanilla_handler=true server_thread=true durable=false",
+        committed_actions[0],
+    )
+    client_action = re.fullmatch(
+        r"M3_PLAYER_BLOCK_BREAK_OK position=\((-?\d+), (-?\d+), (-?\d+)\) "
+        r"glass_update=True initial_state_id=(\d+) unpaired_abort_sent=True "
+        r"start_ack=True stop_ack=True sequence_start=\d+ sequence_end=\d+ "
+        r"ack_sequences=(\d+),(\d+) air_update=True final_state_id=0 packets=\d+",
+        client_actions[0],
+    )
+    if snapshot is None or committed is None or client_action is None:
+        raise RuntimeError("player-action evidence contains a malformed world, receipt, commit, or client record")
+
+    action_world_id, action_level = installed_world_identity(output, "action")
+    action_uuid = snapshot.group(4)
+    action_position = tuple(map(int, snapshot.groups()[4:7]))
+    action_receipt = snapshot.group(8)
+    receipt = re.fullmatch(
+        r"(\d+):([^:]+):(\d+):(\d+):([^:]+:[^:]+):(\d+)",
+        action_receipt,
+    )
+    session_uuid = completed_sessions[0].split("uuid=", 1)[1].split()[0]
+    try:
+        snapshot_idempotency_key = str(uuid.UUID(snapshot.group(3)))
+        action_idempotency_key = str(uuid.UUID(receipt.group(2))) if receipt is not None else None
+    except ValueError as error:
+        raise RuntimeError("player-action snapshot or action idempotency key is not a UUID") from error
+
+    identity_matches = (
+        snapshot.group(1) == action_world_id
+        and snapshot.group(2) == committed.group(2)
+        and session_uuid == action_uuid == committed.group(5)
+        and committed.group(1) == action_world_id
+        and tuple(map(int, committed.groups()[5:8])) == action_position
+        and receipt is not None
+        and receipt.group(1) == committed.group(3)
+        and receipt.group(2) == committed.group(4) == action_idempotency_key
+        and receipt.group(5) == "minecraft:glass"
+        and int(receipt.group(6)) == int(client_action.group(4))
+        and tuple(map(int, client_action.groups()[0:3])) == action_position
+        and receipt.group(3) == client_action.group(5)
+        and receipt.group(4) == client_action.group(6)
+        and "air_update=True" in client_output
+        and "final_state_id=0" in client_output
+    )
+    if not identity_matches:
+        raise RuntimeError(
+            "Java commit, Rust receipt, completed session, and actual client action do not share one world/player/action identity"
+        )
+
+    return {
+        "worldId": action_world_id,
+        "worldName": action_level,
+        "epoch": snapshot.group(2),
+        "snapshotIdempotencyKey": snapshot_idempotency_key,
+        "playerUuid": action_uuid,
+        "position": list(action_position),
+        "worldReceipt": f"v1:{action_receipt}",
+        "clientSawAirAfterBreak": True,
+        "acceptedReceiptCount": 1,
+    }
 
 
 def reserve_port():
@@ -163,6 +273,11 @@ def main():
     )
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--keep-fixture", action="store_true")
+    parser.add_argument(
+        "--player-action-and-reload",
+        action="store_true",
+        help="break one real glass block through Rust and verify the saved Air state after a same-world restart",
+    )
     args = parser.parse_args()
 
     if os.name != "posix":
@@ -177,8 +292,8 @@ def main():
     evidence.mkdir(parents=True)
     fixture = cache_root / "fixtures" / run_id
     fixture.parent.mkdir(parents=True, exist_ok=True)
-    runtime_log = evidence / "runtime.log"
-    client_log = evidence / "client.log"
+    runtime_log = evidence / ("action-runtime.log" if args.player_action_and_reload else "runtime.log")
+    client_log = evidence / ("action-client.log" if args.player_action_and_reload else "client.log")
     gradle_log = evidence / "gradle.log"
     cargo_log = evidence / "cargo.log"
 
@@ -249,7 +364,11 @@ def main():
         )
         with runtime_log.open("wb") as log:
             process = subprocess.Popen(
-                [runtime, "--m3-player-session", str(fixture)],
+                [
+                    runtime,
+                    "--m3-player-action-smoke" if args.player_action_and_reload else "--m3-player-session",
+                    str(fixture),
+                ],
                 cwd=fixture,
                 env=environment,
                 stdout=log,
@@ -263,24 +382,27 @@ def main():
             timeout=900,
         )
 
+        client_command = [
+            sys.executable,
+            str(REPOSITORY / "scripts" / "phase1-smoke.py"),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(rust_port),
+            "--timeout",
+            "90",
+            "--username",
+            "M3Installed",
+            "--allow-variable-spawn",
+            "--allow-uncompressed",
+        ]
+        if args.player_action_and_reload:
+            client_command.extend(("--m3-break-block", "auto", "--m3-break-block-state-id", "auto"))
+        else:
+            client_command.extend(("--hold-open-seconds", "2"))
         with client_log.open("wb") as log:
             subprocess.run(
-                [
-                    sys.executable,
-                    str(REPOSITORY / "scripts" / "phase1-smoke.py"),
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(rust_port),
-                    "--timeout",
-                    "90",
-                    "--username",
-                    "M3Installed",
-                    "--allow-variable-spawn",
-                    "--allow-uncompressed",
-                    "--hold-open-seconds",
-                    "2",
-                ],
+                client_command,
                 cwd=REPOSITORY,
                 env=environment,
                 stdout=log,
@@ -297,12 +419,31 @@ def main():
         for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
             if marker not in output:
                 raise RuntimeError(f"runtime evidence is missing {marker}:\n{output[-16000:]}")
-        if (
-            "LOGIN_AND_CHUNKS_OK" not in client_output
-            or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output
-        ):
+        if "LOGIN_AND_CHUNKS_OK" not in client_output:
             raise RuntimeError(
-                "Protocol 763 client did not complete login, chunk receipt, and hold-open verification:\n"
+                "Protocol 763 client did not complete login and chunk receipt:\n"
+                f"{client_output[-8000:]}"
+            )
+        if args.player_action_and_reload:
+            if "M3_PLAYER_BLOCK_BREAK_OK" not in client_output:
+                raise RuntimeError(
+                    "Protocol 763 client did not complete the real M3 block break:\n"
+                    f"{client_output[-8000:]}"
+                )
+            if (
+                PLAYER_ACTION_RECEIPTS_ACCEPTED not in output
+                or PLAYER_ACTION_WORLD_SNAPSHOT not in output
+                or "action_receipt=v1:" not in output
+                or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " not in output
+                or "RS_FABRIC_M3_PLAYER_ACTION_WORLD_CHANGE " not in output
+            ):
+                raise RuntimeError(
+                    "the Rust action transaction, exact Java world snapshot, and receipt were not all accepted:\n"
+                    f"{output[-16000:]}"
+                )
+        elif "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
+            raise RuntimeError(
+                "Protocol 763 client did not complete its hold-open verification:\n"
                 f"{client_output[-8000:]}"
             )
         if "marker_prepared=false marker_registered=false owner=java" not in output:
@@ -396,9 +537,165 @@ def main():
                 f"capturedClassCount={observer_data.get('capturedClassCount')}"
             )
 
+        action_evidence = None
+        reload_evidence = None
+        if args.player_action_and_reload:
+            action_evidence = verify_player_action_identity(output, client_output)
+            action_world_id = action_evidence["worldId"]
+            action_level = action_evidence["worldName"]
+            action_uuid = action_evidence["playerUuid"]
+            action_position = tuple(action_evidence["position"])
+
+            observer_report_source.unlink()
+            observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
+            process = None
+
+            reload_rust_port = reserve_port()
+            while reload_rust_port in (rust_port, java_port):
+                reload_rust_port = reserve_port()
+            reload_runtime_log = evidence / "reload-runtime.log"
+            reload_client_log = evidence / "reload-client.log"
+            environment["RS_FABRIC_BIND"] = f"127.0.0.1:{reload_rust_port}"
+            with reload_runtime_log.open("wb") as log:
+                process = subprocess.Popen(
+                    [
+                        runtime,
+                        "--m3-player-action-smoke-reload",
+                        str(fixture),
+                        ",".join(map(str, action_position)),
+                    ],
+                    cwd=fixture,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            wait_for_markers(
+                process,
+                reload_runtime_log,
+                [WORLD_READY, SERVER_PROPERTIES_SNAPSHOT_APPLIED, JAVA_LISTENER_VERIFIED, TRANSPORT_READY],
+                timeout=900,
+            )
+            reload_client_command = [
+                sys.executable,
+                str(REPOSITORY / "scripts" / "phase1-smoke.py"),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(reload_rust_port),
+                "--timeout",
+                "90",
+                "--username",
+                "M3Installed",
+                "--allow-variable-spawn",
+                "--allow-uncompressed",
+                "--expect-block-update",
+                "auto",
+            ]
+            with reload_client_log.open("wb") as log:
+                subprocess.run(
+                    reload_client_command,
+                    cwd=REPOSITORY,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                    timeout=120,
+                )
+            reload_status = process.wait(timeout=300)
+            reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
+            reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
+            process = None
+            reload_world_id, reload_level = installed_world_identity(reload_output, "reload")
+            reload_completed_sessions = [
+                line for line in reload_output.splitlines() if line.startswith(SESSION_COMPLETE)
+            ]
+            if len(reload_completed_sessions) != 1:
+                raise RuntimeError("saved-world reload did not complete exactly one Rust/Java session")
+            reload_uuid = reload_completed_sessions[0].split("uuid=", 1)[1].split()[0]
+            reload_persistence_lines = [
+                line
+                for line in reload_output.splitlines()
+                if line.startswith(PLAYER_ACTION_PERSISTENCE_RELOADED)
+            ]
+            persisted_position = (
+                re.search(
+                    r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\}",
+                    reload_persistence_lines[0],
+                )
+                if len(reload_persistence_lines) == 1
+                else None
+            )
+            reload_air_update = any(
+                line.startswith(f"BLOCK_UPDATE_RECEIVED position={action_position} ")
+                and "state_id=0" in line
+                for line in reload_client_output.splitlines()
+            )
+            if reload_status != 0 or (
+                reload_world_id != action_world_id
+                or reload_level != action_level
+                or reload_uuid != action_uuid
+                or persisted_position is None
+                or tuple(map(int, persisted_position.groups())) != action_position
+                or "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true"
+                not in reload_output
+                or not reload_air_update
+                or "All dimensions are saved" not in reload_output
+            ):
+                raise RuntimeError(
+                    "same-world reload did not read back and send the exact saved Air state to the same Protocol 763 identity:\n"
+                    f"runtime exit={reload_status}\n{reload_output[-16000:]}\n{reload_client_output[-8000:]}"
+                )
+            reload_tick_summary = re.search(
+                r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+                r"rust_grants=(\d+) java_acks=(\d+) failure=None",
+                reload_output,
+            )
+            if reload_tick_summary is None or reload_tick_summary.group(1) != reload_tick_summary.group(2):
+                raise RuntimeError("saved-world reload did not retain matching Rust grants and Java ACKs")
+            reload_observer_lines = [
+                line for line in reload_output.splitlines() if line.startswith(OBSERVER_REPORT_RESERVED)
+            ]
+            if len(reload_observer_lines) != 1:
+                raise RuntimeError("saved-world reload did not reserve exactly one post-Mixin report")
+            reload_observer_source = Path(reload_observer_lines[0][len(OBSERVER_REPORT_RESERVED) :])
+            if not reload_observer_source.is_file():
+                raise RuntimeError(f"saved-world reload observer did not publish its report: {reload_observer_source}")
+            reload_observer_report = evidence / "reload-observer-report.json"
+            shutil.copy2(reload_observer_source, reload_observer_report)
+            reload_observer_data = json.loads(reload_observer_report.read_text(encoding="utf-8"))
+            if any(
+                reload_observer_data.get(key) != value
+                for key, value in observer_requirements.items()
+            ) or reload_observer_data.get("capturedClassCount", 0) <= 0:
+                raise RuntimeError("saved-world reload post-Mixin observer report is incomplete")
+            reload_observer_source.unlink()
+            reload_observer_source.with_name(reload_observer_source.name + ".lock").unlink(missing_ok=True)
+            reload_evidence = {
+                "runtimeCommand": "--m3-player-action-smoke-reload",
+                "runtimeExitCode": reload_status,
+                "worldId": reload_world_id,
+                "worldName": reload_level,
+                "playerUuid": reload_uuid,
+                "rustBind": f"127.0.0.1:{reload_rust_port}",
+                "sameWorld": True,
+                "position": list(action_position),
+                "serverReadAirFromSavedWorld": True,
+                "sameClientIdentitySawAir": True,
+                "logs": {
+                    "runtime": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
+                    "client": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
+                    "observerReport": {"path": reload_observer_report.name, "bytes": reload_observer_report.stat().st_size, "sha256": sha256(reload_observer_report)},
+                },
+            }
+
         report = {
             "schema": 1,
-            "runtimeCommand": "--m3-player-session",
+            "runtimeCommand": (
+                "--m3-player-action-smoke"
+                if args.player_action_and_reload
+                else "--m3-player-session"
+            ),
             "serverSource": str(source),
             "fixture": str(fixture),
             "world": f"rs-fabric-m3-{run_id}",
@@ -414,6 +711,16 @@ def main():
                 TRANSPORT_READY,
                 SESSION_COMPLETE,
                 PROFILE_COMPLETE,
+                *(
+                    [
+                        PLAYER_ACTION_RECEIPTS_ACCEPTED,
+                        PLAYER_ACTION_WORLD_SNAPSHOT,
+                        "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED",
+                        PLAYER_ACTION_PERSISTENCE_RELOADED,
+                    ]
+                    if args.player_action_and_reload
+                    else []
+                ),
             ],
             "javaServerListener": {
                 "bind": expected_java_bind,
@@ -426,6 +733,8 @@ def main():
             "rustGrants": int(tick_summary.group(1)),
             "javaAcknowledgements": int(tick_summary.group(2)),
             "completedSessions": len(completed_sessions),
+            "playerAction": action_evidence,
+            "savedWorldReload": reload_evidence,
             "observer": {
                 "capturedClassCount": observer_data["capturedClassCount"],
                 "observedMixinMethodCount": observer_data["observedMixinMethodCount"],
@@ -441,13 +750,18 @@ def main():
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
-            "scope": "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit",
+            "scope": (
+                "one offline Protocol 763 Glass-to-Air action through Rust sequence and world-receipt validation, Java projection, same-client observation, normal save, same-world restart, and saved-state readback; Java remains the physical world writer and this does not claim general Hybrid or M3 Exit"
+                if args.player_action_and_reload
+                else "one offline Protocol 763 session through Rust transport into an installed Fabric 1.20.1 server; this does not claim Rust world mutation or M3 Exit"
+            ),
         }
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"M3_INSTALLED_PLAYER_SESSION_OK report={report_path} sha256={sha256(report_path)}")
-        observer_report_source.unlink()
-        observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
+        if observer_report_source.exists():
+            observer_report_source.unlink()
+            observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
     finally:
         if process is not None and not terminate_and_reap(
             process,

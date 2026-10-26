@@ -222,6 +222,73 @@ pub enum M3WorldSnapshotExpectation {
     GoldBlock,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct M3PlayerActionObservation {
+    expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+    require_world_receipt: bool,
+    exact_world_receipt_count: Option<u64>,
+}
+
+struct M3PlayerTransportRunConfig {
+    network: NetworkSettings,
+    failure_injection: FailureInjection,
+    required_sessions: u64,
+    pause_packet_drain_after_player_action: bool,
+    stop_after_required_sessions: bool,
+}
+
+impl M3PlayerActionObservation {
+    pub const fn disabled() -> Self {
+        Self {
+            expected_world_snapshot: None,
+            require_world_receipt: false,
+            exact_world_receipt_count: None,
+        }
+    }
+
+    pub fn from_snapshot_probe(
+        expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
+        require_world_receipt: bool,
+    ) -> Result<Self, String> {
+        if require_world_receipt && expected_world_snapshot.is_none() {
+            return Err(
+                "M3 player-action world receipts require the live world snapshot probe".into(),
+            );
+        }
+        Ok(Self {
+            expected_world_snapshot,
+            require_world_receipt,
+            exact_world_receipt_count: None,
+        })
+    }
+
+    pub fn with_exact_world_receipt_count(
+        expected_world_snapshot: M3WorldSnapshotExpectation,
+        exact_world_receipt_count: u64,
+    ) -> Result<Self, String> {
+        if exact_world_receipt_count == 0 {
+            return Err("M3 required player-action receipt count must be positive".into());
+        }
+        Ok(Self {
+            expected_world_snapshot: Some(expected_world_snapshot),
+            require_world_receipt: true,
+            exact_world_receipt_count: Some(exact_world_receipt_count),
+        })
+    }
+
+    fn expected_world_snapshot(self) -> Option<M3WorldSnapshotExpectation> {
+        self.expected_world_snapshot
+    }
+
+    fn requires_world_receipt(self) -> bool {
+        self.require_world_receipt
+    }
+
+    fn exact_world_receipt_count(self) -> Option<u64> {
+        self.exact_world_receipt_count
+    }
+}
+
 pub fn world_snapshot_expectation(
     player_action_probe: bool,
     fabric_mod_mutation_probe: bool,
@@ -325,19 +392,19 @@ pub fn run_on_app(
     failure_injection: FailureInjection,
     required_sessions: u64,
     pause_packet_drain_after_player_action: bool,
-    expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
-    require_player_action_world_receipt: bool,
+    action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
     run_on_app_profile(
         app,
         runtime,
-        network,
-        failure_injection,
-        required_sessions,
-        pause_packet_drain_after_player_action,
-        expected_world_snapshot,
-        require_player_action_world_receipt,
-        false,
+        M3PlayerTransportRunConfig {
+            network,
+            failure_injection,
+            required_sessions,
+            pause_packet_drain_after_player_action,
+            stop_after_required_sessions: false,
+        },
+        action_observation,
     )
 }
 
@@ -346,35 +413,39 @@ pub fn run_on_app_until_required_sessions_finish(
     runtime: &JavaCallbackRuntime,
     network: NetworkSettings,
     required_sessions: u64,
+    action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
     run_on_app_profile(
         app,
         runtime,
-        network,
-        FailureInjection::None,
-        required_sessions,
-        false,
-        None,
-        false,
-        true,
+        M3PlayerTransportRunConfig {
+            network,
+            failure_injection: FailureInjection::None,
+            required_sessions,
+            pause_packet_drain_after_player_action: false,
+            stop_after_required_sessions: true,
+        },
+        action_observation,
     )
 }
 
 fn run_on_app_profile(
     app: &mut App,
     runtime: &JavaCallbackRuntime,
-    mut network: NetworkSettings,
-    failure_injection: FailureInjection,
-    required_sessions: u64,
-    pause_packet_drain_after_player_action: bool,
-    expected_world_snapshot: Option<M3WorldSnapshotExpectation>,
-    require_player_action_world_receipt: bool,
-    stop_after_required_sessions: bool,
+    config: M3PlayerTransportRunConfig,
+    action_observation: M3PlayerActionObservation,
 ) -> Result<(), String> {
+    let M3PlayerTransportRunConfig {
+        mut network,
+        failure_injection,
+        required_sessions,
+        pause_packet_drain_after_player_action,
+        stop_after_required_sessions,
+    } = config;
+    let expected_world_snapshot = action_observation.expected_world_snapshot();
+    let require_player_action_world_receipt = action_observation.requires_world_receipt();
+    let required_action_receipts = action_observation.exact_world_receipt_count();
     let require_world_snapshot = expected_world_snapshot.is_some();
-    if require_player_action_world_receipt && !require_world_snapshot {
-        return Err("M3 player-action world receipts require the live world snapshot probe".into());
-    }
     let player_action_tracker = expected_world_snapshot
         .map(|expected| {
             let (world_id, epoch) = runtime.m3_tick_gate_identity()?;
@@ -382,12 +453,22 @@ fn run_on_app_profile(
                 M3WorldSnapshotExpectation::Air => M3PlayerActionResult::Air,
                 M3WorldSnapshotExpectation::GoldBlock => M3PlayerActionResult::GoldBlock,
             };
-            M3PlayerActionTracker::new_with_world_receipt(
-                world_id,
-                epoch,
-                result,
-                require_player_action_world_receipt,
-            )
+            if let Some(maximum_operation_count) = required_action_receipts {
+                M3PlayerActionTracker::new_with_world_receipt_limit(
+                    world_id,
+                    epoch,
+                    result,
+                    require_player_action_world_receipt,
+                    maximum_operation_count,
+                )
+            } else {
+                M3PlayerActionTracker::new_with_world_receipt(
+                    world_id,
+                    epoch,
+                    result,
+                    require_player_action_world_receipt,
+                )
+            }
         })
         .transpose()?;
     configure_network_session_capacity(&mut network, required_sessions)?;
@@ -738,6 +819,13 @@ fn run_on_app_profile(
     let granted_ticks = runtime.m3_tick_gate_granted_ticks()?;
     let acknowledged_ticks = runtime.m3_tick_gate_acknowledged_ticks()?;
     let minimum_grant_interval_micros = minimum_grant_interval.map(|interval| interval.as_micros());
+    let accepted_action_receipts = state
+        .player_action_tracker
+        .as_ref()
+        .map(M3PlayerActionTracker::accepted_world_receipts)
+        .unwrap_or(0);
+    let action_receipt_count_matches =
+        required_action_receipts.is_none_or(|required| accepted_action_receipts == required);
     if !ready_reported
         || !stop_requested
         || state.active.is_some()
@@ -753,9 +841,10 @@ fn run_on_app_profile(
         || minimum_grant_interval_micros
             .is_none_or(|interval| interval < RUST_TICK_INTERVAL.as_micros())
         || (require_world_snapshot && last_observed_world_snapshot_sequence == 0)
+        || !action_receipt_count_matches
     {
         return Err(format!(
-            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} tick_failure={failure:?}",
+            "M3 Rust player sessions ended outside the accepted boundary: ready={ready_reported} stop_requested={stop_requested} active_session={} completed_sessions={} required_sessions={required_sessions} clock_opportunities={} clock_matched_grants={clock_matched_grants} grants={granted_ticks} acknowledgements={acknowledged_ticks} minimum_grant_interval_micros={minimum_grant_interval_micros:?} required_interval_micros={} accepted_action_receipts={accepted_action_receipts} required_action_receipts={required_action_receipts:?} tick_failure={failure:?}",
             state.active.is_some(),
             state.completed_sessions.len(),
             rust_tick_clock.issued_opportunities(),
@@ -774,6 +863,11 @@ fn run_on_app_profile(
         minimum_grant_interval_micros.expect("validated at least two paced Rust tick grants"),
         RUST_TICK_INTERVAL.as_micros(),
     );
+    if let Some(required) = required_action_receipts {
+        println!(
+            "RS_FABRIC_M3_PLAYER_ACTION_RECEIPTS_ACCEPTED count={accepted_action_receipts} required={required}"
+        );
+    }
     for session in &state.completed_sessions {
         println!(
             "RS_FABRIC_M3_RUST_PLAYER_SESSION_COMPLETE generation={} uuid={} username={} rust_packets_to_java={} java_packets_to_rust={} java_outbound_bytes={} rust_disconnect=true java_close=true",
@@ -1562,7 +1656,7 @@ mod tests {
         decode_nonnegative_varint, encode_frame, encode_varint, enqueue_inbound_frame,
         parse_queue_drain_pause, parse_required_sessions, player_session_tick_counts_match,
         poll_world_snapshot_before_action_deadline, require_player_action_world_receipt,
-        valid_frame, world_snapshot_expectation, M3PlayerTransportState,
+        valid_frame, world_snapshot_expectation, M3PlayerActionObservation, M3PlayerTransportState,
         M3WorldSnapshotExpectation, MAX_PROTOCOL_FRAME_BYTES, MAX_SESSION_QUEUE_BYTES,
         MAX_SESSION_QUEUE_FRAMES,
     };
@@ -1700,6 +1794,45 @@ mod tests {
         assert!(require_player_action_world_receipt(false, true)
             .unwrap_err()
             .contains("require the player-action world probe"));
+    }
+
+    #[test]
+    fn player_action_observation_keeps_receipt_requirements_valid() {
+        assert_eq!(
+            M3PlayerActionObservation::from_snapshot_probe(None, false).unwrap(),
+            M3PlayerActionObservation::disabled()
+        );
+        let receipt_required = M3PlayerActionObservation::from_snapshot_probe(
+            Some(M3WorldSnapshotExpectation::Air),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            receipt_required.expected_world_snapshot(),
+            Some(M3WorldSnapshotExpectation::Air)
+        );
+        assert!(receipt_required.requires_world_receipt());
+        assert_eq!(receipt_required.exact_world_receipt_count(), None);
+
+        let exact_receipt_count = M3PlayerActionObservation::with_exact_world_receipt_count(
+            M3WorldSnapshotExpectation::Air,
+            1,
+        )
+        .unwrap();
+        assert_eq!(
+            exact_receipt_count.expected_world_snapshot(),
+            Some(M3WorldSnapshotExpectation::Air)
+        );
+        assert!(exact_receipt_count.requires_world_receipt());
+        assert_eq!(exact_receipt_count.exact_world_receipt_count(), Some(1));
+        assert!(M3PlayerActionObservation::from_snapshot_probe(None, true)
+            .unwrap_err()
+            .contains("require the live world snapshot"));
+        assert!(M3PlayerActionObservation::with_exact_world_receipt_count(
+            M3WorldSnapshotExpectation::Air,
+            0,
+        )
+        .is_err());
     }
 
     #[test]

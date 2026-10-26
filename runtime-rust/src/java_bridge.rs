@@ -2052,6 +2052,8 @@ pub struct EmbeddedFabricProbes {
     pub m3_rust_world_time_state_divergence: bool,
     pub m3_rust_world_time_finish_failure: bool,
     pub m3_player_session_runtime: bool,
+    pub m3_player_action_transaction_probe: bool,
+    pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
 }
 
 #[derive(Debug)]
@@ -2105,7 +2107,15 @@ impl JavaCallbackRuntime {
     #[cfg(feature = "jvm-callback")]
     pub fn start_m3_player_session_installed_fabric(
         server_directory: &Path,
+        player_action_transaction_probe: bool,
+        player_action_reload_position: Option<(i32, i32, i32)>,
     ) -> Result<Self, String> {
+        if player_action_transaction_probe && player_action_reload_position.is_some() {
+            return Err(
+                "M3 player-action transaction and saved-world reload profiles must run separately"
+                    .into(),
+            );
+        }
         let launch =
             crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
         let launch_lifetime = launch.lifetime;
@@ -2160,6 +2170,8 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_state_divergence: false,
             m3_rust_world_time_finish_failure: false,
             m3_player_session_runtime: true,
+            m3_player_action_transaction_probe: player_action_transaction_probe,
+            m3_player_action_reload_position: player_action_reload_position,
         };
         let mut runtime =
             Self::start_embedded_fabric_config(&config_bytes, Some(&game_directory), probes)?;
@@ -2187,6 +2199,8 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_state_divergence: m3_rust_world_time_state_divergence_probe,
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
             m3_player_session_runtime: m3_player_session_runtime_probe,
+            m3_player_action_transaction_probe,
+            m3_player_action_reload_position,
         } = probes;
         let m3_player_action_durable_commit_probe =
             std::env::var("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT").as_deref() == Ok("1");
@@ -2253,6 +2267,17 @@ impl JavaCallbackRuntime {
             return Err(
                 "installed M3 player transport requires the isolated Java-world M3 tick profile"
                     .into(),
+            );
+        }
+        if m3_player_action_transaction_probe && !m3_player_session_runtime_probe {
+            return Err(
+                "M3 player-action transaction probe requires the isolated installed-player-session runtime"
+                    .into(),
+            );
+        }
+        if m3_player_action_reload_position.is_some() && !m3_player_session_runtime_probe {
+            return Err(
+                "M3 saved-action reload requires the installed-player-session runtime".into(),
             );
         }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
@@ -2580,6 +2605,16 @@ impl JavaCallbackRuntime {
             }
             if std::env::var("RS_FABRIC_M3_PLAYER_FABRIC_MOD_MUTATION").as_deref() == Ok("1") {
                 jvm_options.push("-Drsfabric.m3.playerFabricModMutationProbe=true".into());
+            }
+            if m3_player_action_transaction_probe {
+                jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
+                jvm_options.push("-Drsfabric.m3.playerActionTransactionProbe=true".into());
+            }
+            if let Some((x, y, z)) = m3_player_action_reload_position {
+                jvm_options.push("-Drsfabric.m3.playerActionPersistenceProbe=reload-air".into());
+                jvm_options.push(format!(
+                    "-Drsfabric.m3.playerActionPersistencePosition={x},{y},{z}"
+                ));
             }
             let persistence_mode = std::env::var_os(M3_PLAYER_PERSISTENCE_MODE_ENV)
                 .map(|value| {
