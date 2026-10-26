@@ -112,6 +112,30 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "did not observe a non-Air"):
             phase1.resolve_m3_player_action_initial_state_id("auto", [{"stateId": 0}])
 
+    def test_m3_sequential_action_resolves_and_checks_the_second_position_state(self):
+        second_position_updates = [{"stateId": 519}]
+
+        self.assertEqual(
+            519,
+            phase1.resolve_m3_sequential_player_action_initial_state_id(
+                "auto",
+                second_position_updates,
+                519,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "target does not match the first prepared state"):
+            phase1.resolve_m3_sequential_player_action_initial_state_id(
+                "auto",
+                [{"stateId": 520}],
+                519,
+            )
+        with self.assertRaisesRegex(ValueError, "still observe the exact prepared state"):
+            phase1.resolve_m3_sequential_player_action_initial_state_id(
+                "auto",
+                [{"stateId": 519}, {"stateId": 0}],
+                519,
+            )
+
     def test_login_probe_matches_automatic_block_update_to_server_spawned_view(self):
         position = (0, 65, 1)
         update_body = (

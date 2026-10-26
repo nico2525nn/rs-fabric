@@ -358,6 +358,25 @@ def resolve_m3_player_action_initial_state_id(requested, observed_updates):
     return observed[-1]
 
 
+def resolve_m3_sequential_player_action_initial_state_id(
+    requested,
+    observed_updates,
+    first_action_state_id,
+):
+    state_id = resolve_m3_player_action_initial_state_id(requested, observed_updates)
+    if not observed_updates or observed_updates[-1]["stateId"] != state_id:
+        raise ValueError(
+            "M3 client must still observe the exact prepared state at the sequential target before breaking it: "
+            f"expected_state_id={state_id} updates={observed_updates[-8:]}"
+        )
+    if state_id != first_action_state_id:
+        raise ValueError(
+            "M3 sequential player-action target does not match the first prepared state: "
+            f"first_state_id={first_action_state_id} second_state_id={state_id}"
+        )
+    return state_id
+
+
 def perform_m3_player_block_break(
     sock,
     position,
@@ -1189,16 +1208,16 @@ def verify_login_and_chunks(
                 [],
             )
             second_updates.extend(first_additional)
-            if not second_updates or second_updates[-1]["stateId"] != break_block_state_id:
-                raise ValueError(
-                    "M3 client must observe the exact prepared glass state at the sequential target before breaking it: "
-                    f"position={second_break_block_position} updates={second_updates[-8:]}"
-                )
+            second_initial_state_id = resolve_m3_sequential_player_action_initial_state_id(
+                break_block_state_id,
+                second_updates,
+                expected_initial_state_id,
+            )
             second_action = perform_m3_player_block_break(
                 sock,
                 second_break_block_position,
                 spawn_position,
-                break_block_state_id,
+                second_initial_state_id,
                 timeout,
                 compression_enabled,
                 compression_threshold,
