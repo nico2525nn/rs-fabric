@@ -242,6 +242,34 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void trackedRustCellsRemainVisibleWhenDurablePlayerActionIsDisabledAtRuntime() {
+        String property = "rsfabric.m3.playerActionDurableCommit";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, "false");
+            String checkpoint = "RSFWA|1|00000000-0000-0000-0000-000000000001|2|1|0||"
+                    + "0".repeat(64);
+
+            assertTrue(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("rust", checkpoint));
+            assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("java", checkpoint));
+            assertFalse(M3WorldCommitPersistentState.hasTrackedWorldAuthorityCells("rust", ""));
+        } finally {
+            if (previous == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previous);
+            }
+        }
+    }
+
+    @Test
+    void startupWithDurablePlayerActionDisabledTransfersPersistedRustOwnershipToJava() {
+        assertTrue(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(true, "rust"));
+        assertFalse(M3WorldCommitPersistentState.shouldTransferRustAuthorityToJavaAtStartup(false, "java"));
+    }
+
+    @Test
     void authorityCheckpointStartupRequiresReceiptWorldAndCompleteHeader() throws Exception {
         M3WorldCommitPersistentState.Snapshot receipt =
                 snapshot(1, 1, "minecraft:glass", "minecraft:air");

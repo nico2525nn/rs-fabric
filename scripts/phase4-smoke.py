@@ -2678,10 +2678,15 @@ def m3_player_action_persistence_java_evidence(lines, phase, expected_result_blo
     return (x, y, z), state_id, player_uuid
 
 
-def m3_player_action_cross_target_evidence(lines, phase):
+def m3_player_action_cross_target_evidence(lines, phase, expected_reload_block="minecraft:air"):
     if phase not in ("seed", "reload"):
         raise ValueError(f"unsupported M3 cross-target player-action phase: {phase}")
-    block, state_id = ("minecraft:glass", None) if phase == "seed" else ("minecraft:air", 0)
+    if expected_reload_block not in ("minecraft:air", "minecraft:stone"):
+        raise ValueError(f"unsupported M3 cross-target reload block: {expected_reload_block}")
+    block, state_id = ("minecraft:glass", None) if phase == "seed" else (
+        expected_reload_block,
+        0 if expected_reload_block == "minecraft:air" else None,
+    )
     marker = (
         "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_PREPARED "
         if phase == "seed"
@@ -2710,6 +2715,98 @@ def m3_player_action_cross_target_evidence(lines, phase):
     except ValueError as error:
         raise AssertionError(f"M3 cross-target player UUID is malformed: {player_uuid}") from error
     return position, observed_state_id, player_uuid
+
+
+def m3_player_action_runtime_disable_handoff_evidence(lines, phase, expected_position=None):
+    normalized = m3_normalize_marker_lines(lines)
+    if phase == "seed":
+        pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
+            r"revision=2 position=(-?\d+),(-?\d+),(-?\d+) property_enabled=false guard_installed=true"
+        )
+        cleared = [
+            (index, pattern.fullmatch(line))
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK ")
+        ]
+        fallbacks = [
+            index
+            for index, line in enumerate(normalized)
+            if re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 "
+                r"reason=tracked-cell-java-write participant_readback=true "
+                r"rust_map_invalidated=true before_write=true",
+                line,
+            )
+        ]
+        readbacks = [
+            index
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_REGION_CHUNK_READBACK ")
+            and "block=minecraft:stone " in line
+            and "purpose=runtime-disable-authority-handoff" in line
+        ]
+        final_pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2 "
+            r"position=(-?\d+),(-?\d+),(-?\d+) block=minecraft:stone state_id=(\d+) "
+            r"participant_owner=java participant_readback=true checkpoint_empty=true "
+            r"rust_map_invalidated=true setter_result=true region_force=true region_readback=true"
+        )
+        final = [
+            (index, final_pattern.fullmatch(line))
+            for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE ")
+        ]
+        durable_acks = [
+            index for index, line in enumerate(normalized)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ") and " revision=2 " in line
+        ]
+        if (
+            len(cleared) != 1
+            or cleared[0][1] is None
+            or len(fallbacks) != 1
+            or len(readbacks) != 1
+            or len(final) != 1
+            or final[0][1] is None
+            or len(durable_acks) != 1
+            or int(final[0][1].group(4)) <= 0
+        ):
+            raise AssertionError(
+                "M3 runtime-disable seed did not prove one exact post-ack Java ownership handoff and forced Stone write"
+            )
+        position = tuple(map(int, cleared[0][1].groups()))
+        if (
+            position != tuple(map(int, final[0][1].groups()[:3]))
+            or (expected_position is not None and position != tuple(expected_position))
+            or not durable_acks[0] < cleared[0][0] < fallbacks[0] < readbacks[0] < final[0][0]
+        ):
+            raise AssertionError(
+                "M3 runtime-disable seed did not order the acknowledged revision, ownership transfer, and region readback"
+            )
+        return position, int(final[0][1].group(4))
+    if phase == "reload":
+        pattern = re.compile(
+            r"RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED revision=2 "
+            r"position=BlockPos\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"block=minecraft:stone state_id=(\d+) participant_owner=java "
+            r"checkpoint_empty=true rust_authority_available=false loaded=true"
+        )
+        matches = [pattern.fullmatch(line) for line in normalized if line.startswith(
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED "
+        )]
+        if len(matches) != 1 or matches[0] is None or int(matches[0].group(4)) <= 0:
+            raise AssertionError(
+                "M3 runtime-disable restart did not prove the exact Java-owned Stone and unavailable Rust authority"
+            )
+        position = tuple(map(int, matches[0].groups()[:3]))
+        if expected_position is not None and position != tuple(expected_position):
+            raise AssertionError(
+                f"M3 runtime-disable restart restored a different authority cell: {position} != {expected_position}"
+            )
+        if any(line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ") for line in normalized):
+            raise AssertionError("M3 Java-owned restart incorrectly restored a Rust authority checkpoint")
+        return position, int(matches[0].group(4))
+    raise ValueError(f"unsupported M3 runtime-disable handoff phase: {phase}")
 
 
 def m3_rust_world_projection_evidence(lines, expected_phases):
@@ -4600,8 +4697,10 @@ def m3_player_action_startup_rollback_reload_evidence(lines, rollback_manifest):
     return "discarded"
 
 
-def m3_player_action_durable_baseline_evidence(lines, manifest):
+def m3_player_action_durable_baseline_evidence(lines, manifest, *, expected_authority_owner="rust"):
     lines = [line.rstrip("\r\n") for line in lines]
+    if expected_authority_owner not in ("rust", "java"):
+        raise ValueError(f"unsupported M3 durable baseline authority owner: {expected_authority_owner}")
     expected_block = manifest.get("block")
     expected_state_id = manifest.get("state_id")
     if (
@@ -4622,6 +4721,44 @@ def m3_player_action_durable_baseline_evidence(lines, manifest):
             "M3 durable reload treated its already-reconciled baseline as a new uncommitted write: "
             + deferred[0]
         )
+    accepted = [
+        re.fullmatch(r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=(\d+)", line)
+        for line in lines
+        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED ")
+    ]
+    if expected_authority_owner == "java":
+        java_owned = [
+            re.fullmatch(
+                r"RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=(\d+) "
+                r"revision_baseline_restored=true rust_cells_restored=false "
+                r"rust_map_invalidated=true live_receipt_match_required=false",
+                line,
+            )
+            for line in lines
+            if line.startswith("RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED ")
+        ]
+        if (
+            len(accepted) != 1
+            or accepted[0] is None
+            or len(java_owned) != 1
+            or java_owned[0] is None
+            or int(accepted[0].group(1)) != manifest["commit_revision"]
+            or int(java_owned[0].group(1)) != manifest["commit_revision"]
+            or any(
+                line.startswith(
+                    (
+                        "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ",
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED ",
+                        "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_QUARANTINED ",
+                    )
+                )
+                for line in lines
+            )
+        ):
+            raise AssertionError(
+                "M3 Java-owned reload must accept the exact revision without restoring or quarantining Rust cells"
+            )
+        return manifest["commit_sequence"], manifest["commit_revision"]
     restored = [
         re.fullmatch(
             r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED world_id=[0-9a-f-]{36} "
@@ -4632,11 +4769,6 @@ def m3_player_action_durable_baseline_evidence(lines, manifest):
         )
         for line in lines
         if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED ")
-    ]
-    accepted = [
-        re.fullmatch(r"RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=(\d+)", line)
-        for line in lines
-        if line.startswith("RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED ")
     ]
     if len(restored) != 1 or restored[0] is None or len(accepted) != 1 or accepted[0] is None:
         raise AssertionError("M3 durable reload must restore one exact saved result baseline into Rust before ticking")
@@ -7330,6 +7462,7 @@ def launch_scenario(
         "rsfabric.m3.playerActionCrossTargetProbe",
         "rsfabric.m3.playerActionCrossTargetPosition",
         "rsfabric.m3.playerActionCrossTargetFixtureProbe",
+        "rsfabric.m3.playerActionRuntimeDisableHandoffProbe",
     )
     java_tool_options = [
         option
@@ -7373,6 +7506,7 @@ def launch_scenario(
         and mode in (M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE, M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
     ):
         java_tool_options.append("-Drsfabric.m3.playerActionCrossTargetProbe=true")
+        java_tool_options.append("-Drsfabric.m3.playerActionRuntimeDisableHandoffProbe=true")
         if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
             if (
                 action_persistence_manifest_data is None
@@ -8680,6 +8814,23 @@ def launch_scenario(
                                     )
                                 m3_player_action_persistence_client_output = client_result.stdout
                             elif mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+                                if m3_rust_player_action_durable_cross_target_commit:
+                                    # The player fixture is prepared only after the Rust
+                                    # protocol client connects. Its stdout markers therefore
+                                    # arrive while the client subprocess is running, and must
+                                    # be drained before checking the captured reload evidence.
+                                    read_until(
+                                        process,
+                                        reader,
+                                        lines,
+                                        seen,
+                                        lambda line: (
+                                            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED "
+                                            in line
+                                        ),
+                                        60,
+                                        "the reloaded Java-owned Stone and invalidated Rust authority proof",
+                                    )
                                 if m3_player_action_durable_crash_phase == "java-fallback-reload":
                                     read_until(
                                         process,
@@ -8845,10 +8996,16 @@ def launch_scenario(
                                         client_result.stdout,
                                         cross_target,
                                     )
-                                    if cross_state_id != 0:
+                                    expected_cross_state_id = m3_player_action_cross_target_evidence(
+                                        seen,
+                                        "reload",
+                                        expected_reload_block="minecraft:stone",
+                                    )[1]
+                                    if cross_state_id != expected_cross_state_id:
                                         raise AssertionError(
-                                            "M3 Protocol 763 reload client did not receive persisted Air at "
-                                            f"the second target: expected=0 actual={cross_state_id}"
+                                            "M3 Protocol 763 reload client did not receive the Java-owned "
+                                            "Stone at the second target: "
+                                            f"expected={expected_cross_state_id} actual={cross_state_id}"
                                         )
                                 m3_player_action_persistence_client_state_id = actual_state_id
                                 m3_player_action_persistence_client_output = client_result.stdout
@@ -11917,6 +12074,9 @@ def launch_scenario(
                         m3_player_action_durable_baseline_evidence(
                             seen,
                             action_persistence_manifest_data,
+                            expected_authority_owner=(
+                                "java" if m3_rust_player_action_durable_cross_target_commit else "rust"
+                            ),
                         )
                     if m3_player_action_durable_crash_phase in (
                         "queued-reload", "world-write-failure-reload",
@@ -12587,16 +12747,22 @@ def launch_scenario(
             cross_target_position, cross_state_id, cross_player_uuid = m3_player_action_cross_target_evidence(
                 seen,
                 "seed" if mode == M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE else "reload",
+                expected_reload_block="minecraft:stone",
             )
             if mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
-                m3_player_action_world_authority_checkpoint_evidence(
+                m3_player_action_runtime_disable_handoff_evidence(
                     seen,
                     "reload",
-                    action_persistence_manifest_data["commit_revision"],
+                    expected_position=action_persistence_manifest_data["cross_target_position"],
                 )
                 expected_cross_target = tuple(action_persistence_manifest_data["cross_target_position"])
-                expected_cross_state_id = 0
+                expected_cross_state_id = cross_state_id
             else:
+                m3_player_action_runtime_disable_handoff_evidence(
+                    seen,
+                    "seed",
+                    expected_position=cross_target_position,
+                )
                 expected_cross_target = cross_target_position
                 expected_cross_state_id = expected_initial_state_id
             if (
@@ -12620,7 +12786,7 @@ def launch_scenario(
             expected_cross_block = (
                 "minecraft:glass"
                 if mode == M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE
-                else "minecraft:air"
+                else "minecraft:stone"
             )
             persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
             if persisted_cross_block != expected_cross_block:
@@ -12753,10 +12919,15 @@ def launch_scenario(
                 )
             if cross_target_position is not None:
                 persisted_cross_block = m3_region_chunk_block_name(region_file, cross_target_position)
-                if persisted_cross_block != saved_block:
+                expected_cross_block = (
+                    "minecraft:stone"
+                    if m3_rust_player_action_durable_cross_target_commit and not is_baseline
+                    else saved_block
+                )
+                if persisted_cross_block != expected_cross_block:
                     raise AssertionError(
                         "M3 cross-target stopped world does not contain its exact expected secondary state: "
-                        f"position={cross_target_position} expected={saved_block} "
+                        f"position={cross_target_position} expected={expected_cross_block} "
                         f"persisted={persisted_cross_block} region_sha256={region_digest}"
                     )
             temporary_manifest.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")

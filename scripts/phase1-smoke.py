@@ -13,6 +13,7 @@ import time
 import zlib
 
 MAX_PROTOCOL_FRAME_BYTES = 2 * 1024 * 1024
+M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS = 1.75
 MAX_DECOMPRESSED_PACKET_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_PACKET_COUNT = 16384
 FABRIC_SERVER_MAX_RESPONSE_PACKET_COUNT = 65536
@@ -432,7 +433,10 @@ def perform_m3_player_block_break(
     )
     start_sent_at = time.monotonic()
     stop_sent = False
-    stop_delay_seconds = 0.75
+    # The server runs the client in Survival with an empty hand. Give Vanilla enough
+    # 20 TPS ticks to finish breaking Glass before sending STOP, including a small
+    # margin for the real server's loaded-world tick scheduling.
+    stop_delay_seconds = M3_SURVIVAL_GLASS_BREAK_DELAY_SECONDS
     deadline = start_sent_at + timeout
     action_ack_sequences = set()
     post_stop_block_updates = []

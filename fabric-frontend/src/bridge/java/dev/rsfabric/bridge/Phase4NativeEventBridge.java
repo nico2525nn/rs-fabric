@@ -965,8 +965,6 @@ public final class Phase4NativeEventBridge {
     /** Returns Rust-decoded checkpoint cell states for Java's live-world consistency check. */
     public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
         if (!m3TickGateEnabled()
-                || !m3WorldCommitParticipantAuthorityEnabled()
-                || !Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || requireLiveServerThread() != server
                 || !canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)) {
             return "";
@@ -974,11 +972,13 @@ public final class Phase4NativeEventBridge {
         return nativeDescribeM3WorldAuthorityCheckpointCells(server, encodedCheckpoint);
     }
 
-    /** Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint. */
+    /**
+     * Drops Rust's in-memory cell ownership after Java has durably recorded an incomplete checkpoint.
+     * This downgrade remains available when durable player-action commits are disabled so persisted Rust
+     * ownership can be safely transferred to Java before a write.
+     */
     public static boolean invalidateM3WorldAuthorityCheckpoint(Object server) {
         return m3TickGateEnabled()
-                && m3WorldCommitParticipantAuthorityEnabled()
-                && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 && requireLiveServerThread() == server
                 && nativeInvalidateM3WorldAuthorityCheckpoint(server);
     }

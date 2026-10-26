@@ -122,6 +122,9 @@ m3_player_action_initial_java_fallback_durable_state = (
 )
 m3_player_action_durable_baseline_evidence = smoke_module.m3_player_action_durable_baseline_evidence
 m3_player_action_cross_target_evidence = smoke_module.m3_player_action_cross_target_evidence
+m3_player_action_runtime_disable_handoff_evidence = (
+    smoke_module.m3_player_action_runtime_disable_handoff_evidence
+)
 m3_player_action_durable_crash_evidence = smoke_module.m3_player_action_durable_crash_evidence
 m3_player_action_intermediate_air_crash_evidence = smoke_module.m3_player_action_intermediate_air_crash_evidence
 m3_player_action_fabric_callback_after_write_crash_evidence = (
@@ -2527,8 +2530,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
             ((-205, 80, 388), 0, player_uuid),
             m3_player_action_cross_target_evidence([reloaded], "reload"),
         )
+        stone_reload = reloaded.replace("minecraft:air state_id=0", "minecraft:stone state_id=1")
+        self.assertEqual(
+            ((-205, 80, 388), 1, player_uuid),
+            m3_player_action_cross_target_evidence(
+                [stone_reload], "reload", expected_reload_block="minecraft:stone"
+            ),
+        )
         with self.assertRaisesRegex(AssertionError, "exact Java fixture observation"):
             m3_player_action_cross_target_evidence([prepared, prepared], "seed")
+
+    def test_runtime_disable_handoff_evidence_requires_post_ack_transfer_and_durable_readback(self):
+        seed = [
+            "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=00000000-0000-0000-0000-000000000001 "
+            "sequence=2 revision=2 dimension=minecraft:overworld position=-2,69,9 after=minecraft:air "
+            "after_state_id=0 durable=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_DURABLE_COMMIT_PROPERTY_CLEARED_AFTER_RUST_DURABLE_ACK "
+            "revision=2 position=-2,69,9 property_enabled=false guard_installed=true",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 reason=tracked-cell-java-write "
+            "participant_readback=true rust_map_invalidated=true before_write=true",
+            "RS_FABRIC_M3_REGION_CHUNK_READBACK position=-2,69,9 block=minecraft:stone state_id=1 "
+            "region_file=r.-1.0.mca exact_chunk_entry=true purpose=runtime-disable-authority-handoff",
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_AFTER_DISABLE revision=2 position=-2,69,9 "
+            "block=minecraft:stone state_id=1 participant_owner=java participant_readback=true "
+            "checkpoint_empty=true rust_map_invalidated=true setter_result=true region_force=true region_readback=true",
+        ]
+        self.assertEqual(
+            ((-2, 69, 9), 1),
+            m3_player_action_runtime_disable_handoff_evidence(seed, "seed", expected_position=(-2, 69, 9)),
+        )
+        reloaded = [
+            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED revision=2 "
+            "position=BlockPos{x=-2, y=69, z=9} block=minecraft:stone state_id=1 participant_owner=java "
+            "checkpoint_empty=true rust_authority_available=false loaded=true"
+        ]
+        self.assertEqual(
+            ((-2, 69, 9), 1),
+            m3_player_action_runtime_disable_handoff_evidence(
+                reloaded, "reload", expected_position=(-2, 69, 9)
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "post-ack Java ownership handoff"):
+            m3_player_action_runtime_disable_handoff_evidence(seed[1:], "seed")
 
     def test_durable_action_evidence_binds_action_rust_receipt_and_durable_flush(self):
         lines = [
@@ -3147,6 +3190,48 @@ class SmokeModeSelectionTest(unittest.TestCase):
                     "reason=matching-file-force-proof-missing"
                 ],
                 manifest,
+            )
+
+    def test_durable_action_reload_keeps_java_owned_revision_without_restoring_rust_cells(self):
+        manifest = {
+            "position": [52, 74, 43],
+            "cross_target_position": [52, 74, 44],
+            "block": "minecraft:air",
+            "state_id": 0,
+            "commit_sequence": 397,
+            "commit_revision": 2,
+            "commit_digest": "b" * 64,
+        }
+        lines = [
+            "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=2",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_OWNER_RESTORED revision=2 "
+            "revision_baseline_restored=true rust_cells_restored=false "
+            "rust_map_invalidated=true live_receipt_match_required=false",
+        ]
+        self.assertEqual(
+            (397, 2),
+            m3_player_action_durable_baseline_evidence(
+                lines, manifest, expected_authority_owner="java"
+            ),
+        )
+        with self.assertRaisesRegex(AssertionError, "without restoring or quarantining Rust cells"):
+            m3_player_action_durable_baseline_evidence(
+                lines
+                + [
+                    "RS_FABRIC_M3_WORLD_AUTHORITY_CHECKPOINT_RESTORED "
+                    "revision=2 cells=2 bytes=209 complete=true"
+                ],
+                manifest,
+                expected_authority_owner="java",
+            )
+        with self.assertRaisesRegex(AssertionError, "without restoring or quarantining Rust cells"):
+            m3_player_action_durable_baseline_evidence(
+                [
+                    "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_ACCEPTED revision=1",
+                    lines[1],
+                ],
+                manifest,
+                expected_authority_owner="java",
             )
 
     def test_durable_fabric_reload_restores_exact_gold_revision_before_tick(self):

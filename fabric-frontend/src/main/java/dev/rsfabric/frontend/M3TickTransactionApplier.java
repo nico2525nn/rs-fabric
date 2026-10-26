@@ -969,18 +969,40 @@ public final class M3TickTransactionApplier {
                                     + expectedCrossTarget + " view=" + crossTarget);
                 }
                 BlockState crossLoaded = world.getBlockState(crossTarget);
-                if (!crossLoaded.isAir()) {
+                boolean runtimeDisableHandoffProbe = Boolean.getBoolean(
+                        "rsfabric.m3.playerActionRuntimeDisableHandoffProbe");
+                BlockState expectedCrossState = runtimeDisableHandoffProbe
+                        ? Blocks.STONE.getDefaultState()
+                        : Blocks.AIR.getDefaultState();
+                if (!crossLoaded.equals(expectedCrossState)) {
                     throw new IllegalStateException(
-                            "M3 cross-target persistence reload did not load the exact saved Air state: position="
-                                    + crossTarget + " actual=" + crossLoaded);
+                            "M3 cross-target persistence reload did not load its exact saved state: position="
+                                    + crossTarget + " expected=" + expectedCrossState + " actual=" + crossLoaded);
+                }
+                if (runtimeDisableHandoffProbe
+                        && (!M3WorldCommitPersistentState.hasJavaOwnedDurableReceiptForTest(server, 2)
+                                || M3WorldCommitPersistentState.hasTrackedWorldAuthorityCellsFast(server)
+                                || M3WorldCommitPersistentState.rustWorldAuthorityAvailable(server))) {
+                    throw new IllegalStateException(
+                            "M3 runtime-disable reload did not retain Java ownership and invalidate Rust authority");
                 }
                 interactionCrossTargetPosition = crossTarget;
                 player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTarget, crossLoaded));
                 System.out.printf(
-                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED position=%s block=minecraft:air "
-                                + "state_id=0 loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
+                        "RS_FABRIC_M3_PLAYER_ACTION_CROSS_TARGET_RELOADED position=%s block=%s "
+                                + "state_id=%d loaded=true write=false view_match=true exact_player=true player_uuid=%s%n",
                         crossTarget,
+                        Registries.BLOCK.getId(crossLoaded.getBlock()),
+                        Block.STATE_IDS.getRawId(crossLoaded),
                         player.getUuid());
+                if (runtimeDisableHandoffProbe) {
+                    System.out.printf(
+                            "RS_FABRIC_M3_PLAYER_ACTION_AUTHORITY_HANDOFF_RELOADED revision=2 "
+                                    + "position=%s block=minecraft:stone state_id=%d participant_owner=java "
+                                    + "checkpoint_empty=true rust_authority_available=false loaded=true%n",
+                            crossTarget,
+                            Block.STATE_IDS.getRawId(crossLoaded));
+                }
             }
             if (!persistenceMode.equals("reload-java-fallback-write")) {
                 System.out.printf(
