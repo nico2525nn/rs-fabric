@@ -733,18 +733,30 @@ fn require_m3_bridge_artifact_with_sha256(
     classpath: &str,
     expected_sha256: &str,
 ) -> Result<PathBuf, String> {
-    let bridge_paths = std::env::split_paths(OsStr::new(classpath))
-        .filter(|path| path.file_name().and_then(OsStr::to_str) == Some("rs-fabric-bridge.jar"))
+    let classpath_entries = std::env::split_paths(OsStr::new(classpath)).collect::<Vec<_>>();
+    let bridge_positions = classpath_entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, path)| {
+            (path.file_name().and_then(OsStr::to_str) == Some("rs-fabric-bridge.jar"))
+                .then_some(index)
+        })
         .collect::<Vec<_>>();
-    let bridge_path = match bridge_paths.as_slice() {
-        [path] => path,
+    match bridge_positions.as_slice() {
+        [0] => {}
+        [position] => {
+            return Err(format!(
+                "installed M3 runtime classpath must begin with the pinned RS-Fabric bridge jar to prevent class shadowing; found it at position {position}"
+            ));
+        }
         _ => {
             return Err(format!(
                 "installed M3 runtime classpath must contain exactly one RS-Fabric bridge jar, found {}",
-                bridge_paths.len()
+                bridge_positions.len()
             ));
         }
-    };
+    }
+    let bridge_path = &classpath_entries[0];
     let actual_sha256 =
         m3_runtime_artifact_sha256(bridge_path, "installed M3 authorization bridge")?;
     if actual_sha256 != expected_sha256 {
@@ -963,6 +975,52 @@ mod tests {
         );
         let error = super::require_m3_bridge_artifact(classpath).unwrap_err();
         assert!(error.contains("not the pinned pre-bind artifact"));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn m3_bridge_pin_rejects_a_manifest_shadow_before_the_trusted_jar() {
+        let directory = unique_test_directory();
+        let shadow = directory.join("manifest-shadow-bridge.jar");
+        let mut shadow_jar = zip::ZipWriter::new(fs::File::create(&shadow).unwrap());
+        shadow_jar
+            .start_file(
+                "dev/rsfabric/bridge/Phase4NativeEventBridge.class",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        shadow_jar
+            .write_all(include_bytes!(
+                "testdata/M3Phase4NativeEventBridgeShadow.class"
+            ))
+            .unwrap();
+        shadow_jar.finish().unwrap();
+
+        let bridge = directory.join("rs-fabric-bridge.jar");
+        fs::write(&bridge, b"pinned authorization bridge fixture").unwrap();
+        let expected_sha256 = super::m3_runtime_artifact_sha256(&bridge, "test bridge").unwrap();
+        let shadowed_classpath = std::env::join_paths([&shadow, &bridge])
+            .unwrap()
+            .into_string()
+            .unwrap();
+
+        let error =
+            super::require_m3_bridge_artifact_with_sha256(&shadowed_classpath, &expected_sha256)
+                .unwrap_err();
+        assert!(error.contains("must begin with the pinned RS-Fabric bridge jar"));
+
+        let trusted_first_classpath = std::env::join_paths([&bridge, &shadow])
+            .unwrap()
+            .into_string()
+            .unwrap();
+        assert_eq!(
+            super::require_m3_bridge_artifact_with_sha256(
+                &trusted_first_classpath,
+                &expected_sha256
+            )
+            .unwrap(),
+            bridge
+        );
     }
 
     #[cfg(feature = "jvm-callback")]

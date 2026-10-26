@@ -726,22 +726,10 @@ fn resolve_installed_fabric_server(
     let native_agent_path = Some(runtime_artifact_path("librs-fabric-world-authority.so")?);
     #[cfg(not(target_os = "linux"))]
     let native_agent_path: Option<PathBuf> = None;
-    let mut classpath_entries =
-        std::env::split_paths(std::ffi::OsStr::new(&installation.classpath)).collect::<Vec<_>>();
-    if classpath_entries.len() >= MAX_CLASSPATH_ENTRIES {
-        return Err(format!(
-            "Fabric Installer classpath plus the RS-Fabric bridge exceeds the {}-entry limit",
-            MAX_CLASSPATH_ENTRIES
-        ));
-    }
-    if classpath_entries.contains(&bridge_jar_path) {
-        return Err("Fabric Installer classpath already contains the RS-Fabric bridge".into());
-    }
-    classpath_entries.push(bridge_jar_path);
-    let classpath = std::env::join_paths(classpath_entries)
-        .map_err(|error| format!("cannot encode Fabric installer runtime classpath: {error}"))?
-        .into_string()
-        .map_err(|_| "Fabric installer runtime classpath is not valid UTF-8".to_string())?;
+    let classpath = installed_fabric_classpath_with_pinned_bridge_first(
+        &installation.classpath,
+        &bridge_jar_path,
+    )?;
     let classpath_sha256 = classpath_content_sha256(&classpath)
         .map_err(|error| format!("cannot verify Fabric installer runtime classpath: {error}"))?;
     let config = FabricLaunchConfig {
@@ -1890,6 +1878,35 @@ fn server_properties_snapshot_with_input(
         authorized_raw_properties_digest,
         expected_server_bind,
     ))
+}
+
+fn installed_fabric_classpath_with_pinned_bridge_first(
+    manifest_classpath: &str,
+    bridge_jar_path: &Path,
+) -> Result<String, String> {
+    let mut classpath_entries =
+        std::env::split_paths(std::ffi::OsStr::new(manifest_classpath)).collect::<Vec<_>>();
+    if classpath_entries.len() >= MAX_CLASSPATH_ENTRIES {
+        return Err(format!(
+            "Fabric Installer classpath plus the RS-Fabric bridge exceeds the {}-entry limit",
+            MAX_CLASSPATH_ENTRIES
+        ));
+    }
+    if classpath_entries
+        .iter()
+        .any(|entry| entry.as_path() == bridge_jar_path)
+    {
+        return Err("Fabric Installer classpath already contains the RS-Fabric bridge".into());
+    }
+
+    // JNI and the M3 Mixin resolve bridge classes through the system classloader, where the
+    // first matching classpath entry wins. Keep the pinned bridge ahead of manifest-controlled
+    // jars so an earlier duplicate cannot shadow the authorized implementation.
+    classpath_entries.insert(0, bridge_jar_path.to_path_buf());
+    std::env::join_paths(classpath_entries)
+        .map_err(|error| format!("cannot encode Fabric installer runtime classpath: {error}"))?
+        .into_string()
+        .map_err(|_| "Fabric installer runtime classpath is not valid UTF-8".to_string())
 }
 
 #[cfg(test)]
@@ -4015,13 +4032,13 @@ mod tests {
         authenticated_v2_readiness_manifest, classpath_content_sha256,
         clear_java_launcher_injection_environment, compare_classpath_relative_paths, encode_hex,
         expected_observer_agent, fingerprint_modpack, increment_directory_entry_count,
-        java_major_version, launch_agent_sha256, require_eula_acceptance, resolve_launch,
-        select_and_launch, select_startup_mode, server_properties_snapshot,
-        validate_generated_launch_config, validate_launch_config,
-        verify_m3_player_session_server_properties_snapshot, FabricLaunchConfig,
-        GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint, ReadinessProtocolManifest,
-        ReadinessProtocolVersion, ResolvedLaunch, StartupMode, FABRIC_SERVER_MAIN,
-        LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
+        installed_fabric_classpath_with_pinned_bridge_first, java_major_version,
+        launch_agent_sha256, require_eula_acceptance, resolve_launch, select_and_launch,
+        select_startup_mode, server_properties_snapshot, validate_generated_launch_config,
+        validate_launch_config, verify_m3_player_session_server_properties_snapshot,
+        FabricLaunchConfig, GeneratedLaunchAttestation, LaunchKind, ModpackFingerprint,
+        ReadinessProtocolManifest, ReadinessProtocolVersion, ResolvedLaunch, StartupMode,
+        FABRIC_SERVER_MAIN, LOOM_SERVER_LAUNCHER, PHASE4_RUN_MARKER, PHASE4_RUN_MARKER_CONTENT,
     };
     #[cfg(target_os = "linux")]
     use super::{
@@ -5968,6 +5985,30 @@ mod tests {
         assert!(validate_launch_config(&wrong_main)
             .unwrap_err()
             .contains(LOOM_SERVER_LAUNCHER));
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn installed_fabric_classpath_puts_the_pinned_bridge_before_manifest_shadow_jars() {
+        let directory = TestDirectory::new("installed-classpath-shadow");
+        let shadow_jar = directory.path().join("manifest-shadow-bridge.jar");
+        let loader_jar = directory.path().join("fabric-loader.jar");
+        let bridge_jar = directory.path().join("rs-fabric-bridge.jar");
+        fs::write(&shadow_jar, b"manifest-controlled classpath entry").unwrap();
+        fs::write(&loader_jar, b"Fabric Loader classpath entry").unwrap();
+        fs::write(&bridge_jar, b"pinned runtime bridge").unwrap();
+
+        let manifest_classpath = std::env::join_paths([&shadow_jar, &loader_jar])
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let runtime_classpath =
+            installed_fabric_classpath_with_pinned_bridge_first(&manifest_classpath, &bridge_jar)
+                .unwrap();
+        let entries =
+            std::env::split_paths(std::ffi::OsStr::new(&runtime_classpath)).collect::<Vec<_>>();
+
+        assert_eq!(entries, [bridge_jar, shadow_jar, loader_jar]);
     }
 
     #[test]
