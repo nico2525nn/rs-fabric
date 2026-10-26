@@ -13,6 +13,8 @@ import subprocess
 import time
 import uuid
 
+from m3_smoke_process import terminate_and_reap
+
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 DEFAULT_CACHE_ROOT = REPOSITORY.parent / "rs-fabric-cache" / "goal-m3-production-player-profile"
@@ -123,16 +125,13 @@ def main():
     process = None
 
     def cleanup():
-        if process is not None and process.poll() is None:
-            try:
-                process.terminate()
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+        if process is not None and not terminate_and_reap(
+            process,
+            10,
+            process.terminate,
+            process.kill,
+        ):
+            raise TimeoutError("standalone Full Java child remained alive after kill")
         if fixture.is_symlink() or not fixture.is_dir():
             return
         marker = fixture / ".rs-fabric-full-java-mixin-fixture"
@@ -177,23 +176,15 @@ def main():
                 raise RuntimeError(f"standalone Fabric server exited during startup ({process.returncode}):\n{output}")
             time.sleep(0.25)
         else:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+            if not terminate_and_reap(process, 10, process.terminate, process.kill):
+                raise TimeoutError("standalone Fabric child remained alive after kill")
             raise TimeoutError(f"standalone Fabric server did not become ready in {args.startup_timeout}s")
 
         try:
             status = process.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+            if not terminate_and_reap(process, 10, process.terminate, process.kill):
+                raise TimeoutError("standalone Fabric child remained alive after kill")
             raise TimeoutError("standalone Fabric server did not stop after the console stop command")
 
     output = read_log(log_path)

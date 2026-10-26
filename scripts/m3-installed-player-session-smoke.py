@@ -15,6 +15,8 @@ import sys
 import time
 import uuid
 
+from m3_smoke_process import terminate_and_reap
+
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 FRONTEND = REPOSITORY / "fabric-frontend"
@@ -447,16 +449,13 @@ def main():
         observer_report_source.unlink()
         observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
     finally:
-        if process is not None and process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait(timeout=30)
+        if process is not None and not terminate_and_reap(
+            process,
+            30,
+            lambda: os.killpg(process.pid, signal.SIGTERM),
+            lambda: os.killpg(process.pid, signal.SIGKILL),
+        ):
+            raise TimeoutError("installed M3 runtime child remained alive after SIGKILL")
         if not args.keep_fixture and fixture.is_dir():
             remove_owned_fixture(fixture)
 
