@@ -313,8 +313,13 @@ impl M3PlayerTransportState {
     }
 }
 
-/// Runs the normal Valence authentication/transport path while Java owns the sole Minecraft player and world.
-pub fn run(
+/// Runs the Valence authentication/transport profile on the root-owned runtime application.
+///
+/// This profile intentionally installs only the server, event-loop, and network
+/// plugins. `DefaultPlugins` also installs Rust-side gameplay handlers, which
+/// must not mutate a second player or world while Java owns M3 gameplay.
+pub fn run_on_app(
+    app: &mut App,
     runtime: &JavaCallbackRuntime,
     mut network: NetworkSettings,
     failure_injection: FailureInjection,
@@ -349,9 +354,9 @@ pub fn run(
             "injected M3 Rust transport failure before the Fabric server-start callback".into(),
         );
     }
+    ensure_transport_profile_can_be_added(app)?;
 
     let bind_address = network.address;
-    let mut app = App::new();
     app.insert_resource(ServerSettings {
         compression_threshold: CompressionThreshold(-1),
         ..ServerSettings::default()
@@ -576,15 +581,15 @@ pub fn run(
             }
         }
 
-        open_java_session_if_needed(&mut app, runtime)?;
+        open_java_session_if_needed(app, runtime)?;
         // Observe a removed Valence Client before transferring either
         // direction. Closing the generation clears its Java mailbox queues;
         // attempting to flush already queued Java frames into the removed
         // Client first turns an orderly disconnect into a transport failure.
-        handle_rust_disconnect(&mut app, runtime)?;
-        transfer_rust_packets_to_java(&mut app, runtime)?;
-        transfer_java_packets_to_rust(&mut app, runtime)?;
-        retire_closed_session(&mut app, runtime)?;
+        handle_rust_disconnect(app, runtime)?;
+        transfer_rust_packets_to_java(app, runtime)?;
+        transfer_java_packets_to_rust(app, runtime)?;
+        retire_closed_session(app, runtime)?;
 
         let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;
         if matches!(failure_injection, FailureInjection::AfterAcknowledgements(threshold) if acknowledged >= threshold)
@@ -728,13 +733,37 @@ pub fn run(
     Ok(())
 }
 
+fn ensure_transport_profile_can_be_added(app: &App) -> Result<(), String> {
+    if app.is_plugin_added::<ServerPlugin>()
+        || app.is_plugin_added::<EventLoopPlugin>()
+        || app.is_plugin_added::<NetworkPlugin>()
+    {
+        return Err(
+            "M3 player transport requires the root runtime's empty transport-profile app; a Valence server or DefaultPlugins profile is already installed".into(),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod failure_injection_tests {
     use super::{
-        client_admission, configure_network_session_capacity, parse_failure_injection,
-        ClientAdmission, FailureInjection, MAX_REQUIRED_SESSIONS,
+        client_admission, configure_network_session_capacity,
+        ensure_transport_profile_can_be_added, parse_failure_injection, ClientAdmission,
+        FailureInjection, MAX_REQUIRED_SESSIONS,
     };
-    use valence::network::NetworkSettings;
+    use bevy_app::App;
+    use valence::{network::NetworkSettings, ServerPlugin};
+
+    #[test]
+    fn transport_profile_rejects_an_app_with_an_existing_valence_server() {
+        let empty = App::new();
+        assert!(ensure_transport_profile_can_be_added(&empty).is_ok());
+
+        let mut app_with_valence_server = App::new();
+        app_with_valence_server.add_plugins(ServerPlugin);
+        assert!(ensure_transport_profile_can_be_added(&app_with_valence_server).is_err());
+    }
 
     #[test]
     fn failure_injection_defaults_to_none() {
