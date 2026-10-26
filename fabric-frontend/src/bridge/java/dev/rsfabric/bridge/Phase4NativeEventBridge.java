@@ -1044,10 +1044,13 @@ public final class Phase4NativeEventBridge {
         return canonicalM3WorldAuthorityCheckpoint(encoded) ? encoded : "";
     }
 
-    /** Returns Rust-decoded checkpoint cell states for Java's live-world consistency check. */
+    /** Returns Rust-decoded checkpoint cells for startup receipt validation and live-world checks. */
     public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
         if (!m3TickGateEnabled()
-                || requireLiveServerThread() != server
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped
                 || !canonicalM3WorldAuthorityCheckpoint(encodedCheckpoint)) {
             return "";
         }

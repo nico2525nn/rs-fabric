@@ -381,6 +381,61 @@ final class M3WorldCommitPersistentStateTest {
     }
 
     @Test
+    void startupCheckpointPreflightDecodesCheckpointBeforeAcceptingPendingWal() throws Exception {
+        UUID epoch = UUID.fromString("00000000-0000-0000-0000-000000000042");
+        UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        M3WorldCommitPersistentState.Snapshot committed = linkedSnapshot(
+                epoch, 1, 1, "minecraft:glass", 519, "minecraft:air", 0);
+        M3WorldCommitPersistentState.Snapshot pending = linkedSnapshot(
+                epoch, 2, 2, "minecraft:air", 0, "minecraft:gold_block", 2091);
+        M3WorldCommitPersistentState.Snapshot nextPending = linkedSnapshot(
+                epoch, 3, 3, "minecraft:gold_block", 2091, "minecraft:iron_block", 2092);
+        String completeCheckpoint = authorityCheckpoint(
+                committed, worldId, 1, true, "minecraft:air", 0, 1);
+        String completeCells = "minecraft:overworld|-16|72|32|minecraft:air|0";
+
+        assertTrue(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint, completeCells));
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), "", ""),
+                "a Rust-owned pending WAL cannot be recovered without its committed authority checkpoint");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint, ""),
+                "Rust must return decoded complete cells before startup accepts the WAL");
+
+        String corruptDigest = completeCheckpoint.substring(0, completeCheckpoint.lastIndexOf('|') + 1)
+                + "0".repeat(64);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), corruptDigest, ""),
+                "a corrupt checksum has no Rust-decoded cell rows and must fail before recovery");
+
+        String staleCheckpoint = authorityCheckpoint(
+                pending, worldId, 1, true, "minecraft:air", 0, 1);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), nextPending.encode(), staleCheckpoint, completeCells),
+                "a pending WAL cannot be reconciled from a checkpoint older than its committed receipt");
+
+        String incompleteCheckpoint = authorityCheckpoint(
+                committed, worldId, 1, false, "minecraft:air", 0, 1);
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), incompleteCheckpoint, completeCells));
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", committed.encode(), pending.encode(), completeCheckpoint,
+                "minecraft:overworld|-16|72|32|minecraft:gold_block|2091"),
+                "the committed receipt target must match the checkpoint at its exact revision");
+
+        String oneRevisionBehindCheckpoint = authorityCheckpoint(
+                pending, worldId, 1, true, "minecraft:air", 0, 1);
+        assertTrue(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), "", oneRevisionBehindCheckpoint, completeCells),
+                "a committed receipt may be one revision ahead when its exact before-state is still checkpointed");
+        assertFalse(M3WorldCommitPersistentState.startupAuthorityCheckpointMatchesReceipt(
+                worldId.toString(), "rust", pending.encode(), "", oneRevisionBehindCheckpoint,
+                "minecraft:overworld|-16|72|32|minecraft:gold_block|2091"),
+                "an older checkpoint must still preserve the committed receipt's exact before-state");
+    }
+
+    @Test
     void startupParticipantIdentityPreflightReadsThePersistedFileWithoutChangingIt(@TempDir Path worldRoot)
             throws Exception {
         UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -428,12 +483,31 @@ final class M3WorldCommitPersistentStateTest {
     private static String authorityCheckpoint(
             M3WorldCommitPersistentState.Snapshot receipt, UUID checkpointWorldId, boolean complete)
             throws Exception {
+        return authorityCheckpoint(
+                receipt,
+                checkpointWorldId,
+                receipt.revision(),
+                complete,
+                receipt.afterBlockId(),
+                receipt.afterBlockStateId(),
+                receipt.revision());
+    }
+
+    private static String authorityCheckpoint(
+            M3WorldCommitPersistentState.Snapshot receipt,
+            UUID checkpointWorldId,
+            long checkpointRevision,
+            boolean complete,
+            String cellBlockId,
+            int cellStateId,
+            long cellRevision)
+            throws Exception {
         String payload = String.join(
                 "|",
                 "RSFWA",
                 "1",
                 checkpointWorldId.toString(),
-                Long.toString(receipt.revision()),
+                Long.toString(checkpointRevision),
                 complete ? "1" : "0",
                 "1",
                 String.join(
@@ -442,9 +516,9 @@ final class M3WorldCommitPersistentStateTest {
                         Integer.toString(receipt.x()),
                         Integer.toString(receipt.y()),
                         Integer.toString(receipt.z()),
-                        receipt.afterBlockId(),
-                        Integer.toString(receipt.afterBlockStateId()),
-                        Long.toString(receipt.revision())));
+                        cellBlockId,
+                        Integer.toString(cellStateId),
+                        Long.toString(cellRevision)));
         byte[] checksum = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.US_ASCII));
         return payload + "|" + HexFormat.of().formatHex(checksum);
     }

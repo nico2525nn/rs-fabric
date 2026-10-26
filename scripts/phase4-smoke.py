@@ -904,6 +904,89 @@ def m3_persisted_receipt_fields(encoded):
     return fields
 
 
+def write_m3_participant_fixture(path, root, cache_root):
+    """Rewrite the bounded string/int-only M3 PersistentState fixture with durable replacement."""
+    if (
+        not isinstance(root, dict)
+        or set(root) not in ({"data"}, {"data", "DataVersion"})
+        or not isinstance(root["data"], dict)
+        or ("DataVersion" in root and type(root["DataVersion"]) is not int)
+    ):
+        raise ValueError("M3 participant fixture has an unsupported NBT root")
+    if "DataVersion" in root and not 0 <= root["DataVersion"] < (1 << 31):
+        raise ValueError("M3 participant DataVersion is outside the NBT integer bound")
+    data = root["data"]
+    if not data or any(
+        not isinstance(name, str)
+        or not name.isascii()
+        or "\x00" in name
+        or (name == "schema" and type(value) is not int)
+        or (name != "schema" and not isinstance(value, str))
+        for name, value in data.items()
+    ):
+        raise ValueError("M3 participant fixture contains an unsupported tag")
+
+    encoded = bytearray(b"\x0a\x00\x00")
+
+    def write_string(value):
+        data_bytes = value.encode("ascii")
+        if len(data_bytes) > 0xFFFF:
+            raise ValueError("M3 participant fixture string exceeds the NBT string bound")
+        encoded.extend(len(data_bytes).to_bytes(2, "big"))
+        encoded.extend(data_bytes)
+
+    encoded.append(10)
+    write_string("data")
+    for name, value in sorted(data.items()):
+        if name == "schema":
+            if not -(1 << 31) <= value < (1 << 31):
+                raise ValueError("M3 participant schema is outside the NBT integer bound")
+            encoded.append(3)
+            write_string(name)
+            encoded.extend(value.to_bytes(4, "big", signed=True))
+        else:
+            encoded.append(8)
+            write_string(name)
+            write_string(value)
+    encoded.append(0)
+    if "DataVersion" in root:
+        encoded.append(3)
+        write_string("DataVersion")
+        encoded.extend(root["DataVersion"].to_bytes(4, "big", signed=True))
+    encoded.append(0)
+    compressed = gzip.compress(bytes(encoded), mtime=0)
+    if len(compressed) > 64 * 1024:
+        raise ValueError("M3 participant fixture exceeds its compressed file bound")
+
+    reject_symlink_path(cache_root, path)
+    temporary = path.with_name(path.name + ".startup-test-tmp")
+    reject_symlink_path(cache_root, temporary)
+    if temporary.exists() or temporary.is_symlink():
+        raise RuntimeError(f"refusing to reuse an M3 participant staging file: {temporary}")
+    descriptor = os.open(
+        temporary,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            descriptor = -1
+            output.write(compressed)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if temporary.exists() and not temporary.is_symlink():
+            temporary.unlink()
+
+
 def m3_persisted_commit_matches(participant_data, expected_receipt):
     """Match the exact durable receipt and require the candidate WAL to be empty."""
     if (
@@ -7145,6 +7228,7 @@ def launch_scenario(
     m3_rust_world_time_nondurable_rust_owner_restart=False,
     m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_foreign_world_identity_startup=False,
+    m3_corrupt_authority_checkpoint_startup=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
@@ -8151,6 +8235,10 @@ def launch_scenario(
         )
     if startup_disabled_reload:
         java_tool_options.append("-Drsfabric.m3.playerActionStartupDisableHandoffProbe=true")
+    if (m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup) and (
+        mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+    ):
+        java_tool_options.append("-Drsfabric.m3.rejectedStartupSessionReacquisitionProbe=true")
     if java_tool_options:
         environment["JAVA_TOOL_OPTIONS"] = " ".join(java_tool_options)
     else:
@@ -8361,6 +8449,14 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
     if m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        startup_rejection_kind = "foreign-world-identity"
+    elif m3_corrupt_authority_checkpoint_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        startup_rejection_kind = "corrupt-authority-checkpoint"
+    else:
+        startup_rejection_kind = None
+
+    data_version_marker = ""
+    if startup_rejection_kind is not None:
         world_root = run_directory / "phase8-custom-world"
         world_identity = world_root / ".rs-fabric-world-identity.json"
         participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
@@ -8371,7 +8467,8 @@ def launch_scenario(
                 raise RuntimeError(f"foreign-world identity fixture is missing a saved artifact: {path}")
         try:
             identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
-            participant_data = read_compressed_nbt(participant_file).get("data")
+            participant_root = read_compressed_nbt(participant_file)
+            participant_data = participant_root.get("data")
             committed_fields = m3_persisted_receipt_fields(
                 participant_data.get("committed_receipt") if isinstance(participant_data, dict) else None
             )
@@ -8385,21 +8482,58 @@ def launch_scenario(
             or not isinstance(participant_data, dict)
             or participant_data.get("committed_authority_owner") != "rust"
             or participant_data.get("pending_authority_owner") != "unknown"
+            or participant_data.get("pending_receipt") != ""
+            or participant_data.get("rollback_receipt") != ""
             or not isinstance(participant_data.get("world_authority_checkpoint"), str)
             or not participant_data["world_authority_checkpoint"]
             or committed_fields[2] != identity_data["world_id"]
         ):
-            raise RuntimeError("foreign-world identity fixture is not a Rust-owned committed receipt")
-        foreign_world_id = str(uuid.uuid4())
-        identity_data["world_id"] = foreign_world_id
-        temporary_identity = world_identity.with_name(world_identity.name + ".foreign-test-tmp")
-        reject_symlink_path(cache_root, temporary_identity)
-        if temporary_identity.exists() or temporary_identity.is_symlink():
-            raise RuntimeError(f"refusing to reuse foreign-world identity staging file: {temporary_identity}")
-        temporary_identity.write_text(json.dumps(identity_data, sort_keys=True) + "\n", encoding="utf-8")
-        temporary_identity.replace(world_identity)
+            raise RuntimeError("startup preflight fixture is not a Rust-owned committed receipt without a WAL")
+        original_world_id = identity_data["world_id"]
+        if startup_rejection_kind == "foreign-world-identity":
+            active_world_id = str(uuid.uuid4())
+            identity_data["world_id"] = active_world_id
+            temporary_identity = world_identity.with_name(world_identity.name + ".foreign-test-tmp")
+            reject_symlink_path(cache_root, temporary_identity)
+            if temporary_identity.exists() or temporary_identity.is_symlink():
+                raise RuntimeError(f"refusing to reuse foreign-world identity staging file: {temporary_identity}")
+            temporary_identity.write_text(json.dumps(identity_data, sort_keys=True) + "\n", encoding="utf-8")
+            temporary_identity.replace(world_identity)
+        else:
+            participant_data_version = participant_root.get("DataVersion")
+            if type(participant_data_version) is not int:
+                raise RuntimeError("Minecraft participant fixture is missing its top-level DataVersion tag")
+            pending_fields = committed_fields[:-1]
+            pending_fields[4] = str(uuid.uuid4())
+            pending_fields[5] = str(int(committed_fields[5]) + 1)
+            pending_fields[6] = str(int(committed_fields[6]) + 1)
+            pending_fields[11] = committed_fields[13]
+            pending_fields[12] = committed_fields[14]
+            pending_fields[13] = "minecraft:gold_block"
+            pending_fields[14] = "2091"
+            pending_receipt = "|".join(pending_fields)
+            pending_receipt += "|" + hashlib.sha256(pending_receipt.encode("ascii")).hexdigest()
+            checkpoint = participant_data["world_authority_checkpoint"]
+            checkpoint_fields = checkpoint.split("|")
+            if len(checkpoint_fields) != 8 or checkpoint_fields[2] != original_world_id:
+                raise RuntimeError("checkpoint corruption fixture has a malformed committed checkpoint")
+            checkpoint_digest = checkpoint_fields[-1]
+            corrupt_digest = ("1" if checkpoint_digest[0] != "1" else "0") + checkpoint_digest[1:]
+            participant_data["pending_receipt"] = pending_receipt
+            participant_data["rollback_receipt"] = pending_receipt
+            participant_data["pending_authority_owner"] = "rust"
+            participant_data["world_authority_checkpoint"] = "|".join(
+                checkpoint_fields[:-1] + [corrupt_digest]
+            )
+            write_m3_participant_fixture(participant_file, participant_root, cache_root)
+            if read_compressed_nbt(participant_file).get("DataVersion") != participant_data_version:
+                raise RuntimeError("startup participant fixture writer did not preserve Minecraft DataVersion")
+            data_version_marker = f"data_version_preserved={participant_data_version} "
+            active_world_id = original_world_id
+
         m3_foreign_identity_snapshot = {
-            "active_world_id": foreign_world_id,
+            "rejection_kind": startup_rejection_kind,
+            "active_world_id": active_world_id,
             "original_world_id": committed_fields[2],
             "identity_path": world_identity,
             "identity_sha256": sha256_file(world_identity),
@@ -8409,8 +8543,9 @@ def launch_scenario(
             "region_sha256": sha256_file(region_file),
         }
         print(
-            "M3_FOREIGN_WORLD_IDENTITY_FIXTURE_ARMED "
-            f"saved_world_id={committed_fields[2]} active_world_id={foreign_world_id} "
+            f"M3_STARTUP_PREFLIGHT_FIXTURE_ARMED kind={startup_rejection_kind} "
+            f"saved_world_id={committed_fields[2]} active_world_id={active_world_id} "
+            f"{data_version_marker}"
             f"participant_sha256={m3_foreign_identity_snapshot['participant_sha256']} "
             f"region_sha256={m3_foreign_identity_snapshot['region_sha256']}",
             flush=True,
@@ -8502,22 +8637,27 @@ def launch_scenario(
     }[mode]
     try:
         if m3_foreign_identity_snapshot is not None:
+            expected_preflight_marker = (
+                "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED"
+                if m3_foreign_identity_snapshot["rejection_kind"] == "foreign-world-identity"
+                else "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED"
+            )
             rejection = read_until(
                 process,
                 reader,
                 lines,
                 seen,
-                lambda line: "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED" in line,
+                lambda line: expected_preflight_marker in line,
                 900,
-                "M3 foreign-world identity rejection before participant reconciliation",
+                "M3 startup identity/checkpoint rejection before participant reconciliation",
             )
             try:
                 process.wait(timeout=45)
             except subprocess.TimeoutExpired as error:
-                raise TimeoutError("M3 foreign-world identity rejection did not stop server startup") from error
+                raise TimeoutError("M3 startup preflight rejection did not stop server startup") from error
             reader.join(timeout=30)
             if reader.is_alive():
-                raise TimeoutError("M3 foreign-world identity rejection log reader did not reach EOF")
+                raise TimeoutError("M3 startup preflight rejection log reader did not reach EOF")
             while True:
                 try:
                     seen.append(lines.get_nowait())
@@ -8532,12 +8672,18 @@ def launch_scenario(
             )
             complete_startup_rejection = "".join(seen)
             required_rejection_cleanup = (
+                "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true "
+                "vanilla_cleanup_completed=true session_closed=true stop_callback_complete=",
+                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED unloaded_world=true stop_callback_complete=true",
                 "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
-                "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true",
+                "RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED unloaded_world=true",
+                "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED unloaded_world=true",
+                "RS_FABRIC_M3_REJECTED_STARTUP_SESSION_REACQUIRED same_jvm=true same_world=true "
+                "previous_session_closed=true",
             )
             if (
                 process.returncode == 0
-                or sum("RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED" in line for line in seen) != 1
+                or sum(expected_preflight_marker in line for line in seen) != 1
                 or "before_world_load=true" not in rejection
                 or "runtime_failure_reported=true" not in rejection
                 or any(marker in complete_startup_rejection for marker in forbidden_startup_mutations)
@@ -8545,7 +8691,7 @@ def launch_scenario(
                 or "Exception stopping the server" in complete_startup_rejection
             ):
                 raise AssertionError(
-                    "M3 foreign-world startup did not fail once before loading any world or the first tick: "
+                    "M3 startup preflight did not reject before loading/reconciling or complete normal cleanup: "
                     f"exit={process.returncode} rejection={rejection}"
                 )
             after_artifact_digests = {
@@ -8561,16 +8707,27 @@ def launch_scenario(
                     "M3 foreign-world startup changed the identity, participant ownership/checkpoint, or region: "
                     f"before={expected_artifact_digests} after={after_artifact_digests}"
                 )
-            print(
-                "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED "
-                f"saved_world_id={m3_foreign_identity_snapshot['original_world_id']} "
-                f"active_world_id={m3_foreign_identity_snapshot['active_world_id']} "
-                "rejected_before_reconciliation=true first_tick=false participant_unchanged=true "
-                "region_unchanged=true "
-                f"participant_sha256={after_artifact_digests['participant_sha256']} "
-                f"region_sha256={after_artifact_digests['region_sha256']}",
-                flush=True,
-            )
+            if m3_foreign_identity_snapshot["rejection_kind"] == "foreign-world-identity":
+                print(
+                    "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED "
+                    f"saved_world_id={m3_foreign_identity_snapshot['original_world_id']} "
+                    f"active_world_id={m3_foreign_identity_snapshot['active_world_id']} "
+                    "rejected_before_reconciliation=true first_tick=false participant_unchanged=true "
+                    "region_unchanged=true same_jvm_session_reacquired=true "
+                    f"participant_sha256={after_artifact_digests['participant_sha256']} "
+                    f"region_sha256={after_artifact_digests['region_sha256']}",
+                    flush=True,
+                )
+            else:
+                print(
+                    "M3_CORRUPT_CHECKPOINT_STARTUP_REJECTION_VERIFIED "
+                    f"world_id={m3_foreign_identity_snapshot['original_world_id']} pending_wal_present=true "
+                    "checksum_corrupt=true rejected_before_wal_recovery=true first_tick=false "
+                    "participant_unchanged=true region_unchanged=true same_jvm_session_reacquired=true "
+                    f"participant_sha256={after_artifact_digests['participant_sha256']} "
+                    f"region_sha256={after_artifact_digests['region_sha256']}",
+                    flush=True,
+                )
             return run_directory
         read_until(
             process,
@@ -16182,6 +16339,7 @@ def run_smoke(
     m3_rust_world_time_nondurable_rust_owner_restart=False,
     m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_foreign_world_identity_startup=False,
+    m3_corrupt_authority_checkpoint_startup=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -16191,9 +16349,11 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
-    if m3_foreign_world_identity_startup:
+    if m3_foreign_world_identity_startup and m3_corrupt_authority_checkpoint_startup:
+        raise ValueError("startup identity and checkpoint corruption rejection are isolated scenarios")
+    if m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup:
         if m3_rust_world_time_nondurable_java_owner_restart:
-            raise ValueError("foreign-world identity rejection requires the Rust-owned receipt fixture")
+            raise ValueError("startup preflight rejection requires the Rust-owned receipt fixture")
         m3_rust_world_time_nondurable_rust_owner_restart = True
     if m3_rust_world_time_nondurable_rust_owner_restart and m3_rust_world_time_nondurable_java_owner_restart:
         raise ValueError("Rust-owned and Java-owned non-durable Rust-world-time restarts are isolated scenarios")
@@ -16279,12 +16439,12 @@ def run_smoke(
         m3_rust_player_action_durable_initial_crash_recovery,
         m3_rust_player_action_commit_only_java_owner_restart,
     )
-    if m3_foreign_world_identity_startup and tuple(modes) != (
+    if (m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup) and tuple(modes) != (
         M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
         M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
     ):
-        raise ValueError("foreign-world identity rejection runs as an isolated Rust-owned receipt restart")
+        raise ValueError("startup preflight rejection runs as an isolated Rust-owned receipt restart")
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
             "--m3-java-world-authority-ticks requires only --m3-player-action or "
@@ -16600,7 +16760,8 @@ def run_smoke(
             )
         )
         if (m3_rust_player_action_startup_disable_handoff
-                or m3_rust_player_action_startup_disable_java_world_time_handoff) \
+                or m3_rust_player_action_startup_disable_java_world_time_handoff
+                or m3_rust_world_time_nondurable_rust_owner_restart) \
                 and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
             durable_player_action_enabled = False
         scenario_directory = launch_scenario(
@@ -16651,7 +16812,8 @@ def run_smoke(
                     M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
                 )
                 or (m3_rust_world_time_disconnect_save and mode == "m3-tick-gate")
-                or (m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
+                or ((m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup)
+                    and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
             ),
             existing_run_directory=(
                 phase10_run_directory if mode == "phase10-restart"
@@ -16824,6 +16986,7 @@ def run_smoke(
                 m3_rust_world_time_nondurable_java_owner_restart
             ),
             m3_foreign_world_identity_startup=m3_foreign_world_identity_startup,
+            m3_corrupt_authority_checkpoint_startup=m3_corrupt_authority_checkpoint_startup,
             m3_rust_player_action_runtime_disable_handoff_failure=(
                 m3_rust_player_action_runtime_disable_handoff_failure
             ),
@@ -17241,6 +17404,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-corrupt-authority-checkpoint-startup",
+        action="store_true",
+        help=(
+            "add a valid pending Rust WAL, corrupt the saved authority-checkpoint checksum, and prove startup "
+            "rejects before WAL recovery, saving, or the first tick"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-world-time-nondurable-java-owner-restart",
         action="store_true",
         help=(
@@ -17433,6 +17604,7 @@ if __name__ == "__main__":
             arguments.m3_rust_world_time_nondurable_java_owner_restart
         ),
         m3_foreign_world_identity_startup=arguments.m3_foreign_world_identity_startup,
+        m3_corrupt_authority_checkpoint_startup=arguments.m3_corrupt_authority_checkpoint_startup,
         m3_rust_player_action_runtime_disable_handoff_failure=(
             arguments.m3_rust_player_action_runtime_disable_handoff_failure
         ),

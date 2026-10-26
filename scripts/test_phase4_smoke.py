@@ -23,6 +23,7 @@ expected_m3_player_action_world_write_failure = smoke_module.expected_m3_player_
 read_until = smoke_module.read_until
 m3_java_world_authority_mode_sequence_supported = smoke_module.m3_java_world_authority_mode_sequence_supported
 read_compressed_nbt = smoke_module.read_compressed_nbt
+write_m3_participant_fixture = smoke_module.write_m3_participant_fixture
 m3_persisted_receipt_fields = smoke_module.m3_persisted_receipt_fields
 m3_persisted_commit_matches = smoke_module.m3_persisted_commit_matches
 m3_nondurable_rust_world_time_startup_evidence = smoke_module.m3_nondurable_rust_world_time_startup_evidence
@@ -399,6 +400,24 @@ class CompressedNbtReaderTest(unittest.TestCase):
             },
             read_compressed_nbt(path),
         )
+
+    def test_m3_participant_fixture_writer_round_trips_string_and_int_tags(self):
+        path = self.root / "world" / "data" / "rsfabric_m3_world_commit.dat"
+        path.parent.mkdir(parents=True)
+        expected = {
+            "data": {
+                "schema": 6,
+                "committed_receipt": "RSFCP|1|receipt",
+                "pending_receipt": "",
+                "world_authority_checkpoint": "RSFWA|1|checkpoint",
+            },
+            "DataVersion": 3465,
+        }
+
+        write_m3_participant_fixture(path, expected, self.root)
+
+        self.assertEqual(expected, read_compressed_nbt(path))
+        self.assertFalse(path.with_name(path.name + ".startup-test-tmp").exists())
 
 
     def test_rejects_invalid_empty_list_element_type(self):

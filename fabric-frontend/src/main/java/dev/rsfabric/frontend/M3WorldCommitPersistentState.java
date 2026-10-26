@@ -70,6 +70,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_STOP_CALLBACKS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SHUTDOWN_RETURNS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, M3WorldCommitPersistentState> ACTIVE_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<SerializerUnloadedMapProbe> SERIALIZER_UNLOADED_MAP_PROBE = new ThreadLocal<>();
@@ -1395,12 +1399,18 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         try {
             Object activeWorldId = invokeBridge("m3StartupWorldId", new Class<?>[] {Object.class}, server);
             Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-            identityMatches = activeWorldId instanceof String worldId
-                    && startupParticipantMatchesActiveWorld(worldId, worldRoot);
+            if (activeWorldId instanceof String worldId) {
+                M3WorldCommitPersistentState participant = readStartupParticipant(worldRoot);
+                identityMatches = startupParticipantMatchesActiveWorld(worldId, participant);
+                if (identityMatches) {
+                    preflightStartupAuthorityCheckpoint(server, worldId, participant);
+                }
+            }
         } catch (RuntimeException | LinkageError failure) {
             preflightFailure = failure;
+            identityMatches = false;
         }
-        if (!identityMatches) {
+        if (!identityMatches || preflightFailure != null) {
             synchronized (REJECTED_STARTUP_SERVERS) {
                 REJECTED_STARTUP_SERVERS.put(server, Boolean.TRUE);
             }
@@ -1415,30 +1425,66 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     preflightFailure.addSuppressed(bridgeFailure);
                 }
             }
-            System.err.printf(
-                    "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED before_world_load=true "
-                            + "runtime_failure_reported=%s%n",
-                    failureReportedToRuntime);
+            if (preflightFailure == null) {
+                System.err.printf(
+                        "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED before_world_load=true "
+                                + "runtime_failure_reported=%s%n",
+                        failureReportedToRuntime);
+            } else {
+                System.err.printf(
+                        "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED before_world_load=true "
+                                + "runtime_failure_reported=%s failure=%s%n",
+                        failureReportedToRuntime,
+                        preflightFailure.getClass().getSimpleName());
+            }
             throw new IllegalStateException(
-                    "M3 persisted startup state does not match the active Rust world identity",
+                    "M3 persisted startup identity or authority checkpoint failed pre-world-load validation",
                     preflightFailure);
         }
     }
 
-    /** Completes startup-failure lifecycle hooks without saving worlds that were never loaded. */
+    /** Clears rejection state only after both vanilla shutdown and the Fabric stop callback complete. */
     public static boolean finishRejectedStartupShutdown(MinecraftServer server) {
         synchronized (REJECTED_STARTUP_SERVERS) {
             if (!REJECTED_STARTUP_SERVERS.containsKey(server)) {
                 return false;
             }
-            invokeBridge("serverStopped", new Class<?>[] {Object.class}, server);
-            invokeBridge(
-                    "serverStopCallbackComplete",
-                    new Class<?>[] {Object.class, String.class},
-                    server,
-                    "");
+            if (!REJECTED_STARTUP_STOP_CALLBACKS.containsKey(server)
+                    || !REJECTED_STARTUP_SHUTDOWN_RETURNS.containsKey(server)) {
+                return false;
+            }
+            REJECTED_STARTUP_STOP_CALLBACKS.remove(server);
+            REJECTED_STARTUP_SHUTDOWN_RETURNS.remove(server);
             REJECTED_STARTUP_SERVERS.remove(server);
             return true;
+        }
+    }
+
+    /** Records normal completion of MinecraftServer.shutdown after vanilla has released its session. */
+    public static boolean rejectedStartupVanillaShutdownReturned(MinecraftServer server) {
+        synchronized (REJECTED_STARTUP_SERVERS) {
+            if (!REJECTED_STARTUP_SERVERS.containsKey(server)) {
+                return false;
+            }
+            REJECTED_STARTUP_SHUTDOWN_RETURNS.put(server, Boolean.TRUE);
+            return REJECTED_STARTUP_STOP_CALLBACKS.containsKey(server);
+        }
+    }
+
+    /** Records normal completion of the Fabric SERVER_STOPPED callback. */
+    static boolean rejectedStartupLifecycleCallbackCompleted(MinecraftServer server) {
+        synchronized (REJECTED_STARTUP_SERVERS) {
+            if (!REJECTED_STARTUP_SERVERS.containsKey(server)) {
+                return false;
+            }
+            REJECTED_STARTUP_STOP_CALLBACKS.put(server, Boolean.TRUE);
+            return REJECTED_STARTUP_SHUTDOWN_RETURNS.containsKey(server);
+        }
+    }
+
+    public static boolean isRejectedStartupServer(MinecraftServer server) {
+        synchronized (REJECTED_STARTUP_SERVERS) {
+            return REJECTED_STARTUP_SERVERS.containsKey(server);
         }
     }
 
@@ -2715,12 +2761,23 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private static java.util.List<AuthorityCell> describeAuthorityCheckpointCells(
             MinecraftServer server, String encodedCheckpoint) {
+        return parseAuthorityCheckpointCellRows(describeAuthorityCheckpointCellRows(server, encodedCheckpoint));
+    }
+
+    private static String describeAuthorityCheckpointCellRows(MinecraftServer server, String encodedCheckpoint) {
         Object described = invokeBridge(
                 "describeM3WorldAuthorityCheckpointCells",
                 new Class<?>[] {Object.class, String.class},
                 server,
                 encodedCheckpoint);
         if (!(described instanceof String rows) || rows.isEmpty()) {
+            throw new IllegalStateException("Rust did not decode any complete M3 authority checkpoint cells");
+        }
+        return rows;
+    }
+
+    private static java.util.List<AuthorityCell> parseAuthorityCheckpointCellRows(String rows) {
+        if (rows == null || rows.isEmpty()) {
             throw new IllegalStateException("Rust did not decode any complete M3 authority checkpoint cells");
         }
         String[] encodedRows = rows.split("\\n", -1);
@@ -2746,6 +2803,118 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             cells.add(new AuthorityCell(fields[0], new BlockPos(x, y, z), fields[4], stateId));
         }
         return java.util.List.copyOf(cells);
+    }
+
+    private static void preflightStartupAuthorityCheckpoint(
+            MinecraftServer server, String activeWorldId, M3WorldCommitPersistentState participant) {
+        String checkpoint = participant.encodedWorldAuthorityCheckpoint;
+        String pendingReceipt = participant.encodedPendingReceipt;
+        if (checkpoint.isEmpty()) {
+            if (!startupAuthorityCheckpointMatchesReceipt(
+                    activeWorldId,
+                    participant.committedAuthorityOwner.persistedValue,
+                    participant.encodedCommittedReceipt,
+                    pendingReceipt,
+                    checkpoint,
+                    "")) {
+                throw new IllegalStateException(
+                        "M3 Rust-owned startup WAL has no committed authority checkpoint to validate");
+            }
+            return;
+        }
+        String rows = describeAuthorityCheckpointCellRows(server, checkpoint);
+        if (!startupAuthorityCheckpointMatchesReceipt(
+                activeWorldId,
+                participant.committedAuthorityOwner.persistedValue,
+                participant.encodedCommittedReceipt,
+                pendingReceipt,
+                checkpoint,
+                rows)) {
+            throw new IllegalStateException(
+                    "M3 persisted Rust authority checkpoint is incomplete or inconsistent with its receipts");
+        }
+    }
+
+    static boolean startupAuthorityCheckpointMatchesReceipt(
+            String activeWorldId,
+            String committedOwner,
+            String encodedCommittedReceipt,
+            String encodedPendingReceipt,
+            String encodedCheckpoint,
+            String describedCells) {
+        if (encodedCheckpoint == null || encodedPendingReceipt == null) {
+            return false;
+        }
+        if (encodedCheckpoint.isEmpty()) {
+            return !(AuthorityOwner.RUST.persistedValue.equals(committedOwner)
+                    && !encodedPendingReceipt.isEmpty());
+        }
+        if (!AuthorityOwner.RUST.persistedValue.equals(committedOwner)
+                || encodedCommittedReceipt == null
+                || encodedCommittedReceipt.isEmpty()
+                || !validWorldAuthorityCheckpoint(encodedCheckpoint)
+                || describedCells == null
+                || describedCells.isEmpty()) {
+            return false;
+        }
+        Snapshot committed;
+        Snapshot pending;
+        try {
+            committed = Snapshot.decode(encodedCommittedReceipt);
+            pending = encodedPendingReceipt.isEmpty() ? null : Snapshot.decode(encodedPendingReceipt);
+            if (!committed.worldId().equals(parseUuid(activeWorldId, "active Rust world ID"))) {
+                return false;
+            }
+        } catch (IllegalArgumentException invalidReceipt) {
+            return false;
+        }
+
+        String[] fields = encodedCheckpoint.split("\\|", -1);
+        if (fields.length != 8
+                || !"1".equals(fields[4])
+                || !committed.worldId().toString().equals(fields[2])) {
+            return false;
+        }
+        long checkpointRevision = worldAuthorityCheckpointRevision(encodedCheckpoint);
+        long committedRevision = committed.revision();
+        if (checkpointRevision < 1
+                || checkpointRevision > committedRevision
+                || committedRevision - checkpointRevision > 1
+                || (pending != null && checkpointRevision != committedRevision)) {
+            return false;
+        }
+
+        java.util.List<AuthorityCell> cells;
+        try {
+            cells = parseAuthorityCheckpointCellRows(describedCells);
+            int declaredCellCount = parseCanonicalInt(fields[5], "checkpoint cell count");
+            if (declaredCellCount <= 0 || declaredCellCount != cells.size()) {
+                return false;
+            }
+        } catch (IllegalStateException malformedRows) {
+            return false;
+        }
+
+        boolean committedCellFound = false;
+        for (AuthorityCell cell : cells) {
+            if (!"minecraft:overworld".equals(cell.dimension())) {
+                return false;
+            }
+            if (!isSnapshotPosition(cell.position(), committed)) {
+                continue;
+            }
+            committedCellFound = true;
+            String expectedBlock = checkpointRevision == committedRevision
+                    ? committed.afterBlockId()
+                    : committed.beforeBlockId();
+            int expectedStateId = checkpointRevision == committedRevision
+                    ? committed.afterBlockStateId()
+                    : committed.beforeBlockStateId();
+            if (!expectedBlock.equals(cell.blockId()) || expectedStateId != cell.blockStateId()) {
+                return false;
+            }
+        }
+        return checkpointRevision < committedRevision || committedCellFound;
     }
 
     private static int parseCanonicalInt(String value, String field) {
@@ -3481,47 +3650,43 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     static boolean startupParticipantMatchesActiveWorld(String activeWorldId, Path worldRoot) {
+        M3WorldCommitPersistentState participant = readStartupParticipant(worldRoot);
+        return participant != null && startupParticipantMatchesActiveWorld(activeWorldId, participant);
+    }
+
+    private static M3WorldCommitPersistentState readStartupParticipant(Path worldRoot) {
         if (worldRoot == null || Files.isSymbolicLink(worldRoot)
                 || !Files.isDirectory(worldRoot, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
+            return null;
         }
         Path dataDirectory = worldRoot.resolve("data");
         if (Files.isSymbolicLink(dataDirectory)
                 || (Files.exists(dataDirectory, LinkOption.NOFOLLOW_LINKS)
                         && !Files.isDirectory(dataDirectory, LinkOption.NOFOLLOW_LINKS))) {
-            return false;
+            return null;
         }
         Path participantFile = dataDirectory.resolve(DATA_ID + ".dat");
         if (Files.exists(participantFile, LinkOption.NOFOLLOW_LINKS)) {
-            M3WorldCommitPersistentState participant = readPersistedState(participantFile);
-            return startupStateMatchesActiveWorld(
-                    activeWorldId,
-                    participant.encodedWorldAuthorityCheckpoint,
-                    participant.encodedCommittedReceipt,
-                    participant.encodedPendingReceipt,
-                    participant.encodedRollbackReceipt,
-                    participant.startupRollbackReceipt,
-                    participant.failedRegionWriteReceipt,
-                    participant.forcedIntentReceipt,
-                    participant.forcedRegionReceipt,
-                    participant.forcedRegionReadbackReceipt,
-                    participant.forcedFlushParticipantReceipt,
-                    participant.forcedFlushRegionReceipt);
+            return readPersistedState(participantFile);
         }
-        M3WorldCommitPersistentState pristine = new M3WorldCommitPersistentState();
+        return new M3WorldCommitPersistentState();
+    }
+
+    private static boolean startupParticipantMatchesActiveWorld(
+            String activeWorldId, M3WorldCommitPersistentState participant) {
         return startupStateMatchesActiveWorld(
                 activeWorldId,
-                pristine.encodedWorldAuthorityCheckpoint,
-                pristine.encodedCommittedReceipt,
-                pristine.encodedPendingReceipt,
-                pristine.encodedRollbackReceipt,
-                pristine.startupRollbackReceipt,
-                pristine.failedRegionWriteReceipt,
-                pristine.forcedIntentReceipt,
-                pristine.forcedRegionReceipt,
-                pristine.forcedRegionReadbackReceipt,
-                pristine.forcedFlushParticipantReceipt,
-                pristine.forcedFlushRegionReceipt);
+                participant.encodedWorldAuthorityCheckpoint,
+                participant.encodedCommittedReceipt,
+                participant.encodedPendingReceipt,
+                participant.encodedRollbackReceipt,
+                participant.startupRollbackReceipt,
+                participant.failedRegionWriteReceipt,
+                participant.forcedIntentReceipt,
+                participant.forcedRegionReceipt,
+                participant.forcedRegionReadbackReceipt,
+                participant.forcedFlushParticipantReceipt,
+                participant.forcedFlushRegionReceipt);
     }
 
     static boolean nonDurableStartupWithoutReceiptIsPristine(

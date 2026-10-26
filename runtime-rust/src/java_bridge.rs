@@ -5393,11 +5393,11 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
             };
             if callbacks.m3_tick_gate.is_none()
                 || server.is_null()
-                || !callbacks.server_started.load(Ordering::Acquire)
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
                 || callbacks.server_stopped.load(Ordering::Acquire)
             {
                 callbacks.fail(
-                    "M3 world authority checkpoint cells requested outside the live server lifecycle"
+                    "M3 world authority checkpoint cells requested outside the captured server lifecycle"
                         .into(),
                 );
                 return environment.new_string("");
@@ -5436,7 +5436,12 @@ extern "system" fn m3_describe_world_authority_checkpoint_cells<'local>(
             match described {
                 Ok(rows) => environment.new_string(rows),
                 Err(error) => {
-                    callbacks.fail(error);
+                    // During SERVER_STARTING Java owns the fail-closed decision and will report
+                    // the single startup failure through nativeRejectM3StartupWorldIdentity.
+                    // Once the server is live, a decode failure is a runtime authority failure.
+                    if callbacks.server_started.load(Ordering::Acquire) {
+                        callbacks.fail(error);
+                    }
                     environment.new_string("")
                 }
             }
@@ -5596,7 +5601,10 @@ extern "system" fn m3_reject_startup_world_identity<'local>(
                 return Ok(false);
             }
             callbacks
-                .fail("M3 persisted participant belongs to a different Rust world identity".into());
+                .fail(
+                    "M3 persisted participant failed pre-world-load identity or authority checkpoint validation"
+                        .into(),
+                );
             Ok(true)
         })
         .resolve::<ThrowRuntimeExAndDefault>()

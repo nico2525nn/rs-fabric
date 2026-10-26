@@ -235,6 +235,10 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void releaseServer(MinecraftServer server) {
+        if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
+            releaseRejectedStartupServer(server);
+            return;
+        }
         Throwable failure = null;
         failure = captureStopFailure(failure, () -> M3WorldTimePersistenceProbe.recordSaved(server));
         failure = captureStopFailure(failure, () -> Phase10ContaminationTracker.clearAtServerStop(server));
@@ -272,6 +276,45 @@ public final class Phase4EventProbeMod implements ModInitializer {
         if (failure != null) {
             rethrowStopFailure(failure);
         }
+    }
+
+    /** Releases lifecycle references without querying world state that rejected startup never loaded. */
+    private static void releaseRejectedStartupServer(MinecraftServer server) {
+        Throwable failure = null;
+        failure = captureStopFailure(failure, () -> Phase10ContaminationTracker.clearAtServerStop(server));
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            failure = captureStopFailure(failure, () -> M3PlayerSessionBridge.serverStopped(server));
+            failure = captureStopFailure(failure, () -> M3TickTransactionApplier.serverStopped(server));
+        }
+        failure = captureStopFailure(failure, () -> invokeBridge("serverStopped", new Class<?>[] {Object.class}, server));
+        serverCaptured = false;
+        String failureDetails = describeStopFailure(failure);
+        failure = captureStopFailure(
+                failure,
+                () -> {
+                    invokeBridge(
+                            "serverStopCallbackComplete",
+                            new Class<?>[] {Object.class, String.class},
+                            server,
+                            failureDetails);
+                });
+        if (failure != null) {
+            rethrowStopFailure(failure);
+        }
+        boolean vanillaShutdownReturned =
+                M3WorldCommitPersistentState.rejectedStartupLifecycleCallbackCompleted(server);
+        if (vanillaShutdownReturned) {
+            finishRejectedStartupLifecycle(server);
+        }
+    }
+
+    public static void finishRejectedStartupLifecycle(MinecraftServer server) {
+        if (!M3WorldCommitPersistentState.finishRejectedStartupShutdown(server)) {
+            throw new IllegalStateException(
+                    "rejected startup lifecycle cannot clear state before vanilla shutdown and SERVER_STOPPED complete");
+        }
+        System.out.println(
+                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED unloaded_world=true stop_callback_complete=true");
     }
 
     private static Throwable captureStopFailure(Throwable previousFailure, Runnable cleanup) {
