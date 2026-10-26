@@ -7127,6 +7127,7 @@ def launch_scenario(
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     m3_rust_world_time_nondurable_rust_owner_restart=False,
     m3_rust_world_time_nondurable_java_owner_restart=False,
+    m3_foreign_world_identity_startup=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
@@ -7174,6 +7175,7 @@ def launch_scenario(
     world_time_failure_manifest_data = None
     world_time_persistence_manifest_data = None
     m3_entity_quarantine_manifest_data = None
+    m3_foreign_identity_snapshot = None
     if mode == "noop":
         frontend = repository / "fabric-frontend"
         run_directory, java_port = use_gradle_generated_directory(launch_config, frontend, mod_jar)
@@ -8341,6 +8343,62 @@ def launch_scenario(
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ARM_FILE"] = str(region_fault_arm_file)
         environment["RS_FABRIC_M3_TEST_REGION_WRITE_FAULT_ACTIVE_FILE"] = str(region_fault_active_file)
 
+    if m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        world_root = run_directory / "phase8-custom-world"
+        world_identity = world_root / ".rs-fabric-world-identity.json"
+        participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        region_file = m3_persistence_region_file(run_directory, action_persistence_position)
+        for path in (world_identity, participant_file, region_file):
+            reject_symlink_path(cache_root, path)
+            if not path.is_file():
+                raise RuntimeError(f"foreign-world identity fixture is missing a saved artifact: {path}")
+        try:
+            identity_data = json.loads(world_identity.read_text(encoding="utf-8"))
+            participant_data = read_compressed_nbt(participant_file).get("data")
+            committed_fields = m3_persisted_receipt_fields(
+                participant_data.get("committed_receipt") if isinstance(participant_data, dict) else None
+            )
+        except (OSError, ValueError, EOFError, json.JSONDecodeError, AttributeError) as error:
+            raise RuntimeError(f"foreign-world identity fixture could not read its saved receipt: {error}") from error
+        if (
+            not isinstance(identity_data, dict)
+            or set(identity_data) != {"schema_version", "world_id"}
+            or identity_data.get("schema_version") != 1
+            or not isinstance(identity_data.get("world_id"), str)
+            or not isinstance(participant_data, dict)
+            or participant_data.get("committed_authority_owner") != "rust"
+            or participant_data.get("pending_authority_owner") != "unknown"
+            or not isinstance(participant_data.get("world_authority_checkpoint"), str)
+            or not participant_data["world_authority_checkpoint"]
+            or committed_fields[2] != identity_data["world_id"]
+        ):
+            raise RuntimeError("foreign-world identity fixture is not a Rust-owned committed receipt")
+        foreign_world_id = str(uuid.uuid4())
+        identity_data["world_id"] = foreign_world_id
+        temporary_identity = world_identity.with_name(world_identity.name + ".foreign-test-tmp")
+        reject_symlink_path(cache_root, temporary_identity)
+        if temporary_identity.exists() or temporary_identity.is_symlink():
+            raise RuntimeError(f"refusing to reuse foreign-world identity staging file: {temporary_identity}")
+        temporary_identity.write_text(json.dumps(identity_data, sort_keys=True) + "\n", encoding="utf-8")
+        temporary_identity.replace(world_identity)
+        m3_foreign_identity_snapshot = {
+            "active_world_id": foreign_world_id,
+            "original_world_id": committed_fields[2],
+            "identity_path": world_identity,
+            "identity_sha256": sha256_file(world_identity),
+            "participant_path": participant_file,
+            "participant_sha256": sha256_file(participant_file),
+            "region_path": region_file,
+            "region_sha256": sha256_file(region_file),
+        }
+        print(
+            "M3_FOREIGN_WORLD_IDENTITY_FIXTURE_ARMED "
+            f"saved_world_id={committed_fields[2]} active_world_id={foreign_world_id} "
+            f"participant_sha256={m3_foreign_identity_snapshot['participant_sha256']} "
+            f"region_sha256={m3_foreign_identity_snapshot['region_sha256']}",
+            flush=True,
+        )
+
     # Exercise explicit libjvm selection even when a different Java is first on PATH.
     environment.pop("JAVA_HOME", None)
     for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "LD_PRELOAD"):
@@ -8426,6 +8484,77 @@ def launch_scenario(
         M3_PRESTART_FAILURE_MODE: "RS_FABRIC_M3_ERROR_SHUTDOWN_COMPLETE",
     }[mode]
     try:
+        if m3_foreign_identity_snapshot is not None:
+            rejection = read_until(
+                process,
+                reader,
+                lines,
+                seen,
+                lambda line: "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED" in line,
+                900,
+                "M3 foreign-world identity rejection before participant reconciliation",
+            )
+            try:
+                process.wait(timeout=45)
+            except subprocess.TimeoutExpired as error:
+                raise TimeoutError("M3 foreign-world identity rejection did not stop server startup") from error
+            reader.join(timeout=30)
+            if reader.is_alive():
+                raise TimeoutError("M3 foreign-world identity rejection log reader did not reach EOF")
+            while True:
+                try:
+                    seen.append(lines.get_nowait())
+                except queue.Empty:
+                    break
+            forbidden_startup_mutations = (
+                "RS_FABRIC_M3_WORLD_COMMIT_RECOVERY_RESOLVED",
+                "RS_FABRIC_M3_WORLD_COMMIT_BASELINE_RESTORED",
+                "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED",
+                "RS_FABRIC_M3_TICK_PHASE sequence=1",
+                "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1",
+            )
+            complete_startup_rejection = "".join(seen)
+            required_rejection_cleanup = (
+                "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
+                "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true",
+            )
+            if (
+                process.returncode == 0
+                or sum("RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED" in line for line in seen) != 1
+                or "before_world_load=true" not in rejection
+                or "runtime_failure_reported=true" not in rejection
+                or any(marker in complete_startup_rejection for marker in forbidden_startup_mutations)
+                or any(marker not in complete_startup_rejection for marker in required_rejection_cleanup)
+                or "Exception stopping the server" in complete_startup_rejection
+            ):
+                raise AssertionError(
+                    "M3 foreign-world startup did not fail once before loading any world or the first tick: "
+                    f"exit={process.returncode} rejection={rejection}"
+                )
+            after_artifact_digests = {
+                "identity_sha256": sha256_file(m3_foreign_identity_snapshot["identity_path"]),
+                "participant_sha256": sha256_file(m3_foreign_identity_snapshot["participant_path"]),
+                "region_sha256": sha256_file(m3_foreign_identity_snapshot["region_path"]),
+            }
+            expected_artifact_digests = {
+                key: m3_foreign_identity_snapshot[key] for key in after_artifact_digests
+            }
+            if after_artifact_digests != expected_artifact_digests:
+                raise AssertionError(
+                    "M3 foreign-world startup changed the identity, participant ownership/checkpoint, or region: "
+                    f"before={expected_artifact_digests} after={after_artifact_digests}"
+                )
+            print(
+                "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED "
+                f"saved_world_id={m3_foreign_identity_snapshot['original_world_id']} "
+                f"active_world_id={m3_foreign_identity_snapshot['active_world_id']} "
+                "rejected_before_reconciliation=true first_tick=false participant_unchanged=true "
+                "region_unchanged=true "
+                f"participant_sha256={after_artifact_digests['participant_sha256']} "
+                f"region_sha256={after_artifact_digests['region_sha256']}",
+                flush=True,
+            )
+            return run_directory
         read_until(
             process,
             reader,
@@ -11083,6 +11212,27 @@ def launch_scenario(
                         "opportunity/grant/ACK counts or minimum 20 TPS pacing: "
                         f"{rust_clock and rust_clock.groups()}"
                     )
+            if (
+                mode == "m3-tick-gate"
+                and rust_world_time_domain
+                and not durable_player_action_enabled
+            ):
+                empty_startup = (
+                    "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED owner=unknown "
+                    "receipt_present=false rust_checkpoint_restored=false rust_map=already-empty"
+                )
+                if empty_startup not in combined or not markers_are_ordered(
+                    combined,
+                    (
+                        empty_startup,
+                        "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1 phase=STAGED operation_count=0",
+                    ),
+                ):
+                    raise AssertionError(
+                        "fresh non-durable Rust-world-time startup did not prove the pristine no-receipt path "
+                        f"before the first tick: {completion}"
+                    )
+                print("M3_NON_DURABLE_NO_RECEIPT_STARTUP_VERIFIED before_first_tick=true", flush=True)
             if mode != "m3-tick-gate-deny" and rust_world_time_domain:
                 owner_map_evidence_matches = m3_rust_world_time_evidence_matches(seen, java_acks)
                 world_domain_evidence_matches = m3_world_domain_evidence_matches(seen, java_acks)
@@ -16012,6 +16162,7 @@ def run_smoke(
     m3_rust_player_action_startup_disable_java_world_time_handoff=False,
     m3_rust_world_time_nondurable_rust_owner_restart=False,
     m3_rust_world_time_nondurable_java_owner_restart=False,
+    m3_foreign_world_identity_startup=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -16021,6 +16172,10 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_foreign_world_identity_startup:
+        if m3_rust_world_time_nondurable_java_owner_restart:
+            raise ValueError("foreign-world identity rejection requires the Rust-owned receipt fixture")
+        m3_rust_world_time_nondurable_rust_owner_restart = True
     if m3_rust_world_time_nondurable_rust_owner_restart and m3_rust_world_time_nondurable_java_owner_restart:
         raise ValueError("Rust-owned and Java-owned non-durable Rust-world-time restarts are isolated scenarios")
     if m3_rust_world_time_nondurable_rust_owner_restart:
@@ -16105,6 +16260,12 @@ def run_smoke(
         m3_rust_player_action_durable_initial_crash_recovery,
         m3_rust_player_action_commit_only_java_owner_restart,
     )
+    if m3_foreign_world_identity_startup and tuple(modes) != (
+        M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+        M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+    ):
+        raise ValueError("foreign-world identity rejection runs as an isolated Rust-owned receipt restart")
     if m3_java_world_authority_ticks and not m3_java_world_authority_mode_sequence_supported(modes):
         raise ValueError(
             "--m3-java-world-authority-ticks requires only --m3-player-action or "
@@ -16471,6 +16632,7 @@ def run_smoke(
                     M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
                 )
                 or (m3_rust_world_time_disconnect_save and mode == "m3-tick-gate")
+                or (m3_foreign_world_identity_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
             ),
             existing_run_directory=(
                 phase10_run_directory if mode == "phase10-restart"
@@ -16642,6 +16804,7 @@ def run_smoke(
             m3_rust_world_time_nondurable_java_owner_restart=(
                 m3_rust_world_time_nondurable_java_owner_restart
             ),
+            m3_foreign_world_identity_startup=m3_foreign_world_identity_startup,
             m3_rust_player_action_runtime_disable_handoff_failure=(
                 m3_rust_player_action_runtime_disable_handoff_failure
             ),
@@ -17051,6 +17214,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-foreign-world-identity-startup",
+        action="store_true",
+        help=(
+            "change a saved Rust-owned world identity while preserving its participant receipt/checkpoint and "
+            "region, then prove startup rejects the foreign identity before reconciliation or the first tick"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-world-time-nondurable-java-owner-restart",
         action="store_true",
         help=(
@@ -17242,6 +17413,7 @@ if __name__ == "__main__":
         m3_rust_world_time_nondurable_java_owner_restart=(
             arguments.m3_rust_world_time_nondurable_java_owner_restart
         ),
+        m3_foreign_world_identity_startup=arguments.m3_foreign_world_identity_startup,
         m3_rust_player_action_runtime_disable_handoff_failure=(
             arguments.m3_rust_player_action_runtime_disable_handoff_failure
         ),

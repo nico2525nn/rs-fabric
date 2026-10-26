@@ -213,6 +213,8 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeCanDiscardM3WorldAuthorityCheckpointAtStartup(Object server);
 
+    private static native String nativeM3WorldId(Object server);
+
     private static native boolean nativeRecordM3WorldDurableReceipt(Object server, String encodedReceipt);
 
     private static native String nativeBeginM3WorldTimeTick(
@@ -252,9 +254,45 @@ public final class Phase4NativeEventBridge {
 
     private static native boolean nativeValidateM3WorldTimeState(
             Object server, long sequence, String dimension, long observedGameTime, long observedDayTime);
+    private static native String nativeM3StartupWorldId(Object server);
+    private static native boolean nativeRejectM3StartupWorldIdentity(Object server);
 
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    /** Returns the active Rust authority's world identity for startup participant validation. */
+    public static String m3WorldId(Object server) {
+        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+            return "";
+        }
+        String worldId = nativeM3WorldId(server);
+        return canonicalUuid(worldId) ? worldId : "";
+    }
+
+    /** Returns the pinned Rust world identity before Minecraft loads any world data. */
+    public static String m3StartupWorldId(Object server) {
+        if (!m3TickGateEnabled()
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped) {
+            return "";
+        }
+        String worldId = nativeM3StartupWorldId(server);
+        return canonicalUuid(worldId) ? worldId : "";
+    }
+
+    /** Reports a pre-world-load identity rejection to the Rust runtime supervisor. */
+    public static boolean rejectM3StartupWorldIdentity(Object server) {
+        if (!m3TickGateEnabled()
+                || server == null
+                || SERVER.get() != server
+                || !isCurrentThread(SERVER_THREAD.get())
+                || serverStopped) {
+            return false;
+        }
+        return nativeRejectM3StartupWorldIdentity(server);
     }
 
     public static String authorizeM3WorldTimeCallbackWrite(

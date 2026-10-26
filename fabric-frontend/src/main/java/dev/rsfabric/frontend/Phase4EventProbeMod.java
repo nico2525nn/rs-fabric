@@ -77,6 +77,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
             return;
         }
 
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            ServerLifecycleEvents.SERVER_STARTING.register(Phase4EventProbeMod::preflightStartupWorldIdentity);
+        }
         ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
 
@@ -200,6 +203,12 @@ public final class Phase4EventProbeMod implements ModInitializer {
                                     + "marker_tick_write=false%n");
                 }
             }
+        }
+    }
+
+    private static void preflightStartupWorldIdentity(MinecraftServer server) {
+        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            M3WorldCommitPersistentState.preflightStartupWorldIdentity(server);
         }
     }
 

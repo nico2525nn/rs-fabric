@@ -3580,6 +3580,21 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                                 as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3WorldId"),
+                            jni_str!("(Ljava/lang/Object;)Ljava/lang/String;"),
+                            m3_world_id as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeM3StartupWorldId"),
+                            jni_str!("(Ljava/lang/Object;)Ljava/lang/String;"),
+                            m3_startup_world_id as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
+                            jni_str!("nativeRejectM3StartupWorldIdentity"),
+                            jni_str!("(Ljava/lang/Object;)Z"),
+                            m3_reject_startup_world_identity as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
@@ -5493,6 +5508,96 @@ extern "system" fn m3_can_discard_world_authority_checkpoint_at_startup<'local>(
                 return Ok(false);
             }
             Ok(gate.can_discard_unrestored_world_authority_checkpoint_at_startup() as jboolean)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_world_id<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_started.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return environment.new_string("");
+            }
+            environment.new_string(gate.world_id().to_string())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_startup_world_id<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<JString<'local>> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return environment.new_string("");
+            };
+            let Some(gate) = callbacks.m3_tick_gate.as_ref() else {
+                return environment.new_string("");
+            };
+            if server.is_null()
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                return environment.new_string("");
+            }
+            if let Err(message) = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+            {
+                throw_phase4_callback_error(environment, callbacks, message)?;
+                return environment.new_string("");
+            }
+            environment.new_string(gate.world_id().to_string())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_reject_startup_world_identity<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    bridge: JClass<'local>,
+    server: JObject<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            if callbacks.m3_tick_gate.is_none()
+                || server.is_null()
+                || !callbacks.server_lifecycle_observed.load(Ordering::Acquire)
+                || callbacks.server_stopped.load(Ordering::Acquire)
+            {
+                callbacks.fail(
+                    "M3 startup identity rejection arrived outside the captured startup lifecycle"
+                        .into(),
+                );
+                return Ok(false);
+            }
+            if let Err(message) = lifecycle_server_details(environment, &bridge, &server)
+                .and_then(|(class_name, identity)| callbacks.record_server(class_name, identity))
+            {
+                callbacks.fail(format!(
+                    "M3 startup identity rejection could not verify its server: {message}"
+                ));
+                return Ok(false);
+            }
+            callbacks
+                .fail("M3 persisted participant belongs to a different Rust world identity".into());
+            Ok(true)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

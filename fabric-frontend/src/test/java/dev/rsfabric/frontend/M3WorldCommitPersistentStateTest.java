@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.HexFormat;
 
@@ -331,6 +332,97 @@ final class M3WorldCommitPersistentStateTest {
                 wrongWorld, receipt));
         assertFalse(M3WorldCommitPersistentState.authorityCheckpointIdentityAndCompletenessMatch(
                 incomplete, receipt));
+    }
+
+    @Test
+    void startupIdentityPreflightRejectsForeignCommittedPendingRollbackAndCheckpointBeforeRecovery()
+            throws Exception {
+        M3WorldCommitPersistentState.Snapshot committed = snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        UUID foreignWorldId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        M3WorldCommitPersistentState.Snapshot foreign = M3WorldCommitPersistentState.Snapshot.create(
+                foreignWorldId,
+                committed.epoch(),
+                committed.idempotencyKey(),
+                committed.sequence(),
+                committed.revision(),
+                committed.dimension(),
+                committed.x(),
+                committed.y(),
+                committed.z(),
+                committed.beforeBlockId(),
+                committed.beforeBlockStateId(),
+                committed.afterBlockId(),
+                committed.afterBlockStateId());
+        String matchingCheckpoint = authorityCheckpoint(committed, committed.worldId(), true);
+        String foreignCheckpoint = authorityCheckpoint(committed, foreignWorldId, true);
+
+        assertTrue(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(),
+                matchingCheckpoint,
+                committed.encode(),
+                committed.encode(),
+                committed.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, committed.encode(), foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), "", "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), matchingCheckpoint, committed.encode(), "", foreign.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                committed.worldId().toString(), foreignCheckpoint, committed.encode()));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                null, "", ""));
+        assertFalse(M3WorldCommitPersistentState.startupStateMatchesActiveWorld(
+                "00000000-0000-0000-0000-000000000000", "", committed.encode()));
+    }
+
+    @Test
+    void startupParticipantIdentityPreflightReadsThePersistedFileWithoutChangingIt(@TempDir Path worldRoot)
+            throws Exception {
+        UUID worldId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID foreignWorldId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        M3WorldCommitPersistentState.Snapshot receipt = snapshot(1, 1, "minecraft:glass", "minecraft:air");
+        String checkpoint = authorityCheckpoint(receipt, worldId, true);
+        Path dataDirectory = Files.createDirectories(worldRoot.resolve("data"));
+        Path participantFile = dataDirectory.resolve("rsfabric_m3_world_commit.dat");
+
+        assertTrue(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                worldId.toString(), worldRoot));
+
+        NbtCompound root = new NbtCompound();
+        root.put("data", nbtV6(receipt.encode(), "", "", checkpoint, "rust", "unknown"));
+        NbtIo.writeCompressed(root, participantFile.toFile());
+        byte[] before = Files.readAllBytes(participantFile);
+
+        assertTrue(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                worldId.toString(), worldRoot));
+        assertFalse(M3WorldCommitPersistentState.startupParticipantMatchesActiveWorld(
+                foreignWorldId.toString(), worldRoot));
+        assertTrue(Arrays.equals(before, Files.readAllBytes(participantFile)));
+    }
+
+    @Test
+    void nonDurableRustWorldTimeWithoutReceiptAcceptsOnlyAnEmptyUnknownOwnerState() {
+        String[] emptyState = new String[11];
+        Arrays.fill(emptyState, "");
+        assertTrue(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "unknown", "unknown", emptyState));
+        assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "java", "unknown", emptyState));
+        assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                "unknown", "rust", emptyState));
+
+        for (int index = 0; index < emptyState.length; index++) {
+            String[] inconsistentState = emptyState.clone();
+            inconsistentState[index] = "unexpected-persisted-state";
+            assertFalse(M3WorldCommitPersistentState.nonDurableStartupWithoutReceiptIsPristine(
+                    "unknown", "unknown", inconsistentState),
+                    "nonempty participant field must reject the no-receipt startup: " + index);
+        }
     }
 
     private static String authorityCheckpoint(
