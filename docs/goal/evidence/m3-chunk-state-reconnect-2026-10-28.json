@@ -75,7 +75,8 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/cargo-target/debug/rs-fabric-runtime",
         "bytes": 287216184,
         "sha256": "d30b7dcd8116f2c5ded66d1b1412074235160f9fb4dc77213e43972f9d063993",
-        "retention": "Generated Cargo target was retained through exact-head verification and will be removed during cleanup; build/test logs and this measured digest remain as evidence."
+        "retention": "Generated Cargo target removed after exact-head verification and PR merge; this historical binary path no longer exists. Its measured size and SHA-256 remain as build evidence.",
+        "existsAfterCleanup": false
       },
       "verifiedCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
     },
