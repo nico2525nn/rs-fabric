@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "recordType": "m3-ungated-startup-authority-handoff-verification",
-  "recordedAtUtc": "2026-10-27T03:24:19Z",
+  "recordedAtUtc": "2026-10-27T03:28:41Z",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private"
@@ -409,45 +409,54 @@
     "authorityBoundary": "This proves one explicit ungated startup handoff. Java remains physical Minecraft region writer; ordinary startup remains Full Java; unknown/unproven behavior still must fall back safely to Java."
   },
   "workspaceCleanup": {
-    "capturedAtUtc": "2026-10-27T03:19:05Z",
+    "capturedAtUtc": "2026-10-27T03:28:41Z",
     "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup",
-    "taskCacheBytesApprox": 18368091,
+    "taskCacheBytesApprox": 18374083,
     "removedGeneratedOutputs": [
       {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cargo-target",
-        "exists": false,
-        "files": 0,
-        "bytes": 0
-      },
-      {
+        "label": "task Phase 4 Rust target",
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase4-cargo-target",
-        "exists": true,
-        "files": 4189,
-        "bytes": 4346822482
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 4189,
+        "bytesBeforeCleanup": 4346822482,
+        "existsAfterCleanup": false,
+        "removed": true
       },
       {
+        "label": "task Python bytecode cache",
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/pycache",
-        "exists": true,
-        "files": 154,
-        "bytes": 4966266
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 154,
+        "bytesBeforeCleanup": 4966266,
+        "existsAfterCleanup": false,
+        "removed": true
       },
       {
+        "label": "frontend build output",
         "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/build",
-        "exists": true,
-        "files": 938,
-        "bytes": 15478631
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 938,
+        "bytesBeforeCleanup": 15478631,
+        "existsAfterCleanup": false,
+        "removed": true
       },
       {
+        "label": "frontend Gradle project cache",
         "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/.gradle",
-        "exists": true,
-        "files": 186,
-        "bytes": 60035169
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 186,
+        "bytesBeforeCleanup": 60035169,
+        "existsAfterCleanup": false,
+        "removed": true
       },
       {
+        "label": "generated frontend log directory",
         "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/logs",
-        "exists": true,
-        "files": 1,
-        "bytes": 0
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 1,
+        "bytesBeforeCleanup": 0,
+        "existsAfterCleanup": false,
+        "removed": true
       }
     ],
     "retainedArtifacts": [
@@ -486,6 +495,18 @@
         "bytes": 22989,
         "sha256": "bee7777af87e9c2b0b872559de34fe8b6de53a6f586da2c7c6e1e17bd7d23049"
       }
+    },
+    "pathsAbsentBeforeCleanup": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cargo-target"
+    ],
+    "postCleanupAssertions": {
+      "removedPathsRemainAbsent": true,
+      "taskTmpDirectoryEmpty": true
+    },
+    "cleanupRecord": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-final-2026-10-27.json",
+      "bytes": 2831,
+      "sha256": "6877f35a369030f7f5401449ae4c368aa171ab4d45c81865728a49286d49ef35"
     }
   }
 }
