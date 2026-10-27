@@ -30,15 +30,17 @@ sequenceDiagram
     J->>R: observed Glass state and action result
     R->>R: validate transition; reserve revision; update Rust authority
     R-->>J: versioned, bounded projection permit
-    J->>D: force intent and hold the target chunk save
+    J->>D: force write-ahead intent and hold target-chunk save
     J->>W: apply only the permitted state through the guarded setter
     W-->>J: exact live state readback; admitted Fabric callback may run
-    J->>D: force region, read it back, then promote durable receipt/checkpoint
+    J-->>R: flush Java outbound player frames into the Rust mailbox
+    R-->>C: forward queued Java frames without a durable-receipt gate
+    J->>D: force region, read it back, and promote durable receipt/checkpoint
     D-->>R: exact commit receipt and revision
-    R-->>C: publish the committed state to the connected client
+    Note over R,C: Client observation may precede the durable receipt; packets are not commit evidence.
 ```
 
-The Java writer is an adapter at the Minecraft boundary, not a second decision maker for the admitted cell. The Mixin guard checks the live server thread, exact world and position, expected before/after state IDs, session generation, and one-use permit. A mismatch does not receive a Rust commit. The Java persistence participant records the write-ahead intent before projection and only reports a durable commit after the target region and participant state are forced and verified. The Rust owner checkpoint restores only after startup reconciliation validates the persisted world identity and live state.
+The Java writer is an adapter at the Minecraft boundary, not a second decision maker for the admitted cell. The Mixin guard checks the live server thread, exact world and position, expected before/after state IDs, session generation, and one-use permit. A mismatch does not receive a Rust commit. The Java persistence participant records the write-ahead intent before projection and only reports a durable commit after the target region and participant state are forced and verified. Separately, `serverTick()` publishes Java outbound frames to Rust, and the Rust transport forwards them without checking the tick-acknowledgment or durable-receipt state. A client may therefore observe the projected state before the durable receipt; that packet is not commit evidence, and durable client-visible ordering remains an open M3 acceptance item. The Rust owner checkpoint restores only after startup reconciliation validates the persisted world identity and live state.
 
 The implementation is concentrated in [`M3PlayerSessionBridge`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java), [`M3PlayerActionWorldWriteIntentMixin`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/M3PlayerActionWorldWriteIntentMixin.java), [`M3WorldCommitPersistentState`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java), and [`WorldAuthorityLease`](../../runtime-rust/src/world_authority.rs). The lease remains held across the embedded runtime and its world access.
 

@@ -1,8 +1,8 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T18:49:59Z (UTC; PR #220's bounded reconnect observer and PR #221's merge ledger are integrated. This follow-up corrects the M3 authority contract and a stale compatibility description. B-M3 and M4–M12 remain open.)
+Snapshot recorded: 2026-10-27T19:10:00Z (UTC; PR #220's bounded reconnect observer and PR #221's merge ledger are integrated. PR #222 corrects the M3 authority contract, including the ungated Java-to-Rust-to-client packet relay, and its review/status records. B-M3 and M4–M12 remain open.)
 Latest merged main change: private documentation PR #221, “record PR #220 final review, merge, and cleanup,” squash-merged at `2026-10-27T18:40:49Z` as `7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc`, parent `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`, tree `7132a61bee19e76eabdfe294837b5c3fba38e5f5` exactly matching reviewed head `9930600d43005210ce8382e3323e07656a8dc2c2`.
-This PR's dedicated worktree is `/home/nico/dev/rs-fabric-m3-coordinator-to-player-action` on `goal/m3-coordinator-to-player-action`, based on the merge above. The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 20 commits behind `origin/main`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
+PR #222's dedicated worktree is `/home/nico/dev/rs-fabric-m3-coordinator-to-player-action` on `goal/m3-coordinator-to-player-action`, based on the merge above. The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 20 commits behind `origin/main` at `7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 Current milestone: M3; B-M3 remains open.
 Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791ae901051b9bee379`; PR #216 and PR #214 are earlier M3 checkpoints.
 
@@ -53,6 +53,7 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 - Private PR #220 is merged after exact-head review and local build/test/live-Minecraft verification. It adds a bounded test-harness observation only. Continue the open M3 work in dependency order: prove the remaining world-authority and persistence ownership, supported auth/Mod behavior, and failure-recovery matrix required by PLAN2.md; do not treat this checkpoint as M3 completion.
 - B-M3 remains critical and open. PR #217 proves one post-ACK persistence-replay fault boundary; merged PR #220 adds a bounded same-player reconnect and saved-world Chunk Data observation. Continue the auth/Mod, player/world persistence, production Rust ownership, durability, and failure-recovery evidence required by M3 Exit.
+- PR #222 is a private documentation-only follow-up to correct the ownership contract and compatibility ledger. Its initial exact-head review scored 5/10 with four actionable documentation findings: outbound Java frames are relayed without an ACK/durable-receipt gate, status recovery steps still named merged PR #221, the PR description misstated the ownership table width, and the static assertion count had no reproducible record. The relay ordering is now called out as unproven M3 acceptance work. Final exact-head review is pending after the fixes.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
 ## Blockers / risks
@@ -68,13 +69,13 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Complete the independent strict review and root review of the current private docs-only PR #221, including the PR #220 merge identity, current M3 status, cleanup record, and PLAN invariance.
-2. Resolve every finding with a focused `[skip ci]` docs commit and request a fresh exact-head review; rerun the local diff, hash, and merge-evidence checks after changes.
-3. Merge PR #221 only after independent and root reviews report zero actionable findings; remove its dedicated docs worktree and branch, then continue the remaining M3 Exit criteria in PLAN2.md dependency order. Keep the Goal active through M12.
+1. Finish the focused PR #222 correction, update its exact evidence hashes and PR description, and run the local static documentation checks with build/test/Actions omitted because product sources are unchanged.
+2. Request a fresh independent strict review of the exact final head and perform a separate root review. Resolve every finding and repeat review after any further change.
+3. Merge PR #222 only after both reviews have zero actionable findings; record the exact merge/cleanup in a follow-up and continue M3 Exit criteria in PLAN2.md dependency order. Keep the Goal active through M12.
 
 ## Recovery notes
 
-- At this ledger snapshot, GitHub `main` is `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`; the dedicated docs worktree is `goal/m3-pr220-merge-ledger` at `/home/nico/dev/rs-fabric-m3-pr220-ledger`, and PR #221 is the current review task. Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` and was not used for changes. User-owned `PLAN2.md` and `plan.md` remain untouched.
+- PR #222 uses base `7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc` and the dedicated worktree `goal/m3-coordinator-to-player-action` at `/home/nico/dev/rs-fabric-m3-coordinator-to-player-action`. PR #221's base `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`, worktree, and review task are historical; its merge is recorded above. Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` and was not used for changes. User-owned `PLAN2.md` and `plan.md` remain untouched.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
