@@ -411,6 +411,12 @@ fn m3_player_persistence_jvm_options(
         Some("seed") => Err(format!(
             "{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be omitted during seed"
         )),
+        Some("verify-empty") if position.is_none() => Ok(vec![
+            "-Drsfabric.m3.playerPersistenceProbe=verify-empty".into(),
+        ]),
+        Some("verify-empty") => Err(format!(
+            "{M3_PLAYER_PERSISTENCE_POSITION_ENV} must be omitted during verify-empty"
+        )),
         Some("reload") => {
             let position = position.ok_or_else(|| {
                 format!("{M3_PLAYER_PERSISTENCE_POSITION_ENV} is required during reload")
@@ -2088,7 +2094,11 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_session_runtime: bool,
     pub m3_player_action_transaction_probe: bool,
     pub m3_player_inventory_callback_probe: bool,
+    pub m3_player_inventory_callback_off_thread_fault: bool,
     pub m3_player_inventory_callback_reload: bool,
+    pub m3_player_persistence_verify_empty: bool,
+    pub m3_player_action_target_prepare: bool,
+    pub m3_player_action_reload_expect_glass: bool,
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
 }
 
@@ -2145,7 +2155,11 @@ impl JavaCallbackRuntime {
         server_directory: &Path,
         player_action_transaction_probe: bool,
         player_inventory_callback_probe: bool,
+        player_inventory_callback_off_thread_fault: bool,
+        player_persistence_verify_empty: bool,
+        player_action_target_prepare: bool,
         player_action_reload_position: Option<(i32, i32, i32)>,
+        player_action_reload_expect_glass: bool,
         player_inventory_callback_reload: bool,
     ) -> Result<Self, String> {
         if player_action_transaction_probe && player_action_reload_position.is_some() {
@@ -2162,11 +2176,46 @@ impl JavaCallbackRuntime {
                 "M3 inventory callback requires a Rust-authorized player-action transaction".into(),
             );
         }
+        if player_inventory_callback_off_thread_fault
+            && (!player_inventory_callback_probe || player_inventory_callback_reload)
+        {
+            return Err(
+                "M3 off-thread inventory callback fault requires an initial inventory callback action"
+                    .into(),
+            );
+        }
         if player_inventory_callback_reload && player_action_reload_position.is_none() {
             return Err("M3 inventory callback reload requires the saved world position".into());
         }
         if player_inventory_callback_reload && player_action_transaction_probe {
             return Err("M3 inventory callback reload cannot issue a new action permit".into());
+        }
+        if player_persistence_verify_empty
+            && (player_action_transaction_probe || player_inventory_callback_reload)
+        {
+            return Err("M3 empty player inventory readback cannot run during an action or populated inventory reload".into());
+        }
+        if player_action_reload_expect_glass && player_action_reload_position.is_none() {
+            return Err("M3 saved glass readback requires the saved world position".into());
+        }
+        if player_action_reload_expect_glass && !player_persistence_verify_empty {
+            return Err(
+                "M3 saved glass readback requires empty player inventory verification".into(),
+            );
+        }
+        if player_action_target_prepare
+            && (!player_persistence_verify_empty
+                || player_action_transaction_probe
+                || player_inventory_callback_probe
+                || player_inventory_callback_off_thread_fault
+                || player_action_reload_position.is_some()
+                || player_inventory_callback_reload
+                || player_action_reload_expect_glass)
+        {
+            return Err(
+                "M3 Glass baseline preparation requires an isolated empty-inventory player session"
+                    .into(),
+            );
         }
         let launch =
             crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
@@ -2225,7 +2274,12 @@ impl JavaCallbackRuntime {
             m3_player_session_runtime: true,
             m3_player_action_transaction_probe: player_action_transaction_probe,
             m3_player_inventory_callback_probe: player_inventory_callback_probe,
+            m3_player_inventory_callback_off_thread_fault:
+                player_inventory_callback_off_thread_fault,
             m3_player_inventory_callback_reload: player_inventory_callback_reload,
+            m3_player_persistence_verify_empty: player_persistence_verify_empty,
+            m3_player_action_target_prepare: player_action_target_prepare,
+            m3_player_action_reload_expect_glass: player_action_reload_expect_glass,
             m3_player_action_reload_position: player_action_reload_position,
         };
         let mut runtime =
@@ -2257,7 +2311,11 @@ impl JavaCallbackRuntime {
             m3_player_session_runtime: m3_player_session_runtime_probe,
             m3_player_action_transaction_probe,
             m3_player_inventory_callback_probe,
+            m3_player_inventory_callback_off_thread_fault,
             m3_player_inventory_callback_reload,
+            m3_player_persistence_verify_empty,
+            m3_player_action_target_prepare,
+            m3_player_action_reload_expect_glass,
             m3_player_action_reload_position,
         } = probes;
         let m3_player_action_durable_commit_probe =
@@ -2344,6 +2402,16 @@ impl JavaCallbackRuntime {
                 "M3 inventory callback requires a Rust-authorized player-action transaction".into(),
             );
         }
+        if m3_player_inventory_callback_off_thread_fault
+            && (!m3_player_inventory_callback_probe
+                || !m3_player_action_transaction_probe
+                || m3_player_inventory_callback_reload)
+        {
+            return Err(
+                "M3 off-thread inventory callback fault requires an initial inventory callback action"
+                    .into(),
+            );
+        }
         if m3_player_inventory_callback_reload
             && (!m3_player_session_runtime_probe
                 || m3_player_action_transaction_probe
@@ -2354,9 +2422,42 @@ impl JavaCallbackRuntime {
                 "M3 inventory callback reload requires the isolated action-reload profile".into(),
             );
         }
+        if m3_player_persistence_verify_empty
+            && (!m3_player_session_runtime_probe
+                || m3_player_action_transaction_probe
+                || m3_player_inventory_callback_reload)
+        {
+            return Err(
+                "M3 empty player inventory readback requires an isolated non-action player session"
+                    .into(),
+            );
+        }
+        if m3_player_action_reload_expect_glass
+            && (!m3_player_session_runtime_probe
+                || m3_player_action_transaction_probe
+                || m3_player_action_reload_position.is_none()
+                || !m3_player_persistence_verify_empty)
+        {
+            return Err("M3 saved glass readback requires its isolated reload profile and empty player verification".into());
+        }
         if m3_player_action_reload_position.is_some() && !m3_player_session_runtime_probe {
             return Err(
                 "M3 saved-action reload requires the installed-player-session runtime".into(),
+            );
+        }
+        if m3_player_action_target_prepare
+            && (!m3_player_session_runtime_probe
+                || m3_player_action_transaction_probe
+                || !m3_player_persistence_verify_empty
+                || m3_player_action_reload_position.is_some()
+                || m3_player_inventory_callback_probe
+                || m3_player_inventory_callback_off_thread_fault
+                || m3_player_inventory_callback_reload
+                || m3_player_action_reload_expect_glass)
+        {
+            return Err(
+                "M3 Glass baseline preparation requires an isolated empty-inventory player session"
+                    .into(),
             );
         }
         if m3_rust_world_time_probe && (!m3_tick_gate_probe || !m3_java_world_authority_probe) {
@@ -2695,12 +2796,29 @@ impl JavaCallbackRuntime {
             if m3_player_inventory_callback_probe {
                 jvm_options.push("-Drsfabric.m3.playerInventoryCallbackProbe=true".into());
             }
+            if m3_player_inventory_callback_off_thread_fault {
+                jvm_options
+                    .push("-Drsfabric.m3.injectPlayerInventoryCallbackOffThread=true".into());
+            }
+            if m3_player_persistence_verify_empty {
+                jvm_options.push("-Drsfabric.m3.playerPersistenceProbe=verify-empty".into());
+            }
+            if m3_player_action_target_prepare {
+                jvm_options.push("-Drsfabric.m3.playerActionPersistenceProbe=prepare".into());
+            }
             if m3_player_inventory_callback_reload {
                 jvm_options
                     .push("-Drsfabric.m3.playerPersistenceProbe=inventory-callback-reload".into());
             }
             if let Some((x, y, z)) = m3_player_action_reload_position {
-                jvm_options.push("-Drsfabric.m3.playerActionPersistenceProbe=reload-air".into());
+                jvm_options.push(format!(
+                    "-Drsfabric.m3.playerActionPersistenceProbe={}",
+                    if m3_player_action_reload_expect_glass {
+                        "reload-glass"
+                    } else {
+                        "reload-air"
+                    }
+                ));
                 jvm_options.push(format!(
                     "-Drsfabric.m3.playerActionPersistencePosition={x},{y},{z}"
                 ));
@@ -7647,9 +7765,14 @@ mod m3_player_persistence_probe_tests {
                 "-Drsfabric.m3.playerPersistencePosition=-206,80,388"
             ]
         );
+        assert_eq!(
+            m3_player_persistence_jvm_options(Some("verify-empty"), None).unwrap(),
+            ["-Drsfabric.m3.playerPersistenceProbe=verify-empty"]
+        );
         assert!(m3_player_persistence_jvm_options(None, Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("seed"), Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("reload"), None).is_err());
+        assert!(m3_player_persistence_jvm_options(Some("verify-empty"), Some("0,80,0")).is_err());
         assert!(m3_player_persistence_jvm_options(Some("unknown"), None).is_err());
     }
 

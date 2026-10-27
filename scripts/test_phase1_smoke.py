@@ -278,6 +278,23 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             malformed[4] = 2
             phase1.decode_inventory_contents(malformed, 19, item_id, 3)
 
+    def test_inventory_decoder_can_require_every_player_slot_to_be_empty(self):
+        self.assertEqual(
+            {
+                "packetId": 19,
+                "windowId": 0,
+                "revision": 7,
+                "slotCount": 46,
+                "screenSlot": None,
+                "itemId": None,
+                "itemCount": 0,
+                "allEmpty": True,
+            },
+            phase1.decode_inventory_contents(inventory_contents_body(), 19, expect_empty=True),
+        )
+        with self.assertRaisesRegex(ValueError, "was not empty"):
+            phase1.decode_inventory_contents(inventory_contents_body(731, 1), 19, expect_empty=True)
+
     def test_player_action_payload_uses_protocol_763_field_order(self):
         position = (-12, 71, 34)
 

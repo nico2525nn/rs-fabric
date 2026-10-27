@@ -104,6 +104,8 @@ public final class M3PlayerSessionBridge {
             int.class,
             String.class,
             int.class);
+    private static final Method ACKNOWLEDGE_M3_TICK = bridgeMethod(
+            "acknowledgeM3Tick", Object.class, long.class, int.class);
     private static final Method BEGIN_PLAYER_ACTION_WORLD_COMMIT = bridgeMethod(
             "beginM3PlayerActionWorldCommit",
             Object.class,
@@ -196,7 +198,7 @@ public final class M3PlayerSessionBridge {
             String.class,
             int.class);
 
-    private static MinecraftServer boundServer;
+    private static volatile MinecraftServer boundServer;
     private static long boundGeneration;
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
@@ -232,6 +234,8 @@ public final class M3PlayerSessionBridge {
     private static M3PlayerInventoryCallbackReceipt pendingInventoryCallbackReceipt;
     private static List<ItemStack> pendingInventoryCallbackBaseline;
     private static M3PlayerActionTransaction pendingInventoryCallbackTransaction;
+    private static final M3PlayerInventoryCallbackAdmission INVENTORY_CALLBACK_ADMISSION =
+            new M3PlayerInventoryCallbackAdmission();
 
     private M3PlayerSessionBridge() {}
 
@@ -364,6 +368,7 @@ public final class M3PlayerSessionBridge {
         if (failure != null) {
             throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
         }
+        INVENTORY_CALLBACK_ADMISSION.clearServer(server);
     }
 
     public static void resetPlayerActionProbe() {
@@ -501,6 +506,16 @@ public final class M3PlayerSessionBridge {
             BlockState previousState,
             BlockEntity blockEntity) {
         MinecraftServer server = boundServer;
+        M3PlayerInventoryCallbackThreadBoundary.Admission admission =
+                M3PlayerInventoryCallbackThreadBoundary.evaluate(
+                        server != null, server != null && server.isOnThread());
+        if (admission == M3PlayerInventoryCallbackThreadBoundary.Admission.NO_SERVER) {
+            throw new IllegalStateException("M3 inventory callback has no bound Minecraft server");
+        }
+        if (admission == M3PlayerInventoryCallbackThreadBoundary.Admission.OFF_THREAD) {
+            rejectOffThreadInventoryCallback(server);
+            return;
+        }
         ServerPlayerEntity player = callbackPlayer instanceof ServerPlayerEntity serverPlayer ? serverPlayer : null;
         PlayerInventory inventory = player == null ? null : player.getInventory();
         List<ItemStack> baseline = pendingInventoryCallbackBaseline;
@@ -593,6 +608,9 @@ public final class M3PlayerSessionBridge {
                     M3PlayerPersistenceProbe.inventoryPacketId(),
                     M3PlayerPersistenceProbe.diamondItemId());
         } catch (RuntimeException | Error failure) {
+            if (server != null) {
+                latchInventoryCallbackFailure(server, "player-inventory-callback-failed");
+            }
             if (mutationAttempted && server != null && server.isOnThread() && inventory != null && baseline != null) {
                 try {
                     restoreInventory(inventory, baseline);
@@ -602,6 +620,9 @@ public final class M3PlayerSessionBridge {
             }
             if (server != null) {
                 try {
+                    if (server.isOnThread()) {
+                        invalidateInventoryCallbackReceipt(server, "server-thread-callback-exception", 0, false);
+                    }
                     M3WorldTimeSaveFence.reject(server, "player-inventory-callback-failed");
                     Runnable stop = () -> {
                         if (server.isOnThread()) {
@@ -621,6 +642,61 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    private static void rejectOffThreadInventoryCallback(MinecraftServer server) {
+        latchInventoryCallbackFailure(server, "player-inventory-callback-off-thread");
+        M3WorldTimeSaveFence.reject(server, "player-inventory-callback-off-thread");
+        System.err.println(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_OFF_THREAD_REJECTED "
+                        + "server_thread=false callback_world_player_inventory_read=false persistence=quarantined");
+        try {
+            server.execute(() -> {
+                if (server.isOnThread()) {
+                    server.stop(false);
+                }
+            });
+        } catch (RuntimeException failure) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_STOP_DISPATCH_FAILED error=%s%n",
+                    failure.getClass().getName());
+        }
+    }
+
+    private static void latchInventoryCallbackFailure(MinecraftServer server, String reason) {
+        INVENTORY_CALLBACK_ADMISSION.latchFailure(server, reason);
+    }
+
+    private static void invalidateInventoryCallbackReceipt(
+            MinecraftServer server, String source, long tickSequence, boolean rustSnapshotSubmitted) {
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("M3 inventory callback receipt invalidation requires the server thread");
+        }
+        boolean priorReceipt = pendingInventoryCallbackReceipt != null;
+        int priorMutationCount = observedInventoryCallbackMutations;
+        pendingInventoryCallbackReceipt = null;
+        pendingInventoryCallbackBaseline = null;
+        pendingInventoryCallbackTransaction = null;
+        observedInventoryCallbackMutations = 0;
+        pendingActionStart = null;
+        pendingActionCommit = null;
+        if (actionReceiptPendingServer == server) {
+            actionReceiptPendingServer = null;
+        }
+        pendingActionDeadlineNanos = 0;
+        pendingRustPlayerActionMutationBaseline = false;
+        pendingRustPlayerActionMutationActive = false;
+        pendingActionWriteIntent = null;
+        pendingActionBlockWriteIntent = null;
+        System.err.printf(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_FAILURE_LATCH_CONSUMED sequence=%d source=%s "
+                        + "prior_callback_receipt=%s prior_callback_mutations=%d rust_snapshot_submitted=%s "
+                        + "receipt_invalidated=true persistence=quarantined%n",
+                tickSequence,
+                source,
+                priorReceipt,
+                priorMutationCount,
+                rustSnapshotSubmitted);
+    }
+
     private static boolean inventoryMatchesSingleDiamondTransition(
             PlayerInventory inventory, List<ItemStack> baseline) {
         if (inventory.size() != baseline.size()
@@ -635,6 +711,20 @@ public final class M3PlayerSessionBridge {
             }
         }
         return true;
+    }
+
+    private static boolean hasPendingInventoryCallbackActionState(MinecraftServer server) {
+        return pendingInventoryCallbackReceipt != null
+                || pendingInventoryCallbackBaseline != null
+                || pendingInventoryCallbackTransaction != null
+                || observedInventoryCallbackMutations != 0
+                || pendingActionStart != null
+                || pendingActionCommit != null
+                || actionReceiptPendingServer == server
+                || pendingActionWriteIntent != null
+                || pendingActionBlockWriteIntent != null
+                || pendingRustPlayerActionMutationBaseline
+                || pendingRustPlayerActionMutationActive;
     }
 
     private static List<ItemStack> captureEmptyInventoryBaseline(ServerPlayerEntity player) {
@@ -1794,6 +1884,22 @@ public final class M3PlayerSessionBridge {
 
     /** Called only after vanilla's server tick body has processed the packet and world interaction. */
     public static void afterServerTick(MinecraftServer server, long tickSequence) {
+        M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+        if (server != null && callbackFailure != null) {
+            if (!server.isOnThread()) {
+                throw new IllegalStateException("M3 inventory callback failure must be rejected on the server thread");
+            }
+            invalidateInventoryCallbackReceipt(server, callbackFailure.reason(), tickSequence, false);
+            if (tickSequence > 0) {
+                M3WorldTimeSaveFence.reject(
+                        server, tickSequence, "player-inventory-callback-failed-before-world-snapshot");
+            } else {
+                M3WorldTimeSaveFence.reject(server, "player-inventory-callback-failed-before-world-snapshot");
+            }
+            server.stop(false);
+            return;
+        }
         boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
         if (!Boolean.getBoolean("rsfabric.m3.playerInteractionProbe")
                 || (interactionWorldChangeObserved && !crossTargetProbe)) {
@@ -1931,34 +2037,59 @@ public final class M3PlayerSessionBridge {
                     snapshotSequence);
         }
         M3PlayerInventoryCallbackReceipt inventoryReceipt = pendingInventoryCallbackReceipt;
+        long submittedSnapshotSequence = snapshotSequence;
+        M3PlayerActionTransaction submittedSnapshotTransaction = snapshotTransaction;
+        String submittedBeforeBlockId = observedTargetBlockId;
+        int submittedBeforeBlockStateId = observedTargetStateId;
         try {
-            if (!Boolean.TRUE.equals(invoke(
-                    RECORD_WORLD_SNAPSHOT,
-                    server,
-                    snapshotSequence,
-                    boundGeneration,
-                    snapshotTransaction == null ? 0 : 1,
-                    snapshotTransaction == null ? 0 : snapshotTransaction.operationSequence(),
-                    snapshotTransaction == null ? "" : snapshotTransaction.idempotencyKey().toString(),
-                    snapshotTransaction == null ? 0 : snapshotTransaction.startPacketSequence(),
-                    snapshotTransaction == null ? 0 : snapshotTransaction.packetSequence(),
-                    snapshotTransaction == null ? "" : observedTargetBlockId,
-                    snapshotTransaction == null ? -1 : observedTargetStateId,
-                    player.getUuid().toString(),
-                    dimension,
-                    target.getX(),
-                    target.getY(),
-                    target.getZ(),
-                    blockId,
-                    blockStateId,
-                    inventoryReceipt == null ? 0 : inventoryReceipt.version(),
-                    inventoryReceipt == null ? "" : inventoryReceipt.callbackId(),
-                    inventoryReceipt == null ? "" : inventoryReceipt.domainId(),
-                    inventoryReceipt == null ? 0 : inventoryReceipt.slot(),
-                    inventoryReceipt == null ? "" : inventoryReceipt.beforeItemId(),
-                    inventoryReceipt == null ? 0 : inventoryReceipt.beforeCount(),
-                    inventoryReceipt == null ? "" : inventoryReceipt.afterItemId(),
-                    inventoryReceipt == null ? 0 : inventoryReceipt.afterCount()))) {
+            boolean snapshotRecorded = INVENTORY_CALLBACK_ADMISSION.recordWorldSnapshot(server, tickSequence, () ->
+                    Boolean.TRUE.equals(invoke(
+                            RECORD_WORLD_SNAPSHOT,
+                            server,
+                            submittedSnapshotSequence,
+                            boundGeneration,
+                            submittedSnapshotTransaction == null ? 0 : 1,
+                            submittedSnapshotTransaction == null
+                                    ? 0
+                                    : submittedSnapshotTransaction.operationSequence(),
+                            submittedSnapshotTransaction == null
+                                    ? ""
+                                    : submittedSnapshotTransaction.idempotencyKey().toString(),
+                            submittedSnapshotTransaction == null
+                                    ? 0
+                                    : submittedSnapshotTransaction.startPacketSequence(),
+                            submittedSnapshotTransaction == null
+                                    ? 0
+                                    : submittedSnapshotTransaction.packetSequence(),
+                            submittedSnapshotTransaction == null ? "" : submittedBeforeBlockId,
+                            submittedSnapshotTransaction == null ? -1 : submittedBeforeBlockStateId,
+                            player.getUuid().toString(),
+                            dimension,
+                            target.getX(),
+                            target.getY(),
+                            target.getZ(),
+                            blockId,
+                            blockStateId,
+                            inventoryReceipt == null ? 0 : inventoryReceipt.version(),
+                            inventoryReceipt == null ? "" : inventoryReceipt.callbackId(),
+                            inventoryReceipt == null ? "" : inventoryReceipt.domainId(),
+                            inventoryReceipt == null ? 0 : inventoryReceipt.slot(),
+                            inventoryReceipt == null ? "" : inventoryReceipt.beforeItemId(),
+                            inventoryReceipt == null ? 0 : inventoryReceipt.beforeCount(),
+                            inventoryReceipt == null ? "" : inventoryReceipt.afterItemId(),
+                            inventoryReceipt == null ? 0 : inventoryReceipt.afterCount())));
+            if (!snapshotRecorded) {
+                M3PlayerInventoryCallbackAdmission.Failure admissionFailure =
+                        INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+                if (admissionFailure != null) {
+                    if (!INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, tickSequence)) {
+                        invalidateInventoryCallbackReceipt(server, admissionFailure.reason(), tickSequence, false);
+                    }
+                    M3WorldTimeSaveFence.reject(
+                            server, tickSequence, "player-inventory-callback-failed-at-world-snapshot-admission");
+                    server.stop(false);
+                    return;
+                }
                 M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-rejected");
                 System.err.printf(
                         "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
@@ -2026,7 +2157,93 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    /** Serializes the Rust ACK against off-thread callback failure publication. */
+    public static boolean acknowledgeM3Tick(MinecraftServer server, long sequence, int tickCounterAfter) {
+        if (server == null || !server.isOnThread() || sequence <= 0) {
+            throw new IllegalStateException("M3 tick acknowledgement must run on its server thread");
+        }
+        boolean missingSnapshotMustFail = Boolean.getBoolean(PLAYER_ACTION_TRANSACTION_PROPERTY);
+        try {
+            boolean acknowledged = INVENTORY_CALLBACK_ADMISSION.acknowledgeTick(
+                    server,
+                    sequence,
+                    missingSnapshotMustFail,
+                    () -> Boolean.TRUE.equals(invoke(ACKNOWLEDGE_M3_TICK, server, sequence, tickCounterAfter)));
+            M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                    INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+            if (!acknowledged && callbackFailure != null) {
+                boolean rustSnapshotSubmitted =
+                        INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, sequence);
+                if (rustSnapshotSubmitted || hasPendingInventoryCallbackActionState(server)) {
+                    invalidateInventoryCallbackReceipt(
+                            server, callbackFailure.reason(), sequence, rustSnapshotSubmitted);
+                }
+                M3WorldTimeSaveFence.reject(server, sequence, "player-inventory-callback-failed-at-tick-ack");
+            }
+            return acknowledged;
+        } catch (ReflectiveOperationException failure) {
+            System.err.printf(
+                    "RS_FABRIC_M3_TICK_ACKNOWLEDGEMENT_BRIDGE_FAILED sequence=%d error=%s%n",
+                    sequence,
+                    failure.getClass().getName());
+            return false;
+        }
+    }
+
+    /** Admits the post-ACK save-fence release if no callback failure has already been published. */
+    public static boolean admitM3PostCommitPersistenceRelease(MinecraftServer server, long sequence) {
+        if (server == null || !server.isOnThread() || sequence <= 0) {
+            throw new IllegalStateException("M3 post-commit persistence admission must run on its server thread");
+        }
+        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceRelease(server, sequence)) {
+            return true;
+        }
+
+        M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+        if (callbackFailure == null) {
+            throw new IllegalStateException("M3 post-commit admission rejected without a callback failure");
+        }
+        boolean rustSnapshotSubmitted = INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, sequence);
+        if (rustSnapshotSubmitted || hasPendingInventoryCallbackActionState(server)) {
+            invalidateInventoryCallbackReceipt(
+                    server, callbackFailure.reason(), sequence, rustSnapshotSubmitted);
+        }
+        M3WorldTimeSaveFence.reject(
+                server, sequence, "player-inventory-callback-failed-before-post-commit-persistence-release");
+        return false;
+    }
+
+    /**
+     * Linearizes the start of post-ACK save and unload callbacks after the whole-server fence is
+     * acknowledged. A callback failure published before this CAS rejects the replay and re-arms
+     * persistence quarantine; a failure published after it is ordered after the release start.
+     */
+    public static boolean admitM3DeferredPersistenceReplayStart(MinecraftServer server, long sequence) {
+        if (server == null || !server.isOnThread() || sequence <= 0) {
+            throw new IllegalStateException("M3 deferred persistence replay must start on its server thread");
+        }
+        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceReplayStart(server, sequence)) {
+            return true;
+        }
+
+        M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+        if (callbackFailure == null) {
+            throw new IllegalStateException("M3 deferred replay admission rejected without a callback failure");
+        }
+        boolean rustSnapshotSubmitted = INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, sequence);
+        if (rustSnapshotSubmitted || hasPendingInventoryCallbackActionState(server)) {
+            invalidateInventoryCallbackReceipt(
+                    server, callbackFailure.reason(), sequence, rustSnapshotSubmitted);
+        }
+        M3WorldTimeSaveFence.reject(
+                server, sequence, "player-inventory-callback-failed-before-deferred-persistence-replay");
+        return false;
+    }
+
     private static void bind(MinecraftServer server, long generation) throws Exception {
+        INVENTORY_CALLBACK_ADMISSION.bindServer(server);
         String[] descriptor = (String[]) invoke(SESSION_DESCRIPTOR, generation);
         if (descriptor == null || descriptor.length != 4) {
             throw new IllegalStateException("Rust player-session descriptor is missing or malformed");

@@ -25,11 +25,11 @@ const MINECRAFT_1_20_1_SERVER_SHA256: &str =
 const PINNED_FABRIC_LOADER_VERSION: &str = "0.19.5";
 const PINNED_FABRIC_LOADER_SHA256: &str =
     "93044e4dd46de5d8136701292f05e868da096d2c9fddb4793e4fdbcc63efc695";
-// These hashes bind the M3 pre-bind properties override, player-session bridge, and Java
-// authorization bridge to the reviewed runtime implementation. Update them only with a reviewed
-// frontend/bridge build.
+// These hashes bind the M3 pre-bind properties override, player-session bridge, Java authorization
+// bridge, inventory callback thread boundary, and callback-failure latch to the reviewed runtime
+// implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "aa5596175e0b1a148dbc9e4f21ab96607f5b0daefd6bb9fcd37cf6be50e7bdc5";
+    "297b1eb1aa458c6d3b44831d8c34065c18cf3b8d766c7d6f9a42857fd0827781";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "1481fb5785ea749025dfad290f22f800f6cd31b54dcd710eefb205adb72224e6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
@@ -957,8 +957,10 @@ mod tests {
             error.contains("not the pinned M3 pre-bind artifact"),
             "{error}"
         );
-        assert!(error
-            .contains("expected aa5596175e0b1a148dbc9e4f21ab96607f5b0daefd6bb9fcd37cf6be50e7bdc5"));
+        assert!(error.contains(&format!(
+            "expected {}",
+            super::PINNED_M3_FRONTEND_MOD_SHA256
+        )));
     }
 
     #[cfg(feature = "jvm-callback")]

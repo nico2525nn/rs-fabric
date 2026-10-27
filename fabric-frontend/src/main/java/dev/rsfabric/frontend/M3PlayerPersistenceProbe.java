@@ -39,7 +39,10 @@ public final class M3PlayerPersistenceProbe {
         if (phase.isEmpty()) {
             return;
         }
-        if (!phase.equals("seed") && !phase.equals("reload") && !phase.equals("inventory-callback-reload")) {
+        if (!phase.equals("seed")
+                && !phase.equals("reload")
+                && !phase.equals("inventory-callback-reload")
+                && !phase.equals("verify-empty")) {
             throw new IllegalStateException("unknown M3 player-persistence probe phase: " + phase);
         }
         if (server == null
@@ -51,6 +54,10 @@ public final class M3PlayerPersistenceProbe {
         }
 
         PlayerInventory inventory = player.getInventory();
+        if (phase.equals("verify-empty")) {
+            sendEmptyInventoryContents(server, player);
+            return;
+        }
         if (phase.equals("seed")) {
             requireInventoryEmpty(inventory);
             inventory.setStack(INVENTORY_SLOT, new ItemStack(Items.DIAMOND, DIAMOND_COUNT));
@@ -58,6 +65,40 @@ public final class M3PlayerPersistenceProbe {
         int expectedCount = phase.equals("inventory-callback-reload") ? 1 : DIAMOND_COUNT;
         sendDiamondInventoryContents(server, player, phase, expectedCount);
 
+    }
+
+    private static void sendEmptyInventoryContents(MinecraftServer server, ServerPlayerEntity player) {
+        PlayerInventory inventory = player.getInventory();
+        requireInventoryEmpty(inventory);
+        ScreenHandler handler = player.currentScreenHandler;
+        if (handler == null
+                || handler.syncId != 0
+                || handler.getStacks().size() != 46
+                || !handler.getCursorStack().isEmpty()) {
+            throw new IllegalStateException("M3 empty-inventory readback has an invalid player screen handler");
+        }
+        for (int slot = 0; slot < handler.getStacks().size(); slot++) {
+            if (!handler.getStacks().get(slot).isEmpty()) {
+                throw new IllegalStateException(
+                        "M3 empty-inventory readback contains an item in screen slot " + slot);
+            }
+        }
+        int packetId = inventoryPacketId();
+        if (packetId < 0 || packetId > 255) {
+            throw new IllegalStateException("M3 InventoryS2CPacket is absent from the clientbound PLAY registry");
+        }
+        int revision = handler.nextRevision();
+        player.networkHandler.sendPacket(new InventoryS2CPacket(
+                handler.syncId,
+                revision,
+                handler.getStacks(),
+                handler.getCursorStack()));
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty uuid=%s "
+                        + "packet_id=%d window_id=0 slot_count=%d all_slots_empty=true exact_player=true%n",
+                player.getUuid(),
+                packetId,
+                handler.getStacks().size());
     }
 
     public static void sendDiamondInventoryContents(
