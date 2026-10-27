@@ -690,7 +690,11 @@ public final class M3TickTransactionApplier {
 
     public static void publishPlayerPersistenceProbe(MinecraftServer server, ServerPlayerEntity player) {
         String persistenceMode = System.getProperty(PLAYER_PERSISTENCE_PROBE, "");
-        if (persistenceMode.isEmpty()) {
+        // The installed-player callback profile verifies playerdata independently and does not
+        // prepare the legacy glass-marker chunk. Only the seed/reload marker profiles own this
+        // client update; treating any non-empty persistence mode as a marker probe dereferences
+        // an unprepared fixture during inventory-callback reload.
+        if (!persistenceMode.equals("seed") && !persistenceMode.equals("reload")) {
             return;
         }
         if (server == null

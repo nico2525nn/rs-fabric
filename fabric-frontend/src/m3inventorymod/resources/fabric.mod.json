@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "rsfabric_m3_inventory_probe",
+  "version": "0.1.0",
+  "name": "RS-Fabric M3 Inventory Callback Probe",
+  "description": "Separate test Mod that exercises one identity-bound Java player inventory callback.",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.rsfabric.m3inventory.M3InventoryCallbackProbeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.20.1",
+    "fabric-api": "*",
+    "rs_fabric_frontend_probe": "*",
+    "java": ">=17"
+  }
+}

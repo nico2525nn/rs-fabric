@@ -5,7 +5,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::m3_world_snapshot::M3WorldSnapshot;
+use crate::m3_world_snapshot::{
+    M3WorldSnapshot, M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_DOMAIN_ID,
+};
 use uuid::Uuid;
 use valence::protocol::{
     packets::play::{player_action_c2s::PlayerAction, PlayerActionC2s},
@@ -85,6 +87,7 @@ pub struct M3PlayerActionPermit {
     packet_sequence: u32,
     result: M3PlayerActionResult,
     deadline: Instant,
+    inventory_callback_required: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -100,6 +103,7 @@ pub struct M3PlayerActionWorldExpectation {
     completion_packet_sequence: u32,
     result: M3PlayerActionResult,
     deadline: Instant,
+    inventory_callback_required: bool,
 }
 
 impl M3PlayerActionWorldExpectation {
@@ -165,6 +169,7 @@ impl M3PlayerActionWorldExpectation {
             && snapshot.dimension() == "minecraft:overworld"
             && snapshot.position() == (self.position.x, self.position.y, self.position.z)
             && receipt.before_block_id() == "minecraft:glass"
+            && receipt.inventory_callback_receipt().is_some() == self.inventory_callback_required
             && self.result.matches_snapshot(snapshot)
     }
 
@@ -176,8 +181,13 @@ impl M3PlayerActionWorldExpectation {
 impl M3PlayerActionPermit {
     /// The payload is canonical ASCII and remains below the mailbox's 2 KiB cap.
     pub fn encode(&self) -> String {
-        format!(
-            "RSFM|1|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|minecraft:glass|{}|{}",
+        let version = if self.inventory_callback_required {
+            2
+        } else {
+            1
+        };
+        let mut encoded = format!(
+            "RSFM|{version}|{}|{}|{}|{}|{}|{}|{}|minecraft:overworld|{}|{}|{}|{}|{}|{}|{}|minecraft:glass|{}|{}",
             M3_PLAYER_ACTION_PROTOCOL_VERSION,
             self.world_id,
             self.epoch,
@@ -194,7 +204,13 @@ impl M3PlayerActionPermit {
             self.packet_sequence,
             self.result.block_id(),
             MAX_PLAYER_ACTION_AGE.as_millis(),
-        )
+        );
+        if self.inventory_callback_required {
+            encoded.push_str(&format!(
+                "|{M3_PLAYER_INVENTORY_CALLBACK_ID}|{M3_PLAYER_INVENTORY_DOMAIN_ID}|0|minecraft:air|0|minecraft:diamond|1"
+            ));
+        }
+        encoded
     }
 
     pub fn operation_sequence(&self) -> u64 {
@@ -250,6 +266,7 @@ impl M3PlayerActionPermit {
             completion_packet_sequence: self.packet_sequence,
             result: self.result,
             deadline: self.deadline,
+            inventory_callback_required: self.inventory_callback_required,
         })
     }
 }
@@ -263,6 +280,7 @@ pub struct M3PlayerActionTracker {
     pending: Option<PendingAction>,
     pending_world_receipt: Option<PendingAction>,
     require_world_receipt: bool,
+    require_inventory_callback_receipt: bool,
     accepted_world_receipts: u64,
     maximum_operation_count: Option<u64>,
     failed: bool,
@@ -279,7 +297,7 @@ impl M3PlayerActionTracker {
         result: M3PlayerActionResult,
         require_world_receipt: bool,
     ) -> Result<Self, String> {
-        Self::new_with_operation_limit(world_id, epoch, result, require_world_receipt, None)
+        Self::new_with_operation_limit(world_id, epoch, result, require_world_receipt, false, None)
     }
 
     pub fn new_with_world_receipt_limit(
@@ -297,6 +315,26 @@ impl M3PlayerActionTracker {
             epoch,
             result,
             require_world_receipt,
+            false,
+            Some(maximum_operation_count),
+        )
+    }
+
+    pub fn new_with_inventory_callback_receipt_limit(
+        world_id: Uuid,
+        epoch: Uuid,
+        result: M3PlayerActionResult,
+        maximum_operation_count: u64,
+    ) -> Result<Self, String> {
+        if maximum_operation_count == 0 {
+            return Err("M3 player-action operation limit must be positive".into());
+        }
+        Self::new_with_operation_limit(
+            world_id,
+            epoch,
+            result,
+            true,
+            true,
             Some(maximum_operation_count),
         )
     }
@@ -306,6 +344,7 @@ impl M3PlayerActionTracker {
         epoch: Uuid,
         result: M3PlayerActionResult,
         require_world_receipt: bool,
+        require_inventory_callback_receipt: bool,
         maximum_operation_count: Option<u64>,
     ) -> Result<Self, String> {
         if world_id.is_nil() || epoch.is_nil() {
@@ -319,6 +358,7 @@ impl M3PlayerActionTracker {
             pending: None,
             pending_world_receipt: None,
             require_world_receipt,
+            require_inventory_callback_receipt,
             accepted_world_receipts: 0,
             maximum_operation_count,
             failed: false,
@@ -478,6 +518,8 @@ impl M3PlayerActionTracker {
             && snapshot.dimension() == "minecraft:overworld"
             && snapshot.position() == (pending.position.x, pending.position.y, pending.position.z)
             && receipt.before_block_id() == "minecraft:glass"
+            && receipt.inventory_callback_receipt().is_some()
+                == self.require_inventory_callback_receipt
             && self.result.matches_snapshot(snapshot);
         if !matches {
             self.pending_world_receipt = None;
@@ -520,6 +562,7 @@ impl M3PlayerActionTracker {
             packet_sequence,
             result: self.result,
             deadline: pending.deadline,
+            inventory_callback_required: self.require_inventory_callback_receipt,
         }
     }
 }
@@ -561,7 +604,11 @@ fn direction_name(direction: Direction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{M3PlayerActionResult, M3PlayerActionTracker, MAX_PLAYER_ACTION_AGE};
-    use crate::m3_world_snapshot::{M3PlayerActionWorldReceipt, M3WorldSnapshot};
+    use crate::m3_world_snapshot::{
+        M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
+        M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+        M3_PLAYER_INVENTORY_DOMAIN_ID,
+    };
     use std::time::{Duration, Instant};
     use uuid::Uuid;
     use valence::protocol::{
@@ -662,6 +709,93 @@ mod tests {
         assert!(start
             .encode()
             .contains("|minecraft:glass|minecraft:air|2000"));
+    }
+
+    #[test]
+    fn inventory_callback_mode_issues_v2_permits_and_requires_its_exact_world_receipt() {
+        let now = Instant::now();
+        let world_id = Uuid::from_u128(11);
+        let epoch = Uuid::from_u128(12);
+        let player = Uuid::from_u128(13);
+        let position = BlockPos::new(4, 70, -3);
+        let mut tracker = M3PlayerActionTracker::new_with_inventory_callback_receipt_limit(
+            world_id,
+            epoch,
+            M3PlayerActionResult::Air,
+            1,
+        )
+        .unwrap();
+        let start = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StartDestroyBlock, position, 10),
+                now,
+            )
+            .unwrap()
+            .unwrap();
+        let stop = tracker
+            .observe(
+                7,
+                player,
+                packet(PlayerAction::StopDestroyBlock, position, 11),
+                now + Duration::from_millis(1),
+            )
+            .unwrap()
+            .unwrap();
+        for permit in [&start, &stop] {
+            assert!(permit.encode().starts_with("RSFM|2|763|"));
+            assert!(permit.encode().contains(
+                "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0|minecraft:air|0|minecraft:diamond|1"
+            ));
+            assert!(permit.encode().is_ascii());
+            assert!(permit.encode().len() <= 2048);
+        }
+
+        let inventory_receipt = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_CALLBACK_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:air".into(),
+            0,
+            "minecraft:diamond".into(),
+            1,
+        )
+        .unwrap();
+        let action_receipt = M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            1,
+            stop.operation_sequence(),
+            stop.idempotency_key(),
+            stop.start_packet_sequence(),
+            stop.packet_sequence(),
+            "minecraft:glass".into(),
+            21,
+            Some(inventory_receipt),
+        )
+        .unwrap();
+        let snapshot = M3WorldSnapshot::new(
+            world_id,
+            epoch,
+            Uuid::from_u128(14),
+            3,
+            7,
+            player,
+            "minecraft:overworld".into(),
+            position.x,
+            position.y,
+            position.z,
+            "minecraft:air".into(),
+            0,
+            action_receipt,
+        )
+        .unwrap();
+        assert!(stop
+            .world_commit_expectation()
+            .unwrap()
+            .matches_snapshot(&snapshot));
+        tracker.confirm_world_snapshot(&snapshot).unwrap();
+        assert_eq!(tracker.accepted_world_receipts(), 1);
     }
 
     #[test]

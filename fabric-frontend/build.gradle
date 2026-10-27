@@ -466,6 +466,14 @@ sourceSets {
         runtimeClasspath += sourceSets.phase10Mod.output
         runtimeClasspath += sourceSets.phase10Mod.runtimeClasspath
     }
+    m3InventoryMod {
+        java.srcDir 'src/m3inventorymod/java'
+        resources.srcDir 'src/m3inventorymod/resources'
+        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     test {
         compileClasspath += sourceSets.bridge.output
         runtimeClasspath += sourceSets.bridge.output
@@ -539,6 +547,25 @@ tasks.register('phase11CreateHotspotProbeModJar', Jar) {
     archiveFileName = 'rs-fabric-phase11-create-hotspot-probe-mod.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     from sourceSets.phase11Mod.output
+}
+
+tasks.register('m3InventoryCallbackProbeModUnmappedJar', Jar) {
+    dependsOn tasks.named('m3InventoryModClasses')
+    archiveFileName = 'rs-fabric-m3-inventory-callback-probe-mod-unmapped.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from sourceSets.m3InventoryMod.output
+}
+
+tasks.register('m3InventoryCallbackProbeModJar', net.fabricmc.loom.task.RemapJarTask) {
+    dependsOn tasks.named('m3InventoryCallbackProbeModUnmappedJar')
+    inputFile.set(tasks.named('m3InventoryCallbackProbeModUnmappedJar').flatMap { it.archiveFile })
+    archiveFileName = 'rs-fabric-m3-inventory-callback-probe-mod.jar'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    classpath.from(sourceSets.m3InventoryMod.compileClasspath)
+    sourceNamespace.set('named')
+    targetNamespace.set('intermediary')
+    useMixinAP.set(false)
+    addNestedDependencies.set(false)
 }
 
 tasks.register('validatePhase2RunDirectory') {

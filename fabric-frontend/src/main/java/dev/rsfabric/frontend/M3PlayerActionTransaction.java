@@ -24,9 +24,11 @@ record M3PlayerActionTransaction(
         int packetSequence,
         String expectedBlock,
         String resultBlock,
-        long maxAgeMillis) {
+        long maxAgeMillis,
+        M3PlayerInventoryCallbackPermit inventoryCallbackPermit) {
     static final int MAX_ENCODED_BYTES = 2048;
-    private static final String[] HEADER_FIELDS = {"RSFM", "1", "763"};
+    private static final String HEADER = "RSFM";
+    private static final String PROTOCOL = "763";
 
     static M3PlayerActionTransaction decode(
             String encoded,
@@ -35,6 +37,17 @@ record M3PlayerActionTransaction(
             long expectedGeneration,
             UUID expectedPlayer,
             PlayerActionC2SPacket packet) {
+        return decode(encoded, expectedWorldId, expectedEpoch, expectedGeneration, expectedPlayer, packet, false);
+    }
+
+    static M3PlayerActionTransaction decode(
+            String encoded,
+            String expectedWorldId,
+            String expectedEpoch,
+            long expectedGeneration,
+            UUID expectedPlayer,
+            PlayerActionC2SPacket packet,
+            boolean inventoryCallbackExpected) {
         if (encoded == null || encoded.isEmpty() || expectedGeneration <= 0 || expectedPlayer == null || packet == null) {
             throw new IllegalArgumentException("M3 player-action permit is missing its identity or packet");
         }
@@ -48,13 +61,13 @@ record M3PlayerActionTransaction(
             }
         }
         String[] fields = encoded.split("\\|", -1);
-        if (fields.length != 20) {
+        int expectedFieldCount = inventoryCallbackExpected ? 27 : 20;
+        String expectedVersion = inventoryCallbackExpected ? "2" : "1";
+        if (fields.length != expectedFieldCount) {
             throw new IllegalArgumentException("M3 player-action permit has an invalid field count");
         }
-        for (int index = 0; index < HEADER_FIELDS.length; index++) {
-            if (!HEADER_FIELDS[index].equals(fields[index])) {
-                throw new IllegalArgumentException("M3 player-action permit has an unsupported header");
-            }
+        if (!HEADER.equals(fields[0]) || !expectedVersion.equals(fields[1]) || !PROTOCOL.equals(fields[2])) {
+            throw new IllegalArgumentException("M3 player-action permit has an unsupported header or profile version");
         }
 
         UUID worldId = requireCanonicalUuid(fields[3], "world ID");
@@ -69,6 +82,9 @@ record M3PlayerActionTransaction(
         int startPacketSequence = parseNonnegativeInt(fields[14], "start packet sequence");
         int packetSequence = parseNonnegativeInt(fields[16], "packet sequence");
         long maxAgeMillis = parsePositiveLong(fields[19], "maximum age");
+        M3PlayerInventoryCallbackPermit inventoryCallbackPermit = inventoryCallbackExpected
+                ? M3PlayerInventoryCallbackPermit.decode(fields)
+                : null;
         String expectedAction = actionName(packet.getAction().name());
         String direction = packet.getDirection().name().toLowerCase(java.util.Locale.ROOT);
         BlockPos packetPosition = packet.getPos();
@@ -86,6 +102,7 @@ record M3PlayerActionTransaction(
                 || packetSequence != packet.getSequence()
                 || !"minecraft:glass".equals(fields[17])
                 || !("minecraft:air".equals(fields[18]) || "minecraft:gold_block".equals(fields[18]))
+                || (inventoryCallbackExpected && !"minecraft:air".equals(fields[18]))
                 || maxAgeMillis != 2000
                 || ("start".equals(fields[15]) && packetSequence != startPacketSequence)
                 || (!"start".equals(fields[15]) && packetSequence <= startPacketSequence)) {
@@ -108,7 +125,8 @@ record M3PlayerActionTransaction(
                 packetSequence,
                 fields[17],
                 fields[18],
-                maxAgeMillis);
+                maxAgeMillis,
+                inventoryCallbackPermit);
     }
 
     boolean sameOperation(M3PlayerActionTransaction other) {
@@ -127,6 +145,7 @@ record M3PlayerActionTransaction(
                 && startPacketSequence == other.startPacketSequence
                 && expectedBlock.equals(other.expectedBlock)
                 && resultBlock.equals(other.resultBlock)
+                && java.util.Objects.equals(inventoryCallbackPermit, other.inventoryCallbackPermit)
                 && maxAgeMillis == other.maxAgeMillis;
     }
 
@@ -167,7 +186,7 @@ record M3PlayerActionTransaction(
         }
     }
 
-    private static int parseNonnegativeInt(String value, String field) {
+    static int parseNonnegativeInt(String value, String field) {
         try {
             int parsed = Integer.parseInt(value);
             if (parsed < 0 || !Integer.toString(parsed).equals(value)) {
@@ -189,5 +208,40 @@ record M3PlayerActionTransaction(
         } catch (NumberFormatException error) {
             throw new IllegalArgumentException("M3 player-action permit has an invalid " + field, error);
         }
+    }
+}
+
+record M3PlayerInventoryCallbackPermit(
+        String callbackId,
+        String domainId,
+        int slot,
+        String beforeItemId,
+        int beforeCount,
+        String afterItemId,
+        int afterCount) {
+    private static final String CALLBACK_ID = "rsfabric_m3_inventory_probe:player_block_break_after";
+    private static final String DOMAIN_ID = "player_inventory";
+
+    M3PlayerInventoryCallbackPermit {
+        if (!CALLBACK_ID.equals(callbackId)
+                || !DOMAIN_ID.equals(domainId)
+                || slot != 0
+                || !"minecraft:air".equals(beforeItemId)
+                || beforeCount != 0
+                || !"minecraft:diamond".equals(afterItemId)
+                || afterCount != 1) {
+            throw new IllegalArgumentException("M3 player-action inventory callback permit is outside its exact allowlist");
+        }
+    }
+
+    static M3PlayerInventoryCallbackPermit decode(String[] fields) {
+        return new M3PlayerInventoryCallbackPermit(
+                fields[20],
+                fields[21],
+                M3PlayerActionTransaction.parseNonnegativeInt(fields[22], "inventory slot"),
+                fields[23],
+                M3PlayerActionTransaction.parseNonnegativeInt(fields[24], "inventory before count"),
+                fields[25],
+                M3PlayerActionTransaction.parseNonnegativeInt(fields[26], "inventory after count"));
     }
 }

@@ -84,6 +84,70 @@ final class M3PlayerActionTransactionTest {
                         packet(1, true)));
     }
 
+    @Test
+    void bindsInventoryCallbackPermitToTheSameOperationAndExactJavaOwnedTransition() {
+        M3PlayerActionTransaction start = M3PlayerActionTransaction.decode(
+                inventoryEncoded("start", 1),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(1, true),
+                true);
+        M3PlayerActionTransaction stop = M3PlayerActionTransaction.decode(
+                inventoryEncoded("stop", 2),
+                WORLD_ID,
+                EPOCH,
+                7,
+                UUID.fromString(PLAYER),
+                packet(2, false),
+                true);
+
+        assertTrue(start.sameOperation(stop));
+        assertEquals("rsfabric_m3_inventory_probe:player_block_break_after", stop.inventoryCallbackPermit().callbackId());
+        assertEquals("player_inventory", stop.inventoryCallbackPermit().domainId());
+        assertEquals(0, stop.inventoryCallbackPermit().slot());
+        assertEquals("minecraft:air", stop.inventoryCallbackPermit().beforeItemId());
+        assertEquals(0, stop.inventoryCallbackPermit().beforeCount());
+        assertEquals("minecraft:diamond", stop.inventoryCallbackPermit().afterItemId());
+        assertEquals(1, stop.inventoryCallbackPermit().afterCount());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        encoded("start", 1), WORLD_ID, EPOCH, 7, UUID.fromString(PLAYER), packet(1, true), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        inventoryEncoded("start", 1).replace("|player_inventory|", "|player_xp|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true),
+                        true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        inventoryEncoded("start", 1).replace("|player_inventory|0|", "|player_inventory|1|"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true),
+                        true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> M3PlayerActionTransaction.decode(
+                        inventoryEncoded("start", 1).replace("|minecraft:diamond|1", "|minecraft:diamond|2"),
+                        WORLD_ID,
+                        EPOCH,
+                        7,
+                        UUID.fromString(PLAYER),
+                        packet(1, true),
+                        true));
+    }
+
     private static PlayerActionC2SPacket packet(int sequence, boolean start) {
         return new PlayerActionC2SPacket(
                 start
@@ -99,5 +163,12 @@ final class M3PlayerActionTransactionTest {
                 + WORLD_ID + "|" + EPOCH + "|1|" + IDEMPOTENCY + "|7|" + PLAYER
                 + "|minecraft:overworld|-16|70|32|up|1|" + phase + "|" + packetSequence
                 + "|minecraft:glass|minecraft:air|2000";
+    }
+
+    private static String inventoryEncoded(String phase, int packetSequence) {
+        return encoded(phase, packetSequence)
+                .replace("RSFM|1|", "RSFM|2|")
+                + "|rsfabric_m3_inventory_probe:player_block_break_after|player_inventory|0"
+                + "|minecraft:air|0|minecraft:diamond|1";
     }
 }
