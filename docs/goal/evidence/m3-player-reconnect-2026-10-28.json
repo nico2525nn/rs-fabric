@@ -300,7 +300,7 @@
   ],
   "recordType": "m3-same-player-same-server-reconnect-and-world-reload",
   "recordedAtUtc": "2026-10-27T16:20:54+00:00",
-  "reviewStatus": "not yet reviewed; exact-head reviews and merge gate remain required",
+  "reviewStatus": "product/evidence head 16e6e9df3963d90fa8b705e77c5a59ddf5410d35 received two independent strict reviews and root review with zero actionable findings; this documentation-only ledger refresh is pending exact-head rereview before merge",
   "schemaVersion": 1,
   "scope": "One offline Protocol 763 Glass-to-Air transaction, same UUID reconnect to the same live Java server, read-only server Air readback and client Block Update, normal save/shutdown, and same-world/same-player restart readback. This is a bounded M3 recovery proof. Java remains the physical world writer; it does not establish general Hybrid behavior or M3 Exit.",
   "source": {
