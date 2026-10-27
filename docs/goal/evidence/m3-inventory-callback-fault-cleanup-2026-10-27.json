@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-10-27T11:48:35Z",
+  "repository": "https://github.com/nico2525nn/rs-fabric",
+  "visibility": "PRIVATE",
+  "worktrees": {
+    "registeredCount": 14,
+    "rootCheckout": {
+      "path": "/home/nico/dev/rs-fabric",
+      "branch": "main",
+      "status": [
+        "?? PLAN2.md",
+        "?? plan.md"
+      ],
+      "action": "preserved unchanged"
+    },
+    "activePrWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission",
+      "branch": "goal/m3-inventory-callback-fault-admission",
+      "status": "clean after product commit"
+    },
+    "otherWorktrees": {
+      "pumpkinReference": "clean and preserved",
+      "phase8AndPoc": "11 dirty worktrees preserved without edits"
+    },
+    "generatedDirectoryScan": {
+      "depth": 4,
+      "patterns": [
+        "target",
+        "build",
+        ".gradle",
+        "__pycache__"
+      ],
+      "nonTaskWorktrees": "no matching generated directories found",
+      "activePrWorktreeRetainedForReview": {
+        "fabricFrontendGradleCache": {
+          "path": "fabric-frontend/.gradle",
+          "bytes": 62214144
+        },
+        "fabricFrontendBuildArtifacts": {
+          "path": "fabric-frontend/build",
+          "bytes": 9175040
+        }
+      }
+    }
+  },
+  "cargoTargetCleanup": {
+    "path": "/home/nico/dev/rs-fabric-cache/cargo-target",
+    "bytesBefore": 4644741120,
+    "command": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/cargo-target cargo clean --manifest-path runtime-rust/Cargo.toml",
+    "exitCode": 0,
+    "toolOutput": "Removed 7854 files, 5.1GiB total",
+    "pathAbsentAfter": true,
+    "filesystem": {
+      "mount": "/dev/nvme0n1p2",
+      "availableBytesBefore": 18802413568,
+      "availableBytesAfterCargoClean": 23455428608,
+      "availableBytesAfterTaskTempCleanup": 23469920256,
+      "availableBytesGainedAfterCargoClean": 4653015040
+    }
+  },
+  "taskTemporaryCleanup": {
+    "removedDirectories": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/pycache",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/fixtures (empty)"
+    ],
+    "taskCacheBytesAfterCleanup": 28143616,
+    "activePrWorktreeBytesRetainedForReview": 82882560,
+    "externalDiskUsed": false,
+    "largeTaskArtifactsWrittenToTmp": false
+  }
+}
