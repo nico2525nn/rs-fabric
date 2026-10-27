@@ -93,6 +93,16 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             require = 1,
             expect = 1)
     private void rsfabric$skipQuarantinedChunkBatchSave(boolean flush, CallbackInfo callbackInfo) {
+        if (M3WorldCommitPersistentState.isRejectedStartupServer(world.getServer())) {
+            System.err.printf(
+                    "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=%s "
+                            + "flush=%s dimension=%s%n",
+                    M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(world.getServer()),
+                    flush,
+                    world.getRegistryKey().getValue());
+            callbackInfo.cancel();
+            return;
+        }
         if (M3WorldTimeSaveFence.shouldSkipQuarantinedChunkBatchSave(
                 world.getServer(), flush, world.getRegistryKey().getValue().toString())) {
             callbackInfo.cancel();
@@ -107,6 +117,16 @@ public abstract class ThreadedAnvilChunkStorageSaveGuardMixin implements M3Defer
             expect = 1)
     private void rsfabric$blockUnsafeChunkSerialization(Chunk chunk, CallbackInfoReturnable<Boolean> callbackInfo) {
         MinecraftServer server = world.getServer();
+        if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_SAVE_SKIPPED world_loaded=%s "
+                            + "chunk_x=%d chunk_z=%d%n",
+                    M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(server),
+                    chunk.getPos().x,
+                    chunk.getPos().z);
+            callbackInfo.setReturnValue(false);
+            return;
+        }
         boolean intermediateAirCrashProbeSave =
                 M3ChunkSerializerRegionWriteCrashProbe.consumeIntermediateAirChunkSavePermit(
                         server, world, chunk.getPos().toLong());

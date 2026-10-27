@@ -34,6 +34,7 @@ public final class Phase4NativeEventBridge {
 
     private static final String RUST_TICK_FIELD = "rsfabric$phase4RustTick";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
     private static final String NAMED_DEDICATED_SERVER_CLASS =
             "net.minecraft.server.dedicated.MinecraftDedicatedServer";
     private static final String INTERMEDIARY_DEDICATED_SERVER_CLASS = "net.minecraft.class_3176";
@@ -266,8 +267,14 @@ public final class Phase4NativeEventBridge {
     private static native String nativeM3StartupWorldId(Object server);
     private static native boolean nativeRejectM3StartupWorldIdentity(Object server);
 
+    private static native boolean nativeFinalizeM3StartupRejection();
+
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
+    }
+
+    private static boolean m3StartupAuthorityEnabled() {
+        return Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY);
     }
 
     /** Installs the single Rust-authorized M3 server-properties snapshot before Fabric code starts. */
@@ -300,7 +307,7 @@ public final class Phase4NativeEventBridge {
 
     /** Returns the active Rust authority's world identity for startup participant validation. */
     public static String m3WorldId(Object server) {
-        if (!m3TickGateEnabled() || requireLiveServerThread() != server) {
+        if (!m3StartupAuthorityEnabled() || requireLiveServerThread() != server) {
             return "";
         }
         String worldId = nativeM3WorldId(server);
@@ -309,7 +316,7 @@ public final class Phase4NativeEventBridge {
 
     /** Returns the pinned Rust world identity before Minecraft loads any world data. */
     public static String m3StartupWorldId(Object server) {
-        if (!m3TickGateEnabled()
+        if (!m3StartupAuthorityEnabled()
                 || server == null
                 || SERVER.get() != server
                 || !isCurrentThread(SERVER_THREAD.get())
@@ -320,9 +327,9 @@ public final class Phase4NativeEventBridge {
         return canonicalUuid(worldId) ? worldId : "";
     }
 
-    /** Reports a pre-world-load identity rejection to the Rust runtime supervisor. */
+    /** Reports a startup identity or live-world reconciliation rejection to the Rust supervisor. */
     public static boolean rejectM3StartupWorldIdentity(Object server) {
-        if (!m3TickGateEnabled()
+        if (!m3StartupAuthorityEnabled()
                 || server == null
                 || SERVER.get() != server
                 || !isCurrentThread(SERVER_THREAD.get())
@@ -330,6 +337,17 @@ public final class Phase4NativeEventBridge {
             return false;
         }
         return nativeRejectM3StartupWorldIdentity(server);
+    }
+
+    /** Publishes a rejected startup only after Minecraft and Fabric completed their shutdown callbacks. */
+    public static boolean reportM3StartupRejectionAfterShutdown() {
+        if (!m3StartupAuthorityEnabled()
+                || !serverStopped
+                || SERVER.get() != null
+                || SERVER_THREAD.get() != null) {
+            return false;
+        }
+        return nativeFinalizeM3StartupRejection();
     }
 
     public static String authorizeM3WorldTimeCallbackWrite(
@@ -1083,7 +1101,7 @@ public final class Phase4NativeEventBridge {
 
     /** Returns Rust-decoded checkpoint cells for startup receipt validation and live-world checks. */
     public static String describeM3WorldAuthorityCheckpointCells(Object server, String encodedCheckpoint) {
-        if (!m3TickGateEnabled()
+        if (!m3StartupAuthorityEnabled()
                 || server == null
                 || SERVER.get() != server
                 || !isCurrentThread(SERVER_THREAD.get())
@@ -1100,7 +1118,7 @@ public final class Phase4NativeEventBridge {
      * ownership can be safely transferred to Java before a write.
      */
     public static boolean invalidateM3WorldAuthorityCheckpoint(Object server) {
-        return m3TickGateEnabled()
+        return m3StartupAuthorityEnabled()
                 && requireLiveServerThread() == server
                 && nativeInvalidateM3WorldAuthorityCheckpoint(server);
     }
@@ -1891,8 +1909,8 @@ public final class Phase4NativeEventBridge {
 
     /** Captures the exact Minecraft server thread before world startup can fail. */
     public static synchronized void serverStarting(Object server) {
-        if (!Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
-            throw new IllegalStateException("early server capture is available only for the M3 tick gate");
+        if (!m3StartupAuthorityEnabled()) {
+            throw new IllegalStateException("early server capture requires M3 startup authority support");
         }
         minecraftServerRuntimeClass(server);
         if (SERVER.get() != null || SERVER_THREAD.get() != null || serverStarted || serverStopped) {
@@ -1980,6 +1998,25 @@ public final class Phase4NativeEventBridge {
             throw new IllegalStateException("post-Mixin M3 observation flush failed", error.getCause());
         } catch (ReflectiveOperationException | LinkageError error) {
             throw new IllegalStateException("post-Mixin observer cannot flush the M3 snapshot", error);
+        }
+    }
+
+    /** Flushes post-Mixin evidence after an ungated M3 startup has stopped normally. */
+    public static void flushM3StartupAuthorityObservation() {
+        if (!m3StartupAuthorityEnabled() || m3TickGateEnabled() || !serverStopped) {
+            throw new IllegalStateException(
+                    "M3 startup observation flush requires a stopped ungated startup-authority server");
+        }
+        try {
+            Class<?> observer = Class.forName(
+                    "dev.rsfabric.frontend.observer.PostMixinObserverAgent",
+                    true,
+                    ClassLoader.getSystemClassLoader());
+            observer.getMethod("flushM3StartupAuthorityObservation").invoke(null);
+        } catch (InvocationTargetException error) {
+            throw new IllegalStateException("post-Mixin M3 startup observation flush failed", error.getCause());
+        } catch (ReflectiveOperationException | LinkageError error) {
+            throw new IllegalStateException("post-Mixin observer cannot flush the M3 startup snapshot", error);
         }
     }
 

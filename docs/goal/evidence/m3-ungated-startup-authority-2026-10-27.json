@@ -1,0 +1,512 @@
+{
+  "schemaVersion": 2,
+  "recordType": "m3-ungated-startup-authority-handoff-verification",
+  "recordedAtUtc": "2026-10-27T03:28:41Z",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 210,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/210",
+    "state": "open",
+    "draft": true,
+    "branch": "goal/m3-disabled-authority-startup",
+    "baseBranch": "main",
+    "baseCommit": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+    "productCommit": "ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+    "productTree": "d7ab47483250567d57ae629bb5a9a88c061c53b5",
+    "exactHeadReview": "pending two independent strict reviews of the final pushed PR head; prior PR #209 reviews do not apply",
+    "githubActionsRuns": [],
+    "githubChecks": [],
+    "hostedActionsUsed": false
+  },
+  "source": {
+    "productCommit": "ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+    "productTree": "d7ab47483250567d57ae629bb5a9a88c061c53b5",
+    "parent": "f60286789448474213386fedfacfc55689064c5b",
+    "baseCommit": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+    "changedFiles": [
+      "fabric-frontend/src/agent/java/dev/rsfabric/frontend/observer/PostMixinObserverAgent.java",
+      "fabric-frontend/src/bridge/java/dev/rsfabric/bridge/Phase4NativeEventBridge.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/Phase4EventProbeMod.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPlugin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerStartupAuthorityMixin.java",
+      "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java",
+      "fabric-frontend/src/main/resources/rs-fabric-frontend.mixins.json",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/M3WorldCommitPersistentStateTest.java",
+      "fabric-frontend/src/test/java/dev/rsfabric/frontend/mixin/FrontendMixinConfigPluginTest.java",
+      "runtime-rust/src/java_bridge.rs",
+      "runtime-rust/src/main.rs",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ],
+    "precedingFeatureCommit": "4201fd68e345fda130d810d32091956cbf409805",
+    "reviewCorrectionCommit": "ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0"
+  },
+  "architecture": {
+    "planSourceHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    },
+    "changed": false,
+    "singleWorldAuthorityBoundary": "The explicit startupAuthority profile reconciles persisted Rust state to the Java-owned world before Java writes; ordinary launch remains Full Java and Java remains the physical region writer."
+  },
+  "verification": {
+    "python": {
+      "commands": [
+        "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py",
+        "python3 scripts/test_phase4_smoke.py"
+      ],
+      "result": "pass",
+      "testsPassed": 169,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/python-validation-final.log",
+        "bytes": 761,
+        "sha256": "ef057a491729416d835fe143d5b3af35e30764e264b57d9e3f3f2688e7138752"
+      }
+    },
+    "gradle": {
+      "command": "scripts/phase4-smoke.py invokes Fabric frontend Gradle tasks bridgeJar, noopModJar, test, remapJar, and writeEmbeddedRuntimeConfig for this profile.",
+      "result": "pass",
+      "successfulBuilds": [
+        {
+          "profile": "ungated-disabled-authority",
+          "actionableTasks": 63,
+          "executed": 22,
+          "upToDate": 41,
+          "durationSeconds": 22
+        },
+        {
+          "profile": "ungated-disabled-authority",
+          "actionableTasks": 20,
+          "executed": 2,
+          "upToDate": 18,
+          "durationSeconds": 51
+        },
+        {
+          "profile": "java-world-authority",
+          "actionableTasks": 63,
+          "executed": 22,
+          "upToDate": 41,
+          "durationSeconds": 18
+        },
+        {
+          "profile": "java-world-authority",
+          "actionableTasks": 20,
+          "executed": 2,
+          "upToDate": 18,
+          "durationSeconds": 54
+        }
+      ],
+      "junit": {
+        "reports": 54,
+        "tests": 384,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "junitManifest": "m3-ungated-startup-authority-junit-2026-10-27.json",
+      "junitXmlArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/junit-xml-m3-final.tar.gz",
+        "bytes": 32055,
+        "sha256": "5acbaaeadaaa4df94d77e6bb0d071e2e447cee651637e425e5855cd1d6f5b438"
+      }
+    },
+    "rustDefault": {
+      "commands": [
+        "cargo test --locked -p rs-fabric-runtime",
+        "cargo build --locked -p rs-fabric-runtime"
+      ],
+      "result": "pass",
+      "testCounts": {
+        "libraryPassed": 361,
+        "libraryIgnoredExisting": 1,
+        "binaryPassed": 20,
+        "m3PrebindIntegrationPassed": 1,
+        "cliFeatureGatePassed": 0,
+        "doctestPassed": 1
+      },
+      "embeddedInSmokeLog": true,
+      "warnings": [
+        "existing unused-import warning in runtime-rust/src/execution_profile/fabric_install.rs"
+      ],
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "bytes": 215768,
+        "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
+      }
+    },
+    "rustJvmCallback": {
+      "commands": [
+        "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+        "cargo build --locked --features jvm-callback -p rs-fabric-runtime"
+      ],
+      "result": "pass",
+      "testCounts": {
+        "libraryPassed": 311,
+        "libraryIgnoredExisting": 1,
+        "binaryPassed": 7,
+        "prebindIntegrationPassed": 0,
+        "cliFeatureGatePassed": 1,
+        "doctestPassed": 1
+      },
+      "embeddedInSmokeLog": true,
+      "warnings": [
+        "existing unused-import/dead-code warnings in unchanged Rust files"
+      ],
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "bytes": 215768,
+        "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
+      }
+    },
+    "failedHarnessIterations": {
+      "disposition": "Superseded before final passing run; two early attempts reached the runtime checks but the harness shared a Rust-bound session assertion that left Java-profile action evidence unset. The runner now extracts Java offline-login evidence independently for the ungated profile; Python regression suite and final live run pass. These were harness control-flow failures, not reported Minecraft runtime failures.",
+      "preservedLogs": [
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-before-completion-validator.log",
+          "bytes": 214604,
+          "sha256": "6251b8d2ef060253b246c4a16c9135fb792d329de90bb8bdb17961b92cde52f4"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-compression.log",
+          "bytes": 214617,
+          "sha256": "72c34e60c829da36f86020d0536902040150ac7c3d33784f27794ac1b00cb99d"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-evidence-race.log",
+          "bytes": 214139,
+          "sha256": "8f20da850691474fe03dd9b71ec5f53fe2acd4eaf5a8f2a23b629ec0c3c4682a"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-profile.log",
+          "bytes": 197503,
+          "sha256": "fdfee585ad37af2ad53de7d15b5c2896263e55f39d8d247e71ba262abbf1e9ca"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-failed-scope.log",
+          "bytes": 111412,
+          "sha256": "ccc632391a840722cdba3147a0adb9b569bce30efd7aef34a620091c5a6ad00c"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-player-uuid-validator.log",
+          "bytes": 215057,
+          "sha256": "5acde093a0ecba82987cd28d4f944efb0ddb21f71126cef0d38ed1ea6a1cfa94"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-session-assertion.log",
+          "bytes": 214305,
+          "sha256": "22360f089e8d03b505946708439f943c4b13e33a41bb59d0b62252995a133ba9"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-uninitialized-client-output.log",
+          "bytes": 214414,
+          "sha256": "0a738e1f7d8161236cfd32b8636ce2a144ac869ecee971173a4870c8449c8825"
+        },
+        {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-smoke-validator-debug.log",
+          "bytes": 216596,
+          "sha256": "37dcfd1c73dae0afec59c5369ed559dea6dfa8455bd6ae984c54830d73ddaeb9"
+        }
+      ]
+    },
+    "formatAndPatchHygiene": {
+      "cargoFmt": "pass",
+      "gitDiffCheck": "pass",
+      "hostedActions": "not run; commits use [skip ci]",
+      "persistentStorage": "all work/cache/TMPDIR paths under /home/nico/dev",
+      "gitShowCheck": "pass"
+    },
+    "minecraftRuntime": {
+      "command": "RS_FABRIC_JDK17_HOME=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 RS_FABRIC_GRADLE_JDK_HOME=/usr/lib/jvm/java-25-openjdk-amd64 RS_FABRIC_CACHE_ROOT=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home CARGO_HOME=/home/nico/dev/rs-fabric-cache/cargo-home TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/tmp python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disabled-authority-handoff",
+      "result": "pass on final product commit ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+      "profile": {
+        "startupAuthority": true,
+        "tickGate": false,
+        "javaWorldAuthority": false,
+        "rustWorldTime": false,
+        "durablePlayerAction": false,
+        "runtimeTicks": 60,
+        "rustEventDispatches": 0
+      },
+      "environment": {
+        "minecraft": "1.20.1",
+        "fabricLoader": "0.19.5",
+        "fabricApi": "0.92.12+1.20.1",
+        "java": "17",
+        "protocol": 763,
+        "client": "offline Valence test client"
+      },
+      "startupHandoff": {
+        "persistedRevision": 2,
+        "participantReadback": true,
+        "rustMapInvalidatedBeforeJavaWrite": true,
+        "javaOwnerBaselineVerified": true,
+        "javaSetterBlock": "minecraft:stone",
+        "javaSetterStateId": 1,
+        "durablePlayerAction": false,
+        "rustCheckpointTransferred": true,
+        "allRustCheckpointCellsComparedWithLiveWorld": true
+      },
+      "clientAndPersistence": {
+        "loginSuccessful": true,
+        "compressionEnabled": true,
+        "compressedPackets": 83,
+        "chunkPackets": 77,
+        "observedUpdates": [
+          {
+            "position": [
+              1,
+              89,
+              10
+            ],
+            "block": "minecraft:air",
+            "stateId": 0
+          },
+          {
+            "position": [
+              1,
+              89,
+              11
+            ],
+            "block": "minecraft:stone",
+            "stateId": 1
+          }
+        ],
+        "allDimensionsSaved": true,
+        "serverReferencesReleased": true,
+        "orderlyStop": true,
+        "postMixinObservationFlush": true,
+        "sameWorldReloadReadback": {
+          "position": [
+            1,
+            89,
+            10
+          ],
+          "block": "minecraft:air",
+          "stateId": 0
+        }
+      },
+      "worldArtifacts": {
+        "worldIdentitySha256": "3c75cf5613cc8ff78c6e1de60fd37aa722805446044f1fef224a13480d4559ba",
+        "regionFile": "r.0.0.mca",
+        "regionSha256Before": "ee9680f4c76d45103f724147951796c0c93f015798f66c4599e7ce44cdbd5144",
+        "regionSha256After": "3c56e58d0465b5df532705f518568481f0e2afdef8f73e99d6d96ea4bb257d5b",
+        "observerReport": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase2-observations-final.json",
+          "bytes": 1444456,
+          "sha256": "a627ca96a3d448cf770acd2b34fc31fd0b8ab7cd2c8aa4cfef26e2942b4df258"
+        }
+      },
+      "playerIdentityLimit": {
+        "seedRustPseudoUuid": "a108ec20-9362-48ed-21f2-12afa5564208",
+        "javaOfflineLoginUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+        "equal": false,
+        "samePlayerPlayerdataContinuityProven": false
+      },
+      "completionMarker": "M3_PLAYER_ACTION_UNGATED_STARTUP_AUTHORITY_HANDOFF_REAL_WORLD_OK",
+      "rawLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-corrected-final.log",
+        "bytes": 215768,
+        "sha256": "2c22b064f9dd7b0fbdc6757229a833838d6edea57622e61fe16bd9d296fadf59"
+      }
+    },
+    "javaWorldAuthorityStartup": {
+      "command": "python3 scripts/phase4-smoke.py --m3-rust-player-action-startup-disable-java-world-time-handoff (same persistent Java 17/Gradle 25/Cargo cache environment as ungated profile)",
+      "result": "pass on final product commit ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+      "profile": {
+        "tickGate": true,
+        "javaWorldAuthority": true,
+        "rustWorldTime": false,
+        "persistedRevision": 2
+      },
+      "reconciliation": {
+        "owner": "java",
+        "checkpointEmpty": true,
+        "rustMapInvalidatedBeforeJavaWrite": true,
+        "allCheckpointCellsMatchedLiveWorld": true,
+        "baselineRestore": "skipped"
+      },
+      "sameWorldReload": {
+        "position": [
+          80,
+          73,
+          -142
+        ],
+        "block": "minecraft:air",
+        "stateId": 0,
+        "regionFile": "r.0.-1.mca",
+        "worldIdentitySha256": "a6042414e4188422ff222f73f02e092141216db086405efbe4abe9e50d5a0a72",
+        "regionSha256Before": "d18f9cadfe426d441d9c1cc9b669918629130ab0e52d9a730e19b543f6e77559",
+        "regionSha256After": "8673e690cb3975cf682d9bffea11beb73631b98ee44135af38de75df78ad8086"
+      },
+      "completionMarker": "M3_PLAYER_ACTION_JAVA_WORLD_AUTHORITY_STARTUP_HANDOFF_REAL_WORLD_OK",
+      "rawLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-corrected-final.log",
+        "bytes": 224554,
+        "sha256": "599581bf6ea917073122e19cb38df10167c719de124d56cce2815b0186115919"
+      }
+    },
+    "focusedCheckpointTest": {
+      "result": "pass",
+      "command": "./gradlew --no-daemon --console=plain test --tests dev.rsfabric.frontend.M3WorldCommitPersistentStateTest",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/focused-checkpoint-tests.log",
+        "bytes": 6077,
+        "sha256": "4e84eb2c83968a28a727eb7c3d5ca9392284095cda52ada1e9884342c1bd6171"
+      },
+      "reportTests": 33
+    },
+    "reviewDrivenCorrections": {
+      "sourceCommit": "ce88b4b9ca5227b0f9669b818c14a7bf3b33afb0",
+      "findingsFixed": [
+        "Restore the dedicated JavaWorldAuthority startup recovery path and keep ordinary ungated startup on its own recovery path.",
+        "Before ungated transfer, compare every saved Rust checkpoint cell to the loaded live Minecraft world and require the exact durable receipt cell to match.",
+        "Accept an empty Rust checkpoint only for a valid first-revision receipt with no pending WAL and matching active world identity; verify its live receipt cell before transfer and reject later revisions.",
+        "Make the pure checkpoint comparator testable without bootstrapping Minecraft registries; production still obtains registry IDs from live Minecraft state."
+      ],
+      "supersededFailure": {
+        "cause": "The first final ungated integration run caught JavaWorldAuthority recovery mode being passed into the ungated authority-disabled startup path; startup rejected the mismatched mode before the server accepted connections.",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/ungated-authority-handoff-final-after-checkpoint-fix.log",
+          "bytes": 214833,
+          "sha256": "d596e0b4eef17155f92033815d6de358d6b3dcfaea5146a1598bd85a1f6dc26f"
+        }
+      },
+      "earlierUnitFixtureFailure": {
+        "cause": "Initial unit fixture queried Minecraft Block.STATE_IDS before registry bootstrap; replaced the test input with explicit 1.20.1 data-only block-state rows.",
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/java-world-authority-handoff-failed-before-registry-test-fix.log",
+          "bytes": 8757,
+          "sha256": "6ecfe924c0c96966cebf66dcb59a5148d5fe61cd084d371020bfe420fbc9302d"
+        }
+      }
+    }
+  },
+  "scope": {
+    "proves": [
+      "one explicit startupAuthority capture and persisted-state reconciliation before world load without the Rust tick gate",
+      "complete saved Rust checkpoint cell set matches the loaded Minecraft world before Java ownership transfer",
+      "revision-2 Rust authority is read back and invalidated before Java resumes writes",
+      "one real Protocol 763 client observes Air and Stone updates under ungated Java startup",
+      "all dimensions save, server references release, stop and post-Mixin flush complete, and Air survives same-world region reload",
+      "the adjacent tick-gated Java World Authority/no-Rust-world-time startup path also verifies every checkpoint cell and reloads successfully"
+    ],
+    "doesNotProve": [
+      "M3 completion or M3 Exit",
+      "same-player playerdata identity continuity across Rust and Java profiles",
+      "ordinary Rust Only/Hybrid selector or production Rust tick/world authority",
+      "Rust physical region writes",
+      "Create or broad arbitrary Fabric/Mixin compatibility",
+      "official-account behavior",
+      "full fault-injection matrix",
+      "performance improvement",
+      "long soak stability",
+      "M4-M12 acceptance or public release readiness"
+    ],
+    "authorityBoundary": "This proves one explicit ungated startup handoff. Java remains physical Minecraft region writer; ordinary startup remains Full Java; unknown/unproven behavior still must fall back safely to Java."
+  },
+  "workspaceCleanup": {
+    "capturedAtUtc": "2026-10-27T03:28:41Z",
+    "taskCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup",
+    "taskCacheBytesApprox": 18374083,
+    "removedGeneratedOutputs": [
+      {
+        "label": "task Phase 4 Rust target",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/phase4-cargo-target",
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 4189,
+        "bytesBeforeCleanup": 4346822482,
+        "existsAfterCleanup": false,
+        "removed": true
+      },
+      {
+        "label": "task Python bytecode cache",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/pycache",
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 154,
+        "bytesBeforeCleanup": 4966266,
+        "existsAfterCleanup": false,
+        "removed": true
+      },
+      {
+        "label": "frontend build output",
+        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/build",
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 938,
+        "bytesBeforeCleanup": 15478631,
+        "existsAfterCleanup": false,
+        "removed": true
+      },
+      {
+        "label": "frontend Gradle project cache",
+        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/.gradle",
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 186,
+        "bytesBeforeCleanup": 60035169,
+        "existsAfterCleanup": false,
+        "removed": true
+      },
+      {
+        "label": "generated frontend log directory",
+        "path": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup/fabric-frontend/logs",
+        "existsBeforeCleanup": true,
+        "filesBeforeCleanup": 1,
+        "bytesBeforeCleanup": 0,
+        "existsAfterCleanup": false,
+        "removed": true
+      }
+    ],
+    "retainedArtifacts": [
+      "ungated-authority-handoff-corrected-final.log",
+      "java-world-authority-handoff-corrected-final.log",
+      "ungated-authority-handoff-final-after-checkpoint-fix.log",
+      "java-world-authority-handoff-failed-before-registry-test-fix.log",
+      "python-validation-final.log",
+      "focused-checkpoint-tests.log",
+      "JUnit XML manifest and compressed report archive",
+      "phase2-observations-final.json",
+      "small phase4-runs world fixture",
+      "workspace-census-final.json"
+    ],
+    "internalFilesystem": {
+      "mount": "/",
+      "beforeAvailableBytes": 20320124928,
+      "afterAvailableBytes": 24194023424,
+      "afterUsePercent": 95.18,
+      "externalDiskUsed": false,
+      "largeTmpOutputUsed": false
+    },
+    "workspaceCensus": {
+      "capturedAtUtc": "2026-10-27T03:19:15Z",
+      "registeredWorktrees": 16,
+      "dirtyWorktrees": 13,
+      "porcelainEntries": 289,
+      "outsideInternalDevPaths": [],
+      "unrelatedDirtyWorktreesRemoved": false,
+      "rootMainUserFilesPreserved": [
+        "PLAN2.md",
+        "plan.md"
+      ],
+      "censusRecord": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/workspace-census-final.json",
+        "bytes": 22989,
+        "sha256": "bee7777af87e9c2b0b872559de34fe8b6de53a6f586da2c7c6e1e17bd7d23049"
+      }
+    },
+    "pathsAbsentBeforeCleanup": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cargo-target"
+    ],
+    "postCleanupAssertions": {
+      "removedPathsRemainAbsent": true,
+      "taskTmpDirectoryEmpty": true
+    },
+    "cleanupRecord": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/cleanup-final-2026-10-27.json",
+      "bytes": 2831,
+      "sha256": "6877f35a369030f7f5401449ae4c368aa171ab4d45c81865728a49286d49ef35"
+    }
+  }
+}

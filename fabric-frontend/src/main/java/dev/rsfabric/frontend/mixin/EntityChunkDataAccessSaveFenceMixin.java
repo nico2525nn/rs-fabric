@@ -1,6 +1,7 @@
 package dev.rsfabric.frontend.mixin;
 
 import dev.rsfabric.frontend.M3EntityChunkDataAccessBridge;
+import dev.rsfabric.frontend.M3WorldCommitPersistentState;
 import dev.rsfabric.frontend.M3WorldTimeSaveFence;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
@@ -42,6 +43,16 @@ public abstract class EntityChunkDataAccessSaveFenceMixin implements M3EntityChu
     private void rsfabric$blockUnacknowledgedEntityChunkWrite(
             ChunkDataList<?> chunkData, CallbackInfo callbackInfo) {
         MinecraftServer server = world.getServer();
+        if (M3WorldCommitPersistentState.isRejectedStartupServer(server)) {
+            System.err.printf(
+                    "RS_FABRIC_M3_STARTUP_REJECTED_ENTITY_CHUNK_SAVE_SKIPPED world_loaded=%s "
+                            + "dimension=%s chunk=%s%n",
+                    M3WorldCommitPersistentState.rejectedStartupWorldWasLoaded(server),
+                    world.getRegistryKey().getValue(),
+                    chunkData.getChunkPos().toLong());
+            callbackInfo.cancel();
+            return;
+        }
         M3WorldTimeSaveFence.SaveDecision decision = M3WorldTimeSaveFence.beforeDirectEntityChunkWrite(server);
         if (decision == M3WorldTimeSaveFence.SaveDecision.ALLOW) {
             return;

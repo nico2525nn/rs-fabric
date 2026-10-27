@@ -12,7 +12,9 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
     private static final String PHASE10_PROPERTY = "rsfabric.phase10.contamination";
     private static final String PHASE10_MIXIN = "WorldChunkContaminationMixin";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
     private static final String M3_TICK_GATE_MIXIN = "MinecraftServerTickGateMixin";
+    private static final String M3_STARTUP_AUTHORITY_MIXIN = "MinecraftServerStartupAuthorityMixin";
     private static final String M3_QUARANTINED_SHUTDOWN_MIXIN = "MinecraftServerQuarantinedShutdownMixin";
     private static final String M3_PLAYER_SAVE_GUARD_MIXIN = "PlayerManagerSaveGuardMixin";
     private static final String M3_WORLD_TICK_GATE_MIXIN = "ServerWorldTickGateMixin";
@@ -53,18 +55,27 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(M3_STARTUP_AUTHORITY_MIXIN)) {
+            return Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY);
+        }
+        if (mixinClassName.endsWith(M3_QUARANTINED_SHUTDOWN_MIXIN)) {
+            return Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                    || Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY);
+        }
         if (mixinClassName.endsWith(M3_SERVER_PROPERTIES_SNAPSHOT_MIXIN)) {
             return M3ServerPropertiesBridge.isInstalledM3PlayerSessionRuntime();
+        }
+        if (mixinClassName.endsWith(M3_CHUNK_SAVE_GUARD_MIXIN)
+                || mixinClassName.endsWith(M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN)) {
+            return Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                    || Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY);
         }
         if (mixinClassName.endsWith(PHASE10_MIXIN)) {
             return Boolean.getBoolean(PHASE10_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_TICK_GATE_MIXIN)
-                || mixinClassName.endsWith(M3_QUARANTINED_SHUTDOWN_MIXIN)
                 || mixinClassName.endsWith(M3_PLAYER_SAVE_GUARD_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TICK_GATE_MIXIN)
-                || mixinClassName.endsWith(M3_CHUNK_SAVE_GUARD_MIXIN)
-                || mixinClassName.endsWith(M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN)
                 || mixinClassName.endsWith(M3_ENTITY_MANAGER_SAVE_FENCE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_DOMAIN_TRACE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TIME_AUTHORITY_MIXIN)

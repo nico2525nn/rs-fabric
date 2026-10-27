@@ -80,6 +80,13 @@ m3_durable_player_action_runtime_flags = smoke_module.m3_durable_player_action_r
 m3_player_action_cross_target_transport_probe_enabled = (
     smoke_module.m3_player_action_cross_target_transport_probe_enabled
 )
+m3_rust_world_time_enabled_for_scenario = smoke_module.m3_rust_world_time_enabled_for_scenario
+m3_java_world_authority_enabled_for_scenario = smoke_module.m3_java_world_authority_enabled_for_scenario
+m3_startup_authority_rejection_for_scenario = smoke_module.m3_startup_authority_rejection_for_scenario
+m3_ungated_authority_startup_for_scenario = smoke_module.m3_ungated_authority_startup_for_scenario
+m3_player_action_reload_client_compression_arguments = (
+    smoke_module.m3_player_action_reload_client_compression_arguments
+)
 m3_player_action_durable_rust_mutation_enabled = (
     smoke_module.m3_player_action_durable_rust_mutation_enabled
 )
@@ -142,6 +149,9 @@ m3_player_action_runtime_disable_handoff_evidence = (
 )
 m3_player_action_startup_disable_handoff_evidence = (
     smoke_module.m3_player_action_startup_disable_handoff_evidence
+)
+m3_ungated_authority_startup_completion_evidence = (
+    smoke_module.m3_ungated_authority_startup_completion_evidence
 )
 m3_player_action_runtime_disable_handoff_failure_evidence = (
     smoke_module.m3_player_action_runtime_disable_handoff_failure_evidence
@@ -1006,6 +1016,126 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 m3_rust_player_action_durable_cross_target_commit=True,
                 m3_rust_player_action_durable_crash_recovery=True,
             )
+
+    def test_ungated_startup_authority_uses_the_dedicated_runtime_profile(self):
+        modes = selected_smoke_modes(m3_rust_player_action_durable_cross_target_commit=True)
+        self.assertEqual(
+            (
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_PREPARE_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            ),
+            modes,
+        )
+        self.assertEqual(
+            smoke_module.M3_STARTUP_AUTHORITY_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                disabled_authority_startup=True,
+            ),
+        )
+        self.assertEqual(
+            smoke_module.M3_STARTUP_AUTHORITY_REJECTION_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                m3_startup_preflight_rejection=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "startup preflight rejection requires the isolated reload"):
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                m3_startup_preflight_rejection=True,
+            )
+        self.assertEqual(
+            smoke_module.M3_STARTUP_AUTHORITY_REJECTION_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                disabled_authority_startup=True,
+                m3_live_startup_checkpoint_mismatch=True,
+            ),
+        )
+        self.assertTrue(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                corrupt_authority_checkpoint=True,
+            )
+        )
+        self.assertFalse(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                corrupt_authority_checkpoint=True,
+            )
+        )
+        self.assertFalse(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
+        )
+        self.assertFalse(
+            m3_java_world_authority_enabled_for_scenario(
+                True,
+                startup_authority_rejection=True,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_enabled_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                startup_authority_rejection=True,
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "isolated disabled-authority reload"):
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                disabled_authority_startup=True,
+                m3_live_startup_checkpoint_mismatch=True,
+            )
+        self.assertTrue(
+            m3_ungated_authority_startup_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
+        )
+        self.assertFalse(
+            m3_ungated_authority_startup_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+            )
+        )
+        self.assertEqual(
+            (),
+            m3_player_action_reload_client_compression_arguments(True),
+        )
+        self.assertEqual(
+            ("--allow-uncompressed",),
+            m3_player_action_reload_client_compression_arguments(False),
+        )
+        self.assertFalse(
+            m3_rust_world_time_enabled_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                disabled_authority_startup=True,
+            )
+        )
+        self.assertFalse(
+            m3_java_world_authority_enabled_for_scenario(
+                True,
+                disabled_authority_startup=True,
+            )
+        )
+        self.assertTrue(
+            m3_java_world_authority_enabled_for_scenario(
+                True,
+                disabled_authority_startup=False,
+            )
+        )
+        self.assertTrue(
+            m3_rust_world_time_enabled_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                disabled_authority_startup=True,
+            )
+        )
 
     def test_durable_player_action_crash_recovery_selects_both_exact_world_sequences(self):
         modes = selected_smoke_modes(m3_rust_player_action_durable_crash_recovery=True)
@@ -3027,6 +3157,115 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 expected_position=position,
                 java_world_authority_without_rust_time=True,
             )
+
+    def test_ungated_startup_handoff_requires_identity_preflight_and_client_updates(self):
+        position = (-2, 69, 9)
+        lines = [
+            "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_VALIDATED before_world_load=true "
+            "world_id=00000000-0000-0000-0000-000000000001 checkpoint_preflight=true",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_PROFILE startup_authority=true tick_gate=false "
+            "java_world_authority=false rust_world_time=false durable_player_action=false",
+            "RS_FABRIC_M3_WORLD_AUTHORITY_JAVA_FALLBACK revision=2 "
+            "reason=durable-player-action-disabled-at-startup participant_readback=true "
+            "rust_map_invalidated=true before_write=true",
+            "RS_FABRIC_M3_UNGATED_JAVA_OWNER_BASELINE_VERIFIED revision=2 "
+            "live_receipt_match=true rust_baseline_restore=skipped tick_gate=false",
+            "RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLED_AUTHORITY_HANDOFF revision=2 "
+            "position=-2,69,9 block=minecraft:stone state_id=1 durable_property=false "
+            "guard_installed=false participant_owner=java rust_checkpoint_transferred=true "
+            "setter_result=true region_force=deferred-to-shutdown region_readback=external-post-shutdown",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_CLIENT_UPDATES revision=2 primary=-3,69,9 "
+            "primary_block=minecraft:air primary_state_id=0 cross_target=-2,69,9 "
+            "cross_block=minecraft:stone cross_state_id=1 participant_owner=java checkpoint_empty=true "
+            "rust_cells=0 exact_player=true player_uuid=00000000-0000-0000-0000-000000000002",
+        ]
+        self.assertEqual(
+            (position, 1),
+            m3_player_action_startup_disable_handoff_evidence(
+                lines,
+                expected_position=position,
+                ungated_authority_startup=True,
+            ),
+        )
+
+        reordered = list(lines)
+        reordered[0], reordered[1] = reordered[1], reordered[0]
+        with self.assertRaisesRegex(AssertionError, "did not preflight identity"):
+            m3_player_action_startup_disable_handoff_evidence(
+                reordered,
+                expected_position=position,
+                ungated_authority_startup=True,
+            )
+        with self.assertRaisesRegex(AssertionError, "did not preflight identity"):
+            m3_player_action_startup_disable_handoff_evidence(
+                lines[:3],
+                expected_position=position,
+                ungated_authority_startup=True,
+            )
+
+    def test_ungated_startup_completion_requires_zero_dispatch_compressed_client_and_saved_stop(self):
+        identity = 1747076216
+        lines = [
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_PROFILE startup_authority=true tick_gate=false "
+            "java_world_authority=false rust_world_time=false durable_player_action=false",
+            f"RS_FABRIC_M3_STARTUP_AUTHORITY_READY runtime_ticks=60 rust_event_dispatches=0 identity={identity}",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_CLIENT_UPDATES revision=2 primary=-3,69,9 "
+            "primary_block=minecraft:air primary_state_id=0 cross_target=-2,69,9 "
+            "cross_block=minecraft:stone cross_state_id=1 participant_owner=java checkpoint_empty=true "
+            "rust_cells=0 exact_player=true player_uuid=00000000-0000-0000-0000-000000000002",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_STOP_REQUESTED tick_gate=false",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+            "RS_FABRIC_PHASE4_STOP_REFERENCES_RELEASED server=true server_thread=true "
+            "rust_dispatcher=false java_materializer=false",
+            "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_OBSERVATION_FLUSH_REQUESTED",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_OBSERVATION_FLUSHED",
+            "RS_FABRIC_M3_STARTUP_AUTHORITY_COMPLETE mode=ungated-java tick_gate=false "
+            f"server_stopped=true identity={identity}",
+        ]
+        client_output = "\n".join(
+            (
+                "LOGIN_AND_CHUNKS_OK login_success=1 game_join=1 chunk_data=77 spawn_y=82 "
+                "spawn=(-1.5, 82.0, 26.5) compression=1/compressed_packets=120 keepalive=1",
+                "BLOCK_UPDATE_RECEIVED position=(-3, 69, 9) packet_id=10 state_id=0 observations=1 "
+                "packet_ids=10 state_ids=0",
+                "BLOCK_UPDATE_RECEIVED position=(-2, 69, 9) packet_id=10 state_id=1 observations=1 "
+                "packet_ids=10 state_ids=1",
+            )
+        )
+        self.assertEqual(
+            (60, 77, 120, "00000000-0000-0000-0000-000000000002"),
+            m3_ungated_authority_startup_completion_evidence(lines, client_output),
+        )
+
+        dispatched = list(lines)
+        dispatched[1] = dispatched[1].replace("rust_event_dispatches=0", "rust_event_dispatches=1")
+        with self.assertRaisesRegex(AssertionError, "zero-dispatch readiness"):
+            m3_ungated_authority_startup_completion_evidence(dispatched, client_output)
+
+        uncompressed = client_output.replace("compression=1/compressed_packets=120", "compression=0/compressed_packets=0")
+        with self.assertRaisesRegex(AssertionError, "compressed Protocol 763 login"):
+            m3_ungated_authority_startup_completion_evidence(lines, uncompressed)
+
+        missing_completion = lines[:-1]
+        with self.assertRaisesRegex(AssertionError, "orderly stop lifecycle"):
+            m3_ungated_authority_startup_completion_evidence(missing_completion, client_output)
+
+        missing_save = lines.copy()
+        missing_save[4] = "ThreadedAnvilChunkStorage: All chunks are saved"
+        with self.assertRaisesRegex(AssertionError, "save the world"):
+            m3_ungated_authority_startup_completion_evidence(missing_save, client_output)
+
+        missing_flush = [
+            line for line in lines
+            if line != "RS_FABRIC_M3_STARTUP_AUTHORITY_OBSERVATION_FLUSHED"
+        ]
+        with self.assertRaisesRegex(AssertionError, "explicit post-Mixin evidence flush"):
+            m3_ungated_authority_startup_completion_evidence(missing_flush, client_output)
+
+        tick_gated = [*lines, "RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-tick-gate rust_grants=60"]
+        with self.assertRaisesRegex(AssertionError, "zero-dispatch readiness"):
+            m3_ungated_authority_startup_completion_evidence(tick_gated, client_output)
 
     def test_runtime_disable_handoff_failure_evidence_requires_on_and_off_thread_rejection(self):
         position = (-2, 69, 9)

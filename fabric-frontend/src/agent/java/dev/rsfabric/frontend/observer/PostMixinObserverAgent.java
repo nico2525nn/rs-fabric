@@ -1719,6 +1719,20 @@ public final class PostMixinObserverAgent {
         if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
             throw new IllegalStateException("M3 observation flush is unavailable outside the isolated M3 fixture");
         }
+        flushPostMixinObservation();
+    }
+
+    /** Flushes the post-Mixin snapshot for an ungated M3 startup after normal server stop. */
+    public static void flushM3StartupAuthorityObservation() {
+        if (!Boolean.getBoolean("rsfabric.m3.startupAuthority")
+                || Boolean.getBoolean("rsfabric.m3.tickGate")) {
+            throw new IllegalStateException(
+                    "M3 startup observation flush requires the isolated ungated startup-authority fixture");
+        }
+        flushPostMixinObservation();
+    }
+
+    private static void flushPostMixinObservation() {
         Path output = activeObservationReport;
         PostMixinClassFileTransformer transformer = activePostMixinTransformer;
         if (output == null || transformer == null) {
