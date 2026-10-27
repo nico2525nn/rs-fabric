@@ -17,6 +17,7 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
     private static final String INTERMEDIATE_AIR_PROPERTY =
             "rsfabric.m3.crashAfterFabricIntermediateAirRegionWrite";
     private static final AtomicInteger ACKNOWLEDGED_TICKS = new AtomicInteger();
+    private static final AtomicBoolean READY_REPORTED = new AtomicBoolean();
     private static final AtomicBoolean SAVE_STARTED = new AtomicBoolean();
     private static final ThreadLocal<IntermediateAirChunkSavePermit> INTERMEDIATE_AIR_SAVE_PERMIT =
             new ThreadLocal<>();
@@ -36,7 +37,7 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
 
     private M3ChunkSerializerRegionWriteCrashProbe() {}
 
-    public static void afterAcknowledgedTick(MinecraftServer server) {
+    public static void recordAcknowledgedTick(MinecraftServer server) {
         if (!Boolean.getBoolean(PROPERTY)) {
             return;
         }
@@ -46,6 +47,22 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
             System.out.println(
                     "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_WAITING acknowledged_ticks="
                             + acknowledged + " required_ticks=" + requiredTicks);
+            return;
+        }
+        if (server == null || !server.isOnThread()) {
+            fail("completed-write-crash-probe-not-on-server-thread");
+            return;
+        }
+        if (READY_REPORTED.compareAndSet(false, true)) {
+            System.out.println(
+                    "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks="
+                            + acknowledged + " required_ticks=" + requiredTicks);
+        }
+    }
+
+    /** Runs after the chunk-save fence is released and before the ordinary post-ACK save replay. */
+    public static void crashPendingCommitBeforePostCommitSave(MinecraftServer server) {
+        if (!Boolean.getBoolean(PROPERTY) || !READY_REPORTED.get()) {
             return;
         }
         if (server == null || !server.isOnThread()) {
@@ -64,9 +81,6 @@ public final class M3ChunkSerializerRegionWriteCrashProbe {
                 || !chunk.needsSaving()) {
             return;
         }
-        System.out.println(
-                "RS_FABRIC_M3_REGION_WRITE_CRASH_PROBE_READY acknowledged_ticks="
-                        + acknowledged + " required_ticks=" + requiredTicks);
         if (!SAVE_STARTED.compareAndSet(false, true)) {
             return;
         }

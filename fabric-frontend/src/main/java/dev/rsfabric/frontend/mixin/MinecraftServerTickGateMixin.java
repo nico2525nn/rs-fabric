@@ -129,6 +129,10 @@ public abstract class MinecraftServerTickGateMixin {
             stop(false);
             return;
         }
+        // Arm after each Rust ACK so the fixture cannot target startup writes before its required
+        // grace ticks. It performs its forced save inside the replay callback after chunk holds
+        // have been released, but before the ordinary post-ACK save promotes a durable receipt.
+        M3ChunkSerializerRegionWriteCrashProbe.recordAcknowledgedTick(server);
         boolean postCommitAccepted = M3AcknowledgedTickPostCommit.finish(
                 server,
                 sequence,
@@ -136,6 +140,7 @@ public abstract class MinecraftServerTickGateMixin {
                 () -> M3PlayerSessionBridge.admitM3PostCommitPersistenceRelease(server, sequence),
                 () -> M3PlayerSessionBridge.admitM3DeferredPersistenceReplayStart(server, sequence),
                 () -> {
+                    M3ChunkSerializerRegionWriteCrashProbe.crashPendingCommitBeforePostCommitSave(server);
                     // Replay explicit player saves while their retained objects are available,
                     // then run vanilla removal only after ACK so mounted-player NBT is captured
                     // before remove() dismounts the player and unloads the vehicle tree.
@@ -173,12 +178,13 @@ public abstract class MinecraftServerTickGateMixin {
                                 vehicleId);
                     }
                     playerManager.saveAllPlayerData();
-                    boolean durableSequentialPlayerAction = Boolean.getBoolean(
-                            "rsfabric.m3.playerActionCrossTargetProbe");
-                    if (!server.saveAll(true, durableSequentialPlayerAction, false)) {
+                    boolean requiresDurablePlayerActionFlush =
+                            M3PlayerSessionBridge.durablePlayerActionOutboundPending(server)
+                                    || Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
+                    if (!server.saveAll(true, requiresDurablePlayerActionFlush, false)) {
                         System.err.println(
                                 "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY reason=server-save-returned-false "
-                                        + "flush=" + durableSequentialPlayerAction);
+                                        + "flush=" + requiresDurablePlayerActionFlush);
                     }
                 },
                 () -> M3DeferredChunkUnloads.retryAll(server));
@@ -204,7 +210,6 @@ public abstract class MinecraftServerTickGateMixin {
         }
         M3ChunkSerializerFailureProbe.afterAcknowledgedTick(server);
         M3ChunkSerializerQueuedCrashProbe.afterAcknowledgedTick(server);
-        M3ChunkSerializerRegionWriteCrashProbe.afterAcknowledgedTick(server);
     }
 
     @Unique

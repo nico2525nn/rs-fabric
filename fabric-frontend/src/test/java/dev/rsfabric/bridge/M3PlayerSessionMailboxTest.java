@@ -116,6 +116,7 @@ final class M3PlayerSessionMailboxTest {
 
         M3PlayerSessionMailbox byteBoundMailbox = new M3PlayerSessionMailbox();
         assertTrue(byteBoundMailbox.open(1, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(byteBoundMailbox.beginDurableOutboundGate(1, 1));
         byte[] maximumFrame = frameAtLimit();
         for (int index = 0; index < 8; index++) {
             assertTrue(byteBoundMailbox.offerOutbound(1, maximumFrame));
@@ -141,6 +142,94 @@ final class M3PlayerSessionMailboxTest {
         assertEquals(1500L * packetFrame.length, mailbox.outboundBytes());
         assertTrue(mailbox.outboundBytes() < M3PlayerSessionMailbox.MAX_OUTBOUND_QUEUED_BYTES);
         assertNull(mailbox.failure(1));
+    }
+
+    @Test
+    void durableOutboundGateHoldsAndThenReleasesTheExactFifoSuffix() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] beforeGate = {2, 0, 1};
+        byte[] firstGated = {2, 0, 2};
+        byte[] secondGated = {2, 0, 3};
+        byte[] afterReceipt = {2, 0, 4};
+
+        assertTrue(mailbox.open(7, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.offerOutbound(7, beforeGate));
+        assertTrue(mailbox.beginDurableOutboundGate(7, 41));
+        assertTrue(mailbox.offerOutbound(7, firstGated));
+        assertTrue(mailbox.offerOutbound(7, secondGated));
+
+        assertArrayEquals(beforeGate, mailbox.pollOutbound(7));
+        assertNull(mailbox.pollOutbound(7), "the first gated packet must stop the FIFO drain");
+        assertEquals(2, mailbox.outboundFrames());
+        assertEquals(firstGated.length + secondGated.length, mailbox.outboundBytes());
+
+        assertTrue(mailbox.releaseDurableOutboundGate(7, 41));
+        assertTrue(mailbox.releaseDurableOutboundGate(7, 41), "the exact receipt may be delivered idempotently");
+        assertArrayEquals(firstGated, mailbox.pollOutbound(7));
+        assertArrayEquals(secondGated, mailbox.pollOutbound(7));
+
+        assertTrue(mailbox.offerOutbound(7, afterReceipt));
+        assertArrayEquals(afterReceipt, mailbox.pollOutbound(7));
+        assertNull(mailbox.pollOutbound(7));
+        assertNull(mailbox.failure(7));
+        assertEquals(0, mailbox.outboundFrames());
+        assertEquals(0, mailbox.outboundBytes());
+    }
+
+    @Test
+    void durableOutboundGateRejectsWrongReceiptAndClearsQueuedPackets() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] frame = {2, 0, 1};
+
+        assertTrue(mailbox.open(8, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(8, 42));
+        assertTrue(mailbox.offerOutbound(8, frame));
+
+        assertFalse(mailbox.releaseDurableOutboundGate(8, 43));
+        assertTrue(mailbox.failure(8).startsWith("durable player-action outbound gate release"));
+        assertNull(mailbox.pollOutbound(8));
+        assertEquals(0, mailbox.outboundFrames());
+        assertEquals(0, mailbox.outboundBytes());
+        assertFalse(mailbox.releaseDurableOutboundGate(8, 42));
+    }
+
+    @Test
+    void durableOutboundGateIsSessionScopedAcrossCloseAndReopen() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] frame = {2, 0, 1};
+
+        assertTrue(mailbox.open(9, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(9, 900));
+        assertTrue(mailbox.offerOutbound(9, frame));
+        assertNull(mailbox.pollOutbound(9));
+        assertTrue(mailbox.requestClose(9));
+        mailbox.finishClose(9, 0);
+
+        assertTrue(mailbox.open(10, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(10, 1), "a new generation has an independent tick sequence");
+        assertTrue(mailbox.offerOutbound(10, frame));
+        assertEquals(1, mailbox.outboundFrames());
+        assertNull(mailbox.pollOutbound(10));
+        assertTrue(mailbox.releaseDurableOutboundGate(10, 1));
+        assertArrayEquals(frame, mailbox.pollOutbound(10));
+        assertNull(mailbox.failure(10));
+    }
+
+    @Test
+    void durableOutboundGateUsesTheExistingQueueCapacity() {
+        M3PlayerSessionMailbox mailbox = new M3PlayerSessionMailbox();
+        byte[] frame = {1, 0};
+
+        assertTrue(mailbox.open(11, PLAYER_UUID, "Player", "[]", "127.0.0.1"));
+        assertTrue(mailbox.beginDurableOutboundGate(11, 1));
+        for (int index = 0; index < M3PlayerSessionMailbox.MAX_OUTBOUND_QUEUED_FRAMES; index++) {
+            assertTrue(mailbox.offerOutbound(11, frame), "gated frame " + index);
+        }
+        assertEquals(M3PlayerSessionMailbox.MAX_OUTBOUND_QUEUED_FRAMES, mailbox.outboundFrames());
+        assertFalse(mailbox.offerOutbound(11, frame));
+        assertTrue(mailbox.failure(11).startsWith("Java-to-Rust player-session queue capacity exceeded"));
+        assertEquals(0, mailbox.outboundFrames());
+        assertEquals(0, mailbox.outboundBytes());
     }
 
     @Test

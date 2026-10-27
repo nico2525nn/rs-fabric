@@ -47,6 +47,7 @@ raise_cleanup_errors = smoke_module.raise_cleanup_errors
 MultipleCleanupActionsFailed = smoke_module.MultipleCleanupActionsFailed
 m3_disconnect_root_vehicle_restore_matches = smoke_module.m3_disconnect_root_vehicle_restore_matches
 m3_region_write_crash_evidence_matches = smoke_module.m3_region_write_crash_evidence_matches
+m3_should_validate_generic_region_write_crash = smoke_module.m3_should_validate_generic_region_write_crash
 server_properties = smoke_module.server_properties
 validate_m3_world_time_failure_reload_server_properties = (
     smoke_module.validate_m3_world_time_failure_reload_server_properties
@@ -2306,6 +2307,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             f"before_vanilla_write=true digest={digest}",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=41 "
+            "operation_sequence=7 generation=1 position=-206,80,388",
             "RS_FABRIC_M3_RUST_WORLD_MUTATION_COMMITTED sequence=41 operation_sequence=7 "
             "idempotency_key=00000000-0000-0000-0000-000000000003 "
             "world_id=00000000-0000-0000-0000-000000000001 "
@@ -3350,6 +3353,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "participant_readback=true "
             "file_force=true directory_force=true chunk_save_held_until_ack=true "
             "before_vanilla_write=true digest=" + "a" * 64,
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=41 "
+            "operation_sequence=7 generation=1 position=-206,80,388",
             "RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED generation=1 operation_sequence=7 "
             "idempotency_key=00000000-0000-0000-0000-000000000003 dimension=minecraft:overworld "
             "position=BlockPos{x=-206, y=80, z=388} before=minecraft:glass before_state_id=95 after=minecraft:air "
@@ -3378,6 +3383,8 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "region_file_force=true region_directory_force=true flush_participant_file_force=true "
             "flush_participant_directory_force=true flush_region_file_force=true "
             "flush_region_directory_force=true chunk_clean_at_region_save=true digest=" + "a" * 64 + " durable=true",
+            "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=41 "
+            "operation_sequence=7 generation=1 position=-206,80,388 durable_receipt=true",
             "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED revision=1 chunk_x=-13 chunk_z=24 "
             "region_worker_complete=true region_file_force=true region_directory_force=true "
             "participant_file_force=true participant_directory_force=true participant_readback=true "
@@ -3386,6 +3393,37 @@ class SmokeModeSelectionTest(unittest.TestCase):
             "file_force=true directory_force=true digest=" + "a" * 64,
         ]
         self.assertEqual((41, 1, "a" * 64), m3_player_action_durable_commit_evidence(lines))
+        with self.assertRaisesRegex(AssertionError, "one receipt and one packet gate release"):
+            m3_player_action_durable_commit_evidence([
+                line for line in lines
+                if not line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+            ])
+        reordered_gate_release = list(lines)
+        gate_release = next(
+            line for line in reordered_gate_release
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+        )
+        reordered_gate_release.remove(gate_release)
+        durable_receipt_index = next(
+            index for index, line in enumerate(reordered_gate_release)
+            if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
+        )
+        reordered_gate_release.insert(durable_receipt_index, gate_release)
+        with self.assertRaisesRegex(AssertionError, "outside its exact receipt order"):
+            m3_player_action_durable_commit_evidence(reordered_gate_release)
+        gate_armed_after_write = list(lines)
+        gate_armed = next(
+            line for line in gate_armed_after_write
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED ")
+        )
+        gate_armed_after_write.remove(gate_armed)
+        write_index = next(
+            index for index, line in enumerate(gate_armed_after_write)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_WORLD_WRITE_AUTHORIZED ")
+        )
+        gate_armed_after_write.insert(write_index + 1, gate_armed)
+        with self.assertRaisesRegex(AssertionError, "armed after its world write"):
+            m3_player_action_durable_commit_evidence(gate_armed_after_write)
         self.assertEqual(
             (41, 1, "a" * 64),
             m3_player_action_durable_commit_evidence([line + "\r\n" for line in lines]),
@@ -3521,6 +3559,19 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 reordered_sequence_lines,
                 ((-206, 80, 388), (-205, 80, 388)),
             )
+        start_before_gate_release = list(sequence_lines)
+        start_before_gate_release.remove(secondary_start)
+        first_gate_release = next(
+            index for index, line in enumerate(start_before_gate_release)
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ")
+            and "tick_sequence=41 " in line
+        )
+        start_before_gate_release.insert(first_gate_release, secondary_start)
+        with self.assertRaisesRegex(AssertionError, "packet gate must release before the next target START"):
+            m3_player_action_durable_commit_sequence_evidence(
+                start_before_gate_release,
+                ((-206, 80, 388), (-205, 80, 388)),
+            )
         with self.assertRaisesRegex(AssertionError, "strictly ordered"):
             m3_player_action_durable_commit_sequence_evidence(
                 sequence_lines,
@@ -3542,7 +3593,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 and "position=-205,80,388" in line
             )
         ]
-        with self.assertRaisesRegex(AssertionError, "post-flush"):
+        with self.assertRaisesRegex(AssertionError, "one receipt and one packet gate release"):
             m3_player_action_durable_commit_sequence_evidence(
                 missing_second_receipt,
                 ((-206, 80, 388), (-205, 80, 388)),
@@ -3575,7 +3626,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
             line for line in lines if line.startswith("RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ")
         )
         duplicate = lines + [duplicate_receipt]
-        with self.assertRaisesRegex(AssertionError, "exact post-flush"):
+        with self.assertRaisesRegex(AssertionError, "one receipt and one packet gate release"):
             m3_player_action_durable_commit_evidence(duplicate)
 
         without_reservation = [
@@ -3737,6 +3788,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
                 "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ",
                 "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
             ))
         ]
         callback_failure_lines.append(
@@ -3775,6 +3827,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "RS_FABRIC_M3_WORLD_COMMIT_DURABLE_ACCEPTED ",
                 "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ",
                 "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
             ))
         ]
         callback_region_crash.extend((
@@ -3816,6 +3869,7 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 "RS_FABRIC_M3_WORLD_DURABLE_RECEIPT ",
                 "RS_FABRIC_M3_WORLD_COMMIT_CHUNK_SAVED ",
                 "RS_FABRIC_M3_REGION_WRITE_FORCED ",
+                "RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED ",
             ))
         ]
         setter_return_lines.append(setter_return_halt)
@@ -5238,6 +5292,14 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 ),
                 76,
             )
+        )
+
+    def test_player_action_region_crashes_use_their_action_specific_validator(self):
+        self.assertTrue(m3_should_validate_generic_region_write_crash(True, None))
+        self.assertFalse(m3_should_validate_generic_region_write_crash(False, None))
+        self.assertFalse(m3_should_validate_generic_region_write_crash(True, "region-write-crash"))
+        self.assertFalse(
+            m3_should_validate_generic_region_write_crash(True, "callback-region-write-crash")
         )
 
     def test_m3_success_and_denial_are_isolated_scenarios(self):
