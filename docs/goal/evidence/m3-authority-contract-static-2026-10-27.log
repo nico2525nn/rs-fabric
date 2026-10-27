@@ -7,6 +7,6 @@ authority table: PASS (6 columns)
 Mermaid sequence fence: PASS
 source-order packet relay / tick-return / durable-receipt checks: PASS
 PLAN.md and PLAN2.md / MASTER_PLAN.md recorded identities: PASS
-current PR base/branch/worktree/recovery pointers: PASS
+local Git base/branch/worktree and status recovery pointers: PASS
 working, staged, and PR diff whitespace checks: PASS
 user root PLAN2.md byte identity: PASS

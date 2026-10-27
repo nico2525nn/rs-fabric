@@ -106,9 +106,15 @@ def main() -> None:
     ).read_text(encoding="utf-8")
     admit_start = mixin_source.index("private void rsfabric$admitM3Tick")
     return_start = mixin_source.index("private void rsfabric$acknowledgeM3Tick")
-    return_annotation = mixin_source.rfind('@At("RETURN")', admit_start, return_start)
-    require(return_annotation >= 0, "tick RETURN injection annotation")
-    head_injection = mixin_source[admit_start:return_annotation]
+    head_injection_start = mixin_source.rfind("@Inject(", 0, admit_start)
+    return_injection_start = mixin_source.rfind("@Inject(", 0, return_start)
+    require(head_injection_start >= 0, "tick HEAD injection boundary")
+    require(return_injection_start > head_injection_start, "tick RETURN injection boundary")
+    head_annotation = mixin_source[head_injection_start:admit_start]
+    return_annotation = mixin_source[return_injection_start:return_start]
+    require('@At("HEAD")' in head_annotation, "tick HEAD injection annotation")
+    require('@At("RETURN")' in return_annotation, "tick RETURN injection annotation")
+    head_injection = mixin_source[admit_start:return_injection_start]
     return_injection = mixin_source[return_start:]
     require("M3PlayerSessionBridge.serverTick(" in head_injection, "tick HEAD player bridge")
     require_ordered(
@@ -123,9 +129,11 @@ def main() -> None:
 
     transport_source = (ROOT / "runtime-rust/src/m3_player_transport.rs").read_text(encoding="utf-8")
     transfer_call = "transfer_java_packets_to_rust(app, runtime)?;"
-    transfer_call_index = transport_source.index(transfer_call)
     ack_read = "let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;"
-    ack_read_index = transport_source.index(ack_read, transfer_call_index)
+    require(transport_source.count(transfer_call) == 1, "unique Rust Java-frame transfer call")
+    require(transport_source.count(ack_read) == 1, "unique Rust acknowledged-count read")
+    transfer_call_index = transport_source.index(transfer_call)
+    ack_read_index = transport_source.index(ack_read)
     require(transfer_call_index < ack_read_index, "Rust transfer precedes acknowledgment-count read")
     transfer_start = transport_source.index("fn transfer_java_packets_to_rust(")
     transfer_end = transport_source.find("\nfn ", transfer_start + 1)
@@ -147,8 +155,15 @@ def main() -> None:
     durable_body = persistence_source[durable_start:durable_end]
     require_ordered(
         durable_body,
-        ("forceWorldCommitArtifactsAfterFlush(", '"recordM3WorldDurableReceipt"'),
-        "durable receipt after forced flush/readback",
+        (
+            "forceWorldCommitArtifactsAfterFlush(",
+            "participant.forcedFlushParticipantReceipt",
+            "participant.forcedFlushRegionReceipt",
+            "M3WorldCommitPersistentState persisted = readPersistedState(server)",
+            "hasExactCommittedReceipt(persisted, expected)",
+            '"recordM3WorldDurableReceipt"',
+        ),
+        "durable receipt after forced flush and exact persisted readback",
     )
 
     plan_hashes = evidence["architecture_sources"]
@@ -167,6 +182,20 @@ def main() -> None:
             "external PLAN2.md byte identity",
         )
     base = evidence["base_commit"]
+    actual_branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    actual_worktree = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], cwd=ROOT, check=True, capture_output=True, text=True
+        ).stdout.strip()
+    ).resolve()
+    actual_base = subprocess.run(
+        ["git", "rev-parse", "origin/main"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    require(actual_branch == evidence["branch"], "current Git branch")
+    require(actual_worktree == Path(evidence["worktree"]).resolve(), "current Git worktree")
+    require(actual_base == base, "candidate base matches fetched origin/main")
     status = (ROOT / "docs/goal/STATUS.md").read_text(encoding="utf-8")
     require(f"on `{evidence['branch']}`" in status, "current status branch")
     require(f"at `{evidence['worktree']}`" in status, "current status worktree")
@@ -195,7 +224,7 @@ def main() -> None:
     print("Mermaid sequence fence: PASS")
     print("source-order packet relay / tick-return / durable-receipt checks: PASS")
     print("PLAN.md and PLAN2.md / MASTER_PLAN.md recorded identities: PASS")
-    print("current PR base/branch/worktree/recovery pointers: PASS")
+    print("local Git base/branch/worktree and status recovery pointers: PASS")
     print("working, staged, and PR diff whitespace checks: PASS")
     if user_plan2:
         print("user root PLAN2.md byte identity: PASS")
