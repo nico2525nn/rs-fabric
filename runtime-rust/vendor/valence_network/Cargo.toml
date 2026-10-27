@@ -1,0 +1,40 @@
+[package]
+name = "valence_network"
+version = "0.2.0-alpha.1+mc.1.20.1"
+edition = "2021"
+description = "Login and socket code for Valence"
+documentation = "https://docs.rs/valence_network/"
+repository = "https://github.com/valence-rs/valence"
+readme = "README.md"
+license = "MIT"
+
+[dependencies]
+anyhow = { version = "1.0.89", features = ["backtrace"] }
+async-trait = "0.1.82"
+base64 = "0.22.1"
+bevy_app = { version = "0.14.2", default-features = false }
+bevy_ecs = { version = "0.14.2", default-features = false, features = ["multi_threaded"] }
+bytes = "1.7.1"
+flume = "0.11.0"
+hmac = "0.12.1"
+md-5 = "0.10.6"
+num-bigint = "0.4.6"
+rand = "0.8.5"
+reqwest = { version = "0.12.7", default-features = false, features = ["rustls-tls", "json"] }
+rsa = "0.9.6"
+rsa-der = "0.3.0"
+serde = { version = "1.0.210", features = ["derive"] }
+serde_json = "1.0.128"
+sha1 = "0.10.6"
+sha2 = "0.10.8"
+thiserror = "1.0.63"
+tokio = { version = "1.40.0", features = ["full"] }
+tracing = "0.1.40"
+uuid = "1.10.0"
+valence_lang = { version = "0.2.0-alpha.1", git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47ae109c848a431756d5d7c0207c05ed", package = "valence_lang" }
+valence_protocol = { version = "0.2.0-alpha.1", git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47ae109c848a431756d5d7c0207c05ed", package = "valence_protocol", features = ["encryption", "compression"] }
+valence_server = { version = "0.2.0-alpha.1", git = "https://github.com/valence-rs/valence.git", rev = "c4177cab47ae109c848a431756d5d7c0207c05ed", package = "valence_server" }
+
+[workspace]
+members = ["."]
+resolver = "2"

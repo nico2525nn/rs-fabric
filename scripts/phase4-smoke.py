@@ -3028,6 +3028,14 @@ def m3_player_action_persistence_java_evidence(lines, phase, expected_result_blo
     return (x, y, z), state_id, player_uuid
 
 
+def m3_require_player_uuid_continuity(seed_player_uuid, reload_player_uuid):
+    if seed_player_uuid != reload_player_uuid:
+        raise AssertionError(
+            "M3 player UUID changed across action-persistence restart: "
+            f"seed={seed_player_uuid} reload={reload_player_uuid}"
+        )
+
+
 def m3_player_action_cross_target_evidence(lines, phase, expected_reload_block="minecraft:air"):
     if phase not in ("seed", "reload"):
         raise ValueError(f"unsupported M3 cross-target player-action phase: {phase}")
@@ -14790,11 +14798,10 @@ def launch_scenario(
                 raise AssertionError("M3 action-persistence reload lost its exact Protocol 763 block state")
             if identity_digest != action_persistence_manifest_data["world_identity_sha256"]:
                 raise AssertionError("M3 world identity changed while reloading the action-persisted state")
-            if (
-                not disabled_authority_startup
-                and m3_player_action_persistence_player_uuid != action_persistence_manifest_data["player_uuid"]
-            ):
-                raise AssertionError("M3 Rust-bound player UUID changed across action-persistence restart")
+            m3_require_player_uuid_continuity(
+                action_persistence_manifest_data["player_uuid"],
+                m3_player_action_persistence_player_uuid,
+            )
             participant_resolution = "not-applicable"
             participant_digest = "not-applicable"
             if m3_player_action_durable_crash_phase in (

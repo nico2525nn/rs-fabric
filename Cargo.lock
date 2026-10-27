@@ -2731,7 +2731,6 @@ dependencies = [
 [[package]]
 name = "valence_network"
 version = "0.2.0-alpha.1+mc.1.20.1"
-source = "git+https://github.com/valence-rs/valence.git?rev=c4177cab47ae109c848a431756d5d7c0207c05ed#c4177cab47ae109c848a431756d5d7c0207c05ed"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2741,6 +2740,7 @@ dependencies = [
  "bytes",
  "flume",
  "hmac",
+ "md-5",
  "num-bigint",
  "rand 0.8.8",
  "reqwest",
