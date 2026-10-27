@@ -1,6 +1,6 @@
 {
   "schema": "rs-fabric.goal.pr-merge.v1",
-  "recordedAtUtc": "2026-10-27T18:22:30Z",
+  "recordedAtUtc": "2026-10-27T18:25:16Z",
   "repository": {
     "name": "nico2525nn/rs-fabric",
     "visibility": "private"
@@ -74,7 +74,14 @@
       "commitStatusCount": 0
     }
   },
+  "goal": {
+    "status": "active",
+    "currentMilestone": "M3",
+    "blockerB_M3": "open",
+    "M4toM12": "unproven"
+  },
   "cleanup": {
+    "measuredAtUtc": "2026-10-27T18:25:16Z",
     "removedWorktree": "/home/nico/dev/rs-fabric-m3-chunk-state-reconnect",
     "removedLocalBranch": "goal/m3-chunk-state-reconnect",
     "removedRemoteBranch": "goal/m3-chunk-state-reconnect",
@@ -93,16 +100,10 @@
       "unrelated dirty Phase 8/POC worktrees",
       "Pumpkin reference worktree"
     ],
-    "freeBytesAfterCleanup": 22628421632,
-    "tmpOrExternalStorageUsed": false,
+    "freeBytesAfterCleanup": 22587392000,
     "registeredWorktreesAfterFeatureCleanup": 14,
     "staleWorktreeEntries": 0,
-    "rootMainBehindOriginMain": 19
-  },
-  "goal": {
-    "status": "active",
-    "currentMilestone": "M3",
-    "blockerB_M3": "open",
-    "M4toM12": "unproven"
+    "rootMainBehindOriginMain": 19,
+    "tmpOrExternalStorageUsed": false
   }
 }
