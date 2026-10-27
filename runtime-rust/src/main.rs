@@ -516,6 +516,7 @@ fn start_optional_java_runtime(
             Ok("phase8-guard") => Phase4SmokeMode::Phase8RuntimeGuard,
             Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
             Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
+            Ok("m3-startup-authority") => Phase4SmokeMode::M3StartupAuthority,
             Ok("m3-rust-world-time") => Phase4SmokeMode::M3RustWorldTime,
             Ok("m3-rust-world-time-finish-failure") => {
                 Phase4SmokeMode::M3RustWorldTimeFinishFailure
@@ -523,7 +524,7 @@ fn start_optional_java_runtime(
             Ok("m3-rust-player-session") => Phase4SmokeMode::M3RustPlayerSession,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, or an M3 player/world-time mode"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, `m3-startup-authority`, or an M3 player/world-time mode"
                 ));
             }
             Err(_) => {
@@ -568,6 +569,7 @@ fn start_optional_java_runtime(
                     phase8_promotion: mode == Phase4SmokeMode::Phase8RuntimeGuard
                         && phase8_promotion_worker,
                     m3_tick_gate: mode.is_m3_tick_gate(),
+                    m3_startup_authority: mode.requires_m3_startup_authority(),
                     m3_java_world_authority,
                     m3_rust_world_time,
                     m3_rust_world_time_state_divergence,
@@ -637,6 +639,7 @@ enum Phase4SmokeMode {
     Phase8RuntimeGuard,
     M3TickGate,
     M3TickGateDeny,
+    M3StartupAuthority,
     M3RustWorldTime,
     M3RustWorldTimeFinishFailure,
     M3RustPlayerSession,
@@ -655,6 +658,7 @@ impl Phase4SmokeMode {
             Self::Phase8RuntimeGuard => "phase8-guard",
             Self::M3TickGate => "m3-tick-gate",
             Self::M3TickGateDeny => "m3-tick-gate-deny",
+            Self::M3StartupAuthority => "m3-startup-authority",
             Self::M3RustWorldTime => "m3-rust-world-time",
             Self::M3RustWorldTimeFinishFailure => "m3-rust-world-time-finish-failure",
             Self::M3RustPlayerSession => "m3-rust-player-session",
@@ -682,6 +686,10 @@ impl Phase4SmokeMode {
                 | Self::M3RustWorldTimeFinishFailure
                 | Self::M3RustPlayerSession
         )
+    }
+
+    fn requires_m3_startup_authority(self) -> bool {
+        self.is_m3_tick_gate() || self == Self::M3StartupAuthority
     }
 
     fn uses_bevy_tick_gate(self) -> bool {
@@ -1194,7 +1202,36 @@ fn drive_phase4_harness(
 
     if started {
         let started_at_tick = *harness.started_at_tick.get_or_insert(clock.tick());
-        if harness.mode == Phase4SmokeMode::Noop && !harness.stop_requested {
+        if harness.mode == Phase4SmokeMode::M3StartupAuthority && !harness.stop_requested {
+            if clock.tick().saturating_sub(started_at_tick) >= 60 {
+                if runtime.phase4_event_dispatches() != 0
+                    || runtime.phase4_server_identity().is_none()
+                {
+                    phase4_smoke_failure(format!(
+                        "ungated M3 startup authority emitted a Rust tick callback or lost its leased server identity: dispatches={} identity={:?}",
+                        runtime.phase4_event_dispatches(),
+                        runtime.phase4_server_identity()
+                    ));
+                }
+                if harness.protocol_gate.is_some() && harness.protocol_ready_at_tick.is_none() {
+                    harness.protocol_ready_at_tick = Some(clock.tick());
+                    println!(
+                        "RS_FABRIC_M3_STARTUP_AUTHORITY_READY runtime_ticks={} rust_event_dispatches=0 identity={}",
+                        clock.tick().saturating_sub(started_at_tick),
+                        runtime.phase4_server_identity().unwrap_or_default()
+                    );
+                }
+                if harness.wait_for_protocol_gate(clock.tick()) {
+                    return;
+                }
+                runtime
+                    .request_fabric_server_stop()
+                    .unwrap_or_else(|error| phase4_smoke_failure(error));
+                harness.stop_requested = true;
+                harness.stop_requested_at_tick = Some(clock.tick());
+                println!("RS_FABRIC_M3_STARTUP_AUTHORITY_STOP_REQUESTED tick_gate=false");
+            }
+        } else if harness.mode == Phase4SmokeMode::Noop && !harness.stop_requested {
             if runtime.phase4_listener_interest() != 0 || runtime.phase4_event_dispatches() != 0 {
                 phase4_smoke_failure("no-op Mod activated a Rust Fabric tick callback".into());
             }
@@ -1727,6 +1764,33 @@ fn drive_phase4_harness(
             phase4_smoke_failure(
                 "M3 Rust player transport must use its isolated event-loop driver".into(),
             );
+        }
+        Phase4SmokeMode::M3StartupAuthority => {
+            if !harness.stop_requested
+                || runtime.phase4_event_dispatches() != 0
+                || runtime.phase4_server_identity().is_none()
+                || !runtime.phase4_server_stopped()
+                || runtime.phase4_failure().is_some()
+            {
+                phase4_smoke_failure(format!(
+                    "ungated M3 startup authority did not stop cleanly after startup reconciliation: stop_requested={} event_dispatches={} identity={:?} server_stopped={} failure={:?}",
+                    harness.stop_requested,
+                    runtime.phase4_event_dispatches(),
+                    runtime.phase4_server_identity(),
+                    runtime.phase4_server_stopped(),
+                    runtime.phase4_failure()
+                ));
+            }
+            println!("RS_FABRIC_M3_STARTUP_AUTHORITY_OBSERVATION_FLUSH_REQUESTED");
+            runtime
+                .flush_m3_startup_authority_observation()
+                .unwrap_or_else(|error| phase4_smoke_failure(error));
+            println!("RS_FABRIC_M3_STARTUP_AUTHORITY_OBSERVATION_FLUSHED");
+            println!(
+                "RS_FABRIC_M3_STARTUP_AUTHORITY_COMPLETE mode=ungated-java tick_gate=false server_stopped=true identity={}",
+                runtime.phase4_server_identity().unwrap_or_default()
+            );
+            app_exit.send(AppExit::Success);
         }
     }
     harness.complete = true;
@@ -2335,6 +2399,9 @@ mod tests {
         assert!(Phase4SmokeMode::M3RustWorldTime.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3RustWorldTimeFinishFailure.uses_bevy_tick_gate());
         assert!(!Phase4SmokeMode::M3RustPlayerSession.uses_bevy_tick_gate());
+        assert!(!Phase4SmokeMode::M3StartupAuthority.is_m3_tick_gate());
+        assert!(!Phase4SmokeMode::M3StartupAuthority.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3StartupAuthority.requires_m3_startup_authority());
     }
 
     #[cfg(feature = "jvm-callback")]

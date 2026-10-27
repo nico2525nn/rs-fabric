@@ -107,6 +107,43 @@ final class FrontendMixinConfigPluginTest {
     }
 
     @Test
+    void ungatedJavaStartupStillCapturesAndQuarantinesM3AuthorityPreflight() {
+        String tickGateProperty = "rsfabric.m3.tickGate";
+        String startupAuthorityProperty = "rsfabric.m3.startupAuthority";
+        String previousTickGateValue = System.getProperty(tickGateProperty);
+        String previousStartupAuthorityValue = System.getProperty(startupAuthorityProperty);
+        FrontendMixinConfigPlugin plugin = new FrontendMixinConfigPlugin();
+        String server = "net.minecraft.server.MinecraftServer";
+        String startupMixin = "dev.rsfabric.frontend.mixin.MinecraftServerStartupAuthorityMixin";
+        String quarantineMixin = "dev.rsfabric.frontend.mixin.MinecraftServerQuarantinedShutdownMixin";
+        String tickGateMixin = "dev.rsfabric.frontend.mixin.MinecraftServerTickGateMixin";
+
+        try {
+            System.clearProperty(tickGateProperty);
+            System.clearProperty(startupAuthorityProperty);
+            assertFalse(plugin.shouldApplyMixin(server, startupMixin));
+            assertFalse(plugin.shouldApplyMixin(server, quarantineMixin));
+
+            System.setProperty(startupAuthorityProperty, "true");
+            assertTrue(plugin.shouldApplyMixin(server, startupMixin));
+            assertTrue(plugin.shouldApplyMixin(server, quarantineMixin));
+            assertFalse(plugin.shouldApplyMixin(server, tickGateMixin));
+        } finally {
+            if (previousTickGateValue == null) {
+                System.clearProperty(tickGateProperty);
+            } else {
+                System.setProperty(tickGateProperty, previousTickGateValue);
+            }
+            if (previousStartupAuthorityValue == null) {
+                System.clearProperty(startupAuthorityProperty);
+            } else {
+                System.setProperty(startupAuthorityProperty, previousStartupAuthorityValue);
+            }
+            plugin.onLoad("dev.rsfabric.frontend.mixin");
+        }
+    }
+
+    @Test
     void m3PlayerActionProbeIsAbsentUnlessItsDedicatedPropertyIsEnabled() {
         String property = "rsfabric.m3.playerInteractionProbe";
         String previousValue = System.getProperty(property);

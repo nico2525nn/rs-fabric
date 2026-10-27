@@ -30,6 +30,9 @@ public final class Phase4EventProbeMod implements ModInitializer {
     private static final String EMBEDDED_HOST_PROPERTY = "rsfabric.phase4.embeddedHost";
     private static final String EVENT_PROPERTY = "rsfabric.phase4.tickProbe";
     private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
+    private static final String M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY =
+            "rsfabric.m3.playerActionStartupDisableHandoffProbe";
     private static final String M3_JAVA_WORLD_AUTHORITY_PROPERTY = "rsfabric.m3.javaWorldAuthority";
     private static final String M3_RUST_WORLD_TIME_PROPERTY = "rsfabric.m3.rustWorldTime";
     private static final String M3_WORLD_TIME_CALLBACK_WRITE_PROBE_PROPERTY =
@@ -77,11 +80,18 @@ public final class Phase4EventProbeMod implements ModInitializer {
             return;
         }
 
-        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)) {
             ServerLifecycleEvents.SERVER_STARTING.register(Phase4EventProbeMod::preflightStartupWorldIdentity);
         }
         ServerLifecycleEvents.SERVER_STARTED.register(Phase4EventProbeMod::captureServer);
         ServerLifecycleEvents.SERVER_STOPPED.register(Phase4EventProbeMod::releaseServer);
+
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
+                && !Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                && Boolean.getBoolean(M3_PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY)) {
+            ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                    M3WorldCommitPersistentState.observeUngatedStartupAuthorityForTest(server, handler.player));
+        }
 
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             ServerTickEvents.START_SERVER_TICK.register(server -> {
@@ -139,6 +149,10 @@ public final class Phase4EventProbeMod implements ModInitializer {
         invokeBridge("serverStarted", new Class<?>[] {Object.class}, server);
         serverCaptured = true;
         M3WorldTimePersistenceProbe.recordLoaded(server);
+        if (Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
+                && !Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
+            M3WorldCommitPersistentState.reconcileDisabledM3AuthorityStartup(server);
+        }
         if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
             M3PlayerSessionBridge.resetPlayerActionProbe();
             M3TickTransactionApplier.reset();
@@ -220,9 +234,7 @@ public final class Phase4EventProbeMod implements ModInitializer {
     }
 
     private static void preflightStartupWorldIdentity(MinecraftServer server) {
-        if (Boolean.getBoolean(M3_TICK_GATE_PROPERTY)) {
-            M3WorldCommitPersistentState.preflightStartupWorldIdentity(server);
-        }
+        M3WorldCommitPersistentState.preflightStartupWorldIdentity(server);
     }
 
     private static void probeRustWorldTimeCallbackWrite(MinecraftServer server) {

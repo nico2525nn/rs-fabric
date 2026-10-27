@@ -206,6 +206,9 @@ final class M3WorldCommitPersistentStateTest {
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(false, true, false));
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, false, false));
         assertFalse(M3WorldCommitPersistentState.shouldReconcileJavaWorldAuthorityStartup(true, true, true));
+        assertTrue(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(true, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(false, false));
+        assertFalse(M3WorldCommitPersistentState.shouldReconcileDisabledM3AuthorityStartup(true, true));
         assertDoesNotThrow(
                 () -> M3WorldCommitPersistentState.requireJavaWorldAuthorityStartupCheckpointMatch(true));
         assertThrows(

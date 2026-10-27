@@ -30,7 +30,9 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtTagSizeTracker;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ThreadedAnvilChunkStorage;
 import net.minecraft.util.WorldSavePath;
@@ -65,6 +67,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     private static final long MAX_PARTICIPANT_FILE_BYTES = 64 * 1024;
     private static final long MAX_PARTICIPANT_NBT_BYTES = 1024 * 1024;
     private static final int MAX_HORIZONTAL_COORDINATE = 29_999_984;
+    private static final String M3_TICK_GATE_PROPERTY = "rsfabric.m3.tickGate";
+    private static final String M3_STARTUP_AUTHORITY_PROPERTY = "rsfabric.m3.startupAuthority";
     private static final String FORCE_FAILURE_INJECTION_ENV = "RS_FABRIC_M3_TEST_INJECT_DURABILITY_FORCE_FAILURE";
     private static final Map<MinecraftServer, Boolean> PREFLIGHTED_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -81,6 +85,10 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             "rsfabric.m3.testSerializerChunkUnloadedMap";
     private static final String PLAYER_ACTION_PERSISTENCE_PROBE_PROPERTY =
             "rsfabric.m3.playerActionPersistenceProbe";
+    private static final String PLAYER_ACTION_PERSISTENCE_POSITION_PROPERTY =
+            "rsfabric.m3.playerActionPersistencePosition";
+    private static final String PLAYER_ACTION_CROSS_TARGET_POSITION_PROPERTY =
+            "rsfabric.m3.playerActionCrossTargetPosition";
     private static final String PLAYER_ACTION_RUNTIME_DISABLE_HANDOFF_PROBE_PROPERTY =
             "rsfabric.m3.playerActionRuntimeDisableHandoffProbe";
     private static final String PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY =
@@ -1193,6 +1201,20 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             if (!state.encodedWorldAuthorityCheckpoint.isEmpty()) {
                 throw new IllegalStateException("M3 Java-owned authority retained a Rust world checkpoint");
             }
+            if (shouldReconcileDisabledM3AuthorityStartup(
+                    Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
+                    Boolean.getBoolean(M3_TICK_GATE_PROPERTY))) {
+                if (state.pendingSnapshot() != null) {
+                    throw new IllegalStateException("M3 ungated Java startup retained an unresolved world receipt");
+                }
+                BlockPos committedPosition = new BlockPos(snapshot.x(), snapshot.y(), snapshot.z());
+                requireLiveWorldMatches(server, committedPosition, snapshot);
+                System.out.printf(
+                        "RS_FABRIC_M3_UNGATED_JAVA_OWNER_BASELINE_VERIFIED revision=%d "
+                                + "live_receipt_match=true rust_baseline_restore=skipped tick_gate=false%n",
+                        snapshot.revision());
+                return;
+            }
             boolean javaOwnedRevisionBaseline = shouldRestoreJavaOwnedWorldCommitBaseline(
                     durablePlayerActionAuthority,
                     Boolean.getBoolean(PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY));
@@ -1384,18 +1406,45 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 Boolean.getBoolean("rsfabric.m3.rustWorldTime"))) {
             throw new IllegalStateException("M3 Java-world authority startup is outside its configured tick mode");
         }
-        restorePlayerActionBaseline(server, true);
+        restorePlayerActionBaseline(server, false);
+    }
+
+    /**
+     * Transfers any persisted M3 Rust-owned cells to Java before the first ungated Java tick.
+     * This is needed when an embedded launch resumes a world without constructing an M3 tick gate.
+     */
+    static void reconcileDisabledM3AuthorityStartup(MinecraftServer server) {
+        requireServerThread(server, "reconcile M3 authority for ungated Java startup");
+        if (!shouldReconcileDisabledM3AuthorityStartup(
+                Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
+                Boolean.getBoolean(M3_TICK_GATE_PROPERTY))) {
+            throw new IllegalStateException("M3 ungated Java startup reconciliation is outside embedded Java mode");
+        }
+        if (Boolean.getBoolean("rsfabric.m3.javaWorldAuthority")
+                || Boolean.getBoolean("rsfabric.m3.rustWorldTime")
+                || Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
+            throw new IllegalStateException("M3 ungated startup test profile must use Java without Rust authority");
+        }
+        System.out.println(
+                "RS_FABRIC_M3_STARTUP_AUTHORITY_PROFILE startup_authority=true tick_gate=false "
+                        + "java_world_authority=false rust_world_time=false durable_player_action=false");
+        restorePlayerActionBaseline(server, false);
+    }
+
+    static boolean shouldReconcileDisabledM3AuthorityStartup(boolean embeddedHostEnabled, boolean tickGateEnabled) {
+        return embeddedHostEnabled && !tickGateEnabled;
     }
 
     static void preflightStartupWorldIdentity(MinecraftServer server) {
         if (server == null) {
             throw new IllegalStateException("M3 startup world identity preflight has no Minecraft server");
         }
-        if (!Boolean.getBoolean("rsfabric.m3.tickGate")) {
-            throw new IllegalStateException("M3 startup world identity preflight requires the tick gate");
+        if (!Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)) {
+            throw new IllegalStateException("M3 startup world identity preflight is not enabled");
         }
         Throwable preflightFailure = null;
         boolean identityMatches = false;
+        String validatedWorldId = null;
         try {
             Object activeWorldId = invokeBridge("m3StartupWorldId", new Class<?>[] {Object.class}, server);
             Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
@@ -1404,6 +1453,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 identityMatches = startupParticipantMatchesActiveWorld(worldId, participant);
                 if (identityMatches) {
                     preflightStartupAuthorityCheckpoint(server, worldId, participant);
+                    validatedWorldId = worldId;
                 }
             }
         } catch (RuntimeException | LinkageError failure) {
@@ -1441,6 +1491,62 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     "M3 persisted startup identity or authority checkpoint failed pre-world-load validation",
                     preflightFailure);
         }
+        System.out.printf(
+                "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_VALIDATED before_world_load=true world_id=%s "
+                        + "checkpoint_preflight=true%n",
+                validatedWorldId);
+    }
+
+    static void observeUngatedStartupAuthorityForTest(MinecraftServer server, ServerPlayerEntity player) {
+        requireServerThread(server, "observe ungated M3 startup authority for the protocol client");
+        if (player == null
+                || player.networkHandler == null
+                || !shouldReconcileDisabledM3AuthorityStartup(
+                        Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
+                        Boolean.getBoolean(M3_TICK_GATE_PROPERTY))
+                || !Boolean.getBoolean(PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY)) {
+            throw new IllegalStateException("M3 ungated startup authority client probe is outside its test profile");
+        }
+        M3WorldCommitPersistentState participant = state(server);
+        ServerWorld world = server.getOverworld();
+        BlockPos primaryPosition = parseConfiguredPositionForTest(
+                PLAYER_ACTION_PERSISTENCE_POSITION_PROPERTY,
+                "M3 primary player-action position");
+        BlockPos crossTargetPosition = parsePlayerActionCrossTargetPositionForTest();
+        if (world == null
+                || player.getWorld() != world
+                || participant.committedAuthorityOwner != AuthorityOwner.JAVA
+                || !participant.encodedWorldAuthorityCheckpoint.isEmpty()
+                || hasTrackedWorldAuthorityCellsFast(server)
+                || !world.isChunkLoaded(primaryPosition)
+                || !world.isChunkLoaded(crossTargetPosition)) {
+            throw new IllegalStateException("M3 ungated startup authority lost its Java-owned live client cells");
+        }
+        BlockState primaryState = world.getBlockState(primaryPosition);
+        BlockState crossTargetState = world.getBlockState(crossTargetPosition);
+        if (!primaryState.isAir() || !crossTargetState.isOf(Blocks.STONE)) {
+            throw new IllegalStateException(
+                    "M3 ungated startup authority client cells differ from the persisted Air and handed-off Stone");
+        }
+        player.networkHandler.sendPacket(new BlockUpdateS2CPacket(primaryPosition, primaryState));
+        player.networkHandler.sendPacket(new BlockUpdateS2CPacket(crossTargetPosition, crossTargetState));
+        System.out.printf(
+                "RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_RELOADED position=BlockPos{x=%d, y=%d, z=%d} "
+                        + "block=minecraft:air state_id=0 loaded=true write=false view_match=true exact_player=true "
+                        + "player_uuid=%s%n",
+                primaryPosition.getX(),
+                primaryPosition.getY(),
+                primaryPosition.getZ(),
+                player.getUuid());
+        System.out.printf(
+                "RS_FABRIC_M3_STARTUP_AUTHORITY_CLIENT_UPDATES revision=2 primary=%s primary_block=minecraft:air "
+                        + "primary_state_id=%d cross_target=%s cross_block=minecraft:stone cross_state_id=%d "
+                        + "participant_owner=java checkpoint_empty=true rust_cells=0 exact_player=true player_uuid=%s%n",
+                primaryPosition.getX() + "," + primaryPosition.getY() + "," + primaryPosition.getZ(),
+                Block.STATE_IDS.getRawId(primaryState),
+                crossTargetPosition.getX() + "," + crossTargetPosition.getY() + "," + crossTargetPosition.getZ(),
+                Block.STATE_IDS.getRawId(crossTargetState),
+                player.getUuid());
     }
 
     /** Clears rejection state only after both vanilla shutdown and the Fabric stop callback complete. */
@@ -1581,31 +1687,41 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     }
 
     private static BlockPos parsePlayerActionCrossTargetPositionForTest() {
-        String encoded = System.getProperty("rsfabric.m3.playerActionCrossTargetPosition", "");
+        return parseConfiguredPositionForTest(
+                PLAYER_ACTION_CROSS_TARGET_POSITION_PROPERTY,
+                "M3 startup-disable cross-target position");
+    }
+
+    private static BlockPos parseConfiguredPositionForTest(String property, String description) {
+        String encoded = System.getProperty(property, "");
         String[] fields = encoded.split(",", -1);
         if (fields.length != 3) {
-            throw new IllegalStateException("M3 startup-disable probe has no exact cross-target position");
+            throw new IllegalStateException(description + " is not an exact x,y,z triplet");
         }
         try {
             int x = Integer.parseInt(fields[0]);
             int y = Integer.parseInt(fields[1]);
             int z = Integer.parseInt(fields[2]);
             if (!validPosition(x, y, z)) {
-                throw new IllegalStateException("M3 startup-disable probe position is outside world bounds");
+                throw new IllegalStateException(description + " is outside world bounds");
             }
             return new BlockPos(x, y, z);
         } catch (NumberFormatException error) {
-            throw new IllegalStateException("M3 startup-disable probe position is malformed", error);
+            throw new IllegalStateException(description + " is malformed", error);
         }
     }
 
     private static void exerciseStartupDisableJavaOwnershipHandoffForTest(
             MinecraftServer server, ServerWorld world, BlockPos position, Snapshot expected) {
         M3WorldCommitPersistentState participant = state(server);
+        boolean ungatedJavaStartup = shouldReconcileDisabledM3AuthorityStartup(
+                Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
+                Boolean.getBoolean(M3_TICK_GATE_PROPERTY));
+        boolean writeGuardInstalled = FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled();
         if (position == null
                 || expected == null
                 || expected.revision() != 2
-                || !FrontendMixinConfigPlugin.m3PlayerActionWorldWriteGuardInstalled()
+                || writeGuardInstalled == ungatedJavaStartup
                 || Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")
                 || participant.committedAuthorityOwner != AuthorityOwner.JAVA
                 || !participant.encodedWorldAuthorityCheckpoint.isEmpty()
@@ -1628,6 +1744,20 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 || !persisted.encodedWorldAuthorityCheckpoint.isEmpty()) {
             throw new IllegalStateException(
                     "M3 startup-disabled Java setter did not preserve the transferred participant receipt");
+        }
+        if (ungatedJavaStartup) {
+            chunk.setNeedsSaving(true);
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_ACTION_STARTUP_DISABLED_AUTHORITY_HANDOFF revision=2 "
+                            + "position=%d,%d,%d block=minecraft:stone state_id=%d durable_property=false "
+                            + "guard_installed=false "
+                            + "participant_owner=java rust_checkpoint_transferred=true setter_result=true "
+                            + "region_force=deferred-to-shutdown region_readback=external-post-shutdown%n",
+                    position.getX(),
+                    position.getY(),
+                    position.getZ(),
+                    Block.STATE_IDS.getRawId(stone));
+            return;
         }
         M3DeferredChunkUnloadStorage storage =
                 (M3DeferredChunkUnloadStorage) world.getChunkManager().threadedAnvilChunkStorage;
