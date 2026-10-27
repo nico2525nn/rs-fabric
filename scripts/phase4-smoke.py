@@ -168,6 +168,7 @@ M3_RUST_WORLD_TIME_FAILURE_RELOAD_MODE = "m3-rust-world-time-failure-reload"
 M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE = "m3-rust-world-time-persistence-seed"
 M3_RUST_WORLD_TIME_PERSISTENCE_RELOAD_MODE = "m3-rust-world-time-persistence-reload"
 M3_STARTUP_AUTHORITY_MODE = "m3-startup-authority"
+M3_STARTUP_AUTHORITY_REJECTION_MODE = "m3-startup-authority-rejection"
 M3_RUST_WORLD_TIME_FINISH_FAILURE_SEQUENCE = 320
 M3_RUST_WORLD_TIME_FAILURE_RELOAD_MANIFEST = ".rs-fabric-m3-world-time-failure-reload.json"
 M3_RUST_WORLD_TIME_PERSISTENCE_MANIFEST = ".rs-fabric-m3-world-time-persistence.json"
@@ -367,8 +368,13 @@ def phase4_runtime_mode(
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     disabled_authority_startup=False,
+    m3_live_startup_checkpoint_mismatch=False,
     m3_rust_world_time_nondurable_rust_owner_restart=False,
 ):
+    if m3_live_startup_checkpoint_mismatch:
+        if not disabled_authority_startup or mode != M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+            raise ValueError("live-checkpoint startup rejection requires the isolated disabled-authority reload")
+        return M3_STARTUP_AUTHORITY_REJECTION_MODE
     if disabled_authority_startup:
         return M3_STARTUP_AUTHORITY_MODE
     if mode in ("phase10-restart", "phase11"):
@@ -2601,6 +2607,28 @@ def m3_player_persistence_snapshot(cache_root, world_root):
                 continue
             if not path.is_file():
                 raise RuntimeError(f"M3 player persistence entry is not a regular file: {path}")
+            snapshot[path.relative_to(world_root).as_posix()] = sha256_file(path)
+    return snapshot
+
+
+def m3_chunk_storage_snapshot(cache_root, world_root):
+    """Hash every existing vanilla region, entity, and POI chunk-storage file."""
+    cache_root = Path(cache_root)
+    world_root = Path(world_root)
+    snapshot = {}
+    for directory_name in ("region", "entities", "poi"):
+        directory = world_root / directory_name
+        reject_symlink_path(cache_root, directory)
+        if not directory.exists():
+            continue
+        if not directory.is_dir():
+            raise RuntimeError(f"M3 chunk-storage path is not a directory: {directory}")
+        for path in sorted(directory.rglob("*")):
+            reject_symlink_path(cache_root, path)
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise RuntimeError(f"M3 chunk-storage entry is not a regular file: {path}")
             snapshot[path.relative_to(world_root).as_posix()] = sha256_file(path)
     return snapshot
 
@@ -7519,6 +7547,7 @@ def launch_scenario(
     m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_foreign_world_identity_startup=False,
     m3_corrupt_authority_checkpoint_startup=False,
+    m3_live_startup_checkpoint_mismatch=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_player_action_durable_crash_phase=None,
     m3_player_fabric_mod=False,
@@ -8407,6 +8436,10 @@ def launch_scenario(
             or m3_rust_player_action_startup_disable_java_world_time_handoff
         ),
         disabled_authority_startup=disabled_authority_startup,
+        m3_live_startup_checkpoint_mismatch=(
+            m3_live_startup_checkpoint_mismatch
+            and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
+        ),
         m3_rust_world_time_nondurable_rust_owner_restart=(
             m3_rust_world_time_nondurable_rust_owner_restart
         ),
@@ -8455,6 +8488,7 @@ def launch_scenario(
         "rsfabric.m3.playerActionStartupDisableHandoffProbe",
         "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure",
         "rsfabric.m3.playerActionHandoffFailureReloadProbe",
+        "rsfabric.m3.testStartupLiveCheckpointMismatch",
     )
     if disabled_authority_startup:
         cross_target_property_names += (
@@ -8545,10 +8579,13 @@ def launch_scenario(
         )
     if startup_disabled_reload:
         java_tool_options.append("-Drsfabric.m3.playerActionStartupDisableHandoffProbe=true")
-    if (m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup) and (
+    if (m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup
+            or m3_live_startup_checkpoint_mismatch) and (
         mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     ):
         java_tool_options.append("-Drsfabric.m3.rejectedStartupSessionReacquisitionProbe=true")
+    if m3_live_startup_checkpoint_mismatch and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        java_tool_options.append("-Drsfabric.m3.testStartupLiveCheckpointMismatch=true")
     if java_tool_options:
         environment["JAVA_TOOL_OPTIONS"] = " ".join(java_tool_options)
     else:
@@ -8763,6 +8800,8 @@ def launch_scenario(
         startup_rejection_kind = "foreign-world-identity"
     elif m3_corrupt_authority_checkpoint_startup and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
         startup_rejection_kind = "corrupt-authority-checkpoint"
+    elif m3_live_startup_checkpoint_mismatch and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+        startup_rejection_kind = "live-checkpoint-mismatch"
     else:
         startup_rejection_kind = None
 
@@ -8771,8 +8810,9 @@ def launch_scenario(
         world_root = run_directory / "phase8-custom-world"
         world_identity = world_root / ".rs-fabric-world-identity.json"
         participant_file = world_root / "data" / "rsfabric_m3_world_commit.dat"
+        playerdata_file = world_root / "playerdata" / action_persistence_manifest_data["playerdata_file"]
         region_file = m3_persistence_region_file(run_directory, action_persistence_position)
-        for path in (world_identity, participant_file, region_file):
+        for path in (world_identity, participant_file, playerdata_file, region_file):
             reject_symlink_path(cache_root, path)
             if not path.is_file():
                 raise RuntimeError(f"foreign-world identity fixture is missing a saved artifact: {path}")
@@ -8810,7 +8850,7 @@ def launch_scenario(
                 raise RuntimeError(f"refusing to reuse foreign-world identity staging file: {temporary_identity}")
             temporary_identity.write_text(json.dumps(identity_data, sort_keys=True) + "\n", encoding="utf-8")
             temporary_identity.replace(world_identity)
-        else:
+        elif startup_rejection_kind == "corrupt-authority-checkpoint":
             participant_data_version = participant_root.get("DataVersion")
             if type(participant_data_version) is not int:
                 raise RuntimeError("Minecraft participant fixture is missing its top-level DataVersion tag")
@@ -8841,20 +8881,31 @@ def launch_scenario(
                 raise RuntimeError("startup participant fixture writer did not preserve Minecraft DataVersion")
             data_version_marker = f"data_version_preserved={participant_data_version} "
             active_world_id = original_world_id
+        else:
+            active_world_id = original_world_id
 
         m3_foreign_identity_snapshot = {
             "rejection_kind": startup_rejection_kind,
             "active_world_id": active_world_id,
             "original_world_id": committed_fields[2],
+            "world_root": world_root,
+            "checkpoint_mismatch_position": (
+                tuple(action_persistence_manifest_data["cross_target_position"])
+                if startup_rejection_kind == "live-checkpoint-mismatch"
+                else None
+            ),
             "identity_path": world_identity,
             "identity_sha256": sha256_file(world_identity),
             "participant_path": participant_file,
             "participant_sha256": sha256_file(participant_file),
+            "playerdata_path": playerdata_file,
+            "playerdata_sha256": sha256_file(playerdata_file),
             "region_path": region_file,
             "region_sha256": sha256_file(region_file),
+            "chunk_storage": m3_chunk_storage_snapshot(cache_root, world_root),
         }
         print(
-            f"M3_STARTUP_PREFLIGHT_FIXTURE_ARMED kind={startup_rejection_kind} "
+            f"M3_STARTUP_REJECTION_FIXTURE_ARMED kind={startup_rejection_kind} "
             f"saved_world_id={committed_fields[2]} active_world_id={active_world_id} "
             f"{data_version_marker}"
             f"participant_sha256={m3_foreign_identity_snapshot['participant_sha256']} "
@@ -8950,8 +9001,13 @@ def launch_scenario(
         completed_marker = "RS_FABRIC_M3_STARTUP_AUTHORITY_COMPLETE"
     try:
         if m3_foreign_identity_snapshot is not None:
+            live_checkpoint_mismatch = (
+                m3_foreign_identity_snapshot["rejection_kind"] == "live-checkpoint-mismatch"
+            )
             expected_preflight_marker = (
-                "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED"
+                "RS_FABRIC_M3_STARTUP_AFTER_WORLD_LOAD_REJECTED"
+                if live_checkpoint_mismatch
+                else "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED"
                 if m3_foreign_identity_snapshot["rejection_kind"] == "foreign-world-identity"
                 else "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED"
             )
@@ -8962,7 +9018,7 @@ def launch_scenario(
                 seen,
                 lambda line: expected_preflight_marker in line,
                 900,
-                "M3 startup identity/checkpoint rejection before participant reconciliation",
+                "M3 startup identity/checkpoint rejection before the first tick",
             )
             try:
                 process.wait(timeout=45)
@@ -8982,34 +9038,68 @@ def launch_scenario(
                 "RS_FABRIC_M3_JAVA_WORLD_RUST_TIME_STARTUP_RECONCILED",
                 "RS_FABRIC_M3_TICK_PHASE sequence=1",
                 "RS_FABRIC_M3_JAVA_WORLD_TICK sequence=1",
+                "Saving chunks for level",
             )
             complete_startup_rejection = "".join(seen)
+            world_load_state = (
+                "unloaded_world=false world_loaded=true"
+                if live_checkpoint_mismatch
+                else "unloaded_world=true world_loaded=false"
+            )
             required_rejection_cleanup = (
+                "RS_FABRIC_M3_STARTUP_ABORT_REQUESTED after_world_load=true before_first_tick=true "
+                "normal_shutdown_requested=true",
                 "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true "
                 "vanilla_cleanup_completed=true session_closed=true stop_callback_complete=",
-                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED unloaded_world=true stop_callback_complete=true",
+                "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED "
+                f"rejected_startup_world_loaded={str(live_checkpoint_mismatch).lower()} "
+                "shutdown_completed=true stop_callback_complete=true",
                 "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE",
-                "RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED unloaded_world=true",
-                "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED unloaded_world=true",
+                "RS_FABRIC_M3_STARTUP_REJECTION_FINALIZED after_shutdown_callbacks_complete=true",
+                "RS_FABRIC_M3_STARTUP_FAILURE_REPORTED_AFTER_SHUTDOWN normal_shutdown_completed=true "
+                "world_saves_skipped=true stop_callback_complete=true runtime_failure_reported=true",
+                "RS_FABRIC_M3_STARTUP_REJECTION_RUNTIME_COMPLETE server_stopped=true "
+                        "rust_event_dispatches=0 identity=",
+                f"RS_FABRIC_M3_STARTUP_REJECTED_PLAYER_SAVE_SKIPPED {world_load_state}",
+                f"RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED {world_load_state}",
+                f"RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED {world_load_state}",
                 "RS_FABRIC_M3_REJECTED_STARTUP_SESSION_REACQUIRED same_jvm=true same_world=true "
                 "previous_session_closed=true",
             )
+            if live_checkpoint_mismatch:
+                required_rejection_cleanup += tuple(
+                    "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=true "
+                    f"flush=true dimension={dimension}"
+                    for dimension in ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end")
+                )
             if (
-                process.returncode == 0
+                (process.returncode != 0 if live_checkpoint_mismatch else process.returncode == 0)
                 or sum(expected_preflight_marker in line for line in seen) != 1
-                or "before_world_load=true" not in rejection
-                or "runtime_failure_reported=true" not in rejection
+                or ("after_world_load=true" not in rejection if live_checkpoint_mismatch
+                    else "before_world_load=true" not in rejection)
+                or "runtime_rejection_recorded=true" not in rejection
+                or (live_checkpoint_mismatch
+                    and "before_first_tick=true world_saves_disabled=true" not in rejection)
+                or (live_checkpoint_mismatch and not any(
+                    "RS_FABRIC_M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_INJECTED " in line
+                    and "saved_cell=minecraft:air live_cell=minecraft:stone" in line
+                    for line in seen
+                ))
+                or (not live_checkpoint_mismatch and any(
+                    "RS_FABRIC_M3_STARTUP_REJECTION_RUNTIME_COMPLETE " in line for line in seen
+                ))
                 or any(marker in complete_startup_rejection for marker in forbidden_startup_mutations)
                 or any(marker not in complete_startup_rejection for marker in required_rejection_cleanup)
                 or "Exception stopping the server" in complete_startup_rejection
             ):
                 raise AssertionError(
-                    "M3 startup preflight did not reject before loading/reconciling or complete normal cleanup: "
+                    "M3 startup rejection did not prevent the first tick/save or complete normal cleanup: "
                     f"exit={process.returncode} rejection={rejection}"
                 )
             after_artifact_digests = {
                 "identity_sha256": sha256_file(m3_foreign_identity_snapshot["identity_path"]),
                 "participant_sha256": sha256_file(m3_foreign_identity_snapshot["participant_path"]),
+                "playerdata_sha256": sha256_file(m3_foreign_identity_snapshot["playerdata_path"]),
                 "region_sha256": sha256_file(m3_foreign_identity_snapshot["region_path"]),
             }
             expected_artifact_digests = {
@@ -9020,7 +9110,36 @@ def launch_scenario(
                     "M3 foreign-world startup changed the identity, participant ownership/checkpoint, or region: "
                     f"before={expected_artifact_digests} after={after_artifact_digests}"
                 )
-            if m3_foreign_identity_snapshot["rejection_kind"] == "foreign-world-identity":
+            after_chunk_storage = m3_chunk_storage_snapshot(
+                cache_root, m3_foreign_identity_snapshot["world_root"]
+            )
+            if after_chunk_storage != m3_foreign_identity_snapshot["chunk_storage"]:
+                raise AssertionError(
+                    "M3 rejected startup changed region, entity, or POI chunk-storage bytes: "
+                    f"before={m3_foreign_identity_snapshot['chunk_storage']} after={after_chunk_storage}"
+                )
+            if live_checkpoint_mismatch:
+                mismatch_position = m3_foreign_identity_snapshot["checkpoint_mismatch_position"]
+                mismatch_region = m3_persistence_region_file(run_directory, mismatch_position)
+                persisted_mismatch_block = m3_region_chunk_block_state(mismatch_region, mismatch_position)
+                if persisted_mismatch_block != ("minecraft:air", ()):
+                    raise AssertionError(
+                        "rejected M3 startup persisted its injected live Stone checkpoint mismatch: "
+                        f"position={mismatch_position} block={persisted_mismatch_block}"
+                    )
+                print(
+                    "M3_LIVE_CHECKPOINT_MISMATCH_STARTUP_REJECTION_VERIFIED "
+                    f"world_id={m3_foreign_identity_snapshot['original_world_id']} "
+                    "saved_cell=minecraft:air injected_live_cell=minecraft:stone "
+                    "rejected_after_world_load=true first_tick=false all_saves_skipped=true "
+                    "identity_unchanged=true participant_unchanged=true playerdata_unchanged=true "
+                    "region_unchanged=true persisted_checkpoint_cell=minecraft:air "
+                    "session_reacquired=true "
+                    f"participant_sha256={after_artifact_digests['participant_sha256']} "
+                    f"region_sha256={after_artifact_digests['region_sha256']}",
+                    flush=True,
+                )
+            elif m3_foreign_identity_snapshot["rejection_kind"] == "foreign-world-identity":
                 print(
                     "M3_FOREIGN_WORLD_ID_STARTUP_REJECTION_VERIFIED "
                     f"saved_world_id={m3_foreign_identity_snapshot['original_world_id']} "
@@ -16814,6 +16933,7 @@ def run_smoke(
     m3_rust_world_time_nondurable_java_owner_restart=False,
     m3_foreign_world_identity_startup=False,
     m3_corrupt_authority_checkpoint_startup=False,
+    m3_live_startup_checkpoint_mismatch=False,
     m3_rust_player_action_runtime_disable_handoff_failure=None,
     m3_rust_player_action_durable_crash_recovery=False,
     m3_rust_player_action_durable_fabric_mod_commit=False,
@@ -16823,6 +16943,14 @@ def run_smoke(
     m3_rust_player_action_commit_only_java_owner_restart=False,
 ):
     valid_handoff_failures = {"participant-force", "participant-readback", "rust-invalidation"}
+    if m3_live_startup_checkpoint_mismatch:
+        if (
+            m3_rust_player_action_startup_disabled_authority_handoff
+            or m3_foreign_world_identity_startup
+            or m3_corrupt_authority_checkpoint_startup
+        ):
+            raise ValueError("live-checkpoint startup rejection is an isolated M3 restart scenario")
+        m3_rust_player_action_startup_disabled_authority_handoff = True
     if m3_rust_player_action_startup_disabled_authority_handoff:
         if (
             m3_rust_player_action_startup_disable_handoff
@@ -17306,7 +17434,8 @@ def run_smoke(
                     M3_RUST_WORLD_TIME_PERSISTENCE_SEED_MODE,
                 )
                 or (m3_rust_world_time_disconnect_save and mode == "m3-tick-gate")
-                or ((m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup)
+                or ((m3_foreign_world_identity_startup or m3_corrupt_authority_checkpoint_startup
+                     or m3_live_startup_checkpoint_mismatch)
                     and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE)
             ),
             existing_run_directory=(
@@ -17489,6 +17618,7 @@ def run_smoke(
             ),
             m3_foreign_world_identity_startup=m3_foreign_world_identity_startup,
             m3_corrupt_authority_checkpoint_startup=m3_corrupt_authority_checkpoint_startup,
+            m3_live_startup_checkpoint_mismatch=m3_live_startup_checkpoint_mismatch,
             m3_rust_player_action_runtime_disable_handoff_failure=(
                 m3_rust_player_action_runtime_disable_handoff_failure
             ),
@@ -17627,6 +17757,8 @@ def run_smoke(
         print("M3_PLAYER_ACTION_INITIAL_DURABLE_CRASH_RECOVERY_REAL_WORLD_OK")
     elif m3_rust_player_action_durable_fabric_mod_commit:
         print("M3_PLAYER_ACTION_DURABLE_FABRIC_MOD_COMMIT_REAL_WORLD_OK")
+    elif m3_live_startup_checkpoint_mismatch:
+        print("M3_LIVE_CHECKPOINT_MISMATCH_STARTUP_REJECTION_REAL_MINECRAFT_OK")
     elif m3_rust_player_action_startup_disabled_authority_handoff:
         print("M3_PLAYER_ACTION_UNGATED_STARTUP_AUTHORITY_HANDOFF_REAL_WORLD_OK")
     elif m3_rust_player_action_startup_disable_java_world_time_handoff:
@@ -17925,6 +18057,14 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--m3-live-startup-checkpoint-mismatch",
+        action="store_true",
+        help=(
+            "load a same-world Rust-owned checkpoint, inject a live block mismatch before the first tick, "
+            "and prove all player, world, and chunk saves are skipped"
+        ),
+    )
+    parser.add_argument(
         "--m3-rust-world-time-nondurable-java-owner-restart",
         action="store_true",
         help=(
@@ -18121,6 +18261,7 @@ if __name__ == "__main__":
         ),
         m3_foreign_world_identity_startup=arguments.m3_foreign_world_identity_startup,
         m3_corrupt_authority_checkpoint_startup=arguments.m3_corrupt_authority_checkpoint_startup,
+        m3_live_startup_checkpoint_mismatch=arguments.m3_live_startup_checkpoint_mismatch,
         m3_rust_player_action_runtime_disable_handoff_failure=(
             arguments.m3_rust_player_action_runtime_disable_handoff_failure
         ),

@@ -267,6 +267,8 @@ public final class Phase4NativeEventBridge {
     private static native String nativeM3StartupWorldId(Object server);
     private static native boolean nativeRejectM3StartupWorldIdentity(Object server);
 
+    private static native boolean nativeFinalizeM3StartupRejection();
+
     public static boolean m3TickGateEnabled() {
         return Boolean.getBoolean(M3_TICK_GATE_PROPERTY);
     }
@@ -325,7 +327,7 @@ public final class Phase4NativeEventBridge {
         return canonicalUuid(worldId) ? worldId : "";
     }
 
-    /** Reports a pre-world-load identity rejection to the Rust runtime supervisor. */
+    /** Reports a startup identity or live-world reconciliation rejection to the Rust supervisor. */
     public static boolean rejectM3StartupWorldIdentity(Object server) {
         if (!m3StartupAuthorityEnabled()
                 || server == null
@@ -335,6 +337,17 @@ public final class Phase4NativeEventBridge {
             return false;
         }
         return nativeRejectM3StartupWorldIdentity(server);
+    }
+
+    /** Publishes a rejected startup only after Minecraft and Fabric completed their shutdown callbacks. */
+    public static boolean reportM3StartupRejectionAfterShutdown() {
+        if (!m3StartupAuthorityEnabled()
+                || !serverStopped
+                || SERVER.get() != null
+                || SERVER_THREAD.get() != null) {
+            return false;
+        }
+        return nativeFinalizeM3StartupRejection();
     }
 
     public static String authorizeM3WorldTimeCallbackWrite(

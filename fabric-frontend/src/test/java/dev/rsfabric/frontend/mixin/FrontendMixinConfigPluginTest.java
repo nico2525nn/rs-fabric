@@ -117,6 +117,13 @@ final class FrontendMixinConfigPluginTest {
         String startupMixin = "dev.rsfabric.frontend.mixin.MinecraftServerStartupAuthorityMixin";
         String quarantineMixin = "dev.rsfabric.frontend.mixin.MinecraftServerQuarantinedShutdownMixin";
         String tickGateMixin = "dev.rsfabric.frontend.mixin.MinecraftServerTickGateMixin";
+        String chunkSaveGuardMixin =
+                "dev.rsfabric.frontend.mixin.ThreadedAnvilChunkStorageSaveGuardMixin";
+        String entityChunkSaveFenceMixin =
+                "dev.rsfabric.frontend.mixin.EntityChunkDataAccessSaveFenceMixin";
+        String entityManagerSaveFenceMixin =
+                "dev.rsfabric.frontend.mixin.ServerEntityManagerSaveFenceMixin";
+        String worldTickGateMixin = "dev.rsfabric.frontend.mixin.ServerWorldTickGateMixin";
 
         try {
             System.clearProperty(tickGateProperty);
@@ -128,6 +135,14 @@ final class FrontendMixinConfigPluginTest {
             assertTrue(plugin.shouldApplyMixin(server, startupMixin));
             assertTrue(plugin.shouldApplyMixin(server, quarantineMixin));
             assertFalse(plugin.shouldApplyMixin(server, tickGateMixin));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.server.world.ThreadedAnvilChunkStorage", chunkSaveGuardMixin));
+            assertTrue(plugin.shouldApplyMixin(
+                    "net.minecraft.world.storage.EntityChunkDataAccess", entityChunkSaveFenceMixin));
+            assertFalse(plugin.shouldApplyMixin(
+                    "net.minecraft.server.world.ServerEntityManager", entityManagerSaveFenceMixin));
+            assertFalse(plugin.shouldApplyMixin(
+                    "net.minecraft.server.world.ServerWorld", worldTickGateMixin));
         } finally {
             if (previousTickGateValue == null) {
                 System.clearProperty(tickGateProperty);

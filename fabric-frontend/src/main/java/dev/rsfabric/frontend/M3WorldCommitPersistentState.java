@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.BlockState;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
@@ -74,6 +74,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SERVERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_WORLD_LOADED_SERVERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_STOP_CALLBACKS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<MinecraftServer, Boolean> REJECTED_STARTUP_SHUTDOWN_RETURNS =
@@ -93,6 +95,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             "rsfabric.m3.playerActionRuntimeDisableHandoffProbe";
     private static final String PLAYER_ACTION_STARTUP_DISABLE_HANDOFF_PROBE_PROPERTY =
             "rsfabric.m3.playerActionStartupDisableHandoffProbe";
+    private static final String STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY =
+            "rsfabric.m3.testStartupLiveCheckpointMismatch";
     private static final String PLAYER_ACTION_HANDOFF_FAILURE_INJECTION_PROPERTY =
             "rsfabric.m3.testPlayerActionRuntimeDisableHandoffFailure";
     private static final String PLAYER_ACTION_DURABLE_COMMIT_RECOVERY_PROPERTY =
@@ -1462,6 +1466,52 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         restorePlayerActionBaseline(server, false);
     }
 
+    static void injectLiveAuthorityCheckpointMismatchForTest(MinecraftServer server) {
+        requireServerThread(server, "inject an M3 startup live-checkpoint mismatch");
+        if (!Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY)
+                || Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                || !Boolean.getBoolean(STARTUP_LIVE_CHECKPOINT_MISMATCH_TEST_PROPERTY)) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch injection is outside ungated startup");
+        }
+        BlockPos position = parsePlayerActionCrossTargetPositionForTest();
+        M3WorldCommitPersistentState participant = state(server);
+        AuthorityCell persistedCell = null;
+        for (AuthorityCell cell : describeAuthorityCheckpointCells(
+                server, participant.encodedWorldAuthorityCheckpoint)) {
+            if (cell.position().equals(position)) {
+                persistedCell = cell;
+                break;
+            }
+        }
+        if (participant.committedAuthorityOwner != AuthorityOwner.RUST
+                || persistedCell == null
+                || !"minecraft:overworld".equals(persistedCell.dimension())
+                || !"minecraft:air".equals(persistedCell.blockId())) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch target is not Rust-owned and persisted");
+        }
+        ServerWorld world = server.getOverworld();
+        if (world == null) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch has no loaded Overworld");
+        }
+        world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        if (!world.isChunkLoaded(position)) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch target chunk failed to load");
+        }
+        var chunk = world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+        if (!world.getBlockState(position).isAir()) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch fixture expected a saved Air block");
+        }
+        chunk.setBlockState(position, Blocks.STONE.getDefaultState(), false);
+        chunk.setNeedsSaving(true);
+        if (!world.getBlockState(position).isOf(Blocks.STONE)) {
+            throw new IllegalStateException("M3 live-checkpoint mismatch fixture could not set live Stone");
+        }
+        System.out.printf(
+                "RS_FABRIC_M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_INJECTED saved_cell=minecraft:air "
+                        + "live_cell=minecraft:stone position=%s%n",
+                position);
+    }
+
     static boolean shouldReconcileDisabledM3AuthorityStartup(boolean embeddedHostEnabled, boolean tickGateEnabled) {
         return embeddedHostEnabled && !tickGateEnabled;
     }
@@ -1495,9 +1545,9 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             synchronized (REJECTED_STARTUP_SERVERS) {
                 REJECTED_STARTUP_SERVERS.put(server, Boolean.TRUE);
             }
-            boolean failureReportedToRuntime = false;
+            boolean rejectionRecordedByRuntime = false;
             try {
-                failureReportedToRuntime = Boolean.TRUE.equals(invokeBridge(
+                rejectionRecordedByRuntime = Boolean.TRUE.equals(invokeBridge(
                         "rejectM3StartupWorldIdentity", new Class<?>[] {Object.class}, server));
             } catch (RuntimeException | LinkageError bridgeFailure) {
                 if (preflightFailure == null) {
@@ -1509,13 +1559,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             if (preflightFailure == null) {
                 System.err.printf(
                         "RS_FABRIC_M3_STARTUP_WORLD_IDENTITY_REJECTED before_world_load=true "
-                                + "runtime_failure_reported=%s%n",
-                        failureReportedToRuntime);
+                                + "runtime_rejection_recorded=%s%n",
+                        rejectionRecordedByRuntime);
             } else {
                 System.err.printf(
                         "RS_FABRIC_M3_STARTUP_PREFLIGHT_REJECTED before_world_load=true "
-                                + "runtime_failure_reported=%s failure=%s%n",
-                        failureReportedToRuntime,
+                                + "runtime_rejection_recorded=%s failure=%s%n",
+                        rejectionRecordedByRuntime,
                         preflightFailure.getClass().getSimpleName());
             }
             throw new IllegalStateException(
@@ -1592,6 +1642,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             }
             REJECTED_STARTUP_STOP_CALLBACKS.remove(server);
             REJECTED_STARTUP_SHUTDOWN_RETURNS.remove(server);
+            REJECTED_STARTUP_WORLD_LOADED_SERVERS.remove(server);
             REJECTED_STARTUP_SERVERS.remove(server);
             return true;
         }
@@ -1622,6 +1673,13 @@ public final class M3WorldCommitPersistentState extends PersistentState {
     public static boolean isRejectedStartupServer(MinecraftServer server) {
         synchronized (REJECTED_STARTUP_SERVERS) {
             return REJECTED_STARTUP_SERVERS.containsKey(server);
+        }
+    }
+
+    /** Returns whether a rejected M3 startup had already loaded its Minecraft world. */
+    public static boolean rejectedStartupWorldWasLoaded(MinecraftServer server) {
+        synchronized (REJECTED_STARTUP_WORLD_LOADED_SERVERS) {
+            return REJECTED_STARTUP_WORLD_LOADED_SERVERS.containsKey(server);
         }
     }
 
@@ -1715,6 +1773,27 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         if (startupDisableProbe) {
             exerciseStartupDisableJavaOwnershipHandoffForTest(server, world, startupProbePosition, latest);
         }
+    }
+
+    static void rejectStartupAfterWorldLoad(MinecraftServer server, Throwable startupFailure) {
+        synchronized (REJECTED_STARTUP_SERVERS) {
+            REJECTED_STARTUP_SERVERS.put(server, Boolean.TRUE);
+        }
+        synchronized (REJECTED_STARTUP_WORLD_LOADED_SERVERS) {
+            REJECTED_STARTUP_WORLD_LOADED_SERVERS.put(server, Boolean.TRUE);
+        }
+        boolean rejectionRecordedByRuntime = false;
+        try {
+            rejectionRecordedByRuntime = Boolean.TRUE.equals(invokeBridge(
+                    "rejectM3StartupWorldIdentity", new Class<?>[] {Object.class}, server));
+        } catch (RuntimeException | LinkageError bridgeFailure) {
+            startupFailure.addSuppressed(bridgeFailure);
+        }
+        System.err.printf(
+                "RS_FABRIC_M3_STARTUP_AFTER_WORLD_LOAD_REJECTED after_world_load=true before_first_tick=true "
+                        + "world_saves_disabled=true runtime_rejection_recorded=%s failure=%s%n",
+                rejectionRecordedByRuntime,
+                startupFailure.getClass().getSimpleName());
     }
 
     private static BlockPos parsePlayerActionCrossTargetPositionForTest() {

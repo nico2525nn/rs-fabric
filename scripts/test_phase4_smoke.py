@@ -1033,6 +1033,20 @@ class SmokeModeSelectionTest(unittest.TestCase):
                 disabled_authority_startup=True,
             ),
         )
+        self.assertEqual(
+            smoke_module.M3_STARTUP_AUTHORITY_REJECTION_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                disabled_authority_startup=True,
+                m3_live_startup_checkpoint_mismatch=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "isolated disabled-authority reload"):
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                disabled_authority_startup=True,
+                m3_live_startup_checkpoint_mismatch=True,
+            )
         self.assertTrue(
             m3_ungated_authority_startup_for_scenario(
                 True,

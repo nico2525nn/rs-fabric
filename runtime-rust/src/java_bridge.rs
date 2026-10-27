@@ -1306,6 +1306,7 @@ struct Phase4CallbackState {
     phase10_handles_released_on_server_stop: AtomicUsize,
     runtime_guard: RuntimeGuard,
     failure: Mutex<Option<String>>,
+    deferred_startup_rejection: Mutex<Option<String>>,
 }
 
 impl Phase4CallbackState {
@@ -1352,6 +1353,7 @@ impl Phase4CallbackState {
             phase10_handles_released_on_server_stop: AtomicUsize::new(0),
             runtime_guard: RuntimeGuard::default(),
             failure: Mutex::new(None),
+            deferred_startup_rejection: Mutex::new(None),
         }
     }
 
@@ -1395,13 +1397,44 @@ impl Phase4CallbackState {
         }
     }
 
+    fn defer_startup_rejection(&self, message: String) -> bool {
+        let Ok(mut deferred) = self.deferred_startup_rejection.lock() else {
+            return false;
+        };
+        if deferred.is_some() {
+            return false;
+        }
+        *deferred = Some(message);
+        true
+    }
+
+    fn finalize_deferred_startup_rejection(&self) -> bool {
+        let Ok(mut deferred) = self.deferred_startup_rejection.lock() else {
+            return false;
+        };
+        let Some(failure) = deferred.as_ref().cloned() else {
+            return false;
+        };
+        self.fail(failure);
+        *deferred = None;
+        true
+    }
+
     fn failure(&self) -> Option<String> {
         self.failure.lock().ok().and_then(|failure| failure.clone())
     }
 
     fn server_stop_pending(&self) -> bool {
-        self.server_stopped.load(Ordering::Acquire)
-            && !self.server_stop_callback_complete.load(Ordering::Acquire)
+        if !self.server_stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        if !self.server_stop_callback_complete.load(Ordering::Acquire) {
+            return true;
+        }
+        self.deferred_startup_rejection
+            .lock()
+            .map(|deferred| deferred.is_some())
+            .unwrap_or(true)
     }
 
     fn invalidate_runtime_requirement(&self, kind: &str, subject: &str) -> bool {
@@ -4073,6 +4106,11 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                             m3_reject_startup_world_identity as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
+                            jni_str!("nativeFinalizeM3StartupRejection"),
+                            jni_str!("()Z"),
+                            m3_finalize_startup_rejection as *mut std::ffi::c_void,
+                        ),
+                        NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldDurableReceipt"),
                             jni_str!("(Ljava/lang/Object;Ljava/lang/String;)Z"),
                             m3_record_world_durable_receipt as *mut std::ffi::c_void,
@@ -6133,11 +6171,42 @@ extern "system" fn m3_reject_startup_world_identity<'local>(
                 ));
                 return Ok(false);
             }
-            callbacks
-                .fail(
-                    "M3 persisted participant failed pre-world-load identity or authority checkpoint validation"
-                        .into(),
+            let recorded = callbacks.defer_startup_rejection(
+                "M3 persisted startup identity or live-world authority reconciliation failed before the first tick"
+                    .into(),
+            );
+            if recorded {
+                callbacks.server_stop_requested.store(true, Ordering::Release);
+                println!(
+                    "RS_FABRIC_M3_STARTUP_REJECTION_DEFERRED until_shutdown_callbacks_complete=true stop_requested=true"
                 );
+            }
+            Ok(recorded)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+extern "system" fn m3_finalize_startup_rejection<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _bridge: JClass<'local>,
+) -> jboolean {
+    unowned_env
+        .with_env(|_environment| -> jni::errors::Result<jboolean> {
+            let Some(callbacks) = PHASE4_CALLBACK_STATE.get() else {
+                return Ok(false);
+            };
+            if !callbacks
+                .server_stop_callback_complete
+                .load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            if !callbacks.finalize_deferred_startup_rejection() {
+                return Ok(false);
+            }
+            println!(
+                "RS_FABRIC_M3_STARTUP_REJECTION_FINALIZED after_shutdown_callbacks_complete=true"
+            );
             Ok(true)
         })
         .resolve::<ThrowRuntimeExAndDefault>()
@@ -8087,6 +8156,32 @@ mod phase4_stop_lifecycle_tests {
             .server_stop_callback_complete
             .store(true, Ordering::Release);
         assert!(!callbacks.server_stop_pending());
+    }
+
+    #[test]
+    fn rejected_startup_remains_pending_until_failure_is_published_after_shutdown() {
+        let callbacks = Phase4CallbackState::new(false, false, false, false, false, None, None);
+
+        callbacks.server_stopped.store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert!(callbacks.defer_startup_rejection(
+            "M3 startup identity or live-world reconciliation failed".into()
+        ));
+        assert!(callbacks.server_stop_pending());
+
+        callbacks
+            .server_stop_callback_complete
+            .store(true, Ordering::Release);
+        assert!(callbacks.server_stop_pending());
+        assert_eq!(callbacks.failure(), None);
+
+        assert!(callbacks.finalize_deferred_startup_rejection());
+        assert_eq!(
+            callbacks.failure().as_deref(),
+            Some("M3 startup identity or live-world reconciliation failed")
+        );
+        assert!(!callbacks.server_stop_pending());
+        assert!(!callbacks.finalize_deferred_startup_rejection());
     }
 
     #[test]

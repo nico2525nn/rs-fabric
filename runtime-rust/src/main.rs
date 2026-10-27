@@ -47,6 +47,9 @@ const EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS: u64 = 12_000;
 // Allow slow disk saves to finish without leaving the smoke harness unbounded.
 const EMBEDDED_FABRIC_SERVER_STOP_TIMEOUT_TICKS: u64 = 6_000;
 #[cfg(feature = "jvm-callback")]
+const M3_STARTUP_REJECTION_FAILURE: &str =
+    "M3 persisted startup identity or live-world authority reconciliation failed before the first tick";
+#[cfg(feature = "jvm-callback")]
 const M3_WORLD_TIME_STATE_DIVERGENCE_ENV: &str =
     "RS_FABRIC_M3_TEST_INJECT_WORLD_TIME_STATE_DIVERGENCE_SEQUENCE";
 #[cfg(feature = "jvm-callback")]
@@ -517,6 +520,7 @@ fn start_optional_java_runtime(
             Ok("m3-tick-gate") => Phase4SmokeMode::M3TickGate,
             Ok("m3-tick-gate-deny") => Phase4SmokeMode::M3TickGateDeny,
             Ok("m3-startup-authority") => Phase4SmokeMode::M3StartupAuthority,
+            Ok("m3-startup-authority-rejection") => Phase4SmokeMode::M3StartupAuthorityRejection,
             Ok("m3-rust-world-time") => Phase4SmokeMode::M3RustWorldTime,
             Ok("m3-rust-world-time-finish-failure") => {
                 Phase4SmokeMode::M3RustWorldTimeFinishFailure
@@ -524,7 +528,7 @@ fn start_optional_java_runtime(
             Ok("m3-rust-player-session") => Phase4SmokeMode::M3RustPlayerSession,
             Ok(mode) => {
                 return Err(format!(
-                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, `m3-startup-authority`, or an M3 player/world-time mode"
+                    "unknown RS_FABRIC_PHASE4_MODE {mode:?}; expected `noop`, `tick`, `phase5`, `phase6`, `phase7`, `phase10`, `phase8-guard`, `m3-tick-gate`, `m3-tick-gate-deny`, `m3-startup-authority`, `m3-startup-authority-rejection`, or an M3 player/world-time mode"
                 ));
             }
             Err(_) => {
@@ -640,6 +644,7 @@ enum Phase4SmokeMode {
     M3TickGate,
     M3TickGateDeny,
     M3StartupAuthority,
+    M3StartupAuthorityRejection,
     M3RustWorldTime,
     M3RustWorldTimeFinishFailure,
     M3RustPlayerSession,
@@ -659,6 +664,7 @@ impl Phase4SmokeMode {
             Self::M3TickGate => "m3-tick-gate",
             Self::M3TickGateDeny => "m3-tick-gate-deny",
             Self::M3StartupAuthority => "m3-startup-authority",
+            Self::M3StartupAuthorityRejection => "m3-startup-authority-rejection",
             Self::M3RustWorldTime => "m3-rust-world-time",
             Self::M3RustWorldTimeFinishFailure => "m3-rust-world-time-finish-failure",
             Self::M3RustPlayerSession => "m3-rust-player-session",
@@ -689,7 +695,11 @@ impl Phase4SmokeMode {
     }
 
     fn requires_m3_startup_authority(self) -> bool {
-        self.is_m3_tick_gate() || self == Self::M3StartupAuthority
+        self.is_m3_tick_gate()
+            || matches!(
+                self,
+                Self::M3StartupAuthority | Self::M3StartupAuthorityRejection
+            )
     }
 
     fn uses_bevy_tick_gate(self) -> bool {
@@ -1066,6 +1076,21 @@ fn m3_tick_gate_failure_is_expected(
 }
 
 #[cfg(feature = "jvm-callback")]
+fn m3_startup_authority_rejection_is_expected(
+    mode: Phase4SmokeMode,
+    failure: &str,
+    server_stopped: bool,
+    event_dispatches: u64,
+    server_identity: Option<i32>,
+) -> bool {
+    mode == Phase4SmokeMode::M3StartupAuthorityRejection
+        && failure == M3_STARTUP_REJECTION_FAILURE
+        && server_stopped
+        && event_dispatches == 0
+        && server_identity.is_some()
+}
+
+#[cfg(feature = "jvm-callback")]
 #[derive(bevy_ecs::prelude::Resource)]
 struct Phase4SmokeHarness {
     mode: Phase4SmokeMode,
@@ -1193,6 +1218,33 @@ fn drive_phase4_harness(
     }
     if let Some(failure) = runtime.phase4_failure() {
         if runtime.phase4_server_stop_pending() {
+            if harness.mode == Phase4SmokeMode::M3StartupAuthorityRejection
+                && harness.started_at_tick.is_some_and(|started| {
+                    clock.tick().saturating_sub(started)
+                        > EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS
+                })
+            {
+                phase4_smoke_failure(
+                    "M3 startup rejection did not finish shutdown callbacks within 600 seconds"
+                        .into(),
+                );
+            }
+            return;
+        }
+        let server_identity = runtime.phase4_server_identity();
+        if m3_startup_authority_rejection_is_expected(
+            harness.mode,
+            &failure,
+            runtime.phase4_server_stopped(),
+            runtime.phase4_event_dispatches(),
+            server_identity,
+        ) {
+            println!(
+                "RS_FABRIC_M3_STARTUP_REJECTION_RUNTIME_COMPLETE server_stopped=true rust_event_dispatches=0 identity={}",
+                server_identity.unwrap_or_default()
+            );
+            harness.complete = true;
+            app_exit.send(AppExit::Success);
             return;
         }
         phase4_smoke_failure(format!("Rust Fabric event callback failed: {failure}"));
@@ -1200,9 +1252,39 @@ fn drive_phase4_harness(
     let started = runtime.phase4_server_started();
     let stopped = runtime.phase4_server_stopped();
 
+    if harness.mode == Phase4SmokeMode::M3StartupAuthorityRejection
+        && runtime.phase4_server_stop_pending()
+    {
+        if harness.started_at_tick.is_some_and(|started| {
+            clock.tick().saturating_sub(started) > EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS
+        }) {
+            phase4_smoke_failure(
+                "M3 startup rejection did not finish shutdown callbacks within 600 seconds".into(),
+            );
+        }
+        return;
+    }
+
     if started {
         let started_at_tick = *harness.started_at_tick.get_or_insert(clock.tick());
-        if harness.mode == Phase4SmokeMode::M3StartupAuthority && !harness.stop_requested {
+        if harness.mode == Phase4SmokeMode::M3StartupAuthorityRejection {
+            if runtime.phase4_event_dispatches() != 0 || runtime.phase4_server_identity().is_none()
+            {
+                phase4_smoke_failure(format!(
+                    "M3 startup rejection mode dispatched a Rust tick or lost its leased server identity: dispatches={} identity={:?}",
+                    runtime.phase4_event_dispatches(),
+                    runtime.phase4_server_identity()
+                ));
+            }
+            if clock.tick().saturating_sub(started_at_tick)
+                > EMBEDDED_FABRIC_SERVER_START_TIMEOUT_TICKS
+            {
+                phase4_smoke_failure(
+                    "M3 startup rejection was not observed within 600 seconds of SERVER_STARTED"
+                        .into(),
+                );
+            }
+        } else if harness.mode == Phase4SmokeMode::M3StartupAuthority && !harness.stop_requested {
             if clock.tick().saturating_sub(started_at_tick) >= 60 {
                 if runtime.phase4_event_dispatches() != 0
                     || runtime.phase4_server_identity().is_none()
@@ -1792,6 +1874,12 @@ fn drive_phase4_harness(
             );
             app_exit.send(AppExit::Success);
         }
+        Phase4SmokeMode::M3StartupAuthorityRejection => {
+            phase4_smoke_failure(
+                "M3 startup rejection mode stopped without publishing its deferred startup failure"
+                    .into(),
+            );
+        }
     }
     harness.complete = true;
     if env::var("RS_FABRIC_PHASE8_PROMOTION_WORKER").as_deref() == Ok("1") {
@@ -2198,12 +2286,12 @@ mod tests {
     #[cfg(feature = "jvm-callback")]
     use super::{
         embedded_fabric_server_start_timed_out, embedded_fabric_server_stop_timed_out,
-        m3_failure_recovery_action, m3_tick_gate_failure_is_expected,
-        m3_tick_gate_requires_world_commit_receipt, parse_m3_java_world_authority,
-        parse_m3_rust_world_time, parse_m3_rust_world_time_state_divergence,
-        reject_ambient_jvm_option_variables, require_m3_action_smoke_fixture,
-        M3FailureRecoveryAction, Phase4SmokeMode, M3_ACTION_SMOKE_FIXTURE_MARKER,
-        M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
+        m3_failure_recovery_action, m3_startup_authority_rejection_is_expected,
+        m3_tick_gate_failure_is_expected, m3_tick_gate_requires_world_commit_receipt,
+        parse_m3_java_world_authority, parse_m3_rust_world_time,
+        parse_m3_rust_world_time_state_divergence, reject_ambient_jvm_option_variables,
+        require_m3_action_smoke_fixture, M3FailureRecoveryAction, Phase4SmokeMode,
+        M3_ACTION_SMOKE_FIXTURE_MARKER, M3_ACTION_SMOKE_FIXTURE_MARKER_CONTENT,
     };
 
     #[test]
@@ -2402,6 +2490,58 @@ mod tests {
         assert!(!Phase4SmokeMode::M3StartupAuthority.is_m3_tick_gate());
         assert!(!Phase4SmokeMode::M3StartupAuthority.uses_bevy_tick_gate());
         assert!(Phase4SmokeMode::M3StartupAuthority.requires_m3_startup_authority());
+        assert!(!Phase4SmokeMode::M3StartupAuthorityRejection.is_m3_tick_gate());
+        assert!(!Phase4SmokeMode::M3StartupAuthorityRejection.uses_bevy_tick_gate());
+        assert!(Phase4SmokeMode::M3StartupAuthorityRejection.requires_m3_startup_authority());
+    }
+
+    #[cfg(feature = "jvm-callback")]
+    #[test]
+    fn startup_rejection_mode_accepts_only_a_finalized_no_tick_startup_rejection() {
+        let failure =
+            "M3 persisted startup identity or live-world authority reconciliation failed before the first tick";
+        assert!(m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthorityRejection,
+            failure,
+            true,
+            0,
+            Some(248_193_875)
+        ));
+        assert!(!m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthority,
+            failure,
+            true,
+            0,
+            Some(248_193_875)
+        ));
+        assert!(!m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthorityRejection,
+            "unrelated server failure",
+            true,
+            0,
+            Some(248_193_875)
+        ));
+        assert!(!m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthorityRejection,
+            failure,
+            false,
+            0,
+            Some(248_193_875)
+        ));
+        assert!(!m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthorityRejection,
+            failure,
+            true,
+            1,
+            Some(248_193_875)
+        ));
+        assert!(!m3_startup_authority_rejection_is_expected(
+            Phase4SmokeMode::M3StartupAuthorityRejection,
+            failure,
+            true,
+            0,
+            None
+        ));
     }
 
     #[cfg(feature = "jvm-callback")]

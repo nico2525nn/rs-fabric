@@ -65,14 +65,17 @@ public final class FrontendMixinConfigPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(M3_SERVER_PROPERTIES_SNAPSHOT_MIXIN)) {
             return M3ServerPropertiesBridge.isInstalledM3PlayerSessionRuntime();
         }
+        if (mixinClassName.endsWith(M3_CHUNK_SAVE_GUARD_MIXIN)
+                || mixinClassName.endsWith(M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN)) {
+            return Boolean.getBoolean(M3_TICK_GATE_PROPERTY)
+                    || Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY);
+        }
         if (mixinClassName.endsWith(PHASE10_MIXIN)) {
             return Boolean.getBoolean(PHASE10_PROPERTY);
         }
         if (mixinClassName.endsWith(M3_TICK_GATE_MIXIN)
                 || mixinClassName.endsWith(M3_PLAYER_SAVE_GUARD_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TICK_GATE_MIXIN)
-                || mixinClassName.endsWith(M3_CHUNK_SAVE_GUARD_MIXIN)
-                || mixinClassName.endsWith(M3_ENTITY_CHUNK_SAVE_FENCE_MIXIN)
                 || mixinClassName.endsWith(M3_ENTITY_MANAGER_SAVE_FENCE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_DOMAIN_TRACE_MIXIN)
                 || mixinClassName.endsWith(M3_WORLD_TIME_AUTHORITY_MIXIN)
