@@ -16,7 +16,14 @@ public final class M3AcknowledgedTickPostCommit {
             long sequence,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
-        return finish(server, sequence, false, replayDeferredWorldSave, retryDeferredChunkUnloads);
+        return finish(
+                server,
+                sequence,
+                false,
+                () -> true,
+                () -> true,
+                replayDeferredWorldSave,
+                retryDeferredChunkUnloads);
     }
 
     /**
@@ -35,19 +42,23 @@ public final class M3AcknowledgedTickPostCommit {
                 sequence,
                 holdForPlayerAction,
                 () -> true,
+                () -> true,
                 replayDeferredWorldSave,
                 retryDeferredChunkUnloads);
     }
 
     /**
-     * Runs the post-ACK admission immediately before the save fence is acknowledged. A denied admission
-     * leaves the fence armed; a later fence quarantine may still cancel deferred work before replay.
+     * Runs the post-ACK fence-release admission immediately before the save fence is acknowledged.
+     * The second admission runs after acknowledgement and immediately before callbacks that can
+     * persist or unload acknowledged state; it is the release-start linearization point. A denial
+     * leaves all deferred save and unload callbacks uncalled.
      */
     public static boolean finish(
             Object server,
             long sequence,
             boolean holdForPlayerAction,
             BooleanSupplier admitPostCommitPersistenceRelease,
+            BooleanSupplier admitDeferredPersistenceReplayStart,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
         if (!admitPostCommitPersistenceRelease.getAsBoolean()) {
@@ -62,6 +73,9 @@ public final class M3AcknowledgedTickPostCommit {
                 M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
         if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.HELD_FOR_PLAYER_ACTION) {
             return true;
+        }
+        if (!admitDeferredPersistenceReplayStart.getAsBoolean()) {
+            return false;
         }
         boolean chunkSaveReady = M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server);
         if (deferredSaveRequested

@@ -2,10 +2,20 @@ package dev.rsfabric.frontend;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Linearizes off-thread callback failures with snapshot, tick-ACK, and post-ACK persistence admission. */
+/** Linearizes off-thread callback failures with snapshot, tick-ACK, and persistence-release admission. */
 final class M3PlayerInventoryCallbackAdmission {
     record Failure(Object server, String reason) {}
-    private record AdmissionState(Failure failure) {}
+    private enum PersistenceAdmission {
+        NONE,
+        FENCE_RELEASE,
+        REPLAY_START
+    }
+
+    private record AdmissionState(
+            Failure failure,
+            Object persistenceServer,
+            long persistenceSequence,
+            PersistenceAdmission persistenceAdmission) {}
 
     @FunctionalInterface
     interface BridgeCall {
@@ -13,7 +23,7 @@ final class M3PlayerInventoryCallbackAdmission {
     }
 
     private final AtomicReference<AdmissionState> admissionState =
-            new AtomicReference<>(new AdmissionState(null));
+            new AtomicReference<>(new AdmissionState(null, null, 0, PersistenceAdmission.NONE));
     private Object submittedSnapshotServer;
     private long submittedSnapshotSequence;
 
@@ -33,7 +43,14 @@ final class M3PlayerInventoryCallbackAdmission {
             if (currentFailure != null && currentFailure.server() == server) {
                 return;
             }
-            if (admissionState.compareAndSet(current, new AdmissionState(next))) {
+            Object persistenceServer = current.persistenceServer() == server ? server : null;
+            long persistenceSequence = persistenceServer == null ? 0 : current.persistenceSequence();
+            PersistenceAdmission persistenceAdmission = persistenceServer == null
+                    ? PersistenceAdmission.NONE
+                    : current.persistenceAdmission();
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(next, persistenceServer, persistenceSequence, persistenceAdmission))) {
                 return;
             }
         }
@@ -63,17 +80,39 @@ final class M3PlayerInventoryCallbackAdmission {
         return acknowledge.run();
     }
 
-    boolean admitPostCommitPersistenceRelease(Object server) {
+    boolean admitPostCommitPersistenceRelease(Object server, long sequence) {
+        requirePersistenceAdmission(server, sequence);
         while (true) {
             AdmissionState current = admissionState.get();
             Failure currentFailure = current.failure();
             if (currentFailure != null && currentFailure.server() == server) {
                 return false;
             }
-            // This CAS is the post-ACK persistence-release admission point shared with the
-            // callback-failure latch. A failure already latched blocks the attempt; a later failure
-            // can still quarantine the save fence before the admitted attempt reaches its commit.
-            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(
+                            currentFailure, server, sequence, PersistenceAdmission.FENCE_RELEASE))) {
+                return true;
+            }
+        }
+    }
+
+    boolean admitPostCommitPersistenceReplayStart(Object server, long sequence) {
+        requirePersistenceAdmission(server, sequence);
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure != null && currentFailure.server() == server) {
+                return false;
+            }
+            if (current.persistenceServer() != server
+                    || current.persistenceSequence() != sequence
+                    || current.persistenceAdmission() != PersistenceAdmission.FENCE_RELEASE) {
+                return false;
+            }
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(currentFailure, server, sequence, PersistenceAdmission.REPLAY_START))) {
                 return true;
             }
         }
@@ -103,10 +142,18 @@ final class M3PlayerInventoryCallbackAdmission {
         while (true) {
             AdmissionState current = admissionState.get();
             Failure currentFailure = current.failure();
-            if (currentFailure == null || currentFailure.server() == server) {
+            boolean clearFailure = currentFailure != null && currentFailure.server() != server;
+            boolean clearPersistence = current.persistenceServer() != null && current.persistenceServer() != server;
+            if (!clearFailure && !clearPersistence) {
                 return;
             }
-            if (admissionState.compareAndSet(current, new AdmissionState(null))) {
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(
+                            clearFailure ? null : currentFailure,
+                            clearPersistence ? null : current.persistenceServer(),
+                            clearPersistence ? 0 : current.persistenceSequence(),
+                            clearPersistence ? PersistenceAdmission.NONE : current.persistenceAdmission()))) {
                 return;
             }
         }
@@ -116,12 +163,26 @@ final class M3PlayerInventoryCallbackAdmission {
         while (true) {
             AdmissionState current = admissionState.get();
             Failure currentFailure = current.failure();
-            if (currentFailure == null || currentFailure.server() != server) {
+            boolean removeFailure = currentFailure != null && currentFailure.server() == server;
+            boolean removePersistence = current.persistenceServer() == server;
+            if (!removeFailure && !removePersistence) {
                 return;
             }
-            if (admissionState.compareAndSet(current, new AdmissionState(null))) {
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(
+                            removeFailure ? null : currentFailure,
+                            removePersistence ? null : current.persistenceServer(),
+                            removePersistence ? 0 : current.persistenceSequence(),
+                            removePersistence ? PersistenceAdmission.NONE : current.persistenceAdmission()))) {
                 return;
             }
+        }
+    }
+
+    private static void requirePersistenceAdmission(Object server, long sequence) {
+        if (server == null || sequence <= 0) {
+            throw new IllegalArgumentException("post-commit persistence admission requires a server and sequence");
         }
     }
 
@@ -133,7 +194,13 @@ final class M3PlayerInventoryCallbackAdmission {
                 return false;
             }
             // Replacing the reference is the CAS admission point shared with lock-free failure publication.
-            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(
+                            currentFailure,
+                            current.persistenceServer(),
+                            current.persistenceSequence(),
+                            current.persistenceAdmission()))) {
                 return true;
             }
         }
@@ -150,7 +217,13 @@ final class M3PlayerInventoryCallbackAdmission {
                 return false;
             }
             // If the failure CAS wins first, this CAS retries and rejects the bridge call.
-            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+            if (admissionState.compareAndSet(
+                    current,
+                    new AdmissionState(
+                            currentFailure,
+                            current.persistenceServer(),
+                            current.persistenceSequence(),
+                            current.persistenceAdmission()))) {
                 return true;
             }
         }

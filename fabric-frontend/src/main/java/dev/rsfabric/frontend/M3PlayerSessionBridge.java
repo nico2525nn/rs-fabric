@@ -2190,17 +2190,12 @@ public final class M3PlayerSessionBridge {
         }
     }
 
-    /**
-     * Admits post-ACK persistence release only if no off-thread inventory-callback failure was
-     * already published. A later failure can still quarantine the save fence before
-     * {@link M3WorldTimeSaveFence#acknowledge(Object, long, boolean)}, cancelling deferred work that has not
-     * begun.
-     */
+    /** Admits the post-ACK save-fence release if no callback failure has already been published. */
     public static boolean admitM3PostCommitPersistenceRelease(MinecraftServer server, long sequence) {
         if (server == null || !server.isOnThread() || sequence <= 0) {
             throw new IllegalStateException("M3 post-commit persistence admission must run on its server thread");
         }
-        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceRelease(server)) {
+        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceRelease(server, sequence)) {
             return true;
         }
 
@@ -2216,6 +2211,34 @@ public final class M3PlayerSessionBridge {
         }
         M3WorldTimeSaveFence.reject(
                 server, sequence, "player-inventory-callback-failed-before-post-commit-persistence-release");
+        return false;
+    }
+
+    /**
+     * Linearizes the start of post-ACK save and unload callbacks after the whole-server fence is
+     * acknowledged. A callback failure published before this CAS rejects the replay and re-arms
+     * persistence quarantine; a failure published after it is ordered after the release start.
+     */
+    public static boolean admitM3DeferredPersistenceReplayStart(MinecraftServer server, long sequence) {
+        if (server == null || !server.isOnThread() || sequence <= 0) {
+            throw new IllegalStateException("M3 deferred persistence replay must start on its server thread");
+        }
+        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceReplayStart(server, sequence)) {
+            return true;
+        }
+
+        M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+        if (callbackFailure == null) {
+            throw new IllegalStateException("M3 deferred replay admission rejected without a callback failure");
+        }
+        boolean rustSnapshotSubmitted = INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, sequence);
+        if (rustSnapshotSubmitted || hasPendingInventoryCallbackActionState(server)) {
+            invalidateInventoryCallbackReceipt(
+                    server, callbackFailure.reason(), sequence, rustSnapshotSubmitted);
+        }
+        M3WorldTimeSaveFence.reject(
+                server, sequence, "player-inventory-callback-failed-before-deferred-persistence-replay");
         return false;
     }
 
