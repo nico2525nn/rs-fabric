@@ -2095,6 +2095,7 @@ pub struct EmbeddedFabricProbes {
     pub m3_player_action_transaction_probe: bool,
     pub m3_player_inventory_callback_probe: bool,
     pub m3_player_inventory_callback_off_thread_fault: bool,
+    pub m3_player_inventory_callback_post_ack_replay_fault: bool,
     pub m3_player_inventory_callback_reload: bool,
     pub m3_player_persistence_verify_empty: bool,
     pub m3_player_action_target_prepare: bool,
@@ -2156,6 +2157,7 @@ impl JavaCallbackRuntime {
         player_action_transaction_probe: bool,
         player_inventory_callback_probe: bool,
         player_inventory_callback_off_thread_fault: bool,
+        player_inventory_callback_post_ack_replay_fault: bool,
         player_persistence_verify_empty: bool,
         player_action_target_prepare: bool,
         player_action_reload_position: Option<(i32, i32, i32)>,
@@ -2181,6 +2183,16 @@ impl JavaCallbackRuntime {
         {
             return Err(
                 "M3 off-thread inventory callback fault requires an initial inventory callback action"
+                    .into(),
+            );
+        }
+        if player_inventory_callback_post_ack_replay_fault
+            && (!player_inventory_callback_off_thread_fault
+                || !player_action_transaction_probe
+                || !player_inventory_callback_probe)
+        {
+            return Err(
+                "M3 post-ACK replay fault requires an initial off-thread inventory callback action"
                     .into(),
             );
         }
@@ -2276,6 +2288,8 @@ impl JavaCallbackRuntime {
             m3_player_inventory_callback_probe: player_inventory_callback_probe,
             m3_player_inventory_callback_off_thread_fault:
                 player_inventory_callback_off_thread_fault,
+            m3_player_inventory_callback_post_ack_replay_fault:
+                player_inventory_callback_post_ack_replay_fault,
             m3_player_inventory_callback_reload: player_inventory_callback_reload,
             m3_player_persistence_verify_empty: player_persistence_verify_empty,
             m3_player_action_target_prepare: player_action_target_prepare,
@@ -2312,6 +2326,7 @@ impl JavaCallbackRuntime {
             m3_player_action_transaction_probe,
             m3_player_inventory_callback_probe,
             m3_player_inventory_callback_off_thread_fault,
+            m3_player_inventory_callback_post_ack_replay_fault,
             m3_player_inventory_callback_reload,
             m3_player_persistence_verify_empty,
             m3_player_action_target_prepare,
@@ -2799,6 +2814,12 @@ impl JavaCallbackRuntime {
             if m3_player_inventory_callback_off_thread_fault {
                 jvm_options
                     .push("-Drsfabric.m3.injectPlayerInventoryCallbackOffThread=true".into());
+            }
+            if m3_player_inventory_callback_post_ack_replay_fault {
+                jvm_options.push(
+                "-Drsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart=true"
+                    .into(),
+            );
             }
             if m3_player_persistence_verify_empty {
                 jvm_options.push("-Drsfabric.m3.playerPersistenceProbe=verify-empty".into());

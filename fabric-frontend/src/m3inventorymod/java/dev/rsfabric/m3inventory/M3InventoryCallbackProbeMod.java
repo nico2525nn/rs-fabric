@@ -17,6 +17,8 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
     private static final String ENABLED_PROPERTY = "rsfabric.m3.playerInventoryCallbackProbe";
     private static final String OFF_THREAD_INJECTION_PROPERTY =
             "rsfabric.m3.injectPlayerInventoryCallbackOffThread";
+    private static final String POST_ACK_INJECTION_PROPERTY =
+            "rsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart";
     private static final String CALLBACK_ID = "rsfabric_m3_inventory_probe:player_block_break_after";
 
     @Override
@@ -51,6 +53,12 @@ public final class M3InventoryCallbackProbeMod implements ModInitializer {
         System.out.println(
                 "RS_FABRIC_M3_INVENTORY_CALLBACK_VALID_RECEIPT_PRECEDES_OFF_THREAD_FAULT "
                         + "server_thread_callback_returned=true");
+        if (Boolean.getBoolean(POST_ACK_INJECTION_PROPERTY)) {
+            System.out.println(
+                    "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_DEFERRED "
+                            + "stage=after-fence-ack-before-replay-start");
+            return;
+        }
 
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread callback = new Thread(() -> {
