@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordType": "m3-offline-player-identity-continuity",
-  "recordedAtUtc": "2026-10-27T07:05:22Z",
+  "recordedAtUtc": "2026-10-27T07:14:44Z",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private"
@@ -17,8 +17,73 @@
     "productCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
     "productTree": "df1fb7a5e6128a9a4f7784a2d9c08c948efadc10",
     "exactHeadReviews": "Pending; PR remains Draft until exact-head independent review completes.",
-    "hostedActionsRuns": [],
-    "hostedChecks": []
+    "hostedActionsRuns": [
+      {
+        "id": 40465481965,
+        "workflow": "phase4-smoke-selection",
+        "event": "pull_request",
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "createdAtUtc": "2026-10-27T07:10:04Z",
+        "completedAtUtc": "2026-10-27T07:10:09Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122059717497
+        ]
+      },
+      {
+        "id": 40465482124,
+        "workflow": "world-authority-platform",
+        "event": "pull_request",
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "createdAtUtc": "2026-10-27T07:10:05Z",
+        "completedAtUtc": "2026-10-27T07:10:09Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122059718137,
+          122059718420,
+          122059719116
+        ]
+      }
+    ],
+    "hostedChecks": [
+      {
+        "id": 122059717497,
+        "name": "smoke-mode-selection",
+        "runId": 40465481965,
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "logAvailable": false
+      },
+      {
+        "id": 122059718137,
+        "name": "path-backend (ubuntu-latest)",
+        "runId": 40465482124,
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "logAvailable": false
+      },
+      {
+        "id": 122059718420,
+        "name": "path-backend (macos-latest)",
+        "runId": 40465482124,
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "logAvailable": false
+      },
+      {
+        "id": 122059719116,
+        "name": "path-backend (windows-latest)",
+        "runId": 40465482124,
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "logAvailable": false
+      }
+    ],
+    "automaticRunsObservation": "Both workflow runs were automatic pull_request events on the evidence commit. All four jobs failed before runner assignment, with runner_id 0 and no steps; job-log requests returned 404 BlobNotFound. No tests ran in Actions and no retries were requested."
   },
   "source": {
     "commit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
