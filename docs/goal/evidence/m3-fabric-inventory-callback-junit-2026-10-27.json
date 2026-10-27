@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "recordType": "m3-fabric-inventory-callback-gradle-junit-manifest",
+  "recordedAtUtc": "2026-10-27T09:02:46Z",
+  "source": {
+    "commit": "50e2f7db9d54b61a48d5186d12ca6fe97a7b552d",
+    "tree": "7aeee73d343ccefdd9b4cce33e2d2c48fb6c1d52",
+    "baseCommit": "598a726a2746cef9afd47c55d8d2f6c65e7f7a75"
+  },
+  "environment": {
+    "gradleVersion": "9.8.1",
+    "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
+    "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/tmp"
+  },
+  "junitSummary": {
+    "tests": 387,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 55
+  },
+  "archive": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-junit-reports.zip",
+    "bytes": 40023,
+    "sha256": "1cc6f4243c0044d25f72fe45e46fe4fa75f2098af8d7d82e915fdd5c1c829fcd"
+  },
+  "buildLog": {
+    "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback/verification/gradle-clean-test-build.log",
+    "bytes": 7066,
+    "sha256": "ceeedb6d212d007df38def31c5968507a197255276fed58e88fb14820b9aef66"
+  },
+  "reports": [
+    {
+      "file": "TEST-dev.rsfabric.bridge.EffectivePropertiesReadinessProviderTest.xml",
+      "bytes": 667,
+      "sha256": "b3c1b0b3c1943c587012a50fd7780dae170c634cc26969353e63337fd9462fbf"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.FullJavaReadinessProtocolTest.xml",
+      "bytes": 2910,
+      "sha256": "bd0c42a02409802737bb815eff46fe7ecaeda6f2ea8fa4241169ae3bcc803d07"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.M3PlayerSessionMailboxTest.xml",
+      "bytes": 1976,
+      "sha256": "24ae721b0bf1994808cd458f323616d1ff3e79735c6cdf924b8b311959ebb759"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.Phase4NativeEventBridgeTest.xml",
+      "bytes": 2106,
+      "sha256": "f6fd7687e854b05b6c956e2c081e943c63e67b118807b8a444ec4c87aaf11aea"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.Phase8GeneratedClassRequirementScopeTest.xml",
+      "bytes": 499,
+      "sha256": "b376f88e85a61058591db5a005ede7a05faf330e2b4c424979d79d12abba90a6"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.RuntimeDispatchAdmissionTest.xml",
+      "bytes": 1306,
+      "sha256": "37299b954d69b124ea3c9c4b7bde16ed49640e24ad388a9fc1f1a51cdcaca1d2"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.ServerPropertiesEvidenceTest.xml",
+      "bytes": 770,
+      "sha256": "e60e482e9f0d9debddc8be0410adb83453588bd017bed9c9964ff42feb71a46d"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.ServerSetupReadinessProviderTest.xml",
+      "bytes": 481,
+      "sha256": "8790d2760b4f2511f13a5b086a0550be440c480b2c77ac4f93ea08334b9cec97"
+    },
+    {
+      "file": "TEST-dev.rsfabric.bridge.SessionPathReadinessProviderTest.xml",
+      "bytes": 640,
+      "sha256": "bb2b43e6245689e1e4fd07c6e872316a3c82f7a59213da88963cd9922db425c2"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3AcknowledgedTickPostCommitTest.xml",
+      "bytes": 1174,
+      "sha256": "7ab80a497a7ce59aee5b6c7f3967d4ef2e91af7d0ce16034131cbb91728e2553"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3FileSystemDurabilityTest.xml",
+      "bytes": 1532,
+      "sha256": "b296fc3cb7e3bcf73d255858b4e112b571a097e2eae1ea7344e1d015614ee9ea"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3IntermediateAirCrashSavePermitTest.xml",
+      "bytes": 1120,
+      "sha256": "69368bc52bfd690decf669b6b6b1ea6a0467f7e607a0b1d1a003402f3f093cc8"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3JavaWorldTickPermitTest.xml",
+      "bytes": 780,
+      "sha256": "ffaf67f5c56e2f2e57ca65d732d4deb40630985a04510f33c58625eef46f5970"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerActionBlockWriteIntentTest.xml",
+      "bytes": 1016,
+      "sha256": "218467c81c3ad3d24b5bdcb45118546f9ddc5e646b1abf21b2eae65b63192ddd"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerActionPersistenceExpectedStateTest.xml",
+      "bytes": 1155,
+      "sha256": "9289f1a14afccefcd29ba29bd2eb56ad84d1c60b1c34cf0b71dcecf4383aa330"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerActionTransactionTest.xml",
+      "bytes": 931,
+      "sha256": "0098493321beb8be23749573822956d17f00ed3bb7828cc8d252c5f60cabe87a"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerInventoryCallbackReceiptTest.xml",
+      "bytes": 676,
+      "sha256": "16fc8da6ae196f9dd5642cebd717ed782e626c0856b28b8e19ef92f768275572"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionBridgeTest.xml",
+      "bytes": 480,
+      "sha256": "4e4433e81afdd36f4b75c591cdc793afb28d1280e48656f97c1713b0a467f85a"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionCleanupTest.xml",
+      "bytes": 1142,
+      "sha256": "6852a295898af140fd450cc271d21f254fd1917a4f5f33b84d1d199f3a14f7eb"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3PlayerSessionOutboundClosePolicyTest.xml",
+      "bytes": 506,
+      "sha256": "fac293859ddf3fba6c02c7873e08463b9098801f7b2b3ae03f30b26994864cb8"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3TickPhaseStateTest.xml",
+      "bytes": 1054,
+      "sha256": "53fc285a35c5e33bddf0f5b122bfec666cb8505dc7bb3bcba878a7c59131a969"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3TickTransactionTest.xml",
+      "bytes": 1207,
+      "sha256": "f4791ce6d18451659aff8d1a52d30efaacdd4467a9dc7bdec59cd916366b1064"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3UnsafeWorldSaveGuardTest.xml",
+      "bytes": 2077,
+      "sha256": "b08f4be84c370575a54f6be80b3359045f163d7e248a7bf10db046dd0b58562b"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldCommitMutationTest.xml",
+      "bytes": 1135,
+      "sha256": "5dd873091bb36b13727f1fd86c29e90aa21c5a8396829f4338d2772d42d80a96"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldCommitPersistentStateTest.xml",
+      "bytes": 6055,
+      "sha256": "b0997f718ba507d3cbf6ecc66d08e3c2e7b1bba65b0d0a54d000dcaec790ac51"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldDispatchTraceTest.xml",
+      "bytes": 777,
+      "sha256": "2bab7c81dc6737c163bd206b325828f47e88e50c42b50004e0ac39e00ec59e51"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldOwnershipTest.xml",
+      "bytes": 913,
+      "sha256": "7b94947bd931a1298749fd39fb043d667749eaff6964645dfc148fd8574a7a35"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldProjectionGuardTest.xml",
+      "bytes": 971,
+      "sha256": "07e39ac3a5bcf8ef264da7acca3a1945d7268f0ed9e979a09254718f87f31a39"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldTickDomainTraceTest.xml",
+      "bytes": 1595,
+      "sha256": "621897dbc6d042d4db2b97b25872739a5c70770abfebeef60b79c852be97ba25"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldTimeCallbackTransactionTest.xml",
+      "bytes": 643,
+      "sha256": "6b086ba93ff79c441bc69a4fec68285f8d03248019c8bf86be7a0ae846bb46cc"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldTimeSaveFenceTest.xml",
+      "bytes": 4883,
+      "sha256": "8080c476b39db2de074146c6c0fcd33dffb826c3d32de56edd92d19fcb2e7065"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldTimeTransactionTest.xml",
+      "bytes": 805,
+      "sha256": "95e500b0124c054745cca2a438a61b5d486786c2fb2251de4832917a0a29c155"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.M3WorldTimeWriteGuardTest.xml",
+      "bytes": 1609,
+      "sha256": "1e91ec5d6b5d46eff8e495a577a5978519c4647ab4b7eada12646be940b4a8fb"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.Phase4WorldStateTest.xml",
+      "bytes": 730,
+      "sha256": "f5e4d54e390beeb387ea665d70a0dd19b19a49d622dadcefebddc7ad59e232fc"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.mixin.FrontendMixinConfigPluginTest.xml",
+      "bytes": 1702,
+      "sha256": "2f49c739f7ce122741ba7e4c53db0ef96a6f8977d21dab92550d125e97a2f4f4"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionProbeMixinTest.xml",
+      "bytes": 508,
+      "sha256": "fd0db8bb989dc9039b905bc8fe92c1b16630cdf1dadb83f31f1c7e8b9f35e389"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.mixin.M3PlayerActionWorldWriteIntentMixinTest.xml",
+      "bytes": 693,
+      "sha256": "d008713e5a159a3d2222f480cc6db89bdec74a52d060ea763174f59429ce1784"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.mixin.M3UnsafeWorldSaveGuardMixinTest.xml",
+      "bytes": 3698,
+      "sha256": "c29cb3878a21ce4933c073a48e2c61c083dcb1b954349bfa711566c52964b999"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.ClassObservationTest.xml",
+      "bytes": 885,
+      "sha256": "61c1c392e249e0f28331c52179a752e568f3bbf3371d959d69c3aa0e8794e640"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.FabricNestedModLineageTest.xml",
+      "bytes": 1491,
+      "sha256": "640f3976bd851ad0cc670a5ce6eac542d9b019c8645c9e735744da517d85f390"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotCaptureTest.xml",
+      "bytes": 707,
+      "sha256": "835be32a5cbd5c032548e60ae0583a280d4a9f4404dd0a77e5b38d57c1c37f2b"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.FabricRuntimeOriginSnapshotTransformerTest.xml",
+      "bytes": 2767,
+      "sha256": "0f9666b0de072013e86f87885a9a1eb286e179829e8577df9725ebe42a593247"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.MinecraftGameProviderRuntimeArtifactsTest.xml",
+      "bytes": 1501,
+      "sha256": "a0fa9b8db55b408bee1f84db692773e40446a2fb28e8d400d37859483b6de438"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.MixinMergedMethodReaderTest.xml",
+      "bytes": 1277,
+      "sha256": "9a77ea61194b664b91ad91dfe1a345c6ac0e429a032bdd63f27c1b0889cbf6b9"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.NativeReadinessEvidenceSinkTest.xml",
+      "bytes": 1345,
+      "sha256": "66dd3f9d6a730baed4d5556bf22c4c2fe40a0afd61b5b24f76da99e0c7650340"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.Phase3CallbackProbeTest.xml",
+      "bytes": 488,
+      "sha256": "c861c6b80c8396265f6c83c631463607442206eca1faabb786b08e4bd518dce2"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.PostMixinClassFileTransformerTest.xml",
+      "bytes": 2237,
+      "sha256": "40d1c3e6d1c982c19a8c4a9fab46bf6461b482530926d6f8afc5e72994523d7d"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotRegistryTest.xml",
+      "bytes": 685,
+      "sha256": "99b50b25f96273181fb79f3e03da1a19ef9481ab542eb17d9903396d92aa1ba7"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassOriginSnapshotTest.xml",
+      "bytes": 4410,
+      "sha256": "7b2147d06fcd167a5ee7dd96e9632394e3276aba6553933feccb5a599fbc841a"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeClassPathExpansionPlanTest.xml",
+      "bytes": 1704,
+      "sha256": "dae304160e55b6bef5f25cf2b2effb0e349c88aa3e799e7a1cd5363e06c390d1"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceAdmissionAuthorityTest.xml",
+      "bytes": 1905,
+      "sha256": "98faf06386334339ab112ab433db951b5a46695b4ea2e9b2407287a07b738ba1"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeDefinitionSourceReceiptRegistryTest.xml",
+      "bytes": 4114,
+      "sha256": "2c39d15221b68689f98a056f87883572c8f007f9cca9c91bf0ade0a68926597d"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.RuntimeSystemClassPathSnapshotTest.xml",
+      "bytes": 1242,
+      "sha256": "5fbc4238a64d93b4fa58863febb223491b4560627c3e9ae0172934b75ec9e835"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.ServerPropertiesEvidenceTransformerTest.xml",
+      "bytes": 2714,
+      "sha256": "31fb70c8e83c808227094a1521792faa8d92971df95ff18cd10c86514d607105"
+    },
+    {
+      "file": "TEST-dev.rsfabric.frontend.observer.WorldAuthoritySessionTransformerTest.xml",
+      "bytes": 3325,
+      "sha256": "40346f6fe26e401a350de3a0e18a6c57b6b39d52ef819d5bc22db68bfa4726c6"
+    }
+  ]
+}

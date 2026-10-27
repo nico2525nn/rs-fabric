@@ -15,6 +15,9 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
@@ -36,6 +39,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Runs one authenticated Rust transport through a real Java ServerPlayerEntity and play handler. */
 public final class M3PlayerSessionBridge {
@@ -88,6 +93,14 @@ public final class M3PlayerSessionBridge {
             String.class,
             int.class,
             int.class,
+            int.class,
+            String.class,
+            int.class,
+            int.class,
+            String.class,
+            String.class,
+            int.class,
+            String.class,
             int.class,
             String.class,
             int.class);
@@ -202,6 +215,7 @@ public final class M3PlayerSessionBridge {
     private static boolean activeCrossTargetActionStarted;
     private static boolean activeCrossTargetActionStopped;
     private static int observedFabricModMutations;
+    private static int observedInventoryCallbackMutations;
     private static boolean injectedWorldSnapshotSequenceMismatch;
     private static boolean injectedPlayerActionWorldWriteFailure;
     private static boolean injectedFabricCallbackAfterWriteCrash;
@@ -215,6 +229,9 @@ public final class M3PlayerSessionBridge {
     private static MinecraftServer actionReceiptPendingServer;
     private static long pendingActionDeadlineNanos;
     private static boolean actionTransactionCommitObserved;
+    private static M3PlayerInventoryCallbackReceipt pendingInventoryCallbackReceipt;
+    private static List<ItemStack> pendingInventoryCallbackBaseline;
+    private static M3PlayerActionTransaction pendingInventoryCallbackTransaction;
 
     private M3PlayerSessionBridge() {}
 
@@ -337,6 +354,12 @@ public final class M3PlayerSessionBridge {
                     observedFabricModMutations,
                     interactionWorldChangeObserved);
         }
+        if (Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe")) {
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=%d receipt_pending=%s%n",
+                    observedInventoryCallbackMutations,
+                    pendingInventoryCallbackReceipt != null);
+        }
         Throwable failure = close(server, "Minecraft server stopped", true);
         if (failure != null) {
             throw new IllegalStateException("M3 Java player-session cleanup failed during server stop", failure);
@@ -359,6 +382,10 @@ public final class M3PlayerSessionBridge {
         activeCrossTargetActionStarted = false;
         activeCrossTargetActionStopped = false;
         observedFabricModMutations = 0;
+        observedInventoryCallbackMutations = 0;
+        pendingInventoryCallbackReceipt = null;
+        pendingInventoryCallbackBaseline = null;
+        pendingInventoryCallbackTransaction = null;
         injectedWorldSnapshotSequenceMismatch = false;
         injectedPlayerActionWorldWriteFailure = false;
         injectedFabricCallbackAfterWriteCrash = false;
@@ -466,6 +493,189 @@ public final class M3PlayerSessionBridge {
                 blockEntity == null ? "none" : blockEntity.getClass().getName());
     }
 
+    /** Applies the one Rust-authorized inventory transition from the separately loaded probe Mod. */
+    public static void afterFabricModPlayerInventoryCallback(
+            World callbackWorld,
+            PlayerEntity callbackPlayer,
+            BlockPos position,
+            BlockState previousState,
+            BlockEntity blockEntity) {
+        MinecraftServer server = boundServer;
+        ServerPlayerEntity player = callbackPlayer instanceof ServerPlayerEntity serverPlayer ? serverPlayer : null;
+        PlayerInventory inventory = player == null ? null : player.getInventory();
+        List<ItemStack> baseline = pendingInventoryCallbackBaseline;
+        boolean mutationAttempted = false;
+        try {
+            if (!Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe")) {
+                throw new IllegalStateException("M3 Fabric inventory callback is not admitted");
+            }
+            if (!(callbackWorld instanceof ServerWorld world) || player == null) {
+                throw new IllegalStateException("M3 inventory callback did not receive server world/player types");
+            }
+            M3PlayerActionTransaction transaction = pendingActionCommit;
+            M3PlayerInventoryCallbackPermit permit =
+                    transaction == null ? null : transaction.inventoryCallbackPermit();
+            BlockPos target = M3TickTransactionApplier.interactionPosition();
+            if (server == null
+                    || !server.isOnThread()
+                    || world.getServer() != server
+                    || world != server.getOverworld()
+                    || player != boundPlayer
+                    || player.networkHandler == null
+                    || server.getPlayerManager().getPlayer(player.getUuid()) != player
+                    || player.getWorld() != world
+                    || target == null
+                    || !target.equals(position)
+                    || transaction == null
+                    || permit == null
+                    || !transaction.playerUuid().equals(player.getUuid())
+                    || transaction.sessionGeneration() != boundGeneration
+                    || !"minecraft:overworld".equals(transaction.dimension())
+                    || !transaction.position().equals(position)
+                    || !"minecraft:air".equals(transaction.resultBlock())
+                    || !"stop".equals(transaction.phase())
+                    || System.nanoTime() >= pendingActionDeadlineNanos
+                    || observedStartDestroyPackets != 1
+                    || observedStopDestroyPackets != 1
+                    || !previousState.isOf(Blocks.GLASS)
+                    || !world.getBlockState(position).isAir()
+                    || pendingInventoryCallbackReceipt != null
+                    || baseline == null
+                    || pendingInventoryCallbackTransaction == null
+                    || !pendingInventoryCallbackTransaction.sameOperation(transaction)
+                    || !inventoryMatchesBaseline(inventory, baseline)
+                    || actionReceiptPendingServer != server
+                    || permit.slot() != M3PlayerInventoryCallbackReceipt.SLOT
+                    || !M3PlayerInventoryCallbackReceipt.CALLBACK_ID.equals(permit.callbackId())
+                    || !M3PlayerInventoryCallbackReceipt.DOMAIN_ID.equals(permit.domainId())
+                    || !"minecraft:air".equals(permit.beforeItemId())
+                    || permit.beforeCount() != 0
+                    || !"minecraft:diamond".equals(permit.afterItemId())
+                    || permit.afterCount() != 1) {
+                throw new IllegalStateException("M3 inventory callback escaped its exact Rust player/world/action permit"
+                        + " exactWorld=" + (server != null && world == server.getOverworld())
+                        + " exactPlayer=" + (player == boundPlayer)
+                        + " targetMatches=" + (target != null && target.equals(position))
+                        + " transactionPresent=" + (transaction != null)
+                        + " callbackPermitPresent=" + (permit != null)
+                        + " callbackAlreadyConsumed=" + (pendingInventoryCallbackReceipt != null));
+            }
+
+            if (inventory.size() <= M3PlayerInventoryCallbackReceipt.SLOT
+                    || inventory.selectedSlot != M3PlayerInventoryCallbackReceipt.SLOT
+                    || !player.getMainHandStack().isEmpty()
+                    || !player.getOffHandStack().isEmpty()
+                    || !inventory.getStack(M3PlayerInventoryCallbackReceipt.SLOT).isEmpty()) {
+                throw new IllegalStateException("M3 inventory callback requires an empty selected slot zero and offhand");
+            }
+
+            mutationAttempted = true;
+            inventory.setStack(M3PlayerInventoryCallbackReceipt.SLOT, new ItemStack(Items.DIAMOND, 1));
+            if (!inventoryMatchesSingleDiamondTransition(inventory, baseline)) {
+                throw new IllegalStateException("M3 inventory callback changed an item outside its exact slot transition");
+            }
+            M3PlayerPersistenceProbe.sendDiamondInventoryContents(server, player, "fabric-callback", 1);
+            pendingInventoryCallbackReceipt = M3PlayerInventoryCallbackReceipt.singleDiamondTransition();
+            observedInventoryCallbackMutations++;
+            System.out.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_COMMITTED world_id=%s epoch=%s operation_sequence=%d "
+                            + "idempotency_key=%s generation=%d uuid=%s callback_id=%s domain=player_inventory "
+                            + "slot=0 before=minecraft:air:0 after=minecraft:diamond:1 inventory_packet_id=%d "
+                            + "item_id=%d callback_mod=rsfabric_m3_inventory_probe server_thread=true exact_player=true "
+                            + "exact_world=true other_slots_unchanged=true%n",
+                    transaction.worldId(),
+                    transaction.epoch(),
+                    transaction.operationSequence(),
+                    transaction.idempotencyKey(),
+                    transaction.sessionGeneration(),
+                    transaction.playerUuid(),
+                    M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
+                    M3PlayerPersistenceProbe.inventoryPacketId(),
+                    M3PlayerPersistenceProbe.diamondItemId());
+        } catch (RuntimeException | Error failure) {
+            if (mutationAttempted && server != null && server.isOnThread() && inventory != null && baseline != null) {
+                try {
+                    restoreInventory(inventory, baseline);
+                } catch (RuntimeException | Error restoreFailure) {
+                    failure.addSuppressed(restoreFailure);
+                }
+            }
+            if (server != null) {
+                try {
+                    M3WorldTimeSaveFence.reject(server, "player-inventory-callback-failed");
+                    Runnable stop = () -> {
+                        if (server.isOnThread()) {
+                            server.stop(false);
+                        }
+                    };
+                    if (server.isOnThread()) {
+                        stop.run();
+                    } else {
+                        server.execute(stop);
+                    }
+                } catch (RuntimeException | Error rejectionFailure) {
+                    failure.addSuppressed(rejectionFailure);
+                }
+            }
+            throw failure;
+        }
+    }
+
+    private static boolean inventoryMatchesSingleDiamondTransition(
+            PlayerInventory inventory, List<ItemStack> baseline) {
+        if (inventory.size() != baseline.size()
+                || !inventory.getStack(M3PlayerInventoryCallbackReceipt.SLOT).isOf(Items.DIAMOND)
+                || inventory.getStack(M3PlayerInventoryCallbackReceipt.SLOT).getCount() != 1) {
+            return false;
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            if (slot != M3PlayerInventoryCallbackReceipt.SLOT
+                    && !ItemStack.areEqual(inventory.getStack(slot), baseline.get(slot))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<ItemStack> captureEmptyInventoryBaseline(ServerPlayerEntity player) {
+        PlayerInventory inventory = player.getInventory();
+        if (inventory.selectedSlot != M3PlayerInventoryCallbackReceipt.SLOT
+                || !player.getMainHandStack().isEmpty()
+                || !player.getOffHandStack().isEmpty()
+                || !inventory.getStack(M3PlayerInventoryCallbackReceipt.SLOT).isEmpty()) {
+            throw new IllegalStateException("M3 inventory callback requires selected empty slot zero and an empty offhand");
+        }
+        List<ItemStack> baseline = new ArrayList<>(inventory.size());
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (!stack.isEmpty()) {
+                throw new IllegalStateException(
+                        "M3 inventory callback fixture requires an empty player inventory; slot " + slot + " was occupied");
+            }
+            baseline.add(stack.copy());
+        }
+        return baseline;
+    }
+
+    private static boolean inventoryMatchesBaseline(PlayerInventory inventory, List<ItemStack> baseline) {
+        if (inventory.size() != baseline.size()) {
+            return false;
+        }
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            if (!ItemStack.areEqual(inventory.getStack(slot), baseline.get(slot))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void restoreInventory(PlayerInventory inventory, List<ItemStack> baseline) {
+        int restoreSlots = Math.min(inventory.size(), baseline.size());
+        for (int slot = 0; slot < restoreSlots; slot++) {
+            inventory.setStack(slot, baseline.get(slot).copy());
+        }
+    }
+
     /** Returns the key from Rust's active consumed tick permit, not from its payload. */
     public static String activeTickIdempotencyKey(MinecraftServer server, long sequence) {
         if (server == null || sequence <= 0 || !server.isOnThread()) {
@@ -538,6 +748,12 @@ public final class M3PlayerSessionBridge {
                 throw new IllegalStateException("M3 Rust player-action permit could not be consumed", error);
             }
             if (abort && encoded == null) {
+                if (pendingInventoryCallbackTransaction != null) {
+                    pendingInventoryCallbackBaseline = null;
+                    pendingInventoryCallbackTransaction = null;
+                    throw new IllegalStateException(
+                            "M3 inventory callback START lost its Rust-authorized ABORT permit");
+                }
                 if (pendingRustPlayerActionMutationBaseline && pendingActionStart != null) {
                     cancelRustPlayerActionStart(server, pendingActionStart);
                     pendingRustPlayerActionMutationBaseline = false;
@@ -550,7 +766,8 @@ public final class M3PlayerSessionBridge {
                     System.getProperty("rsfabric.m3.tickEpoch", ""),
                     generation,
                     player.getUuid(),
-                    packet);
+                    packet,
+                    Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe"));
             validatePlayerActionTransaction(transaction, start, stop, abort);
         }
         boolean crossTargetProbe = Boolean.getBoolean("rsfabric.m3.playerActionCrossTargetProbe");
@@ -626,6 +843,13 @@ public final class M3PlayerSessionBridge {
                                     + "position=%s%n",
                             target);
                 }
+                if (Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe")) {
+                    if (transaction.inventoryCallbackPermit() == null) {
+                        throw new IllegalStateException("M3 inventory callback START omitted its typed Rust permit");
+                    }
+                    pendingInventoryCallbackBaseline = captureEmptyInventoryBaseline(player);
+                    pendingInventoryCallbackTransaction = transaction;
+                }
                 pendingActionStart = transaction;
                 actionReceiptPendingServer = server;
                 pendingActionDeadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(
@@ -649,6 +873,15 @@ public final class M3PlayerSessionBridge {
                                 + observedTargetStateId + " stop=" + targetStateId);
             }
             if (transactionProbe) {
+                if (Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe")
+                        && (pendingInventoryCallbackBaseline == null
+                                || pendingInventoryCallbackTransaction == null
+                                || !pendingInventoryCallbackTransaction.sameOperation(transaction)
+                                || !inventoryMatchesBaseline(
+                                        player.getInventory(), pendingInventoryCallbackBaseline))) {
+                    throw new IllegalStateException(
+                            "M3 inventory callback START baseline did not match its exact Rust STOP operation");
+                }
                 boolean rustMutation = pendingRustPlayerActionMutationBaseline
                         && isEligibleRustPlayerActionMutation(player, transaction);
                 if (pendingRustPlayerActionMutationBaseline && !rustMutation) {
@@ -710,6 +943,8 @@ public final class M3PlayerSessionBridge {
                 }
                 pendingActionStart = null;
                 pendingActionCommit = null;
+                pendingInventoryCallbackBaseline = null;
+                pendingInventoryCallbackTransaction = null;
                 pendingRustPlayerActionMutationActive = false;
                 pendingActionWriteIntent = null;
                 pendingActionBlockWriteIntent = null;
@@ -1627,6 +1862,24 @@ public final class M3PlayerSessionBridge {
                 server.stop(false);
                 return;
             }
+            boolean inventoryCallbackExpected =
+                    Boolean.getBoolean("rsfabric.m3.playerInventoryCallbackProbe");
+            boolean inventoryCallbackPermitted = transaction.inventoryCallbackPermit() != null;
+            boolean inventoryCallbackObserved = pendingInventoryCallbackReceipt != null;
+            if (inventoryCallbackExpected != inventoryCallbackPermitted
+                    || inventoryCallbackExpected != inventoryCallbackObserved
+                    || (inventoryCallbackExpected && observedInventoryCallbackMutations != 1)) {
+                M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-inventory-callback-receipt-mismatch");
+                System.err.printf(
+                        "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_REJECTED sequence=%d "
+                                + "permit=%s receipt=%s count=%d%n",
+                        tickSequence,
+                        inventoryCallbackPermitted,
+                        inventoryCallbackObserved,
+                        observedInventoryCallbackMutations);
+                server.stop(false);
+                return;
+            }
             snapshotTransaction = transaction;
             actionTransactionCommitObserved = true;
             pendingActionCommit = null;
@@ -1677,6 +1930,7 @@ public final class M3PlayerSessionBridge {
                     tickSequence,
                     snapshotSequence);
         }
+        M3PlayerInventoryCallbackReceipt inventoryReceipt = pendingInventoryCallbackReceipt;
         try {
             if (!Boolean.TRUE.equals(invoke(
                     RECORD_WORLD_SNAPSHOT,
@@ -1696,7 +1950,15 @@ public final class M3PlayerSessionBridge {
                     target.getY(),
                     target.getZ(),
                     blockId,
-                    blockStateId))) {
+                    blockStateId,
+                    inventoryReceipt == null ? 0 : inventoryReceipt.version(),
+                    inventoryReceipt == null ? "" : inventoryReceipt.callbackId(),
+                    inventoryReceipt == null ? "" : inventoryReceipt.domainId(),
+                    inventoryReceipt == null ? 0 : inventoryReceipt.slot(),
+                    inventoryReceipt == null ? "" : inventoryReceipt.beforeItemId(),
+                    inventoryReceipt == null ? 0 : inventoryReceipt.beforeCount(),
+                    inventoryReceipt == null ? "" : inventoryReceipt.afterItemId(),
+                    inventoryReceipt == null ? 0 : inventoryReceipt.afterCount()))) {
                 M3WorldTimeSaveFence.reject(server, tickSequence, "player-action-world-receipt-rejected");
                 System.err.printf(
                         "RS_FABRIC_M3_WORLD_SNAPSHOT_REJECTED sequence=%d submitted=%d "
@@ -1733,6 +1995,11 @@ public final class M3PlayerSessionBridge {
             }
             if (snapshotTransaction != null && actionReceiptPendingServer == server) {
                 actionReceiptPendingServer = null;
+            }
+            if (snapshotTransaction != null) {
+                pendingInventoryCallbackReceipt = null;
+                pendingInventoryCallbackBaseline = null;
+                pendingInventoryCallbackTransaction = null;
             }
             if (snapshotTransaction != null && Boolean.getBoolean("rsfabric.m3.playerActionDurableCommit")) {
                 pendingActionWriteIntent = null;
@@ -2015,6 +2282,9 @@ public final class M3PlayerSessionBridge {
         if (boundGeneration != generation) {
             return;
         }
+        pendingInventoryCallbackReceipt = null;
+        pendingInventoryCallbackBaseline = null;
+        pendingInventoryCallbackTransaction = null;
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
         pendingRustPlayerActionMutationBaseline = false;

@@ -2087,6 +2087,8 @@ pub struct EmbeddedFabricProbes {
     pub m3_rust_world_time_finish_failure: bool,
     pub m3_player_session_runtime: bool,
     pub m3_player_action_transaction_probe: bool,
+    pub m3_player_inventory_callback_probe: bool,
+    pub m3_player_inventory_callback_reload: bool,
     pub m3_player_action_reload_position: Option<(i32, i32, i32)>,
 }
 
@@ -2142,13 +2144,29 @@ impl JavaCallbackRuntime {
     pub fn start_m3_player_session_installed_fabric(
         server_directory: &Path,
         player_action_transaction_probe: bool,
+        player_inventory_callback_probe: bool,
         player_action_reload_position: Option<(i32, i32, i32)>,
+        player_inventory_callback_reload: bool,
     ) -> Result<Self, String> {
         if player_action_transaction_probe && player_action_reload_position.is_some() {
             return Err(
                 "M3 player-action transaction and saved-world reload profiles must run separately"
                     .into(),
             );
+        }
+        if player_inventory_callback_probe
+            && !player_action_transaction_probe
+            && !player_inventory_callback_reload
+        {
+            return Err(
+                "M3 inventory callback requires a Rust-authorized player-action transaction".into(),
+            );
+        }
+        if player_inventory_callback_reload && player_action_reload_position.is_none() {
+            return Err("M3 inventory callback reload requires the saved world position".into());
+        }
+        if player_inventory_callback_reload && player_action_transaction_probe {
+            return Err("M3 inventory callback reload cannot issue a new action permit".into());
         }
         let launch =
             crate::execution_profile::inspect_m3_embedded_fabric_installation(server_directory)?;
@@ -2206,6 +2224,8 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_finish_failure: false,
             m3_player_session_runtime: true,
             m3_player_action_transaction_probe: player_action_transaction_probe,
+            m3_player_inventory_callback_probe: player_inventory_callback_probe,
+            m3_player_inventory_callback_reload: player_inventory_callback_reload,
             m3_player_action_reload_position: player_action_reload_position,
         };
         let mut runtime =
@@ -2236,6 +2256,8 @@ impl JavaCallbackRuntime {
             m3_rust_world_time_finish_failure: m3_rust_world_time_finish_failure_probe,
             m3_player_session_runtime: m3_player_session_runtime_probe,
             m3_player_action_transaction_probe,
+            m3_player_inventory_callback_probe,
+            m3_player_inventory_callback_reload,
             m3_player_action_reload_position,
         } = probes;
         let m3_player_action_durable_commit_probe =
@@ -2312,6 +2334,24 @@ impl JavaCallbackRuntime {
             return Err(
                 "M3 player-action transaction probe requires the isolated installed-player-session runtime"
                     .into(),
+            );
+        }
+        if m3_player_inventory_callback_probe
+            && !m3_player_action_transaction_probe
+            && !m3_player_inventory_callback_reload
+        {
+            return Err(
+                "M3 inventory callback requires a Rust-authorized player-action transaction".into(),
+            );
+        }
+        if m3_player_inventory_callback_reload
+            && (!m3_player_session_runtime_probe
+                || m3_player_action_transaction_probe
+                || m3_player_action_reload_position.is_none()
+                || !m3_player_inventory_callback_probe)
+        {
+            return Err(
+                "M3 inventory callback reload requires the isolated action-reload profile".into(),
             );
         }
         if m3_player_action_reload_position.is_some() && !m3_player_session_runtime_probe {
@@ -2651,6 +2691,13 @@ impl JavaCallbackRuntime {
             if m3_player_action_transaction_probe {
                 jvm_options.push("-Drsfabric.m3.playerInteractionProbe=true".into());
                 jvm_options.push("-Drsfabric.m3.playerActionTransactionProbe=true".into());
+            }
+            if m3_player_inventory_callback_probe {
+                jvm_options.push("-Drsfabric.m3.playerInventoryCallbackProbe=true".into());
+            }
+            if m3_player_inventory_callback_reload {
+                jvm_options
+                    .push("-Drsfabric.m3.playerPersistenceProbe=inventory-callback-reload".into());
             }
             if let Some((x, y, z)) = m3_player_action_reload_position {
                 jvm_options.push("-Drsfabric.m3.playerActionPersistenceProbe=reload-air".into());
@@ -4014,7 +4061,7 @@ fn register_phase4_native_callbacks(java_vm: &JavaVM) -> Result<Global<JClass<'s
                         ),
                         NativeMethod::from_raw_parts(
                             jni_str!("nativeRecordM3WorldSnapshot"),
-                            jni_str!("(Ljava/lang/Object;JJIJLjava/lang/String;IILjava/lang/String;ILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;I)Z"),
+                            jni_str!("(Ljava/lang/Object;JJIJLjava/lang/String;IILjava/lang/String;ILjava/lang/String;Ljava/lang/String;IIILjava/lang/String;IILjava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/lang/String;I)Z"),
                             m3_record_world_snapshot as *mut std::ffi::c_void,
                         ),
                         NativeMethod::from_raw_parts(
@@ -4871,6 +4918,14 @@ extern "system" fn m3_record_world_snapshot<'local>(
     z: jint,
     block_id: JString<'local>,
     block_state_id: jint,
+    inventory_receipt_version: jint,
+    inventory_callback_id: JString<'local>,
+    inventory_domain_id: JString<'local>,
+    inventory_slot: jint,
+    inventory_before_item_id: JString<'local>,
+    inventory_before_count: jint,
+    inventory_after_item_id: JString<'local>,
+    inventory_after_count: jint,
 ) -> jboolean {
     unowned_env
         .with_env(|environment| -> jni::errors::Result<jboolean> {
@@ -4901,6 +4956,26 @@ extern "system" fn m3_record_world_snapshot<'local>(
                     &before_block_id,
                     "M3 action receipt before block ID",
                 )?;
+                let inventory_callback_id = jstring_to_rust(
+                    environment,
+                    &inventory_callback_id,
+                    "M3 inventory callback receipt callback ID",
+                )?;
+                let inventory_domain_id = jstring_to_rust(
+                    environment,
+                    &inventory_domain_id,
+                    "M3 inventory callback receipt domain ID",
+                )?;
+                let inventory_before_item_id = jstring_to_rust(
+                    environment,
+                    &inventory_before_item_id,
+                    "M3 inventory callback receipt before item ID",
+                )?;
+                let inventory_after_item_id = jstring_to_rust(
+                    environment,
+                    &inventory_after_item_id,
+                    "M3 inventory callback receipt after item ID",
+                )?;
                 let action_idempotency_key = if action_idempotency_key.is_empty() {
                     Uuid::nil()
                 } else {
@@ -4912,7 +4987,22 @@ extern "system" fn m3_record_world_snapshot<'local>(
                     }
                     parsed
                 };
-                let player_action_receipt = crate::m3_world_snapshot::M3PlayerActionWorldReceipt::new(
+                let inventory_callback_receipt =
+                    crate::m3_world_snapshot::M3PlayerInventoryCallbackReceipt::new_optional(
+                        u32::try_from(inventory_receipt_version)
+                            .map_err(|_| "M3 inventory receipt version is negative".to_string())?,
+                        inventory_callback_id,
+                        inventory_domain_id,
+                        u8::try_from(inventory_slot)
+                            .map_err(|_| "M3 inventory receipt slot is outside its byte bound".to_string())?,
+                        inventory_before_item_id,
+                        u8::try_from(inventory_before_count)
+                            .map_err(|_| "M3 inventory before count is outside its byte bound".to_string())?,
+                        inventory_after_item_id,
+                        u8::try_from(inventory_after_count)
+                            .map_err(|_| "M3 inventory after count is outside its byte bound".to_string())?,
+                    )?;
+                let player_action_receipt = crate::m3_world_snapshot::M3PlayerActionWorldReceipt::new_with_inventory_callback(
                     u32::try_from(action_receipt_version)
                         .map_err(|_| "M3 action receipt version is negative".to_string())?,
                     u64::try_from(action_operation_sequence)
@@ -4924,6 +5014,7 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         .map_err(|_| "M3 action completion packet sequence is negative".to_string())?,
                     before_block_id,
                     before_block_state_id,
+                    inventory_callback_receipt,
                 )?;
                 let player_uuid = jstring_to_rust(environment, &player_uuid, "M3 snapshot player UUID")?;
                 let dimension = jstring_to_rust(environment, &dimension, "M3 snapshot dimension")?;
@@ -4956,7 +5047,7 @@ extern "system" fn m3_record_world_snapshot<'local>(
                         .last_world_snapshot()
                         .expect("recorded M3 world snapshot must be retained");
                     println!(
-                        "RS_FABRIC_M3_WORLD_SNAPSHOT world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={}",
+                        "RS_FABRIC_M3_WORLD_SNAPSHOT world_id={} epoch={} idempotency_key={} sequence={} generation={} player_uuid={} dimension={} position={},{},{} block={} state_id={} action_receipt={} inventory_callback_receipt={}",
                         snapshot.world_id(),
                         snapshot.epoch(),
                         snapshot.idempotency_key(),
@@ -4982,6 +5073,25 @@ extern "system" fn m3_record_world_snapshot<'local>(
                                 snapshot.block_id(),
                             ),
                         ),
+                        snapshot
+                            .player_action_receipt()
+                            .and_then(|receipt| receipt.inventory_callback_receipt())
+                            .map_or_else(
+                                || "none".to_string(),
+                                |receipt| {
+                                    format!(
+                                        "v{}:{}:{}:{}:{}:{}:{}:{}",
+                                        receipt.version(),
+                                        receipt.callback_id(),
+                                        receipt.domain_id(),
+                                        receipt.slot(),
+                                        receipt.before_item_id(),
+                                        receipt.before_count(),
+                                        receipt.after_item_id(),
+                                        receipt.after_count(),
+                                    )
+                                },
+                            ),
                     );
                     Ok(true)
                 }

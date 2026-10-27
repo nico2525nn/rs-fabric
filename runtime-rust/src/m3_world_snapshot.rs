@@ -6,6 +6,131 @@ const MAX_REGISTRY_KEY_BYTES: usize = 256;
 const MAX_BLOCK_STATE_ID: i32 = 1_048_575;
 const MAX_HORIZONTAL_COORDINATE: i32 = 29_999_984;
 pub const M3_PLAYER_ACTION_WORLD_RECEIPT_VERSION: u32 = 1;
+pub const M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION: u32 = 1;
+pub const M3_PLAYER_INVENTORY_CALLBACK_ID: &str =
+    "rsfabric_m3_inventory_probe:player_block_break_after";
+pub const M3_PLAYER_INVENTORY_DOMAIN_ID: &str = "player_inventory";
+
+/// One allowlisted Java-owned inventory mutation observed beside its Rust action receipt.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct M3PlayerInventoryCallbackReceipt {
+    version: u32,
+    callback_id: String,
+    domain_id: String,
+    slot: u8,
+    before_item_id: String,
+    before_count: u8,
+    after_item_id: String,
+    after_count: u8,
+}
+
+impl M3PlayerInventoryCallbackReceipt {
+    pub fn new_optional(
+        version: u32,
+        callback_id: String,
+        domain_id: String,
+        slot: u8,
+        before_item_id: String,
+        before_count: u8,
+        after_item_id: String,
+        after_count: u8,
+    ) -> Result<Option<Self>, String> {
+        if version == 0 {
+            if callback_id.is_empty()
+                && domain_id.is_empty()
+                && slot == 0
+                && before_item_id.is_empty()
+                && before_count == 0
+                && after_item_id.is_empty()
+                && after_count == 0
+            {
+                return Ok(None);
+            }
+            return Err(
+                "M3 inventory callback receipt fields must be empty when version is zero".into(),
+            );
+        }
+        Self::new(
+            version,
+            callback_id,
+            domain_id,
+            slot,
+            before_item_id,
+            before_count,
+            after_item_id,
+            after_count,
+        )
+        .map(Some)
+    }
+
+    pub fn new(
+        version: u32,
+        callback_id: String,
+        domain_id: String,
+        slot: u8,
+        before_item_id: String,
+        before_count: u8,
+        after_item_id: String,
+        after_count: u8,
+    ) -> Result<Self, String> {
+        if version != M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
+            || callback_id != M3_PLAYER_INVENTORY_CALLBACK_ID
+            || domain_id != M3_PLAYER_INVENTORY_DOMAIN_ID
+            || slot != 0
+            || before_item_id != "minecraft:air"
+            || before_count != 0
+            || after_item_id != "minecraft:diamond"
+            || after_count != 1
+        {
+            return Err(
+                "M3 player inventory callback receipt is outside its versioned exact allowlist"
+                    .into(),
+            );
+        }
+        Ok(Self {
+            version,
+            callback_id,
+            domain_id,
+            slot,
+            before_item_id,
+            before_count,
+            after_item_id,
+            after_count,
+        })
+    }
+
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+
+    pub fn callback_id(&self) -> &str {
+        &self.callback_id
+    }
+
+    pub fn domain_id(&self) -> &str {
+        &self.domain_id
+    }
+
+    pub fn slot(&self) -> u8 {
+        self.slot
+    }
+
+    pub fn before_item_id(&self) -> &str {
+        &self.before_item_id
+    }
+
+    pub fn before_count(&self) -> u8 {
+        self.before_count
+    }
+
+    pub fn after_item_id(&self) -> &str {
+        &self.after_item_id
+    }
+
+    pub fn after_count(&self) -> u8 {
+        self.after_count
+    }
+}
 
 /// Rust action identity echoed with the result read back from the live Java world.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -16,6 +141,7 @@ pub struct M3PlayerActionWorldReceipt {
     completion_packet_sequence: u32,
     before_block_id: String,
     before_block_state_id: i32,
+    inventory_callback_receipt: Option<M3PlayerInventoryCallbackReceipt>,
 }
 
 impl M3PlayerActionWorldReceipt {
@@ -29,6 +155,29 @@ impl M3PlayerActionWorldReceipt {
         before_block_id: String,
         before_block_state_id: i32,
     ) -> Result<Option<Self>, String> {
+        Self::new_with_inventory_callback(
+            version,
+            operation_sequence,
+            idempotency_key,
+            start_packet_sequence,
+            completion_packet_sequence,
+            before_block_id,
+            before_block_state_id,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_inventory_callback(
+        version: u32,
+        operation_sequence: u64,
+        idempotency_key: Uuid,
+        start_packet_sequence: u32,
+        completion_packet_sequence: u32,
+        before_block_id: String,
+        before_block_state_id: i32,
+        inventory_callback_receipt: Option<M3PlayerInventoryCallbackReceipt>,
+    ) -> Result<Option<Self>, String> {
         if version == 0 {
             if operation_sequence == 0
                 && idempotency_key.is_nil()
@@ -36,6 +185,7 @@ impl M3PlayerActionWorldReceipt {
                 && completion_packet_sequence == 0
                 && before_block_id.is_empty()
                 && before_block_state_id == -1
+                && inventory_callback_receipt.is_none()
             {
                 return Ok(None);
             }
@@ -69,6 +219,7 @@ impl M3PlayerActionWorldReceipt {
             completion_packet_sequence,
             before_block_id,
             before_block_state_id,
+            inventory_callback_receipt,
         }))
     }
 
@@ -94,6 +245,10 @@ impl M3PlayerActionWorldReceipt {
 
     pub fn before_block_state_id(&self) -> i32 {
         self.before_block_state_id
+    }
+
+    pub fn inventory_callback_receipt(&self) -> Option<&M3PlayerInventoryCallbackReceipt> {
+        self.inventory_callback_receipt.as_ref()
     }
 }
 
@@ -280,7 +435,11 @@ fn valid_resource_key(value: &str) -> bool {
 mod tests {
     use uuid::Uuid;
 
-    use super::{M3PlayerActionWorldReceipt, M3WorldSnapshot, MAX_BLOCK_STATE_ID};
+    use super::{
+        M3PlayerActionWorldReceipt, M3PlayerInventoryCallbackReceipt, M3WorldSnapshot,
+        M3_PLAYER_INVENTORY_CALLBACK_ID, M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+        M3_PLAYER_INVENTORY_DOMAIN_ID, MAX_BLOCK_STATE_ID,
+    };
 
     fn snapshot() -> M3WorldSnapshot {
         M3WorldSnapshot::new(
@@ -340,6 +499,146 @@ mod tests {
         assert_eq!(receipt.completion_packet_sequence(), 34);
         assert_eq!(receipt.before_block_id(), "minecraft:glass");
         assert_eq!(receipt.before_block_state_id(), 21);
+    }
+
+    #[test]
+    fn inventory_callback_receipt_accepts_only_its_versioned_single_slot_transition() {
+        let inventory = M3PlayerInventoryCallbackReceipt::new(
+            M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION,
+            M3_PLAYER_INVENTORY_CALLBACK_ID.into(),
+            M3_PLAYER_INVENTORY_DOMAIN_ID.into(),
+            0,
+            "minecraft:air".into(),
+            0,
+            "minecraft:diamond".into(),
+            1,
+        )
+        .unwrap();
+        let action = M3PlayerActionWorldReceipt::new_with_inventory_callback(
+            1,
+            12,
+            Uuid::from_u128(7),
+            33,
+            34,
+            "minecraft:glass".into(),
+            21,
+            Some(inventory),
+        )
+        .unwrap()
+        .unwrap();
+        let receipt = action.inventory_callback_receipt().unwrap();
+        assert_eq!(
+            receipt.version(),
+            M3_PLAYER_INVENTORY_CALLBACK_RECEIPT_VERSION
+        );
+        assert_eq!(receipt.callback_id(), M3_PLAYER_INVENTORY_CALLBACK_ID);
+        assert_eq!(receipt.domain_id(), M3_PLAYER_INVENTORY_DOMAIN_ID);
+        assert_eq!(receipt.slot(), 0);
+        assert_eq!(receipt.before_item_id(), "minecraft:air");
+        assert_eq!(receipt.before_count(), 0);
+        assert_eq!(receipt.after_item_id(), "minecraft:diamond");
+        assert_eq!(receipt.after_count(), 1);
+    }
+
+    #[test]
+    fn inventory_callback_receipt_rejects_version_callback_domain_slot_and_stack_changes() {
+        let mut cases = vec![
+            (
+                0,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                2,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                1,
+                "rsfabric:other_callback",
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                1,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                "player_xp",
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                1,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                1,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                1,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:glass",
+                1,
+                "minecraft:diamond",
+                1,
+            ),
+            (
+                1,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:diamond",
+                2,
+            ),
+            (
+                1,
+                M3_PLAYER_INVENTORY_CALLBACK_ID,
+                M3_PLAYER_INVENTORY_DOMAIN_ID,
+                0,
+                "minecraft:air",
+                0,
+                "minecraft:gold_ingot",
+                1,
+            ),
+        ];
+        for (version, callback, domain, slot, before, before_count, after, after_count) in
+            cases.drain(..)
+        {
+            assert!(M3PlayerInventoryCallbackReceipt::new(
+                version,
+                callback.into(),
+                domain.into(),
+                slot,
+                before.into(),
+                before_count,
+                after.into(),
+                after_count,
+            )
+            .is_err());
+        }
     }
 
     #[test]
