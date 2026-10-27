@@ -51,7 +51,7 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 ## In progress
 
 - Private PR #220 is merged after exact-head review and local build/test/live-Minecraft verification. It adds a bounded test-harness observation only. Continue the open M3 work in dependency order: prove the remaining world-authority and persistence ownership, supported auth/Mod behavior, and failure-recovery matrix required by PLAN2.md; do not treat this checkpoint as M3 completion.
-- B-M3 remains critical and open. PR #217 proves one post-ACK persistence-replay fault boundary; the new local candidate proves one same-player reconnect and normal saved-world reload. Continue the supported auth/Mod, player/world persistence, production Rust ownership, durability, and broader M3 Exit matrix.
+- B-M3 remains critical and open. PR #217 proves one post-ACK persistence-replay fault boundary; merged PR #220 adds a bounded same-player reconnect and saved-world Chunk Data observation. Continue the auth/Mod, player/world persistence, production Rust ownership, durability, and failure-recovery evidence required by M3 Exit.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
 ## Blockers / risks
@@ -67,13 +67,13 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Complete the two independent strict reviews and root review of the corrected pushed PR #218 head, including the previously flagged status wording and all retained failed-attempt dispositions.
-2. If any finding remains, correct the ledger, push a new `[skip ci]` docs commit, and repeat all three exact-head reviews.
-3. Merge PR #218 only after all three reviews find zero actionable issues; remove its worktree and branch, then continue the M3 Exit matrix and M4–M12 in plan order. Keep the Goal active through M12.
+1. Complete the independent strict review and root review of the current private docs-only PR #221, including the PR #220 merge identity, current M3 status, cleanup record, and PLAN invariance.
+2. Resolve every finding with a focused `[skip ci]` docs commit and request a fresh exact-head review; rerun the local diff, hash, and merge-evidence checks after changes.
+3. Merge PR #221 only after independent and root reviews report zero actionable findings; remove its dedicated docs worktree and branch, then continue the remaining M3 Exit criteria in PLAN2.md dependency order. Keep the Goal active through M12.
 
 ## Recovery notes
 
-- At this ledger capture, merged `main` is `ac74fcdb1b888da849064791ae901051b9bee379`; the current isolated docs worktree is `goal/m3-pr217-merge-ledger` at `/home/nico/dev/rs-fabric-m3-pr217-merge-ledger`. Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` and was not used for changes. User-owned `PLAN2.md` and `plan.md` remain untouched.
+- At this ledger snapshot, GitHub `main` is `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`; the dedicated docs worktree is `goal/m3-pr220-merge-ledger` at `/home/nico/dev/rs-fabric-m3-pr220-ledger`, and PR #221 is the current review task. Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6` and was not used for changes. User-owned `PLAN2.md` and `plan.md` remain untouched.
 
 PR #195 GitHub snapshot: `2026-10-25T14:26:19Z`.
 
