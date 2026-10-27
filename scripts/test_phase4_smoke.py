@@ -82,6 +82,7 @@ m3_player_action_cross_target_transport_probe_enabled = (
 )
 m3_rust_world_time_enabled_for_scenario = smoke_module.m3_rust_world_time_enabled_for_scenario
 m3_java_world_authority_enabled_for_scenario = smoke_module.m3_java_world_authority_enabled_for_scenario
+m3_startup_authority_rejection_for_scenario = smoke_module.m3_startup_authority_rejection_for_scenario
 m3_ungated_authority_startup_for_scenario = smoke_module.m3_ungated_authority_startup_for_scenario
 m3_player_action_reload_client_compression_arguments = (
     smoke_module.m3_player_action_reload_client_compression_arguments
@@ -1037,9 +1038,51 @@ class SmokeModeSelectionTest(unittest.TestCase):
             smoke_module.M3_STARTUP_AUTHORITY_REJECTION_MODE,
             phase4_runtime_mode(
                 smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                m3_startup_preflight_rejection=True,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "startup preflight rejection requires the isolated reload"):
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                m3_startup_preflight_rejection=True,
+            )
+        self.assertEqual(
+            smoke_module.M3_STARTUP_AUTHORITY_REJECTION_MODE,
+            phase4_runtime_mode(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
                 disabled_authority_startup=True,
                 m3_live_startup_checkpoint_mismatch=True,
             ),
+        )
+        self.assertTrue(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                corrupt_authority_checkpoint=True,
+            )
+        )
+        self.assertFalse(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_SEED_MODE,
+                corrupt_authority_checkpoint=True,
+            )
+        )
+        self.assertFalse(
+            m3_startup_authority_rejection_for_scenario(
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+            )
+        )
+        self.assertFalse(
+            m3_java_world_authority_enabled_for_scenario(
+                True,
+                startup_authority_rejection=True,
+            )
+        )
+        self.assertFalse(
+            m3_rust_world_time_enabled_for_scenario(
+                True,
+                smoke_module.M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE,
+                startup_authority_rejection=True,
+            )
         )
         with self.assertRaisesRegex(ValueError, "isolated disabled-authority reload"):
             phase4_runtime_mode(

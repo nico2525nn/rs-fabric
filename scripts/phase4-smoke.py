@@ -368,9 +368,14 @@ def phase4_runtime_mode(
     m3_rust_player_action_durable_commit=False,
     m3_rust_player_action_startup_disable_handoff=False,
     disabled_authority_startup=False,
+    m3_startup_preflight_rejection=False,
     m3_live_startup_checkpoint_mismatch=False,
     m3_rust_world_time_nondurable_rust_owner_restart=False,
 ):
+    if m3_startup_preflight_rejection:
+        if mode != M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
+            raise ValueError("startup preflight rejection requires the isolated reload")
+        return M3_STARTUP_AUTHORITY_REJECTION_MODE
     if m3_live_startup_checkpoint_mismatch:
         if not disabled_authority_startup or mode != M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE:
             raise ValueError("live-checkpoint startup rejection requires the isolated disabled-authority reload")
@@ -450,17 +455,31 @@ def m3_player_action_reload_client_compression_arguments(disabled_authority_star
     return () if disabled_authority_startup else ("--allow-uncompressed",)
 
 
+def m3_startup_authority_rejection_for_scenario(
+    mode,
+    *,
+    foreign_world_identity=False,
+    corrupt_authority_checkpoint=False,
+    live_checkpoint_mismatch=False,
+):
+    """Select the fail-closed runtime for startup preflight/live-state rejection."""
+    return mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE and (
+        foreign_world_identity or corrupt_authority_checkpoint or live_checkpoint_mismatch
+    )
+
+
 def m3_rust_world_time_enabled_for_scenario(
     enabled,
     mode,
     *,
     disabled_authority_startup=False,
     java_world_authority_startup_handoff=False,
+    startup_authority_rejection=False,
 ):
     return enabled and not (
         (disabled_authority_startup or java_world_authority_startup_handoff)
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
-    ) and mode in (
+    ) and not startup_authority_rejection and mode in (
         "m3-tick-gate",
         M3_RUST_WORLD_TIME_FINISH_FAILURE_MODE,
         M3_RUST_WORLD_TIME_DISCONNECT_RELOAD_MODE,
@@ -472,9 +491,14 @@ def m3_rust_world_time_enabled_for_scenario(
     )
 
 
-def m3_java_world_authority_enabled_for_scenario(enabled, *, disabled_authority_startup=False):
-    """Do not carry tick-gate Java authority into the ungated Java startup profile."""
-    return enabled and not disabled_authority_startup
+def m3_java_world_authority_enabled_for_scenario(
+    enabled,
+    *,
+    disabled_authority_startup=False,
+    startup_authority_rejection=False,
+):
+    """Keep tick-gated Java authority disabled in ungated or rejected startups."""
+    return enabled and not disabled_authority_startup and not startup_authority_rejection
 
 
 def primary_world_authority_capture_marker(mode):
@@ -7568,6 +7592,12 @@ def launch_scenario(
          or m3_rust_player_action_startup_disable_java_world_time_handoff)
         and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
     )
+    startup_authority_rejection_reload = m3_startup_authority_rejection_for_scenario(
+        mode,
+        foreign_world_identity=m3_foreign_world_identity_startup,
+        corrupt_authority_checkpoint=m3_corrupt_authority_checkpoint_startup,
+        live_checkpoint_mismatch=m3_live_startup_checkpoint_mismatch,
+    )
     cross_target_transport_probe_enabled = m3_player_action_cross_target_transport_probe_enabled(
         m3_rust_player_action_durable_cross_target_commit,
         (m3_rust_player_action_startup_disable_handoff
@@ -8436,6 +8466,9 @@ def launch_scenario(
             or m3_rust_player_action_startup_disable_java_world_time_handoff
         ),
         disabled_authority_startup=disabled_authority_startup,
+        m3_startup_preflight_rejection=(
+            startup_authority_rejection_reload and not m3_live_startup_checkpoint_mismatch
+        ),
         m3_live_startup_checkpoint_mismatch=(
             m3_live_startup_checkpoint_mismatch
             and mode == M3_PLAYER_ACTION_PERSISTENCE_RELOAD_MODE
@@ -9047,8 +9080,6 @@ def launch_scenario(
                 else "unloaded_world=true world_loaded=false"
             )
             required_rejection_cleanup = (
-                "RS_FABRIC_M3_STARTUP_ABORT_REQUESTED after_world_load=true before_first_tick=true "
-                "normal_shutdown_requested=true",
                 "RS_FABRIC_M3_STARTUP_REJECTED_SHUTDOWN worlds_unloaded=true world_saves_skipped=true "
                 "vanilla_cleanup_completed=true session_closed=true stop_callback_complete=",
                 "RS_FABRIC_M3_REJECTED_STARTUP_LIFECYCLE_RELEASED "
@@ -9060,20 +9091,23 @@ def launch_scenario(
                 "world_saves_skipped=true stop_callback_complete=true runtime_failure_reported=true",
                 "RS_FABRIC_M3_STARTUP_REJECTION_RUNTIME_COMPLETE server_stopped=true "
                         "rust_event_dispatches=0 identity=",
-                f"RS_FABRIC_M3_STARTUP_REJECTED_PLAYER_SAVE_SKIPPED {world_load_state}",
                 f"RS_FABRIC_M3_STARTUP_REJECTED_WORLD_SAVE_SKIPPED {world_load_state}",
                 f"RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_DRAIN_SKIPPED {world_load_state}",
                 "RS_FABRIC_M3_REJECTED_STARTUP_SESSION_REACQUIRED same_jvm=true same_world=true "
                 "previous_session_closed=true",
             )
             if live_checkpoint_mismatch:
-                required_rejection_cleanup += tuple(
+                required_rejection_cleanup += (
+                    "RS_FABRIC_M3_STARTUP_ABORT_REQUESTED after_world_load=true before_first_tick=true "
+                    "normal_shutdown_requested=true",
+                    f"RS_FABRIC_M3_STARTUP_REJECTED_PLAYER_SAVE_SKIPPED {world_load_state}",
+                ) + tuple(
                     "RS_FABRIC_M3_STARTUP_REJECTED_CHUNK_BATCH_SAVE_SKIPPED world_loaded=true "
                     f"flush=true dimension={dimension}"
                     for dimension in ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end")
                 )
             if (
-                (process.returncode != 0 if live_checkpoint_mismatch else process.returncode == 0)
+                process.returncode != 0
                 or sum(expected_preflight_marker in line for line in seen) != 1
                 or ("after_world_load=true" not in rejection if live_checkpoint_mismatch
                     else "before_world_load=true" not in rejection)
@@ -9084,9 +9118,6 @@ def launch_scenario(
                     "RS_FABRIC_M3_STARTUP_LIVE_CHECKPOINT_MISMATCH_INJECTED " in line
                     and "saved_cell=minecraft:air live_cell=minecraft:stone" in line
                     for line in seen
-                ))
-                or (not live_checkpoint_mismatch and any(
-                    "RS_FABRIC_M3_STARTUP_REJECTION_RUNTIME_COMPLETE " in line for line in seen
                 ))
                 or any(marker in complete_startup_rejection for marker in forbidden_startup_mutations)
                 or any(marker not in complete_startup_rejection for marker in required_rejection_cleanup)
@@ -17514,6 +17545,12 @@ def run_smoke(
                     m3_rust_player_action_startup_disabled_authority_handoff,
                     mode,
                 ),
+                startup_authority_rejection=m3_startup_authority_rejection_for_scenario(
+                    mode,
+                    foreign_world_identity=m3_foreign_world_identity_startup,
+                    corrupt_authority_checkpoint=m3_corrupt_authority_checkpoint_startup,
+                    live_checkpoint_mismatch=m3_live_startup_checkpoint_mismatch,
+                ),
             ),
             rust_world_time_domain=m3_rust_world_time_enabled_for_scenario(
                 m3_rust_world_time_domain,
@@ -17526,6 +17563,12 @@ def run_smoke(
                 ),
                 java_world_authority_startup_handoff=(
                     m3_rust_player_action_startup_disable_java_world_time_handoff
+                ),
+                startup_authority_rejection=m3_startup_authority_rejection_for_scenario(
+                    mode,
+                    foreign_world_identity=m3_foreign_world_identity_startup,
+                    corrupt_authority_checkpoint=m3_corrupt_authority_checkpoint_startup,
+                    live_checkpoint_mismatch=m3_live_startup_checkpoint_mismatch,
                 ),
             ) or (
                 m3_rust_world_time_nondurable_java_owner_restart
