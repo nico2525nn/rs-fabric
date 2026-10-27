@@ -200,6 +200,69 @@ class InstalledM3PlayerActionEvidenceTests(unittest.TestCase):
                 position=POSITION,
             )
 
+    def test_correlates_reconnect_and_saved_reload_block_states_semantically(self):
+        chunk = [POSITION[0] // 16, POSITION[2] // 16]
+        report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {
+                "uniqueChunkCoordinates": [chunk],
+                "chunkBlockStates": [{
+                    "position": list(POSITION),
+                    "chunk": chunk,
+                    "stateId": 0,
+                    "packetBodySha256": "c" * 64,
+                }],
+            },
+        }
+
+        evidence = smoke.target_chunk_block_state(report, POSITION, 0, "saved-world reload")
+
+        self.assertEqual(list(POSITION), evidence["position"])
+        self.assertEqual(chunk, evidence["chunk"])
+        self.assertEqual(0, evidence["stateId"])
+        self.assertEqual(1, evidence["observations"])
+        self.assertTrue(evidence["allObservationsMatched"])
+
+    def test_rejects_missing_wrong_or_malformed_chunk_state_evidence(self):
+        chunk = [POSITION[0] // 16, POSITION[2] // 16]
+        valid = {
+            "position": list(POSITION),
+            "chunk": chunk,
+            "stateId": 0,
+            "packetBodySha256": "d" * 64,
+        }
+        report = {
+            "status": {"version": {"protocol": 763}},
+            "login": {"uniqueChunkCoordinates": [chunk], "chunkBlockStates": []},
+        }
+
+        with self.assertRaisesRegex(RuntimeError, "did not decode the target position"):
+            smoke.target_chunk_block_state(report, POSITION, 0, "reconnect")
+
+        report["login"]["chunkBlockStates"] = [{**valid, "stateId": 519}]
+        with self.assertRaisesRegex(RuntimeError, "do not all prove state 0"):
+            smoke.target_chunk_block_state(report, POSITION, 0, "reconnect")
+
+        report["login"]["chunkBlockStates"] = [{**valid, "packetBodySha256": "not-a-digest"}]
+        with self.assertRaisesRegex(RuntimeError, "do not all prove state 0"):
+            smoke.target_chunk_block_state(report, POSITION, 0, "reconnect")
+
+        report["login"]["chunkBlockStates"] = [valid]
+        report["login"]["uniqueChunkCoordinates"] = []
+        with self.assertRaisesRegex(RuntimeError, "did not report the target chunk"):
+            smoke.target_chunk_block_state(report, POSITION, 0, "reconnect")
+
+    def test_extracts_exactly_one_player_action_position_from_client_evidence(self):
+        output = (
+            f"M3_PLAYER_BLOCK_BREAK_OK position=({POSITION[0]}, {POSITION[1]}, {POSITION[2]}) "
+            "glass_update=True initial_state_id=519 unpaired_abort_sent=True start_ack=True stop_ack=True "
+            "sequence_start=1 sequence_end=3 ack_sequences=2,3 air_update=True final_state_id=0 packets=4\n"
+        )
+
+        self.assertEqual(POSITION, smoke.player_action_position_from_client_output(output))
+        with self.assertRaisesRegex(RuntimeError, "exactly one exact M3 block-action position"):
+            smoke.player_action_position_from_client_output(output + output)
+
     def test_correlates_separate_mod_callback_rust_receipt_and_protocol_inventory_packet(self):
         runtime_output, client_output = action_evidence(with_inventory_callback=True)
 
