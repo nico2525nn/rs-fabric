@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 1,
+  "profile": "post-ack-deferred-replay-inventory-callback-fail-closed",
+  "fixtureWorld": "rs-fabric-m3-f1ebb456ef8447d7a47d5be94084111d",
+  "propertiesSha256": "e0bc47e06d9bef8544a83d7bb593d5150f81afdb78a8f2c52d43e2c994490af2",
+  "baseline": {
+    "identity": {
+      "worldId": "d3b21a86-d10e-407b-8021-9f364f7d993d",
+      "level": "rs-fabric-m3-f1ebb456ef8447d7a47d5be94084111d",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "inventoryPacketId": 18,
+      "rustGrants": 375,
+      "javaAcknowledgements": 375,
+      "modItemId": 764
+    },
+    "runtimeExitCode": 0,
+    "propertiesSha256": "e0bc47e06d9bef8544a83d7bb593d5150f81afdb78a8f2c52d43e2c994490af2",
+    "playerData": {
+      "relativePath": "rs-fabric-m3-f1ebb456ef8447d7a47d5be94084111d/playerdata/39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+      "bytes": 749,
+      "sha256": "a4493ae0700a8029d3c2f328f9ac17a865beff6bc1b9a9b2a3da535ae0a6d3ec"
+    },
+    "runtimeLog": {
+      "path": "baseline-runtime.log",
+      "bytes": 23781,
+      "sha256": "166466b31193fd9a6320e0377b79b661c542c565505628908b83ce60c5cb891d"
+    },
+    "clientLog": {
+      "path": "baseline-client.log",
+      "bytes": 463,
+      "sha256": "a8b0d1ce405ee8731ad87d2f67246069d33de19427599e654eb728731c0e8fdb"
+    },
+    "observer": {
+      "path": "baseline-observer-report.json",
+      "sha256": "ca2cece6063b24bc4d79df208e9c67c766a1e6c2700342feb324b01313f7be14",
+      "capturedClassCount": 4137,
+      "observedMixinMethodCount": 604,
+      "mixinMethodObservationsComplete": true
+    }
+  },
+  "postAckReplayFault": {
+    "runtimeExitCode": 1,
+    "expectedFailureBoundary": "post-ack-before-deferred-replay-start",
+    "failureSequence": 370,
+    "propertiesSha256": "fa276769120e37f74e546a29bd47308e7b2a2e2c499563ebd27296a587fcbd5e",
+    "worldId": "d3b21a86-d10e-407b-8021-9f364f7d993d",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [
+      -1,
+      83,
+      3
+    ],
+    "glassStateId": 519,
+    "baselineClientSawGlass": true,
+    "workerJoined": true,
+    "callbackRejectedBeforeWorldPlayerInventoryRead": true,
+    "persistenceQuarantined": true,
+    "initialJavaCallbackReceiptCreated": true,
+    "javaCallbackReceiptInvalidated": false,
+    "javaCallbackReceiptInvalidationRan": true,
+    "javaCallbackReceiptPendingAtFault": false,
+    "rustSnapshotAcceptedBeforeFault": true,
+    "deferredServerSaveQueued": true,
+    "deferredServerSaveReplayBlocked": true,
+    "protocolClientObservedDisconnect": true,
+    "playerDataUnchanged": true,
+    "playerDataSha256AfterFault": "a4493ae0700a8029d3c2f328f9ac17a865beff6bc1b9a9b2a3da535ae0a6d3ec",
+    "runtimeLog": {
+      "path": "post-ack-replay-fault-runtime.log",
+      "bytes": 28967,
+      "sha256": "846c1977d6d027993c4f82e33982d583b9ca29cfd7dd43d81f8de23bae1de40d"
+    },
+    "clientLog": {
+      "path": "post-ack-replay-fault-client.log",
+      "bytes": 378,
+      "sha256": "fd80035fe282ea969c64f0a0334fdaf8a72a2f6ac63fd64f6922e71e872581c1"
+    },
+    "acknowledgedTicksBeforeFailure": 370
+  },
+  "sameWorldRecovery": {
+    "identity": {
+      "worldId": "d3b21a86-d10e-407b-8021-9f364f7d993d",
+      "level": "rs-fabric-m3-f1ebb456ef8447d7a47d5be94084111d",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "inventoryPacketId": 18,
+      "rustGrants": 374,
+      "javaAcknowledgements": 374
+    },
+    "runtimeExitCode": 0,
+    "propertiesSha256": "1e23118a227d8afebd69380dd152b8585e005e24c545411a6bcac331c2894251",
+    "readBackBlock": "minecraft:glass",
+    "readBackPosition": [
+      -1,
+      83,
+      3
+    ],
+    "readBackGlassStateId": 519,
+    "samePlayerUuid": true,
+    "clientObservedPersistedGlass": true,
+    "clientObservedEmptyInventory": true,
+    "runtimeLog": {
+      "path": "same-world-reload-runtime.log",
+      "bytes": 22033,
+      "sha256": "963be7f2aad19a9fc4fd8fbabe58a0e8651f6c111f6d443c9576b8ccaffbfcff"
+    },
+    "clientLog": {
+      "path": "same-world-reload-client.log",
+      "bytes": 463,
+      "sha256": "a8b0d1ce405ee8731ad87d2f67246069d33de19427599e654eb728731c0e8fdb"
+    },
+    "observer": {
+      "path": "same-world-reload-observer-report.json",
+      "sha256": "4a84fbc3b33bc534760ce0b0c2e81ab80dde6e2a9b4024ca66ce56db2ceded49",
+      "capturedClassCount": 4031,
+      "observedMixinMethodCount": 602,
+      "mixinMethodObservationsComplete": true
+    }
+  },
+  "buildLogs": null,
+  "scope": "one opt-in Fabric player inventory callback creates a valid receipt, Rust accepts the matching world snapshot and tick ACK, and a duplicate callback on a bounded worker thread fails after whole-server fence acknowledgement but before deferred replay start; the test queues a real non-flush MinecraftServer.save, requires replay quarantine to retain the exact tick sequence, compares unchanged playerdata, and restarts the same world/player to read the pre-fault Glass and empty inventory; this is one fault boundary, not arbitrary Mod compatibility or M3 Exit",
+  "source": {
+    "branch": "goal/m3-inventory-committed-state",
+    "validatedProductCommit": "4ac5161e881068eb0a6ae6abd7779b93549ea087",
+    "validatedProductTree": "a32ff168a1a451db2752c98790e814389f335b1b",
+    "baseCommit": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
+    "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "masterPlanCopySha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "userPlan2Sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "recordedAtUtc": "2026-10-27T14:49:43.311511+00:00",
+  "environment": {
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "fabricApi": "0.92.12+1.20.1",
+    "minecraftJava": "Temurin 17.0.20.1",
+    "gradleJava": "OpenJDK 25.0.4.1",
+    "client": "offline Valence Protocol 763",
+    "hostedActions": "not run; locally equivalent build/test/integration gates were used to minimize Actions operations"
+  },
+  "artifacts": {
+    "frontendJar": {
+      "sha256": "64cad5dcb9ba87623e863d003ec80a94207643c4935662e041947a9f4fcb2f28",
+      "bytes": 379386
+    },
+    "bridgeJar": {
+      "sha256": "1481fb5785ea749025dfad290f22f800f6cd31b54dcd710eefb205adb72224e6",
+      "bytes": 102976
+    },
+    "inventoryProbeModJar": {
+      "sha256": "d21095d2ad97da30ad40610a4536029fdab63524d6a558fd670fd22ab3853560",
+      "bytes": 4145
+    },
+    "rustRuntime": {
+      "sha256": "3c613f4b27374c346b4b2f9d3bb3321ec007dd676e90a620ea1d80dd1e93cf49",
+      "bytes": 287215152
+    },
+    "frontendPinMatchesCleanBuild": true
+  },
+  "verification": {
+    "gradle": {
+      "command": "./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
+      "workingDirectory": "fabric-frontend",
+      "environment": {
+        "TMPDIR": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/tmp",
+        "GRADLE_USER_HOME": "/home/nico/dev/rs-fabric-cache/gradle-home"
+      },
+      "result": "PASS",
+      "tasksExecuted": 57,
+      "junit": {
+        "reports": 57,
+        "tests": 398,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/gradle-clean-test-build-final.log",
+        "bytes": 6816,
+        "sha256": "ba4634d4020ab0a1ae836ba88451514946159954dd79844fc170a23805e68b5c"
+      },
+      "frontendPinMatchesCleanBuild": true
+    },
+    "rust": {
+      "toolchain": "Rust 1.98.1",
+      "format": {
+        "command": "cargo fmt --all -- --check",
+        "result": "PASS"
+      },
+      "testCommand": "cargo test --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS",
+      "library": {
+        "passed": 365,
+        "ignoredExisting": 1,
+        "failed": 0
+      },
+      "binary": {
+        "passed": 24,
+        "failed": 0
+      },
+      "integration": {
+        "passed": 1,
+        "failed": 0
+      },
+      "doctest": {
+        "passed": 1,
+        "failed": 0
+      },
+      "focusedCliProfileTest": "tests::installed_m3_inventory_callback_profiles_are_explicit_and_bind_saved_air_position passed",
+      "testLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-test-final.log",
+        "bytes": 42387,
+        "sha256": "f38e95a512c0376c10d200f86b3c09b8d0fd7c84d7d60a4ee42f15d8c31ae48a"
+      },
+      "focusedTestLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-cli-test.log",
+        "bytes": 1389,
+        "sha256": "538ba8aa63da5dfeda6a19a1758fba741f36b31e69b4e568a46d47b44bb1742b"
+      },
+      "buildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/cargo-build.log",
+        "bytes": 72,
+        "sha256": "299f16a2c523be18fef769975d2df00e0505521db047540feea3a74b94666887"
+      }
+    },
+    "python": {
+      "command": "PYTHONPATH=scripts python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+      "result": "PASS",
+      "tests": 275,
+      "failures": 0,
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/python-suite-final.log",
+        "bytes": 2382,
+        "sha256": "1c916d7384582356b5bcd43ab03a6c507ec7b73cfab02dcac9fd4dcb44e9cc03"
+      }
+    },
+    "liveMinecraft": {
+      "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-inventory-callback-post-ack-replay-fault",
+      "result": "PASS",
+      "runId": "f1ebb456ef8447d7a47d5be94084111d",
+      "resultJsonSha256": "8ac9878869466d6429240756987e3aac59f25277612a239c5269f638b6558142",
+      "wrapperLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-post-ack-replay-fault/logs/live-smoke-verified.log",
+        "bytes": 241,
+        "sha256": "9a3a8fe19a57ddf33783d46965c60c7bb9eb543be88c602804c8cda2144d5e93"
+      },
+      "productArtifactsBuiltFromValidatedSource": true,
+      "cleanFrontendJarHashReproducedAfterRun": true
+    }
+  }
+}
