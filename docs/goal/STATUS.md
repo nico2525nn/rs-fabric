@@ -2,7 +2,7 @@
 
 Snapshot recorded: 2026-10-27T13:43:54Z (UTC; exact product tests and Minecraft run use product commit b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e).
 Current product PR #216 branch / worktree: goal/m3-inventory-callback-fault-admission / /home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission.
-Current product PR #216 state: private Draft. Exact product source is b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e / tree ee4fb14fa7407524421722ae69e8ec43e8bbdd00; pushed evidence/status update and final exact-head reviews are pending. Local Gradle/JUnit, Rust default and jvm-callback, Python, and exact-pair Minecraft verification passed. Keep Draft until two independent strict reviews of the final pushed head/tree/base and a clean root review report zero actionable findings.
+Current product PR #216 state: private Draft. Exact product source is b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e / tree ee4fb14fa7407524421722ae69e8ec43e8bbdd00; the evidence/status update is pushed at PR head 03169b7b4c0882c8bdbe078aa2f0e5290d0b8692 / tree d3d1ffbd07c590ef246f78c41d8520fa444c268e, and its two independent strict reviews are in progress. Local Gradle/JUnit, Rust default and jvm-callback, Python, and exact-pair Minecraft verification passed. Keep Draft until both reviews of the final pushed head/tree/base and a clean root review report zero actionable findings.
 Base main SHA for PR #216: 341db1d24875b3b1e64d7e639fd3b45746a68e80.
 Current milestone: M3.
 Last verified product merge: private PR #214 @ 034f833bfcfd389f1ef4c48b8b9bc4ab0845cd12; docs-only PR #215 is also merged at 341db1d24875b3b1e64d7e639fd3b45746a68e80.
@@ -48,7 +48,7 @@ Last verified product merge: private PR #214 @ 034f833bfcfd389f1ef4c48b8b9bc4ab0
 
 ## In progress
 
-- Private Draft PR #216 remains the active M3 slice. Product source b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e has passed local verification and exact-pair Minecraft fault/recovery. The final evidence/status commit must be pushed before two independent exact-head reviews and the root review; no review of a superseded head satisfies the gate.
+- Private Draft PR #216 remains the active M3 slice. Product source b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e has passed local verification and exact-pair Minecraft fault/recovery. The evidence/status commit is pushed at PR head 03169b7b4c0882c8bdbe078aa2f0e5290d0b8692 / tree d3d1ffbd07c590ef246f78c41d8520fa444c268e. Two independent exact-head reviews are in progress; the root review must also find zero actionable issues before merge. No review of a superseded head satisfies the gate.
 - B-M3 remains critical and open. The current PR proves one callback failure path and same-world/player recovery only; continue the disconnect/reconnect, supported auth/Mod, player/world persistence, production Rust ownership, and broader M3 Exit matrix.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
