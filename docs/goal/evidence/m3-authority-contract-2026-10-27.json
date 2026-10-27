@@ -1,6 +1,6 @@
 {
   "format": "rsfabric-m3-authority-contract-evidence/v1",
-  "captured_at_utc": "2026-10-27T19:19:38Z",
+  "captured_at_utc": "2026-10-27T19:20:46Z",
   "branch": "goal/m3-coordinator-to-player-action",
   "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
   "scope": "Documentation-only M3 authority contract, compatibility correction, and explicit client packet ordering limitation.",

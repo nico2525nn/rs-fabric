@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T19:19:38Z (UTC; PR #220's bounded reconnect observer and PR #221's merge ledger are integrated. PR #222 corrects the M3 authority contract, including the ungated Java-to-Rust-to-client packet relay, and its review/status records. B-M3 and M4–M12 remain open.)
+Snapshot recorded: 2026-10-27T19:20:46Z (UTC; PR #220's bounded reconnect observer and PR #221's merge ledger are integrated. PR #222 corrects the M3 authority contract, including the ungated Java-to-Rust-to-client packet relay, and its review/status records. B-M3 and M4–M12 remain open.)
 Latest merged main change: private documentation PR #221, “record PR #220 final review, merge, and cleanup,” squash-merged at `2026-10-27T18:40:49Z` as `7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc`, parent `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`, tree `7132a61bee19e76eabdfe294837b5c3fba38e5f5` exactly matching reviewed head `9930600d43005210ce8382e3323e07656a8dc2c2`.
 PR #222's dedicated worktree is `/home/nico/dev/rs-fabric-m3-coordinator-to-player-action` on `goal/m3-coordinator-to-player-action`, based on the merge above. The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 20 commits behind `origin/main` at `7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 Current milestone: M3; B-M3 remains open.
@@ -53,7 +53,7 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 - Private PR #220 is merged after exact-head review and local build/test/live-Minecraft verification. It adds a bounded test-harness observation only. Continue the open M3 work in dependency order: prove the remaining world-authority and persistence ownership, supported auth/Mod behavior, and failure-recovery matrix required by PLAN2.md; do not treat this checkpoint as M3 completion.
 - B-M3 remains critical and open. PR #217 proves one post-ACK persistence-replay fault boundary; merged PR #220 adds a bounded same-player reconnect and saved-world Chunk Data observation. Continue the auth/Mod, player/world persistence, production Rust ownership, durability, and failure-recovery evidence required by M3 Exit.
-- PR #222 is a private documentation-only follow-up to correct the ownership contract and compatibility ledger. Its initial exact-head review scored 5/10 with four actionable documentation findings: outbound Java frames are relayed without an ACK/durable-receipt gate, status recovery steps still named merged PR #221, the PR description misstated the ownership table width, and the static assertion count had no reproducible record. The second exact-head review of `d2c922a99887987615c64e09925c8951c1c75d6d` scored 7/10 with two P3 findings: preserve an exact validation command/environment/persistent log, and label the older PR #220 workspace count as historical. The current correction adds a checked-in Python validator and 538-byte output log, labels the PR #220 snapshot with its capture time, and corrects the sequence to put packet relay alongside the tick-return path. The PR #222 body and final exact-head review remain to be updated after this commit.
+- PR #222 is a private documentation-only follow-up to correct the ownership contract and compatibility ledger. Its initial exact-head review scored 5/10 with four actionable documentation findings: outbound Java frames are relayed without an ACK/durable-receipt gate, status recovery steps still named merged PR #221, the PR description misstated the ownership table width, and the static assertion count had no reproducible record. The second exact-head review of `d2c922a99887987615c64e09925c8951c1c75d6d` scored 7/10 with two P3 findings: preserve an exact validation command/environment/persistent log, and label the older PR #220 workspace count as historical. The current correction adds a checked-in Python validator and 538-byte output log, labels the PR #220 snapshot with its capture time, and records Java frames entering Rust before tick RETURN while client forwarding remains ungated in parallel with snapshot/acknowledgment. Verify that the PR body matches the current exact head; its final independent review is pending, and it must not merge with actionable findings.
 - M4-M12 remain open. Follow PLAN2.md in dependency order and keep ordinary Hybrid disabled until its conservative selector and sole-authority acceptance conditions pass.
 
 ## Blockers / risks
@@ -69,8 +69,8 @@ Previous product checkpoint: private PR #217 merged as `ac74fcdb1b888da849064791
 
 ## Next three executable actions
 
-1. Complete the PR #222 correction commit, update the PR description to its exact new head, and confirm the logged static validator passes on the staged and committed diff.
-2. Request a fresh independent strict review of the exact final head and perform a separate root review. Resolve every finding and repeat review after any further change.
+1. Verify the PR #222 body matches its exact current head and complete the independent strict review plus separate root review.
+2. Resolve every finding and request another exact-head review after any further change.
 3. Merge PR #222 only after both reviews have zero actionable findings; record the exact merge/cleanup in a follow-up and continue M3 Exit criteria in PLAN2.md dependency order. Keep the Goal active through M12.
 
 ## Recovery notes
