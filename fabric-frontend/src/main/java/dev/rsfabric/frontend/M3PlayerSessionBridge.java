@@ -196,7 +196,7 @@ public final class M3PlayerSessionBridge {
             String.class,
             int.class);
 
-    private static MinecraftServer boundServer;
+    private static volatile MinecraftServer boundServer;
     private static long boundGeneration;
     private static ServerPlayerEntity boundPlayer;
     private static ClientConnection boundConnection;
@@ -501,6 +501,16 @@ public final class M3PlayerSessionBridge {
             BlockState previousState,
             BlockEntity blockEntity) {
         MinecraftServer server = boundServer;
+        M3PlayerInventoryCallbackThreadBoundary.Admission admission =
+                M3PlayerInventoryCallbackThreadBoundary.evaluate(
+                        server != null, server != null && server.isOnThread());
+        if (admission == M3PlayerInventoryCallbackThreadBoundary.Admission.NO_SERVER) {
+            throw new IllegalStateException("M3 inventory callback has no bound Minecraft server");
+        }
+        if (admission == M3PlayerInventoryCallbackThreadBoundary.Admission.OFF_THREAD) {
+            rejectOffThreadInventoryCallback(server);
+            return;
+        }
         ServerPlayerEntity player = callbackPlayer instanceof ServerPlayerEntity serverPlayer ? serverPlayer : null;
         PlayerInventory inventory = player == null ? null : player.getInventory();
         List<ItemStack> baseline = pendingInventoryCallbackBaseline;
@@ -618,6 +628,24 @@ public final class M3PlayerSessionBridge {
                 }
             }
             throw failure;
+        }
+    }
+
+    private static void rejectOffThreadInventoryCallback(MinecraftServer server) {
+        M3WorldTimeSaveFence.reject(server, "player-inventory-callback-off-thread");
+        System.err.println(
+                "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_OFF_THREAD_REJECTED "
+                        + "server_thread=false live_minecraft_state_read=false persistence=quarantined");
+        try {
+            server.execute(() -> {
+                if (server.isOnThread()) {
+                    server.stop(false);
+                }
+            });
+        } catch (RuntimeException failure) {
+            System.err.printf(
+                    "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_STOP_DISPATCH_FAILED error=%s%n",
+                    failure.getClass().getName());
         }
     }
 

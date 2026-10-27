@@ -339,6 +339,574 @@ def run_checked(command, cwd, environment, log_path, timeout):
         )
 
 
+def capture_observer_report(output, evidence_directory, name):
+    lines = [line for line in output.splitlines() if line.startswith(OBSERVER_REPORT_RESERVED)]
+    if len(lines) != 1:
+        raise RuntimeError(f"{name} runtime did not reserve exactly one post-Mixin observer report")
+    source = Path(lines[0][len(OBSERVER_REPORT_RESERVED) :])
+    if not source.is_file():
+        raise RuntimeError(f"{name} runtime did not publish its observer report: {source}")
+    destination = evidence_directory / f"{name}-observer-report.json"
+    shutil.copy2(source, destination)
+    data = json.loads(destination.read_text(encoding="utf-8"))
+    expected = {
+        "schemaVersion": 1,
+        "capturePoint": "class-definition-input",
+        "probeClass": "net/minecraft/server/MinecraftServer",
+        "probeMarkerObserved": True,
+        "inFlightClassObservationCount": 0,
+        "droppedClassCount": 0,
+        "oversizedClassFileCount": 0,
+        "mixinMethodObservationsComplete": True,
+    }
+    mismatches = {key: (data.get(key), value) for key, value in expected.items() if data.get(key) != value}
+    if mismatches or data.get("capturedClassCount", 0) <= 0:
+        raise RuntimeError(f"{name} post-Mixin observer report is incomplete: {mismatches}")
+    source.unlink()
+    source.with_name(source.name + ".lock").unlink(missing_ok=True)
+    return {
+        "path": destination.name,
+        "sha256": sha256(destination),
+        "capturedClassCount": data["capturedClassCount"],
+        "observedMixinMethodCount": data["observedMixinMethodCount"],
+        "mixinMethodObservationsComplete": data["mixinMethodObservationsComplete"],
+    }
+
+
+def inventory_probe_ids(output, *, expected_off_thread_fault):
+    lines = [line for line in output.splitlines() if line.startswith(INVENTORY_CALLBACK_MOD_LOADED)]
+    match = (
+        re.fullmatch(
+            r"RS_FABRIC_M3_INVENTORY_CALLBACK_MOD_LOADED enabled=(true|false) "
+            r"callback_id=rsfabric_m3_inventory_probe:player_block_break_after "
+            r"domain=player_inventory slot=0 item_id=(\d+) inventory_packet_id=(\d+) "
+            r"off_thread_fault=(true|false)",
+            lines[0] if len(lines) == 1 else "",
+        )
+    )
+    if match is None or (match.group(4) == "true") != expected_off_thread_fault:
+        raise RuntimeError(f"inventory callback probe Mod startup evidence is malformed: {lines}")
+    return {"itemId": int(match.group(2)), "packetId": int(match.group(3))}
+
+
+def verify_clean_m3_session(output, client_output, *, label, properties_sha256, java_port):
+    world_id, level = installed_world_identity(output, label)
+    for marker in (SESSION_COMPLETE, PROFILE_COMPLETE, "RS_FABRIC_M3_TICK_GATE_OBSERVATION_FLUSHED"):
+        if marker not in output:
+            raise RuntimeError(f"{label} runtime is missing {marker}:\n{output[-12000:]}")
+    if "LOGIN_AND_CHUNKS_OK" not in client_output or "M3_CLIENT_HOLD_OPEN_COMPLETE" not in client_output:
+        raise RuntimeError(f"{label} Protocol 763 client did not complete its normal bounded session")
+    if "marker_prepared=false marker_registered=false owner=java" not in output:
+        raise RuntimeError(f"{label} profile did not prove marker-free Java world ownership")
+    if "rust_owned_domain_mask=0 java_owned_domain_mask=2047" not in output:
+        raise RuntimeError(f"{label} profile did not retain the Java-owned world-domain mask")
+    if "All dimensions are saved" not in output or "RS_FABRIC_PHASE4_STOP_CALLBACK_COMPLETE" not in output:
+        raise RuntimeError(f"{label} profile did not complete its normal Minecraft save and stop callback")
+    ticks = re.search(
+        r"RS_FABRIC_M3_TICK_GATE_COMPLETE mode=m3-rust-player-session "
+        r"rust_grants=(\d+) java_acks=(\d+) failure=None",
+        output,
+    )
+    if ticks is None or ticks.group(1) != ticks.group(2):
+        raise RuntimeError(f"{label} runtime did not finish with matching Rust grants and Java ACKs")
+    sessions = [line for line in output.splitlines() if line.startswith(SESSION_COMPLETE)]
+    if len(sessions) != 1 or "rust_disconnect=true java_close=true" not in sessions[0]:
+        raise RuntimeError(f"{label} runtime did not close exactly one Rust/Java player session")
+    session_uuid_match = re.search(r"uuid=([^ ]+)", sessions[0])
+    if session_uuid_match is None:
+        raise RuntimeError(f"{label} completed session is missing its player UUID")
+    listener = [line for line in output.splitlines() if line.startswith(JAVA_LISTENER_VERIFIED)]
+    if len(listener) != 1 or (
+        f"bind=127.0.0.1:{java_port}" not in listener[0]
+        or f"properties_sha256={properties_sha256}" not in listener[0]
+        or "online_mode=false" not in listener[0]
+        or "rcon_listener=disabled" not in listener[0]
+        or "query_listener=disabled" not in listener[0]
+    ):
+        raise RuntimeError(f"{label} runtime did not verify its exact loopback Java listener")
+    snapshot = [line for line in output.splitlines() if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)]
+    if len(snapshot) != 1 or f"sha256={properties_sha256}" not in snapshot[0]:
+        raise RuntimeError(f"{label} runtime did not apply the expected immutable server.properties snapshot")
+    empty_inventory = [
+        line for line in output.splitlines()
+        if line.startswith("RS_FABRIC_M3_PLAYER_PERSISTENCE_EMPTY_INVENTORY phase=verify-empty ")
+    ]
+    empty_player = re.search(
+        r"uuid=([^ ]+) packet_id=(\d+) window_id=0 slot_count=46 "
+        r"all_slots_empty=true exact_player=true",
+        empty_inventory[0] if len(empty_inventory) == 1 else "",
+    )
+    if empty_player is None or empty_player.group(1) != session_uuid_match.group(1):
+        raise RuntimeError(f"{label} server did not verify the exact saved player's empty inventory")
+    client_empty_packets = [
+        line for line in client_output.splitlines()
+        if line.startswith(INVENTORY_SYNC_RECEIVED) and "all_slots_empty=true" in line
+    ]
+    if len(client_empty_packets) != 1 or f"packet_id={empty_player.group(2)}" not in client_empty_packets[0]:
+        raise RuntimeError(f"{label} Protocol 763 client did not observe the exact empty inventory contents")
+    return {
+        "worldId": world_id,
+        "level": level,
+        "playerUuid": session_uuid_match.group(1),
+        "inventoryPacketId": int(empty_player.group(2)),
+        "rustGrants": int(ticks.group(1)),
+        "javaAcknowledgements": int(ticks.group(2)),
+    }
+
+
+def start_profile_runtime(runtime, fixture, environment, log_path, port, command):
+    child_environment = environment.copy()
+    for variable in tuple(child_environment):
+        if variable.startswith("RS_FABRIC_M3_"):
+            child_environment.pop(variable)
+    child_environment.update(
+        {
+            "RS_FABRIC_BIND": f"127.0.0.1:{port}",
+            "RS_FABRIC_OFFLINE_AUTH": "1",
+        }
+    )
+    with log_path.open("wb") as log:
+        runtime_arguments = (
+            [command[0], str(fixture), *command[1:]]
+            if command[0] == "--m3-player-action-smoke-reload-glass"
+            else [*command, str(fixture)]
+        )
+        process = subprocess.Popen(
+            [runtime, *runtime_arguments],
+            cwd=fixture,
+            env=child_environment,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    try:
+        wait_for_markers(
+            process,
+            log_path,
+            [
+                WORLD_READY,
+                SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+                JAVA_LISTENER_VERIFIED,
+                TRANSPORT_READY,
+                INVENTORY_CALLBACK_MOD_LOADED,
+            ],
+            timeout=900,
+        )
+    except BaseException:
+        terminate_and_reap(
+            process,
+            30,
+            lambda: os.killpg(process.pid, signal.SIGTERM),
+            lambda: os.killpg(process.pid, signal.SIGKILL),
+        )
+        raise
+    return process, child_environment
+
+
+def make_protocol_client_command(port, *extra_arguments):
+    return [
+        sys.executable,
+        str(REPOSITORY / "scripts" / "phase1-smoke.py"),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--timeout",
+        "90",
+        "--username",
+        "M3Installed",
+        "--allow-variable-spawn",
+        "--allow-uncompressed",
+        "--fabric-server-budget",
+        *extra_arguments,
+    ]
+
+
+def run_off_thread_inventory_fault_profile(
+    *, runtime, source, fixture, evidence, environment, frontend_jar, inventory_probe_mod,
+    run_id, gradle_log, cargo_log, keep_fixture,
+):
+    java_port = reserve_port()
+    install_fixture(source, fixture, frontend_jar, java_port, run_id, inventory_probe_mod)
+    properties_hash = sha256(fixture / "server.properties")
+    level_match = re.search(r"^level-name=(.+)$", (fixture / "server.properties").read_text(encoding="ascii"), re.M)
+    if level_match is None:
+        raise RuntimeError("isolated fixture omitted its exact world level name")
+    level = level_match.group(1)
+    player_data = fixture / level / "playerdata"
+    child_processes = []
+
+    def run_clean_phase(name, command, rust_port, *, target_position=None):
+        runtime_log = evidence / f"{name}-runtime.log"
+        client_log = evidence / f"{name}-client.log"
+        phase_properties_hash = sha256(fixture / "server.properties")
+        process, child_environment = start_profile_runtime(
+            runtime, fixture, environment, runtime_log, rust_port, command
+        )
+        child_processes.append(process)
+        output_at_start = read_recent(runtime_log)
+        mod_ids = inventory_probe_ids(output_at_start, expected_off_thread_fault=False)
+        client_arguments = ["--expect-empty-inventory-packet-id", str(mod_ids["packetId"])]
+        if target_position is not None:
+            client_arguments.extend(("--expect-block-update", "auto"))
+        client_arguments.extend(("--hold-open-seconds", "2"))
+        with client_log.open("wb") as log:
+            subprocess.run(
+                make_protocol_client_command(rust_port, *client_arguments),
+                cwd=REPOSITORY,
+                env=child_environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=True,
+                timeout=120,
+            )
+        status = process.wait(timeout=300)
+        child_processes.remove(process)
+        output = runtime_log.read_text(encoding="utf-8", errors="replace")
+        client_output = client_log.read_text(encoding="utf-8", errors="replace")
+        if status != 0:
+            raise RuntimeError(f"{name} installed runtime exited with {status}:\n{output[-14000:]}")
+        identity = verify_clean_m3_session(
+            output,
+            client_output,
+            label=name,
+            properties_sha256=phase_properties_hash,
+            java_port=java_port,
+        )
+        if identity["inventoryPacketId"] != mod_ids["packetId"]:
+            raise RuntimeError(f"{name} Mod registry and player persistence probe disagree on packet ID")
+        identity["modItemId"] = mod_ids["itemId"]
+        observer = capture_observer_report(output, evidence, name)
+        return {
+            "identity": identity,
+            "runtimeExitCode": status,
+            "propertiesSha256": phase_properties_hash,
+            "runtimeLog": {"path": runtime_log.name, "bytes": runtime_log.stat().st_size, "sha256": sha256(runtime_log)},
+            "clientLog": {"path": client_log.name, "bytes": client_log.stat().st_size, "sha256": sha256(client_log)},
+            "observer": observer,
+            "runtimeOutput": output,
+            "clientOutput": client_output,
+        }
+
+    try:
+        baseline_port = reserve_port()
+        while baseline_port == java_port:
+            baseline_port = reserve_port()
+        baseline = run_clean_phase(
+            "baseline",
+            ["--m3-player-action-smoke-prepare-glass"],
+            baseline_port,
+            target_position=True,
+        )
+        baseline_uuid = baseline["identity"]["playerUuid"]
+        if baseline_uuid != re.search(
+            r"uuid=([^ ]+)", next(
+                line for line in baseline["runtimeOutput"].splitlines()
+                if line.startswith(SESSION_COMPLETE)
+            )
+        ).group(1):
+            raise RuntimeError("baseline empty-inventory identity differs from the completed player session")
+        prepared_glass_lines = [
+            line for line in baseline["runtimeOutput"].splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_PERSISTENCE_BASELINE_PREPARED ")
+        ]
+        prepared_glass = re.search(
+            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"block=minecraft:glass state_id=(\d+) loaded=true write=true exact_player=true "
+            r"player_uuid=([^ ]+)",
+            prepared_glass_lines[0] if len(prepared_glass_lines) == 1 else "",
+        )
+        if prepared_glass is None or prepared_glass.group(5) != baseline_uuid:
+            raise RuntimeError("baseline did not durably prepare one exact Glass target for its saved player")
+        baseline_position = tuple(map(int, prepared_glass.groups()[:3]))
+        baseline_glass_state_id = int(prepared_glass.group(4))
+        baseline_block_updates = [
+            line for line in baseline["clientOutput"].splitlines()
+            if line.startswith("BLOCK_UPDATE_RECEIVED ")
+            and f"position={baseline_position}" in line
+            and f"state_id={baseline_glass_state_id}" in line
+        ]
+        if len(baseline_block_updates) != 1:
+            raise RuntimeError("baseline Protocol 763 client did not observe the exact prepared Glass target")
+        baseline_file = player_data / f"{baseline_uuid}.dat"
+        if not baseline_file.is_file() or baseline_file.is_symlink():
+            raise RuntimeError(f"normal baseline did not persist the exact offline player's NBT: {baseline_file}")
+        baseline_playerdata = {
+            "relativePath": str(baseline_file.relative_to(fixture)),
+            "bytes": baseline_file.stat().st_size,
+            "sha256": sha256(baseline_file),
+        }
+
+        fault_port = reserve_port()
+        while fault_port in (java_port, baseline_port):
+            fault_port = reserve_port()
+        fault_runtime_log = evidence / "off-thread-fault-runtime.log"
+        fault_client_log = evidence / "off-thread-fault-client.log"
+        fault_properties_hash = sha256(fixture / "server.properties")
+        fault_process, fault_environment = start_profile_runtime(
+            runtime,
+            fixture,
+            environment,
+            fault_runtime_log,
+            fault_port,
+            ["--m3-player-inventory-callback-off-thread-fault"],
+        )
+        child_processes.append(fault_process)
+        fault_startup = read_recent(fault_runtime_log)
+        fault_mod_ids = inventory_probe_ids(fault_startup, expected_off_thread_fault=True)
+        if fault_mod_ids != {
+            "itemId": baseline["identity"]["modItemId"],
+            "packetId": baseline["identity"]["inventoryPacketId"],
+        }:
+            raise RuntimeError("off-thread fault Mod registry differs from the baseline packet registry")
+        with fault_client_log.open("wb") as log:
+            subprocess.run(
+                make_protocol_client_command(
+                    fault_port,
+                    "--m3-break-block", "auto",
+                    "--m3-break-block-state-id", "auto",
+                    "--m3-break-allow-abrupt-disconnect",
+                ),
+                cwd=REPOSITORY,
+                env=fault_environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=True,
+                timeout=120,
+            )
+        fault_status = fault_process.wait(timeout=300)
+        child_processes.remove(fault_process)
+        fault_output = fault_runtime_log.read_text(encoding="utf-8", errors="replace")
+        fault_client_output = fault_client_log.read_text(encoding="utf-8", errors="replace")
+        runtime_failures = [
+            line for line in fault_output.splitlines()
+            if line.startswith("PHASE4_SMOKE_FAILED ")
+        ]
+        expected_failure = re.search(
+            r"M3 Java tick acknowledgement failed: sequence=(\d+), tick_after=(\d+), "
+            r"coordinator_failure=Some\(InvalidWorldSnapshot\); .*"
+            r"acknowledged_ticks=Some\((\d+)\), stop_error=None, observation_error=None$",
+            runtime_failures[0] if len(runtime_failures) == 1 else "",
+        )
+        if (
+            fault_status != 1
+            or expected_failure is None
+            or expected_failure.group(1) != expected_failure.group(2)
+            or int(expected_failure.group(3)) + 1 != int(expected_failure.group(1))
+        ):
+            raise RuntimeError(
+                "off-thread callback fault did not fail closed at the exact uncommitted inventory-receipt boundary:\n"
+                f"exit={fault_status} failures={runtime_failures!r}\n{fault_output[-16000:]}"
+            )
+        fault_snapshots = [
+            line for line in fault_output.splitlines()
+            if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)
+        ]
+        fault_listeners = [
+            line for line in fault_output.splitlines()
+            if line.startswith(JAVA_LISTENER_VERIFIED)
+        ]
+        if len(fault_snapshots) != 1 or f"sha256={fault_properties_hash}" not in fault_snapshots[0]:
+            raise RuntimeError("fault server did not apply its exact pre-bind server.properties snapshot")
+        if len(fault_listeners) != 1 or (
+            f"bind=127.0.0.1:{java_port}" not in fault_listeners[0]
+            or f"properties_sha256={fault_properties_hash}" not in fault_listeners[0]
+            or "online_mode=false" not in fault_listeners[0]
+            or "rcon_listener=disabled" not in fault_listeners[0]
+            or "query_listener=disabled" not in fault_listeners[0]
+        ):
+            raise RuntimeError("fault server did not verify its exact loopback listener and property snapshot")
+        fault_rejection = [
+            line for line in fault_output.splitlines()
+            if "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_OFF_THREAD_REJECTED " in line
+        ]
+        quarantine = [
+            line for line in fault_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED ")
+        ]
+        if len(fault_rejection) != 1 or (
+            "server_thread=false live_minecraft_state_read=false persistence=quarantined" not in fault_rejection[0]
+        ):
+            raise RuntimeError(f"off-thread callback was not rejected before live Minecraft state access:\n{fault_output[-16000:]}")
+        if len(quarantine) != 1 or "reason=player-inventory-callback-off-thread" not in quarantine[0]:
+            raise RuntimeError(f"off-thread callback did not quarantine persistence for its exact reason:\n{fault_output[-16000:]}")
+        if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED joined=true callback_returned=true" not in fault_output:
+            raise RuntimeError(f"fault-injection Mod did not finish its bounded worker callback:\n{fault_output[-16000:]}")
+        if INVENTORY_CALLBACK_COMMITTED in fault_output or "RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_SUMMARY count=1" in fault_output:
+            raise RuntimeError("off-thread inventory callback produced a committed callback receipt")
+        if PLAYER_ACTION_WORLD_SNAPSHOT in fault_output or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in fault_output:
+            raise RuntimeError("Rust accepted a world/action receipt after the off-thread inventory callback failed")
+        if "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " not in fault_client_output or "LOGIN_AND_CHUNKS_OK" not in fault_client_output:
+            raise RuntimeError(f"Protocol 763 client did not observe the bounded failure disconnect after the real break:\n{fault_client_output[-10000:]}")
+        fault_world_id, fault_level = installed_world_identity(fault_output, "off-thread fault")
+        if fault_world_id != baseline["identity"]["worldId"] or fault_level != level:
+            raise RuntimeError("off-thread fault ran against a different world than the saved baseline")
+        if not baseline_file.is_file() or baseline_file.stat().st_size != baseline_playerdata["bytes"] or sha256(baseline_file) != baseline_playerdata["sha256"]:
+            raise RuntimeError("off-thread failure changed the persisted playerdata before a recovery restart")
+        player_data_sha256_after_fault = sha256(baseline_file)
+
+        action_target = [
+            line for line in fault_output.splitlines()
+            if line.startswith("RS_FABRIC_M3_PLAYER_INTERACTION_TARGET position=")
+        ]
+        target = re.search(r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} block=minecraft:glass state_id=(\d+)", action_target[0]) if len(action_target) == 1 else None
+        if target is None:
+            raise RuntimeError(f"fault action did not record one exact glass target for restart verification:\n{fault_output[-12000:]}")
+        fault_action_position = tuple(map(int, target.groups()[:3]))
+        if fault_action_position != baseline_position or int(target.group(4)) != baseline_glass_state_id:
+            raise RuntimeError("fault injection did not act on the exact Glass saved by the clean baseline")
+        action_position = baseline_position
+        glass_state_id = baseline_glass_state_id
+
+        reload_port = reserve_port()
+        while reload_port in (java_port, baseline_port, fault_port):
+            reload_port = reserve_port()
+        reload_runtime_log = evidence / "same-world-reload-runtime.log"
+        reload_client_log = evidence / "same-world-reload-client.log"
+        reload_properties_hash = sha256(fixture / "server.properties")
+        reload_process, reload_environment = start_profile_runtime(
+            runtime,
+            fixture,
+            environment,
+            reload_runtime_log,
+            reload_port,
+            [
+                "--m3-player-action-smoke-reload-glass",
+                ",".join(map(str, action_position)),
+            ],
+        )
+        child_processes.append(reload_process)
+        reload_startup = read_recent(reload_runtime_log)
+        reload_mod_ids = inventory_probe_ids(reload_startup, expected_off_thread_fault=False)
+        if reload_mod_ids["packetId"] != baseline["identity"]["inventoryPacketId"]:
+            raise RuntimeError("same-world restart changed the Protocol 763 inventory packet registry")
+        with reload_client_log.open("wb") as log:
+            subprocess.run(
+                make_protocol_client_command(
+                    reload_port,
+                    "--expect-empty-inventory-packet-id", str(reload_mod_ids["packetId"]),
+                    "--expect-block-update", "auto",
+                    "--hold-open-seconds", "2",
+                ),
+                cwd=REPOSITORY,
+                env=reload_environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=True,
+                timeout=120,
+            )
+        reload_status = reload_process.wait(timeout=300)
+        child_processes.remove(reload_process)
+        reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
+        reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
+        if reload_status != 0:
+            raise RuntimeError(f"same-world recovery runtime exited with {reload_status}:\n{reload_output[-16000:]}")
+        reload_identity = verify_clean_m3_session(
+            reload_output,
+            reload_client_output,
+            label="same-world recovery",
+            properties_sha256=reload_properties_hash,
+            java_port=java_port,
+        )
+        if reload_identity["worldId"] != baseline["identity"]["worldId"] or (
+            reload_identity["level"] != level or reload_identity["playerUuid"] != baseline_uuid
+        ):
+            raise RuntimeError("same-world recovery did not retain the exact saved world and offline player")
+        glass_readbacks = [
+            line for line in reload_output.splitlines()
+            if line.startswith(PLAYER_ACTION_PERSISTENCE_RELOADED)
+        ]
+        glass_readback = re.search(
+            r"position=(?:BlockPos|class_2338)\{x=(-?\d+), y=(-?\d+), z=(-?\d+)\} "
+            r"block=minecraft:glass state_id=(\d+) loaded=true write=false view_match=true "
+            r"exact_player=true player_uuid=([^ ]+)",
+            glass_readbacks[0] if len(glass_readbacks) == 1 else "",
+        )
+        if glass_readback is None or (
+            tuple(map(int, glass_readback.groups()[:3])) != action_position
+            or int(glass_readback.group(4)) != glass_state_id
+            or glass_readback.group(5) != baseline_uuid
+        ):
+            raise RuntimeError(f"same-world restart did not read back the exact pre-fault saved Glass for the same player:\n{reload_output[-16000:]}")
+        client_block_updates = [
+            line for line in reload_client_output.splitlines()
+            if line.startswith("BLOCK_UPDATE_RECEIVED ") and f"position={action_position}" in line
+        ]
+        if len(client_block_updates) != 1 or f"state_id={glass_state_id}" not in client_block_updates[0]:
+            raise RuntimeError("same-world Protocol 763 client did not observe the persisted Glass state")
+        reload_observer = capture_observer_report(reload_output, evidence, "same-world-reload")
+
+        report = {
+            "schemaVersion": 1,
+            "profile": "off-thread-inventory-callback-fail-closed",
+            "fixtureWorld": level,
+            "propertiesSha256": properties_hash,
+            "baseline": {
+                "identity": baseline["identity"],
+                "runtimeExitCode": baseline["runtimeExitCode"],
+                "propertiesSha256": baseline["propertiesSha256"],
+                "playerData": baseline_playerdata,
+                "runtimeLog": baseline["runtimeLog"],
+                "clientLog": baseline["clientLog"],
+                "observer": baseline["observer"],
+            },
+            "offThreadFault": {
+                "runtimeExitCode": fault_status,
+                "expectedFailureBoundary": "InvalidWorldSnapshot",
+                "failureSequence": int(expected_failure.group(1)),
+                "acknowledgedTicksBeforeFailure": int(expected_failure.group(3)),
+                "propertiesSha256": fault_properties_hash,
+                "worldId": fault_world_id,
+                "playerUuid": baseline_uuid,
+                "position": list(action_position),
+                "glassStateId": glass_state_id,
+                "baselineClientSawGlass": True,
+                "workerJoined": True,
+                "callbackRejectedBeforeMinecraftStateRead": True,
+                "persistenceQuarantined": True,
+                "callbackReceiptCommitted": False,
+                "rustActionReceiptAccepted": False,
+                "protocolClientSawCrashDisconnect": True,
+                "playerDataUnchanged": True,
+                "playerDataSha256AfterFault": player_data_sha256_after_fault,
+                "runtimeLog": {"path": fault_runtime_log.name, "bytes": fault_runtime_log.stat().st_size, "sha256": sha256(fault_runtime_log)},
+                "clientLog": {"path": fault_client_log.name, "bytes": fault_client_log.stat().st_size, "sha256": sha256(fault_client_log)},
+            },
+            "sameWorldRecovery": {
+                "identity": reload_identity,
+                "runtimeExitCode": reload_status,
+                "propertiesSha256": reload_properties_hash,
+                "readBackBlock": "minecraft:glass",
+                "readBackPosition": list(action_position),
+                "readBackGlassStateId": glass_state_id,
+                "samePlayerUuid": True,
+                "clientObservedPersistedGlass": True,
+                "clientObservedEmptyInventory": True,
+                "runtimeLog": {"path": reload_runtime_log.name, "bytes": reload_runtime_log.stat().st_size, "sha256": sha256(reload_runtime_log)},
+                "clientLog": {"path": reload_client_log.name, "bytes": reload_client_log.stat().st_size, "sha256": sha256(reload_client_log)},
+                "observer": reload_observer,
+            },
+            "buildLogs": None if not gradle_log.exists() else {
+                "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
+                "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
+            },
+            "scope": "one opt-in Fabric player inventory callback invoked on a bounded worker thread; Java rejects before reading Minecraft state, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
+        }
+        report_path = evidence / "result.json"
+        report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK report={report_path} sha256={sha256(report_path)}")
+    finally:
+        for process in child_processes:
+            terminate_and_reap(
+                process,
+                30,
+                lambda process=process: os.killpg(process.pid, signal.SIGTERM),
+                lambda process=process: os.killpg(process.pid, signal.SIGKILL),
+            )
+        if not keep_fixture and fixture.is_dir():
+            remove_owned_fixture(fixture)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server-directory", type=Path, required=True)
@@ -368,12 +936,30 @@ def main():
         action="store_true",
         help="run an independent Fabric inventory callback through Rust, observe the packet, and verify saved playerdata after same-world restart",
     )
+    parser.add_argument(
+        "--player-inventory-callback-off-thread-fault",
+        action="store_true",
+        help="inject a Fabric player inventory callback from a worker thread and prove fail-closed recovery after restart",
+    )
     args = parser.parse_args()
 
-    if args.player_action_and_reload and args.player_inventory_callback_and_reload:
-        raise SystemExit("player-action and player-inventory-callback profiles are mutually exclusive")
-    action_profile = args.player_action_and_reload or args.player_inventory_callback_and_reload
+    selected_profiles = sum(
+        (
+            args.player_action_and_reload,
+            args.player_inventory_callback_and_reload,
+            args.player_inventory_callback_off_thread_fault,
+        )
+    )
+    if selected_profiles > 1:
+        raise SystemExit("player-action, inventory-callback, and off-thread-fault profiles are mutually exclusive")
+    action_profile = (
+        args.player_action_and_reload
+        or args.player_inventory_callback_and_reload
+        or args.player_inventory_callback_off_thread_fault
+    )
     inventory_callback_profile = args.player_inventory_callback_and_reload
+    fault_profile = args.player_inventory_callback_off_thread_fault
+    inventory_probe_profile = inventory_callback_profile or fault_profile
 
     if os.name != "posix":
         raise SystemExit("the installed M3 runtime smoke currently requires Linux")
@@ -422,7 +1008,7 @@ def main():
             "compileWorldAuthorityFdNativeAgent",
             "remapJar",
         ]
-        if inventory_callback_profile:
+        if inventory_probe_profile:
             gradle_command.append("m3InventoryCallbackProbeModJar")
         run_checked(gradle_command, FRONTEND, environment, gradle_log, timeout=1200)
         cargo_command = [
@@ -445,8 +1031,24 @@ def main():
         if not artifact.is_file():
             raise RuntimeError(f"required runtime artifact is missing: {artifact}")
     inventory_probe_mod = FRONTEND / "build" / "libs" / "rs-fabric-m3-inventory-callback-probe-mod.jar"
-    if inventory_callback_profile and not inventory_probe_mod.is_file():
+    if inventory_probe_profile and not inventory_probe_mod.is_file():
         raise RuntimeError(f"required independent M3 inventory probe Mod is missing: {inventory_probe_mod}")
+
+    if fault_profile:
+        run_off_thread_inventory_fault_profile(
+            runtime=runtime,
+            source=source,
+            fixture=fixture,
+            evidence=evidence,
+            environment=environment,
+            frontend_jar=frontend_jar,
+            inventory_probe_mod=inventory_probe_mod,
+            run_id=run_id,
+            gradle_log=gradle_log,
+            cargo_log=cargo_log,
+            keep_fixture=args.keep_fixture,
+        )
+        return
 
     rust_port = reserve_port()
     java_port = reserve_port()
@@ -460,7 +1062,7 @@ def main():
             frontend_jar,
             java_port,
             run_id,
-            inventory_probe_mod if inventory_callback_profile else None,
+            inventory_probe_mod if inventory_probe_profile else None,
         )
         java_server_properties_sha256 = sha256(fixture / "server.properties")
         environment.update(
