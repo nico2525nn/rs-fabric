@@ -80,9 +80,12 @@ def test_chunk_packet(
     sections = bytearray()
     single_value_block_state_sections = 0
     for section_index in range(24):
-        if section_index != target_section or palette_mode == "single":
+        if section_index != target_section:
             block_states = b"\x00" + phase1.encode_varint(0) + phase1.encode_varint(0)
             non_empty_count = 0
+        elif palette_mode == "single":
+            block_states = b"\x00" + phase1.encode_varint(target_state) + phase1.encode_varint(0)
+            non_empty_count = int(target_state != 0)
         elif palette_mode == "indirect":
             block_states = (
                 b"\x04"
@@ -151,6 +154,11 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
 
         self.assertEqual(0, phase1.decode_chunk_target_block_state(test_chunk_packet(position, 0, "single"), position))
 
+    def test_decodes_single_palette_non_air_block_state(self):
+        position = (-7, 98, 2)
+
+        self.assertEqual(519, phase1.decode_chunk_target_block_state(test_chunk_packet(position, 519, "single"), position))
+
     def test_decodes_indirect_block_state_palette_at_the_exact_section_index(self):
         position = (-7, 98, 2)
 
@@ -210,6 +218,17 @@ class Phase1ProbeHelpersTest(unittest.TestCase):
             519,
             "indirect",
             first_section_non_empty_count=4119,
+        )
+
+        self.assertEqual(519, phase1.decode_chunk_target_block_state(packet, position))
+
+    def test_accepts_section_block_and_fluid_count_at_protocol_bound(self):
+        position = (-5, 72, 3)
+        packet = test_chunk_packet(
+            position,
+            519,
+            "indirect",
+            first_section_non_empty_count=8192,
         )
 
         self.assertEqual(519, phase1.decode_chunk_target_block_state(packet, position))
