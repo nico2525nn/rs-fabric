@@ -102,6 +102,8 @@ public final class M3WorldCommitPersistentState extends PersistentState {
 
     private record AuthorityCell(String dimension, BlockPos position, String blockId, int blockStateId) {}
 
+    record LiveBlockState(String blockId, int blockStateId) {}
+
     private enum AuthorityOwner {
         UNKNOWN("unknown"),
         RUST("rust"),
@@ -1195,6 +1197,35 @@ public final class M3WorldCommitPersistentState extends PersistentState {
         }
         if (shouldTransferRustAuthorityToJavaAtStartup(
                 durablePlayerActionAuthority, state.committedAuthorityOwner.persistedValue)) {
+            if (shouldReconcileDisabledM3AuthorityStartup(
+                    Boolean.getBoolean(M3_STARTUP_AUTHORITY_PROPERTY),
+                    Boolean.getBoolean(M3_TICK_GATE_PROPERTY))) {
+                if (state.committedAuthorityOwner != AuthorityOwner.RUST) {
+                    throw new IllegalStateException(
+                            "M3 ungated Java startup cannot transfer an unknown world authority owner");
+                }
+                if (state.pendingSnapshot() != null) {
+                    throw new IllegalStateException("M3 ungated Java startup cannot discard an unresolved Rust receipt");
+                }
+                if (state.encodedWorldAuthorityCheckpoint.isEmpty()) {
+                    if (snapshot.revision() != 1) {
+                        throw new IllegalStateException(
+                                "M3 ungated Java startup cannot transfer a later Rust revision without its full checkpoint");
+                    }
+                } else {
+                    boolean checkpointMatchesLiveWorld;
+                    try {
+                        checkpointMatchesLiveWorld = authorityCheckpointMatchesLiveWorldAtStartup(
+                                server, state.encodedWorldAuthorityCheckpoint, snapshot);
+                    } catch (RuntimeException | LinkageError invalidCheckpoint) {
+                        throw new IllegalStateException(
+                                "M3 Rust authority checkpoint could not be compared with the live world before ungated Java startup",
+                                invalidCheckpoint);
+                    }
+                    requireJavaWorldAuthorityStartupCheckpointMatch(checkpointMatchesLiveWorld);
+                }
+                requireLiveWorldMatches(server, new BlockPos(snapshot.x(), snapshot.y(), snapshot.z()), snapshot);
+            }
             state.clearAuthorityCheckpointBeforeJavaWrite(server, "durable-player-action-disabled-at-startup");
         }
         if (state.committedAuthorityOwner == AuthorityOwner.JAVA) {
@@ -1406,7 +1437,7 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 Boolean.getBoolean("rsfabric.m3.rustWorldTime"))) {
             throw new IllegalStateException("M3 Java-world authority startup is outside its configured tick mode");
         }
-        restorePlayerActionBaseline(server, false);
+        restorePlayerActionBaseline(server, true);
     }
 
     /**
@@ -2976,8 +3007,21 @@ public final class M3WorldCommitPersistentState extends PersistentState {
             return false;
         }
         if (encodedCheckpoint.isEmpty()) {
-            return !(AuthorityOwner.RUST.persistedValue.equals(committedOwner)
-                    && !encodedPendingReceipt.isEmpty());
+            if (!AuthorityOwner.RUST.persistedValue.equals(committedOwner)) {
+                return true;
+            }
+            if (encodedCommittedReceipt == null
+                    || encodedCommittedReceipt.isEmpty()
+                    || !encodedPendingReceipt.isEmpty()) {
+                return false;
+            }
+            try {
+                Snapshot committed = Snapshot.decode(encodedCommittedReceipt);
+                return committed.revision() == 1
+                        && committed.worldId().equals(parseUuid(activeWorldId, "active Rust world ID"));
+            } catch (IllegalArgumentException invalidReceipt) {
+                return false;
+            }
         }
         if (!AuthorityOwner.RUST.persistedValue.equals(committedOwner)
                 || encodedCommittedReceipt == null
@@ -3147,14 +3191,57 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                 && (!oneReceiptAhead || checkpointRevision + 1 != durableReceipt.revision())) {
             return false;
         }
-        java.util.List<AuthorityCell> cells = describeAuthorityCheckpointCells(server, encodedCheckpoint);
-        boolean receiptCellFound = false;
+        String describedCells = describeAuthorityCheckpointCellRows(server, encodedCheckpoint);
+        java.util.List<AuthorityCell> cells = parseAuthorityCheckpointCellRows(describedCells);
+        Map<BlockPos, LiveBlockState> liveStates = new java.util.HashMap<>();
         for (AuthorityCell cell : cells) {
             if (!"minecraft:overworld".equals(cell.dimension())) {
                 return false;
             }
             BlockPos position = cell.position();
             boolean receiptCell = isSnapshotPosition(position, durableReceipt);
+            if (receiptCell && oneReceiptAhead) {
+                // The one-revision-ahead Rust checkpoint stores this target's before-state;
+                // reconcileStartupChunk already verified the durable receipt projection.
+                continue;
+            }
+            if (!world.isChunkLoaded(position)) {
+                world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+            }
+            if (!world.isChunkLoaded(position)) {
+                return false;
+            }
+            BlockState actual = world.getBlockState(position);
+            liveStates.put(
+                    position,
+                    new LiveBlockState(
+                            Registries.BLOCK.getId(actual.getBlock()).toString(),
+                            Block.STATE_IDS.getRawId(actual)));
+        }
+        return authorityCheckpointCellsMatchLiveStates(
+                describedCells, durableReceipt, oneReceiptAhead, liveStates);
+    }
+
+    static boolean authorityCheckpointCellsMatchLiveStates(
+            String describedCells,
+            Snapshot durableReceipt,
+            boolean oneReceiptAhead,
+            Map<BlockPos, LiveBlockState> liveStates) {
+        if (durableReceipt == null || liveStates == null) {
+            return false;
+        }
+        java.util.List<AuthorityCell> cells;
+        try {
+            cells = parseAuthorityCheckpointCellRows(describedCells);
+        } catch (IllegalStateException malformedCells) {
+            return false;
+        }
+        boolean receiptCellFound = false;
+        for (AuthorityCell cell : cells) {
+            if (!"minecraft:overworld".equals(cell.dimension())) {
+                return false;
+            }
+            boolean receiptCell = isSnapshotPosition(cell.position(), durableReceipt);
             if (receiptCell) {
                 receiptCellFound = true;
                 String expectedCheckpointBlock = oneReceiptAhead
@@ -3168,27 +3255,16 @@ public final class M3WorldCommitPersistentState extends PersistentState {
                     return false;
                 }
                 if (oneReceiptAhead) {
-                    // Rust's receipt merge replaces this exact before-state with the new
-                    // durable after-state; Java already verified the current region against it.
                     continue;
                 }
             }
-            if (!world.isChunkLoaded(position)) {
-                world.getChunk(position.getX() >> 4, position.getZ() >> 4);
-            }
-            if (!world.isChunkLoaded(position)) {
-                return false;
-            }
-            BlockState actual = world.getBlockState(position);
-            if (!cell.blockId().equals(Registries.BLOCK.getId(actual.getBlock()).toString())
-                    || cell.blockStateId() != Block.STATE_IDS.getRawId(actual)) {
+            LiveBlockState actual = liveStates.get(cell.position());
+            if (actual == null
+                    || !cell.blockId().equals(actual.blockId())
+                    || cell.blockStateId() != actual.blockStateId()) {
                 return false;
             }
         }
-        if (checkpointRevision == durableReceipt.revision() && !receiptCellFound) {
-            return false;
-        }
-        // An absent receipt cell is valid only for a one-revision-ahead commit at a new target.
         return oneReceiptAhead || receiptCellFound;
     }
 
