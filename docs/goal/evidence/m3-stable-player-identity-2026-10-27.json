@@ -1,0 +1,463 @@
+{
+  "schemaVersion": 1,
+  "recordType": "m3-offline-player-identity-continuity",
+  "recordedAtUtc": "2026-10-27T07:20:42Z",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 212,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/212",
+    "state": "open",
+    "draft": true,
+    "baseBranch": "main",
+    "baseCommit": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+    "headBranch": "goal/m3-stable-player-session-identity",
+    "productCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+    "productTree": "df1fb7a5e6128a9a4f7784a2d9c08c948efadc10",
+    "exactHeadReviews": "Pending; PR remains Draft until exact-head independent review completes.",
+    "hostedActionsRuns": [
+      {
+        "id": 40464039889,
+        "workflow": "phase4-smoke-selection",
+        "event": "pull_request",
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "createdAtUtc": "2026-10-27T06:55:59Z",
+        "jobsCompletedAtUtc": "2026-10-27T06:56:02Z",
+        "updatedAtUtc": "2026-10-27T06:56:03Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122055081607
+        ]
+      },
+      {
+        "id": 40464039868,
+        "workflow": "world-authority-platform",
+        "event": "pull_request",
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "createdAtUtc": "2026-10-27T06:55:59Z",
+        "jobsCompletedAtUtc": "2026-10-27T06:56:02Z",
+        "updatedAtUtc": "2026-10-27T06:56:03Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122055081368,
+          122055081514,
+          122055081539
+        ]
+      },
+      {
+        "id": 40465481965,
+        "workflow": "phase4-smoke-selection",
+        "event": "pull_request",
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "createdAtUtc": "2026-10-27T07:10:04Z",
+        "jobsCompletedAtUtc": "2026-10-27T07:10:08Z",
+        "updatedAtUtc": "2026-10-27T07:10:09Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122059717497
+        ]
+      },
+      {
+        "id": 40465482124,
+        "workflow": "world-authority-platform",
+        "event": "pull_request",
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "createdAtUtc": "2026-10-27T07:10:05Z",
+        "jobsCompletedAtUtc": "2026-10-27T07:10:08Z",
+        "updatedAtUtc": "2026-10-27T07:10:09Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122059718137,
+          122059718420,
+          122059719116
+        ]
+      }
+    ],
+    "hostedChecks": [
+      {
+        "id": 122055081607,
+        "name": "smoke-mode-selection",
+        "runId": 40464039889,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122055081368,
+        "name": "path-backend (macos-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      {
+        "id": 122055081514,
+        "name": "path-backend (windows-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          }
+        ]
+      },
+      {
+        "id": 122055081539,
+        "name": "path-backend (ubuntu-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122059717497,
+        "name": "smoke-mode-selection",
+        "runId": 40465481965,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122059718137,
+        "name": "path-backend (ubuntu-latest)",
+        "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122059718420,
+        "name": "path-backend (macos-latest)",
+        "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      {
+        "id": 122059719116,
+        "name": "path-backend (windows-latest)",
+        "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          }
+        ]
+      }
+    ],
+    "automaticRunsObservation": "Four automatic pull_request workflow runs were created across product commit 4961796be6d5d79736aceebcb2cbe867feaf7e6f and evidence commit 56b3bb56e876e2fa2338883b193bfe459ebcb6e6. All eight jobs concluded failure within three seconds, before runner assignment (runner_id 0), with no steps. Every check annotation states: “The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings”. Ubuntu image-label and macOS capacity notices were informational. Job-log requests returned HTTP 404 BlobNotFound. No Actions tests executed and no retries were requested. Follow-up docs commits use [skip ci]; the snapshot head has no workflow runs/checks.",
+    "noRetriesRequested": true,
+    "snapshotHead": "765663db3d852ab05e72ce37d188594766e34d28",
+    "snapshotTree": "a7dd06ba3d490654bf2a75d6c16326ca6135f087"
+  },
+  "source": {
+    "commit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+    "tree": "df1fb7a5e6128a9a4f7784a2d9c08c948efadc10",
+    "baseCommit": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+    "branch": "goal/m3-stable-player-session-identity",
+    "worktree": "/home/nico/dev/rs-fabric-m3-stable-player-identity",
+    "changedPaths": [
+      "Cargo.lock",
+      "Cargo.toml",
+      "runtime-rust/vendor/valence_network/Cargo.toml",
+      "runtime-rust/vendor/valence_network/LICENSE.txt",
+      "runtime-rust/vendor/valence_network/README.md",
+      "runtime-rust/vendor/valence_network/UPSTREAM.md",
+      "runtime-rust/vendor/valence_network/src/byte_channel.rs",
+      "runtime-rust/vendor/valence_network/src/connect.rs",
+      "runtime-rust/vendor/valence_network/src/legacy_ping.rs",
+      "runtime-rust/vendor/valence_network/src/lib.rs",
+      "runtime-rust/vendor/valence_network/src/packet_io.rs",
+      "scripts/phase4-smoke.py",
+      "scripts/test_phase4_smoke.py"
+    ],
+    "planHashesUnchanged": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    },
+    "planChanged": false,
+    "rootCause": "Pinned Valence commit c4177cab47ae109c848a431756d5d7c0207c05ed derived offline UUIDs as SHA-256(username)[0..16], which differs from Minecraft Java offline login UUIDv3(MD5(UTF-8(\"OfflinePlayer:\" + username))).",
+    "implementation": "Patch only the pinned valence_network Cargo package; derive UUIDv3 with Java-compatible MD5/version/variant bits. Add exact Phase1Smoke UUID and case-sensitivity unit tests. Require seed/reload UUID equality in Phase4 for every startup mode.",
+    "upstreamCommit": "c4177cab47ae109c848a431756d5d7c0207c05ed",
+    "onlineAndForwardedUUIDsChanged": false,
+    "offlineAuthBindPolicy": "Existing M3 runtime validation restricts this offline profile to loopback."
+  },
+  "verification": {
+    "environment": {
+      "cargoTargetDir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
+      "cargoOffline": true,
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "fabricApi": "0.92.12+1.20.1",
+      "minecraftJava": "/home/nico/dev/rs-fabric-cache/toolchains/jdk-17",
+      "gradleJava": "/usr/lib/jvm/java-25-openjdk-amd64",
+      "protocol": 763
+    },
+    "cargoCheck": {
+      "command": "cargo check --offline --locked",
+      "exitCode": 0,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/cargo-check-network-patch.log",
+      "bytes": 8167,
+      "sha256": "efc50cf7d93f9ffb1d6c5de7a7e36ca605115938bfa871ecfe3d824e3c629749"
+    },
+    "dependencyGraph": {
+      "command": "cargo tree --offline --locked -i valence_network; cargo tree --offline --locked -i valence_server",
+      "exitCode": 0,
+      "observation": "valence_network resolves to the local downstream path; exactly one valence_server source resolves from the pinned Git revision.",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-dependency-tree.log",
+      "bytes": 1051,
+      "sha256": "5d894ce7ae2b3ad2e287aa8fe0b6de161ca902f560d9f2ffbba92d42dd7bff9a"
+    },
+    "rustDefault": {
+      "command": "cargo test --offline --locked --workspace",
+      "exitCode": 0,
+      "libraryPassed": 311,
+      "binaryPassed": 7,
+      "cliFeatureGatePassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-default-network-patch.log",
+      "bytes": 44179,
+      "sha256": "0e1b92a6305f8abd0da40c5a4b7c4e512a8adad4f9604bbdbb316b9a108e4f81"
+    },
+    "rustJvmCallback": {
+      "command": "cargo test --offline --locked --workspace --features jvm-callback",
+      "exitCode": 0,
+      "libraryPassed": 362,
+      "binaryPassed": 21,
+      "m3PrebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1,
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/rust-jvm-network-patch.log",
+      "bytes": 42198,
+      "sha256": "224867a288cdb2b34d756fe5798f406f98a3a152bef187d40ea570cbe7725348"
+    },
+    "valenceNetworkStandalone": {
+      "command": "cargo test --offline --manifest-path runtime-rust/vendor/valence_network/Cargo.toml",
+      "exitCode": 0,
+      "unitTestsPassed": 5,
+      "doctestsPassed": 1,
+      "uuidVector": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/valence-network-tests-exact.log",
+      "bytes": 1292,
+      "sha256": "3957bde6990cc30a25726c931b82016ef4f35a58951fa5f06585435009fb77ed"
+    },
+    "m3PrebindAfterCacheRelocation": {
+      "command": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime --test m3_prebind_artifact -- --nocapture",
+      "exitCode": 0,
+      "result": "Passed after rebuilding the integration test with the current phase4-cargo-target path; stale target alias was removed before this run.",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-no-alias-final.log",
+      "bytes": 444,
+      "sha256": "440b45f8bb5aee01eb7f38cd3f9e8d29ba7746688095d4b8078aedf448155d22"
+    },
+    "python": {
+      "command": "python3 -m unittest discover -s scripts -p 'test_*.py'",
+      "exitCode": 0,
+      "testsPassed": 267,
+      "tmpdir": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/tmp",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-network-patch.log",
+      "bytes": 2144,
+      "sha256": "3cd4634ebeb23a3d6758d5a0cd6640bc166761e8bccbfca9a54cc1ca1449c6c2"
+    },
+    "gradleAndJunit": {
+      "runnerCommand": "python3 -u scripts/phase4-smoke.py --m3-rust-player-action-startup-disabled-authority-handoff",
+      "gradleResults": "Two BUILD SUCCESSFUL runs; 63 actionable tasks (22 executed, 41 up-to-date), then 20 actionable tasks (2 executed, 18 up-to-date).",
+      "junitManifest": "m3-player-identity-junit-2026-10-27.json",
+      "junitSummary": {
+        "tests": 384,
+        "reports": 54,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "minecraftReload": {
+      "client": "Offline Valence Protocol 763 test client; not the official client.",
+      "exitCode": 0,
+      "marker": "M3_PLAYER_ACTION_PERSISTENCE_UNGATED_JAVA_RELOAD_VERIFIED position=(9, 80, 5) block=minecraft:air state_id=0 world_identity_sha256=e52188d31dd0fc5adb52a72276e55e87322abf1261adf3c8bae90195fc871591 region_file=r.0.0.mca region_sha256_before=696d490dc50cccec2a9eb7eadb4d17d591ed2464b6539d0f94880f85bca0d7f5 region_sha256_after=949751c7102a96d762f1c4513b8abf2c7422437894b10ba38aa891be1b9bbd87 region_chunk_entry=true seed_player_uuid=8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0 java_login_player_uuid=8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0 seed_playerdata_sha256=5db25317668aac63c8ecd04421576ecc3a40eac922f2bceadffe913f2c196521 java_playerdata_sha256=d2617a319715cc61c4fde023c93d14ad03afcc4e29ce09157984e98424979869 client_observed_state_id=0 participant_resolution=not-applicable participant_sha256=not-applicable",
+      "markerName": "M3_PLAYER_ACTION_PERSISTENCE_UNGATED_JAVA_RELOAD_VERIFIED",
+      "samePlayerUUID": true,
+      "seedPlayerUUID": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "javaReloadPlayerUUID": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "sameWorldIdentitySha256": "e52188d31dd0fc5adb52a72276e55e87322abf1261adf3c8bae90195fc871591",
+      "persistedBlock": "minecraft:air",
+      "crossTargetStartupHandoffBlock": "minecraft:stone",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-final.log",
+      "bytes": 215995,
+      "sha256": "c82fb7ce7fcc76b8e3497431d4a07df8ea6e929ef8065a87afc083107bfd3521"
+    },
+    "formattingAndHygiene": {
+      "commands": [
+        "cargo fmt --all -- --check",
+        "git diff --check",
+        "python3 -m py_compile scripts/phase4-smoke.py scripts/test_phase4_smoke.py"
+      ],
+      "exitCode": 0
+    }
+  },
+  "supersededAttempts": [
+    {
+      "attempt": "First Phase4 run stopped in m3_prebind_artifact because a cached integration binary embedded the pre-relocation cargo-target path after its target directory was moved. The artifact was rebuilt with the final target path; the standalone integration test and complete Phase4 Minecraft run then passed.",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/player-identity-reload-smoke.log",
+      "bytes": 60001,
+      "sha256": "722279507f3cd3894d7d5d517ee00c26cfa7da8a62d7863a01af0f6e2bfbb552",
+      "rootCauseTrace": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/m3-prebind-strace.log",
+        "bytes": 939,
+        "sha256": "741cb1e5158d362e35ea072024b7708a5edfa75ce40082bc73f72e2c463ea21d"
+      }
+    },
+    {
+      "attempt": "First Python discovery invocation omitted TMPDIR and failed three tests that enforce persistent report paths. The test suite passed when rerun with TMPDIR set under the task cache.",
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/python-tests-default-tmpdir-failed.log",
+      "bytes": 4794,
+      "sha256": "a0a2a825b98a87e0e69836cdf79c29df298d5c649fe8475694e14fb67dc4f622"
+    }
+  ],
+  "scopeLimits": [
+    "Proves the pinned loopback offline-auth UUID continuity path and this one player-action save/reload scenario only.",
+    "Does not prove Mojang online-account authentication or official-client behavior.",
+    "Java remains the physical world-file writer; ordinary startup remains Full Java.",
+    "Does not complete general single-World-Authority ownership, M3 Exit/fault matrix, broad Fabric/Mixin/Create compatibility, performance/soak, or M4-M12 acceptance."
+  ],
+  "workspace": {
+    "worktreesReviewed": true,
+    "allBuildTargetsAndTMPDIRUnder": "/home/nico/dev",
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false,
+    "generatedNestedCargoLockRemoved": true,
+    "staleCargoTargetAliasRemoved": true,
+    "repositoryTargetDirectoryPresent": false,
+    "unrelatedDirtyWorktreesAndRootPlanFilesPreserved": true,
+    "worktreeCount": 14,
+    "dirtyWorktreeCount": 13,
+    "statusEntryCount": 284,
+    "allRegisteredPathsUnderInternalDev": true,
+    "pruneDryRunExitCode": 0,
+    "pruneDryRunOutput": "",
+    "removedCleanWorktrees": [
+      "/home/nico/dev/rs-fabric-phase8",
+      "/home/nico/dev/rs-fabric-phase8-supervisor-full-java-v2"
+    ],
+    "preservedLocalBranches": [
+      "phase-8/runtime-deoptimization",
+      "phase8/supervisor-full-java-promotion-rebased"
+    ],
+    "unrelatedDirtyWorktreesPreserved": true,
+    "rootMainBehindOriginMainCommits": 10,
+    "userOwnedRootPlanFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "internalFilesystemAvailableBytes": 17113497600,
+    "existingTmpReadableBytes": 11501102824,
+    "tmpRustTargetsOrRsFabricWorktreesFound": false,
+    "unrelatedT3CodexTmpArtifactsRemoved": false,
+    "unrelatedTmpArtifactsPreserved": true,
+    "taskCacheBytes": 5817918346,
+    "taskCargoTargetBytes": 5811315685,
+    "snapshotAtUtc": "2026-10-27T07:05:22Z",
+    "postVerificationCleanup": {
+      "completedByUtc": "2026-10-27T07:17:36Z",
+      "removedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "bytesRemoved": 5811315685,
+      "taskCargoTargetPresentAfter": false,
+      "taskCacheBytesAfter": 6602661,
+      "internalFilesystemAvailableBytesAfter": 22935027712,
+      "retainedRunLogsAndJunitArchive": true
+    }
+  }
+}
