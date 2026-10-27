@@ -26,6 +26,12 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(f"FAIL: {message}")
 
 
+def require_ordered(source: str, markers: tuple[str, ...], label: str) -> None:
+    positions = [source.find(marker) for marker in markers]
+    require(all(position >= 0 for position in positions), f"{label}: missing source marker")
+    require(positions == sorted(positions), f"{label}: source order changed")
+
+
 def check_diff(args: list[str]) -> None:
     result = subprocess.run(
         ["git", "diff", "--check", *args],
@@ -83,6 +89,68 @@ def main() -> None:
         "packet audit conclusion",
     )
 
+    bridge_source = (
+        ROOT / "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java"
+    ).read_text(encoding="utf-8")
+    server_tick_start = bridge_source.index("public static boolean serverTick(MinecraftServer server)")
+    server_stopped_start = bridge_source.index("public static void serverStopped(", server_tick_start)
+    server_tick_body = bridge_source[server_tick_start:server_stopped_start]
+    require_ordered(
+        server_tick_body,
+        ("tickBoundConnection(boundConnection);", "boundChannel.flushOutbound();", "publishOutbound(generation);"),
+        "Java embedded player packet flush",
+    )
+
+    mixin_source = (
+        ROOT / "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java"
+    ).read_text(encoding="utf-8")
+    admit_start = mixin_source.index("private void rsfabric$admitM3Tick")
+    return_start = mixin_source.index("private void rsfabric$acknowledgeM3Tick")
+    return_annotation = mixin_source.rfind('@At("RETURN")', admit_start, return_start)
+    require(return_annotation >= 0, "tick RETURN injection annotation")
+    head_injection = mixin_source[admit_start:return_annotation]
+    return_injection = mixin_source[return_start:]
+    require("M3PlayerSessionBridge.serverTick(" in head_injection, "tick HEAD player bridge")
+    require_ordered(
+        return_injection,
+        (
+            "M3PlayerSessionBridge.afterServerTick(",
+            "M3PlayerSessionBridge.acknowledgeM3Tick(",
+            "M3AcknowledgedTickPostCommit.finish(",
+        ),
+        "tick RETURN snapshot / acknowledgment / post-commit path",
+    )
+
+    transport_source = (ROOT / "runtime-rust/src/m3_player_transport.rs").read_text(encoding="utf-8")
+    transfer_call = "transfer_java_packets_to_rust(app, runtime)?;"
+    transfer_call_index = transport_source.index(transfer_call)
+    ack_read = "let acknowledged = runtime.m3_tick_gate_acknowledged_ticks()?;"
+    ack_read_index = transport_source.index(ack_read, transfer_call_index)
+    require(transfer_call_index < ack_read_index, "Rust transfer precedes acknowledgment-count read")
+    transfer_start = transport_source.index("fn transfer_java_packets_to_rust(")
+    transfer_end = transport_source.find("\nfn ", transfer_start + 1)
+    require(transfer_end > transfer_start, "Rust player-frame transfer function boundary")
+    transfer_body = transport_source[transfer_start:transfer_end]
+    require_ordered(
+        transfer_body,
+        ("runtime.m3_poll_player_packet(", "client.write_packet_bytes(frame);", "client.flush_packets()"),
+        "Rust Java-frame client forwarding",
+    )
+    require("acknowledged" not in transfer_body.lower(), "Rust frame transfer has no tick-ACK predicate")
+    require("receipt" not in transfer_body.lower(), "Rust frame transfer has no durable-receipt predicate")
+
+    persistence_source = (
+        ROOT / "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java"
+    ).read_text(encoding="utf-8")
+    durable_start = persistence_source.index("public static void acknowledgeAfterSuccessfulFlush(")
+    durable_end = persistence_source.index("static boolean hasExactCommittedReceipt(", durable_start)
+    durable_body = persistence_source[durable_start:durable_end]
+    require_ordered(
+        durable_body,
+        ("forceWorldCommitArtifactsAfterFlush(", '"recordM3WorldDurableReceipt"'),
+        "durable receipt after forced flush/readback",
+    )
+
     plan_hashes = evidence["architecture_sources"]
     require(sha256(ROOT / "PLAN.md") == plan_hashes["PLAN.md_sha256"], "PLAN.md hash")
     require(sha256(ROOT / "docs/goal/MASTER_PLAN.md") == plan_hashes["MASTER_PLAN.md_sha256"], "MASTER_PLAN.md hash")
@@ -98,14 +166,22 @@ def main() -> None:
             user_plan.read_bytes() == (ROOT / "docs/goal/MASTER_PLAN.md").read_bytes(),
             "external PLAN2.md byte identity",
         )
+    base = evidence["base_commit"]
     status = (ROOT / "docs/goal/STATUS.md").read_text(encoding="utf-8")
-    require("PR #222" in status, "current status task")
+    require(f"on `{evidence['branch']}`" in status, "current status branch")
+    require(f"at `{evidence['worktree']}`" in status, "current status worktree")
+    latest_main_line = next(line for line in status.splitlines() if line.startswith("Latest merged main change:"))
+    require(f"`{base}`" in latest_main_line, "current status base commit")
     require(
         "PR #220 post-merge cleanup snapshot (`2026-10-27T18:25:16Z`" in status,
         "historical workspace snapshot scope",
     )
+    recovery = status.split("## Recovery notes", 1)[1]
+    require(f"PR #222 uses base `{base}`" in recovery, "current PR recovery base")
+    require(f"at `{evidence['worktree']}`" in recovery, "current PR recovery worktree")
+    next_actions = status.split("## Next three executable actions", 1)[1].split("\n## ", 1)[0]
+    require("PR #222" in next_actions, "current next-review task")
 
-    base = evidence["base_commit"]
     check_diff([])
     check_diff(["--cached"])
     check_diff([f"{base}...HEAD"])
@@ -117,9 +193,9 @@ def main() -> None:
     print(f"relative authority links: PASS ({relative_links})")
     print(f"authority table: PASS ({columns} columns)")
     print("Mermaid sequence fence: PASS")
-    print("packet relay / tick-return / durability order: PASS")
+    print("source-order packet relay / tick-return / durable-receipt checks: PASS")
     print("PLAN.md and PLAN2.md / MASTER_PLAN.md recorded identities: PASS")
-    print("current PR/recovery status: PASS")
+    print("current PR base/branch/worktree/recovery pointers: PASS")
     print("working, staged, and PR diff whitespace checks: PASS")
     if user_plan2:
         print("user root PLAN2.md byte identity: PASS")

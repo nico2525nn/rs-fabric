@@ -5,8 +5,8 @@ previous runtime evidence hashes: PASS (3)
 relative authority links: PASS (12)
 authority table: PASS (6 columns)
 Mermaid sequence fence: PASS
-packet relay / tick-return / durability order: PASS
+source-order packet relay / tick-return / durable-receipt checks: PASS
 PLAN.md and PLAN2.md / MASTER_PLAN.md recorded identities: PASS
-current PR/recovery status: PASS
+current PR base/branch/worktree/recovery pointers: PASS
 working, staged, and PR diff whitespace checks: PASS
 user root PLAN2.md byte identity: PASS
