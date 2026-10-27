@@ -1,21 +1,25 @@
 {
   "schema": 1,
   "checkpoint": "M3 Protocol 763 Chunk Data block-state verification on same-server reconnect and saved-world reload",
-  "recordedAtUtc": "2026-10-27T18:01:37Z",
+  "recordedAtUtc": "2026-10-27T18:12:59Z",
   "source": {
     "baseCommit": "b7a663c392b8389124f86cd9d564bfd68497f053",
     "implementationCommit": "dffa2424f4a01c989ea074450aa5ce45c389a31c",
     "protocolCountRootCauseFixCommit": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537",
-    "verifiedHead": "abc5ea4130e0e5f05c0497aaec0f631a82eb5537",
-    "verifiedTree": "3d647ba86866abba51829bd1b751fe857a9548f1",
+    "verifiedHead": "5f73f00cd87b86b0a4440aacb44b0a0ef1b58afd",
+    "verifiedTree": "1e64dbc167b3028d19ce9c20ea2910dd1c44e08b",
     "filesSha256": {
       "scripts/phase1-smoke.py": "751c7530b25be605dff37b5112899d33e0a06a92382f224eed0a940b22374442",
       "scripts/m3-installed-player-session-smoke.py": "1126c3d90d94fb4ed86e3d7ebae321080d1e766989b60f4458a3f0c358e133c3",
-      "scripts/test_phase1_smoke.py": "ce0162d68cec9c2dff6b1be08856c87e534a1ce58d5fba8f3b57b7d3b926a2c0",
+      "scripts/test_phase1_smoke.py": "67346b886a8561e51c620fb62f8822aafbbfbbb465739de478b3ebd94ef086b6",
       "scripts/test_m3_installed_player_session_smoke.py": "62b2b2c7d2874ec44b6836d00abf0e78aec9507e58417dab341e9eb1d5586a92"
     },
     "planMdChanged": false,
-    "masterPlanChanged": false
+    "masterPlanChanged": false,
+    "productCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537",
+    "productCodeTree": "3d647ba86866abba51829bd1b751fe857a9548f1",
+    "regressionTestFollowupCommit": "5f73f00cd87b86b0a4440aacb44b0a0ef1b58afd",
+    "liveMinecraftSourceHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
   },
   "environment": {
     "os": "Linux x86_64",
@@ -46,7 +50,8 @@
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
         "bytes": 41717,
         "sha256": "b4e0adcd5a4839a51d77a95a680ec0201f4f712ece1d3de5ccd4af09905c9a7f"
-      }
+      },
+      "verifiedCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
     },
     "rust": {
       "buildCommand": "cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
@@ -68,25 +73,26 @@
         "bytes": 287216184,
         "sha256": "d30b7dcd8116f2c5ded66d1b1412074235160f9fb4dc77213e43972f9d063993",
         "retention": "Generated Cargo target was retained through exact-head verification and will be removed during cleanup; build/test logs and this measured digest remain as evidence."
-      }
+      },
+      "verifiedCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
     },
     "python": {
       "testCommand": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/pycache python3 -B -u -m unittest discover -s scripts -p 'test_*.py'",
-      "testResult": "PASS; 292 tests",
+      "testResult": "PASS; 294 tests, including the reviewed singleton non-Air and exact 8192 block-and-fluid count boundary cases",
       "testLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-tests-exact-head-tmpdir-fixed.log",
-        "bytes": 2632,
-        "sha256": "7dffb77339b1099ddadb78bf4467cdc489637bef0ae5903790464d07c38fd3b1"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-tests-review-suggestions.log",
+        "bytes": 2634,
+        "sha256": "3322266b9042811f4fbd7df2d9f058a1b49642b93a45c2c1dbceb607d2675e2e"
       },
-      "compileResult": "PASS; 4 scripts compiled with py_compile.compile(..., doraise=True)",
+      "compileResult": "PASS; four affected scripts compiled with py_compile.compile(..., doraise=True) after the follow-up test changes",
       "compileLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-compile-exact-head.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-compile-review-suggestions.log",
         "bytes": 184,
         "sha256": "d5f02f0db5e3eaea71085dd28a5cd557c0af79e94e35d582b5e23746198d4bb9"
       },
-      "diffCheck": "PASS; git diff --check",
+      "diffCheck": "PASS; git diff --check after the follow-up test changes",
       "diffCheckLog": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/git-diff-check-exact-head.log",
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/git-diff-check-review-suggestions.log",
         "bytes": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
@@ -278,5 +284,18 @@
       "issue": "An exact-head Python rerun was first invoked without TMPDIR, so three existing M2 visual-review tests correctly rejected temporary files under /tmp (1 error, 2 failures). No product defect was involved. Re-running with TMPDIR and PYTHONPYCACHEPREFIX on persistent /home storage passed all 292 tests; both logs are retained."
     }
   ],
-  "overallClaim": "Bounded client-observed state proof only. B-M3 remains open; the M3 ownership/failure/compatibility matrix and M4-M12 acceptance are incomplete."
+  "overallClaim": "Bounded client-observed state proof only. B-M3 remains open; the M3 ownership/failure/compatibility matrix and M4-M12 acceptance are incomplete.",
+  "previousExactHeadReview": {
+    "reviewedHead": "d0b76613dfc8ea036e435802a09ef091623a5550",
+    "reviewedTree": "41198b878b2fa8cd32e90ffc3a93ac81f4addbf1",
+    "baseCommit": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "scoreOutOf10": 9,
+    "actionableFindings": 0,
+    "nonBlockingSuggestions": [
+      "Add singleton palette coverage for a non-Air state.",
+      "Accept the exact section block-and-fluid upper bound of 8192."
+    ],
+    "resolutionCommit": "5f73f00cd87b86b0a4440aacb44b0a0ef1b58afd",
+    "resolution": "Added both boundary regressions; the full Python suite now passes 294 tests. The new PR head is pending exact-head review."
+  }
 }
