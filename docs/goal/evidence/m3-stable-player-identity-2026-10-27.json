@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordType": "m3-offline-player-identity-continuity",
-  "recordedAtUtc": "2026-10-27T07:14:44Z",
+  "recordedAtUtc": "2026-10-27T07:20:42Z",
   "repository": {
     "url": "https://github.com/nico2525nn/rs-fabric",
     "visibility": "private"
@@ -19,12 +19,41 @@
     "exactHeadReviews": "Pending; PR remains Draft until exact-head independent review completes.",
     "hostedActionsRuns": [
       {
+        "id": 40464039889,
+        "workflow": "phase4-smoke-selection",
+        "event": "pull_request",
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "createdAtUtc": "2026-10-27T06:55:59Z",
+        "jobsCompletedAtUtc": "2026-10-27T06:56:02Z",
+        "updatedAtUtc": "2026-10-27T06:56:03Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122055081607
+        ]
+      },
+      {
+        "id": 40464039868,
+        "workflow": "world-authority-platform",
+        "event": "pull_request",
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "createdAtUtc": "2026-10-27T06:55:59Z",
+        "jobsCompletedAtUtc": "2026-10-27T06:56:02Z",
+        "updatedAtUtc": "2026-10-27T06:56:03Z",
+        "conclusion": "failure",
+        "jobIds": [
+          122055081368,
+          122055081514,
+          122055081539
+        ]
+      },
+      {
         "id": 40465481965,
         "workflow": "phase4-smoke-selection",
         "event": "pull_request",
         "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
         "createdAtUtc": "2026-10-27T07:10:04Z",
-        "completedAtUtc": "2026-10-27T07:10:09Z",
+        "jobsCompletedAtUtc": "2026-10-27T07:10:08Z",
+        "updatedAtUtc": "2026-10-27T07:10:09Z",
         "conclusion": "failure",
         "jobIds": [
           122059717497
@@ -36,7 +65,8 @@
         "event": "pull_request",
         "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
         "createdAtUtc": "2026-10-27T07:10:05Z",
-        "completedAtUtc": "2026-10-27T07:10:09Z",
+        "jobsCompletedAtUtc": "2026-10-27T07:10:08Z",
+        "updatedAtUtc": "2026-10-27T07:10:09Z",
         "conclusion": "failure",
         "jobIds": [
           122059718137,
@@ -47,43 +77,170 @@
     ],
     "hostedChecks": [
       {
-        "id": 122059717497,
+        "id": 122055081607,
         "name": "smoke-mode-selection",
-        "runId": 40465481965,
+        "runId": 40464039889,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
         "conclusion": "failure",
         "runnerId": 0,
         "steps": 0,
-        "logAvailable": false
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122055081368,
+        "name": "path-backend (macos-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
+      },
+      {
+        "id": 122055081514,
+        "name": "path-backend (windows-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          }
+        ]
+      },
+      {
+        "id": 122055081539,
+        "name": "path-backend (ubuntu-latest)",
+        "runId": 40464039868,
+        "headCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
+      },
+      {
+        "id": 122059717497,
+        "name": "smoke-mode-selection",
+        "runId": 40465481965,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
+        "conclusion": "failure",
+        "runnerId": 0,
+        "steps": 0,
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
       },
       {
         "id": 122059718137,
         "name": "path-backend (ubuntu-latest)",
         "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
         "conclusion": "failure",
         "runnerId": 0,
         "steps": 0,
-        "logAvailable": false
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "\"The ubuntu-latest label will migrate to Ubuntu 26 beginning October 19, 2026. For more information, see https://github.com/actions/runner-images/issues/14748\""
+          }
+        ]
       },
       {
         "id": 122059718420,
         "name": "path-backend (macos-latest)",
         "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
         "conclusion": "failure",
         "runnerId": 0,
         "steps": 0,
-        "logAvailable": false
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          },
+          {
+            "level": "notice",
+            "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          }
+        ]
       },
       {
         "id": 122059719116,
         "name": "path-backend (windows-latest)",
         "runId": 40465482124,
+        "headCommit": "56b3bb56e876e2fa2338883b193bfe459ebcb6e6",
+        "status": "completed",
         "conclusion": "failure",
         "runnerId": 0,
         "steps": 0,
-        "logAvailable": false
+        "jobLogsAvailable": false,
+        "annotations": [
+          {
+            "level": "failure",
+            "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+          }
+        ]
       }
     ],
-    "automaticRunsObservation": "Both workflow runs were automatic pull_request events on the evidence commit. All four jobs failed before runner assignment, with runner_id 0 and no steps; job-log requests returned 404 BlobNotFound. No tests ran in Actions and no retries were requested."
+    "automaticRunsObservation": "Four automatic pull_request workflow runs were created across product commit 4961796be6d5d79736aceebcb2cbe867feaf7e6f and evidence commit 56b3bb56e876e2fa2338883b193bfe459ebcb6e6. All eight jobs concluded failure within three seconds, before runner assignment (runner_id 0), with no steps. Every check annotation states: “The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings”. Ubuntu image-label and macOS capacity notices were informational. Job-log requests returned HTTP 404 BlobNotFound. No Actions tests executed and no retries were requested. Follow-up docs commits use [skip ci]; the snapshot head has no workflow runs/checks.",
+    "noRetriesRequested": true,
+    "snapshotHead": "765663db3d852ab05e72ce37d188594766e34d28",
+    "snapshotTree": "a7dd06ba3d490654bf2a75d6c16326ca6135f087"
   },
   "source": {
     "commit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
@@ -291,6 +448,16 @@
     "unrelatedT3CodexTmpArtifactsRemoved": false,
     "unrelatedTmpArtifactsPreserved": true,
     "taskCacheBytes": 5817918346,
-    "taskCargoTargetBytes": 5811315685
+    "taskCargoTargetBytes": 5811315685,
+    "snapshotAtUtc": "2026-10-27T07:05:22Z",
+    "postVerificationCleanup": {
+      "completedByUtc": "2026-10-27T07:17:36Z",
+      "removedPath": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "bytesRemoved": 5811315685,
+      "taskCargoTargetPresentAfter": false,
+      "taskCacheBytesAfter": 6602661,
+      "internalFilesystemAvailableBytesAfter": 22935027712,
+      "retainedRunLogsAndJunitArchive": true
+    }
   }
 }
