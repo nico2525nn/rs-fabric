@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "recordType": "m3-pr210-merge-and-post-merge-audit",
+  "recordedAtUtc": "2026-10-27T06:03:04Z",
+  "repository": {
+    "url": "https://github.com/nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 210,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/210",
+    "state": "merged",
+    "mergedAt": "2026-10-27T05:58:55Z",
+    "mergeMethod": "squash",
+    "baseCommit": "5a06a6379696f3a158d56dcfd1820818b4d11b16",
+    "reviewedHead": "6bc3f50a0802648c3320f0695984c25b752ce7c6",
+    "reviewedTree": "fda0e898b9b9a91b8ce8aeb503aae4e9c3f64dd0",
+    "mergeCommit": "e0aa1792cb14580501a729f1ced3d654488f561d",
+    "mergeTree": "fda0e898b9b9a91b8ce8aeb503aae4e9c3f64dd0",
+    "reviewedTreeEqualsMergeTree": true,
+    "independentExactHeadReviews": [
+      {
+        "reviewer": "A",
+        "actionableFindings": 0,
+        "scoreOutOf10": 9
+      },
+      {
+        "reviewer": "B",
+        "actionableFindings": 0,
+        "scoreOutOf10": 9
+      }
+    ],
+    "intermediateDocumentationFindingsResolved": [
+      "P2 cleanup amount attribution on cdf91528; exact Cargo/scenario split corrected.",
+      "P3 STATUS.md timestamp on 61bde24b; Updated timestamp corrected."
+    ],
+    "hostedActionsRuns": [],
+    "hostedChecks": []
+  },
+  "source": {
+    "productCommit": "af533b0dc980351334fa7a8739821eef6127d02b",
+    "productTree": "f3dc44a337f533e7788637cc8a8c4a75a024d419",
+    "javaImplementationCommit": "018ff04cb59ca3c81edb3cc20f2bb5e8ae1eba83",
+    "productSourcePaths": 12,
+    "productTestsScriptsUnchangedAcrossFinalDocsCommits": true
+  },
+  "verification": {
+    "gradleCleanTestBuild": {
+      "tasks": "55/55",
+      "tests": 384,
+      "reports": 54,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "python": {
+      "testsPassed": 169,
+      "compile": "passed"
+    },
+    "rustDefault": {
+      "libraryPassed": 362,
+      "binaryPassed": 21,
+      "m3PrebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 311,
+      "binaryPassed": 7,
+      "cliFeatureGatePassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1
+    },
+    "liveMinecraftCases": [
+      "corrupt checkpoint with pending WAL rejected before world load/recovery/first tick, with save suppression and shutdown/session cleanup",
+      "post-load Air/Stone checkpoint mismatch rejected before first tick with persisted world bytes unchanged",
+      "ungated revision-2 authority handoff survived same-world reload"
+    ],
+    "client": "offline Valence Protocol 763; not the official Mojang client",
+    "formatAndDiffChecks": [
+      "cargo fmt --all -- --check",
+      "git show --check",
+      "git diff --check"
+    ],
+    "evidenceRecord": "m3-pr210-live-startup-rejection-2026-10-27.json",
+    "junitManifest": {
+      "path": "m3-pr210-final-junit-2026-10-27.json",
+      "sha256": "0659686bc06873a9f286ea1decd205aacaf500286d52e7059545e964f135f5cd"
+    },
+    "planHashes": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    },
+    "planChanged": false
+  },
+  "scopeLimits": [
+    "This closes only bounded M3 startup checkpoint rejection, shutdown quarantine, and authority handoff cases.",
+    "Java remains the physical region writer; ordinary startup remains Full Java.",
+    "Same-player identity continuity, official-account behavior, broad Fabric/Mixin/Create compatibility, full M3 Exit, performance, soak, and M4-M12 are unproven/open."
+  ],
+  "workspaceCleanup": {
+    "removedBeforeReviews": {
+      "cargoTargetBytes": 5031070882,
+      "supersededMinecraftScenarios": 12,
+      "scenarioBytes": 153993630,
+      "combinedBytes": 5185064512
+    },
+    "removedAfterEvidenceHeadReviews": {
+      "bytes": 74387516,
+      "items": [
+        "Python bytecode",
+        "Gradle project cache",
+        "frontend build",
+        "Python cache"
+      ]
+    },
+    "cumulativeBytesRemoved": 5259452028,
+    "taskCacheAfter": "about 540 MiB; mostly reusable Gradle home",
+    "retiredWorktree": "/home/nico/dev/rs-fabric-m3-disabled-authority-startup",
+    "retiredLocalBranch": "goal/m3-disabled-authority-startup",
+    "staleRemoteTrackingRefPruned": "origin/goal/m3-disabled-authority-startup",
+    "currentLedgerWorktree": "/home/nico/dev/rs-fabric-m3-merge-ledger",
+    "census": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-disabled-authority-startup/worktree-census-after-pr210-merge-2026-10-27.json",
+      "sha256": "fefdcd182b81c6679ff3ff1929064e895c84c3e91ac7aea1d6cd621dad126e33",
+      "worktrees": 16,
+      "dirty": 12,
+      "statusEntries": 288,
+      "staleWorktreeRegistrations": 0,
+      "staleRemoteRefs": 0,
+      "filesystemAvailableBytes": 23420407808
+    },
+    "externalDiskUsed": false,
+    "largeTmpOutput": false
+  }
+}
