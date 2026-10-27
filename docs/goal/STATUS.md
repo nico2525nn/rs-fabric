@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T13:43:54Z (UTC; exact product tests and Minecraft run use product commit b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e).
+Snapshot recorded: 2026-10-27T13:51:09Z (UTC; exact product tests and Minecraft run use product commit b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e).
 Current product PR #216 branch / worktree: goal/m3-inventory-callback-fault-admission / /home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission.
 Current product PR #216 state: private Draft. Exact product source is b4f7cbc1b14ecd9cedb52b2cc2000ea5e4698a1e / tree ee4fb14fa7407524421722ae69e8ec43e8bbdd00; the evidence/status update is pushed at PR head 03169b7b4c0882c8bdbe078aa2f0e5290d0b8692 / tree d3d1ffbd07c590ef246f78c41d8520fa444c268e, and its two independent strict reviews are in progress. Local Gradle/JUnit, Rust default and jvm-callback, Python, and exact-pair Minecraft verification passed. Keep Draft until both reviews of the final pushed head/tree/base and a clean root review report zero actionable findings.
 Base main SHA for PR #216: 341db1d24875b3b1e64d7e639fd3b45746a68e80.
