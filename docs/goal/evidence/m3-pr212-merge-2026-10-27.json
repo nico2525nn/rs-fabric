@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordType": "m3-stable-player-identity-pr-merge",
-  "recordedAtUtc": "2026-10-27T07:30:19Z",
+  "recordedAtUtc": "2026-10-27T07:34:57Z",
   "repository": {
     "fullName": "nico2525nn/rs-fabric",
     "visibility": "private"
@@ -43,7 +43,7 @@
       "base": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
       "actionableFindings": 0,
       "scoreOutOf10": 9,
-      "recommendation": "pass; merge after first independent review"
+      "recommendation": "pass; merge only after the remaining independent exact-head review is clean"
     }
   ],
   "verification": {
