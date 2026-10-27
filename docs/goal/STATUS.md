@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-26T23:59:29Z`.
+Updated: `2026-10-27T00:06:47Z`.
 PR #209 base main SHA: `276fccbe28c041e6533d6dcfa428c97c97723225`.
 Current documentation branch / worktree: `goal/m3-pr208-merge-ledger` / `/home/nico/dev/rs-fabric-m3-pr208-merge-ledger`.
 Current milestone: M3.
@@ -35,7 +35,7 @@ Last verified merge: private PR #208 @ `276fccbe28c041e6533d6dcfa428c97c97723225
 
 ## Workspace and cache snapshot
 
-- Current audit: 16 registered worktrees, all under `/home/nico/dev` on the internal NVMe; `git worktree prune --dry-run --verbose` found no stale records. Thirteen worktrees are dirty, mostly the ongoing Phase 8/POC tasks; those were preserved.
+- Workspace census at `2026-10-27T00:06:47Z`: 16 registered worktrees, all under `/home/nico/dev` on the internal NVMe; `git worktree prune --dry-run --verbose` found no stale records. Twelve worktrees were dirty with 279 entries from default `git status --porcelain=v1` output (untracked directories are collapsed), mostly ongoing Phase 8/POC work; those were preserved.
 - Root local `main` remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, seven commits behind `origin/main` at PR #208 merge `276fccbe28c041e6533d6dcfa428c97c97723225`. Its user-owned untracked `PLAN2.md` and `plan.md` are untouched. The merged PR #208 product worktree and local/remote feature branch were removed after merge.
 - PR #209 documentation work is isolated at `/home/nico/dev/rs-fabric-m3-pr208-merge-ledger`, branch `goal/m3-pr208-merge-ledger`, based on `276fccbe28c041e6533d6dcfa428c97c97723225`. No product source or architecture file is changed in this worktree.
 - After preserving test and runtime evidence, the task Cargo target was cleaned (2,904 files / 2.5 GiB removed); task Gradle project output, Python cache, fixture, and generated temporary JAR were removed. The retained task evidence cache is about 7.5 MB; the shared Gradle cache is about 847 MB and kept for local verification. The internal filesystem has about 23 GiB free. No external disk or large `/tmp` output was used.
@@ -59,8 +59,8 @@ Last verified merge: private PR #208 @ `276fccbe28c041e6533d6dcfa428c97c97723225
 
 ## Next three executable actions
 
-1. Finish, commit, and push the docs-only PR #209 update; open it as a private Draft PR and run two independent exact-head strict reviews.
-2. Correct any actionable review findings and revalidate the changed evidence/docs; mark ready and merge only after both reviews are clean and score at least 6/10.
+1. Complete the exact-head review gate for private Draft PR #209; resolve each actionable finding and revalidate the affected evidence/docs.
+2. Mark PR #209 ready and merge only after two independent strict reviews inspect the same head, report zero actionable findings, and score at least 6/10.
 3. Continue the remaining M3 Exit fault/recovery/compatibility matrix, then execute M4–M12 in `PLAN2.md` dependency order. Keep this Goal active until every M12 acceptance condition is proven on the same release-candidate head.
 
 ## Recovery notes
