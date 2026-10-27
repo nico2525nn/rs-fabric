@@ -310,8 +310,8 @@
     },
     "cleanupRecord": {
       "path": "docs/goal/evidence/m3-inventory-callback-fault-cleanup-2026-10-27.json",
-      "bytes": 7255,
-      "sha256": "1da26f9bbb251e1ad25024016a62905a4e2a44a751062ccd2f9f93b98496eef6"
+      "bytes": 7706,
+      "sha256": "cbaa18c8dfa79c69faad5a5a17a071aa6a48783426bd29f0aaf139000d7148d3"
     },
     "supersededRuntimePreflight": {
       "result": "NOT A PASS; runtime rejected the launch before world startup because a default-feature build had overwritten the shared executable path, so the required jvm-callback feature was absent. No Minecraft assertions ran. The jvm-callback runtime was rebuilt last before the exact pinned artifact-pair run above.",
