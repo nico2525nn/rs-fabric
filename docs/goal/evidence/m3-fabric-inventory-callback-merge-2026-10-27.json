@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordType": "m3-fabric-inventory-callback-merge",
-  "recordedAtUtc": "2026-10-27T09:19:50Z",
+  "recordedAtUtc": "2026-10-27T09:29:02Z",
   "repository": {
     "name": "nico2525nn/rs-fabric",
     "private": true,
@@ -50,6 +50,50 @@
     "python": "51 focused tests passed; compilation passed",
     "minecraft": "Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 action, inventory callback, packet, normal save, and same-world/same-player readback passed",
     "githubActions": "No workflow runs or PR checks were created, per the explicit request to minimize Actions operations."
+  },
+  "cleanupAndWorkspaceCensus": {
+    "capturedAtUtc": "2026-10-27T09:29:02Z",
+    "registeredWorktrees": {
+      "count": 14,
+      "rootCheckout": 1,
+      "pumpkinReference": 1,
+      "thisMergeLedger": 1,
+      "preExistingPhase8AndPoc": 11,
+      "allUnder": "/home/nico/dev"
+    },
+    "pr214FeatureWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-fabric-player-inventory-callback",
+      "registered": false,
+      "pathExists": false
+    },
+    "pr214FeatureBranches": {
+      "localBranchPresent": false,
+      "remoteBranchPresent": false
+    },
+    "taskGeneratedOutputs": {
+      "gradleBuild": "Removed with the PR #214 feature worktree.",
+      "rustCargoTarget": "Removed after verification; exact pre-removal byte measurement was not retained.",
+      "pythonBytecode": "Removed after verification; exact pre-removal byte measurement was not retained."
+    },
+    "retainedTaskCache": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-player-inventory-callback",
+      "apparentBytes": 5854925,
+      "allocatedBytes": 5992448
+    },
+    "localFilesystem": {
+      "device": "/dev/nvme0n1p2",
+      "mount": "/",
+      "availableBytes": 23227551744
+    },
+    "rootCheckout": {
+      "branch": "main",
+      "head": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+      "originMain": "034f833bfcfd389f1ef4c48b8b9bc4ab0845cd12",
+      "commitsBehindOriginMain": 13,
+      "userOwnedUntrackedFilesPreserved": ["PLAN2.md", "plan.md"]
+    },
+    "storagePolicy": "Task worktrees, build outputs, caches, and TMPDIR used local persistent storage under /home/nico/dev. No task build output or cache was placed under /tmp or external storage.",
+    "historicalMeasurementNote": "Earlier draft values for the exact pre-removal Rust target and Python bytecode sizes lacked a retained contemporaneous measurement record, so those exact figures were removed from the ledger."
   },
   "scopeLimit": "One opt-in PlayerBlockBreakEvents.AFTER callback and one slot-0 Air x0 to Diamond x1 transition; Java remains the physical inventory and world writer. This does not close B-M3 or prove M3 Exit."
 }
