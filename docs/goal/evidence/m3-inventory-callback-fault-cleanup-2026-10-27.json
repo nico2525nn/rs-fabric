@@ -61,7 +61,8 @@
       "availableBytesAfterCargoClean": 23474118656,
       "availableBytesGainedAfterCargoClean": 4306235392,
       "availableBytesAtFollowupCapture": 23550169088
-    }
+    },
+    "toolOutputAssessment": "UNVERIFIED byte total: the retained Cargo text says 4.8GiB, but that conflicts with the contemporaneous allocatedBytesBefore (4306415616), logicalFileBytesBefore (4293902462), and availableBytesGainedAfterCargoClean (4306235392). Do not treat the reported 4.8GiB as reclaimed bytes; retain the measured byte and free-space values above. The later postReplayGateCargoTargetCleanup is a separate cleanup with its own log."
   },
   "taskTemporaryCleanup": {
     "removedGeneratedDirectories": [
