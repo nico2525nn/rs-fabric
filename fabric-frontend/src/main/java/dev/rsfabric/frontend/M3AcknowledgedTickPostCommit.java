@@ -1,5 +1,7 @@
 package dev.rsfabric.frontend;
 
+import java.util.function.BooleanSupplier;
+
 /** Orders deferred saves and exact-chunk persistence before callbacks that can unload acknowledged chunks. */
 public final class M3AcknowledgedTickPostCommit {
     private M3AcknowledgedTickPostCommit() {}
@@ -14,7 +16,14 @@ public final class M3AcknowledgedTickPostCommit {
             long sequence,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
-        return finish(server, sequence, false, replayDeferredWorldSave, retryDeferredChunkUnloads);
+        return finish(
+                server,
+                sequence,
+                false,
+                () -> true,
+                () -> true,
+                replayDeferredWorldSave,
+                retryDeferredChunkUnloads);
     }
 
     /**
@@ -28,6 +37,33 @@ public final class M3AcknowledgedTickPostCommit {
             boolean holdForPlayerAction,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
+        return finish(
+                server,
+                sequence,
+                holdForPlayerAction,
+                () -> true,
+                () -> true,
+                replayDeferredWorldSave,
+                retryDeferredChunkUnloads);
+    }
+
+    /**
+     * Runs the post-ACK fence-release admission immediately before the save fence is acknowledged.
+     * The second admission runs after acknowledgement and immediately before callbacks that can
+     * persist or unload acknowledged state; it is the release-start linearization point. A denial
+     * leaves all deferred save and unload callbacks uncalled.
+     */
+    public static boolean finish(
+            Object server,
+            long sequence,
+            boolean holdForPlayerAction,
+            BooleanSupplier admitPostCommitPersistenceRelease,
+            BooleanSupplier admitDeferredPersistenceReplayStart,
+            Runnable replayDeferredWorldSave,
+            Runnable retryDeferredChunkUnloads) {
+        if (!admitPostCommitPersistenceRelease.getAsBoolean()) {
+            return false;
+        }
         M3WorldTimeSaveFence.Acknowledgement timeAcknowledgement =
                 M3WorldTimeSaveFence.acknowledge(server, sequence, holdForPlayerAction);
         if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REJECTED) {
@@ -37,6 +73,9 @@ public final class M3AcknowledgedTickPostCommit {
                 M3UnsafeWorldSaveGuard.releaseChunkSaveAfterAcknowledgement(server, sequence);
         if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.HELD_FOR_PLAYER_ACTION) {
             return true;
+        }
+        if (!admitDeferredPersistenceReplayStart.getAsBoolean()) {
+            return false;
         }
         boolean chunkSaveReady = M3UnsafeWorldSaveGuard.hasDeferredWorldSaveReadyForReplay(server);
         if (deferredSaveRequested

@@ -794,16 +794,29 @@ def decode_block_update(body, expected_position=None):
     return {"packetId": packet_id, "position": position, "stateId": state_id}
 
 
-def decode_inventory_contents(body, expected_packet_id, expected_item_id, expected_item_count):
+def decode_inventory_contents(
+    body, expected_packet_id, expected_item_id=None, expected_item_count=None, *, expect_empty=False
+):
     """Decode the bounded 1.20.1 player inventory packet used by the M3 save fixture."""
     if not isinstance(expected_packet_id, int) or isinstance(expected_packet_id, bool) or not 0 <= expected_packet_id <= 255:
         raise ValueError("expected inventory packet ID must be between 0 and 255")
     packet_id, offset = decode_varint(body)
     if packet_id != expected_packet_id:
         return None
-    if not isinstance(expected_item_id, int) or isinstance(expected_item_id, bool) or expected_item_id < 0:
+    if expect_empty:
+        if expected_item_id is not None or expected_item_count is not None:
+            raise ValueError("empty inventory expectation cannot include an item ID or count")
+    elif (
+        not isinstance(expected_item_id, int)
+        or isinstance(expected_item_id, bool)
+        or expected_item_id < 0
+    ):
         raise ValueError("expected inventory item ID must be a non-negative integer")
-    if not isinstance(expected_item_count, int) or isinstance(expected_item_count, bool) or not 1 <= expected_item_count <= 127:
+    elif (
+        not isinstance(expected_item_count, int)
+        or isinstance(expected_item_count, bool)
+        or not 1 <= expected_item_count <= 127
+    ):
         raise ValueError("expected inventory item count must be between 1 and 127")
     if offset >= len(body):
         raise ValueError("short Protocol 763 Inventory Contents packet window ID")
@@ -846,6 +859,19 @@ def decode_inventory_contents(body, expected_packet_id, expected_item_id, expect
     read_stack("carried")
     if offset != len(body):
         raise ValueError("trailing bytes in Protocol 763 Inventory Contents packet")
+    if expect_empty:
+        if stacks:
+            raise ValueError(f"M3 player inventory packet was not empty: {stacks}")
+        return {
+            "packetId": packet_id,
+            "windowId": window_id,
+            "revision": revision,
+            "slotCount": slot_count,
+            "screenSlot": None,
+            "itemId": None,
+            "itemCount": 0,
+            "allEmpty": True,
+        }
     if not stacks:
         return None
     expected_slot = PLAYER_INVENTORY_SCREEN_SLOT_ZERO
@@ -878,6 +904,7 @@ def verify_login_and_chunks(
     expect_inventory_packet_id=None,
     expect_inventory_item_id=None,
     expect_inventory_item_count=None,
+    expect_empty_inventory_packet_id=None,
     expect_inventory_after_m3_break=False,
     break_block_position=None,
     break_block_state_id=None,
@@ -930,6 +957,14 @@ def verify_login_and_chunks(
             raise ValueError("M3 sequential block breaks cannot be combined with queue-overflow probes")
     if len({expect_inventory_packet_id is None, expect_inventory_item_id is None, expect_inventory_item_count is None}) != 1:
         raise ValueError("expected inventory packet ID, item ID, and count must be provided together")
+    if expect_empty_inventory_packet_id is not None and (
+        not isinstance(expect_empty_inventory_packet_id, int)
+        or isinstance(expect_empty_inventory_packet_id, bool)
+        or not 0 <= expect_empty_inventory_packet_id <= 255
+    ):
+        raise ValueError("expected empty inventory packet ID must be between 0 and 255")
+    if expect_empty_inventory_packet_id is not None and expect_inventory_packet_id is not None:
+        raise ValueError("empty and populated inventory expectations are mutually exclusive")
     if expect_inventory_after_m3_break and (
         break_block_position is None or expect_inventory_item_id is None
     ):
@@ -1028,6 +1063,14 @@ def verify_login_and_chunks(
                         expect_inventory_packet_id,
                         expect_inventory_item_id,
                         expect_inventory_item_count,
+                    )
+                    if inventory_update is not None:
+                        inventory_updates.append(inventory_update)
+                if expect_empty_inventory_packet_id is not None:
+                    inventory_update = decode_inventory_contents(
+                        body,
+                        expect_empty_inventory_packet_id,
+                        expect_empty=True,
                     )
                     if inventory_update is not None:
                         inventory_updates.append(inventory_update)
@@ -1176,6 +1219,10 @@ def verify_login_and_chunks(
                     or inventory_updates
                 )
                 and (
+                    expect_empty_inventory_packet_id is None
+                    or inventory_updates
+                )
+                and (
                     break_block_position is None
                     or any(update["stateId"] != 0 for update in player_action_block_updates)
                 )
@@ -1215,6 +1262,12 @@ def verify_login_and_chunks(
                 f"item_id={expect_inventory_item_id} count={expect_inventory_item_count} "
                 f"packet_counts={dict(packet_counts)}"
             )
+        if expect_empty_inventory_packet_id is not None:
+            if not inventory_updates or not all(update.get("allEmpty") for update in inventory_updates):
+                raise AssertionError(
+                    "no exact empty player inventory packet reached the Protocol 763 client; "
+                    f"packet_id={expect_empty_inventory_packet_id} packet_counts={dict(packet_counts)}"
+                )
         if break_block_position is not None and not any(
             update["stateId"] != 0 for update in player_action_block_updates
         ):
@@ -1390,13 +1443,21 @@ def verify_login_and_chunks(
             )
         if inventory_updates:
             inventory_update = inventory_updates[-1]
-            print(
-                "INVENTORY_SYNC_RECEIVED "
-                f"packet_id={inventory_update['packetId']} window_id={inventory_update['windowId']} "
-                f"revision={inventory_update['revision']} slot_count={inventory_update['slotCount']} "
-                f"slot={inventory_update['screenSlot']} item_id={inventory_update['itemId']} "
-                f"count={inventory_update['itemCount']} observations={len(inventory_updates)}"
-            )
+            if inventory_update.get("allEmpty"):
+                print(
+                    "INVENTORY_SYNC_RECEIVED "
+                    f"packet_id={inventory_update['packetId']} window_id={inventory_update['windowId']} "
+                    f"revision={inventory_update['revision']} slot_count={inventory_update['slotCount']} "
+                    f"all_slots_empty=true observations={len(inventory_updates)}"
+                )
+            else:
+                print(
+                    "INVENTORY_SYNC_RECEIVED "
+                    f"packet_id={inventory_update['packetId']} window_id={inventory_update['windowId']} "
+                    f"revision={inventory_update['revision']} slot_count={inventory_update['slotCount']} "
+                    f"slot={inventory_update['screenSlot']} item_id={inventory_update['itemId']} "
+                    f"count={inventory_update['itemCount']} observations={len(inventory_updates)}"
+                )
         if hold_open_seconds:
             print(f"M3_CLIENT_HOLD_OPEN seconds={hold_open_seconds:g}", flush=True)
             time.sleep(hold_open_seconds)
@@ -1471,6 +1532,11 @@ def main():
         "--expect-inventory-item-count",
         type=int,
         help="expected count for --expect-inventory-item-id",
+    )
+    parser.add_argument(
+        "--expect-empty-inventory-packet-id",
+        type=int,
+        help="require one exact empty 1.20.1 player-inventory packet during login",
     )
     parser.add_argument(
         "--expect-inventory-after-m3-break",
@@ -1656,6 +1722,14 @@ def main():
             "--expect-inventory-packet-id, --expect-inventory-item-id, and --expect-inventory-item-count "
             "must be provided together"
         )
+    if args.expect_empty_inventory_packet_id is not None and (
+        not 0 <= args.expect_empty_inventory_packet_id <= 255
+        or args.expect_inventory_packet_id is not None
+    ):
+        raise SystemExit(
+            "--expect-empty-inventory-packet-id must be between 0 and 255 and cannot be combined "
+            "with populated-inventory expectations"
+        )
     if args.expect_inventory_item_id is not None:
         if (
             args.expect_inventory_packet_id is None
@@ -1690,6 +1764,7 @@ def main():
             expect_inventory_packet_id=args.expect_inventory_packet_id,
             expect_inventory_item_id=args.expect_inventory_item_id,
             expect_inventory_item_count=args.expect_inventory_item_count,
+            expect_empty_inventory_packet_id=args.expect_empty_inventory_packet_id,
             expect_inventory_after_m3_break=args.expect_inventory_after_m3_break,
             break_block_position=break_block_position,
             break_block_state_id=break_block_state_id,

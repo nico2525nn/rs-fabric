@@ -302,7 +302,11 @@ enum M3InstalledPlayerSessionMode {
     TransportOnly,
     GlassBreak,
     InventoryCallback,
+    InventoryCallbackOffThreadFault,
+    PrepareSavedGlass,
+    VerifyEmptyInventory,
     VerifySavedAir { position: (i32, i32, i32) },
+    VerifySavedGlass { position: (i32, i32, i32) },
     VerifySavedAirAndInventory { position: (i32, i32, i32) },
 }
 
@@ -357,13 +361,26 @@ fn parse_runtime_command(
         Some("--m3-player-session")
         | Some("--m3-player-action-smoke")
         | Some("--m3-player-action-smoke-reload")
+        | Some("--m3-player-action-smoke-reload-glass")
+        | Some("--m3-player-action-smoke-prepare-glass")
         | Some("--m3-player-inventory-callback-smoke")
+        | Some("--m3-player-inventory-callback-off-thread-fault")
+        | Some("--m3-player-inventory-empty-smoke")
         | Some("--m3-player-inventory-callback-smoke-reload") => {
             let mode = match option.to_str() {
                 Some("--m3-player-session") => M3InstalledPlayerSessionMode::TransportOnly,
                 Some("--m3-player-action-smoke") => M3InstalledPlayerSessionMode::GlassBreak,
+                Some("--m3-player-action-smoke-prepare-glass") => {
+                    M3InstalledPlayerSessionMode::PrepareSavedGlass
+                }
                 Some("--m3-player-inventory-callback-smoke") => {
                     M3InstalledPlayerSessionMode::InventoryCallback
+                }
+                Some("--m3-player-inventory-callback-off-thread-fault") => {
+                    M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
+                }
+                Some("--m3-player-inventory-empty-smoke") => {
+                    M3InstalledPlayerSessionMode::VerifyEmptyInventory
                 }
                 Some("--m3-player-action-smoke-reload") => {
                     let server_directory = arguments.next().ok_or_else(|| {
@@ -382,6 +399,27 @@ fn parse_runtime_command(
                     return Ok(RuntimeCommand::M3InstalledPlayerSession {
                         server_directory: std::path::PathBuf::from(server_directory),
                         mode: M3InstalledPlayerSessionMode::VerifySavedAir {
+                            position: parse_m3_player_action_position(&position)?,
+                        },
+                    });
+                }
+                Some("--m3-player-action-smoke-reload-glass") => {
+                    let server_directory = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-smoke-reload-glass requires an installed Fabric server directory"
+                            .to_string()
+                    })?;
+                    let position = arguments.next().ok_or_else(|| {
+                        "--m3-player-action-smoke-reload-glass requires the saved block position x,y,z".to_string()
+                    })?;
+                    if arguments.next().is_some() {
+                        return Err(
+                            "--m3-player-action-smoke-reload-glass accepts one server directory and one saved block position".into(),
+                        );
+                    }
+                    reject_installed_m3_jvm_settings()?;
+                    return Ok(RuntimeCommand::M3InstalledPlayerSession {
+                        server_directory: std::path::PathBuf::from(server_directory),
+                        mode: M3InstalledPlayerSessionMode::VerifySavedGlass {
                             position: parse_m3_player_action_position(&position)?,
                         },
                     });
@@ -426,7 +464,7 @@ fn parse_runtime_command(
             })
         }
         _ => Err(format!(
-            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
+            "unknown runtime argument {}; expected `--select-launch <launch config or server directory>`, `--m3-player-session <installed Fabric server directory>`, `--m3-player-action-smoke <isolated M3 smoke fixture>`, `--m3-player-action-smoke-prepare-glass <isolated M3 smoke fixture>`, `--m3-player-action-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-action-smoke-reload-glass <isolated M3 smoke fixture> <x,y,z>`, `--m3-player-inventory-callback-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-off-thread-fault <isolated M3 smoke fixture>`, `--m3-player-inventory-empty-smoke <isolated M3 smoke fixture>`, `--m3-player-inventory-callback-smoke-reload <isolated M3 smoke fixture> <x,y,z>`, `--phase8-promotion-smoke`, or the authenticated internal worker entry",
             option.to_string_lossy()
         )),
     }
@@ -507,18 +545,35 @@ fn start_optional_java_runtime(
             *mode,
             M3InstalledPlayerSessionMode::GlassBreak
                 | M3InstalledPlayerSessionMode::InventoryCallback
+                | M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
         );
         let player_inventory_callback_probe = matches!(
             *mode,
             M3InstalledPlayerSessionMode::InventoryCallback
+                | M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
                 | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. }
         );
+        let player_inventory_callback_off_thread_fault = matches!(
+            *mode,
+            M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault
+        );
+        let player_persistence_verify_empty = matches!(
+            *mode,
+            M3InstalledPlayerSessionMode::PrepareSavedGlass
+                | M3InstalledPlayerSessionMode::VerifyEmptyInventory
+                | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
+        );
+        let player_action_target_prepare =
+            matches!(*mode, M3InstalledPlayerSessionMode::PrepareSavedGlass);
         let player_inventory_callback_reload = matches!(
             *mode,
             M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. }
         );
+        let player_action_reload_expect_glass =
+            matches!(*mode, M3InstalledPlayerSessionMode::VerifySavedGlass { .. });
         let reload_position = match *mode {
             M3InstalledPlayerSessionMode::VerifySavedAir { position }
+            | M3InstalledPlayerSessionMode::VerifySavedGlass { position }
             | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { position } => {
                 Some(position)
             }
@@ -526,11 +581,19 @@ fn start_optional_java_runtime(
         };
         let profile_name = match *mode {
             M3InstalledPlayerSessionMode::TransportOnly => "transport-only",
+            M3InstalledPlayerSessionMode::PrepareSavedGlass => {
+                "prepare-saved-glass-and-empty-inventory"
+            }
+            M3InstalledPlayerSessionMode::VerifyEmptyInventory => "empty-player-inventory-readback",
             M3InstalledPlayerSessionMode::GlassBreak => "one-glass-break-with-rust-receipt",
             M3InstalledPlayerSessionMode::InventoryCallback => {
                 "one-fabric-inventory-callback-with-rust-receipt"
             }
+            M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault => {
+                "off-thread-fabric-inventory-callback-rejection"
+            }
             M3InstalledPlayerSessionMode::VerifySavedAir { .. } => "saved-air-readback",
+            M3InstalledPlayerSessionMode::VerifySavedGlass { .. } => "saved-glass-readback",
             M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. } => {
                 "saved-air-and-player-inventory-readback"
             }
@@ -540,7 +603,11 @@ fn start_optional_java_runtime(
                 server_directory,
                 player_action_transaction_probe,
                 player_inventory_callback_probe,
+                player_inventory_callback_off_thread_fault,
+                player_persistence_verify_empty,
+                player_action_target_prepare,
                 reload_position,
+                player_action_reload_expect_glass,
                 player_inventory_callback_reload,
             )?;
         println!(
@@ -633,7 +700,11 @@ fn start_optional_java_runtime(
                     m3_player_session_runtime: false,
                     m3_player_action_transaction_probe: false,
                     m3_player_inventory_callback_probe: false,
+                    m3_player_inventory_callback_off_thread_fault: false,
                     m3_player_inventory_callback_reload: false,
+                    m3_player_persistence_verify_empty: false,
+                    m3_player_action_target_prepare: false,
+                    m3_player_action_reload_expect_glass: false,
                     m3_player_action_reload_position: None,
                 },
             )?;
@@ -2207,7 +2278,10 @@ fn preflight_m3_player_session(
         }
         let action_observation = match mode {
             M3InstalledPlayerSessionMode::TransportOnly
+            | M3InstalledPlayerSessionMode::PrepareSavedGlass
+            | M3InstalledPlayerSessionMode::VerifyEmptyInventory
             | M3InstalledPlayerSessionMode::VerifySavedAir { .. }
+            | M3InstalledPlayerSessionMode::VerifySavedGlass { .. }
             | M3InstalledPlayerSessionMode::VerifySavedAirAndInventory { .. } => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::disabled()
             }
@@ -2218,6 +2292,12 @@ fn preflight_m3_player_session(
                 )?
             }
             M3InstalledPlayerSessionMode::InventoryCallback => {
+                rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
+                    rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
+                    1,
+                )?
+            }
+            M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault => {
                 rs_fabric_runtime::m3_player_transport::M3PlayerActionObservation::with_exact_inventory_callback_receipt_count(
                     rs_fabric_runtime::m3_player_transport::M3WorldSnapshotExpectation::Air,
                     1,
@@ -2528,6 +2608,79 @@ mod tests {
         )
         .expect_err("inventory reload must identify the exact same-world block");
         assert!(missing_position.contains("saved block position"));
+
+        let off_thread_fault = parse_runtime_command(
+            [
+                "--m3-player-inventory-callback-off-thread-fault".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            off_thread_fault,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::InventoryCallbackOffThreadFault,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+    }
+
+    #[test]
+    fn installed_m3_empty_inventory_readback_profile_is_explicit() {
+        let command = parse_runtime_command(
+            [
+                "--m3-player-inventory-empty-smoke".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::VerifyEmptyInventory,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+
+        let prepare = parse_runtime_command(
+            [
+                "--m3-player-action-smoke-prepare-glass".into(),
+                "/srv/fabric".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            prepare,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::PrepareSavedGlass,
+            } if server_directory == Path::new("/srv/fabric")
+        ));
+    }
+
+    #[test]
+    fn installed_m3_saved_glass_readback_binds_the_exact_world_position() {
+        let command = parse_runtime_command(
+            [
+                "--m3-player-action-smoke-reload-glass".into(),
+                "/srv/fabric".into(),
+                "-12,64,17".into(),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert!(matches!(
+            command,
+            RuntimeCommand::M3InstalledPlayerSession {
+                server_directory,
+                mode: super::M3InstalledPlayerSessionMode::VerifySavedGlass {
+                    position: (-12, 64, 17),
+                },
+            } if server_directory == Path::new("/srv/fabric")
+        ));
     }
 
     #[cfg(feature = "jvm-callback")]

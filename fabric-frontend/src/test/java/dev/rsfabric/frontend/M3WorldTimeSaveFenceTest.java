@@ -180,6 +180,26 @@ final class M3WorldTimeSaveFenceTest {
     }
 
     @Test
+    void offThreadCallbackFailureCanQuarantinePersistenceBeforeAnyMinecraftStateIsRead() throws InterruptedException {
+        Object server = new Object();
+        Thread callback = new Thread(
+                () -> M3WorldTimeSaveFence.reject(server, "player-inventory-callback-off-thread"),
+                "m3-off-thread-callback-test");
+
+        callback.start();
+        callback.join(5_000);
+
+        assertFalse(callback.isAlive(), "off-thread rejection must complete within the bounded test wait");
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforePlayerSave(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeWorldSave(server));
+    }
+
+    @Test
     void defersPlayerPersistenceAndReplaysItOnlyAfterTheExactTickIsAcknowledged() {
         Object server = new Object();
         Object disconnectedPlayer = new Object();
