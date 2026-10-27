@@ -1,39 +1,52 @@
 package dev.rsfabric.frontend;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /** Linearizes off-thread callback failures with world-snapshot and tick-ACK admission. */
 final class M3PlayerInventoryCallbackAdmission {
     record Failure(Object server, String reason) {}
+    private record AdmissionState(Failure failure) {}
 
     @FunctionalInterface
     interface BridgeCall {
         boolean run() throws ReflectiveOperationException;
     }
 
-    private Failure failure;
+    private final AtomicReference<AdmissionState> admissionState =
+            new AtomicReference<>(new AdmissionState(null));
     private Object submittedSnapshotServer;
     private long submittedSnapshotSequence;
 
-    synchronized Failure failureFor(Object server) {
-        return failure != null && failure.server() == server ? failure : null;
+    Failure failureFor(Object server) {
+        Failure observed = admissionState.get().failure();
+        return observed != null && observed.server() == server ? observed : null;
     }
 
-    synchronized void latchFailure(Object server, String reason) {
+    void latchFailure(Object server, String reason) {
         if (server == null) {
             throw new IllegalArgumentException("inventory callback failure requires a server");
         }
-        if (failure == null || failure.server() != server) {
-            failure = new Failure(server, reason);
+        Failure next = new Failure(server, reason);
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure != null && currentFailure.server() == server) {
+                return;
+            }
+            if (admissionState.compareAndSet(current, new AdmissionState(next))) {
+                return;
+            }
         }
     }
 
     synchronized boolean recordWorldSnapshot(Object server, long sequence, BridgeCall record)
             throws ReflectiveOperationException {
-        if (failureFor(server) != null || !record.run()) {
+        if (!admitWorldSnapshot(server) || !record.run()) {
             return false;
         }
         submittedSnapshotServer = server;
         submittedSnapshotSequence = sequence;
-        return true;
+        return failureFor(server) == null;
     }
 
     synchronized boolean acknowledgeTick(
@@ -42,8 +55,7 @@ final class M3PlayerInventoryCallbackAdmission {
             boolean missingSnapshotMustFail,
             BridgeCall acknowledge)
             throws ReflectiveOperationException {
-        if (failureFor(server) != null
-                && (snapshotWasSubmitted(server, sequence) || !missingSnapshotMustFail)) {
+        if (!admitTickAcknowledgement(server, sequence, missingSnapshotMustFail)) {
             return false;
         }
         boolean acknowledged = acknowledge.run();
@@ -59,9 +71,7 @@ final class M3PlayerInventoryCallbackAdmission {
     }
 
     synchronized void bindServer(Object server) {
-        if (failure != null && failure.server() != server) {
-            failure = null;
-        }
+        clearFailureForOtherServer(server);
         if (submittedSnapshotServer != null && submittedSnapshotServer != server) {
             submittedSnapshotServer = null;
             submittedSnapshotSequence = 0;
@@ -69,12 +79,67 @@ final class M3PlayerInventoryCallbackAdmission {
     }
 
     synchronized void clearServer(Object server) {
-        if (failure != null && failure.server() == server) {
-            failure = null;
-        }
+        clearFailureForServer(server);
         if (submittedSnapshotServer == server) {
             submittedSnapshotServer = null;
             submittedSnapshotSequence = 0;
+        }
+    }
+
+    private void clearFailureForOtherServer(Object server) {
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure == null || currentFailure.server() == server) {
+                return;
+            }
+            if (admissionState.compareAndSet(current, new AdmissionState(null))) {
+                return;
+            }
+        }
+    }
+
+    private void clearFailureForServer(Object server) {
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure == null || currentFailure.server() != server) {
+                return;
+            }
+            if (admissionState.compareAndSet(current, new AdmissionState(null))) {
+                return;
+            }
+        }
+    }
+
+    private boolean admitWorldSnapshot(Object server) {
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure != null && currentFailure.server() == server) {
+                return false;
+            }
+            // Replacing the reference is the CAS admission point shared with lock-free failure publication.
+            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+                return true;
+            }
+        }
+    }
+
+    private boolean admitTickAcknowledgement(
+            Object server, long sequence, boolean missingSnapshotMustFail) {
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure != null
+                    && currentFailure.server() == server
+                    && (snapshotWasSubmitted(server, sequence) || !missingSnapshotMustFail)) {
+                return false;
+            }
+            // If the failure CAS wins first, this CAS retries and rejects the bridge call.
+            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+                return true;
+            }
         }
     }
 }

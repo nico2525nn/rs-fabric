@@ -49,7 +49,7 @@ class InstalledFixtureCleanupTests(unittest.TestCase):
                 patch.object(SMOKE, "terminate_and_reap", return_value=False) as reap,
                 self.assertRaisesRegex(
                     TimeoutError,
-                    r"runtime child cleanup did not complete for PIDs=\[4321\].*fixture retained",
+                    r"runtime process-group cleanup did not complete for leader PIDs=\[4321\].*fixture retained",
                 ),
             ):
                 SMOKE.run_off_thread_inventory_fault_profile(
@@ -67,7 +67,7 @@ class InstalledFixtureCleanupTests(unittest.TestCase):
                 )
 
             reap.assert_called_once()
-            self.assertTrue(fixture.exists(), "do not remove files while the runtime process may still use them")
+            self.assertTrue(fixture.exists(), "do not remove files while the runtime process group may still use them")
 
     def test_off_thread_profile_removes_marked_partial_fixture_after_copy_failure(self):
         with TemporaryDirectory(prefix="rs-fabric-m3-partial-fixture-cleanup-") as temporary:

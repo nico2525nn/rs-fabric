@@ -15,7 +15,7 @@ import sys
 import time
 import uuid
 
-from m3_smoke_process import terminate_and_reap
+from m3_smoke_process import process_group_is_alive, terminate_and_reap
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -495,6 +495,16 @@ def start_profile_runtime(runtime, fixture, environment, log_path, port, command
     return process, child_environment
 
 
+def terminate_profile_runtime_group(process, timeout=30):
+    return terminate_and_reap(
+        process,
+        timeout,
+        lambda: os.killpg(process.pid, signal.SIGTERM),
+        lambda: os.killpg(process.pid, signal.SIGKILL),
+        process_group_is_alive=lambda: process_group_is_alive(process.pid),
+    )
+
+
 def make_protocol_client_command(port, *extra_arguments):
     return [
         sys.executable,
@@ -545,6 +555,8 @@ def run_off_thread_inventory_fault_profile(
                 timeout=120,
             )
         status = process.wait(timeout=300)
+        if not terminate_profile_runtime_group(process):
+            raise TimeoutError(f"{name} runtime process group PGID={process.pid} did not stop after SIGKILL")
         child_processes.remove(process)
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
         client_output = client_log.read_text(encoding="utf-8", errors="replace")
@@ -669,6 +681,8 @@ def run_off_thread_inventory_fault_profile(
                 timeout=120,
             )
         fault_status = fault_process.wait(timeout=300)
+        if not terminate_profile_runtime_group(fault_process):
+            raise TimeoutError(f"fault runtime process group PGID={fault_process.pid} did not stop after SIGKILL")
         child_processes.remove(fault_process)
         fault_output = fault_runtime_log.read_text(encoding="utf-8", errors="replace")
         fault_client_output = fault_client_log.read_text(encoding="utf-8", errors="replace")
@@ -845,6 +859,8 @@ def run_off_thread_inventory_fault_profile(
                 timeout=120,
             )
         reload_status = reload_process.wait(timeout=300)
+        if not terminate_profile_runtime_group(reload_process):
+            raise TimeoutError(f"recovery runtime process group PGID={reload_process.pid} did not stop after SIGKILL")
         child_processes.remove(reload_process)
         reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
         reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
@@ -951,18 +967,13 @@ def run_off_thread_inventory_fault_profile(
         cleanup_errors = []
         for process in child_processes:
             try:
-                if not terminate_and_reap(
-                    process,
-                    30,
-                    lambda process=process: os.killpg(process.pid, signal.SIGTERM),
-                    lambda process=process: os.killpg(process.pid, signal.SIGKILL),
-                ):
+                if not terminate_profile_runtime_group(process):
                     cleanup_failures.append(process.pid)
             except Exception as error:
                 cleanup_errors.append((process.pid, error))
         if cleanup_failures or cleanup_errors:
             pids = sorted(set(cleanup_failures + [pid for pid, _ in cleanup_errors]))
-            detail = f"runtime child cleanup did not complete for PIDs={pids}; fixture retained at {fixture}"
+            detail = f"runtime process-group cleanup did not complete for leader PIDs={pids}; fixture retained at {fixture}"
             if cleanup_errors:
                 raise TimeoutError(f"M3 runtime cleanup failed: {detail}") from cleanup_errors[0][1]
             raise TimeoutError(f"M3 runtime cleanup failed: {detail}")
@@ -1212,6 +1223,8 @@ def main():
             )
 
         status = process.wait(timeout=300)
+        if not terminate_profile_runtime_group(process):
+            raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} did not stop after SIGKILL")
         if status != 0:
             raise RuntimeError(f"installed M3 runtime exited with {status}:\n{read_recent(runtime_log)}")
         output = runtime_log.read_text(encoding="utf-8", errors="replace")
@@ -1425,6 +1438,8 @@ def main():
                     timeout=120,
                 )
             reload_status = process.wait(timeout=300)
+            if not terminate_profile_runtime_group(process):
+                raise TimeoutError(f"installed M3 recovery process group PGID={process.pid} did not stop after SIGKILL")
             reload_output = reload_runtime_log.read_text(encoding="utf-8", errors="replace")
             reload_client_output = reload_client_log.read_text(encoding="utf-8", errors="replace")
             process = None
@@ -1627,13 +1642,8 @@ def main():
             observer_report_source.unlink()
             observer_report_source.with_name(observer_report_source.name + ".lock").unlink(missing_ok=True)
     finally:
-        if process is not None and not terminate_and_reap(
-            process,
-            30,
-            lambda: os.killpg(process.pid, signal.SIGTERM),
-            lambda: os.killpg(process.pid, signal.SIGKILL),
-        ):
-            raise TimeoutError("installed M3 runtime child remained alive after SIGKILL")
+        if process is not None and not terminate_profile_runtime_group(process):
+            raise TimeoutError(f"installed M3 runtime process group PGID={process.pid} remained alive after SIGKILL")
         if not args.keep_fixture and fixture.is_dir():
             remove_owned_fixture(fixture)
 

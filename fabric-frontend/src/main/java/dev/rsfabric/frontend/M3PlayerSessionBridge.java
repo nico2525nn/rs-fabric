@@ -2082,8 +2082,9 @@ public final class M3PlayerSessionBridge {
                 M3PlayerInventoryCallbackAdmission.Failure admissionFailure =
                         INVENTORY_CALLBACK_ADMISSION.failureFor(server);
                 if (admissionFailure != null) {
-                    invalidateInventoryCallbackReceipt(
-                            server, admissionFailure.reason(), tickSequence, false);
+                    if (!INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, tickSequence)) {
+                        invalidateInventoryCallbackReceipt(server, admissionFailure.reason(), tickSequence, false);
+                    }
                     M3WorldTimeSaveFence.reject(
                             server, tickSequence, "player-inventory-callback-failed-at-world-snapshot-admission");
                     server.stop(false);
