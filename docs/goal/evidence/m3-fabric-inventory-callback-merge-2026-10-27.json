@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "recordType": "m3-fabric-inventory-callback-merge",
+  "recordedAtUtc": "2026-10-27T09:19:50Z",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "private": true,
+    "defaultBranch": "main"
+  },
+  "pullRequest": {
+    "number": 214,
+    "state": "MERGED",
+    "mergedAtUtc": "2026-10-27T09:17:34Z",
+    "title": "M3: prove opt-in Fabric player inventory callback",
+    "base": "598a726a2746cef9afd47c55d8d2f6c65e7f7a75",
+    "reviewedHead": "efe0889ea46108a341f33ce72e9eb092357658af",
+    "reviewedTree": "d586794ed9c8355c4269db4e8c14f585ba82aca3",
+    "productCommit": "50e2f7db9d54b61a48d5186d12ca6fe97a7b552d",
+    "productTree": "7aeee73d343ccefdd9b4cce33e2d2c48fb6c1d52",
+    "mergeCommit": "034f833bfcfd389f1ef4c48b8b9bc4ab0845cd12",
+    "mergeTree": "d586794ed9c8355c4269db4e8c14f585ba82aca3",
+    "mergeParent": "598a726a2746cef9afd47c55d8d2f6c65e7f7a75",
+    "mergeTreeMatchesReviewedTree": true
+  },
+  "independentReviews": [
+    {
+      "reviewer": "independent reviewer A",
+      "method": "read-only exact-head audit",
+      "base": "598a726a2746cef9afd47c55d8d2f6c65e7f7a75",
+      "head": "efe0889ea46108a341f33ce72e9eb092357658af",
+      "tree": "d586794ed9c8355c4269db4e8c14f585ba82aca3",
+      "actionableFindings": 0,
+      "scoreOutOf10": 9.0
+    },
+    {
+      "reviewer": "independent reviewer B",
+      "method": "read-only exact-head audit",
+      "base": "598a726a2746cef9afd47c55d8d2f6c65e7f7a75",
+      "head": "efe0889ea46108a341f33ce72e9eb092357658af",
+      "tree": "d586794ed9c8355c4269db4e8c14f585ba82aca3",
+      "actionableFindings": 0,
+      "scoreOutOf10": 8.5
+    }
+  ],
+  "verificationEvidence": {
+    "sourceRecord": "m3-fabric-inventory-callback-2026-10-27.json",
+    "junitManifest": "m3-fabric-inventory-callback-junit-2026-10-27.json",
+    "gradleJUnit": "387 tests / 55 reports / 0 failures / 0 errors / 0 skipped",
+    "rust": "365 library passed / one ignored; 22 binary; one integration; one doctest; runtime build and format check passed",
+    "python": "51 focused tests passed; compilation passed",
+    "minecraft": "Minecraft 1.20.1 / Fabric Loader 0.19.5 / Protocol 763 action, inventory callback, packet, normal save, and same-world/same-player readback passed",
+    "githubActions": "No workflow runs or PR checks were created, per the explicit request to minimize Actions operations."
+  },
+  "scopeLimit": "One opt-in PlayerBlockBreakEvents.AFTER callback and one slot-0 Air x0 to Diamond x1 transition; Java remains the physical inventory and world writer. This does not close B-M3 or prove M3 Exit."
+}
