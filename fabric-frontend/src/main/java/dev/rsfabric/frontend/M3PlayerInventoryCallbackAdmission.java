@@ -2,7 +2,7 @@ package dev.rsfabric.frontend;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Linearizes off-thread callback failures with world-snapshot and tick-ACK admission. */
+/** Linearizes off-thread callback failures with snapshot, tick-ACK, and post-ACK persistence admission. */
 final class M3PlayerInventoryCallbackAdmission {
     record Failure(Object server, String reason) {}
     private record AdmissionState(Failure failure) {}
@@ -58,12 +58,25 @@ final class M3PlayerInventoryCallbackAdmission {
         if (!admitTickAcknowledgement(server, sequence, missingSnapshotMustFail)) {
             return false;
         }
-        boolean acknowledged = acknowledge.run();
-        if (acknowledged && snapshotWasSubmitted(server, sequence)) {
-            submittedSnapshotServer = null;
-            submittedSnapshotSequence = 0;
+        // Retain the submitted sequence through post-ACK persistence admission so a
+        // callback failure published after ACK admission can invalidate the right receipt.
+        return acknowledge.run();
+    }
+
+    boolean admitPostCommitPersistenceRelease(Object server) {
+        while (true) {
+            AdmissionState current = admissionState.get();
+            Failure currentFailure = current.failure();
+            if (currentFailure != null && currentFailure.server() == server) {
+                return false;
+            }
+            // This CAS is the post-ACK persistence-release admission point shared with the
+            // callback-failure latch. A failure already latched blocks the attempt; a later failure
+            // can still quarantine the save fence before the admitted attempt reaches its commit.
+            if (admissionState.compareAndSet(current, new AdmissionState(currentFailure))) {
+                return true;
+            }
         }
-        return acknowledged;
     }
 
     synchronized boolean snapshotWasSubmitted(Object server, long sequence) {

@@ -2190,6 +2190,35 @@ public final class M3PlayerSessionBridge {
         }
     }
 
+    /**
+     * Admits post-ACK persistence release only if no off-thread inventory-callback failure was
+     * already published. A later failure can still quarantine the save fence before
+     * {@link M3WorldTimeSaveFence#acknowledge(Object, long, boolean)}, cancelling deferred work that has not
+     * begun.
+     */
+    public static boolean admitM3PostCommitPersistenceRelease(MinecraftServer server, long sequence) {
+        if (server == null || !server.isOnThread() || sequence <= 0) {
+            throw new IllegalStateException("M3 post-commit persistence admission must run on its server thread");
+        }
+        if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceRelease(server)) {
+            return true;
+        }
+
+        M3PlayerInventoryCallbackAdmission.Failure callbackFailure =
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server);
+        if (callbackFailure == null) {
+            throw new IllegalStateException("M3 post-commit admission rejected without a callback failure");
+        }
+        boolean rustSnapshotSubmitted = INVENTORY_CALLBACK_ADMISSION.snapshotWasSubmitted(server, sequence);
+        if (rustSnapshotSubmitted || hasPendingInventoryCallbackActionState(server)) {
+            invalidateInventoryCallbackReceipt(
+                    server, callbackFailure.reason(), sequence, rustSnapshotSubmitted);
+        }
+        M3WorldTimeSaveFence.reject(
+                server, sequence, "player-inventory-callback-failed-before-post-commit-persistence-release");
+        return false;
+    }
+
     private static void bind(MinecraftServer server, long generation) throws Exception {
         INVENTORY_CALLBACK_ADMISSION.bindServer(server);
         String[] descriptor = (String[]) invoke(SESSION_DESCRIPTOR, generation);

@@ -1,5 +1,6 @@
 package dev.rsfabric.frontend;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -175,5 +176,143 @@ final class M3PlayerInventoryCallbackAdmissionTest {
             return false;
         }));
         assertTrue(acknowledgementCalled.get(), "Rust should reject the missing required action snapshot");
+    }
+
+    @Test
+    void callbackFailureLatchedAfterAckAdmissionButBeforePersistenceReleaseBlocksDeferredSave() throws Exception {
+        var admission = new M3PlayerInventoryCallbackAdmission();
+        Object server = new Object();
+        long sequence = 372;
+        assertTrue(M3WorldTimeSaveFence.begin(server, sequence));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+        assertTrue(admission.recordWorldSnapshot(server, sequence, () -> true));
+
+        var acknowledgementStarted = new CountDownLatch(1);
+        var releaseAcknowledgement = new CountDownLatch(1);
+        var failureLatched = new CountDownLatch(1);
+        var allowWorkerFenceRejection = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        AtomicBoolean deferredSaveCalled = new AtomicBoolean();
+        try {
+            var serverTick = executor.submit(() -> {
+                assertTrue(admission.acknowledgeTick(server, sequence, true, () -> {
+                    acknowledgementStarted.countDown();
+                    try {
+                        assertTrue(
+                                releaseAcknowledgement.await(5, TimeUnit.SECONDS),
+                                "acknowledgement bridge call should be released");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("post-commit admission test was interrupted", interrupted);
+                    }
+                    return true;
+                }));
+
+                return M3AcknowledgedTickPostCommit.finish(
+                        server,
+                        sequence,
+                        false,
+                        () -> {
+                            boolean accepted = admission.admitPostCommitPersistenceRelease(server);
+                            if (!accepted) {
+                                M3WorldTimeSaveFence.reject(
+                                        server, sequence, "failure-before-post-commit-release-test");
+                            }
+                            return accepted;
+                        },
+                        () -> deferredSaveCalled.set(true),
+                        () -> {});
+            });
+            var worker = executor.submit(() -> {
+                assertTrue(
+                        acknowledgementStarted.await(5, TimeUnit.SECONDS),
+                        "tick acknowledgement should cross its admission point");
+                admission.latchFailure(server, "off-thread callback");
+                failureLatched.countDown();
+                assertTrue(
+                        allowWorkerFenceRejection.await(5, TimeUnit.SECONDS),
+                        "test should hold the worker before its separate save-fence rejection");
+                M3WorldTimeSaveFence.reject(server, "worker-fence-rejection-test");
+                return true;
+            });
+
+            assertTrue(acknowledgementStarted.await(5, TimeUnit.SECONDS));
+            assertTrue(failureLatched.await(5, TimeUnit.SECONDS));
+            releaseAcknowledgement.countDown();
+            assertFalse(serverTick.get(5, TimeUnit.SECONDS));
+            assertFalse(deferredSaveCalled.get(), "a failure latched before release admission must block deferred save");
+            assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+            assertEquals(sequence, M3WorldTimeSaveFence.pendingSequence(server));
+
+            allowWorkerFenceRejection.countDown();
+            assertTrue(worker.get(5, TimeUnit.SECONDS));
+        } finally {
+            releaseAcknowledgement.countDown();
+            allowWorkerFenceRejection.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "admission test workers should terminate");
+        }
+    }
+
+    @Test
+    void callbackFailureAfterPersistenceAdmissionCanQuarantineBeforeDeferredSaveStarts() throws Exception {
+        var admission = new M3PlayerInventoryCallbackAdmission();
+        Object server = new Object();
+        long sequence = 373;
+        assertTrue(M3WorldTimeSaveFence.begin(server, sequence));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.DEFER,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+        assertTrue(admission.recordWorldSnapshot(server, sequence, () -> true));
+
+        var persistenceAdmitted = new CountDownLatch(1);
+        var failureQuarantined = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        AtomicBoolean deferredSaveCalled = new AtomicBoolean();
+        try {
+            var serverTick = executor.submit(() -> {
+                assertTrue(admission.acknowledgeTick(server, sequence, true, () -> true));
+                return M3AcknowledgedTickPostCommit.finish(
+                        server,
+                        sequence,
+                        false,
+                        () -> {
+                            assertTrue(admission.admitPostCommitPersistenceRelease(server));
+                            persistenceAdmitted.countDown();
+                            try {
+                                assertTrue(
+                                        failureQuarantined.await(5, TimeUnit.SECONDS),
+                                        "the callback failure should quarantine the fence before post-commit save starts");
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException(
+                                        "post-commit quarantine test was interrupted", interrupted);
+                            }
+                            return true;
+                        },
+                        () -> deferredSaveCalled.set(true),
+                        () -> {});
+            });
+            var worker = executor.submit(() -> {
+                assertTrue(
+                        persistenceAdmitted.await(5, TimeUnit.SECONDS),
+                        "post-commit persistence admission should complete first");
+                admission.latchFailure(server, "off-thread callback");
+                M3WorldTimeSaveFence.reject(server, "callback-failed-after-persistence-admission-test");
+                failureQuarantined.countDown();
+                return true;
+            });
+
+            assertFalse(serverTick.get(5, TimeUnit.SECONDS));
+            assertTrue(worker.get(5, TimeUnit.SECONDS));
+            assertFalse(deferredSaveCalled.get(), "a later fence quarantine still blocks a save that has not started");
+            assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+            assertEquals(sequence, M3WorldTimeSaveFence.pendingSequence(server));
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "admission test workers should terminate");
+        }
     }
 }

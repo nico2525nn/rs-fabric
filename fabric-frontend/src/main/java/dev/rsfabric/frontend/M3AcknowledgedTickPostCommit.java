@@ -1,5 +1,7 @@
 package dev.rsfabric.frontend;
 
+import java.util.function.BooleanSupplier;
+
 /** Orders deferred saves and exact-chunk persistence before callbacks that can unload acknowledged chunks. */
 public final class M3AcknowledgedTickPostCommit {
     private M3AcknowledgedTickPostCommit() {}
@@ -28,6 +30,29 @@ public final class M3AcknowledgedTickPostCommit {
             boolean holdForPlayerAction,
             Runnable replayDeferredWorldSave,
             Runnable retryDeferredChunkUnloads) {
+        return finish(
+                server,
+                sequence,
+                holdForPlayerAction,
+                () -> true,
+                replayDeferredWorldSave,
+                retryDeferredChunkUnloads);
+    }
+
+    /**
+     * Runs the post-ACK admission immediately before the save fence is acknowledged. A denied admission
+     * leaves the fence armed; a later fence quarantine may still cancel deferred work before replay.
+     */
+    public static boolean finish(
+            Object server,
+            long sequence,
+            boolean holdForPlayerAction,
+            BooleanSupplier admitPostCommitPersistenceRelease,
+            Runnable replayDeferredWorldSave,
+            Runnable retryDeferredChunkUnloads) {
+        if (!admitPostCommitPersistenceRelease.getAsBoolean()) {
+            return false;
+        }
         M3WorldTimeSaveFence.Acknowledgement timeAcknowledgement =
                 M3WorldTimeSaveFence.acknowledge(server, sequence, holdForPlayerAction);
         if (timeAcknowledgement == M3WorldTimeSaveFence.Acknowledgement.REJECTED) {
