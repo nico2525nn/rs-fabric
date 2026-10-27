@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "recordedAtUtc": "2026-10-27T10:28:16Z",
+  "recordedAtUtc": "2026-10-27T11:05:27Z",
   "repository": "https://github.com/nico2525nn/rs-fabric",
   "visibility": "PRIVATE",
   "pullRequest": {
@@ -15,12 +15,12 @@
   "source": {
     "branch": "goal/m3-inventory-callback-fault-admission",
     "baseCommit": "341db1d24875b3b1e64d7e639fd3b45746a68e80",
-    "productCommit": "ab482650f1784aaf8961562b4289e569a559d8d4",
-    "productTree": "48c52168086279e0c8957fa5f56dbd0bf113611a",
+    "productCommit": "cbc9f805c1983d74f6b473229d5d2f1f45066adf",
+    "productTree": "f7be26bcd98a0726fb2c686f80a69f14bd2fc977",
     "planSha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
     "masterPlanCopySha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
   },
-  "architecturalDecision": "No PLAN.md or M0-M12 architecture change. Keep the Java server thread as the only reader of live Minecraft inventory callback state; reject off-thread callbacks, quarantine all save paths, and stop the failed session. Java remains the physical Minecraft world and inventory writer; normal startup remains Full Java.",
+  "architecturalDecision": "No PLAN.md or M0-M12 architecture change. Keep live Minecraft callback state reads on the bound server thread. A callback failure latches against its server, invalidates any pending Java receipt before Rust world-snapshot admission, quarantines all save paths, and stops the failed session. Java remains the physical Minecraft world and inventory writer; normal startup remains Full Java.",
   "environment": {
     "os": "Linux x86_64",
     "workspaceFilesystem": "/dev/nvme0n1p2 mounted at /; worktree and all task caches under /home/nico/dev",
@@ -37,15 +37,15 @@
   "verification": {
     "gradle": {
       "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home ./gradlew --no-daemon --console=plain --warning-mode=all -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk-amd64 -Dorg.gradle.java.installations.paths=/home/nico/dev/rs-fabric-cache/toolchains/jdk-17 clean test bridgeJar observerAgentJar compileWorldAuthorityFdNativeAgent remapJar m3InventoryCallbackProbeModJar",
-      "result": "PASS; 57 actionable tasks executed; 389 JUnit tests across 56 XML reports; 0 failures, errors, or skipped tests.",
+      "result": "PASS; 57 actionable tasks executed; 389 JUnit tests across 56 XML reports; 0 failures, errors, or skips.",
       "log": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/gradle-final.log",
         "bytes": 6834,
-        "sha256": "39b4bd3ce47bb524bafde3f7d26de96feff4f5327d1200a5693bd007d0762c5b"
+        "sha256": "24be7e7c86b1a77d85c2c512f7c389e4f827b5f8349da9988b328877eacf8707"
       },
       "junitManifest": {
         "path": "docs/goal/evidence/m3-off-thread-inventory-callback-junit-2026-10-27.json",
-        "sha256": "79feaa455385e79af761afc460bc862c11aa9eadda269d4380131aa266daa141",
+        "sha256": "701d22536ac3a67d292b1390b130306f41635f1eaacf243ce6c18d66b93b6471",
         "summary": {
           "reports": 56,
           "tests": 389,
@@ -57,7 +57,7 @@
       "artifacts": {
         "frontendJar": {
           "path": "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build/libs/rs-fabric-frontend-0.1.0.jar",
-          "sha256": "e5db9d91551743d69265f3bcdd1d3c706ddaa914b26e4538b15dc1b0e9fa9c79"
+          "sha256": "ed5d5f5967644a0ba84d9b163441971c9fc8c22817a0da8d52709648be21df19"
         },
         "bridgeJar": {
           "path": "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build/libs/rs-fabric-bridge.jar",
@@ -73,114 +73,128 @@
         },
         "inventoryProbeModJar": {
           "path": "/home/nico/dev/rs-fabric-m3-inventory-callback-fault-admission/fabric-frontend/build/libs/rs-fabric-m3-inventory-callback-probe-mod.jar",
-          "sha256": "9641f3f3da902343117a84062ff4f976442df861a42e04078d52de4a2d860778"
+          "sha256": "bdd2c2a137aa9f7e937046073095a15f16858c1c00b7bd8332635541ef350395"
         },
         "rustRuntime": {
           "path": "/home/nico/dev/rs-fabric-cache/cargo-target/debug/rs-fabric-runtime",
-          "sha256": "98c3cc86eb812227ae590112be46a532b1ae1cbb9128dfcf91320a3b12d3fcc3"
+          "sha256": "3c55795ef9a022fc612060bd73dcb212ecf1dc4349e5111970229b72479ac36a"
         }
       }
     },
     "rust": {
       "formatCommand": "cargo fmt --all -- --check",
-      "testCommand": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/cargo-target cargo test --locked --features jvm-callback -p rs-fabric-runtime",
-      "buildCommand": "CARGO_TARGET_DIR=/home/nico/dev/rs-fabric-cache/cargo-target cargo build --locked --features jvm-callback -p rs-fabric-runtime",
-      "result": "PASS; 365 library tests passed, 1 pre-existing ignored; 24 binary tests, 1 M3 pre-bind integration test, and 1 doctest passed. Runtime build and formatting passed.",
+      "testCommand": "cargo test --locked --features jvm-callback -p rs-fabric-runtime; cargo test --locked -p rs-fabric-runtime",
+      "buildCommand": "cargo build --locked --features jvm-callback -p rs-fabric-runtime",
+      "result": "PASS; jvm-callback: 365 library passed, 1 existing ignored, 24 binary, 1 M3 pre-bind integration, 1 doctest; default: 314 library passed, 1 existing ignored, 10 binary, 1 doctest; build, format, and Python compilation passed.",
       "testLog": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-jvm-callback-final.log",
-        "bytes": 42267,
-        "sha256": "e96e78f43224325cd5951dad6c32fd87fdda81bfa8d26b5655dbda0ceddc3004"
+        "bytes": 42383,
+        "sha256": "e344b75e5b1a10a83d106c47312fc0d05f247b59c0cade692f98aeb743f92116"
       },
       "buildLog": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-build-final.log",
         "bytes": 72,
-        "sha256": "d7dae192715495fa89ccbe279af3efb9792c1dae1768228e369035e68a1df673"
-      }
+        "sha256": "f4403412cb20dc7d8a0a94c08c9c8853e4bac9b3e8489158834f30512311ed97"
+      },
+      "defaultTestLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-default-final.log",
+        "bytes": 44367,
+        "sha256": "2c17b9b02da4992c68ada6d7f468d86bf61ff0492718c35b2c4a2a8dc5596a0a"
+      },
+      "transientTestNote": "The first jvm-callback suite attempt had one observer-report temporary-file cleanup assertion failure. The isolated test, the full jvm-callback rerun, and ten consecutive targeted repetitions passed; the failure was not reproducible and this pre-existing test was not modified."
     },
     "python": {
       "commands": [
-        "python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py scripts/test_phase1_smoke.py",
-        "python3 scripts/test_phase1_smoke.py"
+        "python3 -m py_compile scripts/phase1-smoke.py scripts/m3-installed-player-session-smoke.py scripts/test_phase1_smoke.py scripts/test_m3_installed_fixture_cleanup.py",
+        "python3 scripts/test_phase1_smoke.py",
+        "python3 scripts/test_m3_installed_fixture_cleanup.py"
       ],
-      "result": "PASS; 48 tests passed.",
+      "result": "PASS; 48 Phase 1 tests and 2 fixture-cleanup regression tests passed; all four Python files compiled.",
       "log": {
         "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/python-phase1-final.log",
         "bytes": 1286,
-        "sha256": "20e252442401a29ced7b30cb3b9a82fbcf82ff461d59b7a7e695b1e3f05331dd"
+        "sha256": "354992bbc57798348de8239dcb4f02b29f79050ed1406b8d010f9ac4569cae70"
+      },
+      "fixtureCleanupLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/python-fixture-cleanup-final.log",
+        "bytes": 100,
+        "sha256": "0d5f19ead2bf9676d74342ac6c647b4bf2294bed713605930a76f4b7d5b1c878"
       }
     },
     "liveMinecraft": {
       "command": "python3 scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission --skip-build --player-inventory-callback-off-thread-fault",
-      "profile": "one separately loaded test Mod invokes one real PlayerBlockBreakEvents.AFTER callback from a bounded worker thread; uses an isolated temporary world; baseline save, injected off-thread fault, same-world/same-player recovery.",
+      "profile": "One separate Fabric test Mod first creates a valid Java inventory receipt on the server thread, then invokes the same PlayerBlockBreakEvents.AFTER callback from a bounded worker thread; the server thread invalidates the receipt before snapshot admission, and the same-world/same-player reload verifies the unchanged playerdata and saved Glass/empty inventory.",
       "resultReport": {
-        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/result.json",
-        "bytes": 4484,
-        "sha256": "c7494ba07b83602cc80ba84c4fc72d13e1982b4fe76bba1cf151f2a79b29d553"
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/result.json",
+        "bytes": 4784,
+        "sha256": "e98bbcf24f0880a37aff71030e7d7309f76b2939d9bb84a11428ce6ee039a6f8"
       },
       "runtimeLogs": {
         "baseline-runtime.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/baseline-runtime.log",
-          "bytes": 23677,
-          "sha256": "20e5f121c37d0494e406926b68d8d7043377bb6f6f5bd126538e1fdfe4a660dd"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/baseline-runtime.log",
+          "bytes": 24099,
+          "sha256": "387b80f70aa9aa49ed0d0bb8445a475e0a53d95b4e9afdb4e2cdf1f434908a3c"
         },
         "off-thread-fault-runtime.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/off-thread-fault-runtime.log",
-          "bytes": 24888,
-          "sha256": "e513fb85db10dedac3a8c2c462353cbc122edf60b7f9d98ebfc8abb27a179cd9"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/off-thread-fault-runtime.log",
+          "bytes": 26256,
+          "sha256": "1428ab43c5afb61743f1acff94df03927d0ee9e7de727fc316d13c23c9421693"
         },
         "same-world-reload-runtime.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/same-world-reload-runtime.log",
-          "bytes": 21932,
-          "sha256": "e7e73c3b0a51989ed9554065779a00db7c3fbfc4673b526955bf117903fbd510"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/same-world-reload-runtime.log",
+          "bytes": 21935,
+          "sha256": "9a6c27efff1a09b5bb1b4ff6ba5d486e920b4a366a52b25d46b18ec0f6978acd"
         }
       },
       "clientLogs": {
         "baseline-client.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/baseline-client.log",
-          "bytes": 465,
-          "sha256": "f1630c76f1f175d25a26fc8572c01c3c20b8f64d01353107c34735fed3b4013e"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/baseline-client.log",
+          "bytes": 470,
+          "sha256": "95466265fd9079fea05dc7e9495bec41a343d55df1f41d17051fb9e3b372dc9b"
         },
         "off-thread-fault-client.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/off-thread-fault-client.log",
-          "bytes": 380,
-          "sha256": "b306bf74fd9fa2fc3eaca3832c926028708bba3e240b4cd92e9102f441ccbf60"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/off-thread-fault-client.log",
+          "bytes": 385,
+          "sha256": "c60795a4c3e94cd16f89c914e674cc55fe66582747e6466eaff6bd12b658b95b"
         },
         "same-world-reload-client.log": {
-          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/0796a5e911e74a53b231b8cc2de34bc4/same-world-reload-client.log",
-          "bytes": 465,
-          "sha256": "f1630c76f1f175d25a26fc8572c01c3c20b8f64d01353107c34735fed3b4013e"
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/evidence/8db43c5b238742acaa9f527a073aec12/same-world-reload-client.log",
+          "bytes": 470,
+          "sha256": "95466265fd9079fea05dc7e9495bec41a343d55df1f41d17051fb9e3b372dc9b"
         }
       },
       "observerReports": {
         "baseline": {
           "path": "baseline-observer-report.json",
-          "sha256": "4412504a988ccd5dc23704e38d4b6e4d5f909da9c4c0c51021c865584ac66db4",
+          "sha256": "8ddd252e0664799f2891832c395d8e4a41c62bbc438b0ed2558b051909bdbf0a",
           "capturedClassCount": 4007,
           "observedMixinMethodCount": 597,
-          "mixinMethodObservationsComplete": true
+          "mixinMethodObservationsComplete": true,
+          "bytes": 1408557
         },
         "recovery": {
           "path": "same-world-reload-observer-report.json",
-          "sha256": "d12d88bdfdc214056022ddb3baaf0b0b06cf8d4b3215dd493762fee053e30dd8",
+          "sha256": "9e6c0860ba2985a9c48278ee812e50afc05bf0cec11d8fbd4a632e13ca7331c3",
           "capturedClassCount": 3923,
           "observedMixinMethodCount": 595,
-          "mixinMethodObservationsComplete": true
+          "mixinMethodObservationsComplete": true,
+          "bytes": 1379649
         }
       },
       "identity": {
-        "worldId": "b275d2a2-5c55-4d5d-953c-e487adc0fa0f",
-        "level": "rs-fabric-m3-0796a5e911e74a53b231b8cc2de34bc4",
+        "worldId": "7ccabfdf-7954-4fe6-ae28-ea87e99499a7",
+        "level": "rs-fabric-m3-8db43c5b238742acaa9f527a073aec12",
         "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
-        "baselineRustGrants": 378,
-        "baselineJavaAcknowledgements": 378
+        "baselineRustGrants": 376,
+        "baselineJavaAcknowledgements": 376
       },
       "savedBaseline": {
-        "playerDataRelativePath": "rs-fabric-m3-0796a5e911e74a53b231b8cc2de34bc4/playerdata/39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
-        "playerDataSha256BeforeFault": "aaad24dc2eaed4d92847c0680c515be96e916f06468bacf3e0c8d5c229a99190",
+        "playerDataRelativePath": "rs-fabric-m3-8db43c5b238742acaa9f527a073aec12/playerdata/39cb45fa-4e1c-3a4a-af8b-f1ae57570e91.dat",
+        "playerDataSha256BeforeFault": "c6c5f290b04a1326c19d692d05ba94ef327f332bcf2e6f4d335e8dc42abff282",
         "glassPosition": [
-          46,
-          68,
-          27
+          25,
+          105,
+          -35
         ],
         "glassStateId": 519,
         "inventoryPacketId": 18,
@@ -189,30 +203,46 @@
       "fault": {
         "runtimeExitCode": 1,
         "expectedFailureBoundary": "InvalidWorldSnapshot",
-        "failureSequence": 373,
-        "acknowledgedTicksBeforeFailure": 372,
+        "failureSequence": 372,
+        "acknowledgedTicksBeforeFailure": 371,
         "callbackRejectedBeforeMinecraftStateRead": true,
         "persistenceQuarantined": true,
-        "callbackReceiptCommitted": false,
+        "initialJavaCallbackReceiptCreated": true,
+        "javaCallbackReceiptInvalidatedBeforeRustSnapshot": true,
+        "invalidatedPriorCallbackReceiptCount": 1,
         "rustActionReceiptAccepted": false,
         "protocolClientSawCrashDisconnect": true,
         "playerDataUnchanged": true,
-        "playerDataSha256AfterFault": "aaad24dc2eaed4d92847c0680c515be96e916f06468bacf3e0c8d5c229a99190"
+        "playerDataSha256AfterFault": "c6c5f290b04a1326c19d692d05ba94ef327f332bcf2e6f4d335e8dc42abff282"
       },
       "sameWorldRecovery": {
         "sameWorldId": true,
         "samePlayerUuid": true,
         "block": "minecraft:glass",
         "position": [
-          46,
-          68,
-          27
+          25,
+          105,
+          -35
         ],
         "stateId": 519,
         "clientObservedPersistedGlass": true,
         "clientObservedEmptyInventory": true,
-        "rustGrants": 377,
-        "javaAcknowledgements": 377
+        "rustGrants": 376,
+        "javaAcknowledgements": 376
+      },
+      "patchHygiene": {
+        "cargoFmt": "PASS",
+        "gitDiffCheck": "PASS",
+        "pythonCompile": "PASS",
+        "fixtureCopyFailureCleanupRegression": "PASS (2 tests)"
+      },
+      "repeatedFeatureTest": {
+        "targetedObserverTemporaryCleanupPasses": 10,
+        "log": {
+          "path": "/home/nico/dev/rs-fabric-cache/goal-m3-inventory-callback-fault-admission/logs/cargo-observer-temp-regression-repeats.log",
+          "bytes": 11961,
+          "sha256": "f6e5bf9041b29b660f07831ea5d942cfc01b9c2cd39fa4d9d3cfd1dc05741b74"
+        }
       }
     },
     "patchHygiene": {
@@ -222,10 +252,10 @@
     }
   },
   "limits": [
-    "This is one opt-in test Mod, one PlayerBlockBreakEvents.AFTER callback, and one bounded worker-thread fault. It does not establish arbitrary Fabric Mod or Mixin behavior.",
-    "Java remains the physical world/playerdata/inventory writer and ordinary startup remains Full Java. No production Rust world or inventory write is claimed.",
-    "The local offline Valence test client is not the official Mojang client and does not prove online authentication.",
-    "This does not complete the M3 Exit matrix, general Hybrid single-world authority, Create compatibility, M4-M12, soak stability, benchmark improvement, or a public release.",
-    "Only baseline playerdata bytes are compared immediately before recovery startup; the normal recovery restart may serialize the playerdata file again."
+    "This is one opt-in duplicate-callback fault through a separate Fabric test Mod and the pinned PlayerBlockBreakEvents.AFTER callback. It does not establish arbitrary Fabric Mod, Mixin, or Create behavior.",
+    "Java remains the physical world, playerdata, and inventory writer; ordinary startup remains Full Java. No production Rust world or inventory write is claimed.",
+    "The local offline Valence Protocol 763 test client is not the official Mojang client and does not prove online authentication.",
+    "This does not complete the M3 Exit matrix, general Hybrid or Rust Only authority, M4-M12, soak stability, benchmark improvement, or a public release.",
+    "The playerdata digest is compared immediately after the callback fault and before same-world recovery; the normal recovery restart may serialize it again."
   ]
 }
