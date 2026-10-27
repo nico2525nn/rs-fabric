@@ -1,6 +1,6 @@
 # RS-Fabric Goal Status
 
-Snapshot recorded: 2026-10-27T18:22:30Z (UTC; private PR #220 passed exact-head strict review and was squash-merged. Its merge tree matches the reviewed tree. B-M3 and M4–M12 remain open.)
+Snapshot recorded: 2026-10-27T18:31:55Z (UTC; private PR #220 passed exact-head strict review and was squash-merged. Its merge tree matches the reviewed tree. B-M3 and M4–M12 remain open.)
 Latest merged main change: private PR #220, “verify chunk block state after reconnect and reload,” squash-merged at `2026-10-27T18:19:49Z` as `e0898b512a8dc1af56bf95fa0eb1053e67ab5b73`, parent `b7a663c392b8389124f86cd9d564bfd68497f053`, tree `741cfa25fef1b980f549e859131457b43ddebf6a` exactly matching reviewed head `4f6d0f5eab96ef81f77d4499935451b21ba804b3`.
 Current product branch/worktree: none. PR #220's dedicated branch and worktree were removed after merge. The root checkout remains at `d31c26fff08dbbe9adc30fcce4b20c96d482c2e6`, 19 commits behind `origin/main`; user-owned untracked `PLAN2.md` and `plan.md` remain untouched.
 Current milestone: M3; B-M3 remains open.
