@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 final class M3PlayerInventoryCallbackThreadBoundaryTest {
     @Test
-    void onlyTheBoundServerThreadMayReadLiveMinecraftState() {
+    void onlyTheBoundServerThreadMayReadCallbackWorldPlayerAndInventory() {
         assertEquals(
                 M3PlayerInventoryCallbackThreadBoundary.Admission.SERVER_THREAD,
                 M3PlayerInventoryCallbackThreadBoundary.evaluate(true, true));

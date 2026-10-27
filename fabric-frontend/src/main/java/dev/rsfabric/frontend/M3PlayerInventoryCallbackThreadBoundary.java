@@ -1,6 +1,6 @@
 package dev.rsfabric.frontend;
 
-/** Decides whether a Fabric inventory callback may inspect live Minecraft objects. */
+/** Decides whether a Fabric inventory callback may inspect its world, player, and inventory. */
 final class M3PlayerInventoryCallbackThreadBoundary {
     enum Admission {
         NO_SERVER,

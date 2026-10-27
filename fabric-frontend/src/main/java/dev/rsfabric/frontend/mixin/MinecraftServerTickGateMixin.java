@@ -120,9 +120,8 @@ public abstract class MinecraftServerTickGateMixin {
             return;
         }
         M3PlayerSessionBridge.afterServerTick((MinecraftServer) (Object) this, sequence);
-        Object acknowledged = rsfabric$invokeBridge(
-                "acknowledgeM3Tick", new Class<?>[] {Object.class, long.class, int.class}, this, sequence, ticks);
-        if (!Boolean.TRUE.equals(acknowledged)) {
+        if (!M3PlayerSessionBridge.acknowledgeM3Tick(
+                (MinecraftServer) (Object) this, sequence, ticks)) {
             M3WorldTimeSaveFence.reject(
                     (MinecraftServer) (Object) this, sequence, "rust-tick-acknowledgement-rejected");
             rsfabric$replayQuarantinedM3PlayerRemovals(server, sequence);

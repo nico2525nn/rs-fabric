@@ -454,7 +454,7 @@ def verify_clean_m3_session(output, client_output, *, label, properties_sha256, 
     }
 
 
-def start_profile_runtime(runtime, fixture, environment, log_path, port, command):
+def start_profile_runtime(runtime, fixture, environment, log_path, port, command, child_processes):
     child_environment = environment.copy()
     for variable in tuple(child_environment):
         if variable.startswith("RS_FABRIC_M3_"):
@@ -479,27 +479,19 @@ def start_profile_runtime(runtime, fixture, environment, log_path, port, command
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-    try:
-        wait_for_markers(
-            process,
-            log_path,
-            [
-                WORLD_READY,
-                SERVER_PROPERTIES_SNAPSHOT_APPLIED,
-                JAVA_LISTENER_VERIFIED,
-                TRANSPORT_READY,
-                INVENTORY_CALLBACK_MOD_LOADED,
-            ],
-            timeout=900,
-        )
-    except BaseException:
-        terminate_and_reap(
-            process,
-            30,
-            lambda: os.killpg(process.pid, signal.SIGTERM),
-            lambda: os.killpg(process.pid, signal.SIGKILL),
-        )
-        raise
+    child_processes.append(process)
+    wait_for_markers(
+        process,
+        log_path,
+        [
+            WORLD_READY,
+            SERVER_PROPERTIES_SNAPSHOT_APPLIED,
+            JAVA_LISTENER_VERIFIED,
+            TRANSPORT_READY,
+            INVENTORY_CALLBACK_MOD_LOADED,
+        ],
+        timeout=900,
+    )
     return process, child_environment
 
 
@@ -534,9 +526,8 @@ def run_off_thread_inventory_fault_profile(
         client_log = evidence / f"{name}-client.log"
         phase_properties_hash = sha256(fixture / "server.properties")
         process, child_environment = start_profile_runtime(
-            runtime, fixture, environment, runtime_log, rust_port, command
+            runtime, fixture, environment, runtime_log, rust_port, command, child_processes
         )
-        child_processes.append(process)
         output_at_start = read_recent(runtime_log)
         mod_ids = inventory_probe_ids(output_at_start, expected_off_thread_fault=False)
         client_arguments = ["--expect-empty-inventory-packet-id", str(mod_ids["packetId"])]
@@ -653,8 +644,8 @@ def run_off_thread_inventory_fault_profile(
             fault_runtime_log,
             fault_port,
             ["--m3-player-inventory-callback-off-thread-fault"],
+            child_processes,
         )
-        child_processes.append(fault_process)
         fault_startup = read_recent(fault_runtime_log)
         fault_mod_ids = inventory_probe_ids(fault_startup, expected_off_thread_fault=True)
         if fault_mod_ids != {
@@ -728,9 +719,13 @@ def run_off_thread_inventory_fault_profile(
             if line.startswith("RS_FABRIC_M3_WORLD_TIME_PERSISTENCE_QUARANTINED ")
         ]
         if len(fault_rejection) != 1 or (
-            "server_thread=false live_minecraft_state_read=false persistence=quarantined" not in fault_rejection[0]
+            "server_thread=false callback_world_player_inventory_read=false persistence=quarantined"
+            not in fault_rejection[0]
         ):
-            raise RuntimeError(f"off-thread callback was not rejected before live Minecraft state access:\n{fault_output[-16000:]}")
+            raise RuntimeError(
+                "off-thread callback read callback world/player/inventory state or failed to quarantine persistence:\n"
+                f"{fault_output[-16000:]}"
+            )
         if len(quarantine) != 1 or "reason=player-inventory-callback-off-thread" not in quarantine[0]:
             raise RuntimeError(f"off-thread callback did not quarantine persistence for its exact reason:\n{fault_output[-16000:]}")
         initial_callback_receipts = [
@@ -828,8 +823,8 @@ def run_off_thread_inventory_fault_profile(
                 "--m3-player-action-smoke-reload-glass",
                 ",".join(map(str, action_position)),
             ],
+            child_processes,
         )
-        child_processes.append(reload_process)
         reload_startup = read_recent(reload_runtime_log)
         reload_mod_ids = inventory_probe_ids(reload_startup, expected_off_thread_fault=False)
         if reload_mod_ids["packetId"] != baseline["identity"]["inventoryPacketId"]:
@@ -916,7 +911,7 @@ def run_off_thread_inventory_fault_profile(
                 "glassStateId": glass_state_id,
                 "baselineClientSawGlass": True,
                 "workerJoined": True,
-                "callbackRejectedBeforeMinecraftStateRead": True,
+                "callbackRejectedBeforeWorldPlayerInventoryRead": True,
                 "persistenceQuarantined": True,
                 "initialJavaCallbackReceiptCreated": True,
                 "javaCallbackReceiptInvalidatedBeforeRustSnapshot": True,
@@ -946,19 +941,31 @@ def run_off_thread_inventory_fault_profile(
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
-            "scope": "one opt-in Fabric player inventory callback first creates a valid Java receipt on the server thread, then repeats the same callback on a bounded worker thread; Java latches the failure, invalidates the prior receipt before Rust snapshot admission without reading Minecraft state on the worker, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
+            "scope": "one opt-in Fabric player inventory callback first creates a valid Java receipt on the server thread, then repeats the same callback on a bounded worker thread; the worker checks server-thread identity but does not read callback world, player, or inventory state; Java latches the failure, invalidates the prior receipt before Rust snapshot admission, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
         }
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK report={report_path} sha256={sha256(report_path)}")
     finally:
+        cleanup_failures = []
+        cleanup_errors = []
         for process in child_processes:
-            terminate_and_reap(
-                process,
-                30,
-                lambda process=process: os.killpg(process.pid, signal.SIGTERM),
-                lambda process=process: os.killpg(process.pid, signal.SIGKILL),
-            )
+            try:
+                if not terminate_and_reap(
+                    process,
+                    30,
+                    lambda process=process: os.killpg(process.pid, signal.SIGTERM),
+                    lambda process=process: os.killpg(process.pid, signal.SIGKILL),
+                ):
+                    cleanup_failures.append(process.pid)
+            except Exception as error:
+                cleanup_errors.append((process.pid, error))
+        if cleanup_failures or cleanup_errors:
+            pids = sorted(set(cleanup_failures + [pid for pid, _ in cleanup_errors]))
+            detail = f"runtime child cleanup did not complete for PIDs={pids}; fixture retained at {fixture}"
+            if cleanup_errors:
+                raise TimeoutError(f"M3 runtime cleanup failed: {detail}") from cleanup_errors[0][1]
+            raise TimeoutError(f"M3 runtime cleanup failed: {detail}")
         if not keep_fixture and fixture.is_dir():
             remove_owned_fixture(fixture)
 
