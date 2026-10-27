@@ -1,0 +1,108 @@
+{
+  "schema": "rs-fabric.goal.pr-merge.v1",
+  "recordedAtUtc": "2026-10-27T18:22:30Z",
+  "repository": {
+    "name": "nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": 220,
+  "merge": {
+    "method": "squash",
+    "mergedAt": "2026-10-27T18:19:49Z",
+    "base": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "reviewedHead": "4f6d0f5eab96ef81f77d4499935451b21ba804b3",
+    "reviewedTree": "741cfa25fef1b980f549e859131457b43ddebf6a",
+    "mergeCommit": "e0898b512a8dc1af56bf95fa0eb1053e67ab5b73",
+    "mergeParent": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "mergeTree": "741cfa25fef1b980f549e859131457b43ddebf6a",
+    "mergeTreeEqualsReviewedTree": true
+  },
+  "reviews": {
+    "independentExactHead": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "remainingSuggestions": []
+    },
+    "rootExactDiff": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0
+    },
+    "knownEvidenceLimitation": "Successful Chunk Data body bytes were not retained; parsed client reports include target state and body SHA-256. The raw diagnostic packet exposing count 4119 is retained."
+  },
+  "localVerification": {
+    "gradle": {
+      "result": "passed",
+      "tasksExecuted": 56,
+      "tests": 399,
+      "junitReports": 57,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "rustJvmCallback": {
+      "result": "passed",
+      "libraryTestsPassed": 365,
+      "preExistingIgnored": 1,
+      "binaryTestsPassed": 24,
+      "integrationTestsPassed": 1,
+      "doctestsPassed": 1
+    },
+    "python": {
+      "result": "passed",
+      "testsPassed": 294
+    },
+    "minecraft": {
+      "result": "passed",
+      "runId": "7f80c12a5bfd4805a03fb1b60dc07e8a",
+      "version": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "protocol": 763,
+      "position": [
+        -3,
+        64,
+        -1
+      ],
+      "reconnectChunkStateId": 0,
+      "reloadChunkStateId": 0,
+      "rustGrants": 714,
+      "javaAcknowledgements": 714,
+      "worldWriter": "Java"
+    },
+    "actions": {
+      "workflowRuns": 0,
+      "checkRuns": 0,
+      "commitStatusCount": 0
+    }
+  },
+  "cleanup": {
+    "removedWorktree": "/home/nico/dev/rs-fabric-m3-chunk-state-reconnect",
+    "removedLocalBranch": "goal/m3-chunk-state-reconnect",
+    "removedRemoteBranch": "goal/m3-chunk-state-reconnect",
+    "generatedBytesRemoved": {
+      "cargoTarget": 3048265925,
+      "gradleBuild": 6947141,
+      "gradleProjectCache": 59370484,
+      "pythonBytecode": 339203,
+      "totalLogicalBytes": 3114922753
+    },
+    "preserved": [
+      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
+      "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
+      "user-owned root PLAN2.md and plan.md",
+      "unrelated dirty Phase 8/POC worktrees",
+      "Pumpkin reference worktree"
+    ],
+    "freeBytesAfterCleanup": 22628421632,
+    "tmpOrExternalStorageUsed": false,
+    "registeredWorktreesAfterFeatureCleanup": 14,
+    "staleWorktreeEntries": 0,
+    "rootMainBehindOriginMain": 19
+  },
+  "goal": {
+    "status": "active",
+    "currentMilestone": "M3",
+    "blockerB_M3": "open",
+    "M4toM12": "unproven"
+  }
+}

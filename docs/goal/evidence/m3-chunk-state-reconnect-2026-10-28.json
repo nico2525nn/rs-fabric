@@ -19,7 +19,10 @@
     "productCodeHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537",
     "productCodeTree": "3d647ba86866abba51829bd1b751fe857a9548f1",
     "regressionTestFollowupCommit": "5f73f00cd87b86b0a4440aacb44b0a0ef1b58afd",
-    "liveMinecraftSourceHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537"
+    "liveMinecraftSourceHead": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537",
+    "pullRequestHead": "4f6d0f5eab96ef81f77d4499935451b21ba804b3",
+    "pullRequestTree": "741cfa25fef1b980f549e859131457b43ddebf6a",
+    "mergeCommit": "e0898b512a8dc1af56bf95fa0eb1053e67ab5b73"
   },
   "environment": {
     "os": "Linux x86_64",
@@ -296,6 +299,30 @@
       "Accept the exact section block-and-fluid upper bound of 8192."
     ],
     "resolutionCommit": "5f73f00cd87b86b0a4440aacb44b0a0ef1b58afd",
-    "resolution": "Added both boundary regressions; the full Python suite now passes 294 tests. The new PR head is pending exact-head review."
+    "resolution": "Both suggestions were added in the test-only follow-up; exact final-head review of 4f6d0f5eab96ef81f77d4499935451b21ba804b3 passed at 9/10 with zero actionable findings and no further suggestions."
+  },
+  "finalExactHeadReview": {
+    "reviewedHead": "4f6d0f5eab96ef81f77d4499935451b21ba804b3",
+    "reviewedTree": "741cfa25fef1b980f549e859131457b43ddebf6a",
+    "baseCommit": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "independentReviewer": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0,
+      "remainingSuggestions": []
+    },
+    "rootReview": {
+      "scoreOutOf10": 9,
+      "actionableFindings": 0
+    },
+    "evidenceLimitation": "Successful reconnect/reload Chunk Data bodies are represented by parsed state reports and packet-body SHA-256 values; the raw diagnostic packet exposing the section-count bug is retained."
+  },
+  "merge": {
+    "pullRequest": 220,
+    "repository": "nico2525nn/rs-fabric",
+    "mergedAt": "2026-10-27T18:19:49Z",
+    "mergeCommit": "e0898b512a8dc1af56bf95fa0eb1053e67ab5b73",
+    "parent": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "tree": "741cfa25fef1b980f549e859131457b43ddebf6a",
+    "equalsReviewedHeadTree": true
   }
 }
