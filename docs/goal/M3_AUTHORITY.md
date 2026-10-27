@@ -1,0 +1,52 @@
+# M3 Authority Contract
+
+This document records the implemented ownership boundary for the current M3 fixtures. It refines execution and evidence under [`PLAN.md`](../../PLAN.md); it does not replace that architecture, enable ordinary Hybrid selection, or declare M3 complete. “Authority” means the component that decides and commits the next state for a domain. “Physical writer” means the component that mutates the live Minecraft object or durable file. A Java setter can therefore project a Rust-owned state without becoming a second semantic owner.
+
+## Mode ownership
+
+| Mode / profile | Tick authority | World-state authority | Player-session authority | Physical world and player persistence | Evidence limit |
+|---|---|---|---|---|---|
+| `RUST_ONLY` | Rust for implemented native domains | Rust for the exact native feature set admitted by the runtime | Rust network session | Rust runtime | The current protocol fixture proves only a small Protocol 763 path. It is not a complete Vanilla server and is not selected by the ordinary launcher. Unsupported behavior remains ineligible. |
+| Ordinary `HYBRID` | Not selectable by the ordinary launcher yet | Not a current production profile | Not a current production profile | Not applicable | M4 selector and M6 production dispatch are still open. |
+| Opt-in M3 Java-world / Rust-time profile | `M3TickGate` grants one `TickPermitCoordinator` permit for each admitted Fabric server tick; Java acknowledges that same tick | Rust owns only the Overworld `time` tick domain. Java owns the other ten listed tick domains for every loaded dimension. | Rust owns transport admission, player UUID, session generation, packet sequence, and action admission. One exact Java `ServerPlayerEntity` is the Fabric/Vanilla simulation object; Java owns its mutable inventory and other entity state. | Java writes the Minecraft world, region, playerdata, stats, and advancements. M3 WAL/checkpoint receipts are validated across the Rust/Java boundary. | Pinned loopback fixture only; one tick grant/ack, one exact player object, and the listed world-time path. |
+| Opt-in M3 Rust player-action mutation profile | Same single Rust-gated tick path as above | `M3WorldBlockAuthority` owns only the exact admitted Overworld target cell and revision. All other block state remains Java-owned. Rust validates the action and chooses the bounded transition; Java’s guarded `World.setBlockState` calls materialize that state. | Same Rust transport/session identity and exact Java player object. The allowlisted inventory callback remains Java-owned and is reported to Rust as a bounded receipt. | Java is the sole physical writer. The forced participant intent, guarded projection, region force/readback, committed receipt, and Rust checkpoint form one durability protocol. | A small Glass break and the exact pinned Fabric callback are proven. This does not establish arbitrary block, inventory, entity, dimension, Mod, or Create ownership. |
+| `FULL_JAVA` | Java server thread | Java | Java server session | Java server | This is the only mode selected by the ordinary launch path today. Rust may supervise the process and hold the existing world lease, but it does not own Minecraft simulation domains in this mode. |
+
+The tick-domain map and the player-action cell authority are separate contracts. A world-time owner map does not silently claim block, entity, inventory, or player-data ownership. Unknown domains and untracked cells remain Java-owned; invalid or stale M3 permits are rejected. The bounded implementation is in [`M3WorldOwnerMap`](../../runtime-rust/src/m3_world_owner.rs), [`M3TickGate`](../../runtime-rust/src/m3_tick_gate.rs), and [`M3WorldBlockAuthority`](../../runtime-rust/src/m3_world_mutation.rs).
+
+## Exact Rust-owned block transaction
+
+```mermaid
+sequenceDiagram
+    participant C as Protocol 763 client
+    participant R as Rust transport and authority
+    participant G as Rust tick gate
+    participant J as Java server thread and exact ServerPlayer
+    participant W as Java World / Mixin projection
+    participant D as Java persistence participant and region file
+    C->>R: bounded action packets
+    R->>G: action identity + world, epoch, generation, sequence
+    G-->>J: one-use permit for the admitted tick and exact cell
+    J->>R: observed Glass state and action result
+    R->>R: validate transition; reserve revision; update Rust authority
+    R-->>J: versioned, bounded projection permit
+    J->>D: force intent and hold the target chunk save
+    J->>W: apply only the permitted state through the guarded setter
+    W-->>J: exact live state readback; admitted Fabric callback may run
+    J->>D: force region, read it back, then promote durable receipt/checkpoint
+    D-->>R: exact commit receipt and revision
+    R-->>C: publish the committed state to the connected client
+```
+
+The Java writer is an adapter at the Minecraft boundary, not a second decision maker for the admitted cell. The Mixin guard checks the live server thread, exact world and position, expected before/after state IDs, session generation, and one-use permit. A mismatch does not receive a Rust commit. The Java persistence participant records the write-ahead intent before projection and only reports a durable commit after the target region and participant state are forced and verified. The Rust owner checkpoint restores only after startup reconciliation validates the persisted world identity and live state.
+
+The implementation is concentrated in [`M3PlayerSessionBridge`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java), [`M3PlayerActionWorldWriteIntentMixin`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/M3PlayerActionWorldWriteIntentMixin.java), [`M3WorldCommitPersistentState`](../../fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java), and [`WorldAuthorityLease`](../../runtime-rust/src/world_authority.rs). The lease remains held across the embedded runtime and its world access.
+
+## Failure and ownership transfer
+
+- Before a Rust decision is committed, an unknown transition, stale identity, wrong thread, wrong world, state mismatch, or exhausted bound rejects the permit before the target receives an authorized write.
+- After a write begins, the save fence prevents an unacknowledged world revision from being persisted as a normal completed tick. An unresolved transaction quarantines persistence; it is not reported as a successful commit.
+- At restart, the exact participant journal, owner, world identity, revision, checkpoint cells, and live target state must agree before Rust resumes that cell. If M3 mutation is disabled, a persisted Rust-owned checkpoint is verified and transferred to Java before the first Java-owned write. A failed transfer remains fail-closed.
+- Ownership changes are explicit. A projection or startup handoff does not infer ownership from a Mod name, a class name, or the presence of a Java object.
+
+These statements describe the exercised bounded failure paths, not a complete failure matrix. See the exact commands, artifact identities, and remaining limits in [`VERIFICATION.md`](VERIFICATION.md) and the M3 rows in [`COMPATIBILITY.md`](COMPATIBILITY.md). Mojang online authentication, general third-party Mod/Create behavior, ordinary Hybrid selection, and M3 Exit are still open.

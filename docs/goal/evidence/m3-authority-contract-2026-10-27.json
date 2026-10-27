@@ -1,0 +1,58 @@
+{
+  "format": "rsfabric-m3-authority-contract-evidence/v1",
+  "captured_at_utc": "2026-10-27T18:51:23Z",
+  "branch": "goal/m3-coordinator-to-player-action",
+  "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
+  "scope": "Documentation-only M3 authority contract and correction of stale compatibility ledger claims.",
+  "product_source_changed": false,
+  "architecture_sources": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "authority_document_sha256": "d1aecdea66fe3001d3eba0eaa4a864eb360c5fd05527bf2a3fb2871c8631943d",
+  "runtime_source_sha256": {
+    "runtime-rust/src/m3_world_owner.rs": "e8fcff2c963b17097b3b0720231cd277b1a05a8397bccc04958200f4eecb7f22",
+    "runtime-rust/src/m3_tick_gate.rs": "a0ac9fb629e4a38d11987818c20df92667150fd7a1b7f636c1b5fb0a4948c59f",
+    "runtime-rust/src/m3_world_mutation.rs": "0dbb7bb4acf4d6e8bb40f9fbcae0b8c508132cbc39e3678b5b9151ab6222afcd",
+    "runtime-rust/src/java_bridge.rs": "d98cc371c44e15fd3e6c52706c969da6ca0086cffa0bba8f9c94b0f7fabf3a81",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "0488567f6df43c9a881cf85d839094574f57f98ea1730e971b797449f0fab15b",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java": "175023e5f9aa69893eaf3eb461f7ed102bc73adbe6609c52879cdc634f3824a2",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldOwnership.java": "1f95b112d3af25e581ac21b313521ccfe3f3d9b0a5eefbaa069f9d5ce98f6666",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/M3PlayerActionWorldWriteIntentMixin.java": "130a4e1f8e11d537bad2479d800788f5381f7df02f46190071aafbafdf1b7fca"
+  },
+  "existing_runtime_evidence": [
+    {
+      "path": "docs/goal/evidence/m3-rust-player-action-authority-2026-10-25.json",
+      "sha256": "f23d242f4b3daed6e38f03b2a6aa2078de21ef96cd74987741bd7e9defc7058e",
+      "scope": "Pinned Rust-authorized Glass-to-Air, Fabric callback Air-to-Gold, client observation, durable reload."
+    },
+    {
+      "path": "docs/goal/evidence/m3-player-reconnect-2026-10-28.json",
+      "sha256": "7d513f70f5600be9731fa884b4357b5ae16edfb8c2239b78dbce72a61efad69a",
+      "scope": "Same-server reconnect and saved-world reload Chunk Data state observation; bounded offline Protocol 763 client."
+    },
+    {
+      "path": "docs/goal/evidence/m3-rust-authority-state-property-guard-2026-10-26.json",
+      "sha256": "8a203f9b133ff9565513b66caf56b3bd9f507a6ff752c1bbb783148b495a1c30",
+      "scope": "Rust commit/projection property failure guard and same-world recovery."
+    }
+  ],
+  "static_validation": {
+    "authority_doc_relative_links": "pass",
+    "authority_doc_mermaid_fences": "pass",
+    "authority_table_columns": "pass",
+    "source_contract_assertions": 6,
+    "git_diff_check": "pass",
+    "PLAN_and_MASTER_PLAN_unchanged": "pass",
+    "actions": "not run; all PR commits will use [skip ci]",
+    "product_build_test_integration_runtime": "not rerun; no product source changed; the referenced exact-source evidence remains the basis for these claims"
+  },
+  "independent_review": "pending",
+  "remaining_scope": [
+    "Mojang online authentication and non-loopback identity are unproven.",
+    "Ordinary Hybrid selection is absent.",
+    "Unlisted world/player domains and broad third-party Mod/Create behavior remain unproven.",
+    "The full M3 failure matrix and M3 Exit conditions remain open."
+  ]
+}
