@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "recordType": "m3-stable-player-identity-pr-merge",
+  "recordedAtUtc": "2026-10-27T07:34:57Z",
+  "repository": {
+    "fullName": "nico2525nn/rs-fabric",
+    "visibility": "private"
+  },
+  "pullRequest": {
+    "number": 212,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/212",
+    "state": "closed",
+    "merged": true,
+    "draft": false,
+    "mergedAtUtc": "2026-10-27T07:27:52Z",
+    "mergeMethod": "squash",
+    "baseBranch": "main",
+    "baseCommit": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+    "finalHead": "f3519f609c2db398e0ae00d90d47250e82c9c870",
+    "reviewedTree": "cf749f011dc1711768868987fe8c10c2667fe63e",
+    "mergeCommit": "deb13d6ae2418ce83aec29aa784bea94019f4a42",
+    "mergeTree": "cf749f011dc1711768868987fe8c10c2667fe63e",
+    "mergeParent": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+    "mergeTreeMatchesReviewedTree": true,
+    "changedFiles": 18,
+    "productCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+    "productTree": "df1fb7a5e6128a9a4f7784a2d9c08c948efadc10"
+  },
+  "reviews": [
+    {
+      "reviewer": "/root/m3_pr210_strict_review_a",
+      "head": "f3519f609c2db398e0ae00d90d47250e82c9c870",
+      "tree": "cf749f011dc1711768868987fe8c10c2667fe63e",
+      "base": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+      "actionableFindings": 0,
+      "scoreOutOf10": 8.5,
+      "recommendation": "pass; merge after second independent review"
+    },
+    {
+      "reviewer": "/root/m3_pr210_strict_review_b",
+      "head": "f3519f609c2db398e0ae00d90d47250e82c9c870",
+      "tree": "cf749f011dc1711768868987fe8c10c2667fe63e",
+      "base": "626f26c8804c4f2b26277e67bb8bad240ce33ecf",
+      "actionableFindings": 0,
+      "scoreOutOf10": 9,
+      "recommendation": "pass; merge only after the remaining independent exact-head review is clean"
+    }
+  ],
+  "verification": {
+    "productSourceCommit": "4961796be6d5d79736aceebcb2cbe867feaf7e6f",
+    "rustDefault": {
+      "libraryPassed": 311,
+      "binaryPassed": 7,
+      "cliIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1
+    },
+    "rustJvmCallback": {
+      "libraryPassed": 362,
+      "binaryPassed": 21,
+      "m3PrebindIntegrationPassed": 1,
+      "doctestPassed": 1,
+      "existingIgnored": 1
+    },
+    "vendoredValenceNetwork": {
+      "unitTestsPassed": 5,
+      "doctestsPassed": 1
+    },
+    "pythonTestsPassed": 267,
+    "gradleJunit": {
+      "tests": 384,
+      "reports": 54,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "realMinecraft": {
+      "minecraft": "1.20.1",
+      "fabricLoader": "0.19.5",
+      "fabricApi": "0.92.12+1.20.1",
+      "protocol": 763,
+      "seedUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "regularJavaReloadUuid": "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0",
+      "sameWorldIdentity": true,
+      "reloadedBlock": "minecraft:air"
+    },
+    "hostedActions": {
+      "workflowRuns": 4,
+      "jobs": 8,
+      "testStepsExecuted": 0,
+      "retriesRequested": 0,
+      "failedBeforeRunnerAssignment": true,
+      "cause": "GitHub rejected runner startup because recent account payments failed or the spending limit needed to be increased.",
+      "detailsEvidence": "m3-stable-player-identity-2026-10-27.json"
+    },
+    "evidenceFiles": {
+      "m3-stable-player-identity-2026-10-27.json": {
+        "sha256": "6410df79a74fa2b27d39ca8cf072d3f0829ed4e95083571d39827287d72cfde2"
+      },
+      "m3-player-identity-junit-2026-10-27.json": {
+        "sha256": "39b59ffa967c853a992ee7c1c09e0470abe1ad41b9035f173a4c206f54232772"
+      }
+    },
+    "planHashesUnchanged": {
+      "PLAN.md": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+      "docs/goal/MASTER_PLAN.md": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+    }
+  },
+  "cleanup": {
+    "taskCargoTarget": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-stable-player-identity/phase4-cargo-target",
+      "bytesRemoved": 5811315685,
+      "absentAfter": true
+    },
+    "taskCacheBytesAfter": 6602661,
+    "productWorktree": {
+      "path": "/home/nico/dev/rs-fabric-m3-stable-player-identity",
+      "bytesBeforeRemoval": 459868482,
+      "absentAfter": true
+    },
+    "localFeatureBranchDeleted": true,
+    "remoteFeatureBranchDeleted": true,
+    "cleanupScope": "Only this completed PR worktree/branch and its generated Rust target were removed; unrelated dirty worktrees and user plan files were preserved.",
+    "retainedLogsAndJunitArchive": true
+  },
+  "workspace": {
+    "censusAtUtc": "2026-10-27T07:29:42Z",
+    "registeredWorktrees": 14,
+    "dirtyWorktrees": 12,
+    "statusEntries": 279,
+    "allRegisteredPathsUnderInternalDev": true,
+    "worktreePruneDryRunExitCode": 0,
+    "worktreePruneDryRunOutput": "",
+    "rootMain": "d31c26fff08dbbe9adc30fcce4b20c96d482c2e6",
+    "originMain": "deb13d6ae2418ce83aec29aa784bea94019f4a42",
+    "rootMainBehindOriginMainBy": 11,
+    "userOwnedRootPlanFilesPreserved": [
+      "PLAN2.md",
+      "plan.md"
+    ],
+    "unrelatedDirtyPhase8AndPocWorktreesPreserved": true,
+    "pumpkinReferenceWorktreePreserved": true,
+    "internalFilesystemAvailableBytes": 23389679616,
+    "externalDiskUsed": false,
+    "largeTmpOutputUsed": false
+  },
+  "scopeLimits": [
+    "This proves only the pinned loopback offline-auth UUID continuity and tested player-action save/reload case.",
+    "The Protocol 763 Valence client is not the official Mojang client; online-account authentication is unverified.",
+    "Java remains the physical world-file writer and ordinary startup remains Full Java.",
+    "The complete M3 Exit/fault/Mod compatibility matrix and all M4–M12 acceptance remain open."
+  ]
+}
