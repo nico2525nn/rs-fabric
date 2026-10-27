@@ -1,12 +1,15 @@
 # RS-Fabric Goal Status
 
-Updated: `2026-10-27T00:06:47Z`.
-PR #209 base main SHA: `276fccbe28c041e6533d6dcfa428c97c97723225`.
-Current documentation branch / worktree: `goal/m3-pr208-merge-ledger` / `/home/nico/dev/rs-fabric-m3-pr208-merge-ledger`.
+Updated: `2026-10-27T02:42:32Z`.
+PR #210 base main SHA: `5a06a6379696f3a158d56dcfd1820818b4d11b16`.
+Current PR branch / worktree: `goal/m3-disabled-authority-startup` / `/home/nico/dev/rs-fabric-m3-disabled-authority-startup`.
 Current milestone: M3.
-Last verified merge: private PR #208 @ `276fccbe28c041e6533d6dcfa428c97c97723225`.
+Last verified merge: private PR #209 @ `5a06a6379696f3a158d56dcfd1820818b4d11b16`.
 
 ## What is proved (exact scope / environment)
+
+- Private Draft PR [#210](https://github.com/nico2525nn/rs-fabric/pull/210) is based on `5a06a6379696f3a158d56dcfd1820818b4d11b16`; product commit `4201fd68e345fda130d810d32091956cbf409805` / tree `32760cf9ab3d4b4a25bddbf9145f693942fe8a0f` adds an explicit ungated startup-authority capture and pre-world-load persisted-state reconciliation. Local Python (169), Rust default/JVM-callback, Gradle/JUnit (383 across 54 reports), and a real Minecraft 1.20.1 / Fabric / Protocol 763 handoff plus same-world reload passed on that exact product tree. Detailed hashes/results are in [the structured evidence](evidence/m3-ungated-startup-authority-2026-10-27.json) and [JUnit manifest](evidence/m3-ungated-startup-authority-junit-2026-10-27.json). Exact combined PR-head review is pending; previous restart-notice reviews were for PR #209 docs-only, not this M3 source.
+- After hashing the 54 JUnit XML reports, removed the task's duplicate Rust targets, 126 MiB Phase 4 run fixtures, frontend build output and project Gradle cache. The task cache fell from 6.7 GiB to about 2.4 MiB while retaining verification logs; internal filesystem availability rose from 16 GiB to 23 GiB (95% used). The audit found 16 worktrees, all under `/home/nico/dev`; unrelated dirty worktrees and the root's user-owned `PLAN2.md`/`plan.md` were preserved.
 
 - Private PR [#197](https://github.com/nico2525nn/rs-fabric/pull/197) merged at `2026-10-25T17:45:27Z`. Final reviewed head `dea228ca4cdad56c35fe9ae35e04c726e181acea` / tree `46eb447fc95e1982bc9365d4e4b9b71491f1b9b9` and squash merge `7fef4d767f6e60db98ed31c8ed64c774f84e4575` have the same tree. Two independent exact-head reviews scored 9/10 each with zero actionable findings. At that merge checkpoint, local main and remote main matched; PR #198 has since advanced main to `23d32a9d58f633eab5cb02d1b299211f1b103ae1`. GitHub confirms the repository is private; Actions were not run.
 - On the same product/test source represented by the merge, local verification passed: Gradle/JUnit 356 tests in 54 suites; Python Phase 4 137; Rust default 291 library tests (one existing ignored), 4 binary, 1 CLI gate, 1 doctest; Rust `jvm-callback` 326 library tests (one existing ignored), 15 binary, 1 doctest; formatting and Python compile checks. A local Minecraft 1.20.1 / Fabric 0.19.5 / Fabric API `0.92.12+1.20.1` server run passed the bounded player-action guard and restart scenarios using a Protocol 763 Valence test client, not the official Mojang client. These product checks ran before merge against byte-identical source; this status-only follow-up did not rerun them.
