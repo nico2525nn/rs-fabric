@@ -2,7 +2,7 @@
 
 All results must name the exact source SHA, command, environment, timestamp, result, and persistent log path. For captured output, UTC timestamps refer to the completion/capture mtime of the persistent log; logs with internal ISO timestamps retain those event times. Entries are exact-source snapshots; older PR descriptions preserve state at their named checkpoints. Historical documentation is not a substitute for retesting a modified source head.
 
-## M3 client-visible durable player-action packet ordering — private Draft PR #224, exact product source `62f8e7b8` (2026-10-28 UTC)
+## M3 client-visible durable player-action packet ordering — private Draft PR #224, exact product source `62f8e7b8` (2026-10-27 UTC)
 
 Private Draft [PR #224](https://github.com/nico2525nn/rs-fabric/pull/224), branch `goal/m3-client-durable-packet-order`, is based on merged main `ada49a82003a08d9bf7db569e8f91e948b7783fa` in dedicated worktree `/home/nico/dev/rs-fabric-m3-client-durable-packet-order`. Product source commit `62f8e7b8867db2a43644b56df11512cbaf6283de` has tree `c3d5615b95b5e73de93d9e2511b20b9e08b536b1`. `PLAN.md` and `docs/goal/MASTER_PLAN.md` are unchanged. The user-owned root `PLAN2.md` and `plan.md` remain untouched. The complete structured record is [m3-durable-player-packet-order-2026-10-28.json](evidence/m3-durable-player-packet-order-2026-10-28.json); the per-class JUnit manifest is [m3-durable-packet-order-junit-2026-10-28.json](evidence/m3-durable-packet-order-junit-2026-10-28.json).
 
