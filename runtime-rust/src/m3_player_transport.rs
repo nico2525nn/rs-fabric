@@ -937,7 +937,7 @@ fn run_on_app_profile(
     println!(
         "RS_FABRIC_M3_RUST_PLAYER_SESSIONS_COMPLETE sessions={} required_sessions={required_sessions} generations={generations} rust_grants={} java_acks={} failure=None",
         state.completed_sessions.len(),
-        runtime.m3_tick_gate_acknowledged_ticks()?,
+        runtime.m3_tick_gate_granted_ticks()?,
         runtime.m3_tick_gate_acknowledged_ticks()?,
     );
     Ok(())
