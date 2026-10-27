@@ -354,6 +354,16 @@ public final class M3WorldTimeSaveFence {
 
     private static void quarantine(State state, long sequence, String reason) {
         if (state.quarantined) {
+            // A callback can fail after acknowledge() has cleared pendingSequence but
+            // before the deferred persistence replay starts. Preserve the exact tick
+            // when the caller that owns that context subsequently rejects it.
+            if (state.pendingSequence == 0 && sequence > 0) {
+                state.pendingSequence = sequence;
+                System.err.printf(
+                        "RS_FABRIC_M3_WORLD_TIME_QUARANTINE_SEQUENCE_BOUND sequence=%d reason=%s%n",
+                        sequence,
+                        reason);
+            }
             return;
         }
         state.quarantined = true;

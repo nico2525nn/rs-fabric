@@ -57,6 +57,33 @@ final class M3WorldTimeSaveFenceTest {
     }
 
     @Test
+    void bindsLatePostAcknowledgementFailureBackToTheExactTickWithoutOverwritingAnEarlierFailure() {
+        Object server = new Object();
+
+        assertTrue(M3WorldTimeSaveFence.begin(server, 37));
+        assertEquals(M3WorldTimeSaveFence.SaveDecision.DEFER, M3WorldTimeSaveFence.beforeServerSave(server, false));
+        assertEquals(
+                M3WorldTimeSaveFence.Acknowledgement.REPLAY_DEFERRED_SAVE,
+                M3WorldTimeSaveFence.acknowledge(server, 37));
+        assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
+
+        M3WorldTimeSaveFence.reject(server, "late-off-thread-callback");
+        assertTrue(M3WorldTimeSaveFence.isQuarantined(server));
+        assertEquals(0, M3WorldTimeSaveFence.pendingSequence(server));
+
+        M3WorldTimeSaveFence.reject(server, 37, "deferred-replay-start-rejected");
+        assertEquals(37, M3WorldTimeSaveFence.pendingSequence(server));
+        assertEquals(
+                M3WorldTimeSaveFence.SaveDecision.QUARANTINE,
+                M3WorldTimeSaveFence.beforeServerSave(server, false));
+
+        Object earlierFailureServer = new Object();
+        M3WorldTimeSaveFence.reject(earlierFailureServer, 38, "first-rejected-tick");
+        M3WorldTimeSaveFence.reject(earlierFailureServer, 39, "later-rejected-tick");
+        assertEquals(38, M3WorldTimeSaveFence.pendingSequence(earlierFailureServer));
+    }
+
+    @Test
     void defersEntitySerializationUntilTheExactTickIsAcknowledged() {
         Object server = new Object();
 
