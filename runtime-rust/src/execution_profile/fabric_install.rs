@@ -29,7 +29,7 @@ const PINNED_FABRIC_LOADER_SHA256: &str =
 // bridge, inventory callback thread boundary, and callback-failure latch to the reviewed runtime
 // implementation. Update them only with a reviewed frontend/bridge build.
 const PINNED_M3_FRONTEND_MOD_SHA256: &str =
-    "297b1eb1aa458c6d3b44831d8c34065c18cf3b8d766c7d6f9a42857fd0827781";
+    "64cad5dcb9ba87623e863d003ec80a94207643c4935662e041947a9f4fcb2f28";
 const PINNED_M3_BRIDGE_JAR_SHA256: &str =
     "1481fb5785ea749025dfad290f22f800f6cd31b54dcd710eefb205adb72224e6";
 const MAX_M3_RUNTIME_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;

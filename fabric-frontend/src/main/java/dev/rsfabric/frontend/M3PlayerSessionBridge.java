@@ -65,6 +65,8 @@ public final class M3PlayerSessionBridge {
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerCreation";
     private static final String INJECT_BIND_CONNECT_FAILURE_PROPERTY =
             "rsfabric.m3.injectPlayerSessionBindFailureAfterPlayerConnect";
+    private static final String INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY =
+            "rsfabric.m3.injectPlayerInventoryCallbackAfterFenceAckBeforeReplayStart";
     private static final int MAX_PACKETS_PER_TICK = 128;
     private static final Method SESSION_GENERATION = bridgeMethod("m3PlayerSessionGeneration");
     private static final Method SESSION_DESCRIPTOR = bridgeMethod("m3PlayerSessionDescriptor", long.class);
@@ -222,6 +224,11 @@ public final class M3PlayerSessionBridge {
     private static boolean injectedPlayerActionWorldWriteFailure;
     private static boolean injectedFabricCallbackAfterWriteCrash;
     private static boolean injectedDurableCommitPropertyClear;
+    private static boolean injectedPostAckReplayFault;
+    private static boolean queuedPostAckReplayFaultSave;
+    private static volatile InventoryCallbackInvocation postAckReplayFaultInvocation;
+    private record InventoryCallbackInvocation(
+            World world, PlayerEntity player, BlockPos position, BlockState previousState, BlockEntity blockEntity) {}
     private static M3PlayerActionTransaction pendingActionStart;
     private static M3PlayerActionTransaction pendingActionCommit;
     private static boolean pendingRustPlayerActionMutationBaseline;
@@ -607,6 +614,10 @@ public final class M3PlayerSessionBridge {
                     M3PlayerInventoryCallbackReceipt.CALLBACK_ID,
                     M3PlayerPersistenceProbe.inventoryPacketId(),
                     M3PlayerPersistenceProbe.diamondItemId());
+            if (Boolean.getBoolean(INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY)) {
+                postAckReplayFaultInvocation = new InventoryCallbackInvocation(
+                        callbackWorld, callbackPlayer, position.toImmutable(), previousState, blockEntity);
+            }
         } catch (RuntimeException | Error failure) {
             if (server != null) {
                 latchInventoryCallbackFailure(server, "player-inventory-callback-failed");
@@ -1990,6 +2001,19 @@ public final class M3PlayerSessionBridge {
             actionTransactionCommitObserved = true;
             pendingActionCommit = null;
             pendingActionDeadlineNanos = 0;
+            if (Boolean.getBoolean(INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY)
+                    && !queuedPostAckReplayFaultSave) {
+                queuedPostAckReplayFaultSave = true;
+                boolean saveCompleted = server.save(false, false, false);
+                if (saveCompleted) {
+                    throw new IllegalStateException(
+                            "M3 post-ACK replay fault fixture unexpectedly persisted an open tick");
+                }
+                System.out.printf(
+                        "RS_FABRIC_M3_POST_ACK_REPLAY_FAULT_SAVE_QUEUED sequence=%d "
+                                + "server_save_returned=false deferred=true%n",
+                        tickSequence);
+            }
             System.out.printf(
                     "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED world_id=%s epoch=%s "
                             + "operation_sequence=%d idempotency_key=%s generation=%d uuid=%s "
@@ -2223,6 +2247,7 @@ public final class M3PlayerSessionBridge {
         if (server == null || !server.isOnThread() || sequence <= 0) {
             throw new IllegalStateException("M3 deferred persistence replay must start on its server thread");
         }
+        injectInventoryCallbackAfterFenceAcknowledgement(server, sequence);
         if (INVENTORY_CALLBACK_ADMISSION.admitPostCommitPersistenceReplayStart(server, sequence)) {
             return true;
         }
@@ -2240,6 +2265,50 @@ public final class M3PlayerSessionBridge {
         M3WorldTimeSaveFence.reject(
                 server, sequence, "player-inventory-callback-failed-before-deferred-persistence-replay");
         return false;
+    }
+
+    private static void injectInventoryCallbackAfterFenceAcknowledgement(MinecraftServer server, long sequence) {
+        if (!Boolean.getBoolean(INJECT_INVENTORY_CALLBACK_AFTER_FENCE_ACK_PROPERTY)
+                || injectedPostAckReplayFault
+                || !queuedPostAckReplayFaultSave) {
+            return;
+        }
+        if (M3WorldTimeSaveFence.pendingSequence(server) != 0) {
+            throw new IllegalStateException("M3 post-ACK replay fault did not run after save-fence acknowledgement");
+        }
+        InventoryCallbackInvocation invocation = postAckReplayFaultInvocation;
+        if (invocation == null) {
+            throw new IllegalStateException("M3 post-ACK replay fault has no captured exact Fabric callback");
+        }
+        injectedPostAckReplayFault = true;
+        Thread callback = new Thread(
+                () -> afterFabricModPlayerInventoryCallback(
+                        invocation.world(),
+                        invocation.player(),
+                        invocation.position(),
+                        invocation.previousState(),
+                        invocation.blockEntity()),
+                "rs-fabric-m3-post-ack-inventory-callback-fault");
+        callback.setDaemon(true);
+        callback.start();
+        try {
+            callback.join(5_000);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("M3 post-ACK callback fixture was interrupted", interrupted);
+        }
+        if (callback.isAlive()) {
+            throw new IllegalStateException("M3 post-ACK callback fixture did not finish within its bound");
+        }
+        postAckReplayFaultInvocation = null;
+        System.err.printf(
+                "RS_FABRIC_M3_POST_ACK_REPLAY_START_FAULT_INJECTED sequence=%d "
+                        + "fence_pending_after_ack=%d worker_joined=true fault_latched=%s "
+                        + "quarantined=%s%n",
+                sequence,
+                M3WorldTimeSaveFence.pendingSequence(server),
+                INVENTORY_CALLBACK_ADMISSION.failureFor(server) != null,
+                M3WorldTimeSaveFence.isQuarantined(server));
     }
 
     private static void bind(MinecraftServer server, long generation) throws Exception {
@@ -2502,6 +2571,9 @@ public final class M3PlayerSessionBridge {
         pendingInventoryCallbackReceipt = null;
         pendingInventoryCallbackBaseline = null;
         pendingInventoryCallbackTransaction = null;
+        postAckReplayFaultInvocation = null;
+        injectedPostAckReplayFault = false;
+        queuedPostAckReplayFaultSave = false;
         pendingActionWriteIntent = null;
         pendingActionBlockWriteIntent = null;
         pendingRustPlayerActionMutationBaseline = false;

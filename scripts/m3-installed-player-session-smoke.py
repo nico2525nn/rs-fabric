@@ -526,7 +526,7 @@ def make_protocol_client_command(port, *extra_arguments):
 
 def run_off_thread_inventory_fault_profile(
     *, runtime, source, fixture, evidence, environment, frontend_jar, inventory_probe_mod,
-    run_id, gradle_log, cargo_log, keep_fixture,
+    run_id, gradle_log, cargo_log, keep_fixture, post_ack_replay_fault=False,
 ):
     java_port = reserve_port()
     child_processes = []
@@ -646,16 +646,22 @@ def run_off_thread_inventory_fault_profile(
         fault_port = reserve_port()
         while fault_port in (java_port, baseline_port):
             fault_port = reserve_port()
-        fault_runtime_log = evidence / "off-thread-fault-runtime.log"
-        fault_client_log = evidence / "off-thread-fault-client.log"
+        fault_name = "post-ack-replay-fault" if post_ack_replay_fault else "off-thread-fault"
+        fault_runtime_log = evidence / f"{fault_name}-runtime.log"
+        fault_client_log = evidence / f"{fault_name}-client.log"
         fault_properties_hash = sha256(fixture / "server.properties")
+        fault_command = (
+            "--m3-player-inventory-callback-post-ack-replay-fault"
+            if post_ack_replay_fault
+            else "--m3-player-inventory-callback-off-thread-fault"
+        )
         fault_process, fault_environment = start_profile_runtime(
             runtime,
             fixture,
             environment,
             fault_runtime_log,
             fault_port,
-            ["--m3-player-inventory-callback-off-thread-fault"],
+            [fault_command],
             child_processes,
         )
         fault_startup = read_recent(fault_runtime_log)
@@ -690,22 +696,24 @@ def run_off_thread_inventory_fault_profile(
             line for line in fault_output.splitlines()
             if line.startswith("PHASE4_SMOKE_FAILED ")
         ]
-        expected_failure = re.search(
-            r"M3 Java tick acknowledgement failed: sequence=(\d+), tick_after=(\d+), "
-            r"coordinator_failure=Some\(InvalidWorldSnapshot\); .*"
-            r"acknowledged_ticks=Some\((\d+)\), stop_error=None, observation_error=None$",
-            runtime_failures[0] if len(runtime_failures) == 1 else "",
-        )
-        if (
-            fault_status != 1
-            or expected_failure is None
-            or expected_failure.group(1) != expected_failure.group(2)
-            or int(expected_failure.group(3)) + 1 != int(expected_failure.group(1))
-        ):
-            raise RuntimeError(
-                "off-thread callback fault did not fail closed at the exact uncommitted inventory-receipt boundary:\n"
-                f"exit={fault_status} failures={runtime_failures!r}\n{fault_output[-16000:]}"
+        expected_failure = None
+        if not post_ack_replay_fault:
+            expected_failure = re.search(
+                r"M3 Java tick acknowledgement failed: sequence=(\d+), tick_after=(\d+), "
+                r"coordinator_failure=Some\(InvalidWorldSnapshot\); .*"
+                r"acknowledged_ticks=Some\((\d+)\), stop_error=None, observation_error=None$",
+                runtime_failures[0] if len(runtime_failures) == 1 else "",
             )
+            if (
+                fault_status != 1
+                or expected_failure is None
+                or expected_failure.group(1) != expected_failure.group(2)
+                or int(expected_failure.group(3)) + 1 != int(expected_failure.group(1))
+            ):
+                raise RuntimeError(
+                    "off-thread callback fault did not fail closed at the exact uncommitted inventory-receipt boundary:\n"
+                    f"exit={fault_status} failures={runtime_failures!r}\n{fault_output[-16000:]}"
+                )
         fault_snapshots = [
             line for line in fault_output.splitlines()
             if line.startswith(SERVER_PROPERTIES_SNAPSHOT_APPLIED)
@@ -765,15 +773,97 @@ def run_off_thread_inventory_fault_profile(
             if line.startswith("RS_FABRIC_M3_PLAYER_INVENTORY_CALLBACK_FAILURE_LATCH_CONSUMED ")
         ]
         failure_latch_sequence = re.search(r"sequence=(\d+)", failure_latches[0]) if len(failure_latches) == 1 else None
-        if len(failure_latches) != 1 or (
-            "prior_callback_receipt=true prior_callback_mutations=1 rust_snapshot_submitted=false "
-            "receipt_invalidated=true persistence=quarantined" not in failure_latches[0]
-        ) or failure_latch_sequence is None or failure_latch_sequence.group(1) != expected_failure.group(1):
-            raise RuntimeError(
-                "server thread did not invalidate the existing callback receipt before Rust snapshot admission:\n"
-                f"{fault_output[-16000:]}"
+        if post_ack_replay_fault:
+            post_ack_injections = [
+                line for line in fault_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_POST_ACK_REPLAY_START_FAULT_INJECTED ")
+            ]
+            queued_saves = [
+                line for line in fault_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_POST_ACK_REPLAY_FAULT_SAVE_QUEUED ")
+            ]
+            sequence_bound = [
+                line for line in fault_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_WORLD_TIME_QUARANTINE_SEQUENCE_BOUND ")
+            ]
+            snapshot_accepted = [line for line in fault_output.splitlines() if line.startswith(PLAYER_ACTION_WORLD_SNAPSHOT)]
+            transaction_committed = [
+                line for line in fault_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED ")
+            ]
+            deferred_marker = [
+                line for line in fault_output.splitlines()
+                if line.startswith("RS_FABRIC_M3_SERVER_SAVE_DEFERRED ")
+            ]
+            injection_sequence = re.search(r"sequence=(\d+) fence_pending_after_ack=0 ", post_ack_injections[0]) if len(post_ack_injections) == 1 else None
+            queued_sequence = re.search(r"sequence=(\d+) ", queued_saves[0]) if len(queued_saves) == 1 else None
+            deferred_sequence = re.search(r"sequence=(\d+) ", deferred_marker[0]) if len(deferred_marker) == 1 else None
+            snapshot_sequence = re.search(r"sequence=(\d+) ", snapshot_accepted[0]) if len(snapshot_accepted) == 1 else None
+            bound_sequence = re.search(r"sequence=(\d+) ", sequence_bound[0]) if len(sequence_bound) == 1 else None
+            failure_latch_sequence = re.search(r"sequence=(\d+)", failure_latches[0]) if len(failure_latches) == 1 else None
+            initial_quarantine_sequence = re.search(r"sequence=(\d+) ", quarantine[0]) if len(quarantine) == 1 else None
+            expected_shutdown_failure = re.search(
+                r"M3 Rust player sessions ended outside the accepted boundary: ready=true "
+                r"stop_requested=false active_session=true completed_sessions=0 required_sessions=1 .*"
+                r"accepted_action_receipts=1 required_action_receipts=Some\(1\) tick_failure=None; "
+                r"M3 server shutdown=already-stopped, acknowledged_ticks=Some\((\d+)\), "
+                r"stop_error=None, observation_error=None$",
+                runtime_failures[0] if len(runtime_failures) == 1 else "",
             )
-        if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " \
+            if (
+                fault_status != 1
+                or expected_shutdown_failure is None
+                or len(post_ack_injections) != 1
+                or injection_sequence is None
+                or "worker_joined=true fault_latched=true quarantined=true" not in post_ack_injections[0]
+                or len(queued_saves) != 1
+                or queued_sequence is None
+                or len(deferred_marker) != 1
+                or deferred_sequence is None
+                or "flush=false reason=rust-tick-unacknowledged" not in deferred_marker[0]
+                or len(snapshot_accepted) != 1
+                or snapshot_sequence is None
+                or len(transaction_committed) != 1
+                or len(sequence_bound) != 1
+                or bound_sequence is None
+                or failure_latch_sequence is None
+                or initial_quarantine_sequence is None
+                or initial_quarantine_sequence.group(1) != "0"
+                or not (
+                    injection_sequence.group(1)
+                    == queued_sequence.group(1)
+                    == deferred_sequence.group(1)
+                    == snapshot_sequence.group(1)
+                    == bound_sequence.group(1)
+                    == failure_latch_sequence.group(1)
+                    == expected_shutdown_failure.group(1)
+                )
+                or "prior_callback_receipt=false prior_callback_mutations=1 rust_snapshot_submitted=true "
+                    "receipt_invalidated=true persistence=quarantined" not in failure_latches[0]
+                or "RS_FABRIC_M3_TICK_STOPPED reason=post-commit-save-fence-rejected "
+                    f"sequence={injection_sequence.group(1)}" not in fault_output
+                or "RS_FABRIC_M3_DEFERRED_WORLD_SAVE_RETRY " in fault_output
+            ):
+                raise RuntimeError(
+                    "post-ACK inventory failure did not reject the exact deferred replay after Rust accepted the snapshot:\n"
+                    f"exit={fault_status}\n{fault_output[-18000:]}"
+                )
+            expected_fault_sequence = int(injection_sequence.group(1))
+            acknowledged_ticks_before_failure = int(expected_shutdown_failure.group(1))
+        else:
+            if len(failure_latches) != 1 or (
+                "prior_callback_receipt=true prior_callback_mutations=1 rust_snapshot_submitted=false "
+                "receipt_invalidated=true persistence=quarantined" not in failure_latches[0]
+            ) or failure_latch_sequence is None or expected_failure is None or failure_latch_sequence.group(1) != expected_failure.group(1):
+                raise RuntimeError(
+                    "server thread did not invalidate the existing callback receipt before Rust snapshot admission:\n"
+                    f"{fault_output[-16000:]}"
+                )
+            expected_fault_sequence = int(expected_failure.group(1))
+        if post_ack_replay_fault:
+            if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_DEFERRED stage=after-fence-ack-before-replay-start" not in fault_output:
+                raise RuntimeError("the Fabric callback Mod did not defer the duplicate to the post-ACK boundary")
+        elif "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " \
                 "prior_server_thread_callback=true joined=true callback_returned=true" not in fault_output:
             raise RuntimeError(f"fault-injection Mod did not finish its bounded worker callback:\n{fault_output[-16000:]}")
         callback_summaries = [
@@ -783,22 +873,35 @@ def run_off_thread_inventory_fault_profile(
         if len(callback_summaries) != 1 or "count=0 receipt_pending=false" not in callback_summaries[0]:
             raise RuntimeError("failed callback receipt remained active when the server stopped")
         fault_lines = fault_output.splitlines()
-        ordered_fault_markers = (
-            initial_callback_receipts[0],
-            receipt_precedes_fault[0],
-            fault_rejection[0],
-            next(line for line in fault_lines if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " in line),
-            failure_latches[0],
-        )
+        if post_ack_replay_fault:
+            ordered_fault_markers = (
+                initial_callback_receipts[0],
+                receipt_precedes_fault[0],
+                deferred_marker[0],
+                queued_saves[0],
+                transaction_committed[0],
+                snapshot_accepted[0],
+                fault_rejection[0],
+                post_ack_injections[0],
+                failure_latches[0],
+            )
+        else:
+            ordered_fault_markers = (
+                initial_callback_receipts[0],
+                receipt_precedes_fault[0],
+                fault_rejection[0],
+                next(line for line in fault_lines if "RS_FABRIC_M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_INJECTED " in line),
+                failure_latches[0],
+            )
         if any(
             fault_lines.index(previous) >= fault_lines.index(current)
             for previous, current in zip(ordered_fault_markers, ordered_fault_markers[1:])
         ):
-            raise RuntimeError(
-                "fault evidence does not prove the valid receipt, worker duplicate, and server-thread invalidation order"
-            )
-        if PLAYER_ACTION_WORLD_SNAPSHOT in fault_output or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in fault_output:
+            raise RuntimeError("fault evidence does not prove the callback, Rust admission, and failure ordering")
+        if not post_ack_replay_fault and (PLAYER_ACTION_WORLD_SNAPSHOT in fault_output or "RS_FABRIC_M3_PLAYER_ACTION_TRANSACTION_COMMITTED " in fault_output):
             raise RuntimeError("Rust accepted a world/action receipt after the off-thread inventory callback failed")
+        if post_ack_replay_fault and "RS_FABRIC_M3_POST_ACK_REPLAY_COMPLETED" in fault_output:
+            raise RuntimeError("the deferred world-save callback ran after the post-ACK fault")
         if "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " not in fault_client_output or "LOGIN_AND_CHUNKS_OK" not in fault_client_output:
             raise RuntimeError(f"Protocol 763 client did not observe the bounded failure disconnect after the real break:\n{fault_client_output[-10000:]}")
         fault_world_id, fault_level = installed_world_identity(fault_output, "off-thread fault")
@@ -901,9 +1004,52 @@ def run_off_thread_inventory_fault_profile(
             raise RuntimeError("same-world Protocol 763 client did not observe the persisted Glass state")
         reload_observer = capture_observer_report(reload_output, evidence, "same-world-reload")
 
+        fault_evidence = {
+            "runtimeExitCode": fault_status,
+            "expectedFailureBoundary": "post-ack-before-deferred-replay-start" if post_ack_replay_fault else "InvalidWorldSnapshot",
+            "failureSequence": expected_fault_sequence,
+            "propertiesSha256": fault_properties_hash,
+            "worldId": fault_world_id,
+            "playerUuid": baseline_uuid,
+            "position": list(action_position),
+            "glassStateId": glass_state_id,
+            "baselineClientSawGlass": True,
+            "workerJoined": True,
+            "callbackRejectedBeforeWorldPlayerInventoryRead": True,
+            "persistenceQuarantined": True,
+            "initialJavaCallbackReceiptCreated": True,
+            "javaCallbackReceiptInvalidated": not post_ack_replay_fault,
+            "javaCallbackReceiptInvalidationRan": True,
+            "javaCallbackReceiptPendingAtFault": not post_ack_replay_fault,
+            "rustSnapshotAcceptedBeforeFault": post_ack_replay_fault,
+            "deferredServerSaveQueued": post_ack_replay_fault,
+            "deferredServerSaveReplayBlocked": post_ack_replay_fault,
+            "protocolClientObservedDisconnect": "M3_PLAYER_BLOCK_BREAK_CRASH_DISCONNECT " in fault_client_output,
+            "playerDataUnchanged": True,
+            "playerDataSha256AfterFault": player_data_sha256_after_fault,
+            "runtimeLog": {"path": fault_runtime_log.name, "bytes": fault_runtime_log.stat().st_size, "sha256": sha256(fault_runtime_log)},
+            "clientLog": {"path": fault_client_log.name, "bytes": fault_client_log.stat().st_size, "sha256": sha256(fault_client_log)},
+        }
+        if expected_failure is not None:
+            fault_evidence["acknowledgedTicksBeforeFailure"] = int(expected_failure.group(3))
+        if post_ack_replay_fault:
+            fault_evidence["acknowledgedTicksBeforeFailure"] = acknowledged_ticks_before_failure
+
+        fault_field = "postAckReplayFault" if post_ack_replay_fault else "offThreadFault"
+        if not post_ack_replay_fault:
+            fault_evidence.update({
+                "javaCallbackReceiptInvalidatedBeforeRustSnapshot": True,
+                "invalidatedPriorCallbackReceiptCount": 1,
+                "rustActionReceiptAccepted": False,
+                "protocolClientSawCrashDisconnect": True,
+            })
         report = {
             "schemaVersion": 1,
-            "profile": "duplicate-off-thread-inventory-callback-fail-closed",
+            "profile": (
+                "post-ack-deferred-replay-inventory-callback-fail-closed"
+                if post_ack_replay_fault
+                else "duplicate-off-thread-inventory-callback-fail-closed"
+            ),
             "fixtureWorld": level,
             "propertiesSha256": properties_hash,
             "baseline": {
@@ -915,30 +1061,7 @@ def run_off_thread_inventory_fault_profile(
                 "clientLog": baseline["clientLog"],
                 "observer": baseline["observer"],
             },
-            "offThreadFault": {
-                "runtimeExitCode": fault_status,
-                "expectedFailureBoundary": "InvalidWorldSnapshot",
-                "failureSequence": int(expected_failure.group(1)),
-                "acknowledgedTicksBeforeFailure": int(expected_failure.group(3)),
-                "propertiesSha256": fault_properties_hash,
-                "worldId": fault_world_id,
-                "playerUuid": baseline_uuid,
-                "position": list(action_position),
-                "glassStateId": glass_state_id,
-                "baselineClientSawGlass": True,
-                "workerJoined": True,
-                "callbackRejectedBeforeWorldPlayerInventoryRead": True,
-                "persistenceQuarantined": True,
-                "initialJavaCallbackReceiptCreated": True,
-                "javaCallbackReceiptInvalidatedBeforeRustSnapshot": True,
-                "invalidatedPriorCallbackReceiptCount": 1,
-                "rustActionReceiptAccepted": False,
-                "protocolClientSawCrashDisconnect": True,
-                "playerDataUnchanged": True,
-                "playerDataSha256AfterFault": player_data_sha256_after_fault,
-                "runtimeLog": {"path": fault_runtime_log.name, "bytes": fault_runtime_log.stat().st_size, "sha256": sha256(fault_runtime_log)},
-                "clientLog": {"path": fault_client_log.name, "bytes": fault_client_log.stat().st_size, "sha256": sha256(fault_client_log)},
-            },
+            fault_field: fault_evidence,
             "sameWorldRecovery": {
                 "identity": reload_identity,
                 "runtimeExitCode": reload_status,
@@ -957,11 +1080,20 @@ def run_off_thread_inventory_fault_profile(
                 "gradle": {"path": gradle_log.name, "bytes": gradle_log.stat().st_size, "sha256": sha256(gradle_log)},
                 "cargo": {"path": cargo_log.name, "bytes": cargo_log.stat().st_size, "sha256": sha256(cargo_log)},
             },
-            "scope": "one opt-in Fabric player inventory callback first creates a valid Java receipt on the server thread, then repeats the same callback on a bounded worker thread; the worker checks server-thread identity but does not read callback world, player, or inventory state; Java latches the failure, invalidates the prior receipt before Rust snapshot admission, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit",
+            "scope": (
+                "one opt-in Fabric player inventory callback creates a valid receipt, Rust accepts the matching world snapshot and tick ACK, and a duplicate callback on a bounded worker thread fails after whole-server fence acknowledgement but before deferred replay start; the test queues a real non-flush MinecraftServer.save, requires replay quarantine to retain the exact tick sequence, compares unchanged playerdata, and restarts the same world/player to read the pre-fault Glass and empty inventory; this is one fault boundary, not arbitrary Mod compatibility or M3 Exit"
+                if post_ack_replay_fault
+                else "one opt-in Fabric player inventory callback first creates a valid Java receipt on the server thread, then repeats the same callback on a bounded worker thread; the worker checks server-thread identity but does not read callback world, player, or inventory state; Java latches the failure, invalidates the prior receipt before Rust snapshot admission, quarantines persistence, closes the session, and a same-world restart proves playerdata hash stability plus the pre-fault Glass and empty inventory; this does not claim arbitrary Mod compatibility or M3 Exit"
+            ),
         }
         report_path = evidence / "result.json"
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK report={report_path} sha256={sha256(report_path)}")
+        result_marker = (
+            "M3_INVENTORY_CALLBACK_POST_ACK_REPLAY_FAULT_OK"
+            if post_ack_replay_fault
+            else "M3_INVENTORY_CALLBACK_OFF_THREAD_FAULT_OK"
+        )
+        print(f"{result_marker} report={report_path} sha256={sha256(report_path)}")
     finally:
         cleanup_failures = []
         cleanup_errors = []
@@ -1015,6 +1147,11 @@ def main():
         action="store_true",
         help="inject a Fabric player inventory callback from a worker thread and prove fail-closed recovery after restart",
     )
+    parser.add_argument(
+        "--player-inventory-callback-post-ack-replay-fault",
+        action="store_true",
+        help="inject an off-thread callback after tick/fence acknowledgement but before deferred save replay and verify same-world recovery",
+    )
     args = parser.parse_args()
 
     selected_profiles = sum(
@@ -1022,6 +1159,7 @@ def main():
             args.player_action_and_reload,
             args.player_inventory_callback_and_reload,
             args.player_inventory_callback_off_thread_fault,
+            args.player_inventory_callback_post_ack_replay_fault,
         )
     )
     if selected_profiles > 1:
@@ -1030,9 +1168,11 @@ def main():
         args.player_action_and_reload
         or args.player_inventory_callback_and_reload
         or args.player_inventory_callback_off_thread_fault
+        or args.player_inventory_callback_post_ack_replay_fault
     )
     inventory_callback_profile = args.player_inventory_callback_and_reload
-    fault_profile = args.player_inventory_callback_off_thread_fault
+    fault_profile = args.player_inventory_callback_off_thread_fault or args.player_inventory_callback_post_ack_replay_fault
+    post_ack_replay_fault = args.player_inventory_callback_post_ack_replay_fault
     inventory_probe_profile = inventory_callback_profile or fault_profile
 
     if os.name != "posix":
@@ -1121,6 +1261,7 @@ def main():
             gradle_log=gradle_log,
             cargo_log=cargo_log,
             keep_fixture=args.keep_fixture,
+            post_ack_replay_fault=post_ack_replay_fault,
         )
         return
 

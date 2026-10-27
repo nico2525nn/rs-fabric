@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "recordType": "pull-request-exact-head-review",
+  "recordedAtUtc": "2026-10-27T15:09:58Z",
+  "pullRequest": {
+    "number": 217,
+    "url": "https://github.com/nico2525nn/rs-fabric/pull/217",
+    "visibility": "private",
+    "stateAtReview": "OPEN_DRAFT"
+  },
+  "base": {
+    "commit": "7f6b76b06618ecf780c7a5d3475cc739f1d35bdf",
+    "branch": "main"
+  },
+  "initialHead": {
+    "commit": "93c495adc8806ec73e40c60cb9a5cc9874be98ab",
+    "tree": "85a919686c85e24638259cc8017ba51c5a96c7b1",
+    "independentReviews": [
+      {
+        "findings": 1,
+        "finding": "P3 stale STATUS latest-product-merge line",
+        "scoreOutOf10": 8
+      },
+      {
+        "findings": 1,
+        "finding": "P3 stale STATUS latest-product-merge line",
+        "scoreOutOf10": 8
+      }
+    ],
+    "rootReview": {
+      "findings": 1,
+      "finding": "P3 stale STATUS latest-product-merge line",
+      "scoreRecorded": false
+    }
+  },
+  "correctedProductAndEvidenceHead": {
+    "commit": "1218e3ae1fd26913a459465ae8930ecd1cc43509",
+    "tree": "8561eddf9b185703bbf778d3aa19a03fdcd9edbb",
+    "correction": "PR #214 is relabeled as an earlier checkpoint; the PR #211 worktree count is explicitly historical; B-M3 evidence links are corrected.",
+    "independentReviews": [
+      {
+        "findings": 0,
+        "scoreOutOf10": 9
+      },
+      {
+        "findings": 0,
+        "scoreOutOf10": 9
+      }
+    ],
+    "rootReview": {
+      "findings": 0,
+      "scoreOutOf10": 9
+    },
+    "reviewRecommendation": "PASS for this exact head; product, evidence, architecture, and scope checks found no actionable issue."
+  },
+  "currentLedgerUpdate": {
+    "changesReviewStatusOnly": true,
+    "resultingPrHeadReviewRequired": true
+  },
+  "checksAndActions": {
+    "statusContexts": 0,
+    "checkRuns": 0,
+    "workflowRuns": 0,
+    "hostedActionsDispatched": false
+  },
+  "limits": "This is one bounded M3 post-ACK deferred replay fault case. It does not complete M3 Exit or M4-M12."
+}
