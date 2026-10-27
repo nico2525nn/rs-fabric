@@ -1,3 +1,6 @@
 [workspace]
 members = ["runtime-rust"]
 resolver = "2"
+
+[patch."https://github.com/valence-rs/valence.git"]
+valence_network = { path = "runtime-rust/vendor/valence_network" }

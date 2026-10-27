@@ -92,6 +92,7 @@ m3_player_action_durable_rust_mutation_enabled = (
 )
 m3_player_action_persistence_expected_block = smoke_module.m3_player_action_persistence_expected_block
 m3_player_action_persistence_probe_phase = smoke_module.m3_player_action_persistence_probe_phase
+m3_require_player_uuid_continuity = smoke_module.m3_require_player_uuid_continuity
 m3_require_empty_hotbar_slot = smoke_module.m3_require_empty_hotbar_slot
 m3_player_action_expected_result_state_id = smoke_module.m3_player_action_expected_result_state_id
 run_smoke = smoke_module.run_smoke
@@ -685,6 +686,17 @@ class M3PlayerPersistenceSnapshotTest(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "symbolic link"):
                 m3_player_persistence_snapshot(root, world)
+
+
+class M3PlayerIdentityContinuityTest(unittest.TestCase):
+    def test_restart_requires_the_same_player_uuid_in_every_startup_mode(self):
+        player_uuid = "8d0c12d3-b23f-3fb5-8c8f-0685cf229bf0"
+        self.assertIsNone(m3_require_player_uuid_continuity(player_uuid, player_uuid))
+        with self.assertRaisesRegex(AssertionError, "seed=.*reload="):
+            m3_require_player_uuid_continuity(
+                "a108ec20-9362-48ed-21f2-12afa5564208",
+                player_uuid,
+            )
 
 
 class M3EntitySaveQuarantineManifestTest(unittest.TestCase):
