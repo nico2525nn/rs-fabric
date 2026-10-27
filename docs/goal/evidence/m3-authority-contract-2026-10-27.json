@@ -1,0 +1,110 @@
+{
+  "format": "rsfabric-m3-authority-contract-evidence/v1",
+  "captured_at_utc": "2026-10-27T19:37:55Z",
+  "branch": "goal/m3-coordinator-to-player-action",
+  "worktree": "/home/nico/dev/rs-fabric-m3-coordinator-to-player-action",
+  "base_commit": "7fbc55323c3bd21e6ab5dabb8fc157f024ceb9cc",
+  "scope": "Documentation-only M3 authority contract, compatibility correction, and explicit client packet ordering limitation.",
+  "product_source_changed": false,
+  "architecture_sources": {
+    "PLAN.md_sha256": "fd8b14c36751d03981f0a804f1b714e49eae01697ce52623059ef7ef909db79d",
+    "PLAN2.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70",
+    "MASTER_PLAN.md_sha256": "410b06f62a66abb5fe7de3cb7d7069329d821a7720c6dfac3a48f0b1aacaed70"
+  },
+  "authority_document_sha256": "8952dabe1c0652f480c516390e06495af197ab13316cb373c034756eb775f5d7",
+  "validation_script_sha256": "c64dd611153c3e8cf893320c0aebbc999ae521083bca3ecdc06cebbd89fda5ab",
+  "runtime_source_sha256": {
+    "runtime-rust/src/m3_world_owner.rs": "e8fcff2c963b17097b3b0720231cd277b1a05a8397bccc04958200f4eecb7f22",
+    "runtime-rust/src/m3_tick_gate.rs": "a0ac9fb629e4a38d11987818c20df92667150fd7a1b7f636c1b5fb0a4948c59f",
+    "runtime-rust/src/m3_world_mutation.rs": "0dbb7bb4acf4d6e8bb40f9fbcae0b8c508132cbc39e3678b5b9151ab6222afcd",
+    "runtime-rust/src/java_bridge.rs": "d98cc371c44e15fd3e6c52706c969da6ca0086cffa0bba8f9c94b0f7fabf3a81",
+    "runtime-rust/src/m3_player_transport.rs": "a7f30d05832a238c36426ae0106038d492ae551e85bbae4be23f00018ec86130",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3PlayerSessionBridge.java": "0488567f6df43c9a881cf85d839094574f57f98ea1730e971b797449f0fab15b",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3AcknowledgedTickPostCommit.java": "97bd4198324fb18080cecb722466b000a113f190daef587564a0bfd3ada59fe5",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldCommitPersistentState.java": "175023e5f9aa69893eaf3eb461f7ed102bc73adbe6609c52879cdc634f3824a2",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/M3WorldOwnership.java": "1f95b112d3af25e581ac21b313521ccfe3f3d9b0a5eefbaa069f9d5ce98f6666",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/MinecraftServerTickGateMixin.java": "82c20bde2295f17ed0edbe9daa7c86dbf2e6370475c1f86bea62bd9bb8ea9f49",
+    "fabric-frontend/src/main/java/dev/rsfabric/frontend/mixin/M3PlayerActionWorldWriteIntentMixin.java": "130a4e1f8e11d537bad2479d800788f5381f7df02f46190071aafbafdf1b7fca"
+  },
+  "packet_relay_order_audit": {
+    "java_outbound": "M3PlayerSessionBridge.serverTick drains inbound frames, ticks the embedded connection, flushes the channel, and publishes outbound frames to Rust before MinecraftServerTickGateMixin reaches tick RETURN and submits the post-tick world snapshot.",
+    "tick_snapshot": "At tick RETURN, MinecraftServerTickGateMixin calls afterServerTick to submit the exact live state snapshot, then acknowledges the admitted tick.",
+    "rust_to_client": "run_m3_player_transport transfers Java frames before reading the acknowledged tick count; transfer_java_packets_to_rust writes and flushes them to the Valence client without an ACK or durable-receipt predicate.",
+    "conclusion": "A projected action result may reach the client before tick ACK and durable receipt. Packet observation is not commit evidence; client-visible durability ordering remains unproven."
+  },
+  "existing_runtime_evidence": [
+    {
+      "path": "docs/goal/evidence/m3-rust-player-action-authority-2026-10-25.json",
+      "sha256": "f23d242f4b3daed6e38f03b2a6aa2078de21ef96cd74987741bd7e9defc7058e",
+      "scope": "Pinned Rust-authorized Glass-to-Air, Fabric callback Air-to-Gold, client observation, durable reload."
+    },
+    {
+      "path": "docs/goal/evidence/m3-player-reconnect-2026-10-28.json",
+      "sha256": "7d513f70f5600be9731fa884b4357b5ae16edfb8c2239b78dbce72a61efad69a",
+      "scope": "Same-server reconnect and saved-world reload Chunk Data state observation; bounded offline Protocol 763 client."
+    },
+    {
+      "path": "docs/goal/evidence/m3-rust-authority-state-property-guard-2026-10-26.json",
+      "sha256": "8a203f9b133ff9565513b66caf56b3bd9f507a6ff752c1bbb783148b495a1c30",
+      "scope": "Rust commit/projection property failure guard and same-world recovery."
+    }
+  ],
+  "static_validation": {
+    "command": "bash -o pipefail -c 'RS_FABRIC_USER_PLAN2=/home/nico/dev/rs-fabric/PLAN2.md python3 scripts/verify_m3_authority_contract.py 2>&1 | tee docs/goal/evidence/m3-authority-contract-static-2026-10-27.log'",
+    "validation_script": "scripts/verify_m3_authority_contract.py",
+    "validation_script_sha256": "c64dd611153c3e8cf893320c0aebbc999ae521083bca3ecdc06cebbd89fda5ab",
+    "environment": "Python 3.14.4 / Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+    "persistent_log_path": "docs/goal/evidence/m3-authority-contract-static-2026-10-27.log",
+    "persistent_log_sha256": "1e3bd4c83abba221f3ceda2a5e1e9044f2030310c56962b4c0f25a4e486daafb",
+    "authority_doc_relative_links": "pass",
+    "authority_doc_mermaid_fences": "pass",
+    "authority_table_columns": 6,
+    "git_diff_check": "pass",
+    "PLAN_and_MASTER_PLAN_unchanged": "pass",
+    "referenced_source_and_evidence_hashes": "pass",
+    "actions": "not run; all PR commits will use [skip ci]",
+    "product_build_test_integration_runtime": "not rerun; no product source changed; the referenced exact-source evidence remains the basis for these claims",
+    "persistent_log_bytes": 663,
+    "authority_sequence_order": "pass",
+    "exact_persisted_checkpoint_order": "pass"
+  },
+  "independent_review": {
+    "initial_head": "bbb0904037bcd1199767cd4b994fef6f0283d04f",
+    "initial_tree": "32d21fe7f815941a27bd71c5dde7cc67a79fc7e7",
+    "initial_score_out_of_10": 5,
+    "initial_actionable_findings": 4,
+    "intermediate_head": "d2c922a99887987615c64e09925c8951c1c75d6d",
+    "intermediate_tree": "b73878b326aed091ef9ca0bf8aab92bd4a0b38eb",
+    "intermediate_score_out_of_10": 7,
+    "intermediate_actionable_findings": 2,
+    "final_head_review": "pending after corrections",
+    "third_round_preliminary_head": "64a3295809b96453b047eb931b9d3a91ed5c1210",
+    "third_round_preliminary_tree": "f9508d1976dfbf4cbdb9d07e96faec4c39bb12c1",
+    "third_round_preliminary_score_out_of_10": 7,
+    "third_round_preliminary_actionable_findings": 3,
+    "third_round_disposition": "Preliminary only; halted by parent after findings; not approval.",
+    "root_interim_review_head": "f1b3693bca3fb50d9b4197c7ca93736007ff85be",
+    "root_interim_actionable_findings": 3,
+    "root_interim_findings": [
+      "The source-order validator did not assert the Mixin @At(\"HEAD\") annotation.",
+      "The persistence validator did not assert exact persisted receipt/checkpoint readback before the Rust durable-receipt callback.",
+      "The status validator did not bind the recorded branch, worktree, and base to the actual local Git context."
+    ],
+    "root_interim_disposition": "All three validation-scope findings are addressed in the next candidate; the review is not final approval.",
+    "reviewer_interim_head": "e5838cc05860f92d36c1c4b85795eac1c82dfb31",
+    "reviewer_interim_actionable_findings": 1,
+    "reviewer_interim_finding": "The source-order assertion omitted the persisted world-authority checkpoint equality before the durable-receipt callback.",
+    "reviewer_interim_disposition": "Interim finding only; review held pending correction, not final approval.",
+    "root_followup_review_head": "e5838cc05860f92d36c1c4b85795eac1c82dfb31",
+    "root_followup_actionable_findings": 1,
+    "root_followup_finding": "The validator did not enforce ordering in the Mermaid packet-relay / tick-RETURN / durable-receipt diagram.",
+    "root_followup_disposition": "Added an explicit diagram source-order assertion before final review."
+  },
+  "remaining_scope": [
+    "Mojang online authentication and non-loopback identity are unproven.",
+    "Ordinary Hybrid selection is absent.",
+    "Unlisted world/player domains and broad third-party Mod/Create behavior remain unproven.",
+    "Java outbound packet relay is not gated on tick acknowledgment or durable receipt; client-visible durability ordering and its failure recovery remain unproven.",
+    "The full M3 failure matrix and M3 Exit conditions remain open."
+  ]
+}
