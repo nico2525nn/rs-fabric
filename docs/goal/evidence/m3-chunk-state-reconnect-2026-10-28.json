@@ -1,0 +1,282 @@
+{
+  "schema": 1,
+  "checkpoint": "M3 Protocol 763 Chunk Data block-state verification on same-server reconnect and saved-world reload",
+  "recordedAtUtc": "2026-10-27T18:01:37Z",
+  "source": {
+    "baseCommit": "b7a663c392b8389124f86cd9d564bfd68497f053",
+    "implementationCommit": "dffa2424f4a01c989ea074450aa5ce45c389a31c",
+    "protocolCountRootCauseFixCommit": "abc5ea4130e5e0f05c0497aaec0f631a82eb5537",
+    "verifiedHead": "abc5ea4130e0e5f05c0497aaec0f631a82eb5537",
+    "verifiedTree": "3d647ba86866abba51829bd1b751fe857a9548f1",
+    "filesSha256": {
+      "scripts/phase1-smoke.py": "751c7530b25be605dff37b5112899d33e0a06a92382f224eed0a940b22374442",
+      "scripts/m3-installed-player-session-smoke.py": "1126c3d90d94fb4ed86e3d7ebae321080d1e766989b60f4458a3f0c358e133c3",
+      "scripts/test_phase1_smoke.py": "ce0162d68cec9c2dff6b1be08856c87e534a1ce58d5fba8f3b57b7d3b926a2c0",
+      "scripts/test_m3_installed_player_session_smoke.py": "62b2b2c7d2874ec44b6836d00abf0e78aec9507e58417dab341e9eb1d5586a92"
+    },
+    "planMdChanged": false,
+    "masterPlanChanged": false
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "python": "3.14.4",
+    "cargo": "1.98.1",
+    "runtimeJdk": "Temurin Java 17",
+    "buildJdk": "OpenJDK 25.0.4.1",
+    "gradle": "9.8.1",
+    "minecraft": "1.20.1",
+    "fabricLoader": "0.19.5",
+    "protocol": 763,
+    "serverFixture": "/home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture",
+    "temporaryAndBuildCacheRoot": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect",
+    "externalDiskUsed": false,
+    "largeTmpArtifactsCreated": false
+  },
+  "buildAndTests": {
+    "gradle": {
+      "command": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp GRADLE_USER_HOME=/home/nico/dev/rs-fabric-cache/gradle-home JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew --no-daemon --offline clean build",
+      "result": "PASS; 56 actionable tasks, all 56 executed; 399 tests in 57 JUnit reports, 0 failures, 0 errors, 0 skipped",
+      "log": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/gradle-clean-build-exact-head.log",
+        "bytes": 6781,
+        "sha256": "b0afc6f73acf8bedca5381b41ae4e43fbd471196c6b4a48644665b6bea485eab"
+      },
+      "junitManifest": "docs/goal/evidence/m3-chunk-state-junit-2026-10-28.json",
+      "junitArchive": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/gradle-junit-reports-final.zip",
+        "bytes": 41717,
+        "sha256": "b4e0adcd5a4839a51d77a95a680ec0201f4f712ece1d3de5ccd4af09905c9a7f"
+      }
+    },
+    "rust": {
+      "buildCommand": "cargo build --offline --locked --features jvm-callback -p rs-fabric-runtime",
+      "buildResult": "PASS",
+      "buildLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-exact-head.log",
+        "bytes": 72,
+        "sha256": "f2066ca264b9a8598ecd436c70919e1efe1acea4098ad2a13b5d82d67bc049ec"
+      },
+      "testCommand": "cargo test --offline --locked --features jvm-callback -p rs-fabric-runtime",
+      "testResult": "PASS; 365 library tests passed, 1 pre-existing ignored; 24 binary tests, 1 integration test, and 1 doctest passed",
+      "testLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/cargo-build-test-exact-head.log",
+        "bytes": 42387,
+        "sha256": "95b793d6bc612aad21c7a34c0f7d5274131459313e019b669c5bec9929fc7419"
+      },
+      "runtimeBinary": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/cargo-target/debug/rs-fabric-runtime",
+        "bytes": 287216184,
+        "sha256": "d30b7dcd8116f2c5ded66d1b1412074235160f9fb4dc77213e43972f9d063993",
+        "retention": "Generated Cargo target was retained through exact-head verification and will be removed during cleanup; build/test logs and this measured digest remain as evidence."
+      }
+    },
+    "python": {
+      "testCommand": "TMPDIR=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/tmp PYTHONPYCACHEPREFIX=/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/pycache python3 -B -u -m unittest discover -s scripts -p 'test_*.py'",
+      "testResult": "PASS; 292 tests",
+      "testLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-tests-exact-head-tmpdir-fixed.log",
+        "bytes": 2632,
+        "sha256": "7dffb77339b1099ddadb78bf4467cdc489637bef0ae5903790464d07c38fd3b1"
+      },
+      "compileResult": "PASS; 4 scripts compiled with py_compile.compile(..., doraise=True)",
+      "compileLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/python-compile-exact-head.log",
+        "bytes": 184,
+        "sha256": "d5f02f0db5e3eaea71085dd28a5cd557c0af79e94e35d582b5e23746198d4bb9"
+      },
+      "diffCheck": "PASS; git diff --check",
+      "diffCheckLog": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/logs/git-diff-check-exact-head.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "githubActions": "Not used; all build/test/integration verification ran locally as requested."
+  },
+  "liveMinecraft": {
+    "command": "python3 -B -u scripts/m3-installed-player-session-smoke.py --server-directory /home/nico/dev/rs-fabric-cache/goal-m1/fabric-installation-fixture --cache-root /home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect --gradle-home /home/nico/dev/rs-fabric-cache/gradle-home --jdk17-home /home/nico/dev/rs-fabric-cache/toolchains/jdk-17 --gradle-jdk-home /usr/lib/jvm/java-25-openjdk-amd64 --skip-build --player-action-reconnect-and-reload",
+    "result": "PASS; exit 0",
+    "runId": "7f80c12a5bfd4805a03fb1b60dc07e8a",
+    "resultJson": {
+      "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a/result.json",
+      "bytes": 5642,
+      "sha256": "f313a098be6f136ebf13a673bb92b74df6d76a57acd8e1f50e53f5bee66d9692"
+    },
+    "minecraftVersion": "1.20.1",
+    "fabricLoaderVersion": "0.19.5",
+    "protocol": 763,
+    "worldId": "5988a9aa-19f2-4536-85d5-78de87b7eea3",
+    "worldName": "rs-fabric-m3-7f80c12a5bfd4805a03fb1b60dc07e8a",
+    "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+    "position": [
+      -3,
+      64,
+      -1
+    ],
+    "sessionGenerations": [
+      1,
+      2
+    ],
+    "completedSessions": 2,
+    "rustGrants": 714,
+    "javaAcknowledgements": 714,
+    "sameServerReconnect": {
+      "samePlayerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "generations": [
+        1,
+        2
+      ],
+      "sameServerWorld": true,
+      "serverRetainedAirWithoutWrite": true,
+      "secondSessionObservedAirAt": [
+        -3,
+        64,
+        -1
+      ],
+      "secondSessionPerformedNoBlockAction": true,
+      "sessionRetirements": 2,
+      "rustGrants": 714,
+      "javaAcknowledgements": 714,
+      "chunkStateFromChunkData": {
+        "position": [
+          -3,
+          64,
+          -1
+        ],
+        "chunk": [
+          -1,
+          -1
+        ],
+        "stateId": 0,
+        "observations": 1,
+        "allObservationsMatched": true
+      }
+    },
+    "savedWorldReload": {
+      "runtimeCommand": "--m3-player-action-smoke-reload",
+      "runtimeExitCode": 0,
+      "worldId": "5988a9aa-19f2-4536-85d5-78de87b7eea3",
+      "worldName": "rs-fabric-m3-7f80c12a5bfd4805a03fb1b60dc07e8a",
+      "playerUuid": "39cb45fa-4e1c-3a4a-af8b-f1ae57570e91",
+      "rustBind": "127.0.0.1:55031",
+      "sameWorld": true,
+      "position": [
+        -3,
+        64,
+        -1
+      ],
+      "serverReadAirFromSavedWorld": true,
+      "sameClientIdentitySawAir": true,
+      "chunkStateFromChunkData": {
+        "position": [
+          -3,
+          64,
+          -1
+        ],
+        "chunk": [
+          -1,
+          -1
+        ],
+        "stateId": 0,
+        "observations": 1,
+        "allObservationsMatched": true
+      },
+      "serverReadDiamondFromSavedPlayerdata": null,
+      "sameClientIdentitySawDiamond": null,
+      "logs": {
+        "runtime": {
+          "path": "reload-runtime.log",
+          "bytes": 21334,
+          "sha256": "5deaba69ed7f64917a7964de6196d014c4f873fd99fa904fc3388934a801abe7"
+        },
+        "client": {
+          "path": "reload-client.log",
+          "bytes": 385,
+          "sha256": "24994c3de2386de6f22c810886fef7cc2e4e9a906f4186a22a57c806a97a6b69"
+        },
+        "observerReport": {
+          "path": "reload-observer-report.json",
+          "bytes": 1377535,
+          "sha256": "0db007f9050da63f573f8b0aad98c7d821011d307aafca0c0151d8e01b889da3"
+        }
+      }
+    },
+    "rawLogDirectory": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/evidence/7f80c12a5bfd4805a03fb1b60dc07e8a",
+    "logs": {
+      "runtime": {
+        "path": "action-runtime.log",
+        "bytes": 29884,
+        "sha256": "9b94cd4b0ae31ff9dee6cb75676bb3a0673f186e7170c966462cd4be6cc62ec8"
+      },
+      "client": {
+        "path": "action-client.log",
+        "bytes": 418,
+        "sha256": "f06585b0b31a9018872f5fac255a8945b10d079a7e06ac65272669bcb3dd7310"
+      },
+      "observerReport": {
+        "path": "observer-report.json",
+        "bytes": 1406710,
+        "sha256": "8affe8777c0ff33046b523d0a2d31c985aea20e6da6f678bf98811a080fde554"
+      },
+      "reconnectClient": {
+        "path": "reconnect-client.log",
+        "bytes": 444,
+        "sha256": "cc9f019cf5100ecf40207aa05686b300a8612344afcb7a1c79c3c48a4578d03a"
+      },
+      "reconnectClientChunkReport": {
+        "path": "reconnect-client-report.json",
+        "bytes": 14827,
+        "sha256": "e556330aaac18443dbc42ca1bc9b61ece5e1b68f19b7b898ab8c3c388852ef71"
+      },
+      "reloadClientChunkReport": {
+        "path": "reload-client-report.json",
+        "bytes": 14827,
+        "sha256": "b9e4cc458e67f59d88eae259b6c726a5290cef375632b435a4884215ba1c3f9f"
+      }
+    },
+    "scopeLimit": "One offline Protocol 763 test identity and one Glass-to-Air action. Java remains the physical world writer; this does not prove general Rust ownership, Hybrid selection, or M3 exit."
+  },
+  "decoderDetails": {
+    "packetId": 36,
+    "overworldMinY": -64,
+    "overworldSectionCount": 24,
+    "palettedFormats": [
+      "singleton",
+      "indirect compact padded u64 palette",
+      "direct compact padded u64 palette"
+    ],
+    "heightmapNbt": "Bounded NBT walker skips the actual Chunk Data heightmaps compound and validates array/list lengths.",
+    "vanillaPadding": "Minecraft 1.20.1 may leave one preallocation zero byte per zero-bit block-state singleton section; parser accepts zero padding or exactly that count.",
+    "blockSectionCountSemantics": "Mojang Yarn 1.20.1 ChunkSection.BlockStateCounter.accept increments nonEmptyBlockCount for each non-Air block and again for each non-empty FluidState. The valid upper bound is therefore 8192, not 4096; 23 waterlogged states produced observed count 4119.",
+    "rootCauseEvidence": {
+      "diagnosticRunId": "99371ff36be341d5b381108de88e822d",
+      "diagnosticReloadError": "section=0 offset=0 value=4119; palette structure and section offsets remained valid.",
+      "rawChunkPacket": {
+        "path": "/home/nico/dev/rs-fabric-cache/goal-m3-chunk-state-reconnect/debug/failed-target-chunk.bin",
+        "bytes": 38043,
+        "sha256": "500ed6566725c51a4190e1d45d6c661c7293d0b5b663afc9bd9cf97af4eaaecf"
+      },
+      "decodedAfterFix": "The preserved packet decodes the target at (-5,72,3) as Air state 0; its target section is index 8, and all 24 sections consume exactly with 15 documented trailing singleton zeros.",
+      "regression": "Unit tests accept count 4119 and reject count 8193."
+    }
+  },
+  "supersededAttempts": [
+    {
+      "runId": "beb8a0ed77984d998d110bf2609d8452",
+      "issue": "Compared hashes of entire target chunk packets between runs; unrelated terrain/light/palette bytes varied. Replaced with exact target block-state comparison."
+    },
+    {
+      "runId": "ef33c37a25c3490ab89de716aa826b1d",
+      "issue": "Decoder rejected 15 trailing bytes; local Mojang serializer inspection identified one preallocation byte per zero-bit block-state section; corrected and covered by tests."
+    },
+    {
+      "runId": "dc271b4379a04165ba6591e8b2202ce9",
+      "issue": "A saved-world reload rejected the target chunk count before raw packet capture. Reproduced in diagnostic run 99371, identified the valid waterlogged block+fluid count semantics above, fixed the bound, and confirmed the same stored packet plus a fresh full Minecraft reconnect/reload pass."
+    },
+    {
+      "runId": "python-tests-exact-head-tmpdir-omitted",
+      "issue": "An exact-head Python rerun was first invoked without TMPDIR, so three existing M2 visual-review tests correctly rejected temporary files under /tmp (1 error, 2 failures). No product defect was involved. Re-running with TMPDIR and PYTHONPYCACHEPREFIX on persistent /home storage passed all 292 tests; both logs are retained."
+    }
+  ],
+  "overallClaim": "Bounded client-observed state proof only. B-M3 remains open; the M3 ownership/failure/compatibility matrix and M4-M12 acceptance are incomplete."
+}
