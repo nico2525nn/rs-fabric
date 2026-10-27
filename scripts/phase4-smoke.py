@@ -692,6 +692,14 @@ def m3_region_write_crash_evidence_matches(text, exit_code, required_ticks=2):
     )
 
 
+def m3_should_validate_generic_region_write_crash(chunk_region_write_crash, player_action_crash_phase):
+    """Route player-action region crashes to their stricter action-specific evidence validator."""
+    return chunk_region_write_crash and player_action_crash_phase not in (
+        "region-write-crash",
+        "callback-region-write-crash",
+    )
+
+
 def m3_normalize_marker_lines(lines):
     """Remove Minecraft logger prefixes while keeping the exact emitted RS_FABRIC marker."""
     normalized = []
@@ -3994,6 +4002,67 @@ def m3_player_action_durable_fabric_callback_evidence(lines, require_durable=Tru
     return m3_player_action_durable_commit_evidence(normalized, require_durable=require_durable)
 
 
+def m3_player_action_packet_durability_gate_evidence(lines, tick_sequence, require_release):
+    """Bind the exact player-action gate to its durable receipt and release order."""
+    normalized = m3_normalize_marker_lines(lines)
+    armed = []
+    released = []
+    receipts = []
+    for index, line in enumerate(normalized):
+        arm = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_ARMED tick_sequence=(\d+) "
+            r"operation_sequence=(\d+) generation=(\d+) position=(-?\d+),(-?\d+),(-?\d+)",
+            line,
+        )
+        if arm is not None and int(arm.group(1)) == tick_sequence:
+            armed.append((index, arm))
+        release = re.fullmatch(
+            r"RS_FABRIC_M3_PLAYER_ACTION_PACKET_DURABILITY_GATE_RELEASED tick_sequence=(\d+) "
+            r"operation_sequence=(\d+) generation=(\d+) position=(-?\d+),(-?\d+),(-?\d+) "
+            r"durable_receipt=true",
+            line,
+        )
+        if release is not None and int(release.group(1)) == tick_sequence:
+            released.append((index, release))
+        receipt = re.match(
+            r"RS_FABRIC_M3_WORLD_DURABLE_RECEIPT world_id=[0-9a-f-]{36} sequence=(\d+) revision=(\d+) "
+            r"dimension=[^ ]+ position=(-?\d+),(-?\d+),(-?\d+) ",
+            line,
+        )
+        if receipt is not None and int(receipt.group(1)) == tick_sequence:
+            receipts.append((index, receipt))
+
+    if len(armed) != 1:
+        raise AssertionError(
+            f"M3 durable player-action needs one exact packet durability gate for tick {tick_sequence}"
+        )
+    if require_release:
+        if len(receipts) != 1 or len(released) != 1:
+            raise AssertionError(
+                f"M3 durable player-action tick {tick_sequence} needs one receipt and one packet gate release"
+            )
+        arm_index, arm = armed[0]
+        receipt_index, receipt = receipts[0]
+        release_index, release = released[0]
+        if (
+            arm.group(2) != release.group(2)
+            or arm.group(3) != release.group(3)
+            or arm.groups()[3:] != release.groups()[3:]
+            or tuple(map(int, arm.groups()[3:])) != tuple(map(int, receipt.groups()[2:]))
+            or not arm_index < receipt_index < release_index
+        ):
+            raise AssertionError(
+                f"M3 durable player-action tick {tick_sequence} released packets outside its exact receipt order"
+            )
+        return arm_index, receipt_index, release_index
+
+    if receipts or released:
+        raise AssertionError(
+            f"M3 uncommitted player-action tick {tick_sequence} released packets or recorded a durable receipt"
+        )
+    return armed[0][0], None, None
+
+
 def m3_player_action_durable_commit_evidence(
     lines,
     require_durable=True,
@@ -4209,6 +4278,13 @@ def m3_player_action_durable_commit_evidence(
     sequence, revision = int(staged[0].group(1)), int(staged[0].group(2))
     action_state_id = int(staged[0].group(10))
     commit_digest = staged[0].group(11)
+    gate_order = m3_player_action_packet_durability_gate_evidence(
+        lines,
+        sequence,
+        require_release=require_durable,
+    )
+    if gate_order[0] >= write_index:
+        raise AssertionError("M3 durable player-action packet gate was armed after its world write")
     applied = [
         tuple(map(int, match.groups()))
         for line in lines
@@ -4323,6 +4399,7 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
     )
     staged = []
     evidence = []
+    packet_gate_release_indexes = {}
     for position in positions:
         matches = [
             match
@@ -4338,6 +4415,12 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
             )
         receipt = matches[0]
         sequence, revision = int(receipt.group(1)), int(receipt.group(2))
+        gate_order = m3_player_action_packet_durability_gate_evidence(
+            normalized,
+            sequence,
+            require_release=True,
+        )
+        packet_gate_release_indexes[sequence] = gate_order[2]
         chunk_x, chunk_z = position[0] >> 4, position[2] >> 4
         coordinate = re.escape(",".join(map(str, position)))
         block_position = re.escape(
@@ -4411,6 +4494,11 @@ def m3_player_action_durable_commit_sequence_evidence(lines, expected_positions,
         if primary_durable_receipts[0] >= secondary_starts[0]:
             raise AssertionError(
                 "M3 prior target's exact durable receipt must precede the next target START"
+            )
+        primary_sequence = staged[positions.index(primary_position)][0]
+        if packet_gate_release_indexes[primary_sequence] >= secondary_starts[0]:
+            raise AssertionError(
+                "M3 prior target's durable packet gate must release before the next target START"
             )
     return tuple(evidence)
 
@@ -4519,6 +4607,7 @@ def m3_player_action_durable_crash_evidence(lines, phase, exit_code, rust_mutati
         or phase in ("region-write-crash", "callback-region-write-crash") and exit_code != 76
     ):
         raise AssertionError("M3 action crash exit or staged receipt differs from its exact expected candidate")
+    m3_player_action_packet_durability_gate_evidence(lines, sequence, require_release=False)
     intent = (
         f"RS_FABRIC_M3_WORLD_COMMIT_INTENT_PERSISTED revision={revision} chunk_x={chunk_x} "
         f"chunk_z={chunk_z} file_force=true directory_force=true digest={digest}"
@@ -4753,6 +4842,7 @@ def m3_player_action_fabric_callback_after_write_crash_evidence(lines, exit_code
     generation, player_uuid = int(prepared.group(5)), prepared.group(6)
     position = tuple(map(int, prepared.groups()[6:9]))
     gold_state_id = int(prepared.group(10))
+    m3_player_action_packet_durability_gate_evidence(lines, sequence, require_release=False)
     world_id, epoch = callback_grant.group(2), callback_grant.group(3)
     digest = intent.group(11)
     identity_checks = {
@@ -4910,6 +5000,7 @@ def m3_player_action_fabric_callback_write_failure_evidence(lines):
     generation, player_uuid = int(prepared.group(5)), prepared.group(6)
     position = tuple(map(int, prepared.groups()[6:9]))
     gold_state_id = int(prepared.group(10))
+    m3_player_action_packet_durability_gate_evidence(lines, sequence, require_release=False)
     world_id, epoch = vanilla_grant.group(2), vanilla_grant.group(3)
     identity_matches = (
         int(intent.group(1)) == sequence
@@ -10985,9 +11076,9 @@ def launch_scenario(
                     "M3 queued marker write did not halt inside StorageIoWorker before its region write: "
                     f"exit={process.returncode} output={combined[-6000:]}"
                 )
-        elif (
-            m3_chunk_region_write_crash
-            and m3_player_action_durable_crash_phase != "region-write-crash"
+        elif m3_should_validate_generic_region_write_crash(
+            m3_chunk_region_write_crash,
+            m3_player_action_durable_crash_phase,
         ):
             required_ticks = (
                 1 if m3_world_commit_restart_phase is not None
